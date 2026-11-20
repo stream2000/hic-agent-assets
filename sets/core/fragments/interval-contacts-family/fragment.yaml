@@ -1,7 +1,7 @@
 format: 1
 kind: fragment
 name: interval-contacts-family
-does: 'Contacts between classes of genomic intervals, at full depth (a mean O/E over fixed bin pairs keeps its expected value when depth changes): within and between one or two interval classes, cis by distance band and trans, against shuffled class positions (interval-class-contacts). The verdicts (pair_contrast) are not here: they sit at the top level of the query template.'
+does: 'Contacts between classes of genomic intervals, at full depth (the cis readings stay within about 2 % when depth changes; the trans reading rises as depth falls, so with depth_seeds the same-depth branch reads it): within and between one or two interval classes, cis by distance band and trans, against shuffled class positions (interval-class-contacts). The verdicts (pair_contrast) are not here: they sit at the top level of the query template.'
 inputs:
   matrices: {type: matrix}
   class_sets: {type: peak_set, count: {min: 0, max: 2}}

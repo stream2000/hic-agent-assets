@@ -38,9 +38,10 @@ parameters:
     - {library: 'the compartment group''s default (vocabulary/scales/compartment_bin_size); 100 kb is the resolution of the switch analyses of the study that state one (PMC10920751; 250 kb in PMC5052043)'}
   view:
     level: runtime_slot
-    default_from: assembly.view
+    default_from: assembly.view:compartment_method:custardpy_juicer=chrom
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis view_df: chromosome arms where the assembly has an arm table (the compartment group default)'}
+    - {tool: CustardPy, version: 3.5.1, where: 'makeEigen.sh computes PC1 per whole chromosome: with compartment_method custardpy_juicer the view is chrom'}
   compartment_method:
     level: runtime_slot
     default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer,mixed=cooltools

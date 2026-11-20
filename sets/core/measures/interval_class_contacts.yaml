@@ -123,9 +123,9 @@ fixed:
   control: 'each draw puts every class on as many distinct bins of each chromosome as it has there, uniformly over the
     chromosome''s bins (SIMA.pl randomArray, the domain = the chromosome), numpy default_rng(random_seed), the same
     draws for every sample; observed / mean of the draws; p = (r + 1) / (n + 1) (north2002)'
-  depth: 'full depth only; whether the value moves with depth was not measured for this computation (the closest
-    neighbour, compartment_contact_classes, reads the same saddle sums and is declared depth-sensitive, +0.9 % at 1/8
-    depth)'
+  depth: 'full depth; the trans reading rises as depth falls (binomial downsampling of one map: about +3 % at 1/2,
+    +5 to +8 % at 1/4 and 1/8, beyond the draw spread), the cis readings stay within about 2 %; with depth_seeds the
+    plan''s depth rule decides when the same-depth branch reads it'
 delivers:
 - quantity: Class-pair O/E difference per pair of samples (XX, XY, YY)
   table: sample_pair_difference/pairs.tsv
@@ -274,12 +274,12 @@ card_value:
   label: YY, mean O/E between bins of the second class (or of the other bins)
   mean: true
 depth_sensitive:
-  sensitive: false
-  basis: not measured for this computation; computed at full depth only. The closest neighbour,
-    compartment_contact_classes, reads the same saddle sums over a class track and is declared depth-sensitive (+0.9 %
-    at 1/8 depth), so a log2 between conditions of very different depth can carry a small depth part
-  source: 'not measured (review F4, expert queue: a binomial downsampling at 10 kb would settle it); neighbour:
-    compartment_contact_classes depth_sensitive'
+  sensitive: true
+  basis: 'the trans reading (class_trans) rises as depth falls: Control_1 chr21-22 at 10 kb, two peak classes, cooltools
+    binomial downsampling to 1/2, 1/4 (2 draws) and 1/8 (3 draws), each rebalanced with the map''s balancing
+    parameters, against the full map rebalanced the same way: trans XX +2.8 %, +6.5 %, +10 % (draw sd about 2 %), XY
+    and YY +1 %, +5 to +8 %; cis XX, XY, YY within about 2 % (mostly inside the draw spread)'
+  source: 'downsampling on small data: lab report, not public (wrap-up #27, post-release/wrapup/a4)'
 family: interval_class_contacts
 golden:
 - interval_class_contacts/

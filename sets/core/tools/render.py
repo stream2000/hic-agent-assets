@@ -1311,6 +1311,19 @@ def combine(built, taken=(), side=(), guests=()):
         return {k for k, vs in seen.items() if len(vs) > 1 and (not alike_ok or any(v != vs[0] for v in vs))}
 
     renamed = {}
+    # One analysis view (wrap-up W1): where families differ on `view` only in that one family's default
+    # follows its recipe (assembly.view:<recipe parameter>:..., the compartment family: CustardPy's Juicer PC1 is per
+    # whole chromosome) and the others take the assembly's view, the template keeps one `view` with the recipe-following
+    # default. A cooler call still gets the assembly's view everywhere; a call whose recipe needs whole chromosomes
+    # runs every family on whole chromosomes instead of being refused.
+    views = {f: b['params']['view'] for f, b in built.items() if f != 'loop-family' and 'view' in b['params']}
+    following = {json.dumps(v, sort_keys=True): v for v in views.values()
+                 if str(v.get('default_from') or '').startswith('assembly.view:')}
+    if len(following) == 1 and all({k: x for k, x in v.items() if k != 'default_from'} ==
+                                    {k: x for k, x in next(iter(following.values())).items() if k != 'default_from'}
+                                    and str(v.get('default_from') or '').split(':')[0] == 'assembly.view' for v in views.values()):
+        shared = next(iter(following.values()))
+        built = {f: ({**b, 'params': {**b['params'], 'view': shared}} if f in views else b) for f, b in built.items()}
     hosts = {f: b for f, b in built.items() if f not in guests}
     clash_all = clashing(lambda b: b['params']) | leaking(built)
     seen_host = {}

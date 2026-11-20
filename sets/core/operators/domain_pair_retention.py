@@ -91,7 +91,11 @@ def run(ctx, inputs, params):
                          n_a_fraction=n['a_fraction'], frac_a_fraction=frac['a_fraction'],
                          n_jaccard=n['jaccard'], frac_jaccard=frac['jaccard'], not_evaluable=reason))
         if len(own):
-            best = pairs.sort_values(['i', 'jaccard', 'j'], ascending=[True, False, True]).drop_duplicates('i').set_index('i')
+            # a kept domain's best partner is the largest-Jaccard one among the partners that keep it (reciprocal
+            # rule), so status never shows retained with a partner below f; otherwise the largest Jaccard overall
+            f = np.float32(fraction)
+            pairs = pairs.assign(qualifies=(pairs.frac_a.to_numpy() >= f) & (pairs.frac_b.to_numpy() >= f))
+            best = pairs.sort_values(['i', 'qualifies', 'jaccard', 'j'], ascending=[True, False, False, True]).drop_duplicates('i').set_index('i')
             detail = own.assign(sample_a=a, condition_a=condition_of[a], sample_b=b, condition_b=condition_of[b],
                                 domain_index=np.arange(len(own)), retained=flags['reciprocal'])
             detail['best_start_b'] = detail.index.map(lambda k: other.start[best.j[k]] if k in best.index else np.nan)

@@ -107,6 +107,10 @@ delivers:
   note: When same depth runs, both depth branches call boundaries here. These comparison rows give every ordered
     pair's registered raw counts and the evaluable counts used in the retention calculation.
 limits:
+- text: The headline uses the standard cooltools count of all calls by default (calls=all). With calls=evaluable,
+    it counts only evaluable calls.
+  when: {}
+  card: true
 - text: 'With registered_sample_boundaries [enabled] and same depth off, full depth reads each sample''s registered
     boundary calls at this resolution and window. The counts use the selected calls rule on the sample''s own track.
     When same depth runs, both depth branches call boundaries with cooltools insulation and the same threshold rule.

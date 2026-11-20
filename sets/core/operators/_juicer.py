@@ -21,14 +21,13 @@ def format_of(obj):
 
 
 def require_cooler(obj, operator, also=()):
-    """The operator reads coolers, and the Juicer formats named in `also` (boundary_multifactor_insulation: dense and
-    .hic; reference DRF: dense)."""
+    """Require a cooler or one of the Juicer formats named in `also`."""
     if format_of(obj) != 'cooler' and format_of(obj) not in also:
         raise ValueError(f"{operator} reads cooler/mcool matrices; the matrix of {obj.facts.get('sample')} is "
-                         f"{format_of(obj)} (a Juicer map). Operators that read Juicer maps: boundary_multifactor_insulation "
-                         "(dense matrices and .hic), reference_drf and reference_drf_cosine (dense matrices), "
-                         "reference_drf_custardpy (dense matrices, .hic and cooler), compartment_call (method auto: CustardPy's PC1 on dense "
-                         "matrices and .hic); register an mcool for the others")
+                         f"{format_of(obj)} (a Juicer map). Juicer dense matrices and .hic are supported by "
+                         "insulation (method=custardpy_image), compartment_call (method=custardpy_juicer), and "
+                         "reference_drf_custardpy. reference_drf and reference_drf_cosine also support Juicer dense "
+                         "matrices. Register a cooler/mcool for other operators that require it.")
 
 
 def chrom_sizes(obj):

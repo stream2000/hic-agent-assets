@@ -134,7 +134,8 @@ delivers:
   - best_jaccard
   - best_overlap_a
   - best_overlap_b
-  note: best_* is the domain of B with the largest Jaccard index with this domain (empty when none overlaps);
+  note: best_* is the domain of B with the largest Jaccard index with this domain among those that keep it when it is
+    kept (reciprocal rule), else among all that overlap it (empty when none overlaps);
     best_overlap_a and best_overlap_b are the shares of the two lengths the overlap covers.
 limits:
 - text: When a sample with no domain is A, retention has no denominator and is empty, with the reason in the

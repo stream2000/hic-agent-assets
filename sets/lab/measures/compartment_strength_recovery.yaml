@@ -187,9 +187,10 @@ parameters:
         compartment and saddle tutorials (vocabulary/scales/compartment_bin_size)'
   view:
     level: runtime_slot
-    default_from: assembly.view
+    default_from: assembly.view:compartment_method:custardpy_juicer=chrom
     source:
-      library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+    - {library: 'arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)'}
+    - {tool: CustardPy, version: 3.5.1, where: 'makeEigen.sh computes PC1 per whole chromosome: with compartment_method custardpy_juicer the view is chrom'}
   compartment_axis:
     level: runtime_slot
     default: E1

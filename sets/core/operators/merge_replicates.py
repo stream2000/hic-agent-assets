@@ -146,15 +146,22 @@ def run(ctx, inputs, params):
     params, inherited = balance_like(params, inputs.get('like') or [], POOL_INHERITED)
     if params['rebalance']:
         weights, stats = balance_in_memory(clr, params, ctx.nproc)
-        # This is measured failure of a requested computation, not a speculative precheck.
-        if not np.all(stats['converged']) or not np.isfinite(weights).any():
-            raise ValueError('merged matrix balancing did not converge or yielded no finite weights')
+        # A balance with no finite weight is a failure; one that did not converge keeps its final weights, as cooler's
+        # default --convergence-policy store_final does and cooltools reads them (D114, as rebalance_matrix).
+        if not np.isfinite(weights).any():
+            raise ValueError('merged matrix balancing yielded no finite weights')
+        converged = np.atleast_1d(stats['converged']).astype(bool)
+        regions = list(clr.chromnames) if params['cis_only'] else ['ALL']
+        failed = [r for r, ok in zip(regions, converged) if not ok]
     facts['binning'] = {'bin_size': int(clr.binsize)}
     facts['reference'] = matrices[0].facts['reference']
     facts['balance_parameters'] = {key: params[key] for key in BALANCE}
     if params['rebalance']:
         # Same shape as registered matrices' weight attributes, so consumers' checks can compare.
-        facts['weights'] = {params['weight']: dict(facts['balance_parameters'], converged=bool(np.all(stats['converged'])))}
+        # converged: true when every region converged; otherwise as cooler stores it, one flag per chromosome under
+        # cis_only (read by dataset.unconverged_notes) and one for the genome otherwise
+        facts['weights'] = {params['weight']: dict(facts['balance_parameters'], converged=True if not failed else
+                                                   [bool(c) for c in converged] if params['cis_only'] else False)}
     if inherited:
         facts['balance_like'] = {'matrices': [o.object_id for o in inputs['like']], 'inherited': inherited}
     write_json(ctx, 'merge.json', dict(facts, sum=int(clr.info['sum'])))
@@ -169,6 +176,12 @@ def run(ctx, inputs, params):
             effective.update(inherited)
     if effective:
         stats['effective_params'] = effective
+    if params['rebalance'] and failed:
+        stats['data_notes'] = [
+            f"balance did not converge after {params['max_iters']} iterations for {facts['sample']} (pooled "
+            f"{', '.join(members)}) on " + ('the whole genome' if failed == ['ALL'] else ', '.join(failed))
+            + f" ({int(clr.info['sum'])} contacts, {int(clr.binsize)} bp bins); the run uses the final weights, as "
+            "cooler (--convergence-policy store_final) and cooltools do, so read its results with that in mind"]
     if not params['rebalance']:
         stats['unused_params'] = {key: 'rebalance=false: this step only merges raw counts and does not balance; balancing is in the rebalancing step that follows'
                                   for key in [*BALANCE, 'weight']}
