@@ -19,6 +19,11 @@ from . import _chromnames
 from ._common import one, read_table, outputs
 
 COLUMNS = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2', 'value']
+# values=pearson holds about fifteen dense float64 arrays of the view region's bins squared: measured peak 0.12 GB at 1000
+# bins, 1.9 GB at 4000, 4.4 GB at 6000, 7.8 GB at 8000 (bins squared; chr1 at 10 kb, 25k bins, would need about 76 GB);
+# the same cap as hic_region_matrix's MAX_PEARSON_BINS, so the two recipes of one measure refuse at the same size
+# (post-release/cleanup/size-guard/measure2.txt, 11-20)
+MAX_PEARSON_BINS = 6000
 FILE = 'result/cooler_region_matrix.tsv'
 
 
@@ -78,6 +83,15 @@ def pearson_block(oe, rows, cols):
     return np.clip(r, -1.0, 1.0)
 
 
+def held_resolutions(clr):
+    """The bin sizes of the file the bound cooler is in (an .mcool's resolutions; a single .cool its own)."""
+    path, _, group = clr.uri.partition('::')
+    try:
+        return [int(cooler.Cooler(f'{path}::{g}').binsize) for g in cooler.fileops.list_coolers(path)]
+    except Exception:   # the file cannot be listed: the bound matrix's own bin size
+        return [int(clr.binsize)]
+
+
 def pearson_pixels(clr, norm, first, second, view, table, resolution):
     """The Pearson map's entries of region x region2 as the stored upper triangle (bin1 <= bin2); only finite entries."""
     inside = view.loc[(view.chrom == first[0]) & (view.start <= first[1]) & (view.end >= first[2])
@@ -88,6 +102,16 @@ def pearson_pixels(clr, norm, first, second, view, table, resolution):
                          f'{second[0]}:{second[1]}-{second[2]} do not (give a whole chromosome view, or one region per arm)')
     window = inside.iloc[0]
     lo, hi = clr.extent(f'{window.chrom}:{window.start}-{window.end}')
+    if hi - lo > MAX_PEARSON_BINS:
+        size = int(window.end) - int(window.start)
+        least = -(-size // MAX_PEARSON_BINS)
+        held = sorted(r for r in held_resolutions(clr) if r >= least)
+        advice = (f'the smallest bin size this file holds that is allowed is {held[0]} bp' if held else
+                  f'this file holds no bin size of {least} bp or more')
+        raise ValueError(f"values=pearson correlates the whole view region {window['name']} ({hi - lo} bins at {resolution} bp) "
+                         f'in memory, about {0.12 * ((hi - lo) / 1000) ** 2:.0f} GB; the operator takes at most '
+                         f'{MAX_PEARSON_BINS} bins (the cap of the Juicer recipe too): a bin size of at least {least} bp is '
+                         f'needed for this region, and {advice}')
     balance = False if norm == 'NONE' else norm
     a = np.asarray(clr.matrix(balance=balance)[lo:hi, lo:hi], dtype='float64')
     n = a.shape[0]

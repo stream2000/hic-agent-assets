@@ -8,6 +8,7 @@ inputs:
   hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the samples, read only with arrowhead_domains [enabled].'}
   reference_matrices: {type: matrix}
   tads: {type: tad_set, count: {min: 0, max: 1}, basis: 'The one domain (TAD) set named in tad_sets.'}
+  reference_hics: {type: hic_file, count: {min: 0}, basis: 'The control condition''s .hic files, read only with arrowhead_positions [enabled].'}
 parameters:
   window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
   windows: {type: 'list[int]', basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
@@ -23,6 +24,7 @@ parameters:
   registered_sample_boundaries: {type: 'list[string]', basis: 'Switch: [enabled] takes each sample''s registered boundary calls at this bin size and window (the dataset''s files.boundaries, e.g. CustardPy insulation strong boundaries) as its boundaries at full depth instead of calling them on its insulation track; on by default when every selected sample has them at this bin size for every window; give [] to call boundaries on every sample. Equal-depth draws are always called (the registered calls exist only at each sample''s own depth).; in the domain family it decides the pooled reference positions only: with registered_boundary_source domain_ends the fixed domains lie between the ends of the control replicates'' registered domain calls'}
   registered_boundary_source: {type: string, basis: 'Which registered calls registered_sample_boundaries reads as each sample''s boundaries: boundaries (the dataset''s files.boundaries, e.g. CustardPy insulation strong boundaries at the window; the default) or domain_ends (the ends of its registered domain calls, files.features.tad, e.g. Juicer Arrowhead TADs: every domain start and end as a boundary bin). Read only with registered_sample_boundaries [enabled].; in the domain family only domain_ends changes the pooled reference positions (the fixed domains); with boundaries they are called on the pooled control map as without the switch'}
   tad_sets: {type: 'list[string]', default: [], basis: Optional TAD interval set from a pooled caller reference; empty calls reference boundaries on the pooled matrix.}
+  arrowhead_positions: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the fixed domains of domain_strength, domain_score and domain_rescaled_pileup are the control condition''s Juicer Arrowhead domains instead of the intervals between boundaries called on the pooled control map: Arrowhead on each control replicate''s .hic, the calls pooled with exact duplicates read once (D104; the lab pipeline and Rao 2014 call Arrowhead once on the merged control map, which is not registered here). The measures'' id says arrowhead_pooled. adjacent_domain_contacts keeps the called boundaries (Arrowhead domains nest and have no defined neighbours). An empty list (default) does not.'}
   pileup_expected: {type: string, basis: 'What the rescaled pileup is divided by: cis_expected (the cooltools cis expected of the sample, each window by its own expected) or shifted_controls (coolpup.py''s own randomly shifted control windows).'}
   pileup_size: {type: int, basis: 'Side of the rescaled pileup in bins (coolpup.py --rescale_size).'}
   pileup_flank: {type: float, basis: 'Flank on each side of a domain in domain sizes (coolpup.py --rescale_flank); 1.0 makes the domain the central third of the pileup.'}
@@ -35,10 +37,11 @@ parameters:
   tad_annotations: {type: 'list[string]', default_from: dataset.registered_features:tad, basis: 'Switch: given [enabled], counts the TAD annotations (e.g. Arrowhead) that come with the dataset: number and length per sample; samples without annotations are not counted. An empty list does not. On by default exactly when the dataset registers TAD / domain annotations for the selected samples (files.features.tad), otherwise the item does not appear.'}
 steps:
 - {include: reference-boundary-calls, as: reference, bind: {matrices: reference_matrices}}
-- {include: domain-strength, as: strength, bind: {matrices: matrices, domains: reference.boundaries}}
+- {include: arrowhead-positions, as: arrowhead_positions, when: $arrowhead_positions, bind: {reference_hics: reference_hics}}
+- {include: domain-strength, as: strength, bind: {matrices: matrices, domains: [{from: reference.boundaries, when: {not: $arrowhead_positions}}, {from: arrowhead_positions.positions, when: $arrowhead_positions}]}}
 - {include: domain-adjacent, as: adjacent, when: $adjacent_domains, bind: {matrices: matrices, expected: strength.expected, domains: reference.boundaries}}
-- {include: domain-score, as: score, when: $domain_scores, bind: {matrices: matrices, expected: strength.expected, domains: reference.boundaries}}
-- {include: domain-rescaled-pileup, as: pileup, when: $rescaled_pileup, bind: {matrices: matrices, expected: strength.expected, domains: reference.boundaries, tads: tads}}
+- {include: domain-score, as: score, when: $domain_scores, bind: {matrices: matrices, expected: strength.expected, domains: [{from: reference.boundaries, when: {not: $arrowhead_positions}}, {from: arrowhead_positions.positions, when: $arrowhead_positions}]}}
+- {include: domain-rescaled-pileup, as: pileup, when: $rescaled_pileup, bind: {matrices: matrices, expected: strength.expected, domains: [{from: reference.boundaries, when: {not: $arrowhead_positions}}, {from: arrowhead_positions.positions, when: $arrowhead_positions}], tads: tads}}
 - {include: domain-calls, as: calls, bind: {matrices: matrices, expected: strength.expected}}
 - {include: domain-count-change, as: count, bind: {summary: calls.summary}}
 - {include: domain-retention, as: retention, when: $domain_retention, bind: {domains: calls.domains}}
@@ -46,6 +49,7 @@ steps:
 - {include: registered-tads, as: registered, when: $tad_annotations, bind: {registered_tads: registered_tads}}
 outputs:
   reference_domains: {type: boundary_set, from: reference.boundaries}
+  arrowhead_reference_domains: {type: tad_set, from: arrowhead_positions.positions, when: $arrowhead_positions}
   domain_summary: {type: feature_summary_table, from: calls.summary}
   count_pairs: {type: metric_table, from: count.pairs}
   strength: {type: metric_table, from: strength.summary}

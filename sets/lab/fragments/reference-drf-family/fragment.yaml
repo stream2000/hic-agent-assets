@@ -117,6 +117,7 @@ parameters:
       without clustering. This is descriptive grouping, not a significance test.
   segment_calling:
     type: string
+    default: native
     basis: placeholder
   drf_similarity:
     type: string

@@ -7,8 +7,8 @@ computes: 'the fraction of a sample''s own domains that have a domain of another
 says: Each sample calls its own boundaries on its own insulation track and forms its own domains between adjacent
   boundaries (the domain family's caller, no pooled map). For every ordered pair of samples, a domain of A is kept in
   B when some domain of B overlaps it by at least overlap_fraction (0.9 by default) of the length of A and of the
-  length of B (bedtools intersect -f 0.9 -r -u); one number per control sample -> treated sample pair, beside the pairs
-  of control replicates. Two other readings of the same overlaps are given beside it, as the study papers also
+  length of B (bedtools intersect -f 0.9 -r -u); one number per control sample -> treated sample pair, beside the replicate pairs
+  within the control and within the treated condition. Two other readings of the same overlaps are given beside it, as the study papers also
   write them, the overlap as a fraction of A only (bedtools -f, no -r) and the best Jaccard index of a domain with the
   domains of B; they are different numbers and not the primary one. It does not say whether the boundaries moved
   (boundary_retention matches boundary positions) or whether the domains got weaker (domain_strength).
@@ -43,7 +43,7 @@ bias: A domain is kept or not kept by the interval rule alone; a domain split in
   at 0.9 although its boundaries did not move. The domains are called by each sample on its own track, so the
   number of domains (and so how many can be matched) follows depth and the caller's threshold.
 baselines:
-- pairs of control replicates (rows of the same table with A and B both in the control)
+- pairs of replicates within the control and within the treated condition
 primary: Single-sample cross retention, one number per control sample -> treated sample pair, at overlap_fraction
   (0.9 by default), reciprocal
 secondary:
@@ -91,7 +91,8 @@ delivers:
   - frac_jaccard
   - not_evaluable
   note: One row per ordered sample pair; rows with A in the control and B treated are the primary number
-    (frac_retained_in_b, reciprocal overlap), rows with A and B both in the control the control replicate pairs.
+    (frac_retained_in_b, reciprocal overlap). Rows with A and B in the same condition give the replicate baseline
+    for that condition.
     frac_a_fraction and frac_jaccard are the other two readings of the same overlaps. Read the primary number on the
     branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).
 - quantity: Whether domain retention exceeds replicate variation

@@ -137,7 +137,7 @@ parameters:
       source:
         tool: CustardPy
         version: 3.5.1
-        where: cooltools_insulation.py:219
+        where: InsulationScore.py (calceach)
   bin_size:
     level: runtime_slot
     default_from: dataset.shared_resolution_near:25000

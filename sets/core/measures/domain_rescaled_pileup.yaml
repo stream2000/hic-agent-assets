@@ -125,6 +125,12 @@ delivers:
   note: The rescaled observed-over-expected matrix, one row per pixel (pileup_size x pileup_size); the domain is the central
     block, flanks around it.
 limits:
+- text: With arrowhead_positions the fixed domains are Juicer Arrowhead domains called on each control replicate's .hic
+    and pooled, exact duplicates read once (D104); the replicates pooled are named in the positions' facts (pooled.replicates,
+    called_on). The lab pipeline and Rao 2014 call Arrowhead once on the merged control map instead, so this is a different
+    reading (its own id kind, arrowhead_pooled); a domain shifted by one bin between replicates is kept twice.
+  when:
+    arrowhead_positions: 'on'
 - text: 'cooler/mcool input: a Juicer .hic-only dataset is converted to a cooler at compile by the engine (the hic_to_cooler
     step, named in the plan and the receipt) and the pileup reads the converted cooler (the .hic normalization as the weight),
     not the Juicer vectors.'
@@ -152,9 +158,7 @@ limits:
 card_value:
   table: domain_pileup/summary.tsv
   where:
-    metric:
-    - domain_oe
-    - all
+    metric: '["domain_oe","all"]'   # the cell as domain_pileup writes it (metric name, annotation), not a list of values
   rows_by:
   - window_bp
   - condition
@@ -172,7 +176,24 @@ depth_sensitive:
 family: domain_rescaled_pileup
 golden:
 - domain_rescaled_pileup/
+- domain_calls_arrowhead
 parameters:
+  arrowhead_resolution:
+    level: profile_overridable
+    default: 25000
+    applies_with:
+      domain_source:
+      - arrowhead_pooled
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: 'juicer_callTAD.sh: 25 kb, the resolution of the lab''s registered domains'
+    alternatives:
+    - value: 10000
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: 'Juicer wiki: 10 kb at medium depth, 5 kb at high depth'
   window:
     level: runtime_slot
     multiple_of: bin_size
@@ -283,6 +304,9 @@ id_parts:
   domain_source:
     cases:
     - when:
+        arrowhead_positions: 'on'
+      kind: arrowhead_pooled
+    - when:
         tad_sets: 'on'
       kind: external
     - when:
@@ -292,4 +316,4 @@ id_parts:
     - kind: called
     note: called = the fixed domains between adjacent boundaries called on the pooled control map, cut at each window; domain_ends
       = the fixed domains between adjacent ends of the control replicates' registered domain calls (files.features.tad),
-      the same for every window; external = the one domain set named in tad_sets
+      the same for every window; external = the one domain set named in tad_sets; arrowhead_pooled = the control's Arrowhead domains, called on each replicate's .hic and pooled (D104)

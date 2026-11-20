@@ -20,5 +20,5 @@ retired_values:
   auto: 'compartment_method auto is retired: it ran cooltools eigs_cis on a cooler and CustardPy''s Juicer PC1 (h1d) on
     a .hic under one measure id, two recipes whose E1 differ (another tool and another view). Leave compartment_method out:
     the default now follows the selected samples'' matrix format (cooltools when every sample has a cooler/mcool at the
-    bin size, custardpy_juicer when they are .hic-only, refused on a selection that mixes the two), and each recipe has
+    bin size, custardpy_juicer when they are .hic-only, cooltools with the .hic-only samples converted on a selection that mixes the two), and each recipe has
     its own id ([e1_recipe=cooltools_e1] or [e1_recipe=juicer_pc1]). Or give cooltools or custardpy_juicer.'

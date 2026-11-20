@@ -55,7 +55,9 @@ delivers:
 limits:
 - text: 'cooler/mcool input: the insulation track is computed by cooltools insulation from the cooler. A .hic-only dataset is converted to cooler at compile by the engine (the hic_to_cooler step, named in the plan and the receipt), and the track is computed on the converted cooler, not from the Juicer vectors of the .hic.'
   when: {}
-- text: Pearson only (Spearman or per-chromosome values are other readings and not given), and the tracks are used at full depth, not depth-matched.
+- text: The measure gives genome-wide Pearson r at full depth (Spearman or per-chromosome values are other readings and not given).
+  when: {}
+- text: Compare r only across pairs of comparable sequencing depth, including comparisons of within-condition with across-condition pairs.
   when: {}
 card_value:
   table: insulation_track_correlation/correlation.tsv
@@ -69,7 +71,10 @@ card_value:
   mean: true
 depth_sensitive:
   sensitive: false
-  basis: insulation at fixed bins keeps its expected value under downsampling (genome mean log2 insulation unchanged within seed spread at 8-fold); the noise of the scores, and so r, moves with depth, which is why replicates of different depth correlate less than their agreement would
+  basis: insulation at fixed bins keeps its expected value under downsampling (genome mean log2 insulation unchanged
+    within seed spread at 8-fold); the noise of the scores, and so r, moves with depth, so replicates of different
+    depth correlate less than their agreement would. Values of r from pairs at unequal depths are therefore not
+    directly comparable, including within-condition versus across-condition pairs.
   source: 'downsampling on small data: lab report, not public (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
 golden:
 - insulation_profile/
@@ -90,7 +95,7 @@ parameters:
       source:
         tool: CustardPy
         version: 3.5.1
-        where: cooltools_insulation.py:219
+        where: InsulationScore.py (calceach)
   bin_size:
     level: runtime_slot
     default_from: dataset.shared_resolution_near:25000

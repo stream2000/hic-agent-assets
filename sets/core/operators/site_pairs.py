@@ -11,7 +11,8 @@ second on the same chromosome, within the same midpoint distance range. coolpup.
 its explicit pairs are a bedpe (kind "bedpe": rows with both ends, filtered on |centre2 - centre1| between mindist and
 maxdist), so the A x B pairs are that bedpe written out. The upstream site is anchor 1 of each row, as in the one-set
 case (measure_loops reads the upper triangle); the 3x3 centre of a snippet is the same either way, only the cells map of
-a pair with its A site downstream is transposed. A pair that two sites in both sets form twice is kept once."""
+a pair with its A site downstream is transposed. A pair that two sites in both sets form twice is kept once, and a
+site in both sets is never paired with itself."""
 import cooler
 import numpy as np
 import pandas as pd
@@ -48,7 +49,9 @@ def cross_pairs_of(sites, partners, min_distance, max_distance):
         i, j = np.meshgrid(np.arange(len(a)), np.arange(len(b)), indexing='ij')
         i, j = i.ravel(), j.ravel()
         d = np.abs(b_mid[j] - a_mid[i])
-        keep = (d >= min_distance) & (d <= max_distance)
+        # a site in both sets is not a pair with itself (min_distance 0 let it through as an on-diagonal snippet; G6 F6)
+        same = (a.start.to_numpy()[i] == b.start.to_numpy()[j]) & (a.end.to_numpy()[i] == b.end.to_numpy()[j])
+        keep = (d >= min_distance) & (d <= max_distance) & ~same
         i, j = i[keep], j[keep]
         a_first = a_mid[i] <= b_mid[j]
         s1, e1 = np.where(a_first, a.start.to_numpy()[i], b.start.to_numpy()[j]), np.where(a_first, a.end.to_numpy()[i], b.end.to_numpy()[j])

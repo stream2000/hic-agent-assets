@@ -9,8 +9,9 @@ says: 'Per sample, the share of contacts whose two ends are on different chromos
   every chromosome of the file; the 20 kb split over the analysed chromosomes from bin-start distances at the matrix
   QC''s resolution (bins of at most 10 kb; empty with the reason otherwise). When the dataset registers alignment /
   pair statistics reports (with an mcool or a .hic), the tools'' own numbers are given beside them (source=report):
-  the same trans fraction where the matrix holds the reported pairs, and the exact 20 kb cut. A .hic converted at
-  bins coarser than 10 kb has the 20 kb split from its report only. Per chromosome trans fractions and chromosome-pair enrichment are chromosome_pair_enrichment.'
+  the same trans fraction where the matrix holds the reported pairs, and the exact 20 kb cut over all chromosomes. A .hic converted at
+  bins coarser than 10 kb has the 20 kb split from its report only. See chromosome_pair_enrichment for per-chromosome trans fractions, which count trans contacts only with
+  other analysed chromosomes, and for chromosome-pair enrichment.'
 user_says:
 - what fraction of the contacts are interchromosomal (trans) in each sample, the trans / cis ratio
 - percentage of inter-chromosomal Hi-C contacts per library, cis versus trans contacts
@@ -36,9 +37,9 @@ bias: 'The trans fraction is a library-quality number as much as a biological on
   breakage raise it (that is why the pipelines'' QC reports it), so a difference between conditions can be how
   the libraries were made; read it with library_batches. The matrix counts what entered the matrix (after the
   pipeline''s filters), the report what the aligner kept; on the lab RPE maps (CustardPy, matrix from the
-  deduplicated pairs) the two agree exactly. The matrix 20 kb split uses bin-start distances and overstates the share
-  at or beyond 20 kb by up to about one bin: 0.021-0.027 at 10 kb, 0.010-0.012 at 5 kb on the same maps; the report
-  row is the exact cut.'
+  deduplicated pairs) their trans fractions agree exactly. With 10 kb bins on these maps, the matrix cis long-range share over
+  autosomes is 0.020-0.026 higher than the exact all-chromosome report share. Bin-start distances can count
+  contacts up to one bin closer than 20 kb as long-range.'
 baselines: []
 primary: trans fraction of each sample from its matrix (source=matrix)
 secondary:
@@ -77,9 +78,11 @@ limits:
     report rows (the matrix gives it from bin starts, bins of at most 10 kb), so a sample whose map has no bins of at
     most 10 kb (e.g. a .hic converted at a coarser bin size) and no registered report has no 20 kb value.'
   when: {}
-- text: 'The matrix 20 kb split needs bins of at most 10 kb (matrix QC reads the coarsest stored resolution not
-    coarser than 10 kb); a map without them (a .hic read through its cooler conversion at a coarser bin size, an mcool without
-    a 10 kb resolution) gets an empty value with the reason, not a number from coarse bins.'
+- text: The matrix 20 kb split covers the analysed chromosomes (autosomes by default). The report split covers
+    all chromosomes.
+  when: {}
+- text: The matrix 20 kb split uses the coarsest available resolution of at most 10 kb. For coarser maps, including
+    coarse .hic conversions, the matrix row gives an empty value and the reason.
   when: {}
 card_value:
 - table: contact_fractions/fractions.tsv

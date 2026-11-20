@@ -203,7 +203,7 @@ parameters:
         where: the eigenvector most correlated with GC
   compartment_method:
     level: runtime_slot
-    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer
+    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer,mixed=cooltools
     source:
     - tool: cooltools
       version: 0.7.0

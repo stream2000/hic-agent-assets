@@ -143,6 +143,12 @@ delivers:
   note: One row per fixed domain (anchors.tsv gives its interval in both anchor columns); n_valid is the number of
     finite in-domain pixels, n_total the number of in-domain pixels the diagonal mask leaves.
 limits:
+- text: With arrowhead_positions the fixed domains are Juicer Arrowhead domains called on each control replicate's .hic
+    and pooled, exact duplicates read once (D104); the replicates pooled are named in the positions' facts (pooled.replicates,
+    called_on). The lab pipeline and Rao 2014 call Arrowhead once on the merged control map instead, so this is a different
+    reading (its own id kind, arrowhead_pooled); a domain shifted by one bin between replicates is kept twice.
+  when:
+    arrowhead_positions: 'on'
 - text: 'cooler/mcool only: measure_domains reads the cooler (no Juicer path); a .hic dataset needs its .mcool.'
   when: {}
 - text: The pooled matrix (the control replicates merged) is not a biological replicate.
@@ -172,7 +178,24 @@ depth_sensitive:
 family: domain_score
 golden:
 - domain_score
+- domain_calls_arrowhead
 parameters:
+  arrowhead_resolution:
+    level: profile_overridable
+    default: 25000
+    applies_with:
+      boundary_source:
+      - arrowhead_pooled
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: 'juicer_callTAD.sh: 25 kb, the resolution of the lab''s registered domains'
+    alternatives:
+    - value: 10000
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: 'Juicer wiki: 10 kb at medium depth, 5 kb at high depth'
   window:
     level: runtime_slot
     multiple_of: bin_size
@@ -234,10 +257,13 @@ id_parts:
   boundary_source:
     cases:
     - when:
+        arrowhead_positions: 'on'
+      kind: arrowhead_pooled
+    - when:
         registered_sample_boundaries: 'on'
         registered_boundary_source: domain_ends
       kind: domain_ends
     - kind: called
     note: 'the fixed domains lie between adjacent positions of the pooled control: domain_ends = the ends of the control
       replicates'' registered domain calls (files.features.tad), called = boundaries called on the pooled control map at
-      each window; both depth branches read the same positions'
+      each window; both depth branches read the same positions; arrowhead_pooled = the control''s Arrowhead domains, called on each replicate''s .hic and pooled (D104)'

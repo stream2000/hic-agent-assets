@@ -682,6 +682,10 @@ def _one_family(query, measures):
     # data to it, not only a switch: it stays as the caller gives it
     unnamed -= {p for f in named if f in alias
                 for p in load(SET / 'fragments' / f / 'fragment.yaml').get('parameters') or {}}
+    # a switch that picks where a named measure's include reads an input ({from, when} items of its bind: the domain
+    # family's fixed domains from the called boundaries or from the control's Arrowhead domains) is the caller's
+    unnamed -= {w for s in fragment['steps'] if s.get('include') in named for v in (s.get('bind') or {}).values()
+                if isinstance(v, list) for item in v if isinstance(item, dict) for w in _gates(item.get('when'))}
     off |= unnamed
     # a family whose full-depth steps change when its same-depth block runs (boundary family: full depth is called
     # like the draws, the registered calls read beside, so full and same depth differ only in depth) reads the
@@ -1354,7 +1358,7 @@ def combine(built, taken=(), side=(), guests=()):
 
 
 DEFAULT_KEYS = ('default', 'default_from', 'dataset_default')
-MARK_KEYS = ('depth_match',)   # markers the engine reads off a parameter (equal-depth switch)
+MARK_KEYS = ('depth_match', 'only_with')   # markers the engine reads off a parameter (equal-depth switch; a parameter read only beside another)
 
 
 def _refs(value):
@@ -1379,10 +1383,11 @@ def member_defaults(members):
     the load check's family consistency and default_mismatches see to it that the others say the same."""
     lists = {c['name']: c['list'] for c in VOCAB['concepts'] if c.get('list')}
     out = {}
+    split = set(shared_choices(members))   # members that differ on a runtime slot: the family fragment gives the group's
     for m in members:
         for key, entry in m['parameters'].items():
             value = {k: entry[k] for k in ('default', 'default_from') if k in entry}
-            if '.' in key or not value:
+            if '.' in key or not value or key in split:
                 continue
             for name in (key, lists.get(key)):
                 if name:
@@ -1392,6 +1397,74 @@ def member_defaults(members):
                     one = (name == key and lists.get(key) and isinstance(value.get('default'), list)
                            and value['default'])
                     out.setdefault(name, {'default': value['default'][0]} if one else value)
+    return out
+
+
+def shared_choices(members):
+    """{parameter: {value: [measures]}} of the runtime slots on which the members of one fragment group declare different
+    defaults (D109: reference_drf_script_segments is CustardPy's own segment table, segment_calling=custardpy_script,
+    while the other DRF measures default to native). The group's default for such a slot is the family fragment's own;
+    a composition that names measures which agree on another value takes theirs (choice_overrides)."""
+    values = {}
+    for m in members:
+        for key, entry in (m.get('parameters') or {}).items():
+            if '.' in key or entry.get('level') != 'runtime_slot' or 'default' not in entry:
+                continue
+            values.setdefault(key, {}).setdefault(json.dumps(entry['default'], sort_keys=True), []).append(m['measure'])
+    return {k: {json.loads(v): sorted(ms) for v, ms in sorted(byv.items())} for k, byv in sorted(values.items()) if len(byv) > 1}
+
+
+def group_default(fragment, key):
+    """The family fragment's own default of a parameter (the group's default where its members differ), else None."""
+    entry = (load(SET / 'fragments' / fragment / 'fragment.yaml').get('parameters') or {}).get(key) or {}
+    return entry.get('default')
+
+
+def choice_overrides(families, measures, asked, given):
+    """(overrides, notes, problems) for the shared runtime slots of the composed families (shared_choices): the named
+    measures of a family that declare such a slot agree on a value other than the group's default -> that value, with a
+    note the delivery carries as it carries switched_on; they disagree -> a refusal naming both values (one name, one
+    meaning: one parameter cannot hold two values in one plan), which the call raises unless it gives the slot itself
+    (api.compose; the composer does not see the call's params). A slot the request gives itself is left alone."""
+    overrides, notes, problems = {}, [], []
+    for fam, part in families.items():
+        members = strict_members(fam, measures)
+        for key, by_value in shared_choices(members).items():
+            if key in given:
+                continue
+            named = {m: (measures[m].get('parameters') or {})[key]['default'] for m in
+                     sorted({e['measure'] for e in part} & asked) if key in (measures[m].get('parameters') or {})}
+            values = {json.dumps(v, sort_keys=True): v for v in named.values()}
+            if len(values) > 1:
+                said = '; '.join(f"{', '.join(m for m, v in named.items() if v == value)} {key}={value}"
+                                 for value in values.values())
+                problems.append({'param': key, 'what': f'the named measures declare different {key}',
+                                 'hint': f'{said}. One plan takes one {key}: give {key} to choose one, or compose the '
+                                         'measures separately.'})
+                continue
+            if not values:
+                continue
+            value = next(iter(values.values()))
+            if value == group_default(fam, key):
+                continue
+            overrides[key] = {'default': value}
+            notes.append({'switch': key, 'measures': sorted(named),
+                          'note': f"{key}={value} for the named {', '.join(sorted(named))}, as the measure declares "
+                                  f"(the family default is {group_default(fam, key)}; give {key} to choose another)"})
+    return overrides, notes, problems
+
+
+def shared_default_problems(measures):
+    """A fragment group whose members declare different defaults of a runtime slot needs the family fragment's own
+    default for it (the value a composition that names none of them takes)."""
+    out = []
+    for path in sorted((SET / 'fragments').glob('*/fragment.yaml')):
+        fam = path.parent.name
+        for key, by_value in shared_choices(strict_members(fam, measures)).items():
+            if group_default(fam, key) is None:
+                said = '; '.join(f"{', '.join(ms)}: {v}" for v, ms in by_value.items())
+                out.append(f'fragments/{fam}: its measures declare different {key} defaults ({said}); give the '
+                           f'fragment parameter {key} a default, the group\'s value when the named measures do not choose')
     return out
 
 
@@ -2335,7 +2408,7 @@ def measure_selection(request, measures=None):
              if isinstance(e, str) or 'when' not in e} | set(out['resolved'].values())
     on, give = {}, {}
     for e in entries:
-        for gate in _gates(e.get('when')):
+        for gate in sorted(_gates(e.get('when'))):   # a set: the notes' order changed with the hash seed
             if e['measure'] in asked and gate not in (request.get('parameter_overrides') or {}):
                 if gate in switches:
                     on.setdefault(gate, []).append(e['measure'])
@@ -2365,9 +2438,15 @@ def measure_selection(request, measures=None):
                        for f, part in families_of(query, measures).items()}
     named = [x for f, part in families_of(query, measures).items()
              for x in switch_problems(dict(query, measures=part), measures, f)]
+    chosen, choice_notes, refused = choice_overrides(families_of(query, measures), measures, asked,
+                                                     set(request.get('parameter_overrides') or {}))
     if named:
         out['problems'] = [{'measure': None, 'what': x} for x in named]
         return out
+    out['choices_refused'] = refused
+    if chosen:
+        head['parameter_overrides'] = {**(head.get('parameter_overrides') or {}), **chosen}
+        out['switched_on'] += choice_notes
     out['head'] = head
     return out
 
@@ -2922,7 +3001,7 @@ def _plan_job(job):
 def main(check):
     measures = registry()
     vocab, means = vocabulary()
-    problems, changed = (status_problems(measures) + depth_sensitive_problems(measures) + compares_problems(measures) + equal_depth_definition_problems(measures) + sign_problems(measures) + scale_problems(measures) + source_problems(measures)
+    problems, changed = (status_problems(measures) + shared_default_problems(measures) + depth_sensitive_problems(measures) + compares_problems(measures) + equal_depth_definition_problems(measures) + sign_problems(measures) + scale_problems(measures) + source_problems(measures)
                          + english_problems(measures, 'measures') + english_problems(vocabulary_entries(vocab), 'vocabulary')
                          + english_problems(set_files('fragment'), 'fragments')
                          + english_problems(set_files('query'), 'queries')

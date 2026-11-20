@@ -190,7 +190,9 @@ delivers:
   note: metric is the class pair (XX, XY, YY), value its mean O/E over n_pairs bin pairs; contact cis (in the band
     low_bp-high_bp, high_bp -1 = no end) or trans; class_a and class_b name the classes; oe_of_sums is the summed
     observed over the summed expected (SIMA's block score without its +1); observed_over_shuffled is value over the
-    mean of the n_draws shuffled draws, shuffle_p = (n_draws_at_least + 1) / (n_draws + 1).
+    mean of the n_draws shuffled draws, shuffle_p = (n_draws_at_least + 1) / (n_draws + 1). With class_trans, the trans rows
+    also carry trans_pairs_skipped, the chromosome pairs of that sample left out of the trans sums because no finite positive
+    trans expected exists for them (the pairs are named in the table's facts).
 - quantity: Class-pair O/E per condition and its log2 ratio to the reference condition
   table: interval_class_contacts/conditions.tsv
   columns:

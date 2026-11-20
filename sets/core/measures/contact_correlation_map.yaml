@@ -78,7 +78,7 @@ delivers:
 limits:
 - text: 'The recipe needs a cooler/mcool at the bin size. A .hic-only sample is converted to a cooler first when the engine''s conversion applies; for the .hic''s own correlation map use contact_correlation_map_juicer.'
   when: {}
-- text: 'The whole chromosome is correlated at once (bins squared by bins), so a whole chromosome is drawn at 100 kb or coarser; finer bins are for a region of a smaller chromosome.'
+- text: 'The whole chromosome is correlated at once (bins squared by bins), so a whole chromosome is drawn at 100 kb or coarser; finer bins are for a region of a smaller chromosome. Both recipes refuse a view region of more than 6000 bins (measured: about 4.4 GB for the cooler recipe; Juicer pearsons under its 4 GB heap) and name the smallest bin size the file holds that fits.'
   when: {}
 - text: 'The equal-depth maps are one random draw (seed 0); the correlations carry sampling noise, most in sparse rows.'
   when: {}

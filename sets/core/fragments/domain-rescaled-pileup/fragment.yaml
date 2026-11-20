@@ -5,7 +5,7 @@ does: 'The aggregate map of a set of domains, each rescaled with its flanks to o
 inputs:
   matrices: {type: matrix}
   expected: {type: expected_table}
-  domains: {type: boundary_set, count: {min: 1, max: 1}}
+  domains: {type: [boundary_set, tad_set], count: {min: 1, max: 1}, basis: 'The fixed domains: the boundaries called on the pooled control map (domains between adjacent boundaries) or a domain set read as its intervals (the control''s pooled Arrowhead domains).'}
   tads: {type: tad_set, count: {min: 0, max: 1}, basis: 'The one domain (TAD) set named in tad_sets.'}
 parameters:
   window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity). Null where the window does not apply to the domains piled up (an external set, or the registered domain ends: measure domain_rescaled_pileup, window.applies_with): the pileup runs once and its tables have no window_bp column.'}

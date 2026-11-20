@@ -1315,14 +1315,26 @@ def _support_rows(cv, rows):
     return [] if isinstance(cv['value'], dict) else rows
 
 
+def _trans_skipped(rows):
+    """interval_class_contacts with class_trans: the chromosome pairs a sample's trans sums leave out (no finite positive trans
+    expected), from the table's trans_pairs_skipped column; '' when none, or when the table has no such column."""
+    counts = [int(float(r['trans_pairs_skipped'])) for r in rows if not _empty(r.get('trans_pairs_skipped'))]
+    if not counts or not max(counts):
+        return ''
+    few, many = min(counts), max(counts)
+    return (f" [trans: {span(str(few), str(many))} chromosome pair(s) per sample left out of the trans sums, no trans expected "
+            f"for them]")
+
+
 def _support(rows, params):
     """What a number is the mean over, from the table's own columns: n_eligible of n_features candidate features, and the
     common_support_id when the table has one (the same features in every sample); for a centre readout the window it
     averages (the run's center_window). A card that lists a loop or domain strength without it reads as a measurement
     on every object of the external table (Nora, Rao, the Nakato 2023 time course: 177 candidate pairs, 165 measurable in
     every sample; 118 candidates, 115 in the common support). '' when the table does not count its features."""
+    left_out = _trans_skipped(rows)
     if not rows or not all(c in rows[0] for c in ('n_features', 'n_eligible')):
-        return ''
+        return left_out
     have = [r for r in rows if not _empty(r.get('n_features')) and not _empty(r.get('n_eligible'))]
     if not have:
         return ''
@@ -1335,7 +1347,7 @@ def _support(rows, params):
         centre = f"; centre = the {w}x{w} central pixels of each feature, averaged, not one pixel"
     which = (f"the same features in every sample, common support {', '.join(i[:8] for i in ids)}" if ids
              else 'features with a finite value, counted per sample')
-    return f" [over {eligible} of {candidates} candidate features ({which}){centre}]"
+    return f" [over {eligible} of {candidates} candidate features ({which}){centre}]" + left_out
 
 
 def _value_lines(m, items, root, render, params=None, dataset=None):

@@ -32,7 +32,7 @@ def region(text, sizes):
     return chrom, start, end
 
 
-def pearson_rows(sink, hic, norm, resolution, sizes, first, second, tmp, commands):
+def pearson_rows(sink, hic, norm, resolution, sizes, first, second, tmp, commands, resolutions):
     """values=pearson: `juicer_tools pearsons -p <norm> <hic> <chrom> BP <resolution> <out>` for the whole chromosome (the
     matrix is correlated over all of it), then the entries of the first region's rows and the second region's columns that
     are finite, as the stored upper triangle (bin1 <= bin2). -p is the tool's own switch for the resolutions it does not
@@ -40,8 +40,12 @@ def pearson_rows(sink, hic, norm, resolution, sizes, first, second, tmp, command
     chrom, size = first[0], sizes[first[0]]
     nbins = -(-size // resolution)
     if nbins > MAX_PEARSON_BINS:
+        least = -(-size // MAX_PEARSON_BINS)
+        coarser = sorted(r for r in resolutions if r >= least)   # only the bin sizes this .hic holds can be asked for
+        advice = (f'the smallest bin size this .hic holds that is allowed is {coarser[0]} bp' if coarser else
+                  f'this .hic holds no bin size of {least} bp or more (its resolutions: {sorted(resolutions)})')
         fail(f'{chrom} has {nbins} bins at {resolution} bp: juicer_tools pearsons holds the {nbins} x {nbins} matrix in memory '
-             f'and this operator gives it {HEAP[4:]}; give a bin size of at least {-(-size // MAX_PEARSON_BINS)} bp for this chromosome')
+             f'and this operator gives it {HEAP[4:]}; a bin size of at least {least} bp is needed for this chromosome, and {advice}')
     out = tmp / 'pearsons.txt'
     command = ['java', HEAP, '-jar', JAR, 'pearsons', '-p', norm, hic['path'], chrom, 'BP', str(resolution), str(out)]
     print(' '.join(command), flush=True)
@@ -106,7 +110,8 @@ def main(job_path):
         sink.write('chrom1\tstart1\tend1\tchrom2\tstart2\tend2\tvalue\n')
         for first, second in pairs:
             if kind == 'pearson':
-                rows += pearson_rows(sink, hic, norm, resolution, sizes, first, second, tmp, commands)
+                rows += pearson_rows(sink, hic, norm, resolution, sizes, first, second, tmp, commands,
+                                    [int(r) for r in facts['resolutions']])
                 continue
             dump = tmp / 'dump.txt'
             command = ['java', HEAP, '-jar', JAR, 'dump', kind, norm, hic['path'],

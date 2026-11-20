@@ -189,8 +189,6 @@ limits:
   when: {}
 - text: One site set (site_pair_sets), or two (site_pair_sets and site_pair_partner_sets; pairs between the sets), per analysis. Pairs on different chromosomes (trans) are not piled up.
   when: {}
-- text: site_pair_partner_sets takes effect only together with site_pair_sets; given alone, it is not read.
-  when: {}
 - text: With one map per condition there is no replicate ruler; the per-sample readings are delivered, the verdict
     says it cannot judge.
   when: {}

@@ -1,0 +1,12 @@
+name: arrowhead_positions
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], the fixed domains of domain_strength, domain_score and domain_rescaled_pileup are the
+  control condition''s Juicer Arrowhead domains instead of the intervals between boundaries called on the pooled
+  control map: Arrowhead on each control replicate''s .hic, the calls pooled with exact duplicates read once (D104;
+  the lab pipeline and Rao 2014 call Arrowhead once on the merged control map, which is not registered here). The
+  measures'' id says arrowhead_pooled. adjacent_domain_contacts keeps the called boundaries (Arrowhead domains nest and
+  have no defined neighbours). An empty list (default) does not.'
+defaults:
+  default: []
+switch: true

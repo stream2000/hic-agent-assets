@@ -3,7 +3,7 @@ measure: loop_retention
 title: Loop retention
 says: Of the loops control replicate A calls on its own, the fraction that a loop called by treated replicate B
   on its own matches with both starts within the tolerance (called in one replicate, measured in another); one number
-  per "control replicate -> treated replicate" pair, beside the control replicate pairs.
+  per "control replicate -> treated replicate" pair, beside the replicate pairs within the control and within the treated condition.
 user_says:
 - are the loops still there after treatment, how many of the control loops remain after treatment
 unit: fraction, higher = more retained
@@ -31,7 +31,7 @@ depends:
 bias: Positions are chosen on A and measured on B, and B takes no part in choosing them; no pairing with the pooled
   control map, which contains the control itself.
 baselines:
-- pairs of control replicates (rows of the same table with A and B both in the control)
+- pairs of replicates within the control and within the treated condition
 primary: Single-replicate cross retention, one number per "control replicate -> treated replicate"
 secondary:
 - the same number on the other depth branch (when both ran)
@@ -80,8 +80,8 @@ delivers:
   - n_retained_in_b
   - frac_retained_in_b
   - not_evaluable
-  note: One row per ordered sample pair; rows with A in the control and B treated are the primary number, rows with
-    A and B both in the control the control replicate pairs. Read the primary number on the branch the card head
+  note: One row per ordered sample pair; rows with A in the control and B treated are the primary number. Rows with A
+    and B in the same condition give the replicate baseline for that condition. Read the primary number on the branch the card head
     names (chosen by the depth rule of the plan, receipt depth_reads).
 - quantity: Whether loop retention exceeds replicate variation
   table: pair_contrast/contrast.tsv

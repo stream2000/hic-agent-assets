@@ -4,7 +4,7 @@ name: domain-strength
 does: 'Measures intra-domain contact O/E: each sample''s cis expected (parameters as tad_expected in the main set''s multi-condition-overview); over one set of fixed domains (between adjacent control boundaries of the pooled control map, chromosome ends excluded), the mean of the finite O/E values of the upper-triangle pixels inside each domain, averaged with equal weight over domains into one number per sample; arranged as |log2(Sa/Sb)| for every pair of samples, passed to the replicate-versus-replicate verdict.'
 inputs:
   matrices: {type: matrix}
-  domains: {type: boundary_set, count: {min: 1, max: 1}}
+  domains: {type: [boundary_set, tad_set], count: {min: 1, max: 1}, basis: 'The fixed domains: the boundaries called on the pooled control map (domains between adjacent boundaries) or a domain set read as its intervals (the control''s pooled Arrowhead domains).'}
 parameters:
   view: {type: string, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}

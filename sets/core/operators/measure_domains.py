@@ -1,12 +1,14 @@
 """Measure fixed domains: per-sample mean O/E inside each domain (measure_features' domain mode).
 
-domains is a domain set, or a boundary set whose adjacent starts within each view region make the domains
+domains is a domain set, a TAD set (Arrowhead domains or an imported TAD list: its intervals as given, each inside one
+view region; intra and domain_score only), or a boundary set whose adjacent starts within each view region make the domains
 (the original behaviour; no terminal domains). readout=adjacent instead reads the block between two adjacent
 domains of one view region (rows in the first, columns in the second): the mean of its finite O/E pixels, the
 same ObsExpSnipper, expected and diagonal mask as the intra-domain mean. readout=domain_score reads the
 domain score of Krijger 2016: the balanced contacts with both ends in the domain over all balanced cis contacts
 with at least one end in it (the whole chromosome), each pixel once, diagonals below ignore_diags left out."""
 from pathlib import Path
+from types import SimpleNamespace
 
 import cooler
 import numpy as np
@@ -32,6 +34,8 @@ def run(ctx, inputs, params):
             _label_window(ctx, result, int(params['window']))
         return result
     domains = inputs['domains'][0]
+    if domains.type == 'tad_set':
+        domains = staged_intervals(ctx, inputs, domains)
     slots = {'domains': [domains], 'boundaries': []} if domains.type == 'domain_set' else {'domains': [], 'boundaries': [domains]}
     result = measure_features.run(ctx, {'matrices': inputs['matrix'], 'expecteds': inputs['expected'], **slots},
                                   dict({k: v for k, v in params.items() if k != 'readout'}, feature_kind='domain',
@@ -77,6 +81,10 @@ def block_readout(ctx, inputs, params):
     table, settings = read_table(expected.path)
     view = pd.DataFrame(settings['view_regions'], columns=COORDS + ['name'])
     reference, domains = fixed_domains(inputs, view)
+    if reference.type == 'tad_set':
+        raise ValueError('readout=adjacent reads the block between two neighbouring domains of a tiling; a TAD set '
+                         '(Arrowhead domains, an imported TAD list) can nest and leave gaps, so its intervals have no '
+                         'defined neighbours: give a domain set or a boundary set, or use readout intra or domain_score')
     snipper = ObsExpSnipper(cooler.Cooler(obj.uri), table, view_df=view,
                             cooler_opts={'balance': settings['weight_column']},
                             min_diag=settings['ignore_diags'], expected_value_col='balanced.avg')
@@ -96,7 +104,7 @@ def block_readout(ctx, inputs, params):
     definition = dict(expected=expected.object_id, bin_size=size, view=settings['view'],
                       weight=settings['weight_column'], ignore_diags=settings['ignore_diags'],
                       expected_value_col='balanced.avg', smooth=settings['smoothed'],
-                      domains=('provided domain intervals within expected view regions' if reference.type == 'domain_set'
+                      domains=('provided domain intervals within expected view regions' if reference.type in ('domain_set', 'tad_set')
                                else 'adjacent reference boundary starts within each expected view region; no terminal domains'),
                       block='rows in domain i, columns in domain i+1, adjacent within one view region',
                       aggregation='mean of finite per-block pixel O/E means; equal block weight')
@@ -105,8 +113,32 @@ def block_readout(ctx, inputs, params):
                          {'ObsExpSnipper min_diag': settings['ignore_diags'],
                           'diagonal mask source': settings.get('diagonal_mask_source', 'expected table ignore_diags')})
 
+def interval_domains(frame, view):
+    """A TAD set's intervals (Arrowhead domains, an imported TAD list) as fixed domains, as given: each interval that lies
+    inside one view region takes that region's name; an interval crossing a region edge (a centromere with arms) cannot
+    be read with one region's expected and is left out. Exact duplicates are read once."""
+    frame = frame[COORDS].astype({'chrom': str}).drop_duplicates().reset_index(drop=True)
+    region = np.full(len(frame), None, dtype=object)
+    for r in view.itertuples(index=False):
+        inside = frame.chrom.eq(str(r.chrom)) & frame.start.ge(r.start) & frame.end.le(r.end)
+        region[(inside & pd.isna(pd.Series(region))).to_numpy()] = r.name
+    out = frame.assign(region=region)
+    return out.loc[out.region.notna()].sort_values(['chrom', 'start', 'end'], kind='stable').reset_index(drop=True)
+
+
+def staged_intervals(ctx, inputs, reference):
+    """The intra readout reads a domain set from a file: the TAD set's intervals written as one, with its object id."""
+    _, settings = read_table(one(inputs, 'expected').path)
+    view = pd.DataFrame(settings['view_regions'], columns=COORDS + ['name'])
+    path = Path(ctx.tmp) / 'tad_intervals.parquet'
+    interval_domains(read_table(reference.path)[0], view).to_parquet(path, index=False)
+    return SimpleNamespace(type='domain_set', path=path, object_id=reference.object_id, facts=reference.facts)
+
+
 def fixed_domains(inputs, view):
     reference = one(inputs, 'domains')
+    if reference.type == 'tad_set':
+        return reference, interval_domains(read_table(reference.path)[0], view)
     if reference.type == 'domain_set':
         return reference, read_table(reference.path)[0][COORDS + ['region']].copy()
     return reference, reference_domains(read_table(reference.path)[0], view)
@@ -152,7 +184,7 @@ def score_readout(ctx, inputs, params):
     anchors = pd.DataFrame({f'{c}{side}': domains[c].to_numpy() for side in (1, 2) for c in COORDS})[BEDPE]
     definition = dict(bin_size=int(size), weight=weight, ignore_diags=min_diag, expected=expected.object_id,
                       view=settings['view'],
-                      domains=('provided domain intervals within expected view regions' if reference.type == 'domain_set'
+                      domains=('provided domain intervals within expected view regions' if reference.type in ('domain_set', 'tad_set')
                                else 'adjacent reference boundary starts within each expected view region; no terminal domains'),
                       score='balanced contacts with both bins in the domain / balanced cis contacts with at least one bin in it, whole chromosome, upper triangle, each pixel once',
                       aggregation='mean of finite per-domain scores; equal domain weight')

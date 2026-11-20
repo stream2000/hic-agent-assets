@@ -2,7 +2,7 @@ operators:
   measure_domains:
     impl: measure_domains.py
     actions: [measure_features]
-    does: 'Measures each sample''s in-domain O/E at fixed domains. Each domain takes the mean of the finite O/E values of its upper-triangle pixels; a sample''s reading is the equal-weight mean over domains; nothing is called again. With readout=adjacent, the block between each two adjacent domains of one view region instead (rows in the first domain, columns in the second; metric adjacent_domain_oe), equal-weight mean over the pairs; with readout=domain_score, each domain''s share of its cis contacts that stay inside it (Krijger 2016; metric domain_score). domains given as a domain set is used as it is; given as a boundary set, domains are formed between the starts of adjacent boundaries within each view region (without the domains at the two ends). The view, balancing column and denominator of O/E come from the expected table.'
+    does: 'Measures each sample''s in-domain O/E at fixed domains. Each domain takes the mean of the finite O/E values of its upper-triangle pixels; a sample''s reading is the equal-weight mean over domains; nothing is called again. With readout=adjacent, the block between each two adjacent domains of one view region instead (rows in the first domain, columns in the second; metric adjacent_domain_oe), equal-weight mean over the pairs; with readout=domain_score, each domain''s share of its cis contacts that stay inside it (Krijger 2016; metric domain_score). domains given as a domain set is used as it is; given as a TAD set (Arrowhead domains called on a .hic, an imported TAD list), its intervals are used as given, each inside one view region (one crossing a region edge is left out; readout adjacent refuses it, nested intervals have no neighbours); given as a boundary set, domains are formed between the starts of adjacent boundaries within each view region (without the domains at the two ends). The view, balancing column and denominator of O/E come from the expected table.'
     inputs:
       matrix:
         type: matrix
@@ -11,7 +11,7 @@ operators:
         type: expected_table
         count: {min: 1, max: 1}
       domains:
-        type: [domain_set, boundary_set]
+        type: [domain_set, boundary_set, tad_set]
         count: {min: 1, max: 1}
     outputs:
       values:

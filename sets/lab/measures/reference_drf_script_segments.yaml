@@ -239,9 +239,12 @@ parameters:
       library: display labels (label -> sample) of the similarity table
   segment_calling:
     level: runtime_slot
-    default: native
+    default: custardpy_script
     source:
     - paper: nakato2023
       where: 'Fig. 7: the differential DRF segment table is the output of custardpy_differential_DRF'
+    - library: this measure is the script's segment table, so it takes custardpy_script; the other DRF measures default
+        to native and the family default is native (fragment reference-drf-family); a composition naming this measure
+        with one of them on native is refused (D109)
     - library: native = the engine chain (per-sample DRF, independent-unit intervals, screen, segments); custardpy_script
         runs CustardPy's own script unchanged in its image

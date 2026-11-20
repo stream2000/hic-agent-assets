@@ -142,12 +142,13 @@ parameters:
     source:
       library: 'map scale: nearest 25 kb; the C01 study rows show loci at 3 to 25 kb (vocabulary/scales/map_bin_size)'
   min_mean_count:
-    level: profile_overridable
+    level: runtime_slot
     default: 5
     source:
       tool: diffHic
       version: 1.42.0
-      where: User's Guide 4.1.1 (filter by average count)
+      where: 'User''s Guide 4.1.1 (filter by average count): 5 is the guide''s example and the count threshold is the
+        analyst''s choice, so a call may give its own (D110, BUGS B4)'
   fdr:
     level: runtime_slot
     default: 0.05

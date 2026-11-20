@@ -3,8 +3,8 @@ measure: boundary_retention
 title: Boundary retention
 says: Of the evaluable boundaries control replicate A calls on its own track, the fraction that a boundary called
   by treated replicate B on its own track matches within the tolerance (called in one replicate, measured in another);
-  one number per control replicate -> treated replicate pair, beside the pairs of control replicates and a random
-  baseline.
+  one number per control replicate -> treated replicate pair, beside the replicate pairs within the control and
+  within the treated condition, and a random baseline.
 user_says:
 - are the boundaries still there after treatment, at equal depth, what fraction of a control replicate's boundaries
   is still called in a treated replicate
@@ -32,7 +32,7 @@ needs:
 bias: Positions are chosen on A and measured on B, and B takes no part in choosing them; the pooled control map
   (which contains the control itself) is not used as the baseline.
 baselines:
-- pairs of control replicates (rows of the same table with A and B both in the control)
+- pairs of replicates within the control and within the treated condition
 - random positions (each of A's calls replaced by a random bin on the same chromosome, as many, evaluable in every
   track, matched in B with the same rule)
 primary: Single-replicate cross retention, one number per control replicate -> treated replicate pair, at the main
@@ -81,8 +81,8 @@ delivers:
   - n_retained_in_b
   - frac_retained_in_b
   note: One row per ordered sample pair and tolerance (main_tolerance marks the main reading); rows with A in the
-    control and B treated are the primary number, rows with A and B both in the control are the control-replicate
-    pairs. Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt
+    control and B treated are the primary number. Rows with A and B in the same condition give the replicate baseline
+    for that condition. Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt
     depth_reads).
 - quantity: Whether boundary retention exceeds replicate variation
   table: pair_contrast/contrast.tsv

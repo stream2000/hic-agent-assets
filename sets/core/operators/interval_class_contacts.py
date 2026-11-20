@@ -172,8 +172,9 @@ def weights_of(clr, weight):
     return 1 / w if divisive else w
 
 
-def sample_values(clr, weight, exp_cis, exp_trans, xs, ys, chrom_ranges, gbin, bands, mask, trans):
-    """{(pair, contact, lo, hi): (sums over columns, counts over columns, obs_sum, exp_sum)} and per-region rows."""
+def sample_values(clr, weight, exp_cis, exp_trans, xs, ys, chrom_ranges, gbin, bands, mask, trans, skipped=None):
+    """{(pair, contact, lo, hi): (sums over columns, counts over columns, obs_sum, exp_sum)} and per-region rows. The
+    chromosome pairs left out of the trans sums (no finite positive trans expected) are appended to `skipped` as 'c1|c2'."""
     size = clr.binsize
     w = weights_of(clr, weight)[gbin]                       # weights of the analysed bins, in the analysed order
     valid = np.isfinite(w) & (w != 0)
@@ -246,6 +247,8 @@ def sample_values(clr, weight, exp_cis, exp_trans, xs, ys, chrom_ranges, gbin, b
                     (l1, h1), (l2, h2) = chrom_ranges[c1], chrom_ranges[c2]
                     ev = exp_trans.get((c1, c2), exp_trans.get((c2, c1)))
                     if ev is None or not np.isfinite(ev) or ev <= 0:
+                        if skipped is not None:
+                            skipped.append(f'{c1}|{c2}')
                         continue
                     g1, g2 = int(gbin[l1]), int(gbin[l2])
                     n1, n2 = h1 - l1, h2 - l2
@@ -306,7 +309,7 @@ def run(ctx, inputs, params):
         raise ValueError('random_draws must be 0 or more')
     xs, ys = draws_of(X, Y, complement, list(chrom_ranges.values()), n_draws, params['random_seed'])
     ident = identity(params)
-    rows, region_rows, masks = [], [], {}
+    rows, region_rows, masks, trans_skipped = [], [], {}, {}
     for clr, obj in zip(clrs, matrices):
         mask, mask_source = diagonal_mask(clr, params['weight'])
         masks[obj.facts['sample']] = mask_source
@@ -321,8 +324,10 @@ def run(ctx, inputs, params):
                 raise ValueError(f'no trans expected for {describe(obj)} (class_trans needs the trans expected of each sample)')
             tt = read_table(trans_expected[obj.object_id].path)[0]
             exp_trans = {(str(a), str(b)): float(v) for a, b, v in zip(tt.region1, tt.region2, tt['balanced.avg'])}
-        acc, regions = sample_values(clr, params['weight'], exp_cis, exp_trans, xs, ys, chrom_ranges, gbin, bands, mask, trans)
+        left_out = []
+        acc, regions = sample_values(clr, params['weight'], exp_cis, exp_trans, xs, ys, chrom_ranges, gbin, bands, mask, trans, left_out)
         sample, condition = obj.facts['sample'], obj.facts['condition']
+        trans_skipped[sample] = left_out
         for (pair, contact, lo, hi), (s, c, o, e) in acc.items():
             with np.errstate(invalid='ignore', divide='ignore'):
                 means = np.where(c > 0, s / np.maximum(c, 1), np.nan)
@@ -335,11 +340,16 @@ def run(ctx, inputs, params):
                              low_bp=lo, high_bp=hi, n_pairs=int(c[0]), sum_oe=float(s[0]), observed_sum=o, expected_sum=e,
                              oe_of_sums=o / e if e else np.nan, shuffled_mean_oe=shm,
                              observed_over_shuffled=float(mean) / shm if evaluable and shm else np.nan, n_draws=n_draws,
-                             n_draws_at_least=at_least, shuffle_p=(at_least + 1) / (n_draws + 1) if evaluable else np.nan))
+                             n_draws_at_least=at_least, shuffle_p=(at_least + 1) / (n_draws + 1) if evaluable else np.nan,
+                             trans_pairs_skipped=len(left_out) if contact == 'trans' else np.nan))
         for r in regions:
             r.update(sample=sample, condition=condition, value=r['sum_oe'] / r['n_pairs'] if r['n_pairs'] else np.nan)
         region_rows += regions
-    summary = pd.DataFrame(rows, columns=SUMMARY)
+    summary = pd.DataFrame(rows, columns=SUMMARY + ['trans_pairs_skipped'])
+    if not trans:
+        summary = summary.drop(columns='trans_pairs_skipped')      # the default (cis) tables keep their columns
+    else:
+        summary['trans_pairs_skipped'] = summary['trans_pairs_skipped'].astype('Int64')
     for column in ('low_bp', 'high_bp'):
         summary[column] = summary[column].astype('Int64')
     regions = pd.DataFrame(region_rows, columns=['sample', 'condition', 'metric', 'contact', 'low_bp', 'high_bp', 'region',
@@ -363,6 +373,9 @@ def run(ctx, inputs, params):
              'distance_bands': [list(b) for b in bands], 'trans': trans, 'random_draws': n_draws,
              'random_seed': int(params['random_seed']), 'bin_size': first.binsize, 'chroms': chroms,
              'membership': 'bins overlapping an interval (half-open, >= 1 bp)'}
+    if trans:
+        # chromosome pairs without a finite positive trans expected, per sample: not in the trans sums or their counts
+        facts['trans_pairs_skipped'] = trans_skipped
     where = 'result/interval_class_contacts/' + (params['result_key'] + '/' if params['result_key'] else '')
     (ctx.staging / where).mkdir(parents=True, exist_ok=True)
     summary_path = write_table(ctx, where + 'summary.parquet', with_identity(summary, ident), facts, tsv=True)

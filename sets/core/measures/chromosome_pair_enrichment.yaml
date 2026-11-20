@@ -3,9 +3,9 @@ measure: chromosome_pair_enrichment
 title: Observed / expected contacts between every two chromosomes (Lieberman-Aiden 2009)
 family: chromosome_pair_enrichment
 says: 'For each sample, the raw contacts between every two analysed chromosomes over the number expected from the two
-  chromosomes'' own trans contacts (Lieberman-Aiden et al. 2009 Fig. 2B; the expected restated by Wang et al. 2013):
-  expected_ij = T_i T_j / 2N, where T_i is chromosome i''s trans contacts with the other analysed chromosomes and N
-  all trans contacts among them, so the O/E sits near 1 (median 1.05 over the autosomes of the lab maps) and says which chromosome pairs contact each other more
+  chromosomes'' own trans contacts (Lieberman-Aiden et al. 2009 Fig. 2B and Wang et al. 2013). The library uses expected_ij = T_i T_j / 2N,
+  where T_i is chromosome i''s trans contacts with the other analysed chromosomes and N is all trans contacts
+  among them. The sources leave the factor of 2 open. The O/E sits near 1 (median 1.05 over the autosomes of the lab maps) and says which chromosome pairs contact each other more
   (above 1) or less (below 1) than their overall trans contacts predict. Raw counts summed over every pixel of the
   map (no bin size, no balancing enter). Also each chromosome''s trans fraction (its trans over its cis + trans
   contacts), and per condition the O/E of its samples'' pooled counts against the control''s, as a log2 ratio
@@ -28,8 +28,8 @@ source:
   paper:
   - lieberman_aiden2009
   - wang2013
-  tool: 'chromosome_pair_contacts (and chromosome_pair_change for the pooled comparison): raw chromosome sums of the cooler pixel table (cooler 0.9.3), the expected of the
-    sources; a .hic gives the same sums as juicer_tools 1.22.01 dump observed NONE of every chromosome pair'
+  tool: 'chromosome_pair_contacts (and chromosome_pair_change for the pooled comparison): raw chromosome sums of the cooler pixel table (cooler 0.9.3), the library''s reading of the
+    expected from the sources; a .hic gives the same sums as juicer_tools 1.22.01 dump observed NONE of every chromosome pair'
 fragment: chromosome-pairs
 output: pairs
 secondary_outputs:
@@ -111,14 +111,16 @@ delivers:
   - oe
   - oe_reference
   - log2_ratio
-  note: 'Each condition''s samples pooled (raw counts summed), the same O/E, over the control pooled the same way;
-    empty without a control condition.'
+  note: 'Raw counts are summed within each condition before calculating O/E, so each replicate is weighted by its
+    sequencing depth. The control is pooled the same way. The table is empty without a control condition.'
 limits:
 - text: 'At least two analysed chromosomes. The default analysis chromosomes are the autosomes (the qc family''s
     chroms); give chroms with chrX to include it.'
   when: {}
 - text: 'One number per chromosome pair: it says nothing about which regions of the two chromosomes contact each other
     (use a contact map of the two chromosomes for that).'
+  when: {}
+- text: For trans contact enrichment between interval classes, use interval_class_contacts.
   when: {}
 card_value:
 - table: chromosome_pairs/pairs.tsv
