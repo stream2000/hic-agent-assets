@@ -1,0 +1,27 @@
+format: 1
+kind: fragment
+name: correlation-map-family
+does: 'Every Pearson correlation map of one region: the cooler/mcool recipe (correlation-maps, under the switch correlation_map: the rows of each map''s own balanced O/E, merged replicates, equal depth) and the Juicer recipe (correlation-maps-juicer, under the switch correlation_map_juicer: juicer_tools pearsons on each .hic). The two give different numbers on the same sample (cooler ICE and cooltools expected against Juicer''s own normalization and expected), so they are two measures of one family, not one measure with a tool option. Nothing is judged: a correlation map is looked at.'
+inputs:
+  matrices: {type: matrix, count: {min: 0}, basis: 'The cooler/mcool matrices of the samples at bin_size (read by the cooler recipe).'}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the samples (read by the Juicer recipe).'}
+parameters:
+  region: {type: string, basis: 'The region of a contact map, chrom:start-end in bp (0-based, half-open; commas allowed) or a whole chromosome, in the data''s chromosome spelling.'}
+  region2: {type: [string, 'null'], default: null, basis: 'A second region for a region-pair map, in the same form; null = the region against itself.'}
+  bin_size: {type: int, basis: Analysis resolution.}
+  map_normalization: {type: string, default: weight, basis: 'Normalization of cooler/mcool contact maps: NONE (raw counts) or the balancing column of the matrix (weight, the iterative-correction balanced map).'}
+  hic_normalization: {type: string, default: SCALE, basis: 'Normalization of .hic contact maps: NONE or a Juicer normalization the file holds (VC, VC_SQRT, KR, SCALE).'}
+  map_equal_depth: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], draws every condition''s map to the lowest cis contacts among the maps (one draw) before maps are compared; an empty list compares the maps at their own depth. On by default.'}
+  map_figure: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], draws the contact maps and ratio maps (png and the drawn table under result/plots/); an empty list does not.'}
+  correlation_map: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the Pearson correlation map of each condition from the cooler/mcool matrices (Lieberman-Aiden et al. 2009); on when contact_correlation_map is named, otherwise off.'}
+  correlation_map_juicer: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the Pearson correlation map of each sample from the Juicer .hic (juicer_tools pearsons); on when contact_correlation_map_juicer is named, otherwise off.'}
+steps:
+- {include: correlation-maps, as: correlation, when: $correlation_map, bind: {matrices: matrices}}
+- {include: correlation-maps-juicer, as: correlation_juicer, when: $correlation_map_juicer, bind: {hics: hics}}
+outputs:
+  correlation_pixels: {type: metric_table, from: correlation.correlation_pixels, when: $correlation_map}
+  correlation_maps: {type: metric_table, from: correlation.correlation_maps, when: $correlation_map}
+  correlation_figure: {type: figure, from: correlation.correlation_figure, when: [$correlation_map, $map_figure]}
+  hic_correlation_pixels: {type: metric_table, from: correlation_juicer.hic_correlation_pixels, when: $correlation_map_juicer}
+  hic_correlation_maps: {type: metric_table, from: correlation_juicer.hic_correlation_maps, when: $correlation_map_juicer}
+  hic_correlation_figure: {type: figure, from: correlation_juicer.hic_correlation_figure, when: [$correlation_map_juicer, $map_figure]}

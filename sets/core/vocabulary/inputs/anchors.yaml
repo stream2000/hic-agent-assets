@@ -1,0 +1,9 @@
+name: anchors
+means: External loop set (fixed positions), optional.
+spec:
+  type: loop_set
+  select:
+    external_sets: $anchor_sets
+  count:
+    min: 0
+    max: 1

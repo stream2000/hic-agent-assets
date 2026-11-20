@@ -1,0 +1,6 @@
+cite: Open2C, Abdennur N, et al. Pairtools - from sequencing data to chromosome contacts. PLoS Comput Biol 20:e1012164
+  (2024)
+doi: 10.1371/journal.pcbi.1012164
+pmid: '38809952'
+defines: pairtools parse / dedup / stats, the statistics format (total, total_mapped, total_dups, cis, trans,
+  cis_20kb+) read here

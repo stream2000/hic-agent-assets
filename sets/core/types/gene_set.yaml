@@ -1,0 +1,10 @@
+description: a set of genes (intervals, e.g. differentially expressed genes of one comparison or the genes tested)
+  with declared condition/assembly/source
+storage: parquet (+ bed)
+prefix: gn
+identity_fields:
+- condition
+- source
+combine_checks:
+- reference_consistent
+- bins_consistent

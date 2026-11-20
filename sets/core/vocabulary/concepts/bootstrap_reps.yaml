@@ -1,0 +1,4 @@
+name: bootstrap_reps
+type: int
+unit: resamples
+means: Number of bootstrap resamples behind an interval; 0 = no interval.

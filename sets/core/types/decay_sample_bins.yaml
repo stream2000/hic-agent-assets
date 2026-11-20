@@ -1,0 +1,17 @@
+description: decay sample bins
+prefix: dsb
+columns:
+- sample
+- logbin
+- low_bp
+- high_bp
+- probability
+coordinate_columns:
+- logbin
+- low_bp
+- high_bp
+label_columns:
+- sample
+storage: parquet (+ tsv)
+identity_fields: []
+combine_checks: []

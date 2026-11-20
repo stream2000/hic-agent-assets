@@ -1,0 +1,130 @@
+kind: measure
+measure: pc1_correlation
+title: PC1 correlation
+says: Pearson correlation (r) of two samples' E1 over the bins valid in both; one number for every pair of samples,
+  cross-condition pairs against within-condition pairs. Another column of the same pair table as compartment_switching.
+user_says:
+- has the E1 track (PC1) changed after treatment, how similar are the E1 tracks before and after treatment
+unit: r, higher = more alike
+sign: none
+source:
+  paper:
+  - lieberman_aiden2009
+  - imakaev2012
+  tool: cooltools.eigs_cis E1 through compartment_compare (r)
+pair_value: correlation coefficient r of two samples' PC1
+fragment: compartment-switching
+output: pairs
+needs:
+  samples: 2
+depends:
+- compartment_call
+- compartment_compare
+- pair_contrast
+bias: r is dominated by bins with large |PC1| and by overall differences between chromosomes, and is insensitive
+  to local A/B switches; only supporting evidence for the A/B switching fraction.
+baselines:
+- pairs of control replicates
+- pairs of treated replicates
+primary: r of each cross-condition pair
+secondary:
+- the same number on the other depth branch (when both ran)
+verdict:
+  by: pair_contrast
+  value: r
+  direction: similarity
+  directional: false
+  within: both
+  result_key: pc1_correlation
+qualifiers: []
+fixed:
+  bins: E1 finite and non-zero on both sides
+  correlation: Pearson
+delivers:
+- quantity: Whether PC1 correlation exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - within_reference_min
+  - within_condition_min
+  - across_max
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: pc1_correlation
+  note: Per-pair r is in compartment_compare/pairs.tsv. Lower r = more different; the verdict checks whether the
+    largest cross-condition value is below the smallest within-condition value.
+limits:
+- text: There is no per-chromosome r.
+  when: {}
+plots:
+- operator: plot_pairs
+depth_sensitive:
+  sensitive: true
+  basis: a correlation between noisy tracks is pulled toward zero as noise grows, so its expected value falls with
+    depth (on the small data E1 itself was lost at 4- to 8-fold lower depth)
+  source: 'attenuation of correlation by noise; downsampling on small data: lab report, not public
+    (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+e1_used:
+  says: each sample's own GC-oriented E1 (tracks/pc1.tsv), correlated sample against sample; no pooled map enters
+    it
+family: pc1_correlation
+golden:
+- compartment_measures
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+      library: 'compartment scale: the resolution the data hold nearest 100 kb, the example resolution of the cooltools
+        compartment and saddle tutorials (vocabulary/scales/compartment_bin_size)'
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source:
+      library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+  compartment_method:
+    level: runtime_slot
+    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'eigs_cis on the cooler/mcool matrices: the recipe when every selected sample has a cooler/mcool at the bin
+        size (id part e1_recipe=cooltools_e1)'
+    - tool: CustardPy
+      version: 3.6.1
+      where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image: the recipe when
+        the selected samples are Juicer maps only (.hic-only, DESIGN 10.2 route 1; id part e1_recipe=juicer_pc1)'
+    alternatives:
+    - value: custardpy_juicer
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: Juicer PC1 (h1d) on the .hic
+    - value: cooltools
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: eigs_cis; a .hic-only sample is converted to a cooler first (route 2)
+  compartment_compare.zero:
+    level: locked
+    default: exclude
+    source:
+    - paper: lieberman_aiden2009
+      where: A and B by the sign of the eigenvector, the procedure this value parameterizes; the paper leaves open what
+        a bin with E1 exactly 0 is
+    - library: 'a library choice, not a value from the paper (D98): a bin whose E1 is 0 on either side has no sign and is
+        left out of the comparison; pinned by the golden reference compartment_measures'
+id_parts:
+  e1_recipe:
+    cases:
+    - when:
+        compartment_method: custardpy_juicer
+      kind: juicer_pc1
+    - kind: cooltools_e1
+    note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
+      eigs_cis on the cooler); compartment_method follows the selected samples'' matrix format unless the call gives it'

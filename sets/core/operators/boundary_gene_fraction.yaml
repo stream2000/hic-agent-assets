@@ -1,0 +1,43 @@
+operators:
+  boundary_gene_fraction:
+    impl: boundary_gene_fraction.py
+    does: 'Whether the share of a gene set (e.g. the differentially expressed genes of one comparison) near boundaries that changed is higher than near random boundaries. In the per-boundary classes (positions of boundary_classes), the boundaries of a condition that weakened in every cross-condition pair (or strengthened in every one) are the tested boundaries; the boundaries evaluable in every pair are the background. A gene set declares which condition it belongs to and is compared only with that condition''s boundaries. For each flank d (0, step, …, flank_max) every boundary interval is extended by d on both sides (start not below 0); share = genes of the set overlapping any extended tested boundary / tested genes overlapping them (the denominator is tested, all genes the differential analysis tested; each gene counted once; overlap on half-open intervals, as bedtools intersect -u). Random baseline: as many boundaries drawn from the background without replacement, random_draws times, same algorithm; gives quantiles, the fold over the random mean, and two one-sided empirical p ((1 + draws not below / not above the observed) / (1 + draws)). The reading table has one row per gene set and boundary class: every flank above the random 95% range, every flank below it, every flank within it, or some above and some below.'
+    inputs:
+      positions:
+        type: metric_table
+        count: {min: 1, max: 1}
+      genes:
+        type: gene_set
+        count: {min: 1}
+      tested:
+        type: gene_set
+        count: {min: 1, max: 1}
+    outputs:
+      fractions:
+        type: metric_table
+        files: [result/boundary_gene_fraction]
+        headline:
+          columns: [window_bp, gene_set, condition, boundary_class, flank_bp, n_test, n_tested_genes, observed, random_mean, random_high, fold_over_random, p_above_random]
+          rows: {flank_bp: 0}
+          note: 'One row per gene set, boundary class and flank'
+      reading:
+        type: metric_table
+        files: [result/boundary_gene_fraction]
+    params:
+      flank_max: {type: int, unit: bp, default: 300000, basis: 'Upper limit of the flank: CustardPy DEG_boundary_analysis --maxdistance, default 300000 (:93).'}
+      flank_step: {type: int, unit: bp, default: 10000, basis: 'Step of the flank: CustardPy DEG_boundary_analysis --step, default 10000 (:94).'}
+      random_draws: {type: int, basis: 'Number of draws of the random baseline.'}
+      random_seed: {type: int, basis: 'Seed of the random baseline, only for reproducibility.'}
+    reads_facts:
+      genes: [condition, source]
+    checks: []
+    report: []
+    reference:
+      source: CustardPy 3.5.1
+      script: '/opt/micromamba/bin/DEG_boundary_analysis'
+      basis: 'CustardPy takes tested and background boundaries (BED) and tested and background genes (BED), extends the boundaries by each distance 0..maxdistance (step step) on both sides (:56-60,67-70); share = tested genes overlapping the extended boundaries / background genes (bedtools intersect -u, :19-26); draws as many boundaries from the background without replacement and computes the same share, n times (default 1000, :92,28-34), gives the 25/75, 5/95 and 2.5/97.5% quantiles (:37), and only plots them (:142-153).'
+      same: ['The same share (genes of the set overlapping / all genes overlapping, each gene counted once)', 'The same extension (start clipped at 0, end not clipped)', 'The same random baseline (as many boundaries drawn from the background without replacement)', 'Default distances 0–300 kb in steps of 10 kb']
+      differs:
+      - 'Tested boundaries and background come from the per-boundary classes (weakened or strengthened in every pair of control replicate against treated replicate), not from two BEDs given by the caller; the background is the boundaries evaluable in every pair'
+      - 'The number of draws follows random_draws, the shared parameter of random baselines (the lab pipeline uses 1000, :92); the seed is fixed for reproducibility, CustardPy sets none'
+      - 'Delivers a table (per distance: observed, random quantiles, fold, two-sided empirical p) and a reading table, no plot; when the random distribution has no values (0 tested boundaries) it is NaN, CustardPy writes 0 when the denominator is 0 (:26)'

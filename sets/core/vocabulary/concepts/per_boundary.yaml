@@ -1,0 +1,8 @@
+name: per_boundary
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], classes each boundary as weakened, within noise or strengthened (one replicate
+  against one replicate, cutoff from the differences between control replicates).'
+defaults:
+  default: []
+switch: true

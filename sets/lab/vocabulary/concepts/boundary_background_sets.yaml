@@ -1,0 +1,5 @@
+name: boundary_background_sets
+type: list[string]
+means: Optional boundary universe; empty uses all accepted reference boundaries.
+defaults:
+  default: []

@@ -1,0 +1,183 @@
+kind: measure
+measure: expression_by_compartment
+family: expression_by_compartment
+title: Gene expression (or another gene value) of genes in A against B compartments, per Hi-C sample
+says: 'For each Hi-C sample and each registered gene table (gene_tables: a BED of genes with strand and a value: expression as
+  TPM or counts, or any per-gene number), the value of the genes whose transcription start site lies in an A bin
+  (compartment E1 > 0, GC-oriented on the sample''s map) against those whose TSS lies in a B bin (E1 < 0): n, mean
+  and median in each, the median and mean differences A - B, and the two-sided Mann-Whitney U test (Wilcoxon
+  rank-sum) with its effect size auc = U / (n_A n_B) = P(A > B) + 1/2 P(tie) for a random A gene and B gene (ties count half). Two classes by the sign
+  of E1 at the TSS only; the change of expression with compartment switching between conditions is
+  expression_change_by_compartment_switch, a 1D signal per bin is signal_by_compartment.'
+user_says:
+- is gene expression higher for genes in the A compartment than in the B compartment
+- compare expression (TPM, FPKM) of genes whose TSS lies in A versus B compartments, Wilcoxon test
+- expression of genes by compartment, active A versus inactive B, per cell type
+unit: units of the gene value (means, medians, differences); auc and p dimensionless
+sign:
+  positive: median_difference and mean_difference > 0 and auc > 0.5 when the value is higher for A genes than for B
+    genes
+  of:
+  - median_difference
+  - mean_difference
+source:
+  paper:
+  - lieberman_aiden2009
+  - mann_whitney1947
+  tool: compartment_call (cooltools 0.7.0 eigs_cis, or CustardPy's Juicer PC1 on a .hic); gene_compartment_class (the
+    TSS-to-bin step of bedtools intersect); class_comparison (scipy.stats.mannwhitneyu two-sided)
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+    - {library: 'the compartment group''s default (vocabulary/scales/compartment_bin_size); 100 kb is the resolution of the gene-by-compartment analyses of the study that state one (PMC10620078, PMC10920751, PMC12350610)'}
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source:
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis view_df: chromosome arms where the assembly has an arm table (the compartment group default)'}
+  compartment_method:
+    level: runtime_slot
+    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'eigs_cis on the cooler/mcool matrices: the recipe when every selected sample has a cooler/mcool at the bin size
+        (id part e1_recipe=cooltools_e1)'
+    - tool: CustardPy
+      version: 3.6.1
+      where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image: the recipe when
+        the selected samples are Juicer maps only (.hic-only, DESIGN 10.2 route 1; id part e1_recipe=juicer_pc1)'
+    alternatives:
+    - value: custardpy_juicer
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: Juicer PC1 (h1d) on the .hic
+    - value: cooltools
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: eigs_cis; a .hic-only sample is converted to a cooler first (route 2)
+  compartment_axis:
+    level: profile_overridable
+    default: E1
+    source:
+    - {paper: lieberman_aiden2009, where: 'the first eigenvector of the correlation map is the A/B axis; its sign set by GC (positive = A)'}
+  gene_value_column:
+    level: runtime_slot
+    default: value
+    source:
+    - {library: 'the column of the caller''s gene table holding the value compared; the table says which (TPM, a log2 fold change ...)'}
+golden:
+- gene_compartment/
+fragment: expression-by-compartment
+output: comparison
+depends:
+- compartment_call
+- gene_compartment_class
+- class_comparison
+needs:
+  samples: 1
+bias: 'Genes are taken as independent for p, but neighbouring genes share their bin and surroundings, so p is
+  optimistic: read auc and the differences. A gene is placed by its TSS alone; a long gene crossing into the other
+  compartment keeps its TSS class. A gene whose TSS bin has no E1 (masked by balancing, outside the view) or E1 = 0
+  is in neither class and counted (n_unclassified); an A or B gene without a value is left out and counted
+  (n_missing). Ties are frequent for expression (many genes have value 0 in both classes), so auc can be well above P(A > B) alone: read it as P(A > B) + 1/2 P(tie), with the medians beside it. Every gene table meets every Hi-C sample: when a table is of one condition, read the rows whose
+  condition is the table''s (gene_set_condition in the gene table).'
+baselines: []
+primary: auc (U / (n_A n_B), that is P(A gene > B gene) + 1/2 P(tie)) and the median difference A - B, per Hi-C sample
+  and gene table
+secondary:
+- n, mean and median of each class; mean difference; Mann-Whitney U and its two-sided p
+verdict: none
+qualifiers: []
+fixed:
+  position: a gene's position is its TSS (start of a + gene, end - 1 of a - gene, 0-based), in the Hi-C bin at
+    bin_size containing it
+  classes: A = E1 > 0, B = E1 < 0 at that bin (Lieberman-Aiden 2009, E1 GC-oriented); E1 = 0 or none is in neither
+  test: scipy.stats.mannwhitneyu(A, B, alternative two-sided) with scipy's default method; auc = U / (n_A n_B)
+  pairing: every Hi-C sample with every gene table named
+  map: 'E1 is read from the balanced map: on a cooler the cooltools eigs_cis input is the cooler''s weight column
+    (ICE balancing, clr_weight_name weight, diagonals masked as the weight metadata records); on a .hic the Juicer
+    dump compartment_call reads uses its normalization parameter (null = SCALE for a .hic, CustardPy''s own; a dense
+    Juicer matrix keeps the normalization it was registered with). The method that ran is in the pc1 facts and in
+    parameters.tsv'
+  depth: 'not drawn to equal depth: each sample''s E1 is computed once on its full balanced map and the gene value is
+    taken as the table gives it. The numbers are per-sample descriptions, not a comparison against replicate
+    variation; a shallower map gives a noisier E1, which puts more genes in the wrong class and moves auc towards
+    0.5, so compare samples of very different depth with that in mind'
+delivers:
+- quantity: The gene value of A against B genes, per Hi-C sample and gene table
+  table: class_comparison/expression_by_compartment.tsv
+  columns:
+  - sample
+  - condition
+  - gene_set
+  - value
+  - class_a
+  - class_b
+  - n_a
+  - n_b
+  - n_missing
+  - n_unclassified
+  - mean_a
+  - mean_b
+  - median_a
+  - median_b
+  - median_difference
+  - mean_difference
+  - U
+  - p
+  - auc
+  - not_evaluable
+  note: 'class_a is A (TSS bin E1 > 0), class_b B (E1 < 0); value names the compared quantity (expression: the gene
+    table''s value column). auc = U / (n_a n_b): 0.5 = no difference, 1 = every A gene above every B gene. p takes
+    genes as independent.'
+- quantity: Each gene with its TSS bin, that bin's E1 and its class, per Hi-C sample and gene table
+  table: gene_compartment_class/expression_by_compartment.tsv
+  columns:
+  - sample
+  - condition
+  - gene_set
+  - gene_set_condition
+  - gene_id
+  - chrom
+  - tss
+  - bin_start
+  - bin_end
+  - e1
+  - class
+  - value
+  note: class is A, B or empty (no E1 at the TSS bin, E1 = 0, or no bin); value is the gene table's value column.
+limits:
+- text: 'A gene is placed by its TSS only: papers that place it by the majority of its body (>= 50 % or 75 %) or by any
+    overlap can give another class for genes crossing a compartment border.'
+  when: {}
+  card: true
+- text: 'Two classes by the sign of E1 only: subcompartments (A1, A2, B1 ...) and strong and weak classes are not
+    computed here.'
+  when: {}
+  card: true
+card_value:
+- table: class_comparison/expression_by_compartment.tsv
+  rows_by:
+  - - sample
+    - gene_set
+  value: auc
+  label: auc (A above B, ties half)
+  also:
+  - - median A - B
+    - median_difference
+  - - p
+    - p
+id_parts:
+  e1_recipe:
+    cases:
+    - when:
+        compartment_method: custardpy_juicer
+      kind: juicer_pc1
+    - kind: cooltools_e1
+    note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
+      eigs_cis on the cooler); compartment_method follows the selected samples'' matrix format unless the call gives it'

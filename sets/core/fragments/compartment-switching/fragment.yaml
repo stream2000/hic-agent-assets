@@ -1,0 +1,19 @@
+format: 1
+kind: fragment
+name: compartment-switching
+does: 'Measures the A/B switching fraction and PC1 correlation (one pair table): for every pair of samples, over bins where both E1 values are finite and nonzero, the fraction with different A/B labels (label_difference) and the Pearson correlation of E1 (r); sample against sample, never through a pooled map containing one of them. Secondary definitions: each sample''s own E1 against the E1 of the pooled control map (when reference_track is bound; the old library''s per-sample switching, a description: a control sample is part of that map), the same-sign fraction of a condition''s mean PC1 against the control condition''s mean PC1 (in quartiles of control |PC1|), and strictly same-sign switching segments.'
+inputs:
+  tracks: {type: pc1_track}
+  reference_track: {type: pc1_track, count: {min: 0, max: 1}}
+parameters:
+  compartment_method: {type: string, basis: 'Where each sample''s compartment E1 comes from: cooltools (cooltools eigs_cis on the cooler/mcool matrices) or custardpy_juicer (CustardPy''s own Juicer PC1 run in its image on the sample''s .hic: juicer_tools dump of the observed map with the operator''s normalization (default SCALE, CustardPy''s own; the 2023 paper''s merged control used VC_SQRT), then h1d PC1, per whole chromosome, so view must be chrom; h1d is slow: chr1 takes about 1.5 min at 100 kb, 11 min at 50 kb and over 65 min at 25 kb). The sign is set by the same GC rule either way. A sample without a .hic, and every map made here from a cooler (equal-depth draw, half, pooled control), is reported unavailable under custardpy_juicer, not computed another way. By default it follows the data (the measures'' default_from dataset.matrix_format_choice): cooltools when every selected sample has a cooler/mcool at the bin size, custardpy_juicer when the selected samples are Juicer maps only (.hic), and a selection that mixes the two is refused at plan time until the call gives compartment_method. The two recipes are two ids (id part e1_recipe: cooltools_e1, juicer_pc1). Given cooltools, a .hic-only sample is converted to a cooler first (DESIGN 10.2 route 2). The former value auto is retired.'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+steps:
+- {id: compare, operator: compartment_compare, in: {tracks: tracks, reference_track: {from: reference_track, when: {equals: [$compartment_method, cooltools]}}}, why: 'The pooled control E1 (when bound) gives the old library''s per-sample reading beside the pairwise one: each sample''s own E1 against the pooled control map''s (sign_agreement level=sample), a description, not judged.', params: {reference_condition: $reference_condition, chroms: $chroms, depth_seed: $depth_seed}}
+outputs:
+  pairs: {type: compartment_pairs, from: compare.pairs}
+  bins: {type: compartment_bins, from: compare.bins}
+  segments: {type: compartment_segments, from: compare.segments}
+  sign_agreement: {type: compartment_sign_agreement, from: compare.sign_agreement}

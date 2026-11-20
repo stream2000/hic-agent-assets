@@ -1,0 +1,6 @@
+cite: Barutcu AR, et al. Chromatin interaction analysis reveals changes in small chromosome and telomere clustering between
+  epithelial and breast cancer cells. Genome Biol 16:214 (2015)
+doi: 10.1186/s13059-015-0768-0
+pmid: '26415882'
+defines: Hi-C of MCF-10A and MCF-7 cells; TADs of the two cell lines compared with bedtools intersect -f 0.90 -r (reciprocal
+  overlap of at least 0.9 of both lengths), as recorded in the library's study of papers (PMC4587679)

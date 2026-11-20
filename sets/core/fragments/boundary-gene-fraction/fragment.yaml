@@ -1,0 +1,22 @@
+format: 1
+kind: fragment
+name: boundary-gene-fraction
+does: 'Measures the fraction of differentially expressed genes near changed boundaries: boundaries are first classed one by one as weakened, within variation or strengthened (boundary-per-boundary-change, the same job as the boundary family''s switch per_boundary); then, around the boundaries that weaken (or strengthen) in every pair for a condition, extended by 0 to gene_flank_max on both sides, the fraction of tested genes that overlap the DE gene set, against the same fraction for as many boundaries drawn at random from the evaluable ones (boundary_gene_fraction). Full depth only.'
+inputs:
+  values: {type: boundary_values}
+  degs: {type: gene_set, count: {min: 1}}
+  tested: {type: gene_set, count: {min: 1, max: 1}}
+parameters:
+  window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  noise_quantile: {type: float, basis: 'Noise cutoff for classifying each position (each boundary, each loop): this quantile of the differences between control replicates.'}
+  random_draws: {type: int, basis: Number of draws of the random baseline (also the number of label shuffles).}
+  random_seed: {type: int, basis: 'Seed of the random baseline, only for reproducibility.'}
+  gene_flank_max: {type: int, basis: Upper limit of the extension on each side when looking at genes near boundaries (from 0 in steps).}
+  gene_flank_step: {type: int, basis: Step of the extension when looking at genes near boundaries.}
+steps:
+- {include: boundary-per-boundary-change, as: classes, bind: {values: values}, params: {window: $window, reference_condition: $reference_condition, noise_quantile: $noise_quantile}}
+- {id: fraction, operator: boundary_gene_fraction, in: {positions: classes.positions, genes: degs, tested: tested}, params: {flank_max: $gene_flank_max, flank_step: $gene_flank_step, random_draws: $random_draws, random_seed: $random_seed}}
+outputs:
+  fractions: {type: metric_table, from: fraction.fractions}
+  reading: {type: metric_table, from: fraction.reading}

@@ -1,0 +1,11 @@
+name: domain_bin_size
+family: domain-family
+says: 'domains (between adjacent boundaries): count and change, intra-domain contact strength, TAD annotations
+  that come with the data'
+type: int
+unit: bp
+means: Analysis resolution of the domain family.
+dataset_key: bin_size
+basis: ' By default the dataset''s bin_size; when the dataset gives none, the resolution shared by the selected
+  data closest to 25 kb (as the boundary family: domains are set by boundaries; the original feature counts used
+  25 kb, feature_bin_size 25000).'

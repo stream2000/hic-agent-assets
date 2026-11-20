@@ -1,0 +1,8 @@
+name: deg_set
+list: deg_sets
+type: string
+unit: external set name
+means: Differentially expressed gene sets (external gene sets declaring their condition); an empty list = genes
+  not looked at.
+defaults:
+  default: []

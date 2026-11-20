@@ -1,0 +1,15 @@
+format: 1
+kind: check
+name: reference_consistent
+title: 'Lengths of shared chromosomes consistent'
+requires: 'Lengths of shared chromosomes consistent'
+reads:
+- fact: reference
+  of: '*'
+unit: input × chromosome
+hint: 'Rerun with inputs of the same assembly'
+tests:
+  trap: tests/cases.yaml
+  twins:
+  - tests/cases.yaml
+  hint_replay: tests/cases.yaml

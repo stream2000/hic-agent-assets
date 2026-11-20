@@ -1,0 +1,121 @@
+kind: measure
+measure: contact_correlation_map
+title: Pearson correlation map of a chromosome's observed/expected contacts, cooler recipe (the plaid map; to look at, nothing tested)
+family: contact_correlation_map
+aliases: []
+says: 'The Pearson correlation map of a region of each condition, as Lieberman-Aiden et al. 2009 define it: the observed
+  over expected contacts of the region''s whole chromosome (observed = cooler''s balanced matrix, expected = the map''s own
+  mean balanced contact at each distance on that chromosome, cooltools expected_cis balanced.avg), and the Pearson
+  correlation between row i and row j of that matrix. The rows are correlated over every column of the chromosome, not only
+  the region: the region only chooses which entries are drawn. Bins the balancing masked have no row; the entries the
+  expected masks near the diagonal are missing and two rows are correlated over the columns where both are present. Each
+  condition''s replicates are merged (raw counts added, the sum rebalanced) and, with two or more conditions, every map is
+  drawn to the lowest cis contacts among them and rebalanced (equal depth), because a correlation of sparse rows rises
+  with depth. Drawn as one heatmap per map on the fixed range -1 to 1 (red = rows alike, blue = opposite). It is the
+  picture that shows compartments as a plaid pattern; the compartment calls and E1 are their own measures, and the
+  correlation of the samples'' whole maps with each other (matrix_pearson_correlation) is a different quantity. A .hic is
+  read through Juicer''s own recipe (contact_correlation_map_juicer), which gives different numbers.'
+user_says:
+- show the Pearson correlation matrix of a chromosome (plaid pattern of compartments)
+- Pearson correlation heatmap of the observed over expected Hi-C contacts of chromosome 3
+- correlation map of the intra-chromosomal interaction profiles in each condition
+- Pearson correlation maps of a local region to see fine-scale compartment interactions
+- correlation matrix of Hi-C contact profiles between treated and control
+unit: Pearson r between two rows of the observed / expected matrix, -1 to 1 (1 = the two bins contact the same partners)
+sign: none
+source:
+  paper:
+  - lieberman_aiden2009
+  - open2c2024
+  tool: cooler Cooler.matrix(balance) for the observed, cooltools 0.7.0 expected_cis (balanced.avg, view = the whole chromosome) through the expected operator
+    for the expected, numpy for the correlation (cooler_region_matrix values=pearson; no cooler or cooltools function builds
+    this matrix); merge_replicates, downsample_matrix and rebalance_matrix for the merged and equal-depth maps
+    (condition_region_maps); plot_region_map for the figure
+fragment: correlation-maps
+output: correlation_pixels
+secondary_outputs:
+- fragment: correlation-maps
+  output: correlation_maps
+- fragment: correlation-maps
+  output: correlation_figure
+depends:
+- condition_region_maps
+- cooler_region_matrix
+- expected
+- merge_replicates
+- downsample_matrix
+- rebalance_matrix
+- plot_region_map
+bias: 'The correlation of sparse rows is raised by depth and lowered by noise, so maps of conditions are read beside each other
+  on the equal-depth branch. Rows are correlated over the whole chromosome, so a bin at the edge of an arm and the centromere
+  gap decide part of every row; a region far from the diagonal block of a compartment shows the plaid pattern of the chromosome,
+  not of the region. The numbers are not those of Juicer''s pearsons on the same sample (r 0.96 to 0.97 between the maps,
+  mean absolute difference 0.10 to 0.14, up to 0.8 at single entries: different balancing, bin mask and expected).'
+baselines: []
+primary: The pixel table of each condition's correlation map (condition_region_maps/pixels.tsv), the equal-depth branch when there
+  are two or more conditions
+secondary:
+- the full-depth maps (branch=main)
+- the figure (plots/correlation_map.png)
+not_primary: 'The correlation of whole maps between samples (matrix_pearson_correlation), the eigenvector E1 of compartments
+  (compartment calls), and Juicer''s own correlation map (contact_correlation_map_juicer): different quantities or recipes'
+verdict: none
+qualifiers: []
+fixed:
+  correlated over: every column of the region's whole chromosome (view = chromosome)
+  observed over expected: balanced observed over the map's own cis expected (cooltools expected_cis balanced.avg) at each distance
+  merging: raw counts of a condition's replicates summed and rebalanced like the replicates
+  depth: with two or more conditions every map drawn per chromosome to the lowest cis contacts among the maps, one draw (seed 0), rebalanced cis
+delivers:
+- quantity: How each correlation map was made
+  table: condition_region_maps/maps.tsv
+  columns: [branch, depth_seed, sample, condition, n_replicates, members, map, cis_contacts, n_pixels, not_evaluable]
+  note: 'One row per map: the samples it holds, how it was made (the sample itself, merged and rebalanced, drawn to equal depth), its cis contacts on the region''s chromosome, and why a map was not made.'
+- quantity: The correlation map of the region (cooler recipe)
+  table: condition_region_maps/pixels.tsv
+  columns: [branch, depth_seed, sample, condition, chrom1, start1, end1, chrom2, start2, end2, value]
+  note: 'The stored upper triangle, one row per bin pair with a finite correlation (a masked bin has none); value is the Pearson r. branch=depth: the maps drawn to equal cis contacts.'
+limits:
+- text: 'The recipe needs a cooler/mcool at the bin size. A .hic-only sample is converted to a cooler first when the engine''s conversion applies; for the .hic''s own correlation map use contact_correlation_map_juicer.'
+  when: {}
+- text: 'The whole chromosome is correlated at once (bins squared by bins), so a whole chromosome is drawn at 100 kb or coarser; finer bins are for a region of a smaller chromosome.'
+  when: {}
+- text: 'The equal-depth maps are one random draw (seed 0); the correlations carry sampling noise, most in sparse rows.'
+  when: {}
+card_value:
+  table: condition_region_maps/maps.tsv
+  where: {}
+  rows_by:
+  - branch
+  - condition
+  value: cis_contacts
+  label: 'Cis contacts each map rests on (the depth of the merged or drawn map on the region''s chromosome; region, resolution, normalization and how each map was made are in maps.tsv and the figure title)'
+golden:
+- contact_correlation_map
+parameters:
+  region:
+    level: runtime_slot
+    source:
+      library: the caller's region (chrom:start-end or a whole chromosome), with region2; the rows are correlated over the whole chromosome whatever the region
+  region2:
+    level: runtime_slot
+    source:
+      library: second region of a region-pair block on the same chromosome; none = the region against itself
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+      library: 'map scale: nearest 100 kb; the study rows that state a resolution use 100 kb (3 papers), 1 Mb (2), 500 kb (2), 25 kb (1), 10 kb (1) (vocabulary/scales/correlation_map_bin_size)'
+  map_normalization:
+    level: runtime_slot
+    default: weight
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance (ICE) weight column; the researcher chooses (C-23)
+  map_equal_depth:
+    level: runtime_slot
+    default: [enabled]
+    source:
+      paper: yardimci2019
+      where: match depth before comparison; the researcher chooses (C-23)

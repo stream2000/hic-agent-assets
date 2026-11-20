@@ -1,0 +1,3 @@
+key: term.apa_score_p2ll
+en: APA score (P2LL)
+note: 'Juicer definition: mean of the center / lower-left corner; this library does not compute this quantity'

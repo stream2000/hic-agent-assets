@@ -1,0 +1,76 @@
+operators:
+  expected:
+    impl: expected.py
+    does: 'Computes a sample''s expected contacts, the denominator of O/E. With contact_type=cis (default) it is cooltools 0.7.0 expected_cis: one balanced mean contact (balanced.avg) per region of the view and per distance; balanced values are masked near the diagonal by the ignore_diags of the balancing column''s metadata, raw counts are not; loops, APA, saddle and in-domain O/E all use it, and the expected output of contact_decay is the same code. With contact_type=trans it is cooltools 0.7.0 expected_trans: one balanced mean contact per pair of view regions on different chromosomes, the denominator of the trans saddle; cooltools also gives the pair of two arms of one chromosome, dropped here, keeping only different chromosomes; trans blocks have no distance and no diagonal, so ignore_diags, smooth, aggregate_smoothed, smooth_sigma and intra_only have no effect (recorded in unused_params). Both are computed on the same view, balancing column and chromosomes; the table''s facts record contact_type, and saddle checks it.'
+    inputs:
+      matrix:
+        type: matrix
+        count: {min: 1, max: 1}
+    outputs:
+      expected:
+        type: expected_table
+        files: [expected.parquet]
+    params:
+      contact_type:
+        type: string
+        default: cis
+        basis: 'cis (within one chromosome, by distance) or trans (between chromosomes, one value per pair of chromosomes). cis is the usual denominator of loops, APA and saddle; trans only for the trans saddle.'
+      view:
+        type: string
+        default: chrom
+        basis: 'View: chrom (whole chromosomes, default) or arms, the same view as the saddle, loops and so on that read it; the template gives the default by dataset or assembly.'
+      chroms:
+        type: list
+        default: []
+        basis: 'Chromosomes to compute; an empty list means every chromosome of the input; trans needs at least two.'
+      weight:
+        type: string
+        default: weight
+        basis: 'Name of the balancing column. The default weight is the default column name of the public cooler/cooltools API.'
+      ignore_diags:
+        type: int
+        default: 0
+        unit: bins
+        basis: 'Number of near-diagonal lines the cis expected table ignores; the default 0 masks nothing more. The balanced sum/avg also mask diagonals by the weight metadata.'
+      smooth:
+        type: bool
+        default: false
+        basis: 'Whether the cis expected table gets a smoothed column; default false, the unsmoothed mean per distance. cooltools 0.7.0 expected_cis defaults to true; false here, the smoothed column only on request.'
+      aggregate_smoothed:
+        type: bool
+        default: true
+        basis: 'Whether to aggregate over regions before smoothing; only with smooth=true. Default as cooltools 0.7.0 expected_cis.'
+      smooth_sigma:
+        type: float
+        default: 0.1
+        basis: 'Sigma of the smoothing (log-distance scale); only with smooth=true. Default as cooltools 0.7.0 expected_cis.'
+      intra_only:
+        type: bool
+        default: true
+        basis: 'cis computes the expected only within the same region of the view. Default as cooltools 0.7.0 expected_cis.'
+      chunksize:
+        type: int
+        default: 10000000
+        basis: 'Chunk size of reading; affects memory only, not the values. Default as cooltools 0.7.0 expected_cis / expected_trans.'
+    reads_facts:
+      matrix: [sample, condition, reference, binning, members, sampling]
+    checks: []
+    settings:
+      diagonal mask source:
+        value: 'Weight metadata ignore_diags; if absent, analysis default 2 as cooltools 0.7.0 eigs_cis (attrs.get("ignore_diags", 2)); external balancing mask remains unknown'
+        default: '2 when weight metadata is absent (cooltools 0.7.0 eigs_cis and pileup)'
+        basis: 'Use the recorded balancing mask when available. For external normalized weights without it, use the library analysis convention and state its source; record a known mask on the weight column of a copy before importing it to choose another value.'
+    report: []
+    sources: [overview_science.py, _common.py]
+    reference:
+      source: cooltools 0.7.0
+      script: cooltools.api.expected.expected_cis; cooltools.api.expected.expected_trans
+      same: ['cooltools expected_cis / expected_trans called as they are (balanced = count×weight1×weight2)']
+      differs:
+      - 'cis balanced values are masked again near the diagonal by the ignore_diags of the balancing column''s metadata (formerly expected_cis.py, also used by contact_decay).'
+      - 'trans drops the pairs of two arms of one chromosome (cooltools gives them with an arms view), keeping only different chromosomes.'
+      - 'Merged on 2026-11-15 from the former expected_cis.py (inside contact_decay) and the expected_trans action into one action, values unchanged; steps that called contact_decay only for an O/E denominator call this one instead.'
+      basis: 'The CustardPy comparison  only checked the trans signature; measured on 2026-11-15 in the hicagent environment on the benchmark host on one pair of small test data, 100 kb chr18–chr19: n_valid 485944, count.sum 198771.'
+    references:
+    - {track: arms, when: {view: arms}}
+    - {track: gc, bin_size: 100000, when: {view: arms}}

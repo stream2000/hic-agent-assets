@@ -1,0 +1,6 @@
+cite: Rao SSP, et al. A 3D map of the human genome at kilobase resolution reveals principles of chromatin looping.
+  Cell 159:1665-1680 (2014)
+doi: 10.1016/j.cell.2014.11.021
+pmid: '25497547'
+defines: HiCCUPS loop calls; aggregate peak analysis (APA); Arrowhead contact domains; convergent CTCF motifs
+  at loop anchors; map resolution (smallest bin size at which 80 % of bins hold at least 1,000 contacts)

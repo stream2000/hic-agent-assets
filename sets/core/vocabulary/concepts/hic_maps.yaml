@@ -1,0 +1,8 @@
+name: hic_maps
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], the steps that take contact maps read the samples'' .hic (Juicer dump), one per sample,
+  instead of the cooler/mcool matrices; an empty list does not.'
+defaults:
+  default: []
+switch: true

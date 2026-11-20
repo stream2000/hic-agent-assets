@@ -1,0 +1,9 @@
+name: window
+list: windows
+type: int
+unit: bp
+means: Insulation window; with several, the analysis is done once per window (window sensitivity).
+aliases:
+- insulation_windows
+- boundary_window
+in_question: insulation window size(s), bp

@@ -1,0 +1,106 @@
+operators:
+  interval_class_contacts:
+    impl: interval_class_contacts.py
+    does: 'Contacts between two classes of genomic intervals, per sample: the mean O/E of every bin pair with one bin
+      in class a and the other in class b, for XX, XY and YY. X is the bins overlapping any interval of the first
+      class (half-open, at least 1 bp), Y those of the second; with one class Y is every other bin of the analysed
+      chromosomes ("other"); a bin in both classes belongs to both. A class is a registered interval set (class_sets:
+      peaks, domains, LADs, any BED) or one entry of class_regions ("chr:start-end", several joined by ";"), never
+      both. O/E is the balanced observed (count x weight1 x weight2) over the sample''s expected balanced.avg: cis at
+      the pixel''s diagonal of its chromosome (expected_cis, whole-chromosome view), trans of its chromosome pair
+      (expected_trans, with trans). A value is the pixel-weighted mean over every ordered pixel (i in a, j in b) whose
+      O/E is finite (both bins valid), cis only on the diagonals d with low_bp <= d x bin_size < high_bp of each
+      distance band (high_bp -1: no end) and d >= the weight''s ignore_diags: cooltools.saddle''s sum / count over a
+      class-coded track. Beside it the observed and expected sums and their ratio. Shuffled-position control (HOMER
+      SIMA): random_draws draws; in each, every class is put on as many distinct bins as it has on each chromosome,
+      drawn uniformly from all bins of that chromosome, the same draws for every sample (numpy default_rng(random_seed);
+      order draw, class X then Y, chromosome; the "other" class is the bins not in the drawn X); shuffled_mean_oe is the
+      mean over draws, observed_over_shuffled their ratio (SIMA column 14), shuffle_p = (r + 1) / (n + 1) of the r draws at
+      least as high (North 2002). Outputs: summary (one row per sample, class pair and range; metric XX, XY or YY, value the mean
+      O/E), regions (the same per chromosome or chromosome pair), conditions (per condition the mean over samples and,
+      with reference_condition, log2 of it over the reference condition''s). Every matrix must have one bin table (one
+      assembly and resolution).'
+    inputs:
+      matrices:
+        type: matrix
+        count: {min: 1}
+      expecteds:
+        type: expected_table
+        count: {min: 1}
+        basis: 'Each sample''s cis expected (expected operator, contact_type cis, whole-chromosome view), matched to its
+          matrix by source_matrix.'
+      trans_expecteds:
+        type: expected_table
+        count: {min: 0}
+        basis: 'Each sample''s trans expected (contact_type trans), needed with trans.'
+      class_sets:
+        type: peak_set
+        count: {min: 0, max: 2}
+        basis: 'The one or two interval sets whose bins are the classes, in the order named (first X, second Y).'
+    outputs:
+      summary:
+        type: metric_table
+        files: [result/interval_class_contacts/*/summary.parquet, result/interval_class_contacts/*/summary.tsv]
+        headline:
+          columns: [sample, metric, contact, low_bp, high_bp, value, observed_over_shuffled, shuffle_p]
+          note: 'value is the mean O/E of the class pair (metric) in that range; observed_over_shuffled is the same over
+            its shuffled-position mean'
+      regions:
+        type: metric_table
+        files: [result/interval_class_contacts/*/regions.parquet, result/interval_class_contacts/*/regions.tsv]
+      conditions:
+        type: metric_table
+        files: [result/interval_class_contacts/*/conditions.parquet, result/interval_class_contacts/*/conditions.tsv]
+    params:
+      chroms: {type: list, default: [], basis: 'Chromosomes analysed; an empty list means every chromosome of the matrix.'}
+      weight: {type: string, default: weight, basis: 'Balancing column; the default weight is the default column name of the cooler/cooltools API.'}
+      class_regions: {type: list, default: [], basis: 'Classes given as regions instead of interval sets: one entry per class, "chr:start-end" (0-based half-open, commas allowed) or a whole chromosome, several regions of one class joined by ";".'}
+      distance_bands: {type: list, default: [[0, -1]], unit: '[[bp, bp], ...]', basis: 'Cis distance bands [low_bp, high_bp): a pixel enters a band when low_bp <= its diagonal x bin size < high_bp; high_bp -1 = no upper end. One row per band.'}
+      trans: {type: [bool, list], default: false, basis: 'Also the trans reading (true, or a non-empty switch list such as [enabled]): pairs on two chromosomes, O/E over the trans expected of the chromosome pair; needs the trans expecteds and at least two chromosomes.'}
+      random_draws: {type: int, default: 100, unit: draws, basis: 'Number of shuffled-position draws; 0 = no control. HOMER SIMA.pl defaults to 1000 (-N).'}
+      random_seed: {type: int, default: 0, basis: 'Seed of the draws (numpy default_rng), for reproducibility.'}
+      reference_condition: {type: [condition, 'null'], default: null, basis: 'Condition the conditions table divides by (log2_vs_reference); null = no ratio.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns, not used in the computation.'}
+      result_key: {type: string, default: '', basis: 'Delivery subdirectory and analysis label; not used in the computation.'}
+    reads_facts:
+      matrices: [sample, condition, reference, binning]
+      expecteds: [source_matrix, contact_type]
+      trans_expecteds: [source_matrix, contact_type]
+      class_sets: [source]
+    checks: []
+    settings:
+      diagonal mask source:
+        value: 'Weight metadata ignore_diags; if absent, analysis default 2 as cooltools 0.7.0 eigs_cis (attrs.get("ignore_diags", 2))'
+        default: '2 when weight metadata is absent'
+        basis: 'The same near-diagonal mask as the balancing and the expected (overview_science.diagonal_mask).'
+    report: [n_samples]
+    sources: [_common.py, overview_science.py]
+    reference:
+      source: 'HOMER v4.11.1 SIMA.pl (Lin et al. 2012; churros 2.2.0 image, /opt/HOMER/bin/SIMA.pl) for the class
+        contacts and the shuffled-position control; cooltools 0.7.0 saddle (sums and counts per pair of track groups,
+        cis with min_diag/max_diag, trans) for the mean O/E over a class-coded track'
+      script: /opt/HOMER/bin/SIMA.pl
+      lines: '412-506 (compareDomains: scoreMatrix over peak bins, (raw+1)/(expected+1), randomArray draws), 705-718 (randomArray), 752-773 (scoreMatrix)'
+      same:
+      - 'A class is the bins its intervals fall in, and the class-pair value pools every pixel between bins of the two
+        classes (SIMA scoreMatrix sums raw and expected over all x in X, y in Y); X with itself, X with Y and Y with
+        itself are read alike.'
+      - 'The control puts each class on as many distinct bins drawn uniformly within the domain (randomArray), the
+        same for both classes independently; the reading is observed over the mean of the draws (column 14).'
+      - 'The mean O/E over a class-coded track equals cooltools.saddle(track pre-digitized as the classes, min_diag,
+        max_diag; trans with expected_trans) S[a, b] / C[a, b] (golden reference interval_class_contacts).'
+      differs:
+      - 'O/E is balanced observed over cooltools expected_cis balanced.avg per pixel, averaged over pixels (the
+        library''s O/E, as compartment_contact_classes and adjacent_domain_contacts); SIMA divides summed raw reads by
+        summed expected reads of HOMER''s own background model, plus one each. The ratio of sums (observed_sum /
+        expected_sum) is given beside the mean.'
+      - 'Bins are the matrix''s bins; SIMA works at -res 2500 with -superRes 10000 windows. A bin is in a class when it
+        overlaps an interval; SIMA takes the bin of the peak midpoint.'
+      - 'The domain the positions are shuffled in is each analysed chromosome, and every pixel pair of the classes on
+        it is read; SIMA reads one pair of given domains at a time (each against each, -max distance between domains)
+        and excludes interactions shorter than -minDist (2 x superRes) within a domain; here cis distance is a band of
+        the reading (distance_bands) and the near-diagonal mask is the balancing''s ignore_diags.'
+      - 'shuffle_p is (r + 1) / (n + 1) of the r draws at least as high (North 2002, the library''s empirical p);
+        SIMA''s column 13 is r / n.'
+      - 'The draws are numpy default_rng(random_seed) and the same for every sample, so the controls of two samples are
+        the same positions; SIMA draws with Perl rand() per domain pair and run.'

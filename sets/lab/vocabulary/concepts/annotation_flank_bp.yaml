@@ -1,0 +1,3 @@
+name: annotation_flank_bp
+type: int
+means: Extension around boundaries for peaks and loop anchors; original Fig5 scripts use overlap.

@@ -1,0 +1,6 @@
+name: missing_class
+type: string
+unit: class name
+means: 'Class of a bin without a finite PC1 in the quartile rule: StrongB (what the lab''s classifyCompartment.py
+  in the CustardPy image does, user 2026-11-16: the newest tool''s behaviour) or unclassified (the 2023 version
+  and the authors'' saved class files).'

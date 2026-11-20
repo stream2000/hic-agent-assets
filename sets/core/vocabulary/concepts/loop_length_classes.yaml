@@ -1,0 +1,8 @@
+name: loop_length_classes
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], matches each sample''s loop calls to the fixed positions and gives retained and
+  gained fractions by quartile class of fixed-position length; an empty list does not.'
+defaults:
+  default: []
+switch: true

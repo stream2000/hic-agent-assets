@@ -1,0 +1,363 @@
+kind: measure
+measure: loop_strength
+title: Loop strength at fixed positions
+computes: 'the mean centre O/E of one fixed loop set per sample (each loop''s central pixels over the genome-wide
+  expected at its distance), the headline; the donut-relative and Juicer APA P2LL readings stand beside it, not
+  in its place'
+says: 'On one set of fixed loops, each loop takes the mean observed/expected (O/E) of its central center_window
+  x center_window pixels, and a sample''s value = the equally weighted mean over the loops whose central pixels
+  are valid in every sample (loop center O/E); pairs of samples are compared as |log2(center O/E_b / center O/E_a)|,
+  treated against control from the cross-condition pairs, beside the within-control and within-treated pairs. Two
+  readings over the loop''s own local background stand beside it, each judged by the same rule: the loop over its
+  HiCCUPS donut (centre O/E / donut O/E, the locally adjusted expected of HiCCUPS and cooltools dots) and the Juicer
+  APA peak to lower left (P2LL, the aggregate of the balanced observed windows, central pixel over the lower-left
+  corner box). The card reads the centre O/E and says when a background reading is graded differently or moves the
+  other way.'
+user_says:
+- have loops weakened after treatment
+- has the loop enrichment over its local background (donut, APA P2LL, APA score) changed
+- is the loop weaker relative to its surroundings, or only because the contacts around it changed
+unit: O/E ratio (1 = the same as the average at that distance, higher = stronger); the pair table is the absolute
+  log2 ratio, the direction is read from each sample's value
+sign: none
+source:
+  paper:
+  - rao2014
+  - durand2016
+  - open2c2024
+  tool: 'cooltools.expected_cis (balanced.avg); measure_loops (center_oe, center_oe_shifted_control); cooltools.pileup
+    for the APA plot; the donut kernel of cooltools dots (cooltools 0.7.0 api/dotfinder.py recommend_kernels, lib/numutils.py
+    get_kernel, score_tile: la_exp = E x KO / KE); Juicer APA P2LL (juicebox tools/clt/juicer/APA.java defaults,
+    apa/APARegionStatistics.java peak2LL)'
+pair_value: absolute log2 ratio of the loop strengths of two samples
+sample_quantity: the sample's mean observed/expected (O/E) of the central pixels of the fixed loops, equally weighted
+  over the loops valid in every sample
+sample_unit: O/E ratio
+fragment: loop-strength-change
+output: pairs
+needs:
+  samples: 2
+side_evidence:
+- decay_ratio
+depends:
+- expected
+- measure_loops
+- sample_pair_difference
+- pair_contrast
+- reference_loops
+bias: For the bias from the source of positions see the fixed position set; only the loops valid in every sample
+  are used (center common support), otherwise each sample's mean would come from different loops and not be the
+  same quantity; O/E cancels deterministic scaling by depth, but sparsity changes which loops are valid and how
+  noisy they are.
+baselines:
+- pairs of control replicates and pairs of treated replicates (the fixed positions are the same for every sample,
+  within both)
+- control positions shifted at both ends in the same direction, at the same distance (center_oe_shifted_control,
+  confirming a point enrichment at these positions)
+primary: On deduplicated fixed positions with center common support, the log2 center O/E ratio of each cross-condition
+  pair
+secondary:
+- the same number on the other depth branch (when both ran)
+- the same quantity on the union positions (analysis=loop_strength_union, decided once more)
+- center O/E / shifted control
+- the loop over its HiCCUPS donut (metric center_over_donut, analysis=loop_strength_donut, decided once more)
+- the Juicer APA peak to lower left (metric apa_p2ll, analysis=loop_strength_p2ll, decided once more)
+not_primary: The independent-pixel definition (each sample's own finite pixels) is not used for anything; the "ratio
+  of sums" of central pixels is not delivered by this library (on small test data it agrees in ratio with the equally
+  weighted per-loop mean)
+alongside:
+- registered_loop_count
+verdict:
+  by: pair_contrast
+  value: difference
+  direction: distance
+  directional: false
+  within: both
+  result_key: loop_strength
+  union:
+    by: pair_contrast
+    value: difference
+    direction: distance
+    directional: false
+    within: both
+    result_key: loop_strength_union
+    output: union_pairs
+    note: the pair table on the union positions (fragment output union_pairs); the generator wires another verdict
+      step at the top level of the template, with full depth and the seeds combined by the seed rule
+  donut:
+    by: pair_contrast
+    value: difference
+    direction: distance
+    directional: false
+    within: both
+    result_key: loop_strength_donut
+    output: donut_pairs
+    note: the loop over its HiCCUPS donut on the same fixed positions (fragment output donut_pairs), judged by the
+      same rule
+  p2ll:
+    by: pair_contrast
+    value: difference
+    direction: distance
+    directional: false
+    within: both
+    result_key: loop_strength_p2ll
+    output: p2ll_pairs
+    note: the Juicer APA peak to lower left on the same fixed positions (fragment output p2ll_pairs), judged by
+      the same rule
+input_check:
+- label: Centre O/E of the fixed loops over their shifted control, control samples
+  table: measure_loops/summary.tsv
+  where:
+    metric: center_oe_over_shifted_control
+    branch: main
+  reference:
+    condition: same
+  rows_by: []
+  each: sample
+  column: value
+  at_most: 1
+  says_off: not above the shifted control
+  value: value
+  basis: 'Loops a contact map supports are a focal enrichment of contacts over their surroundings (rao2014, APA:
+    the loop pixel against the pixels around it); the fixed loops having no more contacts at their centres than
+    the same loops shifted along the diagonal goes against this, and the usual cause is loop coordinates not on
+    the matrices'' genome (another assembly, a shift).'
+qualifiers: []
+fixed:
+  pixels: center (the same loops, whose central pixels are valid in every sample)
+  mean: equal weight per loop
+  O/E denominator: each sample's own distance expected balanced.avg
+  deduplication: fixed positions deduplicated first
+  primary reading: 'centre O/E (each loop''s centre over the genome-wide average at its distance): the old library''s
+    default APA reading (demo-v1 loop-pileup-diff and the retired main-set loop templates), kept as the primary;
+    it has no source saying it is wrong'
+  background readings: 'two readings over the loop''s own surroundings, which the field reports for loop strength:
+    the HiCCUPS donut (Rao 2014; cooltools dots) and Juicer APA P2LL (Rao 2014; Durand 2016 Juicer). They cancel
+    a change of the contact level around the loop (P(s), the domain), which the centre O/E carries. Donut: cooltools''
+    kernel for the bin size (w, p = 7, 4 at 4-8 kb, 5, 2 at 8-18 kb, 3, 1 at 18-28 kb; none above 28 kb), the centre
+    O/E and the donut O/E averaged over the loops valid in every sample, then divided. P2LL: Juicer''s defaults
+    (window +-10 bins, loops at least 30 bins apart, lower-left box 6 bins, 3 at 5 kb, balanced observed summed
+    over the loops, NaN as 0)'
+delivers:
+- quantity: Loop strength of each sample
+  table: measure_loops/summary.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - metric
+  - value
+  - n_features
+  - n_eligible
+  note: Values on the fixed positions (per-sample values on the union positions are not delivered, only their pair
+    differences and verdict); metric is center_oe (equally weighted mean of per-loop center O/E, not Juicer's P2LL),
+    center_oe_shifted_control or center_oe_over_shifted_control. n_eligible is the number of loops whose center
+    is valid in every sample. Read the primary number on the branch the card head names (chosen by the depth rule
+    of the plan, receipt depth_reads).
+- quantity: Loop strength difference per pair
+  table: sample_pair_difference/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - analysis
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - value_a
+  - value_b
+  - difference
+  where:
+    metric: center_oe
+  note: analysis empty is the fixed positions, loop_strength_union the union positions, loop_strength_anchor_* the
+    groups split by anchor peaks; difference = |log2(b / a)|.
+- quantity: Whether the loop strength change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - analysis
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis:
+    - loop_strength
+    - loop_strength_union
+  note: Read the primary number at analysis=loop_strength, on the branch the card head names (chosen by the depth
+    rule of the plan, receipt depth_reads); loop_strength_union is the same verdict on the union positions (several
+    seeds combined by the seed rule). When the two sources of positions disagree, report "depends on the source
+    of positions".
+- quantity: Loop strength over its local background (HiCCUPS donut, Juicer APA P2LL)
+  table: measure_loops/summary.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - metric
+  - value
+  - n_eligible
+  - not_evaluable
+  where:
+    metric:
+    - donut_oe
+    - center_over_donut
+    - apa_p2ll
+  note: center_over_donut = the centre O/E over the donut O/E (both averaged over the n_eligible loops valid in
+    every sample); donut_oe is that background; apa_p2ll is Juicer's peak to lower left of the summed balanced observed
+    windows (n_eligible = loops at least 30 bins apart). not_evaluable says why a value is missing (no donut kernel
+    above 28 kb).
+- quantity: Whether the loop strength over its local background changes beyond replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - analysis
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis:
+    - loop_strength_donut
+    - loop_strength_p2ll
+  note: The same rule as the centre O/E; the card names a background reading only when its grade or direction differs
+    from the centre O/E.
+- quantity: Strength of each loop
+  table: measure_loops/values.tsv
+  columns:
+  - branch
+  - depth_seed
+  - feature_id
+  - sample
+  - condition
+  - metric
+  - value
+  note: Loop positions are in measure_loops/anchors.tsv (same feature_id); metric donut_oe is each loop's donut
+    background (sum O / sum E over the donut).
+limits:
+- text: The metric center_oe is the mean O/E of each loop's central pixels, divided by the genome-wide average at
+    the loop's distance; the background readings divide by the loop's own surroundings instead (center_over_donut,
+    apa_p2ll). Values of the three are not comparable with each other, only their changes.
+  when: {}
+- text: The P2LL uses only loops at least 30 bins apart (Juicer's default; nearer loops put the lower-left box on
+    the diagonal) and the donut needs a bin size of 4-28 kb (cooltools' kernels); n_eligible says how many loops
+    each reading rests on.
+  when: {}
+plots:
+- operator: plot_pairs
+- operator: plot_apa
+  output: cells
+  params:
+    center_window: $center_window
+card_value:
+  table: measure_loops/summary.tsv
+  where:
+    metric: center_oe
+    sample:
+      not: ''
+  rows_by:
+  - condition
+  value: value
+  mean: true
+  label: Loop center O/E of each sample
+readings:
+  primary:
+    table: measure_loops/summary.tsv
+    where:
+      metric: center_oe
+    value: value
+    contrast: loop_strength
+    name: primary, centre O/E (over the genome-wide average at the loop's distance)
+    why: it is the old library's default APA reading and the one every loop measure here is read with; the background
+      readings cancel a change of the contacts around the loop, so where they disagree the change is in the surroundings
+      (P(s), the domain) rather than at the loop
+  secondary:
+  - table: measure_loops/summary.tsv
+    where:
+      metric: center_over_donut
+    value: value
+    contrast: loop_strength_donut
+    name: over the HiCCUPS donut (centre O/E / donut O/E)
+  - table: measure_loops/summary.tsv
+    where:
+      metric: apa_p2ll
+    value: value
+    contrast: loop_strength_p2ll
+    name: Juicer APA P2LL (peak to lower left)
+depth_sensitive:
+  sensitive: false
+  basis: a strength is a ratio read at fixed positions, and depth changes its noise rather than its value (in a
+    small-data downsampling test, equal depth raised the per-loop noise cutoff from 0.39 to 0.69 without changing
+    the readings)
+  source: same_depth.yaml check_basis (user, 2026-11-14) and roles (check)
+family: loop_strength
+golden:
+- loop_measures
+- site_pair_contacts
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution:mcool
+    source:
+      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+  anchor_set:
+    level: runtime_slot
+    default_from: external_sets.loop_set
+    source:
+      library: the external loop set used as fixed positions; none = loops called on the pooled control map
+  flank:
+    level: runtime_slot
+    default: 100000
+    source:
+      library: half-window of the pileup, bp
+    multiple_of: bin_size
+  center_window:
+    level: runtime_slot
+    default: 3
+    source:
+      library: side of the centre readout, bins, odd
+  min_distance:
+    level: runtime_slot
+    default: 100000
+    source:
+      library: distance range of the loops measured (closed interval between the anchor midpoints); no field standard
+  max_distance:
+    level: runtime_slot
+    default: 2000000
+    source:
+      library: distance range of the loops measured (closed interval between the anchor midpoints); no field standard
+  shift_controls:
+    level: profile_overridable
+    default: 10
+    source:
+      tool: coolpuppy
+      version: 1.1.0
+      where: --nshifts
+  measure_loops.common_support:
+    level: locked
+    default: center
+    source:
+    - paper: rao2014
+      where: the aggregate peak analysis (APA) procedure this value parameterizes; the paper leaves open which loops count
+        when samples differ
+    - library: 'a library choice, not a value from the paper (D98): a loop counts only where its centre pixel is finite
+        in every sample, equal weight per loop; pinned by the golden reference loop_measures'
+  measure_loops.expected_value_col:
+    level: locked
+    default: balanced.avg
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: expected_cis balanced.avg (the expected of the balanced map)

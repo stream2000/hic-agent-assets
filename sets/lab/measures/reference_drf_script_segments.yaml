@@ -1,0 +1,247 @@
+kind: measure
+measure: reference_drf_script_segments
+title: Differential DRF segments called by CustardPy's own script
+says: 'The segment table of Nakato 2023 Fig. 7 as CustardPy''s custardpy_differential_DRF writes it (run unchanged
+  in the CustardPy image, segment_calling=custardpy_script): bins whose treated-group 99% t interval is disjoint
+  from the control group''s and whose |group mean DRF| exceeds the threshold, touching bins joined, with the script''s
+  own maxval (signed group mean at the bin of largest absolute value).'
+user_says:
+- Differential DRF segments as the CustardPy script calls them
+- Fig. 7 differential DRF regions
+unit: per genomic segment
+sign:
+  positive: greater relative downstream than upstream interaction enrichment of the treated group
+  of:
+  - maxval
+source:
+  paper:
+  - nakato2023
+  tool: CustardPy 3.6.1 image, /opt/micromamba/bin/custardpy_differential_DRF
+  source_sha256:
+    custardpy_differential_DRF: 5852ce9508869d9dbe6c07dcf3c38d62ce9e5b053cb92e3f6b20e193382db56a
+    DirectionalRelativeFreq.py: bd914f6010034acc403edc9b5a19280cc1d7808a0707d6b73577d58eeea22ee6
+    HiCmodule.py: 976e3b63b6265e215a48ad4cb86b86ec18440f470642e45efaee5ff7723ebf6b
+    loadData.py: da421e495f2dd1040aed42b86307fabcd11f16859392f9213e2ef9b756502cb8
+  doi: 10.1038/s41467-023-41316-4
+fragment: reference-drf-chain
+output: script_segments
+depends:
+- reference_drf_custardpy
+bias: The segments are selected on these samples; similarity on them describes the selected set and is not independent
+  validation. The script has one treated group and one control group; samples of neither group must not be given
+  to it.
+baselines: []
+primary: Differential DRF segments (script)
+secondary: []
+verdict: none
+qualifiers: []
+fixed:
+  formula: Source means of log1p relative RPM, downstream minus upstream (the script's own)
+  independence: every sample given counts in n, as in the script
+delivers:
+- quantity: Differential DRF segments (script)
+  table: reference_drf_custardpy/segments.tsv
+  columns:
+  - chrom
+  - start
+  - end
+  - condition
+  - segment_id
+  - n_bins
+  - maxval
+  - maxval_abs
+  - direction
+  - selection_samples
+  note: maxval and maxval_abs are the script's columns ("DRF maxval", "DRF maxval_abs"); the raw script table is
+    DifferentialDRFregions.thre<threshold>.tsv beside it.
+limits:
+- text: The script's maxval is the mean DRF at the bin of largest absolute value over the pandas label slice start:end,
+    which includes the bin that starts at the segment end; it can differ from peak_value of reference_drf_segments,
+    which takes the bins inside the segment.
+  when: {}
+- text: The script has one treated group and one control group with a 99% interval and a median filter of 3 written
+    in its code; the group sizes count every sample given, merged maps and single libraries alike.
+  when: {}
+definition:
+  scale: group mean of source mean DRF; threshold is on absolute group mean, not the group difference
+  reference: the control group's interval on the same reference-relative DRF
+  support: all bins of the chromosomes of the genome table; the first and last 2 Mb have DRF 0
+  summary: strict disjoint 99% t intervals AND abs(group mean)>effect_threshold; touching bins joined across signs
+  comparison: descriptive per-bin 99% t CI screen, no multiple-testing adjustment
+card_value:
+- table: reference_drf_custardpy/segments.tsv
+  rows_by:
+  - condition
+  value:
+    counts: direction
+    names:
+      positive: positive DRF change
+      negative: negative DRF change
+  label: Script segments by direction
+family: reference_drf_script_segments
+golden:
+- reference_drf
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000
+    source:
+    - tool: custardpy
+      version: 3.6.1
+      where: custardpy_differential_DRF -r, default 25000
+    - library: 'derived from the data: the dataset''s bin_size, else the shared resolution nearest 25 kb (vocabulary/scales/reference_drf_bin_size)'
+  reference_drf_range:
+    level: runtime_slot
+    default:
+    - 500000
+    - 2000000
+    source:
+    - paper: nakato2023
+      where: 'Methods, directional relative frequency: the 0.5-2 Mb distance range'
+    - tool: custardpy
+      version: 3.6.1
+      where: custardpy_differential_DRF --distance_min / --distance_max defaults (500000, 2000000); the DirectionalRelativeFreq
+        function itself defaults to 0-2 Mb
+  median_size:
+    level: locked
+    default: 3
+    source:
+      tool: custardpy
+      version: 3.6.1
+      where: DirectionalRelativeFreq.make3dmatrixRatio smooth=3 (scipy median filter, reflect endpoints); fixed in the library,
+        the script operator refuses another value
+  rpm_target:
+    level: locked
+    default: 10000000.0
+    source:
+      tool: custardpy
+      version: 3.6.1
+      where: 'HiCmodule.JuicerMatrix: 10000000 / nansum(symmetric cis matrix) (labelled RPM); fixed in the library, the
+        script operator refuses another value'
+  weight:
+    level: profile_overridable
+    default: false
+    source:
+      tool: custardpy
+      version: 3.6.1
+      where: the cool input loader reads raw counts (balance=False); a Juicer dense matrix is read as registered, with no
+        balancing column (false)
+  endpoint_policy:
+    level: profile_overridable
+    default: source_zero
+    source:
+      tool: custardpy
+      version: 3.6.1
+      where: 'DirectionalRelativeFreq: bins whose window leaves the chromosome stay 0 (marked evaluable=false here); nan
+        writes NaN at those edges instead'
+  chunk_bins:
+    level: runtime_slot
+    default: 128
+    source:
+      library: rows per dense tile; computational only, a halo makes the filtered values identical for every tile size
+  confidence:
+    level: locked
+    default: 0.99
+    source:
+    - paper: nakato2023
+      where: 'Methods, directional relative frequency: 99% intervals of the group means'
+    - tool: custardpy
+      version: 3.6.1
+      where: custardpy_differential_DRF getCI alpha 0.99, written in the script
+  effect_threshold:
+    level: runtime_slot
+    default: 0.7
+    source:
+    - paper: nakato2023
+      where: 'Methods, directional relative frequency: threshold 0.7 on the group mean'
+    - tool: custardpy
+      version: 3.6.1
+      where: custardpy_differential_DRF --thre, default 0.7
+  independent_units:
+    level: runtime_slot
+    default: {}
+    source:
+      library: the caller's sample-to-independent-unit map; empty = the registry grouping or verified registry independence
+        decides
+  min_segment_bins:
+    level: runtime_slot
+    default: 1
+    source:
+      tool: custardpy
+      version: 3.6.1
+      where: 'custardpy_differential_DRF getBedfromList: no length filter, a segment of one bin is kept'
+  merge_direction:
+    level: profile_overridable
+    default: any
+    source:
+      tool: custardpy
+      version: 3.6.1
+      where: 'custardpy_differential_DRF getBedfromList: touching selected bins are joined whatever their sign; same additionally
+        requires one sign'
+  profile_flank_bins:
+    level: runtime_slot
+    default: 80
+    source:
+      library: bins on each side of a segment midpoint in the aligned profiles; 80 bins = 2 Mb at 25 kb, the extent of the
+        cosine window
+  transition_flank_bp:
+    level: runtime_slot
+    default: 0
+    source:
+      library: padding of a segment for its overlap with right-bin intervals of reference PC1 transitions; 0 = exact half-open
+        overlap
+  value_column:
+    level: runtime_slot
+    default: E1
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'eigs_cis: E1, the first eigenvector, is the compartment axis column the transitions and profiles read'
+  compartment_axis:
+    level: runtime_slot
+    default: E1
+    source:
+      paper: lieberman_aiden2009
+      where: the first eigenvector as the compartment axis, oriented by GC
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+      library: 'whole chromosomes: the DRF chain does not depend on a chromosome-arm table'
+  cosine_flank_bp:
+    level: runtime_slot
+    default: 2000000
+    source:
+      paper: nakato2023
+      where: 'Fig. 7e: about 2 Mb on each side of a segment centre'
+  cosine_geometry:
+    level: profile_overridable
+    default: center_window
+    source:
+      paper: nakato2023
+      where: 'the authors'' similarity notebook (Fig. 7e, Fig4E_Cosim_diffDRFregions.ipynb): segment midpoint plus flank'
+  drf_similarity:
+    level: profile_overridable
+    default: cosine_then_pearson
+    source:
+      paper: nakato2023
+      where: 'the authors'' notebook for Fig. 7e: the Pearson correlation between the columns of the region''s cosine matrix
+        (csim.corr()); the plain cosine of the paper text is the other column of the same table'
+  drf_cluster_counts:
+    level: runtime_slot
+    default: []
+    source:
+      library: cluster counts of the optional average-linkage grouping on 1 - median segment cosine; [] = no grouping
+  similarity_labels:
+    level: runtime_slot
+    default: {}
+    source:
+      library: display labels (label -> sample) of the similarity table
+  segment_calling:
+    level: runtime_slot
+    default: native
+    source:
+    - paper: nakato2023
+      where: 'Fig. 7: the differential DRF segment table is the output of custardpy_differential_DRF'
+    - library: native = the engine chain (per-sample DRF, independent-unit intervals, screen, segments); custardpy_script
+        runs CustardPy's own script unchanged in its image

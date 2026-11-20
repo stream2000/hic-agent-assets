@@ -1,0 +1,108 @@
+format: 1
+kind: fragment
+name: loop-family
+does: 'Every loop-family quantity for one depth branch: each sample''s own loops (registered calls by default when every selected sample has them, else HiCCUPS on the .hic when every selected sample has one, else cooltools dots; with registered or HiCCUPS loops the quantities read from them are done at full depth only) (loop-calls: retained and gained, plus loop-count-change and loop-length-change), strength at fixed positions (loop-strength-change), per-loop classes (loop-per-loop-change), strength split by whether the anchors carry a factor peak (loop-anchor-peaks) and the peak-bearing anchor fraction of retained/lost loops (loop-anchor-peak-fraction), the overlap of each sample''s loop anchors with peaks (loop-anchor-peak-overlap, no matching), motif orientation at the anchors when motif_sets is given (loop-anchor-motifs), contacts between pairs of 1D sites of one set against shifted controls when site_pair_sets is given (site-pair-contacts). Fixed and union positions are computed outside and passed in (neither is downsampled). Full depth includes it directly; equal depth includes same-depth first, then it, inside the depth block. The verdicts (pair_contrast and the verdicts combining two of them) are not here: they combine the pair tables of all branches and seeds, so they sit at the top level of the query template.'
+inputs:
+  matrices: {type: matrix}
+  registered_loops: {type: matrix, count: {min: 0}}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the same samples, read only with hiccups_sample_loops [enabled] (HiCCUPS calls each sample''s loops).'}
+  positions: {type: loop_set, count: {min: 1, max: 1}}
+  union: {type: loop_set, count: {min: 0, max: 1}}
+  pooled_map: {type: matrix, count: {min: 0, max: 1}}
+  peaks: {type: peak_set, count: {min: 0}}
+  annotations: {type: peak_set, count: {min: 0}}
+  site_sets: {type: peak_set, count: {min: 0, max: 1}}
+  partner_sites: {type: peak_set, count: {min: 0, max: 1}}
+  motifs: {type: motif_set, count: {min: 0, max: 1}}
+parameters:
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  bin_size: {type: int, basis: Analysis resolution.}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  match_tolerance_bins: {type: int, basis: 'Tolerance for two positions to count as one: starts at most this many bins apart (ends included); boundaries compare starts, loops compare each end separately.'}
+  lambda_bin_fdr: {type: float, basis: 'FDR threshold within each lambda bin when calling loops (cooltools dots, not a differential contact test).'}
+  flank: {type: int, basis: Half-window of the loop pileup (bp).}
+  center_window: {type: int, basis: 'Side length of the loop center readout (bins, odd).'}
+  min_distance: {type: int, basis: 'Only cis loops whose anchor midpoints are at least this far apart are measured (bp, closed interval).'}
+  max_distance: {type: int, basis: 'Only cis loops whose anchor midpoints are at most this far apart are measured (bp, closed interval).'}
+  shift_controls: {type: int, basis: Number of control positions per loop shifted at both ends in the same direction at the same distance; 0 turns them off.}
+  noise_quantile: {type: float, basis: 'Noise cutoff for classifying each position (each boundary, each loop): this quantile of the differences between control replicates.'}
+  random_draws: {type: int, basis: Number of draws of the random baseline (also the number of label shuffles).}
+  random_seed: {type: int, basis: 'Seed of the random baseline, only for reproducibility.'}
+  peak_sets: {type: 'list[string]', basis: 'Peak sets used to see whether positions (boundaries, loop anchors) have a peak nearby; an empty list = peaks not looked at.'}
+  annotation_density_sets: {type: 'list[string]', default: [], basis: 'Switch: names of external annotation sets (peak sets, for example super-enhancers or strong sites of a factor) whose density per Mb inside each fixed loop (between the midpoints of its two anchors, by the annotation midpoint) is related to the change of the loop''s strength; one analysis per set; an empty list = not looked at. Not the peak_sets: those are looked at the anchors.'}
+  site_pair_sets: {type: 'list[string]', default: [], basis: 'Switch: the name of one external site set (a peak set, for example super-enhancers) whose cis pairs within min_distance to max_distance are piled up as loops against shifted controls at the same separation (coolpup.py pairwise mode); with site_pair_partner_sets the pairs are between this set and a second one; an empty list = not looked at.'}
+  site_pair_partner_sets: {type: 'list[string]', default: [], basis: 'The name of a second external site set (a peak set), given with site_pair_sets: each pair that is piled up takes one site from the first set and one from this one (A x B: enhancers x promoters, factor A x factor B), cis, with midpoints min_distance to max_distance apart; an empty list = the pairs are within the first set.'}
+  density_length_classes: {type: int, default: 5, basis: 'The number of equal-count length classes of the loops inside which loops are split by annotation density and the group labels are shuffled; 0 = no length matching. Five follows the length quintiles of the permutation of the Rao 2017 reference.'}
+  peak_replicates: {type: string, basis: 'How peak replicates of one condition are combined (reproducible, union, each).'}
+  motif_rule: {type: string, default: unanimous, basis: 'How orientation is set when an anchor has several motif sites: unanimous (only when all are on one strand) or best_score (the highest-scoring site).'}
+  motif_sets: {type: 'list[string]', basis: 'Motif site sets used to read motif orientation at loop anchors (external sets, for example a genome-wide CTCF motif scan); give with a peak set; an empty list = not looked at.'}
+  peak_flank_bins: {type: int, basis: 'Bins added on each side of a position (boundary, loop anchor) before looking for a peak. Default 1: a loop anchor is one bin of the call (HiCCUPS peak pixel, cooltools dots) and the call is good to about one bin, the tolerance loops are matched with (match_tolerance_bins) and boundaries are overlapped with peaks (boundary-family). 0 asks the peak to sit inside the anchor bin itself, which a ~1 kb ChIP peak seldom does against a 10 kb bin. Rao 2017 asks a NIPBL / H3K27ac peak within 50 kb of either anchor and expands anchors to 100 kb for the other peak sets (wider; set the bins for that).'}
+  loop_length_classes: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], matches each sample''s loop calls to the fixed positions and gives retained and gained fractions by quartile class of fixed-position length; an empty list does not.'}
+  effect_similarity: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also compares the effects of the compared conditions with each other, object by object: for every two conditions the correlation of their effect vectors against the control (Pearson and Spearman), how much larger one effect is than the other (slope and ratio of the root-mean-square effects), and the agreement of the replicates of each condition with each other on the same readout as the ruler. Off by default; the question it answers is which conditions change the same objects alike.'}
+  plots: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], draws the registered default plot of every named measure (png and the plotted data tables under result/plots/); an empty list does not.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+  loop_annotations: {type: 'list[string]', default_from: 'dataset.registered_features:loop', basis: 'Switch: given [enabled], counts the loop annotations (e.g. HiCCUPS) that come with the dataset: number and length per sample; samples without annotations are not counted. An empty list does not. On by default exactly when the dataset registers loop annotations for the selected samples (files.features.loop), otherwise the item does not appear.'}
+  registered_sample_loops: {type: 'list[string]', default_from: dataset.registered_loops, basis: 'Switch: [enabled] takes each sample''s registered loop calls (the dataset''s files.features.loop, e.g. Juicer HiCCUPS) as its loops instead of calling loops with cooltools dots; the fixed positions are called on the pooled control map unless anchor_sets or registered_positions is given. On by default when every selected sample has registered loops; give [] to call loops on every sample (cooltools dots), which takes most of a loop run.'}
+  hiccups_sample_loops: {type: 'list[string]', default_from: dataset.hic_files, basis: 'Switch: [enabled] calls each sample''s loops with Juicer HiCCUPS on its .hic (hiccups_loops: juicer_tools 1.22.01 hiccups --cpu, 5/10/25 kb merged, as the lab pipeline calls it) instead of cooltools dots, when the samples have no registered loop calls to use (registered_sample_loops off). On by default when every selected sample registers a .hic; give [] to call with cooltools dots. Full depth only (the .hic is the full-depth map).'}
+  sample_loop_calls: {type: 'list[string]', default_from: loops.sample_calls, basis: 'Switch: given [enabled], each sample''s own loops are taken (called with cooltools dots, or its registered calls) for the quantities read from them: loop count, retained and gained loops, loop length, the anchor peak fraction of retained and lost loops, length classes, and the union of the samples'' calls as secondary positions. With fixed positions (anchor_sets) and no registered sample loops it is off by default: strength and per-loop change are measured at the given positions and no sample is called; on by default otherwise. Give [enabled] when the question is about the called loops themselves (how many, which are new).'}
+  anchor_sets: {type: 'list[string]', basis: 'External loop set used as fixed positions; empty = called on the pooled control map (or the reference replicates'' registered loops with registered_positions).'}
+  registered_positions: {type: 'list[string]', default: [], basis: 'Switch: given [enabled] and no anchor_sets, the fixed positions are the union of the reference replicates'' registered loop calls (the dataset''s files.features.loop) instead of the loops cooltools dots calls on the pooled control map; an empty list (default) calls them on the pooled map, as the old library and Rao 2014 call loops on one combined map.'}
+  depth_branch: {type: 'list[string]', default: [], basis: 'Set to [enabled] by the generated wiring on a family''s same-depth include; the family''s steps not redone at same depth read it. Not a caller''s parameter.'}
+steps:
+- {include: loop-calls, as: calls, when: [$sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}], bind: {matrices: matrices, hics: hics}, why: 'With registered sample loops or HiCCUPS on the .hic, only at full depth (depth_branch).'}
+- {include: loop-count-change, as: count, when: [$sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}], bind: {summary: calls.summary}}
+- {include: loop-strength-change, as: strength, bind: {matrices: matrices, positions: positions, union: union}}
+- {include: loop-length-change, as: length, when: [$sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}], bind: {summary: calls.summary, expected: strength.expected, matrices: matrices}}
+- {include: loop-per-loop-change, as: per_loop, bind: {values: strength.values}}
+- {include: loop-anchor-peaks, as: anchor, when: $peak_sets, bind: {positions: positions, values: strength.values, peaks: peaks}}
+- {include: loop-span-density, as: span_density, when: $annotation_density_sets, bind: {positions: positions, values: strength.values, annotations: annotations}}
+- {include: site-pair-contacts, as: site_pairs, when: $site_pair_sets, bind: {matrices: matrices, expected: strength.expected, sites: site_sets, partner: partner_sites}}
+- {include: loop-anchor-peak-fraction, as: peak_fraction, when: [$peak_sets, $sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}], bind: {calls: calls.calls, status: calls.status, peaks: peaks}}
+- {include: loop-anchor-peak-overlap, as: peak_overlap, when: [$peak_sets, $sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}], bind: {calls: calls.calls, peaks: peaks}}
+- {include: loop-anchor-motifs, as: motifs, when: [$motif_sets, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}], bind: {positions: positions, calls: calls.calls, peaks: peaks, motifs: motifs}}
+- {include: loop-length-classes, as: length_classes, when: [$loop_length_classes, $sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}], bind: {positions: positions, calls: calls.calls}}
+- {include: registered-loops, as: registered, when: $loop_annotations, bind: {registered_loops: registered_loops}}
+- {include: condition-merged-loops, as: merged, when: [$sample_loop_calls, {not: $depth_branch}], bind: {matrices: matrices, positions: positions, pooled_map: pooled_map}, why: 'Loop count change counts loops on each condition''s merged map (replicates merged, then called): full depth only; computed when a measure reading it is asked.'}
+outputs:
+  retention_pairs: {type: metric_table, from: calls.pairs, when: [$sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  loop_summary: {type: metric_table, from: calls.summary, when: [$sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  loop_resolution: {type: metric_table, from: calls.resolution, when: [$sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  count_pairs: {type: metric_table, from: count.pairs, when: [$sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  length_pairs: {type: metric_table, from: length.pairs, when: [$sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  length_sizes: {type: metric_table, from: length.sizes, when: [$sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  length_size_pairs: {type: metric_table, from: length.size_pairs, when: [$sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  strength_pairs: {type: metric_table, from: strength.pairs}
+  donut_pairs: {type: metric_table, from: strength.donut_pairs}
+  p2ll_pairs: {type: metric_table, from: strength.p2ll_pairs}
+  strength_values: {type: feature_values, from: strength.values}
+  strength_summary: {type: metric_table, from: strength.summary}
+  union_strength_pairs: {type: metric_table, from: strength.union_pairs, when: $sample_loop_calls}
+  effect_similarity: {type: metric_table, from: strength.effect_similarity, when: [$effect_similarity, {not: $depth_branch}]}
+  strength_cells: {type: pileup_cells, from: strength.cells, when: $plots}
+  per_loop_pairs: {type: metric_table, from: per_loop.pairs}
+  per_loop_reading: {type: metric_table, from: per_loop.reading}
+  anchor_pairs: {type: metric_table, from: anchor.pairs, when: $peak_sets}
+  anchor_summary: {type: metric_table, from: anchor.summary, when: $peak_sets}
+  anchor_contrast: {type: metric_table, from: anchor.contrast, when: $peak_sets}
+  anchor_reading: {type: metric_table, from: anchor.reading, when: $peak_sets}
+  anchor_support: {type: metric_table, from: anchor.support, when: $peak_sets}
+  span_density_summary: {type: metric_table, from: span_density.summary, when: $annotation_density_sets}
+  span_density_contrast: {type: metric_table, from: span_density.contrast, when: $annotation_density_sets}
+  span_density_reading: {type: metric_table, from: span_density.reading, when: $annotation_density_sets}
+  span_density_groups: {type: metric_table, from: span_density.groups, when: $annotation_density_sets}
+  site_pair_loops: {type: loop_set, from: site_pairs.loops, when: $site_pair_sets}
+  site_pair_summary: {type: metric_table, from: site_pairs.summary, when: $site_pair_sets}
+  site_pair_values: {type: feature_values, from: site_pairs.values, when: $site_pair_sets}
+  site_pair_cells: {type: pileup_cells, from: site_pairs.cells, when: $site_pair_sets}
+  site_pair_pairs: {type: metric_table, from: site_pairs.pairs, when: $site_pair_sets}
+  peak_fraction_rates: {type: metric_table, from: peak_fraction.rates, when: [$peak_sets, $sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  peak_overlap: {type: overlap_table, from: peak_overlap.summary, when: [$peak_sets, $sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  motif_loops: {type: metric_table, from: motifs.loops, when: [$motif_sets, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  motif_summary: {type: metric_table, from: motifs.summary, when: [$motif_sets, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  length_classes: {type: loop_length_retention, from: length_classes.length_classes, when: [$loop_length_classes, $sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  length_class_summary: {type: feature_summary_table, from: length_classes.summary, when: [$loop_length_classes, $sample_loop_calls, {not: [$registered_sample_loops, $depth_branch]}, {not: [$hiccups_sample_loops, $depth_branch]}]}
+  registered_summary: {type: feature_summary_table, from: registered.summary, when: $loop_annotations}
+  registered_histogram: {type: feature_histogram, from: registered.histogram, when: $loop_annotations}
+  merged_summary: {type: metric_table, from: merged.summary, when: [$sample_loop_calls, {not: $depth_branch}]}
+  merged_loops: {type: metric_table, from: merged.loops, when: [$sample_loop_calls, {not: $depth_branch}]}
+  merged_count_pairs: {type: metric_table, from: merged.pairs, when: [$sample_loop_calls, {not: $depth_branch}]}

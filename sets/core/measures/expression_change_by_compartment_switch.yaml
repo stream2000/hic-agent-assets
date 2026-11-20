@@ -1,0 +1,194 @@
+kind: measure
+measure: expression_change_by_compartment_switch
+family: expression_change_by_compartment_switch
+title: Expression change (or another gene value change) of genes in switched against stable compartments, per
+  condition
+says: 'For each condition against the reference condition and each registered gene table of that condition''s
+  changes (gene_change_tables: a BED of genes with strand and a per-gene change: a DESeq2 or edgeR log2 fold change ...), the change of
+  the genes whose transcription start site lies in a bin that switched from A to B against those in a bin that
+  stayed A, and of the genes in a B-to-A bin against those in a bin that stayed B. A bin''s class comes from the
+  signs of the reference condition''s and the condition''s mean E1 (complete-replicate means, GC-oriented: the bins
+  of compartment_compare, as in compartment_switching). For each comparison n, mean and median in each class, the
+  median and mean differences, and the two-sided Mann-Whitney U test with auc. Expression in A against B within one
+  sample is expression_by_compartment; the fraction of bins that switch is compartment_switching.'
+user_says:
+- are genes in regions switching from A to B downregulated and B to A upregulated after treatment
+- log2 fold change of genes in A-to-B, B-to-A and stable compartment regions, Wilcoxon test
+- expression change of genes by compartment switch category between conditions
+unit: units of the gene value change (means, medians, differences); auc and p dimensionless
+sign:
+  positive: median_difference and mean_difference > 0 and auc > 0.5 when the switched genes' change is higher than the
+    stable genes' (A-to-B row against stable A; B-to-A row against stable B)
+  of:
+  - median_difference
+  - mean_difference
+source:
+  paper:
+  - lieberman_aiden2009
+  - dixon2015
+  - mann_whitney1947
+  tool: compartment_call (cooltools 0.7.0 eigs_cis, or CustardPy's Juicer PC1 on a .hic); compartment_compare (the
+    condition-mean E1 per bin); gene_compartment_class (the TSS-to-bin step of bedtools intersect); class_comparison
+    (scipy.stats.mannwhitneyu two-sided)
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+    - {library: 'the compartment group''s default (vocabulary/scales/compartment_bin_size); 100 kb is the resolution of the switch analyses of the study that state one (PMC10920751; 250 kb in PMC5052043)'}
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source:
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis view_df: chromosome arms where the assembly has an arm table (the compartment group default)'}
+  compartment_method:
+    level: runtime_slot
+    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'eigs_cis on the cooler/mcool matrices: the recipe when every selected sample has a cooler/mcool at the bin size
+        (id part e1_recipe=cooltools_e1)'
+    - tool: CustardPy
+      version: 3.6.1
+      where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image: the recipe when
+        the selected samples are Juicer maps only (.hic-only, DESIGN 10.2 route 1; id part e1_recipe=juicer_pc1)'
+    alternatives:
+    - value: custardpy_juicer
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: Juicer PC1 (h1d) on the .hic
+    - value: cooltools
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: eigs_cis; a .hic-only sample is converted to a cooler first (route 2)
+  compartment_axis:
+    level: profile_overridable
+    default: E1
+    source:
+    - {paper: lieberman_aiden2009, where: 'the first eigenvector of the correlation map is the A/B axis; its sign set by GC (positive = A)'}
+  gene_value_column:
+    level: runtime_slot
+    default: value
+    source:
+    - {library: 'the column of the caller''s gene table holding the value compared; the table says which (a DESeq2 log2FoldChange ...)'}
+golden:
+- gene_compartment/
+fragment: expression-change-by-switch
+output: comparison
+depends:
+- compartment_call
+- compartment_compare
+- gene_compartment_class
+- class_comparison
+needs:
+  samples: 2
+bias: 'Genes are taken as independent for p, but neighbouring genes share their bin, and a switched region holds few
+  genes, so p is optimistic: read auc and the differences. A bin''s class is the sign of complete-replicate condition
+  means, not a per-replicate consensus; bins with |E1| near zero flip with sampling, so some "switched" genes sit in
+  weak compartments. n_unclassified counts the genes in neither class of a row (other switch classes, and genes
+  whose TSS bin has no mean or a zero mean); a gene of a class without a value (a fold change not given) is left
+  out and counted (n_missing). A gene table meets only the switch of its own declared condition.'
+baselines: []
+primary: auc and the median difference of switched against stable genes (A-to-B against A-to-A, B-to-A against
+  B-to-B), per condition and gene table
+secondary:
+- n, mean and median of each class; mean difference; Mann-Whitney U and its two-sided p
+verdict: none
+qualifiers: []
+fixed:
+  position: a gene's position is its TSS (start of a + gene, end - 1 of a - gene, 0-based), in the Hi-C bin at
+    bin_size containing it
+  classes: '<reference>-to-<condition> of the signs of the reference condition''s and the condition''s mean E1 at that
+    bin (A = E1 > 0, B = E1 < 0; complete-replicate means of compartment_compare); a zero or missing mean is no class'
+  comparisons: A-to-B against A-to-A and B-to-A against B-to-B
+  test: scipy.stats.mannwhitneyu(switched, stable, alternative two-sided) with scipy's default method; auc = U / (n_a
+    n_b)
+  pairing: each gene table with the condition it is declared for
+  map: 'E1 is read from the balanced map: on a cooler the cooltools eigs_cis input is the cooler''s weight column
+    (ICE balancing, clr_weight_name weight, diagonals masked as the weight metadata records); on a .hic the Juicer
+    dump compartment_call reads uses its normalization parameter (null = SCALE for a .hic, CustardPy''s own; a dense
+    Juicer matrix keeps the normalization it was registered with). The method that ran is in the pc1 facts and in
+    parameters.tsv'
+  depth: 'not drawn to equal depth: each sample''s E1 is computed once on its full balanced map and the condition
+    means average them; the gene change is taken as the table gives it. A shallower map gives a noisier E1, which
+    adds spurious switches and moves auc towards 0.5; replicate variation of the switch itself is
+    compartment_switching''s, not judged here'
+delivers:
+- quantity: The gene value change of switched against stable genes, per condition and gene table
+  table: class_comparison/expression_change_by_switch.tsv
+  columns:
+  - reference_condition
+  - condition
+  - gene_set
+  - value
+  - class_a
+  - class_b
+  - n_a
+  - n_b
+  - n_missing
+  - n_unclassified
+  - mean_a
+  - mean_b
+  - median_a
+  - median_b
+  - median_difference
+  - mean_difference
+  - U
+  - p
+  - auc
+  - not_evaluable
+  note: 'Two rows per condition and gene table: class_a A-to-B against class_b A-to-A, and B-to-A against B-to-B. auc
+    = U / (n_a n_b): 0.5 = no difference. p takes genes as independent.'
+- quantity: Each gene with its TSS bin, the two condition-mean E1 values and its switch class, per condition and gene
+    table
+  table: gene_compartment_class/expression_change_by_switch.tsv
+  columns:
+  - reference_condition
+  - condition
+  - gene_set
+  - gene_set_condition
+  - gene_id
+  - chrom
+  - tss
+  - bin_start
+  - bin_end
+  - reference_e1
+  - e1
+  - class
+  - value
+  note: class is A-to-A, A-to-B, B-to-A, B-to-B or empty (no mean E1 at the TSS bin in either condition, a zero mean,
+    or no bin); e1 is the condition's mean E1, reference_e1 the reference condition's.
+limits:
+- text: 'A gene is placed by its TSS only: papers that place it by the majority of its body (>= 50 % or 75 %) or by any
+    overlap can give another class for genes crossing a compartment border.'
+  when: {}
+  card: true
+- text: 'Switch classes by the signs of condition means only: no per-replicate consensus, no |E1| threshold, no
+    subcompartment transitions.'
+  when: {}
+  card: true
+card_value:
+- table: class_comparison/expression_change_by_switch.tsv
+  rows_by:
+  - - condition
+    - gene_set
+  - class_a
+  value: auc
+  label: auc (switched genes above stable)
+  also:
+  - - median switched - stable
+    - median_difference
+  - - p
+    - p
+id_parts:
+  e1_recipe:
+    cases:
+    - when:
+        compartment_method: custardpy_juicer
+      kind: juicer_pc1
+    - kind: cooltools_e1
+    note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
+      eigs_cis on the cooler); compartment_method follows the selected samples'' matrix format unless the call gives it'

@@ -1,0 +1,8 @@
+name: measures
+type: list[string]
+unit: measure names
+means: 'The measures asked for, by their registry names: only what they are read from is computed (their tables,
+  the steps those need, their judgment against replicate variation); the other measures of the template are left
+  out and the plan lists them with their time. Empty = every measure of the template.'
+defaults:
+  default: []

@@ -1,0 +1,30 @@
+format: 1
+kind: fragment
+name: loop-calls
+does: 'Measures loop retention and gained loops (one pair table read in two directions), and gives the per-sample numbers used for loop count and length. Each sample''s loops are its registered loop calls when the dataset has them for every selected sample (registered_sample_loops, registered_loop_set); otherwise, when every selected sample registers a .hic, each sample''s loops are called by Juicer HiCCUPS on its .hic (hiccups_sample_loops, hiccups_loops: the most used loop caller, merged 5/10/25 kb loops as the lab pipeline calls them, full depth only); otherwise each sample computes its own distance expected and calls loops with cooltools dots (the calling steps and parameters of the main set''s loop-call). Each sample''s loops are deduplicated (fixed_loops); all ordered pairs of samples: the fraction of A''s own loops that match one of B''s own calls within the tolerance at both ends (loop_pair_retention, single replicate against single replicate, never through a pooled map containing it). When a sample calls no loop, its count is 0 and the statistics of its loops (length; retention of its loops elsewhere) cannot be estimated, said with the reason.'
+inputs:
+  matrices: {type: matrix}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the same samples, read only with hiccups_sample_loops [enabled] (HiCCUPS).'}
+parameters:
+  bin_size: {type: int, basis: Analysis resolution.}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  match_tolerance_bins: {type: int, basis: 'Tolerance for two positions to count as one: starts at most this many bins apart (ends included); boundaries compare starts, loops compare each end separately.'}
+  lambda_bin_fdr: {type: float, basis: 'FDR threshold within each lambda bin when calling loops (cooltools dots, not a differential contact test).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+  registered_sample_loops: {type: 'list[string]', default_from: dataset.registered_loops, basis: 'Switch: [enabled] takes each sample''s registered loop calls (the dataset''s files.features.loop, e.g. Juicer HiCCUPS) as its loops instead of calling loops with cooltools dots; the fixed positions are called on the pooled control map unless anchor_sets or registered_positions is given. On by default when every selected sample has registered loops; give [] to call loops on every sample (cooltools dots), which takes most of a loop run.'}
+  hiccups_sample_loops: {type: 'list[string]', default_from: dataset.hic_files, basis: 'Switch: [enabled] calls each sample''s loops with Juicer HiCCUPS on its .hic (hiccups_loops: juicer_tools 1.22.01 hiccups --cpu, 5/10/25 kb merged, as the lab pipeline calls it) instead of cooltools dots, when the samples have no registered loop calls to use (registered_sample_loops off). On by default when every selected sample registers a .hic; give [] to call with cooltools dots. Full depth only (the .hic is the full-depth map).'}
+steps:
+- {id: native, operator: expected, when: [{not: $registered_sample_loops}, {not: $hiccups_sample_loops}], in: {matrix: matrices}, for_each: matrices, params: {view: chrom, chroms: $chroms, weight: weight, ignore_diags: 0, smooth: false, aggregate_smoothed: true, smooth_sigma: 0.1, intra_only: true, chunksize: 10000000}}
+- {id: calls, operator: call_loops, when: [{not: $registered_sample_loops}, {not: $hiccups_sample_loops}], in: {matrix: matrices, expected: {from: native.expected, match: sample}}, for_each: matrices, params: {view: chrom, chroms: $chroms, lambda_bin_fdr: $lambda_bin_fdr, depth_seed: $depth_seed}}
+- {id: own, operator: fixed_loops, when: [{not: $registered_sample_loops}, {not: $hiccups_sample_loops}], in: {sets: calls.loops}, for_each: calls.loops, params: {match_tolerance_bins: $match_tolerance_bins, bin_size: $bin_size, depth_seed: $depth_seed, result_key: calls}, why: 'Each sample''s own calls, deduplicated.'}
+- {id: hiccups, operator: hiccups_loops, when: [{not: $registered_sample_loops}, $hiccups_sample_loops], in: {hic: hics}, for_each: hics, params: {chroms: $chroms, bin_size: $bin_size, resolutions: [5000, 10000, 25000], normalization: SCALE}, why: 'HiCCUPS as the lab pipeline calls it (CustardPy call_HiCCUPS.sh), on each sample''s .hic.'}
+- {id: own, operator: fixed_loops, when: [{not: $registered_sample_loops}, $hiccups_sample_loops], in: {sets: hiccups.loops}, for_each: hiccups.loops, params: {match_tolerance_bins: $match_tolerance_bins, bin_size: $bin_size, depth_seed: $depth_seed, result_key: calls}, why: 'Each sample''s HiCCUPS loops, deduplicated (merged_loops merges resolutions).'}
+- {id: registered, operator: registered_loop_set, when: $registered_sample_loops, in: {matrix: matrices}, for_each: matrices, params: {chroms: $chroms}, why: The dataset registers each sample's own loop calls; they are its loops, not called again.}
+- {id: own, operator: fixed_loops, when: $registered_sample_loops, in: {sets: registered.loops}, for_each: registered.loops, params: {match_tolerance_bins: $match_tolerance_bins, bin_size: $bin_size, depth_seed: $depth_seed, result_key: calls}, why: 'Each sample''s registered loops, deduplicated (a merged list of several resolutions can list one loop more than once).'}
+- {id: pairs, operator: loop_pair_retention, in: {calls: own.loops}, params: {match_tolerance_bins: $match_tolerance_bins, bin_size: $bin_size, depth_seed: $depth_seed}}
+outputs:
+  calls: {type: loop_set, from: own.loops}
+  pairs: {type: metric_table, from: pairs.pairs}
+  summary: {type: metric_table, from: pairs.summary}
+  status: {type: metric_table, from: pairs.status}
+  resolution: {type: metric_table, from: pairs.resolution}

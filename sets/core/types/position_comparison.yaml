@@ -1,0 +1,35 @@
+description: per fixed position x condition — mean insulation depth (-log2 insulation score, higher = stronger
+  boundary) against the reference condition's mean (delta positive = stronger) and the reference replicate noise
+  class (compare_positions)
+prefix: pcm
+columns:
+- chrom
+- start
+- end
+- condition
+- n_replicates
+- evaluable
+- reference_mean_depth
+- mean_depth
+- delta_depth
+- noise_cutoff
+- class
+classes:
+- weakened
+- within_noise
+- strengthened
+- not_evaluable
+coordinate_columns:
+- chrom
+- start
+- end
+label_columns:
+- condition
+- class
+storage: parquet (+ tsv)
+identity_fields:
+- reference_set
+- groups
+combine_checks:
+- reference_consistent
+- bins_consistent

@@ -1,0 +1,16 @@
+name: condition_order
+type: list[condition]
+unit: condition list
+means: Order of the conditions (a time course), given by the caller, not guessed from names; empty = no trend.
+  When given, every measure with one number per sample (count, length, strength, P(s) slope) also gives its trend
+  in this order (trajectory_steps, each step against replicate variation).
+defaults:
+  default: []
+limits:
+- text: With condition_order given, trends are given only for measures with one number per sample; per-position
+    measures (retention, gained, compartment switching, insulation change, PC1 correlation) have no single number
+    per sample and get no trend. The trend is decided step by step between adjacent conditions, not as a trend
+    test over the whole time axis.
+  when: {}
+in_question: conditions in order (time points, or treatment then washout); every measure marked with it also reports
+  its trend along that order, each step against replicate variation

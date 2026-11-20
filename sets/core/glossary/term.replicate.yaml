@@ -1,0 +1,7 @@
+key: term.replicate
+en: Replicate
+note: Biological replicate; depth_seed is not a replicate
+match: replicate
+aliases:
+- replicate
+- biological replicate

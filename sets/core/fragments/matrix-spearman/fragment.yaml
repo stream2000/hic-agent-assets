@@ -1,0 +1,16 @@
+format: 1
+kind: fragment
+name: matrix-spearman
+does: 'Spearman correlation of the contact counts of every pair of samples (HiCExplorer 3.7.2 hicCorrelate --method spearman, the tool''s defaults otherwise: raw counts, intra-chromosomal pixels of the upper triangle without the main diagonal, no log1p, every distance), not HiCRep SCC. Defined at equal depth: every sample is binomially downsampled over the whole map to the shallowest compared sample (one draw, seed 0, the draw replicate_scc reads), and the correlation is computed on those maps (branch=depth); the correlation of the maps as they are is delivered beside it (branch=main, the number hicCorrelate gives when run directly).'
+inputs:
+  matrices: {type: matrix}
+parameters:
+  bin_size: {type: int, basis: Analysis resolution.}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+steps:
+- {id: draw, operator: downsample_matrix, in: {matrix: matrices, reference: {from: matrices, all: true}}, for_each: matrices, params: {seed: 0, scope: genome, target_contacts: null, chroms: $chroms}, why: 'Part of the measure''s definition: the correlation of sparse counts rises with depth (on r3mini2 at 100 kb a replicate pair''s Spearman falls from 0.85 to 0.75 at half depth), so pairs of different depth are compared at the depth of the shallowest sample, as HiCRep and the reproducibility benchmark compare every pair (Yang 2017; Yardimci 2019); the same whole-map draw as replicate_scc''s, reused when both are asked.'}
+- {id: correlation, operator: matrix_correlation, in: {matrices: draw.matrix}, params: {bin_size: $bin_size, chroms: $chroms, method: spearman, log1p: false, distance_range: null}, why: 'Spearman correlation at equal depth, as the measure is defined (branch=depth).'}
+- {id: as_is, operator: matrix_correlation, in: {matrices: matrices}, params: {bin_size: $bin_size, chroms: $chroms, method: spearman, log1p: false, distance_range: null}, why: 'Spearman correlation of the maps as they are (branch=main): the number a direct hicCorrelate call gives, beside the equal-depth one.'}
+outputs:
+  correlation: {type: metric_table, from: correlation}
+  correlation_main: {type: metric_table, from: as_is}

@@ -1,0 +1,41 @@
+operators:
+  factor_comparison:
+    impl: factor_comparison.py
+    does: 'Compares several treatment conditions against one control over several quantities, from the endpoints tables of trajectory_steps (one per quantity: every condition against the control mean on two scales, with the control''s replicate pairs as the ruler). Each effect is put in its own ruler (effect_over_ruler = the mean pair distance between the control and the condition over the largest distance between two control replicates, signed by the effect; log2 where the quantity is positive, else linear), so quantities of different units share one footing. effects: one row per quantity and condition. similarity: cosine and Pearson r of every two conditions'' effect_over_ruler vectors over the quantities every condition has, with the dendrogram (average linkage on 1 - cosine) and the height at which two conditions first join; a cosine of such vectors is carried by the quantities with the largest effects in rulers, so each pair also says how many quantities the two change in the same direction, in opposite directions, or only one of them changes (both beyond the control ruler for a direction to be read), which quantities those are, and the cosine of the change patterns (each quantity counts once: +1 / -1 beyond the ruler, 0 within it) with its own clustering (dendrogram weighting = ruler or pattern). similarity_by_quantity: the quantities one by one for every pair (both effects in rulers, the agreement, the product and its share of the dot product the cosine is made of). ranking: the conditions from the largest effect down per quantity and for the composite (the mean of |effect_over_ruler|), each gap to the next in rulers, and tied_with_next (not separable) when the gap is under one ruler. ratios (ratio_denominator given): each condition''s effect over the denominator condition''s, per quantity on the linear and the log2 scale and for the composite, unreliable when the denominator''s own effect is within the control replicates'' ruler. A single-sample condition is weak evidence, said on its rows. Reads metric tables only: the same for cooler and Juicer .hic.'
+    inputs:
+      endpoints:
+        type: metric_table
+        count: {min: 1}
+    outputs:
+      effects:
+        type: metric_table
+        files: [result/factor_comparison]
+      similarity:
+        type: metric_table
+        files: [result/factor_comparison]
+      similarity_by_quantity:
+        type: metric_table
+        files: [result/factor_comparison]
+      dendrogram:
+        type: metric_table
+        files: [result/factor_comparison]
+      ranking:
+        type: metric_table
+        files: [result/factor_comparison]
+      ratios:
+        type: metric_table
+        files: [result/factor_comparison]
+    params:
+      ratio_denominator: {type: [condition, 'null'], default: null, basis: 'The condition whose effect is the denominator of the effect ratios (the other conditions'' effects divided by it); named by the caller, never guessed. null: no ratios.'}
+      scale: {type: string, default: auto, enum: [auto, linear, log2], basis: 'The scale each quantity''s effect is read on for the vectors, the ranking and the composite: auto = log2 where the quantity is positive in every sample, else linear; the ratios give both scales.'}
+      result_key: {type: string, default: '', basis: 'Delivery label; not used in the computation.'}
+    reads_facts: {}
+    checks: []
+    report: []
+    sources: [trajectory_steps.py]
+    reference:
+      source: none
+      script: Written in this library
+      basis: 'Written here: no CustardPy or lab script compares treatment factors across quantities. The method on its own terms: each quantity''s effect is the condition mean against the control mean, read in units of the control''s own ruler (the largest distance between two control replicates, on the scale of the effect: log2 where the quantity is positive, else linear), so quantities of different units share one footing; the conditions'' effect vectors are compared by cosine with average-linkage clustering on 1 - cosine; a second reading sits beside it, the change pattern (each quantity counts once: +1 / -1 where the effect is beyond the control ruler, 0 where it is not; cosine, average linkage), with the quantities where two conditions do not change alike listed per pair; the conditions are ranked per quantity and by the composite (mean |effect in rulers|), and neighbours whose gap is under one ruler are marked not separable; effect ratios per quantity use a denominator condition the caller gives (ratio_denominator), marked unreliable when the denominator''s own effect is within the control ruler.'
+      same: []
+      differs: []

@@ -1,0 +1,8 @@
+key: compartment_switching
+en: Compartment switching
+note: The same bin changes A↔B before vs. after treatment; Dixon et al. 2015 Nature
+deprecated:
+- A/B position
+match: compartment
+aliases:
+- compartment switching

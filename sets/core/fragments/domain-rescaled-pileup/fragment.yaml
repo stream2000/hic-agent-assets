@@ -1,0 +1,28 @@
+format: 1
+kind: fragment
+name: domain-rescaled-pileup
+does: 'The aggregate map of a set of domains, each rescaled with its flanks to one size (coolpup.py --local --rescale in the CustardPy image): over the fixed domains of the family (between adjacent control boundaries of the pooled control map, chromosome ends excluded) or, when tad_sets names one, over one external domain set, each sample''s windows are rescaled to pileup_size x pileup_size bins (pileup_flank domain sizes on each side) and averaged as observed over expected, each window being divided by the cooltools cis expected of the sample (the one the intra-domain O/E reads; the default, pileup_expected cis_expected) or, with pileup_expected shifted_controls, the averaged windows divided by coolpup.py''s randomly shifted controls. The pileup matrix and two readouts of it per sample (domain_oe, the mean of the domain block; center_oe, the mean of the central 3 x 3 pixels, of which two are unmasked) are delivered, and each condition''s readouts are compared with the control condition''s members (descriptive range, no test).'
+inputs:
+  matrices: {type: matrix}
+  expected: {type: expected_table}
+  domains: {type: boundary_set, count: {min: 1, max: 1}}
+  tads: {type: tad_set, count: {min: 0, max: 1}, basis: 'The one domain (TAD) set named in tad_sets.'}
+parameters:
+  window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity). Null where the window does not apply to the domains piled up (an external set, or the registered domain ends: measure domain_rescaled_pileup, window.applies_with): the pileup runs once and its tables have no window_bp column.'}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  tad_sets: {type: 'list[string]', default: [], basis: 'The name of one external domain set (domain or TAD intervals: Arrowhead, a published TAD list) piled up in place of the family''s fixed domains; an empty list = the fixed domains between adjacent control boundaries.'}
+  pileup_expected: {type: string, basis: 'What the rescaled pileup is divided by: cis_expected (the cooltools cis expected of the sample, each window by its own expected) or shifted_controls (coolpup.py''s own, nshifts randomly shifted control windows per domain).'}
+  pileup_size: {type: int, basis: 'Side of the rescaled pileup in bins (coolpup.py --rescale_size).'}
+  pileup_flank: {type: float, basis: 'Flank on each side as a fraction of the domain size (coolpup.py --rescale_flank); 1.0 makes the domain the central third of the pileup.'}
+  pileup_nshifts: {type: int, basis: 'Random shifted control windows per domain that give the expected of the pileup (coolpup.py --nshifts); read only with shifted_controls.'}
+  pileup_seed: {type: int, basis: 'Seed of the random control shifts of the pileup, only for reproducibility; the same objects and seed give the same pileup; not read with cis_expected.'}
+steps:
+- {id: pileup, operator: domain_pileup, when: {not: $tad_sets}, in: {matrix: matrices, domains: domains, expected: {from: expected, match: sample}}, for_each: matrices, params: {window: $window, chroms: $chroms, expected_model: $pileup_expected, rescale_size: $pileup_size, rescale_flank: $pileup_flank, nshifts: $pileup_nshifts, seed: $pileup_seed}, why: 'The fixed domains of the family (between adjacent control boundaries), rescaled with their flanks and piled up.'}
+- {id: pileup, operator: domain_pileup, when: $tad_sets, in: {matrix: matrices, domains: tads, expected: {from: expected, match: sample}}, for_each: matrices, params: {window: $window, chroms: $chroms, expected_model: $pileup_expected, rescale_size: $pileup_size, rescale_flank: $pileup_flank, nshifts: $pileup_nshifts, seed: $pileup_seed}, why: 'The one external domain set that was named, rescaled with its flanks and piled up.'}
+- {id: compare, operator: compare_to_reference, in: {values: pileup.summary, samples: matrices}, params: {reference_condition: $reference_condition, window: $window, result_key: domain_rescaled_pileup}}
+outputs:
+  summary: {type: metric_table, from: pileup.summary}
+  pileups: {type: metric_table, from: pileup.pileups}
+  comparison: {type: condition_contrast, from: compare.comparison}
+  per_sample: {type: sample_metric_table, from: compare.per_sample}

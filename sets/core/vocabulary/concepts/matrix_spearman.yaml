@@ -1,0 +1,9 @@
+name: matrix_spearman
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], gives the Spearman correlation of the contact counts of every pair of samples (HiCExplorer
+  hicCorrelate, not HiCRep SCC), at equal depth with the as-is value beside it; on when matrix_spearman_correlation is
+  named, otherwise off.'
+defaults:
+  default: []
+switch: true

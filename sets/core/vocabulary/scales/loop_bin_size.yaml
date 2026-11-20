@@ -1,0 +1,10 @@
+name: loop_bin_size
+family: loop-family
+says: 'loops: count, retention, gained loops, strength, length, peaks at anchors, loop
+  annotations that come with the data'
+type: int
+unit: bp
+means: Analysis resolution of the loop family.
+basis: ' By default the finest resolution shared by the selected data in a cooler/mcool (the loop and P(s) side
+  evidence operators read cooler; a bin only a .hic has, e.g. 1 kb, is passed over; HiCCUPS reads the .hic at its
+  own 5/10/25 kb); the dataset''s value is not read.'

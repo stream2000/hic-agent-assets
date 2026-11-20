@@ -1,0 +1,106 @@
+kind: measure
+measure: directionality_index
+title: 'Directionality index (Dixon 2012) of each bin, per sample: the DI track (not the insulation score, not a domain call)'
+family: directionality_index
+says: 'The directionality index of every bin of each sample''s contact map, as Dixon et al. 2012 define it: A is the sum of the
+  contacts from the bin to the di_window bp upstream of it, B the sum to the di_window bp downstream (the bin itself left
+  out), E = (A + B) / 2, and DI = ((B - A) / |B - A|) * ((A - E)^2 / E + (B - E)^2 / E). A positive DI is a downstream contact
+  bias, a negative one an upstream bias; it is near zero in the middle of a domain and changes from negative to positive at
+  a domain border. The statistic is Dixon''s raw one, not the log-transformed form of h1d (sign * log1p of it), computed on
+  the raw counts of the map (weight NONE), so its size scales with the sequencing depth of the sample: compare tracks of
+  samples at equal depth, or by sign, rank or correlation. A bin within one window of a chromosome end has no value, nor
+  has a bin without contacts. One row per bin; no border, domain or HMM state is called (domain calling is the domain
+  family; the profile of the DI around positions is directionality_index_profile).'
+user_says:
+- the directionality index (DI) track of each bin, upstream against downstream contact bias, as in Dixon et al. 2012
+- compute the directionality index along the chromosome for each sample, positive downstream bias and negative upstream bias
+- DI sign change from negative to positive at TAD borders
+- how strong is the directional interaction bias of a region, chi-square of upstream and downstream interactions
+- compare the directionality index between cell types or conditions
+unit: directionality index (a chi-square statistic of the upstream and downstream contact sums, in the units of the counts; the sign is the direction of the bias)
+sign:
+  positive: di > 0 = more contacts to the downstream window than to the upstream window
+  of:
+  - di
+source:
+  paper:
+  - dixon2012
+  tool: 'h1d 0.2.10 in the CustardPy 3.6.1 image (`h1d one DI`, calculateMetrics.py DirectionalityIndex.getDI): the same A, B, E, window rule and sign; h1d returns sign * log1p of the statistic, this measure the raw statistic (core-set D references directionality_index: h1d = sign * log1p(this) to 5e-7)'
+  first: 'dixon2012: "we devised a simple statistic termed the directionality index (DI) to quantify the degree of upstream or downstream interaction bias for a genomic region" (Nature 485:376; the formula and the 2 Mb window are in its Supplemental Methods, not retrievable from the corpus; the formula as the study papers restate it: PMC13730118 Methods, PMC4639323 "a modified chi-squared statistic")'
+fragment: directionality-index
+output: tracks
+depends:
+- directionality_index
+bias: 'A, B and the statistic are sums of counts, so the DI of a sample grows in proportion to its depth: the signed values of
+  two samples of different depth are not comparable, only their signs, ranks and correlation are (the standard score of
+  directionality_index_profile removes the scale). A bin next to a gap of the map (centromere, unmappable region) sees fewer
+  contacts on one side and gets a spurious bias. The window decides the size of the domains the DI resolves: a small window
+  misses the large domains and a large one the small ones (PMC10948358).'
+baselines: []
+primary: The DI of each bin (di), with the upstream and downstream sums it is formed from
+secondary: []
+verdict: none
+qualifiers: []
+fixed:
+  statistic: 'sign(B - A) * ((A - E)^2 / E + (B - E)^2 / E), E = (A + B) / 2; raw, not log-transformed'
+  regions: 'A = the di_window bp upstream, B = the di_window bp downstream, the bin itself left out; whole bins'
+  ends: no value within one window of a chromosome end
+delivers:
+- quantity: Directionality index of each bin, each sample
+  table: tracks/directionality_index.tsv
+  columns:
+  - sample
+  - condition
+  - chrom
+  - start
+  - end
+  - upstream
+  - downstream
+  - di
+  note: 'One row per bin and sample. upstream (A) and downstream (B) are the contact sums of the two windows (raw counts with weight NONE); di is empty within one window of a chromosome end, where A + B = 0 and, with a balancing column, at a masked bin. A bin with A = B has di 0.'
+limits:
+- text: 'cooler/mcool input: the DI is formed from the pixel table of the cooler. A .hic-only dataset is converted to cooler at compile by the engine (the hic_to_cooler step, named in the plan and the receipt); the converted cooler holds the same raw counts as the .hic (juicer_tools dump observed NONE), so the raw DI is the same.'
+  when: {}
+- text: 'Raw counts by default. A balancing column can be pinned by a variant (directionality_index.weight); the balanced DI is on a different scale and is not comparable with the raw one.'
+  when: {}
+- text: 'No domain or border is called: the HMM domain caller on the DI (Dixon 2012) and DI-based border detection (sign change) are not part of this measure.'
+  when: {}
+- text: 'Other statistics sometimes called a directionality index are other measures: the median in place of the sum (PMC13730118), the t statistic of a paired test of the contact vectors (Lioy et al. 2018, PMC10948358).'
+  when: {}
+golden:
+- directionality_index/
+parameters:
+  di_window:
+    level: runtime_slot
+    multiple_of: bin_size
+    default: 2000000
+    source:
+      paper: dixon2012
+      where: 'Methods: the upstream and downstream regions of the DI are 2 Mb (the DI is roughly independent of the window above it, per PMC4704492)'
+    alternatives:
+    - value: 1000000
+      source:
+        tool: h1d
+        version: 0.2.10
+        where: 'calculateMetrics.py:223 DirectionalityIndex DI_distance=1000000 (HOMER''s default distance)'
+    - value: 110000
+      source:
+        paper: PMC13730118
+        where: 'Methods: a 110 kb window at 10 kb, for a 1 Mb domain (a median-based adaptation of the DI)'
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:40000
+    source:
+      library: 'directionality scale: nearest 40 kb, the resolution of Dixon et al. 2012 and of 4 of the 9 study papers that compute the DI (vocabulary/scales/directionality_bin_size)'
+  directionality_index.weight:
+    level: profile_overridable
+    default: NONE
+    source:
+      tool: h1d
+      version: 0.2.10
+      where: 'h1d one DI on a cooler (--datatype cool) and on a .hic dump (juicer_tools dump observed NONE) reads the raw counts; the statistic is a chi-square form of read counts (Dixon 2012: A and B are numbers of reads)'
+    alternatives:
+    - value: weight
+      source:
+        paper: PMC4639323
+        where: 'Methods: the heatmaps normalized by iterative correction (Imakaev 2012) before the DI; 1 of the 9 study papers states a balanced map, 1 a raw one (PMC8183574), 7 do not say'

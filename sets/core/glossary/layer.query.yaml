@@ -1,0 +1,4 @@
+key: layer.query
+en: Question
+note: In the library, queries/ (name, title). The "query" on the portal home page is a single run; do not confuse
+  the two. plot-* entries go in the "Plot" column and do not count as Questions

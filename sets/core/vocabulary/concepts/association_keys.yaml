@@ -1,0 +1,6 @@
+name: association_keys
+type: list[string]
+unit: column names
+means: 'Columns naming one object in both association tables.'
+defaults:
+  default: ["feature_id"]

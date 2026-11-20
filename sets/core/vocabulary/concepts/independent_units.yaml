@@ -1,0 +1,7 @@
+name: independent_units
+type: mapping
+unit: sample-to-independent-unit mapping
+means: Optional sample-to-independent-unit map; duplicate units are rejected. Default each distinct atomic sample
+  identity is one unit, as declared by caller.
+defaults:
+  default: {}

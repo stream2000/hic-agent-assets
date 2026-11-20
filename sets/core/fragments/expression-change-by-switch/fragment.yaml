@@ -1,0 +1,27 @@
+format: 1
+kind: fragment
+name: expression-change-by-switch
+does: 'A gene value change (log2 fold change ...) by compartment switch: the bins of compartment_compare (compartment-calls for each Hi-C sample''s E1, then compartment-switching: per bin the reference condition''s and each condition''s complete-replicate mean E1); each gene of each registered gene table placed at its TSS in them and given the switch class A-to-A, A-to-B, B-to-A or B-to-B (gene_compartment_class); then per condition and gene table, A-to-B genes against stable A (A-to-A) and B-to-A genes against stable B (B-to-B): n, means, medians, the two-sided Mann-Whitney U test and auc (class_comparison).'
+inputs:
+  matrices: {type: matrix}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the same samples, read with compartment_method custardpy_juicer (the default when the selected samples are Juicer maps only).'}
+  genes: {type: gene_set, count: {min: 1}, basis: 'The registered gene tables of changes (one per condition against the reference).'}
+parameters:
+  view: {type: string, default_from: assembly.view, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  compartment_method: {type: string, basis: 'Where each sample''s compartment E1 comes from: cooltools (cooltools eigs_cis on the cooler/mcool) or custardpy_juicer (CustardPy''s Juicer PC1, h1d, on the .hic), as in compartment-calls. By default it follows the data (the measures'' default_from dataset.matrix_format_choice): cooltools when every selected sample has a cooler/mcool at the bin size, custardpy_juicer when the selected samples are Juicer maps only (.hic), and a selection that mixes the two is refused at plan time until the call gives compartment_method. The two recipes are two ids (id part e1_recipe: cooltools_e1, juicer_pc1). Given cooltools, a .hic-only sample is converted to a cooler first (DESIGN 10.2 route 2). The former value auto is retired.'}
+  compartment_axis: {type: string, default: E1, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC).'}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  reference_condition: {type: condition, basis: The reference condition the switch is read against.}
+  depth_seed: {type: [int, 'null'], default: null, basis: Passed to compartment-switching (its equal-depth draws); the condition-mean bins read here are the full-depth ones.}
+  gene_value_column: {type: string, default: value, basis: 'Column of the gene tables holding the value compared.'}
+steps:
+- {include: compartment-calls, as: calls, bind: {matrices: matrices, hics: hics}}
+- {include: compartment-switching, as: switching, bind: {tracks: calls.tracks, reference_track: []}, params: {reference_condition: $reference_condition, chroms: $chroms, depth_seed: $depth_seed}}
+- {id: placed, operator: gene_compartment_class, in: {genes: genes, compartments: switching.bins}, params: {value_column: $gene_value_column, match_condition: true, result_key: expression_change_by_switch}}
+- {id: classes, operator: class_comparison, in: {table: placed.genes}, params: {value_column: value, value_name: expression_change, class_column: class, class_sign: false, classes: [], class_pairs: [[A-to-B, A-to-A], [B-to-A, B-to-B]], by: [reference_condition, condition, gene_set], result_key: expression_change_by_switch}}
+outputs:
+  tracks: {type: pc1_track, from: calls.tracks}
+  orientation: {type: metric_table, from: calls.orientation}
+  bins: {type: compartment_bins, from: switching.bins}
+  genes: {type: metric_table, from: placed.genes}
+  comparison: {type: metric_table, from: classes.comparison}

@@ -1,0 +1,36 @@
+# Trap: the old binding, each matrix drawn to its own depth (reference = itself), nothing thinned.
+objects:
+  matrix: [d1, d2]
+identities:
+  d1:
+    facts:
+      sampling:
+        value: {seed: 0, source_matrix: m1, reference_matrix: m1, counts: {chr18: {source: 6740000, target: 6740000, effective_target: 6740000}, chr19: {source: 4400000, target: 4400000, effective_target: 4400000}}}
+        source: data
+  d2:
+    facts:
+      sampling:
+        value: {seed: 0, source_matrix: m2, reference_matrix: m2, counts: {chr18: {source: 1435413, target: 1435413, effective_target: 1435413}, chr19: {source: 938000, target: 938000, effective_target: 938000}}}
+        source: data
+params: {}
+# Hint followed: the reference is the whole selection; m1 is drawn to m2's depth, m2 (the shallowest) to itself.
+replay:
+  d1:
+    facts:
+      sampling:
+        value: {seed: 0, source_matrix: m1, reference_matrix: [m1, m2], counts: {chr18: {source: 6740000, target: 1435413, effective_target: 1435413}, chr19: {source: 4400000, target: 938000, effective_target: 938000}}}
+        source: data
+  d2:
+    facts:
+      sampling:
+        value: {seed: 0, source_matrix: m2, reference_matrix: [m1, m2], counts: {chr18: {source: 1435413, target: 1435413, effective_target: 1435413}, chr19: {source: 938000, target: 938000, effective_target: 938000}}}
+        source: data
+# Twin: a given target depth thins only one region of one sample; that is enough.
+twin:
+  d1:
+    facts:
+      sampling:
+        value: {seed: 0, source_matrix: m1, reference_matrix: null, counts: {chr18: {source: 6740000, target: 6000000, effective_target: 6000000}, chr19: {source: 4400000, target: 9000000, effective_target: 4400000}}}
+        source: data
+hint: 'The depth branch downsampled no sample: every sample is already at the target depth (for example one sample selected, or a target depth no shallower than the samples), so the equal-depth result equals the original map and cannot serve as an equal-depth check. Turn the equal-depth switch off (give [] to the template parameter marked equal-depth), or give a shallower target (depth_reference: a shallower sample). If several samples of different depths are selected and this still appears, the template binds {reference} to each sample itself (write a whole-group binding from=matrices, all=true): report it to the asset library maintainers'
+replay_action: bind the reference to the whole selection (from=matrices, all=true)

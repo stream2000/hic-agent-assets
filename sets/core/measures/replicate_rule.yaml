@@ -1,0 +1,54 @@
+kind: verdict_rule
+measure: replicate_rule
+title: Replicate-against-replicate rule
+says: Only when every cross-condition pair of samples is further apart than every within-condition pair is it "beyond
+  replicate variation"; otherwise "within replicate variation"; missing pairs are "not evaluable". With several
+  seeds, it is beyond only when every seed is beyond, and seeds that disagree are "uncertain".
+user_says:
+- is the difference between conditions larger than the difference between two replicates of the same condition
+by: pair_contrast
+outcomes:
+  beyond_replicate_variation: beyond replicate variation
+  within_replicate_variation: within replicate variation
+  beyond_split_half_noise: 'beyond split-half noise only (no side has replicates, the ruler is two random halves
+    of a sample''s reads: counting noise, weak evidence at most)'
+  within_split_half_noise: within split-half noise (counting noise only)
+  uncertain: seeds disagree, uncertain
+  not_evaluable: within-condition or cross-condition pairs missing
+fixed:
+  three groups of pairs: within the control condition, within the compared condition (when within is both), and
+    across conditions; all replicate against replicate, never against a pooled map containing the sample itself
+  margin: margin is the difference between the closest cross-condition and within-condition pairs, beyond only when
+    positive; delivered with the verdict
+  grouping: decided separately by the identity columns of the table (branch, analysis, window_bp, tolerance_bp,
+    flank_bp, and the distance range low_bp, high_bp); several seeds of one analysis get an extra row across seeds
+strength:
+  rule: 'How clear each verdict is, one rule for every replicate-variation verdict (pair_contrast strength, also
+    each step of a time course and each verdict of a class combining two verdicts). noise = the range (max - min) of the within-condition
+    replicate pairs, both within sets; over depth seeds, the larger of that and the spread of the seed margins.
+    clear = beyond and margin >= noise; marginal = |margin| < noise, on either side (just beyond: not a clear change;
+    just inside: no clear change); not_clear = within by at least the noise, seeds disagree, or not evaluable. On
+    the split halves alone (no real replicate pair in the threshold: beyond / within split-half noise) the grade
+    is at most weak: weak = beyond split-half noise by at least the noise, never clear; also weak, not clear, whenever
+    a side of the comparison has one sample, split halves or not (its own biological variation is not seen; the
+    card names that side) (pseudoreplicates reflect sampling variation only and are the most reproducible pairs,
+    an upper bound of reproducibility, not a stand-in for replicates: Yang et al. 2017 Genome Res 27:1939, HiCRep;
+    Yardimci et al. 2019 Genome Biol 20:57). Fewer than two within pairs and one seed: no noise, not graded (the
+    card says so). One seed on the same-depth branch: the spread of the seed margins is not measured, so the card
+    says a clear change there rests on one depth draw. On the card, two depth branches with opposite verdicts make
+    the item unavailable, and statistics of one quantity moving in opposite directions make it not clear.'
+  basis: 'The verdict measures the margin against the largest within-condition distance, an extreme of a handful
+    of replicate pairs, which moves when one more replicate pair is added. The range of those pairs is the data''s
+    own measure of that movement, the classical small-sample measure of spread (Tippett 1925, Biometrika 17:364;
+    the range chart of Shewhart 1931, Economic Control of Quality of Manufactured Product): a margin smaller than
+    it could be closed by one more replicate pair of a size already observed. No number is chosen; the scale is
+    the data''s. Over seeds, the spread of the margins is the downsampling''s own sampling noise of the same margin
+    (same_depth).'
+basis: 'Replicates against replicates as baseline: Forcato et al. 2017, Yardimci et al. 2019; "every cross-condition
+  pair beyond every within-condition pair" has no direct source and is the most conservative non-parametric form
+  with two replicates per condition; the multi-seed agreement rule is set by reasoning (DESIGN 7.2).'
+limits:
+- text: With only two replicates per condition this is description, not a test; a "beyond" whose margin is smaller
+    than the range of the replicate pairs themselves is marginal (not a clear change).
+  when:
+    replicates: 2

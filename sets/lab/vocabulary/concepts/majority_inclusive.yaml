@@ -1,0 +1,3 @@
+name: majority_inclusive
+type: bool
+means: False requires strictly more than proportion; True includes equality. Source floor(n/2) bug is not implicit.

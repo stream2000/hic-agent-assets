@@ -1,0 +1,4 @@
+name: peak_replicates
+type: string
+unit: rule name
+means: How peak replicates of one condition are combined (reproducible, union, each).

@@ -1,0 +1,5 @@
+name: loop_sets
+type: list[string]
+means: Loop sets to annotate.
+defaults:
+  default: []

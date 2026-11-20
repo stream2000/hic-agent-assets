@@ -1,0 +1,295 @@
+kind: measure
+measure: domain_rescaled_pileup
+title: Aggregate map of domains rescaled to one size with their flanks (rescaled pileup), O/E per sample and its change against
+  the control
+computes: 'the aggregate (pileup) map of a set of domains: every domain with its flanks rescaled to one square and the windows
+  averaged as observed over expected (coolpup.py --local --rescale); shown as a map and read as the domain-block mean (domain_oe),
+  compared with the control condition. domain_strength also gives one equal-weight mean per sample of the intra-domain O/E
+  over the cis expected, but of the domains at their own size and as one number; this measure resamples every domain with its
+  flanks to a common grid, so domain_oe is the same kind of quantity on a grid whose near-diagonal pixels are masked, and it
+  adds the flanks and the map; its comparison is a difference against the control range, not |log2| pairs. Not pileups
+  centred on point pairs at fixed windows (site_pair_contacts), not a per-domain value (domain_score, adjacent_domain_contacts)
+  and not a profile along the diagonal (insulation_profile)'
+says: 'The domains of a set (by default the fixed domains between adjacent control boundaries of the pooled control map, chromosome
+  ends excluded; or one external domain set such as Arrowhead or a published TAD list, named in tad_sets) are each
+  rescaled, with pileup_flank domain sizes of flank on each side, to one square of pileup_size x pileup_size bins. By default
+  (pileup_expected cis_expected) each window is divided by the sample''s cis expected balanced.avg, computed over the arms of the
+  view, before the windows of a sample are averaged (coolpup.py --local --rescale --expected, balanced counts: a mean of per-window
+  O/E), and a domain whose flanked window leaves its chromosome arm is dropped (n_eligible). The alternative recipe
+  (pileup_expected shifted_controls, variant rescaled_pileup_shifted_controls) is coolpup.py''s own: the same domain shifted
+  along the chromosome by 100 kb to 1 Mb at pileup_nshifts random places is the expected, and the averaged windows are divided by
+  the averaged controls. The pileup matrix of each sample is delivered with two readouts: domain_oe, the mean of the central
+  block that is the domain (the middle third at flank 1), and center_oe, the mean of the central 3 x 3 pixels, of which only the
+  two pixels at offset 2 from the diagonal are unmasked (a check of the pileup centre, not a readout of the domain, near 1
+  under the cis expected); the near-diagonal pixels coolpup.py masks are left out. Each condition''s readouts are set beside the
+  range of the control condition''s members, descriptively, with no test. It is the average picture of the set, not a number per
+  domain and not the profile of a 1D track along the boundaries.'
+user_says:
+- aggregate TAD map, domains rescaled to the same size with their flanks, averaged O/E in each sample
+- aggregate domain analysis (ADA) pileup of TADs, mutant against wild type
+- average Hi-C map over all TADs rescaled to one size, intra-TAD contacts after treatment
+- rescaled meta-plot of O/E contacts over a set of domains (TADs, megadomains, active regions) and its difference from the
+  control
+unit: dimensionless observed/expected of the rescaled pileup (1 = as the expected); the change is a difference in O/E
+sign:
+  positive: increase over the reference condition in the pileup of the same domains
+  of:
+  - difference
+source:
+  paper:
+  - flyamer2020
+  - flyamer2017
+  tool: coolpup.py --local --rescale (coolpuppy 1.1.0, CustardPy image 3.6.1; cooltools 0.7.0 expected_cis with cis_expected);
+    domain_pileup; compare_to_reference
+  first: 'flyamer2020: local pile-ups at 1D features along the diagonal, with --rescale every feature rescaled with its flanks
+    to one size (--rescale_size, --rescale_flank), normalised by randomly shifted control regions (--nshifts) or by the expected
+    (--expected)'
+needs:
+  samples: 1
+fragment: domain-rescaled-pileup
+output: comparison
+secondary_outputs:
+- fragment: domain-rescaled-pileup
+  output: summary
+- fragment: domain-rescaled-pileup
+  output: pileups
+- fragment: domain-rescaled-pileup
+  output: per_sample
+depends:
+- expected
+- domain_pileup
+- compare_to_reference
+bias: The domains are set on the pooled control map (or are an external set called on some map), so the control's own pileup
+  is as strong as the choice of positions makes it and cross-condition differences are inflated for a set called on the control;
+  descriptive comparisons only, no significance or causal claims. A domain whose flanked window leaves its chromosome arm is
+  dropped (n_eligible; the arm ends, not only the chromosome ends). The shifted-controls alternative has sampling noise of its
+  own (pileup_seed fixes it).
+baselines:
+- the control condition''s members at the identical domains (reference_min, reference_max)
+primary: the domain block mean (domain_oe) of the rescaled pileup of each sample and its difference from the control condition
+secondary:
+- the central 3 x 3 mean (center_oe) of each sample and its change (two unmasked pixels; a check of the centre, not a domain readout)
+- the pileup matrix of each sample (pileups)
+qualifiers:
+- window
+verdict: none
+fixed:
+  domains: the fixed domains between adjacent control boundaries of the pooled control map, or one external domain set; every
+    domain once
+  pileup: coolpup.py --local --rescale, balanced counts, ignore_diags 2, one process per run; the default divides each window by
+    the sample's cis expected (balanced.avg over the arms of the view; --expected with its per-window O/E) and repeats exactly,
+    the seeded shifted controls of the alternative repeat exactly too
+  readouts: domain_oe = mean of the central block of the rescaled matrix, center_oe = mean of its central 3 x 3 pixels (only the
+    two pixels at offset 2 from the diagonal are unmasked), near-diagonal masked pixels left out
+  comparison: descriptive mean/min/max of the control condition''s members; no significance test
+delivers:
+- quantity: Change of the rescaled domain pileup readouts against the reference condition
+  table: compare_to_reference/per_condition.tsv
+  columns:
+  - window_bp
+  - condition
+  - metric
+  - value
+  - reference_value
+  - difference
+  - reference_min
+  - reference_max
+  where:
+    analysis: domain_rescaled_pileup
+  note: Descriptive; no significance test. Metric encodes the readout (domain_oe or center_oe) and the label all (one pileup
+    per run). The window_bp column is left out where the window does not apply (an external set or the registered domain ends; the pileup ran once), as the operators leave out a null dimension.
+- quantity: Per sample readouts of the rescaled domain pileup
+  table: domain_pileup/summary.tsv
+  columns:
+  - window_bp
+  - sample
+  - condition
+  - annotation
+  - metric
+  - value
+  - n_features
+  - n_eligible
+  - n_common
+  note: 'n_features: domains of the set piled up; n_eligible: windows actually piled (coolpuppy drops windows that fall outside
+    the map). The window_bp column is left out where the window does not apply (an external set or the registered domain ends; the pileup ran once), as the operators leave out a null dimension.'
+- quantity: Pileup matrix of each sample
+  table: domain_pileup/pileups.tsv
+  columns:
+  - window_bp
+  - sample
+  - condition
+  - annotation
+  - row
+  - col
+  - value
+  note: The rescaled observed-over-expected matrix, one row per pixel (pileup_size x pileup_size); the domain is the central
+    block, flanks around it.
+limits:
+- text: 'cooler/mcool input: a Juicer .hic-only dataset is converted to a cooler at compile by the engine (the hic_to_cooler
+    step, named in the plan and the receipt) and the pileup reads the converted cooler (the .hic normalization as the weight),
+    not the Juicer vectors.'
+  when: {}
+- text: One domain set per run (the fixed domains, or the one named in tad_sets); one aggregate map of the set,
+    not a map per domain class (the lab compartment_domain_pileup_change does that for compartment classes) and no per-domain
+    values.
+  when: {}
+- text: The readouts domain_oe and center_oe are summaries written for comparison; the map itself is delivered. The default
+    cis expected has no sampling noise and follows the sample's own expected curve; with the shifted controls the expected is
+    random (pileup_seed), so a pileup carries sampling noise of its own, and the shift is in bp, not scaled to the domain
+    (the median domain of the lab data is 500 kb, a window 1.5 Mb, longer than maxshift 1 Mb for most), so many control
+    windows overlap their own domain, which pulls the O/E toward 1.
+  when: {}
+- text: With an external set (tad_sets) or the registered domain ends (registered_sample_boundaries with registered_boundary_source
+    domain_ends) the window is not used in the computation, so it is not in the recipe id and the pileup runs once, also when
+    another measure of the call still sweeps the window; its tables then have no window_bp column.
+  when: {}
+- text: 'Two of the study rows average log2 O/E (PMC7164681, PMC5651218), while coolpup.py averages O/E: a different recipe, not
+    an error; the log2 is not taken.'
+  when: {}
+- text: 'Not read: the corner or strength-over-flank score of an aggregate domain analysis (Rao 2017 ADA), pileups centred
+    on domain centres without rescaling (fixed window of bins), and per-domain clustering scores.'
+  when: {}
+card_value:
+  table: domain_pileup/summary.tsv
+  where:
+    metric:
+    - domain_oe
+    - all
+  rows_by:
+  - window_bp
+  - condition
+  value: value
+  label: Mean O/E of the domain block of the rescaled pileup of each condition
+  mean: true
+depth_sensitive:
+  sensitive: false
+  basis: not measured for this computation; computed at full depth only. Under the default each window is divided by its own
+    expected and the ratios are averaged (a mean of per-window O/E; with the shifted controls it is a ratio of averages), over many
+    windows of one set (domain_strength, the nearest measured neighbour, a mean of O/E inside fixed domains, keeps its expected
+    value under downsampling and only its noise grows), so a depth part is expected to be small, but a pileup between conditions
+    of very different depth is not corrected for it
+  source: 'not measured (a binomial downsampling at 25 kb would settle it); neighbour: domain_strength depth_sensitive'
+family: domain_rescaled_pileup
+golden:
+- domain_rescaled_pileup/
+parameters:
+  window:
+    level: runtime_slot
+    multiple_of: bin_size
+    applies_with:
+      domain_source:
+      - called
+    default:
+    - 200000
+    - 500000
+    source:
+      library: 'insulation windows of the domain family (cooltools insulation window); swept, part of the id; it cuts
+        the called domains only, so with an external set or the registered domain ends it does not apply: the pileup
+        runs once and its tables have no window_bp column'
+    alternatives:
+    - value:
+      - 100000
+      - 500000
+      - 1000000
+      source:
+        tool: CustardPy
+        version: 3.5.1
+        where: cooltools_insulation.py:219
+  threshold:
+    level: profile_overridable
+    default: Li
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'insulation call_boundaries: threshold Li (skimage threshold_li)'
+    alternatives:
+    - value: Otsu
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: call_boundaries threshold Otsu
+  support_fraction:
+    level: runtime_slot
+    default: 0.66
+    source:
+      library: least share of valid pixels for an evaluable bin, one rule shared by boundary calling, random positions and
+        measurement
+  registered_boundary_source:
+    level: runtime_slot
+    default: boundaries
+    source:
+      library: which registered calls are read when the registered boundaries are used
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source:
+      library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000
+    source:
+      library: 'domain scale: nearest 25 kb, the resolution of the original boundary feature counts (vocabulary/scales/domain_bin_size)'
+  pileup_expected:
+    level: profile_overridable
+    default: cis_expected
+    source:
+    - tool: coolpuppy
+      version: 1.1.0
+      where: 'coolpup.py --local --rescale --expected <cooltools expected-cis table, balanced.avg, over the view arms> (its default ooe: each window divided by its own expected before rescaling and averaging; --not_ooe is not used)'
+    - paper: rosencrance2020
+      where: 'aggregate domain analysis as observed over the distance expected (5 of the 8 study papers that rescale domains use a distance-normalised O/E, none states shifted controls)'
+    alternatives:
+    - value: shifted_controls
+      source:
+        tool: coolpuppy
+        version: 1.1.0
+        where: 'coolpup.py --local without --expected (its documented default): randomly shifted control windows (--nshifts, --minshift,
+          --maxshift)'
+  pileup_size:
+    level: profile_overridable
+    default: 99
+    source:
+      tool: coolpuppy
+      version: 1.1.0
+      where: coolpup.py --rescale_size default 99
+    alternatives:
+    - value: 90
+      source:
+      - paper: rosencrance2020
+        where: each domain rescaled to 90 x 90 pixels (aggregate domain analysis); 100 x 100 in PMC5651218
+      - paper: silva2020
+        where: average TAD pileup, each TAD with its neighbours of the same length rescaled to 90 x 90
+  pileup_flank:
+    level: profile_overridable
+    default: 1.0
+    source:
+      tool: coolpuppy
+      version: 1.1.0
+      where: coolpup.py --rescale_flank default 1.0 (a flank of one domain size on each side; the study rows that state the
+        extent give one domain length)
+  pileup_nshifts:
+    level: profile_overridable
+    default: 10
+    source:
+      tool: coolpuppy
+      version: 1.1.0
+      where: coolpup.py --nshifts default 10 (read only with pileup_expected shifted_controls; not read with the default)
+  pileup_seed:
+    level: runtime_slot
+    default: 42
+    source:
+      library: seed of the shifted controls, only for reproducibility; 42 is arbitrary; not read with the default pileup_expected
+id_parts:
+  domain_source:
+    cases:
+    - when:
+        tad_sets: 'on'
+      kind: external
+    - when:
+        registered_sample_boundaries: 'on'
+        registered_boundary_source: domain_ends
+      kind: domain_ends
+    - kind: called
+    note: called = the fixed domains between adjacent boundaries called on the pooled control map, cut at each window; domain_ends
+      = the fixed domains between adjacent ends of the control replicates' registered domain calls (files.features.tad),
+      the same for every window; external = the one domain set named in tad_sets

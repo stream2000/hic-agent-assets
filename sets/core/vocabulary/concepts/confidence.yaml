@@ -1,0 +1,6 @@
+name: confidence
+type: float
+unit: fraction
+means: Student t confidence level for each group per bin; 0.99 in CustardPy differential CLI and paper Methods.
+defaults:
+  default: 0.99

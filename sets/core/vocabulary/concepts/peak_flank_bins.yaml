@@ -1,0 +1,7 @@
+name: peak_flank_bins
+type: int
+unit: bins
+means: Bins added on each side of a position (boundary, loop anchor) before looking for a peak.
+aliases:
+- flank_bins
+- flank_bp

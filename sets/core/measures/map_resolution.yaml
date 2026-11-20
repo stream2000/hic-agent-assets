@@ -1,0 +1,107 @@
+kind: measure
+measure: map_resolution
+title: Map resolution (is the library deep enough for a bin size)
+says: 'Each sample''s map resolution as Rao et al. 2014 define it: the smallest bin size at which at least 80 % of
+  the bins hold at least 1,000 contacts (a contact counted in the bin of each of its two ends, cis and trans, as
+  Juicer''s calculate_map_resolution.sh counts read ends), searched over the bin sizes the sample''s file stores, coarse
+  to fine. For every bin size examined, the share of bins with at least 1,000 contacts and the median contacts per
+  bin. It says how deep each library is in terms of the finest bin size its map can be read at; it is not a library
+  complexity or duplication statistic (library_stats) and does not compare conditions.'
+user_says:
+- how deep is each library (sequencing depth, coverage), is it deep enough, at which resolution can the map be read
+- what is the map resolution of each sample, the smallest bin size with enough contacts per bin
+- is the depth (coverage per bin) enough for 5 kb or 10 kb analysis, should I downsample or use a coarser bin
+unit: bp (bin size); the share of bins is a fraction (0-1)
+sign: none
+source:
+  paper:
+  - rao2014
+  tool: 'Juicer misc/calculate_map_resolution.sh (the definition''s own script: per-read-end coverage, >= 1000 contacts
+    in >= 80 % of bins); here cooltools.coverage (raw, no diagonal dropped) on every resolution of the cooler/mcool
+    (map_resolution), or juicer_tools dump observed NONE of every chromosome pair on the .hic (hic_map_resolution)'
+fragment: map-resolution
+output: resolutions
+depends:
+- map_resolution
+- hic_map_resolution
+needs:
+  samples: 1
+bias: 'Only the bin sizes the file stores are searched (Juicer''s script steps by 50 bp on the read pairs), so the
+  value is an upper bound of the paper''s: a map that passes at 5 kb and fails at 1 kb has a map resolution somewhere
+  in between. The bins counted are those of the analysed chromosomes (Juicer: the whole genome). The contacts are the
+  matrix''s own (after the pipeline''s filters); Juicer''s script also drops pairs within one restriction fragment.'
+baselines: []
+primary: the map resolution of each sample (bp)
+secondary:
+- the share of bins with at least 1,000 contacts at each bin size examined
+- the median contacts per bin at each bin size
+verdict: none
+qualifiers: []
+fixed:
+  threshold: 1,000 contacts in a bin, in at least 80 % of the bins (Rao et al. 2014, Results "In situ Hi-C methodology
+    and maps")
+  count: each contact counted once in the bin of each of its two ends, cis and trans, the main diagonal twice (Juicer
+    calculate_map_resolution.sh; cooltools coverage with no diagonal dropped)
+  search: the bin sizes the file stores, coarse to fine, stopping at the first that fails
+  format: cooler/mcool (cooltools coverage) by default; .hic with hic_map_resolution [enabled] (juicer_tools dump
+    observed NONE in the CustardPy image); same columns
+delivers:
+- quantity: Map resolution and the share of bins with at least 1,000 contacts at each bin size
+  table: map_resolution/resolutions.tsv
+  columns:
+  - sample
+  - condition
+  - bin_size
+  - n_bins
+  - n_bins_enough
+  - fraction_enough
+  - passes
+  - map_resolution
+  - median_contacts
+  - n_chroms
+  - not_evaluable
+  note: One row per sample and bin size examined (coarse to fine, up to the first that fails); map_resolution is the
+    sample's smallest passing bin size, the same on each of its rows, empty when no stored bin size passes (then
+    not_evaluable says which bin size was the coarsest the input holds and what share of its bins passed).
+limits:
+- text: 'The value is the smallest stored bin size that passes, an upper bound: the true map resolution lies between
+    it and the next finer stored bin size.'
+  when: {}
+- text: 'Every bin of the analysed chromosomes is in the denominator, unmappable ones too (centromeres, the p arms
+    of acrocentric chromosomes), as Juicer counts genome size / bin. On a subset that is mostly such chromosomes the
+    80 % can fail at every fine bin size however deep the map: on chr21 + chr22 of a deep map (about 20 % of
+    the bins hold no contacts) the value is 1 Mb while 68 % of the 25 kb bins have >= 1000 contacts. Read
+    fraction_enough and median_contacts per bin size (resolutions.tsv) beside the value, and compare samples on the
+    same chromosomes only.'
+  when: {}
+- text: 'Only the bin sizes the sample''s bound file holds are searched. A .hic or an mcool holds them all; a dataset that
+    registers one .cool per resolution binds the file of the plan bin size, so that size is the only one examined and a
+    sample that fails there has no map resolution here (not_evaluable names the size and the share), although a coarser
+    registered file might pass. To search from a coarser registered resolution give qc_bin_size that size.'
+  when: {}
+- text: 'Depth for a comparison is another question: whether two samples should be compared at equal depth is decided
+    per measure by the plan''s depth rule (the Depth per measure line).'
+  when: {}
+card_depth_table: true
+card_value:
+- table: map_resolution/resolutions.tsv
+  rows_by:
+  - condition
+  value: map_resolution
+  bp:
+  - map_resolution
+  label: map resolution (smallest stored bin size with at least 80 % of bins holding at least 1,000 contacts)
+- table: map_resolution/resolutions.tsv
+  rows_by:
+  - bin_size
+  bp:
+  - bin_size
+  value: fraction_enough
+  of:
+  - n_bins_enough
+  - n_bins
+  label: share of bins with at least 1,000 contacts
+family: map_resolution
+golden:
+- map_resolution
+parameters: {}

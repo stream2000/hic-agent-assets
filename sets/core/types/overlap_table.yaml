@@ -1,0 +1,9 @@
+description: grouped counts from overlapping two interval sets (free-mode walkthrough)
+storage: tsv
+prefix: ovl
+identity_fields:
+- left
+- right
+combine_checks:
+- reference_consistent
+- bins_consistent

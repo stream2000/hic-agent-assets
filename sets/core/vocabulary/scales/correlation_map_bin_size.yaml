@@ -1,0 +1,11 @@
+name: correlation_map_bin_size
+family: correlation-map-family
+says: 'Pearson correlation map of a chromosome (the plaid pattern of compartments): the correlation between rows of the
+  observed / expected contacts of the whole chromosome, written for one region'
+type: int
+unit: bp
+means: Bin size of the Pearson correlation map of a region.
+default_from: dataset.shared_resolution_near:100000
+basis: ' By default the resolution shared by the selected data closest to 100 kb: the study rows that state a resolution
+  use 100 kb (3 papers), 1 Mb (2), 500 kb (2), 25 kb (1) and 10 kb (1); every row is correlated over all columns of the
+  chromosome, so the cost grows with the cube of the number of bins and a whole chromosome is drawn at 100 kb or coarser.'

@@ -1,0 +1,21 @@
+description: Explicit logarithmic feature length bins.
+prefix: fhi
+columns:
+- feature_kind
+- condition
+- metric
+- lower
+- upper
+- count
+- density
+- set_id
+coordinate_columns: []
+label_columns:
+- feature_kind
+- condition
+- metric
+- lower
+- upper
+storage: parquet (+ tsv)
+identity_fields: []
+combine_checks: []

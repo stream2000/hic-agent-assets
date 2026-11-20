@@ -1,0 +1,12 @@
+name: interval_contacts_bin_size
+family: interval-contacts-family
+says: 'contacts between classes of genomic intervals (factor-bound against unbound regions, LADs against centromere
+  flanks, two named loci): the mean O/E of the bin pairs within and between the classes, cis by distance band and trans,
+  against shuffled positions, compared between conditions'
+type: int
+unit: bp
+means: Bin size of the contacts between interval classes.
+default_from: dataset.shared_resolution_near:10000
+basis: ' By default the resolution shared by the selected data closest to 10 kb: HOMER SIMA.pl''s default interaction
+  window (-superRes 10000) and, with 5 kb, the resolution the study''s class-contact rows state most (10 kb paralog and
+  TSS bins, 5 kb binding sites); give a coarser bin size for megabase loci.'

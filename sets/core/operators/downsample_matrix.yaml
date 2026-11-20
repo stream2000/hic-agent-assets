@@ -1,0 +1,93 @@
+operators:
+  downsample_matrix:
+    impl: downsample_matrix.py
+    does: 'Downsamples raw contacts with a seed. Also delivers the draw record draws (one row per region: source, target, effective target, actual contacts, scope, seed). Draws to the target depth, by default with per-chromosome cis quotas and trans dropped, scope=genome draws over the whole map; one job per sample and seed. Uses cooltools sampling; a target above the source depth is capped, chromosomes with zero contacts keep an empty block. The actual depth of binomial sampling varies around the target; the output is unbalanced and carries no old weights.'
+    inputs:
+      matrix:
+        type: matrix
+        count:
+          min: 1
+          max: 1
+      reference:
+        type: matrix
+        count:
+          min: 0
+    outputs:
+      matrix:
+        type: matrix
+        files:
+        - sampled.cool
+        - sampling.json
+        - result/downsample_matrix
+        identity:
+          reference: inherit
+          binning: inherit
+      draws:
+        type: depth_draw_table
+        files:
+        - result/downsample_matrix
+    params:
+      target_contacts:
+        type:
+        - int
+        - mapping
+        - 'null'
+        default: null
+        basis: 'Target number of contacts, or else a reference matrix; an integer for the whole map, a complete mapping from chromosome to non-negative integer for per-chromosome cis. With several reference matrices bound, the target is the smallest of their depths (per chromosome for per-chromosome cis).'
+      scope:
+        type: string
+        default: chromosome_cis
+        enum:
+        - chromosome_cis
+        - genome
+        basis: 'Scope of the draw: chromosome_cis (per-chromosome cis quotas, trans dropped) or genome (the whole map, cis and trans); the two must not be confused. Per-chromosome cis is the user''s provisional choice for this round.'
+      seed:
+        type: int
+        default: 0
+        basis: 'Random seed, to reproduce the draw; not a biological parameter.'
+      chroms:
+        type: list[string]
+        default: []
+        basis: 'Chromosomes drawn with scope=chromosome_cis; empty is every chromosome of the matrix. The others are left empty (no contacts): no step reads them (chrM, chrY of a whole-genome file), and rebalance_matrix gives them NaN weights. scope=genome always draws the whole map (hicreppy genome_scc subsamples the whole map). The depth-draw fragment passes the template''s chroms.'
+      chunksize:
+        type: int
+        default: 10000000
+        basis: 'Chunk size of reading while drawing; with the same seed the result is identical bit for bit only with the same chunk size too. Default as cooltools 0.7.0 sample.'
+    reads_facts:
+      matrix:
+      - sample
+      - condition
+      - replicate
+      - reference
+      - binning
+      - members
+      reference:
+      - reference
+      - binning
+    checks:
+    - {check: depth_draw_thinned, 'on': [matrix], after: step}
+    - {check: depth_draw_common_target, 'on': [matrix], after: step}
+    settings:
+      total contacts source:
+        value: 'With scope=genome, the total contacts of the source and the reference are taken from the file metadata info[''sum'']; when a file has no sum, the count column of pixels is summed in chunks; metadata or pixels is recorded per matrix'
+        default: 'cooler Cooler.info only reads the metadata and fails without a sum key'
+        basis: 'Some .cool files are written without a sum (e.g. some genome-wide files from public repositories); the sum of the count column is the same number as the metadata sum. Source _common.contact_sum.'
+    report: []
+    sources:
+    - _common.py
+    reference:
+      source: cooltools 0.7.0 public sample API
+      script: cooltools/api/sample.py
+      same:
+      - 'Calls the public sample per chunk, exact=false, nproc=1, reusing the library''s binomial sampling rather than writing its own.'
+      differs:
+      - 'With several reference matrices the smallest depth is the target, as the subsample of hicreppy 0.1.0 genome_scc does (draws the compared matrices to one number of contacts).'
+      - 'draws is the table of per-region counts of sampling.json (formerly written to result/downsample_matrix/seed<N>/draws.tsv, the same path for several samples, so only one sample remained at delivery; now one subdirectory per sample, seed<N>/<sample>/); it is its own output since redesign-layers 4.1, with an added effective_target_contacts column; the source matrix, target, actual contacts, scope and capped chromosomes formerly copied into the comparison table now come from this table per sample and seed (summed over regions they are the old values; capped means the target was above the source).'
+      - 'The API has no seed parameter, so the NumPy global random state is set and restored; it has no per-chromosome quotas, so cis blocks are split off temporarily and joined back onto the original bin axis; the requested depth is capped and the actual depth recorded; the output carries no old weights.'
+      dependencies:
+        cooltools: 0.7.0
+        cooler: 0.9.3
+        numpy: 1.26.4
+        pandas: 2.3.3
+      lines: 14-194
+      script_sha256: 92f1051e3e8ec06c0af7dcd55a6c77c058f7bbce914d75b0a17cc97c01b112bc

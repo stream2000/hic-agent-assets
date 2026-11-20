@@ -1,0 +1,4 @@
+name: factor_groups
+type: mapping
+means: Arbitrary factor names to lists of measured conditions; never inferred.
+defaults: {}

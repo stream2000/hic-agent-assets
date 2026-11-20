@@ -1,0 +1,69 @@
+format: 1
+kind: fragment
+name: domain-family
+does: 'Every quantity of the domain family (domains between adjacent boundaries, an approximation of TADs) for one window and one depth branch: the control boundaries of the pooled control map define fixed domains (reference-boundary-calls, computed on the full-depth control only, so both branches use the same domains), on which each sample''s intra-domain O/E is measured (domain-strength), and with the switch adjacent_domains on the O/E of the block between each two adjacent fixed domains (domain-adjacent), and with the switch domain_scores on the Krijger 2016 domain score of each fixed domain (domain-score), and with the switch rescaled_pileup on the aggregate map of the domains rescaled with their flanks to one size and its readouts per sample (domain-rescaled-pileup, over the fixed domains or one external domain set); each sample also calls its own boundaries, forms and counts domains (domain-calls), and the counts are arranged for every pair of samples (domain-count-change). The verdict (pair_contrast) is not here; it sits at the top level of the query template.'
+inputs:
+  matrices: {type: matrix}
+  registered_tads: {type: matrix, count: {min: 0}}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the samples, read only with arrowhead_domains [enabled].'}
+  reference_matrices: {type: matrix}
+  tads: {type: tad_set, count: {min: 0, max: 1}, basis: 'The one domain (TAD) set named in tad_sets.'}
+parameters:
+  window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  windows: {type: 'list[int]', basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  view: {type: string, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  threshold: {type: [string, float], basis: 'Threshold rule for calling boundaries (Li, Otsu or a number), used only in the step that calls boundaries.'}
+  support_fraction: {type: float, basis: 'Lower limit of the share of valid pixels for an evaluable bin (one rule shared by boundary calling, random positions and measurement).'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+  domain_scores: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also gives each sample''s domain score (Krijger 2016: the share of a domain''s cis contacts that stay inside it) on the same fixed domains; the default [] does not.'}
+  adjacent_domains: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also reads the contacts between adjacent domains (the O/E of the block between each two neighbouring fixed domains, on the domains and expected of the intra-domain O/E); the default [] does not.'}
+  rescaled_pileup: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also gives the aggregate map of the domains each rescaled with its flanks to one size (coolpup.py --local --rescale) per sample, with the domain-block mean of it (and the mean of its central 3 x 3 pixels, two of them unmasked) and their change against the control condition; the default [] does not.'}
+  registered_sample_boundaries: {type: 'list[string]', basis: 'Switch: [enabled] takes each sample''s registered boundary calls at this bin size and window (the dataset''s files.boundaries, e.g. CustardPy insulation strong boundaries) as its boundaries at full depth instead of calling them on its insulation track; on by default when every selected sample has them at this bin size for every window; give [] to call boundaries on every sample. Equal-depth draws are always called (the registered calls exist only at each sample''s own depth).; in the domain family it decides the pooled reference positions only: with registered_boundary_source domain_ends the fixed domains lie between the ends of the control replicates'' registered domain calls'}
+  registered_boundary_source: {type: string, basis: 'Which registered calls registered_sample_boundaries reads as each sample''s boundaries: boundaries (the dataset''s files.boundaries, e.g. CustardPy insulation strong boundaries at the window; the default) or domain_ends (the ends of its registered domain calls, files.features.tad, e.g. Juicer Arrowhead TADs: every domain start and end as a boundary bin). Read only with registered_sample_boundaries [enabled].; in the domain family only domain_ends changes the pooled reference positions (the fixed domains); with boundaries they are called on the pooled control map as without the switch'}
+  tad_sets: {type: 'list[string]', default: [], basis: Optional TAD interval set from a pooled caller reference; empty calls reference boundaries on the pooled matrix.}
+  pileup_expected: {type: string, basis: 'What the rescaled pileup is divided by: cis_expected (the cooltools cis expected of the sample, each window by its own expected) or shifted_controls (coolpup.py''s own randomly shifted control windows).'}
+  pileup_size: {type: int, basis: 'Side of the rescaled pileup in bins (coolpup.py --rescale_size).'}
+  pileup_flank: {type: float, basis: 'Flank on each side of a domain in domain sizes (coolpup.py --rescale_flank); 1.0 makes the domain the central third of the pileup.'}
+  pileup_nshifts: {type: int, basis: Random shifted control windows per domain that give the expected of the pileup (coolpup.py --nshifts).}
+  pileup_seed: {type: int, basis: 'Seed of the random control shifts of the pileup, only for reproducibility; the same objects and seed give the same pileup.'}
+  arrowhead_domains: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], calls contact domains with Juicer Arrowhead on each sample''s .hic (arrowhead_domains, as the lab pipeline calls it) and counts them (arrowhead_domain_count), beside the domains between insulation boundaries. An empty list does not.'}
+  arrowhead_resolution: {type: int, basis: Bin size Juicer Arrowhead runs at. The Juicer wiki default is 10 kb for medium-depth and 5 kb for high-depth maps; 25 kb (default) is the lab pipeline's middle call and the resolution of the lab's registered domains.}
+  domain_retention: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the fraction of each sample''s own domains (the domains between its adjacent insulation boundaries) that have a domain of another sample overlapping reciprocally by at least overlap_fraction, for every ordered pair of samples (domain_retention_overlap); on when domain_retention_overlap is named, otherwise off.'}
+  overlap_fraction: {type: float, basis: 'Smallest overlap, as a fraction of the length of both domains (reciprocal), for a domain of another sample to keep a domain: bedtools intersect -f <fraction> -r.'}
+  tad_annotations: {type: 'list[string]', default_from: dataset.registered_features:tad, basis: 'Switch: given [enabled], counts the TAD annotations (e.g. Arrowhead) that come with the dataset: number and length per sample; samples without annotations are not counted. An empty list does not. On by default exactly when the dataset registers TAD / domain annotations for the selected samples (files.features.tad), otherwise the item does not appear.'}
+steps:
+- {include: reference-boundary-calls, as: reference, bind: {matrices: reference_matrices}}
+- {include: domain-strength, as: strength, bind: {matrices: matrices, domains: reference.boundaries}}
+- {include: domain-adjacent, as: adjacent, when: $adjacent_domains, bind: {matrices: matrices, expected: strength.expected, domains: reference.boundaries}}
+- {include: domain-score, as: score, when: $domain_scores, bind: {matrices: matrices, expected: strength.expected, domains: reference.boundaries}}
+- {include: domain-rescaled-pileup, as: pileup, when: $rescaled_pileup, bind: {matrices: matrices, expected: strength.expected, domains: reference.boundaries, tads: tads}}
+- {include: domain-calls, as: calls, bind: {matrices: matrices, expected: strength.expected}}
+- {include: domain-count-change, as: count, bind: {summary: calls.summary}}
+- {include: domain-retention, as: retention, when: $domain_retention, bind: {domains: calls.domains}}
+- {include: arrowhead-domains, as: arrowhead, when: $arrowhead_domains, bind: {hics: hics}}
+- {include: registered-tads, as: registered, when: $tad_annotations, bind: {registered_tads: registered_tads}}
+outputs:
+  reference_domains: {type: boundary_set, from: reference.boundaries}
+  domain_summary: {type: feature_summary_table, from: calls.summary}
+  count_pairs: {type: metric_table, from: count.pairs}
+  strength: {type: metric_table, from: strength.summary}
+  strength_values: {type: feature_values, from: strength.values}
+  strength_pairs: {type: metric_table, from: strength.pairs}
+  adjacent: {type: metric_table, from: adjacent.summary, when: $adjacent_domains}
+  adjacent_values: {type: feature_values, from: adjacent.values, when: $adjacent_domains}
+  adjacent_pairs: {type: metric_table, from: adjacent.pairs, when: $adjacent_domains}
+  pileup_summary: {type: metric_table, from: pileup.summary, when: $rescaled_pileup}
+  pileup_matrices: {type: metric_table, from: pileup.pileups, when: $rescaled_pileup}
+  pileup_comparison: {type: condition_contrast, from: pileup.comparison, when: $rescaled_pileup}
+  pileup_per_sample: {type: sample_metric_table, from: pileup.per_sample, when: $rescaled_pileup}
+  score: {type: metric_table, from: score.summary, when: $domain_scores}
+  score_values: {type: feature_values, from: score.values, when: $domain_scores}
+  score_pairs: {type: metric_table, from: score.pairs, when: $domain_scores}
+  retention_pairs: {type: metric_table, from: retention.pairs, when: $domain_retention}
+  retention_status: {type: metric_table, from: retention.status, when: $domain_retention}
+  arrowhead_summary: {type: feature_summary_table, from: arrowhead.summary, when: $arrowhead_domains}
+  arrowhead_histogram: {type: feature_histogram, from: arrowhead.histogram, when: $arrowhead_domains}
+  registered_summary: {type: feature_summary_table, from: registered.summary, when: $tad_annotations}
+  registered_histogram: {type: feature_histogram, from: registered.histogram, when: $tad_annotations}

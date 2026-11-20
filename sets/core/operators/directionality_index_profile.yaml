@@ -1,0 +1,41 @@
+operators:
+  directionality_index_profile:
+    impl: directionality_index_profile.py
+    does: 'The mean directionality-index profile around a set of positions, per sample: the 1D track profile of the DI (directionality_index), not the Hi-C pileup. Each sample''s DI track is read at the bins from -profile_flank to +profile_flank around every position (the bin holding the interval midpoint; boundaries, peaks, TSS alike) and averaged over the positions, one row per sample and offset: mean_di (signed), mean_abs_di (the absolute DI: high on either side of a border, lowest at the border bin where the DI changes sign) and mean_z (the DI as a standard score: minus the sample''s own mean DI over its finite bins, over its standard deviation; this removes the depth of the track and also any genome-wide change of the DI amplitude, so it does not make samples comparable when a treatment weakens the directionality everywhere). At each offset a position counts only where the DI is finite in every compared sample, so the samples are averaged over the same positions (n_positions); mean_own and n_own give each sample''s own finite values beside it. control_mean and control_mean_z are the means of the common-support means of the samples of reference_condition, and difference and difference_z are the sample''s mean minus them (a control sample is compared with a mean that contains itself). border_abs_di is the mean of mean_abs_di over the offsets 1 <= |offset| <= border_range (the border bin itself is left out), one number per sample repeated on its rows: the amplitude of the directional bias beside the position, read on raw counts, so it depends on depth. Positions are not oriented by strand and not weighted.'
+    inputs:
+      tracks:
+        type: di_track
+        count: {min: 1}
+        basis: 'The DI track of every compared sample (the control condition''s and the others''), all of one window, one bin size and one weight.'
+      positions:
+        type: [boundary_set, peak_set]
+        count: {min: 1, max: 1}
+        basis: 'The position set: boundaries (a boundary_set) or a set of sites (a peak_set: boundaries given as an external set, promoters, TSS, CTCF peaks).'
+    outputs:
+      profile:
+        type: metric_table
+        files: [result/directionality_index_profile/*.parquet, result/directionality_index_profile/*.tsv]
+        headline:
+          columns: [positions, sample, condition, n_positions, border_abs_di, mean_abs_di, mean_di]
+          rows: {offset_bp: 0}
+          note: 'One row per sample: border_abs_di, the mean absolute DI beside the position (1 <= |offset| <= border_range, raw counts, depends on depth); mean_abs_di and mean_di are the values at the position bin itself, where the DI changes sign and |DI| is lowest. The whole profile is in the table, one row per sample and offset'
+    params:
+      profile_flank: {type: int, default: 500000, unit: bp, basis: 'Half-width of the profile on each side of the position (bp); a multiple of the bin size. The bins at -flank..+flank are read (2*flank/bin_size + 1 bins).'}
+      border_range: {type: int, default: 200000, unit: bp, basis: 'Range beside the position over which border_abs_di averages the mean absolute DI: the offsets 1 <= |offset| <= border_range (bp); a multiple of the bin size, at most profile_flank. The border bin itself is left out.'}
+      positions_name: {type: string, default: sites, basis: 'Label of the position set (the column positions and the file name); not used in the computation.'}
+      reference_condition: {type: condition, basis: 'The control condition: its samples'' mean is the control level of the difference columns.'}
+    reads_facts:
+      tracks: [sample, condition, replicate, window, reference]
+      positions: [derivation]
+    checks: []
+    report: [n_positions, n_positions_on_tracks, n_samples]
+    sources: [_common.py, insulation_profile.py]
+    reference:
+      source: 'none: the averages are numpy over the DI track of directionality_index; no tool of the lab pipelines or of h1d (which draws DI beside TADs, not its mean around positions) delivers this table'
+      script: none
+      basis: 'Written here. The mean of the DI track (signed, absolute, or as a standard score) at distances from TAD borders is what the DI profile plots of the study papers draw (PMC4484393, PMC4580221, PMC5651218, PMC8183574). The saved reference computes the same table with plain numpy over the standalone DI track (core-set D references directionality_index: ref_di.py).'
+      same:
+      - 'The position-to-bin rule and the common-support average are insulation_profile''s (the bin holding the interval midpoint; positions finite in every compared sample at each offset).'
+      differs:
+      - 'The standard score uses the sample''s own mean and population standard deviation over every finite bin of the analysed chromosomes, not a trimmed or smoothed DI (PMC4580221 used the un-smoothed DI).'
+      - 'No trimmed mean (PMC4484393 took a 5% trimmed mean of |DI|): mean_abs_di is the plain mean.'

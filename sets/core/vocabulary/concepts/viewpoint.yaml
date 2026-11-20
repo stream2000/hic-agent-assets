@@ -1,0 +1,5 @@
+name: viewpoint
+type: string
+unit: chrom:position
+means: The viewpoint of a virtual 4C, chrom:position in bp (or chrom:start-end, its midpoint), in the data's chromosome
+  spelling.

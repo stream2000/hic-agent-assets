@@ -1,0 +1,4 @@
+name: pileup_size
+type: int
+unit: bins
+means: Side of the rescaled pileup in bins (coolpup.py --rescale_size).

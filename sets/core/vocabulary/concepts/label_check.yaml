@@ -1,0 +1,12 @@
+name: label_check
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], a plan that compares conditions also checks, before any change is read, that
+  each sample groups with its own condition''s replicates and that the conditions separate on the maps (sample_grouping
+  and condition_separation: genome-wide HiCRep SCC, at equal depth when the plan''s depth rule draws it). On by
+  default; the engine turns it off when fewer than two conditions are compared or a compared condition has a single
+  sample (nothing to check a label against), and the plan page says which; [] leaves it out.'
+defaults:
+  default:
+  - enabled
+switch: true

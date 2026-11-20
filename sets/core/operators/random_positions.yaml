@@ -1,0 +1,46 @@
+operators:
+  random_positions:
+    impl: random_positions.py
+    does: 'Random-position floor. Each draw takes, on each chromosome, as many bins as the input has on evaluable bins, drawn uniformly without replacement only among evaluable bins (with several tracks, evaluable in every one), and n_draws draws are stacked into one boundary_set (with an extra draw column). Connects to set_retention, overlap_intervals, measure_boundaries etc., which compute each draw with their own matching and overlap code; chance_baseline then compares the observation with the draws; the universe column of the floor table states the set drawn from. Also delivers universe: the candidate bins themselves (in draw order), for steps that draw again within the same bins themselves (group_rates).'
+    inputs:
+      intervals:
+        type: boundary_set
+        count: {min: 1, max: 1}
+      track:
+        type: insulation_track
+        count: {min: 1}
+    outputs:
+      positions:
+        type: boundary_set
+        files: [positions.parquet]
+        identity:
+          reference: inherit
+          binning: inherit
+      universe:
+        type: boundary_set
+        files: [universe.parquet]
+        identity:
+          reference: inherit
+          binning: inherit
+    params:
+      n_draws: {type: int, default: 100, basis: 'Number of draws. The default 100 is the default ntimes of regioneR permTest; the resolution of p_above_random and p_below_random is 1/(1+100)≈0.01; raise it for finer values.'}
+      seed: {type: int, default: 0, basis: 'Random seed, to reproduce the draws; not a biological parameter.'}
+      window: {type: ['int', 'null'], default: null, basis: 'Insulation window used to define evaluable bins (bp); with null, used when the track has only one window.'}
+      support_fraction: {type: float, default: 0.66, basis: 'Lower bound on the fraction of valid pixels for an evaluable bin, the same rule as call_boundaries (call_boundaries sets no bound when not given; here the default is 0.66), so random positions and the compared boundaries come from the same bins.'}
+    reads_facts:
+      intervals: [sample, condition, called_on, reference]
+      track: [sample, condition, window, reference]
+    checks: []
+    report: []
+    sources: [_common.py]
+    reference:
+      source: none
+      script: random_positions.py
+      lines: 1-60
+      basis: 'Written here; the environment has no bedtools/pybedtools, and bioframe 0.8.0 has no shuffle.'
+      same:
+      - 'Same chromosome, same count, placed uniformly only within allowed regions (evaluable bins), no overlap within a draw, reproducible seed: as regioneR randomizeRegions(per.chromosome=TRUE, mask) and bedtools shuffle -chrom -incl -noOverlapping -seed.'
+      differs:
+      - 'Positions are on the bin grid (a boundary is one bin); bin numbers are drawn without replacement with numpy Generator.choice.'
+      - 'All draws are stacked in one table (draw column); downstream groups by draw.'
+      - 'The candidate bins are delivered separately (universe), so downstream steps drawing again from the same bins need not recompute the evaluable bins.'

@@ -1,0 +1,17 @@
+format: 1
+kind: fragment
+name: loop-length-classes
+does: 'Measures loop retention by length class: each sample''s own (deduplicated) loop calls are paired with the fixed positions by both ends (match_loops, as loop_match in the main set''s loop-call and multi-condition-overview); the fixed positions are cut into four classes by the quartiles of length (distance between anchor midpoints) and the retained fraction is given per class; the called loops get the gained fraction with the same cut points; plus an all row. Descriptive only, no verdict.'
+inputs:
+  positions: {type: loop_set, count: {min: 1, max: 1}}
+  calls: {type: loop_set}
+parameters:
+  bin_size: {type: int, basis: Analysis resolution.}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  match_tolerance_bins: {type: int, basis: 'Tolerance for two positions to count as one: starts at most this many bins apart (ends included); boundaries compare starts, loops compare each end separately.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+steps:
+- {id: match, operator: match_loops, in: {reference: positions, query: calls}, params: {match_tolerance_bins: $match_tolerance_bins, bin_size: $bin_size, chroms: $chroms, length_classes: 4, depth_seed: $depth_seed, result_key: loop_length_classes}}
+outputs:
+  length_classes: {type: loop_length_retention, from: match.length_classes}
+  summary: {type: feature_summary_table, from: match.summary}

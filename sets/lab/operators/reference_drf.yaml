@@ -1,0 +1,611 @@
+operators:
+  reference_drf:
+    impl: reference_drf.py
+    matrix_formats: [cooler, juicer_dense]
+    does: CustardPy reference-relative DRF for one sample against the explicitly supplied reference matrix. Full
+      log1p/RPM/median pipeline; separate from single-sample directional_frequency.
+    inputs:
+      matrix:
+        type: matrix
+        count:
+          min: 1
+          max: 1
+      reference_matrix:
+        type: matrix
+        count:
+          min: 1
+          max: 1
+    outputs:
+      values:
+        type: feature_values
+        files:
+        - result/reference_drf
+        identity:
+          reference: inherit
+          binning: inherit
+    params:
+      median_size: &id001
+        type: int
+        basis: Odd square filter width; CustardPy make3dmatrixRatio default 3, scipy reflect endpoints.
+        default: 3
+      rpm_target: &id002
+        type: float
+        basis: CustardPy JuicerMatrix RPM normalization is 10000000/nansum(symmetric cis matrix), despite the RPM
+          label.
+        default: 10000000.0
+      weight: &id003
+        type:
+        - string
+        - bool
+        basis: Cooler balancing weight column or false for raw counts; current public CustardPy cool input loader
+          uses balance=False when norm_matrix is absent. Juicer dense matrices (CustardPy's own input, read as
+          registered, e.g. VC_SQRT) carry no weight column and need false.
+        default: false
+      endpoint_policy:
+        type: string
+        basis: source_zero preserves CustardPy uncomputed edge zeros, with evaluable=false; nan writes NaN at those
+          edges.
+        default: source_zero
+      chunk_bins:
+        type: int
+        basis: Rows per bounded dense tile; computational choice only, halo ensures identical finite-matrix filtering.
+        default: 128
+      chroms:
+        type: list[string]
+        basis: Chromosomes selected by caller; [] reads all chromosomes of each matrix.
+        default: []
+      drf_range:
+        type: list
+        basis: Distance [lower,upper] in bp. CustardPy differential CLI and Nakato 2023 DRF Methods use 0.5-2 Mb;
+          DirectionalRelativeFreq function defaults to 0-2 Mb.
+        default:
+        - 500000
+        - 2000000
+    reads_facts:
+      matrix:
+      - sample
+      - condition
+      - replicate
+      - members
+      - source_samples
+      - pooled
+      - reference
+      - binning
+      - biological_replicate_status
+      - matrix_format
+      - matrix_normalization
+      - dense_names
+      reference_matrix:
+      - sample
+      - members
+      - reference
+      - binning
+      - matrix_format
+      - matrix_normalization
+      - dense_names
+    sources:
+    - _juicer.py
+    checks: []
+    report: []
+    reference:
+      source: CustardPy GitHub 32ec0351dcce0dd92c1c38da42970bea58958040 (2026-11-15)
+      script: PyPI/custardpy/DirectionalRelativeFreq.py:make3dmatrixRatio/getDirectionalRelativeFreq; HiCmodule.py:JuicerMatrix.getlog
+      lines: make3dmatrixRatio 11-24; getDirectionalRelativeFreq 26-43; JuicerMatrix 37-38,64-67; getCI/getDifferentialDRFregions/getBedfromList
+      same:
+      - Natural log1p; reference log median then sample-minus-reference median; downstream minus upstream offset
+        means; per-chromosome symmetric matrix sum scaled to 1e7; source endpoints zero; strict disjoint 99% t intervals
+        and absolute mean >0.7; touching selected bins merged regardless of sign.
+      differs:
+      - Bounded dense tiles with halos of sparse cooler maps; all numerical choices explicit. Invalid weighted central
+        bins and endpoints excluded from screening. Pooled/derived samples excluded from n; finite independent units
+        only; singleton intervals unestimable; zero-variance n>=2 has point interval. Paper equation uses sums/log,
+        executable source uses means/log1p.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      public_commit: 32ec0351dcce0dd92c1c38da42970bea58958040
+      source_sha256:
+        DirectionalRelativeFreq.py: bd914f6010034acc403edc9b5a19280cc1d7808a0707d6b73577d58eeea22ee6
+        HiCmodule.py: 976e3b63b6265e215a48ad4cb86b86ec18440f470642e45efaee5ff7723ebf6b
+        loadData.py: da421e495f2dd1040aed42b86307fabcd11f16859392f9213e2ef9b756502cb8
+        custardpy_differential_DRF: 12b1fadc7853d1253faf5f96b9149c6f9a20d4641d697827e43b9ca677d3cc7d
+  reference_drf_screen:
+    impl: reference_drf_screen.py
+    does: Independent-sample per-bin t intervals and effect screening against a named group, with explicit selection
+      and exclusion membership.
+    inputs:
+      intervals:
+        type: metric_table
+        count:
+          min: 1
+          max: 1
+      membership:
+        type: metric_table
+        count:
+          min: 1
+          max: 1
+    outputs:
+      bins:
+        type: metric_table
+        files:
+        - result/reference_drf_screen
+    params:
+      effect_threshold:
+        type: float
+        basis: Strict abs(group mean DRF)>threshold combined with disjoint intervals; 0.7 in CustardPy and paper
+          Methods.
+        default: 0.7
+      reference_condition:
+        type: condition
+        basis: Group whose DRF confidence interval is the screening comparison target; independent of the reference
+          matrix.
+      selection_conditions:
+        type: list[condition]
+        basis: Which groups select segments; [] screens all groups except reference_condition. Selection and similarity
+          share samples and are descriptive, not independent validation.
+        default: []
+    reads_facts:
+      intervals:
+      - selection_samples
+      - selection_sources
+      - confidence
+      - independent_units
+      - reading_sources
+      membership: []
+    sources: []
+    checks: []
+    report: []
+    reference:
+      source: CustardPy GitHub 32ec0351dcce0dd92c1c38da42970bea58958040 (2026-11-15)
+      script: PyPI/custardpy/custardpy_differential_DRF:getDifferentialDRFregions
+      lines: make3dmatrixRatio 11-24; getDirectionalRelativeFreq 26-43; JuicerMatrix 37-38,64-67; getCI/getDifferentialDRFregions/getBedfromList
+      same:
+      - Natural log1p; reference log median then sample-minus-reference median; downstream minus upstream offset
+        means; per-chromosome symmetric matrix sum scaled to 1e7; source endpoints zero; strict disjoint 99% t intervals
+        and absolute mean >0.7; touching selected bins merged regardless of sign.
+      differs:
+      - Bounded dense tiles with halos of sparse cooler maps; all numerical choices explicit. Invalid weighted central
+        bins and endpoints excluded from screening. Pooled/derived samples excluded from n; finite independent units
+        only; singleton intervals unestimable; zero-variance n>=2 has point interval. Paper equation uses sums/log,
+        executable source uses means/log1p.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      public_commit: 32ec0351dcce0dd92c1c38da42970bea58958040
+      source_sha256:
+        DirectionalRelativeFreq.py: bd914f6010034acc403edc9b5a19280cc1d7808a0707d6b73577d58eeea22ee6
+        HiCmodule.py: 976e3b63b6265e215a48ad4cb86b86ec18440f470642e45efaee5ff7723ebf6b
+        loadData.py: da421e495f2dd1040aed42b86307fabcd11f16859392f9213e2ef9b756502cb8
+        custardpy_differential_DRF: 12b1fadc7853d1253faf5f96b9149c6f9a20d4641d697827e43b9ca677d3cc7d
+  reference_drf_segments:
+    impl: reference_drf_segments.py
+    does: Contiguous selected-bin segments retaining mixed signs, exact bounds, peak and selection provenance.
+    inputs:
+      bins:
+        type: metric_table
+        count:
+          min: 1
+          max: 1
+    outputs:
+      segments:
+        type: metric_table
+        files:
+        - result/reference_drf_segments
+    params:
+      min_segment_bins:
+        type: int
+        basis: Minimum selected-bin count after joining touching bins, default 1 as CustardPy getBedfromList.
+        default: 1
+      merge_direction:
+        type: string
+        basis: any joins touching selected bins even with opposite signs (CustardPy); same additionally requires
+          same sign.
+        default: any
+    reads_facts:
+      bins:
+      - selection_samples
+      - selection_sources
+      - confidence
+      - effect_threshold
+      - reference_condition
+      - selection_conditions
+    sources: []
+    checks: []
+    report: []
+    reference:
+      source: CustardPy GitHub 32ec0351dcce0dd92c1c38da42970bea58958040 (2026-11-15)
+      script: PyPI/custardpy/custardpy_differential_DRF:getBedfromList/addmaxval
+      lines: make3dmatrixRatio 11-24; getDirectionalRelativeFreq 26-43; JuicerMatrix 37-38,64-67; getCI/getDifferentialDRFregions/getBedfromList
+      same:
+      - Natural log1p; reference log median then sample-minus-reference median; downstream minus upstream offset
+        means; per-chromosome symmetric matrix sum scaled to 1e7; source endpoints zero; strict disjoint 99% t intervals
+        and absolute mean >0.7; touching selected bins merged regardless of sign.
+      differs:
+      - Bounded dense tiles with halos of sparse cooler maps; all numerical choices explicit. Invalid weighted central
+        bins and endpoints excluded from screening. Pooled/derived samples excluded from n; finite independent units
+        only; singleton intervals unestimable; zero-variance n>=2 has point interval. Paper equation uses sums/log,
+        executable source uses means/log1p.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      public_commit: 32ec0351dcce0dd92c1c38da42970bea58958040
+      source_sha256:
+        DirectionalRelativeFreq.py: bd914f6010034acc403edc9b5a19280cc1d7808a0707d6b73577d58eeea22ee6
+        HiCmodule.py: 976e3b63b6265e215a48ad4cb86b86ec18440f470642e45efaee5ff7723ebf6b
+        loadData.py: da421e495f2dd1040aed42b86307fabcd11f16859392f9213e2ef9b756502cb8
+        custardpy_differential_DRF: 12b1fadc7853d1253faf5f96b9149c6f9a20d4641d697827e43b9ca677d3cc7d
+  reference_drf_profiles:
+    impl: reference_drf_profiles.py
+    does: Reference PC1 transition overlap and nearest relationships using interval_relations; segment-centered
+      two-sided PC1 and DRF profiles retaining missing positions.
+    inputs:
+      segments: &id004
+        type: metric_table
+        count:
+          min: 1
+          max: 1
+      tracks:
+        type: pc1_track
+        count:
+          min: 1
+      values:
+        type: feature_values
+        count:
+          min: 1
+    outputs:
+      profiles:
+        type: metric_table
+        files:
+        - result/reference_drf_profiles
+    params:
+      profile_flank_bins:
+        type: int
+        basis: Number of bins on each side of segment midpoint, default 80 = 2 Mb at the paper 25 kb resolution;
+          override with resolution.
+        default: 80
+      value_column:
+        type: string
+        basis: Named GC-oriented reference/sample eigenvector column, default E1 as compartment_call and pc1_transitions.
+        default: E1
+      bin_size:
+        type: int
+        basis: Resolution of aligned profile bins; must match input bins.
+    reads_facts:
+      segments:
+      - selection_samples
+      - selection_sources
+      tracks:
+      - sample
+      - condition
+      - orientation_basis
+      - gc_correlation
+      - regions
+      - eigvec_index
+      - members
+      - source_samples
+      values:
+      - sample
+      - condition
+      - members
+      - source_samples
+    sources: []
+    checks:
+    - check: pc1_orientation
+      'on':
+      - tracks
+    report: []
+    reference:
+      source: CustardPy GitHub 32ec0351dcce0dd92c1c38da42970bea58958040 (2026-11-15)
+      script: Nakato2023 Fig.7d; original Visualize_diffDFRregions.ipynb cell3; Fig4-6_Relative_interaction_frequency_plot.ipynb
+        cell3
+      lines: make3dmatrixRatio 11-24; getDirectionalRelativeFreq 26-43; JuicerMatrix 37-38,64-67; getCI/getDifferentialDRFregions/getBedfromList
+      same:
+      - Natural log1p; reference log median then sample-minus-reference median; downstream minus upstream offset
+        means; per-chromosome symmetric matrix sum scaled to 1e7; source endpoints zero; strict disjoint 99% t intervals
+        and absolute mean >0.7; touching selected bins merged regardless of sign.
+      differs:
+      - Bounded dense tiles with halos of sparse cooler maps; all numerical choices explicit. Invalid weighted central
+        bins and endpoints excluded from screening. Pooled/derived samples excluded from n; finite independent units
+        only; singleton intervals unestimable; zero-variance n>=2 has point interval. Paper equation uses sums/log,
+        executable source uses means/log1p.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      public_commit: 32ec0351dcce0dd92c1c38da42970bea58958040
+      source_sha256:
+        DirectionalRelativeFreq.py: bd914f6010034acc403edc9b5a19280cc1d7808a0707d6b73577d58eeea22ee6
+        HiCmodule.py: 976e3b63b6265e215a48ad4cb86b86ec18440f470642e45efaee5ff7723ebf6b
+        loadData.py: da421e495f2dd1040aed42b86307fabcd11f16859392f9213e2ef9b756502cb8
+        custardpy_differential_DRF: 12b1fadc7853d1253faf5f96b9149c6f9a20d4641d697827e43b9ca677d3cc7d
+  reference_drf_cosine:
+    impl: reference_drf_cosine.py
+    matrix_formats: [cooler, juicer_dense]
+    does: Local relative contact cosine for every sample pair and means of independent members per condition, restricted
+      to selected segment windows; pair distributions and optional descriptive clusters.
+    inputs:
+      segments:
+        type: metric_table
+        count:
+          min: 1
+          max: 1
+      reference_matrix:
+        type: matrix
+        count:
+          min: 1
+          max: 1
+      matrices:
+        type: matrix
+        count:
+          min: 1
+      membership:
+        type: metric_table
+        count:
+          min: 1
+          max: 1
+    outputs:
+      pairs:
+        type: metric_table
+        files:
+        - result/reference_drf_cosine
+      summary:
+        type: metric_table
+        files:
+        - result/reference_drf_cosine
+    params:
+      cosine_flank_bp:
+        type: int
+        basis: Distance on each side of selected segment midpoint for local relative-contact matrix cosine. Fig.7e
+          uses approximately 2 Mb from each center.
+        default: 2000000
+      cosine_geometry:
+        type: string
+        default: center_window
+        basis: center_window uses source-style segment midpoint plus flank; segment uses only selected bin-aligned segment bounds.
+      similarity:
+        type: string
+        default: cosine_then_pearson
+        basis: 'Which similarity is the headline (the similarity column and median_similarity; the cosine and pearson_of_cosine columns are always both written). cosine_then_pearson is what the authors'' notebook for Fig. 7e computes (Fig4E_Cosim_diffDRFregions.ipynb: per region the matrix of pairwise cosines of the samples, then csim.corr(), the Pearson correlation between its columns); cosine is the pairwise cosine the paper text describes. Needs at least three samples; two give -1 whatever the data.'
+      similarity_samples:
+        type: list[sample]
+        default: []
+        basis: 'The samples the similarity is computed on, in this order (they are bound through the similarity_matrices input and may lie outside the compared conditions); [] = the matrices of the compared conditions.'
+      similarity_labels:
+        type: mapping
+        default: {}
+        basis: 'Display label -> sample for the similarity table (label_a, label_b); a sample without a label keeps its name. The mapping is also written to the facts of the output so the sample behind a label stays readable.'
+      median_size: *id001
+      rpm_target: *id002
+      weight: *id003
+    reads_facts:
+      segments:
+      - selection_samples
+      - selection_sources
+      - selection_conditions
+      reference_matrix:
+      - sample
+      - reference
+      - binning
+      - matrix_format
+      - matrix_normalization
+      - dense_names
+      matrices:
+      - sample
+      - condition
+      - members
+      - source_samples
+      - reference
+      - binning
+      - matrix_format
+      - matrix_normalization
+      - dense_names
+      membership: []
+    sources:
+    - reference_drf.py
+    - _juicer.py
+    checks: []
+    report: []
+    reference:
+      source: CustardPy GitHub 32ec0351dcce0dd92c1c38da42970bea58958040 (2026-11-15)
+      script: Nakato2023 Fig.7e; PyPI/custardpy/DirectionalRelativeFreq.py:make3dmatrixRatio
+      lines: make3dmatrixRatio 11-24; getDirectionalRelativeFreq 26-43; JuicerMatrix 37-38,64-67; getCI/getDifferentialDRFregions/getBedfromList
+      same:
+      - Natural log1p; reference log median then sample-minus-reference median; downstream minus upstream offset
+        means; per-chromosome symmetric matrix sum scaled to 1e7; source endpoints zero; strict disjoint 99% t intervals
+        and absolute mean >0.7; touching selected bins merged regardless of sign.
+      differs:
+      - Bounded dense tiles with halos of sparse cooler maps; all numerical choices explicit. Invalid weighted central
+        bins and endpoints excluded from screening. Pooled/derived samples excluded from n; finite independent units
+        only; singleton intervals unestimable; zero-variance n>=2 has point interval. Paper equation uses sums/log,
+        executable source uses means/log1p.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      public_commit: 32ec0351dcce0dd92c1c38da42970bea58958040
+      source_sha256:
+        DirectionalRelativeFreq.py: bd914f6010034acc403edc9b5a19280cc1d7808a0707d6b73577d58eeea22ee6
+        HiCmodule.py: 976e3b63b6265e215a48ad4cb86b86ec18440f470642e45efaee5ff7723ebf6b
+        loadData.py: da421e495f2dd1040aed42b86307fabcd11f16859392f9213e2ef9b756502cb8
+        custardpy_differential_DRF: 12b1fadc7853d1253faf5f96b9149c6f9a20d4641d697827e43b9ca677d3cc7d
+  reference_drf_intervals:
+    impl: reference_drf_intervals.py
+    does: Independent-unit groupwise per-bin t intervals; no downstream effect threshold.
+    inputs:
+      values:
+        type: feature_values
+        count:
+          min: 1
+    outputs:
+      intervals:
+        type: metric_table
+        files:
+        - result/reference_drf_intervals
+      membership:
+        type: metric_table
+        files:
+        - result/reference_drf_intervals
+    params:
+      confidence:
+        type: float
+        basis: Student t confidence level for each group per bin; 0.99 in CustardPy differential CLI and paper Methods.
+        default: 0.99
+      interval_samples:
+        type: list[sample]
+        basis: Caller-declared independent samples allowed in n. [] requires independent_units or verified registry
+          independence. Pooled/derived samples never count.
+        default: []
+      independent_units:
+        type: mapping
+        basis: Caller declaration mapping each independent sample to its independent unit. Duplicate units are rejected;
+          unnamed samples require interval_samples or verified registry independence.
+        default: {}
+    reads_facts:
+      values:
+      - sample
+      - condition
+      - members
+      - source_samples
+      - pooled
+      - reference_sample
+      - biological_replicate_status
+    sources:
+    - reference_drf.py
+    - _juicer.py
+    checks: []
+    report: []
+    reference:
+      source: CustardPy GitHub 32ec0351dcce0dd92c1c38da42970bea58958040 (2026-11-15)
+      script: PyPI/custardpy/custardpy_differential_DRF:getCI
+      lines: make3dmatrixRatio 11-24; getDirectionalRelativeFreq 26-43; JuicerMatrix 37-38,64-67; getCI/getDifferentialDRFregions/getBedfromList
+      same:
+      - Natural log1p; reference log median then sample-minus-reference median; downstream minus upstream offset
+        means; per-chromosome symmetric matrix sum scaled to 1e7; source endpoints zero; strict disjoint 99% t intervals
+        and absolute mean >0.7; touching selected bins merged regardless of sign.
+      differs:
+      - Bounded dense tiles with halos of sparse cooler maps; all numerical choices explicit. Invalid weighted central
+        bins and endpoints excluded from screening. Pooled/derived samples excluded from n; finite independent units
+        only; singleton intervals unestimable; zero-variance n>=2 has point interval. Paper equation uses sums/log,
+        executable source uses means/log1p.
+      public_commit: 32ec0351dcce0dd92c1c38da42970bea58958040
+      source_sha256:
+        DirectionalRelativeFreq.py: bd914f6010034acc403edc9b5a19280cc1d7808a0707d6b73577d58eeea22ee6
+        HiCmodule.py: 976e3b63b6265e215a48ad4cb86b86ec18440f470642e45efaee5ff7723ebf6b
+        loadData.py: da421e495f2dd1040aed42b86307fabcd11f16859392f9213e2ef9b756502cb8
+        custardpy_differential_DRF: 12b1fadc7853d1253faf5f96b9149c6f9a20d4641d697827e43b9ca677d3cc7d
+  reference_drf_relations:
+    impl: reference_drf_relations.py
+    does: Overlap and nearest relationships between selected segments and reference PC1 sign transitions (existing
+      interval_relations semantics).
+    inputs:
+      segments: *id004
+      transitions:
+        type: boundary_set
+        count:
+          min: 1
+          max: 1
+    outputs:
+      relations:
+        type: metric_table
+        files:
+        - result/reference_drf_relations
+    params:
+      transition_flank_bp:
+        type: int
+        basis: Padding of selected segment for overlap with right-bin intervals of reference PC1 transitions; default
+          zero uses exact half-open overlap.
+        default: 0
+    reads_facts:
+      segments:
+      - selection_samples
+      - selection_sources
+      transitions: []
+    sources:
+    - interval_relations.py
+    - _custardpy.py
+    checks: []
+    report: []
+    reference:
+      source: CustardPy GitHub 32ec0351dcce0dd92c1c38da42970bea58958040 (2026-11-15)
+      script: assets-layered/operators/pc1_transitions.py; interval_relations.py:relation_pairs; Nakato2023 Fig.7c
+      lines: make3dmatrixRatio 11-24; getDirectionalRelativeFreq 26-43; JuicerMatrix 37-38,64-67; getCI/getDifferentialDRFregions/getBedfromList
+      same:
+      - Natural log1p; reference log median then sample-minus-reference median; downstream minus upstream offset
+        means; per-chromosome symmetric matrix sum scaled to 1e7; source endpoints zero; strict disjoint 99% t intervals
+        and absolute mean >0.7; touching selected bins merged regardless of sign.
+      differs:
+      - Bounded dense tiles with halos of sparse cooler maps; all numerical choices explicit. Invalid weighted central
+        bins and endpoints excluded from screening. Pooled/derived samples excluded from n; finite independent units
+        only; singleton intervals unestimable; zero-variance n>=2 has point interval. Paper equation uses sums/log,
+        executable source uses means/log1p.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      public_commit: 32ec0351dcce0dd92c1c38da42970bea58958040
+      source_sha256:
+        DirectionalRelativeFreq.py: bd914f6010034acc403edc9b5a19280cc1d7808a0707d6b73577d58eeea22ee6
+        HiCmodule.py: 976e3b63b6265e215a48ad4cb86b86ec18440f470642e45efaee5ff7723ebf6b
+        loadData.py: da421e495f2dd1040aed42b86307fabcd11f16859392f9213e2ef9b756502cb8
+        custardpy_differential_DRF: 12b1fadc7853d1253faf5f96b9149c6f9a20d4641d697827e43b9ca677d3cc7d
+  reference_drf_grouping:
+    impl: reference_drf_grouping.py
+    does: Optional descriptive clustering on cosine pair distributions; selection and cosine calculation are upstream.
+    inputs:
+      pairs:
+        type: metric_table
+        count:
+          min: 1
+          max: 1
+    outputs:
+      groups:
+        type: metric_table
+        files:
+        - result/reference_drf_grouping
+    params:
+      cluster_counts:
+        type: list[int]
+        basis: Optional cluster counts on 1-median segment cosine using average linkage; [] gives pair distributions
+          without clustering. This is descriptive grouping, not a significance test.
+        default: []
+    reads_facts:
+      pairs:
+      - selection_samples
+      - selection_sources
+    sources: []
+    checks: []
+    report: []
+    reference:
+      source: CustardPy GitHub 32ec0351dcce0dd92c1c38da42970bea58958040 (2026-11-15)
+      script: scipy.cluster.hierarchy.linkage/cut_tree; descriptive adaptation of selected-window cosine
+      lines: make3dmatrixRatio 11-24; getDirectionalRelativeFreq 26-43; JuicerMatrix 37-38,64-67; getCI/getDifferentialDRFregions/getBedfromList
+      same:
+      - Natural log1p; reference log median then sample-minus-reference median; downstream minus upstream offset
+        means; per-chromosome symmetric matrix sum scaled to 1e7; source endpoints zero; strict disjoint 99% t intervals
+        and absolute mean >0.7; touching selected bins merged regardless of sign.
+      differs:
+      - Bounded dense tiles with halos of sparse cooler maps; all numerical choices explicit. Invalid weighted central
+        bins and endpoints excluded from screening. Pooled/derived samples excluded from n; finite independent units
+        only; singleton intervals unestimable; zero-variance n>=2 has point interval. Paper equation uses sums/log,
+        executable source uses means/log1p.
+      - Local windows and genomic alignment are explicit reusable adaptations; no manuscript region count, label
+        or expected direction. Cosine and condition-mean aggregation are descriptive; original listed notebooks
+        illustrate local DRF/PC1 but do not implement the full cosine/condition-mean operation.
+      public_commit: 32ec0351dcce0dd92c1c38da42970bea58958040
+      source_sha256:
+        DirectionalRelativeFreq.py: bd914f6010034acc403edc9b5a19280cc1d7808a0707d6b73577d58eeea22ee6
+        HiCmodule.py: 976e3b63b6265e215a48ad4cb86b86ec18440f470642e45efaee5ff7723ebf6b
+        loadData.py: da421e495f2dd1040aed42b86307fabcd11f16859392f9213e2ef9b756502cb8
+        custardpy_differential_DRF: 12b1fadc7853d1253faf5f96b9149c6f9a20d4641d697827e43b9ca677d3cc7d

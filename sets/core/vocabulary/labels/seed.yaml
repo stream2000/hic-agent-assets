@@ -1,0 +1,3 @@
+name: seed
+means: The seed variable of the equal-depth block (block depth, variable seed; the depth_seed column of the delivered
+  tables comes from it).

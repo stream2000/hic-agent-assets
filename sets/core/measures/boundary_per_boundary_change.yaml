@@ -1,0 +1,274 @@
+kind: measure
+measure: boundary_per_boundary_change
+title: Weakened / within noise / strengthened per boundary
+says: At the control boundaries of the pooled control map, each boundary's insulation depth (-log2 insulation, higher
+  = stronger boundary) in a treated sample is compared with a single control replicate (one replicate against one
+  replicate), with a quantile of the control replicates' |difference| at the same boundaries as the cutoff; boundaries
+  are classed as weakened, within noise or strengthened, and the count and fraction of each class are reported (denominator
+  = boundaries evaluable in every sample); the per-boundary delta is delivered in another table.
+user_says:
+- has each boundary changed after treatment, which boundaries weakened and which strengthened
+unit: number and fraction of boundaries; the per-boundary delta is an insulation depth difference (positive = stronger
+  boundary)
+sign:
+  positive: stronger boundary (higher insulation depth)
+  of:
+  - delta
+source:
+  paper:
+  - crane2015
+  tool: cooltools.insulation (log2_insulation_score_<window>); measure_boundaries and boundary_classes (delta, class);
+    compare with CustardPy custardpy_clustering_boundary
+fragment: boundary-per-boundary-change
+output: pairs
+secondary_outputs:
+- {fragment: boundary-per-boundary-change, output: positions}
+depends:
+- insulation
+- measure_boundaries
+- boundary_classes
+needs:
+  samples: 2
+bias: The cutoff and the compared difference are both one sample against one sample, so the scales match; with two
+  replicates per condition the cutoff comes from a single pair, and the quantile is unstable when boundaries are
+  few. Positions are chosen on the pooled control map, so the control samples are stronger at them by construction
+  (selection bias) while the treated samples are not, and the weakened fraction may be overestimated; it is therefore
+  also read against the fraction beyond the cutoff for the within-condition pair, and stated only as "beyond the
+  differences between replicates", not as significant.
+baselines:
+- fraction beyond the cutoff between the two treated samples of the same condition (same cutoff
+- pair=within_condition)
+primary: One set of three class fractions per cross-condition pair and per window
+secondary:
+- the same fractions on the other depth branch (when both ran)
+- number of boundaries weakened, or strengthened, in every pair of a condition (consistent)
+- per-boundary delta and class (positions)
+not_primary: CustardPy custardpy_clustering_boundary's hard-coded cutoff of +/-0.13, more than half of the samples,
+  and Ward clustering into 4 classes (the cutoff and number of classes have no source; descriptive only); compare_positions'
+  condition mean against the control mean (the secondary number of boundary_insulation_change; the two sides have
+  different variances)
+verdict:
+  by: rule
+  rule: When the weakened fraction of every cross-condition pair is above the fraction beyond the cutoff of the
+    within-condition pair, the reading is "more weakened boundaries than the differences between replicates" (reading=weakened_beyond_replicates),
+    likewise for strengthened, otherwise "uncertain"; whether boundaries weaken overall is decided by boundary_insulation_change.
+  reading:
+  - label: Per-boundary change
+    table: boundary_classes/reading.tsv
+    column: reading
+    rows_by:
+    - window_bp
+    - condition
+    words:
+      weakened_beyond_replicates: more weakened boundaries than the differences between replicates
+      strengthened_beyond_replicates: more strengthened boundaries than the differences between replicates
+      uncertain: uncertain
+      not_evaluable: not evaluable
+qualifiers:
+- window
+fixed:
+  readout: -log2 insulation (insulation depth)
+  positions: the control boundaries of the pooled control map that are evaluable in every sample
+  cutoff: sample pairs within the control condition
+delivers:
+- quantity: Weakened, within-noise and strengthened boundaries per pair
+  table: boundary_classes/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - pair
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - n_evaluable
+  - noise_cutoff
+  - n_weakened
+  - frac_weakened
+  - n_within_noise
+  - n_strengthened
+  - frac_strengthened
+  - frac_beyond
+  - delta_scale
+  - direction_bound
+  - n_increased
+  - n_decreased
+  - delta_q25
+  - delta_median
+  - delta_q75
+  note: pair=across is control replicate a against sample b of another condition (the primary number); within_condition
+    is two samples of the same condition, and frac_beyond is the fraction already beyond the cutoff between them;
+    within_reference is the pair that sets the cutoff.
+- quantity: Reading of the per-boundary change
+  table: boundary_classes/reading.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - condition
+  - across_frac_weakened_min
+  - across_frac_strengthened_min
+  - within_condition_frac_beyond_max
+  - reading
+  note: reading is weakened_beyond_replicates, strengthened_beyond_replicates, uncertain or not_evaluable.
+- quantity: Boundaries weakened, or strengthened, in every pair of samples
+  table: boundary_classes/consistent.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - condition
+  - n_across_pairs
+  - n_evaluable
+  - n_weakened_every_pair
+  - frac_weakened_every_pair
+  - n_strengthened_every_pair
+  - frac_strengthened_every_pair
+  - n_other
+  note: One row per condition; n_evaluable is the boundaries evaluable in all of the condition's cross-condition
+    pairs (each of its samples against each control replicate), n_weakened_every_pair those of them weakened in
+    every pair (the boundaries boundary_gene_fraction tests are the same), likewise for strengthened, and n_other
+    the rest.
+- quantity: Class of each boundary
+  table: boundary_classes/positions.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - feature_id
+  - sample_a
+  - sample_b
+  - value_a
+  - value_b
+  - delta
+  - noise_cutoff
+  - class
+  note: Cross-condition pairs only; feature_id is chrom:start-end; delta is b minus a in insulation depth (negative
+    = weaker boundary); class=not_evaluable marks boundaries not evaluable in some sample.
+limits:
+- text: The per-boundary cutoff comes only from control replicate pairs (a single pair with two replicates per condition);
+    the quantile noise_quantile is a descriptive cutoff with no direct source.
+  when: {}
+plots:
+- operator: plot_boundary_classes
+  inputs:
+    pairs: pairs
+    positions: positions
+  depth: false
+card_value:
+- table: boundary_classes/pairs.tsv
+  where:
+    pair: across
+  rows_by:
+  - window_bp
+  - condition_b
+  value: frac_weakened
+  label: Fraction of boundaries weakened in cross-condition pairs
+- table: boundary_classes/consistent.tsv
+  rows_by:
+  - window_bp
+  - condition
+  value:
+    counts:
+      n_weakened_every_pair: weakened in every pair
+      n_strengthened_every_pair: strengthened in every pair
+      n_other: other
+    total: n_evaluable
+  label: Boundaries evaluable in every pair of samples of this condition by class
+depth_sensitive:
+  sensitive: true
+  basis: 'the per-pair class fractions are read against a cutoff from the control replicates, so a shallower treated
+    sample has more boundaries beyond it: with the same biology in both conditions, at a 200 kb window the fraction
+    beyond the cutoff between control and a treated sample thinned to 1/2, 1/4, 1/8 rose from 0.04 to 0.08, 0.15,
+    0.26 (500 kb: 0.03 to 0.23) (0.05 between the control replicates that set it, by construction); the reading
+    held at uncertain only because the shallow treated pair rose too'
+  source: 'null design on small data: two control replicates of a small mouse map (2 chromosomes, 20 kb) each split
+    into three read-disjoint thirds that play three conditions, the treated thirds binomially thinned
+    to 1/2, 1/4, 1/8, rebalanced, the measure run by the engine on full depth: lab table, not public'
+family: boundary_per_boundary_change
+golden:
+- boundary_family/
+parameters:
+  window:
+    level: runtime_slot
+    default:
+    - 200000
+    - 500000
+    source:
+      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+    alternatives:
+    - value:
+      - 100000
+      - 500000
+      - 1000000
+      source:
+        tool: CustardPy
+        version: 3.5.1
+        where: cooltools_insulation.py:219
+    multiple_of: bin_size
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000
+    source:
+      library: 'boundary scale: nearest 25 kb, the resolution of the original boundary feature counts (vocabulary/scales/boundary_bin_size)'
+  threshold:
+    level: profile_overridable
+    default: Li
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+    alternatives:
+    - value: Otsu
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Otsu'
+  support_fraction:
+    level: profile_overridable
+    default: 0.66
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation min_frac_valid_pixels=0.66 (one rule shared by boundary calling, random positions and measurement)
+  registered_boundary_source:
+    level: runtime_slot
+    default: boundaries
+    source:
+      library: 'which registered calls are read when the registered boundaries are used (files.boundaries, or domain_ends:
+        the registered domain calls)'
+  insulation.method:
+    level: locked
+    default: cooltools
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'insulation: the log2 diamond insulation score (insulation_track); another program is another measure (D96)'
+  insulation.ignore_diags:
+    level: locked
+    default: 2
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance ignore_diags=2, read by cooltools insulation
+  insulation.weight:
+    level: locked
+    default: weight
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+  noise_quantile:
+    level: runtime_slot
+    default: 0.95
+    source:
+      library: the quantile of the control replicates' per-boundary differences that sets the noise cutoff
+id_parts:
+  boundary_source:
+    cases:
+    - when: {registered_sample_boundaries: 'on', registered_boundary_source: domain_ends}
+      kind: domain_ends
+    - kind: called
+    note: the positions are the pooled control map's boundaries; registered boundary calls do not reach them, only
+      registered domain ends do

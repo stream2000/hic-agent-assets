@@ -1,0 +1,10 @@
+name: between_conditions
+type: list[condition]
+unit: condition list
+means: 'Conditions to compare with each other, none of them the control (for example two treatments): every two
+  of them are judged by the same rule, replicate-pair ruler and words as a condition against the control, and
+  written to pair_contrast/between.tsv beside the verdicts against the control. Empty (the default): only each
+  condition against the control. A comparison only exists where the measure''s pair table holds the samples of
+  both conditions.'
+defaults:
+  default: []

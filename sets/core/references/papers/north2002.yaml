@@ -1,0 +1,5 @@
+cite: North BV, Curtis D, Sham PC. A note on the calculation of empirical P values from Monte Carlo procedures.
+  Am J Hum Genet 71:439-441 (2002)
+doi: 10.1086/341527
+pmid: '12111669'
+defines: the empirical P value (r + 1) / (n + 1) from n random draws, r of them at least as extreme

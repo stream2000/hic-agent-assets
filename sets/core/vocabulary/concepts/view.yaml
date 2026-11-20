@@ -1,0 +1,4 @@
+name: view
+type: string
+unit: view name
+means: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'

@@ -1,0 +1,52 @@
+operators:
+  set_retention:
+    impl: set_retention.py
+    does: 'Whether fixed positions are still called in each condition and sample. A sample retains a fixed position when the start of one of its evaluable calls is within match_tolerance_bins bins of it (inclusive; a bin = the width of the fixed position). Per position: how many replicates of each condition retain it, all retain, any retains, plus one row for each sample. The summary gives per condition and sample: number of positions, number evaluable, the count and fraction retained by all and by any, and the change in the number of evaluable boundaries each sample calls relative to the control condition''s replicate mean. With support (the measure_boundaries readings), the denominator counts only positions evaluable in every measured sample, the same denominator as compare_positions; without it all positions count. When the position set has a draw column (random_positions), each draw is computed separately; its per-position table is then written as parquet only (no TSV copy: one row per position, sample and draw, hundreds of MB as text, read only through the summary). Both tables have a reference_sample column giving the sample the fixed position set comes from (its sample fact: A for random positions drawn for sample A, the pooled map''s name for boundaries on the pooled control map; empty when there is no such fact); when run per A, it separates which rows belong to which A. The control condition need not have replicates. With tolerance_sweep_bins the positions are also matched at each of those tolerances, one block of rows per tolerance (tolerance_bp, tolerance_bins), the main tolerance first.'
+    inputs:
+      reference:
+        type: boundary_set
+        count: {min: 1, max: 1}
+      calls:
+        type: boundary_set
+        count: {min: 1}
+      support:
+        type: boundary_values
+        count: {min: 0}
+    outputs:
+      features:
+        type: retention_table
+        files: [result/set_retention]
+        identity:
+          reference: inherit
+          binning: inherit
+      summary:
+        type: metric_table
+        files: [result/set_retention]
+        headline:
+          columns: [condition, sample, frac_retained_any, n_called_evaluable, relative_change_n_called_evaluable]
+          rows: {branch: main, window_bp: first}
+          note: 'The depth branch is the sensitivity after downsampling to equal depth; the other windows are the other values in the parameter list'
+    params:
+      match_tolerance_bins: {type: int, default: 1, unit: bins, basis: 'How many bins a call may be from the fixed position to count as retained (tolerance = number of bins × fixed position width, inclusive). The default 1 follows the original boundary_change and tolerates a positioning error of one bin.'}
+      tolerance_sweep_bins: {type: 'list[int]', default: [], unit: bins, basis: 'Further tolerances (bins) at which the positions are also matched, beside match_tolerance_bins: one block of rows per tolerance, each naming it (tolerance_bp, tolerance_bins); empty = the main tolerance only. Used for the random baseline of a retention read at several tolerances (chance retention rises with the tolerance).'}
+      reference_condition: {type: ['condition', 'null'], default: null, basis: 'Control condition, used only for the change in each sample''s call count relative to the control replicate mean; with null these two columns are empty.'}
+      window: {type: int, default: 500000, unit: bp, basis: 'Window label and subdirectory of the delivery (bp). The default 500000 follows the original boundary_change.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and the subdirectory, not used in the computation.'}
+      result_key: {type: string, default: '', basis: 'Branch or analysis label and subdirectory of the delivered table; not used in the computation.'}
+    reads_facts:
+      reference: [sample, derivation, reference, binning]
+      calls: [sample, condition, derivation]
+      support: []
+    checks: []
+    report: []
+    sources: [random_positions.py, _custardpy.py, interval_relations.py]
+    reference:
+      source: none
+      script: assets/operators/boundary_change.py
+      lines: 24-33; 34-109
+      basis: 'The retention part of boundary_change.run moved out unchanged; matching calls interval_relations.match_counts (above 0 is a match, as the original boundary_change.match); written here.'
+      same:
+      - 'Only evaluable calls are used; start distance inclusive; retained by all and by any within a condition; change in call count relative to the control condition''s replicate mean.'
+      differs:
+      - 'The per-position table has one extra row per sample (sample not empty); retention fractions are separate from noise, and the control condition needs no replicates.'
+      - 'Both tables have one more column, reference_sample (the sample the fixed position set comes from); values unchanged.'

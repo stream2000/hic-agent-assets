@@ -1,0 +1,78 @@
+operators:
+  boundary_sharpness:
+    impl: boundary_sharpness.py
+    named_in_text: [compartment boundary sharpness, dip in the sliding correlation score, boundaries spanned by loops]
+    does: 'Compartment-boundary sharpness at boundaries that loops span, as Rao et al. 2017 read it (Cell, STAR Methods "Evaluation of genome compartmentalization", Fig. 3E, S3D). Each condition''s boundaries are the compartment boundaries every sample of the condition calls (compartment_transition_tracks; within boundary_merge_bins). Each boundary is classed against one reference loop set: spanned_by_loop = the boundary bin lies inside a loop (between its anchors) and more than 100 kb from both anchors; at_loop_anchor = within 25 kb of an anchor of any loop; all = every boundary. For every class and every sample the sample''s SDC track is averaged over the boundaries at each 25 kb offset of the 1 Mb interval centred on them (profiles); sample_role says whether the sample is of the boundary condition itself, of the control or of another condition; dip = the profile''s mean over the outer dip_flank_fraction of each half of the interval minus its value at the centre (dips). Every condition''s boundaries are read in every sample: those of a condition other than the control give the primary reading (the source reads the treated map''s boundaries in untreated and treated cells); the control''s own boundaries give the reverse reading. Nothing is judged.'
+    inputs:
+      tracks:
+        type: metric_table
+        count: {min: 1}
+      boundaries:
+        type: metric_table
+        count: {min: 1}
+      loops:
+        type: loop_set
+        count: {min: 1, max: 1}
+    outputs:
+      boundaries:
+        type: metric_table
+        files:
+        - result/boundary_sharpness/boundaries.parquet
+        - result/boundary_sharpness/boundaries.tsv
+        - result/boundary_sharpness/depth_seed<seed>/boundaries.parquet
+        - result/boundary_sharpness/depth_seed<seed>/boundaries.tsv
+        headline:
+          columns: [boundary_condition, reading, chrom, start, source, spanned_by_loop, at_loop_anchor]
+          rows: {}
+          note: 'One row per boundary of each condition, with its class against the reference loops.'
+      profiles:
+        type: metric_table
+        files:
+        - result/boundary_sharpness/profiles.parquet
+        - result/boundary_sharpness/profiles.tsv
+        - result/boundary_sharpness/depth_seed<seed>/profiles.parquet
+        - result/boundary_sharpness/depth_seed<seed>/profiles.tsv
+        headline:
+          columns: [boundary_condition, boundary_class, sample, offset_bp, mean_sdc, n_boundaries]
+          rows: {}
+          note: 'The averaged SDC profile of each sample over the 1 Mb interval around each class of boundaries.'
+      dips:
+        type: metric_table
+        files:
+        - result/boundary_sharpness/dips.parquet
+        - result/boundary_sharpness/dips.tsv
+        - result/boundary_sharpness/depth_seed<seed>/dips.parquet
+        - result/boundary_sharpness/depth_seed<seed>/dips.tsv
+        headline:
+          columns: [boundary_condition, reading, boundary_class, sample, condition, sample_role, n_boundaries, centre_sdc, flank_sdc, dip]
+          rows: {}
+          note: 'dip = flank_sdc - centre_sdc: larger = a sharper change of the contact pattern across the boundaries.'
+    params:
+      reference_condition:
+        type: condition
+        basis: 'The control condition: its boundaries give the reverse reading, every other condition''s the primary.'
+      boundary_merge_bins:
+        type: int
+        default: 1
+        unit: bins
+        basis: 'Two samples of one condition call the same boundary when their positions are at most this many bins apart (the merge distance of compartment_transition_tracks).'
+      dip_flank_fraction:
+        type: float
+        default: 0.25
+        basis: 'The flank of the dip: the outer fraction of each half of the 1 Mb interval (0.25 = the outer 125 kb on each side). Not stated in Rao 2017 STAR Methods ("0.10 decrease in the sliding correlation score"); this library''s choice because a mean over five loci at each end is steadier than the two end points alone and stays outside the dip.'
+      depth_seed:
+        type: [int, 'null']
+        default: null
+        basis: 'Seed of the equal-depth draw the tracks come from (null = full depth); only labels the rows and folders.'
+    reads_facts:
+      tracks: [sample, condition]
+    checks: []
+    report: [n_boundaries, n_spanned, n_at_anchor]
+    reference:
+      source: Rao SSP et al. 2017, Cell 171:305-320, STAR Methods "Evaluation of genome compartmentalization" (doi:10.1016/j.cell.2017.09.026, PMC5846482)
+      script: none published; written here from the methods text
+      basis: 'Checked against the saved reference (release notes): same author and the same recorded choices as the operator; checks the implementation, not a second reading of the methods.'
+      same:
+      - 'Boundaries of one condition read in both samples; inside a loop and > 100 kb from either anchor; within 25 kb of an anchor; the average SDC over the 1 Mb interval centred on the boundaries.'
+      differs:
+      - 'The source''s loops are loop domains of untreated cells (main text) or all loops (Fig. S3D); here any loop set the query gives (the dataset''s external loop set or loops called on the pooled control map). How the dip is read off the profile (outer quarter minus centre) is this library''s choice. The reverse reading (the control''s own boundaries) is added: the source has only the treated map''s boundaries.'

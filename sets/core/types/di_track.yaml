@@ -1,0 +1,20 @@
+description: directionality index track of one sample — the Dixon et al. 2012 statistic of every bin, threshold-free (no domain or boundary decision)
+columns:
+- chrom
+- start
+- end
+- upstream
+- downstream
+- di
+storage: parquet
+prefix: di
+identity_fields:
+- window
+- weight
+combine_checks:
+- reference_consistent
+- bins_consistent
+coordinate_columns:
+- chrom
+- start
+- end

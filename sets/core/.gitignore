@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# reference payloads live under a data root, not in git
+*.cool
+*.mcool
+*.h5
+*.hdf5
+*.parquet
+*.npz

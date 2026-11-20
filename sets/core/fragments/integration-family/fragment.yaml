@@ -1,0 +1,59 @@
+format: 1
+kind: fragment
+name: integration-family
+does: 'Hi-C features against 1D signals and other per-object quantities. With the switch signal_correlation on, E1 against each registered 1D signal across the Hi-C bins (e1-signal-correlation); with signal_classes on, the signal in A against B bins (signal-by-compartment); both read one binned table (compartment-signal-bins: each sample''s E1 and each signal''s mean per bin). With table_association on, the association across objects of two per-object quantities from two registered tables (table-association). With gene_compartment_classes on, a gene value (expression ...) of genes whose TSS is in A against B, per Hi-C sample (expression-by-compartment); with gene_switch_classes on, a gene value change of genes in A-to-B (B-to-A) switched bins against stable A (B), per condition against the reference condition (expression-change-by-switch, which runs compartment-switching for the condition-mean E1; each gene fragment includes compartment-calls and compartment-switching itself, so compartment_sign, compartment_call and compartment_switching keep compartment-family as their one family). Either-switch steps are written {not: [{not: a}, {not: b}]} (a or b; the engine has no any form).'
+inputs:
+  matrices: {type: matrix}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the same samples, read with compartment_method custardpy_juicer (the default when the selected samples are Juicer maps only).'}
+  signals: {type: signal_track, count: {min: 0}, basis: 'The registered 1D signal tracks (bedGraph), needed by signal_correlation and signal_classes.'}
+  association_x: {type: metric_table, count: {min: 0, max: 1}, basis: 'The first registered per-object table, needed by table_association.'}
+  gene_tables: {type: gene_set, count: {min: 0}, basis: 'The registered gene tables of values (BED with strand and a value column, e.g. TPM), needed by gene_compartment_classes.'}
+  gene_change_tables: {type: gene_set, count: {min: 0}, basis: 'The registered gene tables of changes (a condition against the reference, e.g. a DESeq2 log2 fold change), each declared with its condition, needed by gene_switch_classes.'}
+  association_y: {type: metric_table, count: {min: 0, max: 1}, basis: 'The second registered per-object table, needed by table_association.'}
+parameters:
+  view: {type: string, default_from: assembly.view, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  compartment_method: {type: string, basis: 'Where each sample''s compartment E1 comes from: cooltools (cooltools eigs_cis on the cooler/mcool) or custardpy_juicer (CustardPy''s Juicer PC1, h1d, on the .hic), as in compartment-calls. By default it follows the data (the measures'' default_from dataset.matrix_format_choice): cooltools when every selected sample has a cooler/mcool at the bin size, custardpy_juicer when the selected samples are Juicer maps only (.hic), and a selection that mixes the two is refused at plan time until the call gives compartment_method. The two recipes are two ids (id part e1_recipe: cooltools_e1, juicer_pc1). Given cooltools, a .hic-only sample is converted to a cooler first (DESIGN 10.2 route 2). The former value auto is retired.'}
+  compartment_axis: {type: string, default: E1, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC).'}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling (not used here: full depth).'}
+  signal_correlation: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], E1 against each 1D signal across the Hi-C bins; on when e1_signal_correlation is named.'}
+  signal_classes: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the 1D signal in A against B bins; on when signal_by_compartment is named.'}
+  table_association: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the association of two per-object quantities from two registered tables; on when feature_association is named.'}
+  gene_compartment_classes: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], a gene value of genes whose TSS is in A against B per Hi-C sample; on when expression_by_compartment is named.'}
+  gene_switch_classes: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], a gene value change of genes in switched against stable compartment bins per condition; on when expression_change_by_compartment_switch is named.'}
+  gene_value_column: {type: string, default: value, basis: 'Column of the gene tables (values and changes) holding the value compared.'}
+  association_x_column: {type: string, default: '', basis: 'Column of table association_x holding the first per-object quantity of a table association.'}
+  association_y_column: {type: string, default: '', basis: 'Column of table association_y holding the second per-object quantity of a table association.'}
+  association_x_name: {type: string, default: '', basis: 'Name of the first quantity in the delivered association table; empty = its column name.'}
+  association_y_name: {type: string, default: '', basis: 'Name of the second quantity in the delivered association table; empty = its column name.'}
+  association_keys: {type: 'list[string]', default: [feature_id], basis: Columns naming one object in both association tables.}
+  association_by: {type: 'list[string]', default: [], basis: 'Columns giving separate associations (e.g. condition); empty = one.'}
+  reference_condition: {type: [condition, 'null'], default: null, basis: 'The control condition: the switch classes compare each condition''s mean E1 with it; when association_by has condition, its rows are left out of an association.'}
+  association_strata: {type: [string, 'null'], default: null, basis: 'Column of table association_x whose values split the objects into strata, each correlated on its own; empty = no strata.'}
+  association_strata_sign: {type: bool, default: false, basis: 'Strata are the sign of the numeric strata column (> 0, < 0, = 0) instead of its values.'}
+  association_residual_strata: {type: [string, 'null'], default: null, basis: 'Column of table association_x whose category means are removed from both quantities before correlating; empty = none.'}
+  association_residual_covariate: {type: [string, 'null'], default: null, basis: 'Numeric column of table association_x regressed out of both quantities before correlating (partial correlation); empty = none.'}
+  bootstrap_reps: {type: int, default: 1000, basis: 'Number of bootstrap resamples behind an interval; 0 = no interval.'}
+  bootstrap_seed: {type: int, default: 714, basis: 'Seed of the bootstrap resampling, only for reproducibility.'}
+steps:
+- {include: compartment-signal-bins, as: signal_bins, when: {not: [{not: $signal_correlation}, {not: $signal_classes}]}, bind: {matrices: matrices, hics: hics, signals: signals}}
+- {include: e1-signal-correlation, as: correlation, when: $signal_correlation, bind: {bins: signal_bins.bins}}
+- {include: signal-by-compartment, as: classes, when: $signal_classes, bind: {bins: signal_bins.bins}}
+- {include: table-association, as: association, when: $table_association, bind: {x: association_x, y: association_y}, params: {x_column: $association_x_column, y_column: $association_y_column, x_name: $association_x_name, y_name: $association_y_name, keys: $association_keys, by: $association_by, reference_condition: $reference_condition, strata: $association_strata, strata_sign: $association_strata_sign, residual_strata: $association_residual_strata, residual_covariate: $association_residual_covariate, bootstrap_reps: $bootstrap_reps, bootstrap_seed: $bootstrap_seed}}
+- {include: expression-by-compartment, as: gene_classes, when: $gene_compartment_classes, bind: {matrices: matrices, hics: hics, genes: gene_tables}, params: {gene_value_column: $gene_value_column}}
+- {include: expression-change-by-switch, as: gene_switch, when: $gene_switch_classes, bind: {matrices: matrices, hics: hics, genes: gene_change_tables}, params: {gene_value_column: $gene_value_column, reference_condition: $reference_condition, chroms: $chroms, depth_seed: $depth_seed}}
+outputs:
+  signal_tracks: {type: pc1_track, from: signal_bins.tracks, when: {not: [{not: $signal_correlation}, {not: $signal_classes}]}}
+  signal_orientation: {type: metric_table, from: signal_bins.orientation, when: {not: [{not: $signal_correlation}, {not: $signal_classes}]}}
+  signal_bins: {type: metric_table, from: signal_bins.bins, when: {not: [{not: $signal_correlation}, {not: $signal_classes}]}}
+  signal_correlations: {type: metric_table, from: correlation.correlations, when: $signal_correlation}
+  signal_classes: {type: metric_table, from: classes.comparison, when: $signal_classes}
+  associations: {type: metric_table, from: association.associations, when: $table_association}
+  gene_compartment_tracks: {type: pc1_track, from: gene_classes.tracks, when: $gene_compartment_classes}
+  gene_compartment_orientation: {type: metric_table, from: gene_classes.orientation, when: $gene_compartment_classes}
+  gene_switch_tracks: {type: pc1_track, from: gene_switch.tracks, when: $gene_switch_classes}
+  gene_compartment_genes: {type: metric_table, from: gene_classes.genes, when: $gene_compartment_classes}
+  gene_compartment_comparison: {type: metric_table, from: gene_classes.comparison, when: $gene_compartment_classes}
+  gene_switch_bins: {type: compartment_bins, from: gene_switch.bins, when: $gene_switch_classes}
+  gene_switch_genes: {type: metric_table, from: gene_switch.genes, when: $gene_switch_classes}
+  gene_switch_comparison: {type: metric_table, from: gene_switch.comparison, when: $gene_switch_classes}

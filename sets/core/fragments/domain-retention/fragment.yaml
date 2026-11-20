@@ -1,0 +1,15 @@
+format: 1
+kind: fragment
+name: domain-retention
+does: 'Measures domain retention by overlap (one pair table read in two directions). All ordered pairs of samples: the fraction of A''s own domains that have a domain of B overlapping reciprocally by at least overlap_fraction (bedtools intersect -f <fraction> -r -u; called in one sample, matched in another, so there is no pooled map that contains the sample itself). The domains are those of domain-calls: each sample''s own boundaries, domains between adjacent boundaries.'
+inputs:
+  domains: {type: domain_set}
+parameters:
+  window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  overlap_fraction: {type: float, basis: 'Smallest overlap, as a fraction of the length of both domains (reciprocal), for a domain of another sample to keep a domain: bedtools intersect -f <fraction> -r.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+steps:
+- {id: pairs, operator: domain_pair_retention, in: {calls: domains}, params: {overlap_fraction: $overlap_fraction, window: $window, depth_seed: $depth_seed}}
+outputs:
+  pairs: {type: metric_table, from: pairs.pairs}
+  status: {type: metric_table, from: pairs.status}

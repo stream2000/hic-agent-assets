@@ -1,0 +1,187 @@
+kind: measure
+measure: reference_loops
+title: Fixed loop set
+says: 'The one set of loop positions at which strength is measured in every sample. An external loop set is used
+  when given; without one, the loops cooltools dots calls on the control condition''s pooled map (the old library''s
+  default; loops are called on one combined map as in Rao 2014), or, given registered_positions, the union of the
+  reference replicates'' registered loop calls. Each loop appears once (same chromosome pair and both starts within
+  the tolerance count as one), intrachromosomal loops only; for strength only loops whose anchor midpoints are within
+  [min_distance, max_distance] are then kept. Also delivered: the union of the loops each sample calls at full depth
+  (deduplicated the same way) as a parallel source of positions. Positions are not downsampled.'
+user_says:
+- which loops are used to compare strength before and after treatment
+unit: number of loops
+sign: none
+source:
+  paper:
+  - rao2014
+  - open2c2024
+  tool: cooltools.dots through call_loops; fixed_loops (positions, union)
+fragment: loop-positions
+output: positions
+feeds:
+  positions: positions
+  union: union
+  pooled_map: pooled_map
+secondary_outputs:
+- fragment: loop-positions
+  output: union
+- fragment: loop-positions
+  output: pooled
+- fragment: loop-positions
+  output: list_check
+  readers: true
+list_check:
+  table: loop_list_check/checks.tsv
+  column: line
+  label: Check the loop lists read from outside first (nothing was removed; results given as usual)
+depends:
+- reference-loops
+- call_loops
+- fixed_loops
+bias: The map positions are chosen on (or a pooled map containing it) is stronger at them by construction, so the
+  drop of other conditions relative to it is overestimated; an external set does not come from the measured samples
+  and has no such bias. The union favours no condition, but deeper samples call more, so the positions lean towards
+  deeper samples (by reasoning, no source).
+baselines: []
+primary: The external set when given; otherwise the positions called on the pooled control map (or the reference
+  replicates' registered loops with registered_positions)
+secondary:
+- the union of each sample's full-depth calls (delivered beside it, strength decided once more)
+not_primary: Crossed calls (called on control R1, measured on the other samples) remove the bias, but with two replicates
+  per condition only one control is left and there is no control pair as baseline; not wired in this library
+verdict: none
+qualifiers:
+- match_tolerance_bins
+fixed:
+  deduplication: same chromosome pair and both starts within the tolerance (ends included) count as one loop; the
+    first in input order is kept
+  used: intrachromosomal loops only
+  loop source: 'The dataset''s registered loop calls when every selected sample has them (default, registered_sample_loops);
+    otherwise Juicer HiCCUPS on each sample''s .hic when every selected sample registers one (hiccups_sample_loops;
+    juicer_tools 1.22.01 hiccups --cpu, 5/10/25 kb merged, as the lab pipeline calls it); cooltools dots only when
+    neither applies or the caller gives both switches [] (vocabulary registered_sample_loops, hiccups_sample_loops).'
+  detector: 'Sample against sample, both sides of a retention come from one detector. The fixed positions come from
+    cooltools dots on the pooled reference (registered_positions: the reference replicates'' registered loops, the
+    samples'' detector) unless anchor_sets names an external set. When the two sides'' detectors differ (reference_detector
+    and query_detector in the table), the card says so: part of the difference is then the detectors'', not the
+    samples''.'
+delivers:
+- quantity: Fixed and union positions (deduplicated)
+  table: fixed_loops/loops.tsv
+  columns:
+  - sample
+  - analysis
+  - chrom1
+  - start1
+  - end1
+  - chrom2
+  - start2
+  - end2
+  - n_sets
+  - samples
+  - feature_id
+  note: analysis=positions are the fixed positions (an external set; sample=pooled_reference when called on the
+    pooled control map; or the reference replicates' registered loops with registered_positions; after deduplication,
+    before the distance filter); analysis=union is the union of each sample's full-depth calls (the samples column
+    lists the samples that called it). Neither is downsampled.
+- quantity: What is odd about the loop lists read from outside
+  table: loop_list_check/checks.tsv
+  columns:
+  - check
+  - list
+  - sample
+  - condition
+  - n_loops
+  - n_flagged
+  - detail
+  - line
+  note: 'One row per finding on the external loop set or the samples'' registered calls (resolutions merged in one
+    list, resolution shares differing between lists, loops beyond the measured range or the 10 Mb a loop caller
+    searches, the same long loop in every sample); nothing is removed from the lists. No row: no finding. The loops
+    named are in loop_list_check/flagged.tsv.'
+- quantity: Raw calls on the pooled control map (before deduplication)
+  table: call_loops/summary.tsv
+  columns:
+  - sample
+  - condition
+  - metric
+  - value
+  where:
+    metric:
+    - loop_count
+    - loop_length_median_bp
+  when: not anchor_sets,not registered_positions
+  note: Without an external loop set, the number and median length of the loops cooltools dots calls on the control
+    condition's pooled map (sample=pooled_reference).
+- quantity: Fixed positions (the loops whose strength was measured)
+  table: measure_loops/anchors.tsv
+  columns:
+  - feature_id
+  - chrom1
+  - start1
+  - end1
+  - chrom2
+  - start2
+  - end2
+  where:
+    branch: main
+  note: Positions from the external set or the pooled control map, deduplicated and then restricted to intrachromosomal
+    loops within [min_distance, max_distance]; the equal-depth branch uses the same positions (rows with branch=depth
+    are identical). "Fixed and union positions" above is the full set before the distance filter.
+limits:
+- text: The pooled matrix (the control replicates merged) is not a biological replicate.
+  when:
+    anchor_sets: []
+    registered_positions: []
+- text: When the fixed positions come from the control (called on the pooled map, or the reference replicates' registered
+    loops), the control is stronger at them by construction, and the treated condition's drop is inflated; the verdict on the union positions is delivered beside it, and when
+    the two sources disagree the result is reported as "depends on the source of positions".
+  when:
+    anchor_sets: []
+card_value:
+  table: fixed_loops/loops.tsv
+  where:
+    analysis: positions
+  rows_by: []
+  value:
+    count: rows
+  label: Fixed positions
+family: reference_loops
+golden:
+- loop_measures
+- callers
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution:mcool
+    source:
+      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+  anchor_set:
+    level: runtime_slot
+    default_from: external_sets.loop_set
+    source:
+      library: the external loop set used as fixed positions; none = loops called on the pooled control map
+  lambda_bin_fdr:
+    level: profile_overridable
+    default: 0.1
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'dots lambda_bin_fdr=0.1 (the default): FDR within each lambda bin'
+  match_tolerance_bins:
+    level: runtime_slot
+    default: 1
+    source:
+      library: two loops count as one when both starts are at most this many bins apart (ends included); one bin is the
+        precision of a call; part of the id
+  min_distance:
+    level: runtime_slot
+    default: 100000
+    source:
+      library: distance range of the loops measured (closed interval between the anchor midpoints); no field standard
+  max_distance:
+    level: runtime_slot
+    default: 2000000
+    source:
+      library: distance range of the loops measured (closed interval between the anchor midpoints); no field standard

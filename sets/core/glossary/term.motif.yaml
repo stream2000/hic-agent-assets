@@ -1,0 +1,8 @@
+key: term.motif
+en: Motif orientation
+match: motif
+aliases:
+- motif
+- ctcf motif
+- convergent
+- orientation

@@ -1,0 +1,15 @@
+format: 1
+kind: fragment
+name: directionality-index-profile
+does: 'The mean directionality-index profile around a set of positions, per sample (the 1D track profile of the DI, not a Hi-C pileup): each sample''s DI track is read at the bins from -di_profile_flank to +di_profile_flank around every position (boundaries or other sites given as an external set) and averaged over the positions (directionality_index_profile): signed, absolute and as a standard score, the common-support mean of each sample, its own mean beside it, the control level and the difference from it, and the one number per sample that reads the DI beside the positions (border_abs_di: the mean absolute DI over 1 <= |offset| <= di_border_range, on raw counts).'
+inputs:
+  tracks: {type: di_track}
+  sites: {type: peak_set, count: {min: 1, max: 1}, basis: 'The one position set named in di_site_sets.'}
+parameters:
+  di_border_range: {type: int, basis: 'Range beside a position over which the directionality-index profile reads the mean absolute DI (offsets 1 <= |offset| <= range, the position bin left out), a multiple of the bin size.'}
+  di_profile_flank: {type: int, basis: 'Half-width of the directionality-index profile on each side of a position (bp), a multiple of the bin size.'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+steps:
+- {id: profile, operator: directionality_index_profile, in: {tracks: tracks, positions: sites}, params: {profile_flank: $di_profile_flank, border_range: $di_border_range, reference_condition: $reference_condition, positions_name: sites}, why: 'The profile around the position set that was named.'}
+outputs:
+  profile: {type: metric_table, from: profile.profile}

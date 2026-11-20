@@ -1,0 +1,9 @@
+name: site_pair_set
+list: site_pair_sets
+type: string
+unit: external set name
+means: 'Switch: the name of one external site set (a peak set, for example super-enhancers) whose cis pairs within min_distance
+  to max_distance are piled up as loops against shifted controls at the same separation (coolpup.py pairwise mode); with
+  site_pair_partner_sets the pairs are between this set and a second one; an empty list = not looked at.'
+defaults:
+  default: []

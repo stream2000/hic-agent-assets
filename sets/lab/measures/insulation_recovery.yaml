@@ -1,0 +1,264 @@
+kind: measure
+measure: insulation_recovery
+title: Insulation recovery
+says: 'How much of the boundary insulation lost under treatment the recovery condition restores, answered as a class:
+  within noise of the control and beyond noise of the treated condition -> back to control level; beyond noise of
+  both -> partial recovery; beyond noise of the control and within noise of the treated condition -> no recovery;
+  within noise of both -> not separable (on this data the measure cannot tell control from treated). The quantity
+  is the primary number of boundary_insulation_change. Beside the class, the recovered fraction (recovery - treated)
+  / (control - treated) of the median insulation depth at the boundaries one control replicate called, from the
+  condition means and as a range over replicate combinations, and whether the denominator (control - treated) is
+  larger than the difference between two control replicates of the same quantity (fraction_status: ok; unreliable
+  = the loss is within what two control replicates differ by, the number is given and not to be read; no_ruler =
+  no pair of control replicates).'
+user_says:
+- after the treatment is removed, does boundary insulation return to the control level, recover partially, or not
+  recover
+unit: class; recovered fraction (1 = back to control level)
+sign: none
+source:
+  paper:
+  - crane2015
+  tool: crossed_insulation_pairs (delta_median_depth) against the control and against the treated condition; recovery_status
+    (status); recovery_range (recovery_fraction_of_means, recovery_fraction_min, recovery_fraction_max, fraction_status)
+pair_value: absolute difference of the median log2 insulation at boundaries between two samples
+fragment: boundary-insulation-recovery
+output: treated_pairs
+beside:
+- family: boundary-family
+  fragment: boundary-insulation-recovery
+  bind:
+    calls: calls
+    tracks: tracks
+    sample_medians: insulation_sample_medians
+    pairs: insulation_pairs
+  as:
+    insulation_treated_pairs: treated_pairs
+    insulation_recovery_range: recovery_range
+depends:
+- recovery_range
+- crossed_insulation_pairs
+- pair_contrast
+- recovery_status
+needs:
+  samples: 2
+bias: As boundary_insulation_change. Both comparisons (against the control, against the treated condition) are measured
+  on the same boundaries, those each control replicate calls on its own; using the treated condition as baseline
+  only decides that the treated condition's replicate variation is the baseline, not where the positions come from
+  (the question is whether insulation came back at the original boundaries). When degradation removes many boundaries,
+  the treated replicates' variation measured at control positions may be small; not yet reviewed by a domain expert.
+primary: Class (one row per window and depth branch)
+secondary:
+- Recovered fraction (recovery - treated) / (control - treated) with its range over replicate combinations, the
+  denominator and the control replicates' own difference (recovery_range summary)
+verdict:
+  by: recovery_status
+  compares:
+  - kind: second_baseline
+    baseline: treated_condition
+    compared: recovery_condition
+    when: recovery
+    what: the treated condition {baseline} against the recovery {compared}
+  to_reference: boundary_insulation
+  to_treated:
+    by: pair_contrast
+    value: abs_delta
+    direction: distance
+    directional: true
+    within: reference
+    orientation: reference_to_condition
+    reference: treated_condition
+    result_key: boundary_insulation_vs_treated
+  condition: recovery_condition
+  result_key: insulation_recovery
+qualifiers:
+- window
+fixed:
+  end points: the caller names the treated and recovery conditions; they are not guessed from names
+delivers:
+- quantity: Insulation recovery status
+  table: recovery_status/status.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - condition
+  - verdict_to_reference
+  - margin_to_reference
+  - verdict_to_treated
+  - margin_to_treated
+  - status
+  note: status is back_to_reference (back to control level), partial (partial recovery), none (no recovery), not_separable
+    (within noise of both the control and the treated condition; the measure cannot separate them), uncertain (seeds
+    disagree) or not_evaluable.
+- quantity: Insulation change verdict with the treated condition as baseline
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - reference_condition
+  - condition
+  - within_reference_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: boundary_insulation_vs_treated
+  note: Positions are each control replicate's own calls (the same as in the comparison with the control); both
+    treated replicates are measured at these positions and serve only as baseline; read the rows whose condition
+    is the recovery condition. Per-pair numbers are in crossed_insulation_pairs/pairs.tsv (analysis=treated_reference).
+- quantity: Recovered fraction of median insulation depth at the boundaries one control replicate called, with its
+    denominator against the control replicates
+  table: recovery_range/summary.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - positions_from
+  - metric
+  - n_combinations
+  - recovery_fraction_min
+  - recovery_fraction_max
+  - recovery_fraction_of_means
+  - denominator
+  - ruler_max
+  - n_ruler_pairs
+  - denominator_vs_ruler
+  - fraction_status
+  where:
+    analysis: insulation_recovery_fraction
+  note: 'recovery_fraction_of_means = (recovery - treated) / (control - treated) from the condition means (not clipped;
+    1 = back to control level, 0 = stays at the treated level); min and max over the combinations of one control,
+    one treated and one recovery replicate. denominator = control mean - treated mean; ruler_max = the largest difference
+    between two control replicates of the same quantity (n_ruler_pairs of them, same scale as the denominator);
+    denominator_vs_ruler: beyond_ruler_pairs when |denominator| is larger than every control pair, within_ruler_pairs
+    when not; fraction_status ok / unreliable (denominator within the control fluctuation: the fraction is given,
+    not to be read) / no_ruler. (the positions_from column names the control replicate whose calls are the positions;
+    the numbers of that set of positions are measured in the other samples)'
+limits:
+- text: 'The recovered fraction comes from replicate combinations, not a test; when the end points (control and
+    treated) are close, within the difference of two control replicates, it is unstable and fraction_status says
+    unreliable: read the class, not the ratio.'
+  when: {}
+card_value:
+- table: recovery_range/summary.tsv
+  where:
+    analysis: insulation_recovery_fraction
+  rows_by:
+  - window_bp
+  - positions_from
+  value: recovery_fraction_of_means
+  label: Recovered fraction ((recovery - treated) / (control - treated); 1 = back to control, 0 = stays at treated)
+  also:
+  - - denominator (control - treated)
+    - denominator
+  - - difference of two control replicates
+    - ruler_max
+- table: recovery_range/summary.tsv
+  where:
+    analysis: insulation_recovery_fraction
+  rows_by:
+  - window_bp
+  - positions_from
+  value:
+    share: fraction_status
+    equals: ok
+  label: 'Denominator larger than the difference of every two control replicates (ok: the fraction is to be read;
+    otherwise given but unreliable)'
+plots:
+- operator: plot_pairs
+depth_sensitive:
+  sensitive: false
+  basis: insulation read at fixed boundary positions keeps its expected value under downsampling (unchanged within
+    seed spread at 8-fold), only its noise grows
+  source: 'downsampling on small data: lab report, not public (one sample
+    of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+family: insulation_recovery
+golden:
+- boundary_family/
+parameters:
+  window:
+    level: runtime_slot
+    default:
+    - 200000
+    - 500000
+    source:
+      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+    alternatives:
+    - value:
+      - 100000
+      - 500000
+      - 1000000
+      source:
+        tool: CustardPy
+        version: 3.5.1
+        where: cooltools_insulation.py:219
+    multiple_of: bin_size
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000
+    source:
+      library: 'boundary scale: nearest 25 kb, the resolution of the original boundary feature counts (vocabulary/scales/boundary_bin_size)'
+  threshold:
+    level: profile_overridable
+    default: Li
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+    alternatives:
+    - value: Otsu
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Otsu'
+  support_fraction:
+    level: profile_overridable
+    default: 0.66
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation min_frac_valid_pixels=0.66 (one rule shared by boundary calling, random positions and measurement)
+  registered_boundary_source:
+    level: runtime_slot
+    default: boundaries
+    source:
+      library: 'which registered calls are read when the registered boundaries are used (files.boundaries, or domain_ends:
+        the registered domain calls)'
+  insulation.method:
+    level: locked
+    default: cooltools
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'insulation: the log2 diamond insulation score (insulation_track); another program is another measure (D96)'
+  insulation.ignore_diags:
+    level: locked
+    default: 2
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance ignore_diags=2, read by cooltools insulation
+  insulation.weight:
+    level: locked
+    default: weight
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+id_parts:
+  boundary_source:
+    cases:
+    - when: {registered_sample_boundaries: 'on', boundary_depth_seeds: 'off', registered_boundary_source: domain_ends}
+      kind: domain_ends
+    - when: {registered_sample_boundaries: 'on', boundary_depth_seeds: 'off'}
+      kind: registered
+    - when: {registered_sample_boundaries: 'on'}
+      kind: called
+      why: registered calls were present; same depth called boundaries at full depth
+    - kind: called
+switches:
+- recovery

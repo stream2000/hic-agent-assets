@@ -1,0 +1,99 @@
+kind: measure
+measure: virtual_4c_profile
+title: Virtual 4C profile of a viewpoint, per sample
+says: 'The contacts of one viewpoint bin with every bin of a window around it, per sample, at one resolution, read
+  from the Hi-C map as a virtual 4C: the viewpoint bin''s row of the region''s contact matrix (its row to the right and
+  its column to the left of the stored upper triangle). Two readings per bin: balanced contacts (cooler weight column;
+  for a .hic the Juicer normalization asked, SCALE by default) and observed over the sample''s own distance expected
+  (cooler: cooltools expected_cis balanced.avg; .hic: Juicer''s oe). A bin with no stored pixel has 0 contacts; a
+  bin the balancing masked (NaN weight) is NaN and counted as not evaluable (cooler/mcool: read from the weight column; for
+  a .hic a masked bin with no raw contact cannot be told from an empty one and reads 0). Each sample is its own profile (no merging, no equal depth), so profiles of samples with different
+  depth are compared on the O/E reading. Drawn as one line per sample, the viewpoint marked. Not a 4C-seq profile
+  (no fragment-level reads, no 4C normalisation) and not a test of any contact.'
+user_says:
+- show me a virtual 4C profile from this viewpoint
+- contacts of one locus along the neighbouring megabases in each condition
+- viewpoint plot of a promoter or enhancer from the Hi-C map
+unit: contacts (balanced) and observed / expected, per bin of the window
+sign: none
+source:
+  paper:
+  - durand2016
+  - open2c2024
+  tool: 'cooler Cooler.matrix(balance).fetch through cooler_region_matrix (cooler/mcool, O/E over cooltools expected_cis);
+    juicer_tools dump through hic_region_matrix (.hic, CustardPy image); viewpoint_profile takes the viewpoint row
+    as CustardPy plot_virtual_4c does (plotHiCfeature_module.py: getmatrix().iloc[anchor / resolution]); plot_viewpoint'
+  first: 'CustardPy 0.9.2 plot_virtual_4c draws the row of the region''s matrix at the anchor bin; HiCExplorer
+    hicPlotViewpoint likewise plots the viewpoint''s row of the Hi-C matrix over a region'
+fragment: viewpoint-profile
+output: observed
+secondary_outputs:
+- fragment: viewpoint-profile
+  output: oe
+- fragment: viewpoint-profile
+  output: figure
+depends:
+- expected
+- cooler_region_matrix
+- hic_region_matrix
+- viewpoint_profile
+- plot_viewpoint
+bias: A deeper sample has more balanced contacts per bin only through noise (balancing removes the depth scale), but
+  the noise of a single row is large at fine bins; read samples beside each other on the O/E reading and over several
+  bins, not bin by bin.
+baselines: []
+primary: The balanced profile of each sample (viewpoint_profile/observed.tsv)
+secondary:
+- the O/E profile (viewpoint_profile/oe.tsv)
+- the figure (plots/viewpoint_profile.png)
+verdict: none
+qualifiers: []
+fixed:
+  window: the caller's viewpoint_region, nothing else is read
+  values: balanced contacts and O/E, both
+  samples: each sample its own profile, full depth
+delivers:
+- quantity: Balanced contacts of the viewpoint with each bin of the window
+  table: viewpoint_profile/observed.tsv
+  columns: [sample, condition, values, viewpoint, chrom, start, end, value, distance_bp]
+  note: 'One row per bin per sample; distance_bp is the bin start minus the viewpoint bin start (negative upstream).'
+- quantity: O/E of the viewpoint with each bin of the window
+  table: viewpoint_profile/oe.tsv
+  columns: [sample, condition, values, viewpoint, chrom, start, end, value, distance_bp]
+  note: 'value is observed over the distance expected of the same sample (1 = as expected at that distance).'
+limits:
+- text: A virtual 4C is looked at, not tested; no verdict.
+  when: {}
+card_value:
+  table: viewpoint_profile/oe.tsv
+  where:
+    distance_bp: 0
+  rows_by:
+  - sample
+  value: value
+  label: O/E of the viewpoint bin with itself (the profile is in the table and the figure)
+  mean: false
+family: virtual_4c_profile
+golden:
+- virtual_4c_profile
+parameters:
+  viewpoint:
+    level: runtime_slot
+    source:
+      library: the caller's viewpoint (chrom:position or the midpoint of a region); the bin that holds it
+  viewpoint_region:
+    level: runtime_slot
+    source:
+      library: the region around the viewpoint (chrom:start-end)
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:10000
+    source:
+      library: 'viewpoint scale: nearest 10 kb; the C15 study rows read virtual 4C at 5 to 10 kb (vocabulary/scales/viewpoint_bin_size)'
+  hic_normalization:
+    level: runtime_slot
+    default: SCALE
+    source:
+      tool: juicer_tools
+      version: 1.22.01
+      where: SCALE; open slot (DESIGN §10.3)

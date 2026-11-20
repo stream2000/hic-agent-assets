@@ -1,0 +1,208 @@
+kind: measure
+measure: loop_count_per_sample
+title: Loop count per sample
+says: 'The per-sample reading beside loop_count_change (which counts on each condition''s merged map): the number
+  of loops each sample calls on its own after deduplication; pairs of samples are compared as |log2(n_b / n_a)|;
+  the change of treated against control is read from the cross-condition pairs, beside the control replicate pairs
+  and the treated replicate pairs.'
+user_says:
+- how many loops does each replicate call on its own
+unit: absolute log2 ratio (larger = more different); the direction is read from each sample's value
+sign: none
+source:
+  paper:
+  - rao2014
+  - open2c2024
+  tool: the dataset's registered loop calls (files.features.loop, e.g. Juicer HiCCUPS merged 5/10/25 kb) through
+    registered_loop_set by default (registered_sample_loops, on when every selected sample has them); cooltools.dots
+    through call_loops only when registered_sample_loops is [] or a selected sample has none; loop_pair_retention
+    (loop_count); sample_pair_difference (difference)
+pair_value: absolute log2 ratio of the loop counts of two samples
+sample_quantity: the number of loops the sample calls on its own, after deduplication
+sample_unit: loops
+fragment: loop-count-change
+output: pairs
+needs:
+  samples: 2
+side_evidence:
+- decay_ratio
+depends:
+- call_loops
+- fixed_loops
+- loop_pair_retention
+- sample_pair_difference
+- pair_contrast
+bias: Call counts depend on depth more strongly than boundaries do; all samples use the same calling parameters
+  (the same lambda_bin_fdr), not adjusted per sample.
+baselines:
+- pairs of control replicates and pairs of treated replicates (within-condition pairs of the same table)
+primary: One number per "control replicate - treated replicate" pair
+secondary:
+- the same number on the other depth branch (when both ran); a sample that calls no loop at that depth counts 0
+not_primary: 'The count on each condition''s merged map (loop_count_change, the counting of usual practice): a different
+  definition, judged separately; and the number of calls on the pooled control map (it contains the control itself,
+  mixing scales)'
+verdict:
+  by: pair_contrast
+  value: difference
+  direction: distance
+  directional: false
+  within: both
+  result_key: loop_count
+qualifiers: []
+fixed:
+  count: intrachromosomal calls after deduplication
+  calling parameters: the same for all samples
+  loop source: 'The dataset''s registered loop calls when every selected sample has them (default, registered_sample_loops);
+    otherwise Juicer HiCCUPS on each sample''s .hic when every selected sample registers one (hiccups_sample_loops;
+    juicer_tools 1.22.01 hiccups --cpu, 5/10/25 kb merged, as the lab pipeline calls it); cooltools dots only when
+    neither applies or the caller gives both switches [] (vocabulary registered_sample_loops, hiccups_sample_loops).'
+resolution_mix:
+  table: loop_pair_retention/resolution.tsv
+delivers:
+- quantity: Loop count and median length of each sample
+  table: loop_pair_retention/summary.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - metric
+  - value
+  - not_evaluable
+  - loop_source
+  note: 'metric is loop_count or loop_length_median_bp; calls after deduplication. loop_source is the detector and
+    resolution each sample''s loops come from (the registry''s, e.g. HiCCUPS 5/10/25 kb, or the engine''s own calls
+    at the analysis bin size). A sample whose calling found no loop has loop_count 0; its length statistics are
+    empty and not_evaluable says why (cannot be estimated: 0 loops). Read the primary number on the branch the card
+    head names (chosen by the depth rule of the plan, receipt depth_reads).'
+- quantity: Loop count difference per pair of samples
+  table: sample_pair_difference/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - value_a
+  - value_b
+  - difference
+  where:
+    metric: loop_count
+  note: difference = |log2(b / a)|.
+- quantity: Whether the per-sample loop count change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: loop_count
+  note: Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt
+    depth_reads); branch=depth is equal depth, n_missing and missing say which pairs have no value and why.
+- quantity: Resolution mix of each sample's loop calls (loops, share and median length per call resolution, beside
+    the loop count)
+  table: loop_pair_retention/resolution.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - resolution_bp
+  - n_loops
+  - share
+  - loop_length_median_bp
+  - n_total
+  - loop_source
+  note: 'resolution_bp is the anchor width of the call, the bin size it was called at; a list that merges calls
+    of several resolutions (Juicer HiCCUPS 5/10/25 kb) has several rows per sample, and the shares differ between
+    samples. Count and length of the merged list mix them: read a difference between samples within one resolution
+    here, and the change of loops at fixed positions in loop_strength.'
+limits:
+- text: 'Loop counts depend on the caller''s strictness (HiCCUPS is conservative; Mustache calls 2-3x more on the same
+    map; cooltools dots is a HiCCUPS re-implementation): compare counts within one caller only. The card names the
+    caller used.'
+  when: {}
+- text: 'A sample whose loop calling ran and found no loop (at full or equal depth) counts 0 loops, a real count:
+    against a sample with loops its pair is infinitely apart in log2 ratio (every loop lost or gained), two samples
+    with 0 loops do not differ. Its median length cannot be estimated (0 loops), with the reason in the not_evaluable
+    column of loop_pair_retention/summary.tsv. A sample whose calling did not run or failed has no count at all.'
+  when: {}
+- text: At full depth the numbers each sample calls on its own (count, retention, gained, length) depend on sequencing
+    depth; when depths differ a lot, the equal-depth check decides whether they support a conclusion.
+  when:
+    registered_sample_loops: []
+- text: Registered loop calls exist only at each sample's own sequencing depth, so the same-depth check of the quantities
+    read from each sample's loops (count, retention, new loops, length) is not run; with very different depths they
+    can reflect depth rather than biology.
+  when:
+    registered_sample_loops:
+    - enabled
+- text: Calling uses the defaults of cooltools 0.7.0 dots, not adjusted for sequencing depth.
+  when:
+    registered_sample_loops: []
+    hiccups_sample_loops: []
+- text: 'Each sample''s loops are called by Juicer HiCCUPS on its .hic (juicer_tools 1.22.01 hiccups --cpu, 5/10/25
+    kb merged, SCALE, as the lab pipeline calls it; the CPU path searches within 8 Mb of the diagonal), at full depth
+    only: the same-depth check of the quantities read from each sample''s loops is not run. Give hiccups_sample_loops:
+    [] to call with cooltools dots instead.'
+  when:
+    registered_sample_loops: []
+    hiccups_sample_loops:
+    - enabled
+- text: 'Each sample''s loops are its registered loop calls (the dataset''s files.features.loop; detector as registered,
+    e.g. Juicer HiCCUPS merged 5/10/25 kb), not called again; give registered_sample_loops: [] to call loops on
+    every sample instead.'
+  when:
+    registered_sample_loops:
+    - enabled
+plots:
+- operator: plot_pairs
+features:
+  table: loop_pair_retention/summary.tsv
+  where:
+    metric: loop_count
+  value: value
+  what: loops
+card_value:
+  table: loop_pair_retention/summary.tsv
+  where:
+    metric: loop_count
+    sample:
+      not: ''
+  rows_by:
+  - condition
+  value: value
+  label: Loops called in each sample
+  mean: true
+depth_sensitive:
+  sensitive: true
+  basis: it counts the loops each sample calls on its own, and how many loops a caller finds follows sequencing
+    depth
+  source: Rao et al. 2014 (loop calls grow with map depth) and Forcato et al. 2017 (caller output depends on depth);
+    this measure's registry bias and limits
+family: loop_count_per_sample
+golden:
+- loop_measures
+- loop_calls_hiccups
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution:mcool
+    source:
+      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+  lambda_bin_fdr:
+    level: profile_overridable
+    default: 0.1
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'dots lambda_bin_fdr=0.1 (the default): FDR within each lambda bin'

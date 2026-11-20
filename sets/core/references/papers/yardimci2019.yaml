@@ -1,0 +1,9 @@
+cite: Yardimci GG, et al. Measuring the reproducibility and quality of Hi-C data. Genome Biol 20:57 (2019)
+doi: 10.1186/s13059-019-1658-7
+pmid: '30890172'
+defines: Hi-C quality measures including the ratio of intra- to interchromosomal contacts used to flag low-quality
+  experiments; reproducibility measures (HiCRep SCC among them) judged by separating replicate pairs from non-replicate
+  pairs, each pair compared after downsampling the deeper sample to the shallower, thresholds at the midpoint
+  between the least reproducible replicate pair and the most reproducible non-replicate pair (Table S2, 40 kb),
+  and checking for sample swaps as a use; pseudo-replicate variation "solely stems from statistical sampling",
+  and pseudo-replicate scores "provide an upper bound for each reproducibility measure"

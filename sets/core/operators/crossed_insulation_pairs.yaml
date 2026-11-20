@@ -1,0 +1,60 @@
+operators:
+  crossed_insulation_pairs:
+    impl: crossed_insulation_pairs.py
+    does: 'Insulation change at boundaries called on one replicate and measured on the other samples, as a table of sample pairs. For each replicate A of the control condition: A''s own evaluable calls are the positions, and A itself is not measured there (a boundary is strongest on the map it was called on); at positions evaluable in every other sample, each sample''s median insulation depth is read (−log2 insulation score, larger = stronger boundary; every boundary comparison of this set uses it, positive = stronger boundary). One row per pair (difference: positive = b has the stronger boundary, negative = weaker): across conditions (a = A, b a sample of another condition) = b''s median minus the mean of the medians of the other control replicates; within the control condition (a and b two control replicates) = b''s median at a''s positions minus a''s median at b''s positions (each measured where the other called; with two control replicates this is the only control-to-control number); within another condition (two samples of one condition, at A''s positions) = b minus a. With a single control replicate there is no other control map: its own median at its calls is the control level (level_from calling_replicate; it favours the control, so a loss is overstated), instead of no number. A second table (values) gives each measured sample''s insulation depth at each of A''s positions and whether it is in the jointly evaluable set the medians use. With positions_condition given (other than the control condition, e.g. the control condition when a recovery verdict takes the treated condition as baseline), the positions are called instead on each replicate A of that condition, A not measured, and the control condition only gives the replicate variation: within the control condition = both control replicates measured at A''s positions, b minus a; across conditions = control replicate a and sample b of another condition both measured at A''s positions, b minus a; within another condition as above. Both comparisons are then on the same boundaries called on control replicates. The verdict (pair_contrast) reads abs_delta, distance, directional, within reference.'
+    inputs:
+      calls:
+        type: boundary_set
+        count: {min: 2}
+      tracks:
+        type: insulation_track
+        count: {min: 2}
+    outputs:
+      pairs:
+        type: metric_table
+        files: [result/crossed_insulation_pairs]
+        headline:
+          columns: [pair, sample_a, sample_b, positions_from, n_positions, delta_median_depth]
+          rows: {branch: main, window_bp: first}
+          note: 'One row per pair; across is, at the positions of control replicate A, a sample of another condition minus the other control replicates; the summary gives full depth first (branch=main), the engine adds a row for equal depth (branch=depth, the main number)'
+      values:
+        type: metric_table
+        files: [result/crossed_insulation_pairs]
+        headline:
+          columns: [positions_from, sample, insulation_depth, joint]
+          rows: {}
+          note: 'Each measured sample''s insulation depth at each position of control replicate A (positions_from); joint marks the positions evaluable in every measured sample, the set every median of the pair table is taken over'
+      sample_medians:
+        type: metric_table
+        files: [result/crossed_insulation_pairs]
+        headline:
+          columns: [positions_from, sample, condition, n_positions, median_depth]
+          rows: {}
+          note: 'One row per sample per set of positions: its median insulation depth over the jointly evaluable positions of control replicate A (the medians of the pair table); the per-sample numbers recovery_range reads'
+    params:
+      reference_condition: {type: condition, basis: 'Control condition; each of its replicates is in turn the one the positions are called on; a control-to-control number needs at least two replicates. With a single replicate it is also the control level on its own calls (level_from calling_replicate).'}
+      window: {type: int, unit: bp, basis: 'Window of the insulation score read (bp); must match the window of the tracks and the calls.'}
+      support_fraction: {type: float, default: 0.66, basis: 'Lower limit of the fraction of valid pixels of an evaluable bin, the call_boundaries rule.'}
+      positions_condition: {type: ['condition', 'null'], default: null, basis: 'Which condition''s replicates the positions are called on; empty = the control condition itself (the original rule). A recovery verdict that takes the treated condition as baseline gives the control condition, so both comparisons are measured on boundaries called on control replicates.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and its subdirectory, not used in the computation.'}
+      result_key: {type: string, default: '', basis: 'Delivery subdirectory and analysis label, not used in the computation.'}
+    reads_facts:
+      calls: [sample]
+      tracks: [sample, condition, reference]
+    # compares pairs of samples: with fewer than two the plan leaves it out, with what reads it (compiler.skip_reason)
+    preconditions:
+      - {objects: [calls], at_least: 2, otherwise: skip, what: 'samples (it compares pairs of samples)', fix: 'select at least two samples'}
+    checks: []
+    report: []
+    sources: []
+    reference:
+      source: none
+      script: none
+      basis: 'Written here. "Call on one replicate, measure on another" to remove selection bias is quantities 1 and 4 of the layered set''s measure list (MEASURES.md); observers and analysts writing their own code do the same. The log2 insulation and the evaluability rule as in cooltools 0.7.0 insulation and call_boundaries; the control-to-control comparison "each measured where the other called" as quantity 4 of MEASURES, set by reasoning.'
+      same:
+      - 'Insulation depth (−log2 insulation score), the evaluability rule (evaluable_bins of call_boundaries), and medians only over positions evaluable in every measured sample, as in compare_positions.'
+      differs:
+      - 'Positions come from one control replicate, not from the pooled control map; the replicate the positions are called on is not measured; the control level across conditions is the other control replicates, without the calling one.'
+      - 'A single control replicate: there is no other control map to measure its calls on, so its own median there is the control level (level_from calling_replicate), the reading of the original median_delta_is and of a boundary comparison with one control; it favours the control (selection bias), so a loss is overstated. Before, the control level was empty and every across number NaN.'
+      - 'Third table sample_medians: the per-sample median depth at each set of positions (the numbers the pair table subtracts), for the recovered fraction of insulation (recovery_range).'
+      - 'Second table values: each measured sample''s insulation depth at each of A''s positions, with the jointly evaluable flag the medians use, so the medians can be recomputed from the delivery.'

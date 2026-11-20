@@ -1,0 +1,20 @@
+format: 1
+kind: fragment
+name: correlation-maps
+does: 'The Pearson correlation map of one region (or region pair) per condition, from cooler/mcool matrices (Lieberman-Aiden et al. 2009 Fig. 3): each condition''s replicates merged raw and rebalanced (one sample is its own map), with two or more conditions every map also drawn to the lowest cis contacts among the maps and rebalanced (equal depth, one draw); per map the observed / expected of the region''s whole chromosome (its own cis expected, balanced.avg) and the Pearson correlation between rows of it, written for the entries of the region (condition_region_maps with values=pearson, through cooler_region_matrix). The figure (map_figure, on by default) draws every map on the fixed range -1 to 1.'
+inputs:
+  matrices: {type: matrix}
+parameters:
+  region: {type: string, basis: 'The region of a contact map, chrom:start-end in bp (0-based, half-open; commas allowed) or a whole chromosome, in the data''s chromosome spelling.'}
+  region2: {type: [string, 'null'], default: null, basis: 'A second region for a region-pair map, in the same form; null = the region against itself.'}
+  bin_size: {type: int, basis: Analysis resolution.}
+  map_normalization: {type: string, default: weight, basis: 'Normalization of cooler/mcool contact maps: NONE (raw counts) or the balancing column of the matrix (weight, the iterative-correction balanced map).'}
+  map_equal_depth: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], draws every condition''s map to the lowest cis contacts among the maps (one draw) before maps are compared; an empty list compares the maps at their own depth. On by default.'}
+  map_figure: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], draws the contact maps and ratio maps (png and the drawn table under result/plots/); an empty list does not.'}
+steps:
+- {id: maps, operator: condition_region_maps, in: {matrices: matrices}, params: {region: $region, region2: $region2, resolution: $bin_size, normalization: $map_normalization, values: pearson, map_kind: correlation, equal_depth: $map_equal_depth, depth_seed: 0}, why: 'A condition''s map is its replicates merged raw and rebalanced (the pooled-map rule of the library); correlation maps of conditions are compared at equal depth, since a correlation of sparse rows rises with depth.'}
+- {id: figure, operator: plot_region_map, when: $map_figure, in: {pixels: maps.pixels}, params: {values: pearson, region: $region, region2: $region2, name: correlation_map}}
+outputs:
+  correlation_pixels: {type: metric_table, from: maps.pixels}
+  correlation_maps: {type: metric_table, from: maps.maps}
+  correlation_figure: {type: figure, from: figure, when: $map_figure}

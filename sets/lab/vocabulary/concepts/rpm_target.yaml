@@ -1,0 +1,4 @@
+name: rpm_target
+type: float
+unit: symmetric cis contact sum
+means: CustardPy JuicerMatrix RPM normalization is 10000000/nansum(symmetric cis matrix), despite the RPM label.

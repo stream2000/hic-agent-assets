@@ -1,0 +1,4 @@
+name: ratio_pseudocount
+type: float
+unit: contacts per 10 million on the chromosome
+means: Pseudocount added to both maps before their log2 ratio, in contacts per 10 million on the region's chromosome.

@@ -1,0 +1,8 @@
+name: domain_scores
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], also gives each sample''s domain score (Krijger 2016: the share of a domain''s cis contacts
+  that stay inside it) on the same fixed domains; the default [] does not.'
+defaults:
+  default: []
+switch: true

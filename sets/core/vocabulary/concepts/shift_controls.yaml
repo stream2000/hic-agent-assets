@@ -1,0 +1,5 @@
+name: shift_controls
+type: int
+unit: draws
+means: Number of control positions per loop shifted at both ends in the same direction at the same distance; 0
+  turns them off.

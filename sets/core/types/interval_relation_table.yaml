@@ -1,0 +1,22 @@
+description: All interval pairs and unmatched left features; IDs refer to input row positions.
+prefix: rel
+columns:
+- left_set_id
+- left_id
+- right_set_id
+- right_id
+- relation
+- overlap_bp
+- distance_bp
+- support_count
+- annotation_value
+coordinate_columns: []
+label_columns:
+- left_set_id
+- left_id
+- right_set_id
+- right_id
+- relation
+storage: parquet (+ tsv)
+identity_fields: []
+combine_checks: []

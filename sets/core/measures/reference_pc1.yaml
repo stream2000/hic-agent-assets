@@ -1,0 +1,94 @@
+kind: measure
+measure: reference_pc1
+title: E1 of the pooled control map (for saddle grouping)
+says: 'GC-oriented cis E1 of the control condition''s pooled map: the raw counts of the control replicates are merged
+  into one map, rebalanced with the balancing parameters recorded on the original weight column, and oriented by
+  the rule of compartment_sign. The saddle groups bins by it; full depth and every seed use this one track, so grouping
+  is comparable between samples.'
+user_says:
+- which E1 the saddle groups bins by
+unit: one signed number per bin (E1), positive = A
+sign:
+  positive: A compartment (E1 oriented by GC)
+  of:
+  - E1
+source:
+  paper:
+  - lieberman_aiden2009
+  - imakaev2012
+  tool: cooler merge and cooler balance (merge_replicates, rebalance_matrix); cooltools.eigs_cis (E1)
+fragment: reference-track
+output: reference_track
+feeds:
+  reference_track: reference_track
+inputs:
+  matrices: reference_matrices
+depends:
+- pooled-reference
+- merge_replicates
+- rebalance_matrix
+- compartment_call
+bias: The grouping track comes from the control; a treated condition's saddle on this track reads "how contacts
+  change in the control's A/B regions", not the treated condition's own A/B.
+baselines: []
+primary: E1 of the pooled control map (reference_track/pc1.tsv)
+secondary: []
+verdict: none
+qualifiers: []
+fixed:
+  pooling: raw counts of the control replicates summed and rebalanced with the balancing parameters recorded on
+    the original weight column; with a single replicate the original map is used
+  orientation: as compartment_sign
+  depth: computed once at full depth only, not downsampled
+delivers:
+- quantity: E1 of the pooled control map (saddle grouping track)
+  table: reference_track/pc1.tsv
+  columns:
+  - sample
+  - chrom
+  - start
+  - end
+  - E1
+  note: sample=pooled_reference; computed once at full depth, and the full- and equal-depth saddles both group by
+    it. E2 and E3 are in the same table, for reference only.
+limits:
+- text: The pooled matrix (the control replicates merged) is not a biological replicate.
+  when: {}
+plots:
+- operator: plot_compartment_genome
+  depth: false
+e1_used:
+  says: the E1 of {pooled}, computed once at full depth; the saddles of compartment_strength (primary) and compartment_strength_trans
+    group every sample's bins by it
+  track:
+    step: pooled.raw
+    inputs:
+    - reference_matrices
+    - compartment_reference_matrices
+family: reference_pc1
+golden:
+- compartment_measures
+- compartment_contact_classes
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+      library: 'compartment scale: the resolution the data hold nearest 100 kb, the example resolution of the cooltools
+        compartment and saddle tutorials (vocabulary/scales/compartment_bin_size)'
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source:
+      library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+  compartment_axis:
+    level: runtime_slot
+    default: E1
+    source:
+      paper: lieberman_aiden2009
+      where: the first eigenvector as the compartment axis, oriented by GC
+    alternatives:
+    - value: gc
+      source:
+        paper: imakaev2012
+        where: the eigenvector most correlated with GC

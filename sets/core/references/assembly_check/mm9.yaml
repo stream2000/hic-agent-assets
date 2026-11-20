@@ -1,0 +1,5 @@
+species: Mus musculus
+lengths: {chr1: 197195432, chr2: 181748087, chr3: 159599783, chr4: 155630120, chr5: 152537259, chr6: 149517037, chr7: 152524553, chr8: 131738871, chr9: 124076172, chr10: 129993255, chr11: 121843856, chr12: 121257530, chr13: 120284312, chr14: 125194864, chr15: 103494974, chr16: 98319150, chr17: 95272651, chr18: 90772031, chr19: 61342430, chrX: 166650296, chrY: 15902555, chrM: 16299}
+lengths_source: Lab copy of the UCSC mm9 table (sha256 66fb20832c88881ba92624e661d6355ff8e33bd6bf8b0f2c991b90924e48305e). Primary lengths match UCSC chrom.sizes.
+tss: {path: known_loci/mm9.refseq_tss.tsv.gz, size: 126952, sha256: 2132450dd2d39339c34e287e17d350869c3bf9735037e503943b74a55b26d053, positions: 27726}
+tss_source: UCSC mm9 RefSeq whole-gene BED (sha256 ed48da7fe4e5b4000d581ddefca0350f626ee210fc2b6ca2da60229139d11149)

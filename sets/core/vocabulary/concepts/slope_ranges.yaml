@@ -1,0 +1,5 @@
+name: slope_ranges
+type: list
+unit: '[[bp, bp], ...]'
+means: Distance ranges of the P(s) slope [[lo, hi], ...] (bp, ends included), one verdict per range.
+in_question: genomic distance ranges of the P(s) slope, [[lo, hi], ...] bp

@@ -1,0 +1,9 @@
+name: pc1_matrices
+means: Matrices of the samples whose compartment PC1 is computed (pc1_samples), optional.
+spec:
+  type: matrix
+  select:
+    samples: $pc1_samples
+    bin_size: $bin_size
+  count:
+    min: 0

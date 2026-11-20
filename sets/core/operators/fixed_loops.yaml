@@ -1,0 +1,31 @@
+operators:
+  fixed_loops:
+    impl: fixed_loops.py
+    does: 'Each loop appears only once in a loop set (loop deduplication); given several sets, their union with each loop kept once. Reads in input order and concatenates; a loop is not kept again when it is on the same chromosome pair as an already kept loop and both start positions differ by at most match_tolerance_bins × bin_size (inclusive; the same pairing rule as match_loops and union_loops). Only intra-chromosomal loops are kept. Each kept loop records how many input sets have it within the tolerance (n_sets) and which samples (samples). Used to deduplicate fixed positions and each sample''s own calls (an external loop table may list the same loop several times). Kept loops stay in input order (not sorted): the shifted controls of measure_loops are drawn one by one in table row order, so a different order gives different controls.'
+    inputs:
+      sets:
+        type: loop_set
+        count: {min: 1}
+    outputs:
+      loops:
+        type: loop_set
+        files: [result/fixed_loops]
+    params:
+      match_tolerance_bins: {type: int, default: 1, unit: bins, basis: 'How many bins each start position may differ for two loops to count as the same loop (inclusive); as in match_loops.'}
+      bin_size: {type: int, unit: bp, basis: 'Distance unit of match_tolerance_bins, usually the resolution at which the loops were called.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and the subdirectory, not used in the computation.'}
+      result_key: {type: string, default: '', basis: 'Delivery subdirectory and analysis label; not used in the computation. With only one set, subdirectories are also split by its sample.'}
+    reads_facts:
+      sets: [sample, called_on, reference, binning, derivation, detector, source]
+    checks: []
+    report: []
+    sources: [interval_relations.py, measure_features.py, loop_backgrounds.py, overview_science.py, _custardpy.py, tad_strength.py, loop_detector.py]
+    reference:
+      source: none
+      script: assets/operators/interval_relations.py
+      lines: 108-114
+      basis: 'Two loops are the same by the rule of match_loops and union_loops (the both-ends criterion of bedtools pairtopair -type both, with the distance between start positions in place of interval overlap after slop); greedy deduplication in input order. Written here. Fixed positions must be deduplicated.'
+      same:
+      - 'Pairing calls interval_relations.loop_pairs directly; the n_sets and samples columns as in union_loops.'
+      differs:
+      - 'union_loops only deduplicates between different sets and keeps duplicate loops within one set; here those within one set are removed too.'

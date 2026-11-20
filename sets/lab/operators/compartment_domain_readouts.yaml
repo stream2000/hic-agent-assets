@@ -1,0 +1,58 @@
+operators:
+  compartment_domain_readouts:
+    impl: compartment_domain_readouts.py
+    actions:
+    - measure_features
+    does: 'Summarises each annotation class with equal domain weight on common finite domains across all selected samples (summary); gives each sample''s own distribution in each class on its own finite domains (distribution: n, mean, median, quartiles) and Mann-Whitney U tests between the adjacent classes StrongA-WeakA, WeakA-WeakB and WeakB-StrongB per sample (tests; descriptive).'
+    inputs:
+      changes:
+        type: metric_table
+        count:
+          min: 1
+          max: 1
+    outputs:
+      summary:
+        type: metric_table
+        files:
+        - result/compartment_domain_readouts
+      distribution:
+        type: metric_table
+        files:
+        - result/compartment_domain_readouts
+      tests:
+        type: metric_table
+        files:
+        - result/compartment_domain_readouts
+    params:
+      alternative:
+        type: string
+        default: two-sided
+        basis: 'Alternative of the Mann-Whitney U tests between adjacent classes: two-sided (the usual default of scipy.stats.mannwhitneyu and of a boxplot comparison), less or greater.'
+      result_key:
+        type: string
+        default: contacts
+        basis: Separate delivery folder for contact and processed-signal branches.
+    reads_facts:
+      changes:
+      - reference_set
+      - source_scores
+      - signal_units
+      - signal_names
+      - reference_rule
+      - parameters
+      - signal_normalizations
+    checks: []
+    report: []
+    sources:
+    - _common.py
+    - compartment_reference_classes.py
+    reference:
+      source: Existing measure_domains and compare_to_reference; fixed-coordinate
+        reference comparisons
+      same:
+      - Uses existing fixed-domain measurement feature IDs and reference-member arithmetic
+        mean, equal domain weight.
+      differs:
+      - Class summaries use domains finite in every selected sample; per-domain differences
+        remain visible on individual available support. No significance test on the summary.
+      - 'The distribution and tests tables are the per-class readout of a processed-signal track (the authors'' Fig. 6b boxplots of the per-domain mean of a ChIP -log10 p bedGraph by compartment class): each sample on its own finite domains, scipy.stats.mannwhitneyu between adjacent classes. The authors'' notebook (oldTAD/BoxPlot_heatmap.ipynb) draws the boxplots only; the test is the paper''s.'

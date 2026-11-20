@@ -1,0 +1,8 @@
+name: genes
+means: Gene annotation sets to annotate; first one supplies processed-DE coordinates.
+spec:
+  type: gene_set
+  count:
+    min: 0
+  select:
+    external_sets: $gene_sets

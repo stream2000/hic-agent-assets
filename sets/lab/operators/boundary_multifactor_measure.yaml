@@ -1,0 +1,41 @@
+operators:
+  boundary_multifactor_measure:
+    impl: boundary_multifactor_measure.py
+    does: Mean CustardPy score over bin starts inside each fixed boundary interval, one row per sample and boundary.
+    inputs:
+      track:
+        type: custard_insulation_track
+        count: &id001
+          min: 1
+          max: 1
+      boundaries:
+        type: boundary_set
+        count: *id001
+    outputs:
+      values:
+        type: custard_boundary_values
+        files: []
+    params: {}
+    reads_facts:
+      track:
+      - method
+      - sample
+      - condition
+      - replicate
+      - window
+      - reference
+      - members
+      - source_samples
+      - pooled
+      boundaries:
+      - derivation
+    sources:
+    - _sample_lineage.py
+    - _juicer.py
+    - custard_insulation.py
+    reference:
+      source: CustardPy 32ec0351dcce0dd92c1c38da42970bea58958040; Nakato 2023 doi:10.1038/s41467-023-41316-4
+      script: docs/queries/custardpy-boundary-multifactor.md
+      basis: Mean CustardPy score over bin starts inside each fixed boundary interval, one row per sample and boundary.
+    checks: []
+    report: []

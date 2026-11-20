@@ -1,0 +1,4 @@
+name: chunksize
+type: int
+unit: pixels
+means: Chunk size for reading and writing cooler; affects only memory and speed.

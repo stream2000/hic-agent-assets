@@ -1,0 +1,41 @@
+operators:
+  class_comparison:
+    impl: class_comparison.py
+    does: 'Compares one per-object value between two classes of objects: for each by-group, n, mean and median of
+      each class, the two-sided Mann-Whitney U test (Wilcoxon rank-sum) between them, its effect size auc =
+      U / (n_a x n_b) (the probability that an object of class_a has the larger value, ties counted half) and the
+      median and mean differences class_a - class_b. Classes are the values of class_column, or with class_sign the
+      sign of a numeric class_column ("<column> > 0" vs "<column> < 0" by default). An object of either class without
+      a finite value is left out and counted (n_missing); objects in neither class (no class value, or a sign class
+      not compared, e.g. = 0) are counted (n_unclassified). The operator does not know what the objects or the value are.'
+    inputs:
+      table:
+        type: metric_table
+        count: {min: 1, max: 1}
+    outputs:
+      comparison:
+        type: metric_table
+        files: [result/class_comparison]
+    params:
+      value_column: {type: string, basis: 'Column holding the per-object value compared.'}
+      value_name: {type: string, default: '', basis: 'Name of the value in the delivered table; empty = value_column.'}
+      class_column: {type: string, basis: 'Column whose values (or sign, with class_sign) give each object''s class.'}
+      class_sign: {type: bool, default: false, basis: 'Classes are the sign of the numeric class_column instead of its values.'}
+      classes: {type: 'list[string]', default: [], basis: 'The two classes compared, class_a first; empty with class_sign = ["<column> > 0", "<column> < 0"].'}
+      class_pairs: {type: 'list[list[string]]', default: [], basis: 'Several comparisons of the same table, one row each per by-group: a list of [class_a, class_b]; empty = the one pair in classes. n_unclassified of a row counts the objects in neither class of that row.'}
+      by: {type: 'list[string]', default: [], basis: 'Columns giving separate comparisons (e.g. sample, signal); empty = one.'}
+      result_key: {type: string, default: comparison, basis: 'Name of the delivered table (result/class_comparison/<result_key>.tsv), one per use so the delivered path does not depend on what else a plan compares; takes no part in computation.'}
+    reads_facts:
+      table: []
+    checks: []
+    report: []
+    sources: [_common.py, feature_association.py]
+    reference:
+      source: scipy.stats.mannwhitneyu (two-sided; Mann and Whitney 1947); auc = U / (n_a n_b)
+      script: null
+      lines: ''
+      same:
+      - 'U and p equal scipy.stats.mannwhitneyu(a, b, alternative=''two-sided'') with scipy''s default method on the
+        same finite values; mean and median are numpy''s.'
+      differs:
+      - 'Written here: the test is a library call; the class labels by sign follow feature_association.'

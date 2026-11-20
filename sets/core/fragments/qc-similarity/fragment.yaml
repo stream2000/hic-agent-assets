@@ -1,0 +1,51 @@
+format: 1
+kind: fragment
+name: qc-similarity
+does: 'Measures pairwise SCC, the grouping suggestion and merge criterion, and the equal-depth P(s) difference between replicates. Replicate SCC is defined at equal depth: every sample is downsampled genome-wide to the depth of the shallowest sample compared (one draw, whenever a measure of this fragment that reads it is asked), rebalanced with the parameters recorded in the original weight column, and HiCRep SCC computed (branch=depth, the primary result); SCC of the samples at original depth is computed beside it (branch=main). Grouping: evidence counts and a suggestion (similarity_groups), then a stated rule decides whether replicates can be merged, which sample is an outlier and whether the samples group by their conditions (replicate_merge_check), each on both SCC tables, the equal-depth one primary (SCC falls with depth; HiCRep and Yardimci et al. 2019 compare at equal depth). On the same downsampled maps, P(s) point readouts (ps_distances, 1 Mb and 10 Mb by default) and interval slopes (contact_decay) give the difference and direction between same-condition replicates (replicate_difference).'
+inputs:
+  matrices: {type: matrix}
+parameters:
+  bin_size: {type: int, basis: Analysis resolution.}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  weight: {type: [string, bool], basis: Name of the balancing weight column; false uses raw counts.}
+  qc_weight: {type: string, basis: Named balancing column checked by QC; rebalancing after downsampling or pooling also writes this column; the original matrix is not changed.}
+  h: {type: [int, 'null'], basis: 'Smoothing radius of HiCRep SCC. Empty (null) takes HiCRep''s trained value for the resolution, one per resolution for every data set (Yang et al. 2017 Methods: h = 20, 11, 5, 3, 1, 0 at 10, 25, 40, 100, 500 kb and 1 Mb; another bin size takes the nearest trained resolution on a log scale), so 3 at 100 kb; the value used is recorded as h and h_rule. The old library used 1 and the first layered set 10 (hicreppy''s command-line placeholder; its README asks for the htrain value). After changing h, SCC cannot be compared with old values directly.'}
+  max_dist: {type: int, basis: Maximum distance compared by SCC.}
+  ps_distances: {type: 'list[int]', basis: 'Distances of the P(s) point readings; an empty list reads none. Here the readings of the equal-depth replicate difference: 1 Mb and 10 Mb by default, the old library''s P(s) readings (OLD-DEFAULTS T1, T3); with [] the slopes are still computed.'}
+  defined_draw: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], replicate SCC is also computed as it is defined, on one equal-depth draw of every sample (same_depth_scc, as HiCRep subsamples both maps to equal contacts); the grouping evidence, the merge check and the label check read it beside the SCC at original depth. [] leaves that draw out: they then read the original-depth SCC table alone. Nothing in a plan turns it off (the label check leaves it on); only a call giving [] does.'}
+  slope_ranges: {type: list, basis: 'Distance ranges of the P(s) slope [[lo, hi], ...] (bp, ends included), one verdict per range.'}
+  cluster_counts: {type: 'list[int]', default: [], basis: 'Switch: numbers of clusters of hierarchical clustering (1 - SCC as distance), one cut per k; an empty list does not cluster, and the number of clusters is not set by the number of conditions.'}
+  linkage_method: {type: string, basis: 'Linkage of hierarchical clustering (1 - SCC as distance, descriptive).'}
+  proposal: {type: mapping, basis: 'Grouping proposal filled in by the caller after seeing the results; empty = the dataset''s conditions, no sample excluded. Changes only the proposal table and does not recompute SCC.'}
+  cis_only: {type: bool, default: false, basis: Rebalancing uses cis contacts only.}
+  trans_only: {type: bool, default: false, basis: Rebalancing uses trans contacts only.}
+  max_iters: {type: int, default: 2000, basis: 'Maximum number of balancing iterations (the limit measured in this project after small matrices did not converge in 200 iterations, not a field default).'}
+  rescale_marginals: {type: bool, default: true, basis: Weights are rescaled after balancing so that the marginals sum to 1.}
+steps:
+# the measures defined at equal depth (registry equal_depth_definition: replicate_scc, and on its draw
+# replicate_decay_difference, sample_grouping, condition_separation): one draw (seeds: 1, the length of for_values below;
+# tools/render.py checks the two agree), done whenever one of them is asked, whatever the depths; no depth rule here
+- id: defined
+  for_values: {seed: [0]}
+  steps:
+  - {include: depth-draw, as: draw, when: $defined_draw, bind: {matrices: matrices, depth_reference: matrices}, params: {scope: genome, weight: $qc_weight}, why: 'Part of the measure''s definition (HiCRep / hicreppy subsample both maps to equal contacts before SCC): draws to the depth of the shallowest sample compared (the target pool is the whole input group under a separate name, PITFALLS 2.15); genome-wide downsampling with trans kept, not the same as the same-depth qualifier (per-chromosome cis).'}
+  - {id: similarity, operator: replicate_similarity, when: $defined_draw, in: {matrices: draw.matrices}, params: {bin_size: $bin_size, h: $h, max_dist: $max_dist, chroms: $chroms, weight: $weight}, why: 'SCC at equal depth, as replicate SCC is defined (branch=depth), delivered in the same similarity.tsv as full depth'}
+  - {id: decay, operator: contact_decay, when: $defined_draw, in: {matrix: draw.matrices}, for_each: draw.matrices, params: {view: chrom, chroms: $chroms, weight: $qc_weight, distances: $ps_distances, slope_ranges: $slope_ranges}}
+  - {id: replicates, operator: replicate_difference, when: $defined_draw, in: {matrices: draw.matrices, metrics: decay.metrics, slopes: decay.slopes}}
+  outputs: {scc: similarity.scc, metrics: decay.metrics, slopes: decay.slopes, differences: replicates.differences}
+- {id: similarity, operator: replicate_similarity, in: {matrices: matrices}, params: {bin_size: $bin_size, h: $h, max_dist: $max_dist, chroms: $chroms, weight: $weight}, why: 'SCC of each sample at original depth (branch=main), beside the equal-depth SCC (the old library''s number, OLD-DEFAULTS Q2)'}
+- {id: groups, operator: similarity_groups, in: {scc: [similarity.scc, defined.scc]}, params: {cluster_counts: $cluster_counts, linkage_method: $linkage_method, proposal: $proposal}}
+- {id: merge_check, operator: replicate_merge_check, in: {scc: [similarity.scc, defined.scc]}, why: 'Whether replicates can be merged, which sample is an outlier and whether the samples group by their conditions, decided by the stated rule on every SCC table; the equal-depth one is the primary reading as the measures are defined (SCC falls with depth), the original-depth one beside it.'}
+outputs:
+  scc: {type: scc_matrix, from: similarity.scc}
+  same_depth_scc: {type: scc_matrix, from: defined.scc, when: $defined_draw}
+  clusters: {type: qc_clusters, from: groups.clusters}
+  groups: {type: qc_groups, from: groups.groups}
+  evidence: {type: qc_similarity_evidence, from: groups.evidence}
+  neighbors: {type: qc_neighbors, from: groups.neighbors}
+  merge_check: {type: metric_table, from: merge_check.check}
+  merge_labels: {type: metric_table, from: merge_check.labels}
+  separation: {type: metric_table, from: merge_check.separation}
+  same_depth_decay: {type: metric_table, from: defined.metrics, when: $defined_draw}
+  same_depth_slopes: {type: decay_slopes, from: defined.slopes, when: $defined_draw}
+  replicate_differences: {type: replicate_differences, from: defined.differences, when: $defined_draw}

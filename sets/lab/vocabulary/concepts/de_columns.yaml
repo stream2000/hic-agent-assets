@@ -1,0 +1,3 @@
+name: de_columns
+type: mapping
+means: Mapping canonical gene_id/effect/adjusted_p to columns in processed DE input.

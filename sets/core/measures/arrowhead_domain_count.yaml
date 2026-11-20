@@ -1,0 +1,84 @@
+kind: measure
+measure: arrowhead_domain_count
+title: 'Arrowhead contact domains called on each sample''s .hic'
+says: 'The number of contact domains Juicer Arrowhead (Rao et al. 2014) calls on each sample''s .hic, with the median,
+  mean, quartiles, log-binned peak and coverage of their lengths. Called here with juicer_tools 1.22.01 arrowhead as the
+  lab pipeline calls it (-m 2000, SCALE, --ignore-sparsity) at arrowhead_resolution (25 kb by default). Arrowhead
+  scores domain corners, so its domains can nest and need not tile the genome; it is its own school of domain calling,
+  not the domains between adjacent insulation boundaries (domain_count). The dataset''s own Arrowhead annotations, when
+  it ships them, are registered_tad_count.'
+user_says:
+- call contact domains with Arrowhead on each sample's .hic, and how many and how long are they
+- how many Arrowhead TADs does each sample have when the data ships no TAD calls
+unit: count
+sign: none
+source:
+  paper:
+  - rao2014
+  tool: juicer_tools 1.22.01 arrowhead (CustardPy 3.6.1 image, juicer_callTAD.sh arguments) through arrowhead_domains;
+    count_features
+fragment: arrowhead-domains
+output: summary
+depends:
+- arrowhead_domains
+- count_features
+bias: Arrowhead's domain count depends on map depth and resolution; all samples use the same resolution and
+  normalization, not adjusted per sample.
+baselines: []
+primary: tad_count of each sample (full depth)
+secondary:
+- median, mean and quartiles of domain length; coverage
+not_primary: 'The number of domains between adjacent insulation boundaries (domain_count) and the dataset''s own TAD
+  annotations (registered_tad_count): different calls, reported separately'
+verdict: none
+qualifiers: []
+fixed:
+  caller: juicer_tools 1.22.01 arrowhead, -m 2000, -k SCALE, --ignore-sparsity (as CustardPy juicer_callTAD.sh)
+  input: each sample's .hic at full depth; cooler/mcool samples cannot be given to Arrowhead
+delivers:
+- quantity: Number and length of each sample's Arrowhead domains
+  table: count_features/summary.tsv
+  columns:
+  - sample
+  - condition
+  - metric
+  - value
+  - n_features
+  where:
+    feature_kind: tad
+    region_id: all
+    analysis: arrowhead
+  note: metric is tad_count, tad_coverage_bp and tad_length_median_bp, _mean_bp, _q25_bp, _q75_bp, _peak_bp; the
+    histogram is in count_features/histogram.tsv; the domains themselves in arrowhead_domains/<sample>/domains.tsv.
+limits:
+- text: 'Calls Arrowhead on each sample''s .hic; a sample without a registered .hic is not called (cooler/mcool cannot
+    be read by Juicer tools).'
+  when: {}
+card_value:
+  table: count_features/summary.tsv
+  where:
+    feature_kind: tad
+    region_id: all
+    analysis: arrowhead
+    metric: tad_count
+  rows_by:
+  - sample
+  value: value
+  label: Arrowhead domains called on each sample's .hic
+family: arrowhead_domain_count
+golden:
+- domain_calls_arrowhead
+parameters:
+  arrowhead_resolution:
+    level: profile_overridable
+    default: 25000
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: 'juicer_callTAD.sh: 25 kb, the resolution of the lab''s registered domains'
+    alternatives:
+    - value: 10000
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: 'Juicer wiki: 10 kb at medium depth, 5 kb at high depth'

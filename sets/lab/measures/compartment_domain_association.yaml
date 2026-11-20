@@ -1,0 +1,145 @@
+kind: measure
+measure: compartment_domain_association
+family: compartment_domain_association
+title: Across fixed TADs, reference E1 and signal change against contact change, per condition
+says: 'Across the fixed TADs, per condition against the reference condition: the correlation of each domain''s
+  reference E1 (the base-weighted mean E1 of the reference map over the domain) with its contact change, and of
+  its processed-signal change with its contact change on the same domain and condition (changes as log2 ratio by
+  default, association_change). Spearman rho is the main number, Pearson r beside it, with n, the two-sided p and an
+  object bootstrap percentile interval; each over all domains, within the A side (reference E1 > 0) and the B side
+  (< 0), and after removing the mean of each compartment-class annotation from both (pooled within-class
+  correlation). A domain missing a quantity is left out of that line and counted. The same computation on any two
+  tables is the core feature_association.'
+user_says:
+- across the fixed TADs, does the contact change follow the reference E1 or the ChIP-signal change
+unit: correlation coefficient (Spearman rho, Pearson r), dimensionless, -1 to 1
+sign:
+  positive: the two quantities rise together across the objects (negative = one rises where the other falls)
+  of:
+  - spearman
+  - pearson
+source:
+  paper:
+  - spearman1904
+  - efron1979
+  tool: feature_association (scipy.stats.spearmanr / pearsonr; numpy object bootstrap)
+needs:
+  samples: 1
+bias: Objects are taken as independent for p and for the bootstrap; correlation across objects, descriptive, no
+  causal claim.
+baselines: []
+qualifiers: []
+parameters:
+  association_change:
+    level: runtime_slot
+    default: log2_ratio
+    source:
+    - {library: 'which per-object change the associations read; log2 of the condition mean over the reference mean, the usual fold-change scale'}
+  bootstrap_reps:
+    level: runtime_slot
+    default: 1000
+    source:
+    - {paper: efron1979, where: 'percentile interval; 1000 resamples as Efron and Tibshirani 1993 ch. 13'}
+  bootstrap_seed:
+    level: runtime_slot
+    default: 714
+    source:
+    - {library: 'seed of the bootstrap, only for reproducibility (the library''s bootstrap seed)'}
+golden:
+- feature_association/
+limits:
+- text: 'Objects are not independent replicates: neighbouring objects share their surroundings and are measured
+    on the same samples, so the p values (which take the objects as independent) are optimistic, and the object
+    bootstrap, which resamples them independently, gives an interval that is too narrow when they are correlated.
+    Read the coefficient and its interval, and p only as a description.'
+  when: {}
+  card: true
+- text: 'A correlation is not causation: two quantities that both follow a third one (a stratum, a covariate) correlate
+    without either driving the other. The within-stratum and residual lines show how much of the correlation is
+    left once that third quantity is held fixed; a correlation that vanishes there came from the differences between
+    strata.'
+  when: {}
+  card: true
+- text: Within-stratum lines correlate the objects of one stratum only. The residual line after removing the mean
+    of each category pools the categories (its p uses n - 2 - (categories - 1) degrees of freedom); a category with
+    one object adds nothing to it. The covariate line removes a straight line only, so a curved dependence on the
+    covariate stays in it.
+  when: {}
+- text: 'The per-object values are condition means: replicate noise is not separated from the object-to-object differences,
+    and it weakens a correlation rather than creating one (unless the same noise enters both quantities).'
+  when: {}
+fragment: feature-association
+output: associations
+primary: Spearman rho between the two per-object quantities over all objects
+secondary:
+- Pearson r, n and the objects left out
+- bootstrap interval of each coefficient
+- the same within each stratum, and after removing category means or a linear covariate
+fixed:
+  pairs: one row per object and by-group (condition) with both quantities finite; objects present in only one table
+    are counted as missing
+  spearman: Pearson r of the average ranks (scipy.stats.spearmanr); on residual lines, of the ranks of the residuals
+  p: two-sided, t distribution with n - 2 - n_controls degrees of freedom (n_controls = categories - 1, or 1 for
+    a covariate); objects taken as independent
+  interval: percentile interval of bootstrap_reps resamples of the objects with replacement within the line's own
+    set (a stratum within itself), residuals recomputed in each resample; seed bootstrap_seed; a resample with a
+    constant quantity is dropped (bootstrap_valid counts the rest)
+  strata by sign: '"<column> > 0", "<column> < 0", "<column> = 0"; an object whose stratum column is missing is
+    in no stratum'
+depends:
+- feature_association
+delivers:
+- quantity: Association across objects of two per-object quantities, overall, within strata and after removing category
+    means or a covariate
+  table: feature_association/associations.tsv
+  columns:
+  - condition
+  - x
+  - x_column
+  - y
+  - y_column
+  - scope
+  - stratum
+  - n
+  - n_missing
+  - n_controls
+  - spearman
+  - spearman_low
+  - spearman_high
+  - spearman_p
+  - pearson
+  - pearson_low
+  - pearson_high
+  - pearson_p
+  - bootstrap_valid
+  - not_evaluable
+  note: 'One row per pair of quantities (x, y: their names; x_column, y_column: the columns read), condition and
+    line. scope: all (every object), stratum (stratum names it), residual_strata (stratum names the column whose
+    category means were removed) or residual_covariate (stratum names the covariate). spearman_low/high, pearson_low/high:
+    bootstrap interval; n_missing: objects of that line left out for a missing value; not_evaluable says why a line
+    has no coefficient. Descriptive; p takes objects as independent.'
+card_value:
+- table: feature_association/associations.tsv
+  rows_by:
+  - - x
+    - y
+  - condition
+  - scope
+  - stratum
+  names:
+    scope:
+      all: all objects
+      stratum: ''
+      residual_strata: after removing the mean of each
+      residual_covariate: after removing a line on
+  value: spearman
+  label: Spearman rho
+  interval:
+  - spearman_low
+  - spearman_high
+  interval_label: bootstrap
+  also:
+  - - Pearson r
+    - pearson
+  - - n
+    - n

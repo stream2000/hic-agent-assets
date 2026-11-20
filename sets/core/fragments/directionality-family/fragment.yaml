@@ -1,0 +1,20 @@
+format: 1
+kind: fragment
+name: directionality-family
+does: 'Every directionality-index quantity at full depth: each sample''s DI track (directionality-index) and, under the switch directionality_index_profile, the mean DI profile around one external position set (directionality-index-profile). The DI is Dixon''s raw statistic, which scales with depth; the profile gives the depth-free standard score beside it. The verdicts (pair_contrast) are not here.'
+inputs:
+  matrices: {type: matrix}
+  di_sites: {type: peak_set, count: {min: 0, max: 1}, basis: 'The one position set named in di_site_sets.'}
+parameters:
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  di_window: {type: int, default: 2000000, basis: 'Half-width of the upstream and the downstream region of a bin in the directionality index (bp), whole bins; A is the contacts to the window upstream, B to the window downstream.'}
+  di_border_range: {type: int, default: 200000, basis: 'Range beside a position over which the directionality-index profile reads the mean absolute DI (offsets 1 <= |offset| <= range, the position bin left out), a multiple of the bin size.'}
+  di_profile_flank: {type: int, default: 500000, basis: 'Half-width of the directionality-index profile on each side of a position (bp), a multiple of the bin size.'}
+  directionality_index_profile: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], gives the mean directionality-index profile of each sample around the position set named in di_site_sets (the 1D track profile at -di_profile_flank to +di_profile_flank); on when directionality_index_profile is named, otherwise off.'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+steps:
+- {include: directionality-index, as: di, bind: {matrices: matrices}}
+- {include: directionality-index-profile, as: profile, when: $directionality_index_profile, bind: {tracks: di.tracks, sites: di_sites}}
+outputs:
+  tracks: {type: di_track, from: di.tracks}
+  profile: {type: metric_table, from: profile.profile, when: $directionality_index_profile}

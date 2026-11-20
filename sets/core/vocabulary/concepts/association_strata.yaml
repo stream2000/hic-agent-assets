@@ -1,0 +1,6 @@
+name: association_strata
+type: [string, 'null']
+unit: column name
+means: 'Column of table association_x whose values split the objects into strata, each correlated on its own; empty = no strata.'
+defaults:
+  default: null

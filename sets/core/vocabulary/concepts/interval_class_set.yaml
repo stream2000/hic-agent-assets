@@ -1,0 +1,9 @@
+name: interval_class_set
+list: interval_class_sets
+type: string
+unit: external set name
+means: 'The names of one or two registered interval sets (BED: factor peaks, TSSs, LADs, domains, repeat copies) whose
+  bins are the classes X and Y of interval_class_contacts, in that order; with one set, Y is every other bin. An empty
+  list = the classes are given as regions (interval_class_regions) or not looked at.'
+defaults:
+  default: []

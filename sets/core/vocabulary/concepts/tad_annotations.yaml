@@ -1,0 +1,10 @@
+name: tad_annotations
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], counts the TAD annotations (e.g. Arrowhead) that come with the dataset: number
+  and length per sample; samples without annotations are not counted. An empty list does not. On by default exactly
+  when the dataset registers TAD / domain annotations for the selected samples (files.features.tad), otherwise
+  the item does not appear.'
+defaults:
+  default_from: dataset.registered_features:tad
+switch: true

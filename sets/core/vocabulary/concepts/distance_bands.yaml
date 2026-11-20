@@ -1,0 +1,6 @@
+name: distance_bands
+type: list
+unit: '[[bp, bp], ...]'
+means: 'Cis distance bands [[low_bp, high_bp], ...] of the contacts between interval classes: a bin pair enters a band
+  when low_bp <= its separation (diagonal x bin size) < high_bp; high_bp -1 = no upper end. One reading per band.'
+in_question: genomic distance bands of the contacts, [[low, high], ...] bp, e.g. below and above 2 Mb

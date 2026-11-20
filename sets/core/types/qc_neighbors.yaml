@@ -1,0 +1,21 @@
+description: Per sample, the other samples ranked by genome-wide SCC (nearest, second, farthest, margin of the
+  first over the second) and the SCC to the registered paired control against the other samples of that control
+  condition.
+storage: parquet (+ tsv)
+prefix: qcn
+identity_fields: []
+combine_checks: []
+columns:
+- sample
+- condition
+- nearest
+- nearest_scc
+- second
+- second_scc
+- margin
+- farthest
+- farthest_scc
+- n_partners
+- paired_control
+- paired_control_scc
+- other_controls_mean_scc

@@ -1,0 +1,9 @@
+description: a set of ChIP-seq peaks (intervals) with declared condition/replicate/assembly/source
+storage: parquet (+ bed)
+prefix: pk
+identity_fields:
+- condition
+- source
+combine_checks:
+- reference_consistent
+- bins_consistent

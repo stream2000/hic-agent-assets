@@ -1,0 +1,7 @@
+name: table_association
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], the association across objects of two per-object quantities read from two registered tables; on when feature_association is named, otherwise off.'
+defaults:
+  default: []
+switch: true

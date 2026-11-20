@@ -1,0 +1,78 @@
+operators:
+  measure_domains:
+    impl: measure_domains.py
+    actions: [measure_features]
+    does: 'Measures each sample''s in-domain O/E at fixed domains. Each domain takes the mean of the finite O/E values of its upper-triangle pixels; a sample''s reading is the equal-weight mean over domains; nothing is called again. With readout=adjacent, the block between each two adjacent domains of one view region instead (rows in the first domain, columns in the second; metric adjacent_domain_oe), equal-weight mean over the pairs; with readout=domain_score, each domain''s share of its cis contacts that stay inside it (Krijger 2016; metric domain_score). domains given as a domain set is used as it is; given as a boundary set, domains are formed between the starts of adjacent boundaries within each view region (without the domains at the two ends). The view, balancing column and denominator of O/E come from the expected table.'
+    inputs:
+      matrix:
+        type: matrix
+        count: {min: 1, max: 1}
+      expected:
+        type: expected_table
+        count: {min: 1, max: 1}
+      domains:
+        type: [domain_set, boundary_set]
+        count: {min: 1, max: 1}
+    outputs:
+      values:
+        type: feature_values
+        files:
+        - result/measure_domains/*/values.parquet
+        - result/measure_domains/*/values.tsv
+        - result/measure_domains/*/anchors.parquet
+        - result/measure_domains/*/anchors.tsv
+      summary:
+        type: metric_table
+        files:
+        - result/measure_domains/*/summary.parquet
+        - result/measure_domains/*/summary.tsv
+    params:
+      window:
+        type: ['int', 'null']
+        default: null
+        unit: bp
+        basis: 'When the domains are set by the boundaries of one insulation window, the window_bp column and the subdirectory w<window>/ of the delivered tables, not used in the computation; null adds none.'
+      readout:
+        type: string
+        default: intra
+        enum: [intra, adjacent, domain_score]
+        basis: 'What is read at the fixed domains. intra (default, the original computation): the mean finite O/E of each domain''s upper-triangle pixels (metric intra_domain_oe). adjacent: the block between two adjacent domains of one view region, rows in the first and columns in the second (metric adjacent_domain_oe), with the same snipper, expected and diagonal mask, so the two read on one scale (Chandra 2015 and Geeven 2015 compare contacts inside domains with contacts crossing their boundary). domain_score: the ratio of Krijger 2016, "the fraction of intradomain contacts over its total number of cis contacts", read here as balanced contacts with both bins in the domain over balanced cis contacts with at least one bin in it, the whole chromosome, upper triangle, each pixel once, the diagonals below the expected''s ignore_diags left out (balanced pixels and the mask are this library''s choices, not stated in the source; metric domain_score; no O/E).'
+      result_key:
+        type: string
+        default: primary
+        basis: 'Key that tells delivery subdirectories apart, e.g. primary, depth_seed0.'
+      depth_seed:
+        type: ['int', 'null']
+        default: null
+        basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table, not used in the computation.'
+    reads_facts:
+      matrix: [sample, condition, replicate, reference, binning]
+      expected: [source_matrix, view, weight_column, ignore_diags]
+      domains: [called_on]
+    checks: []
+    settings:
+      diagonal mask source:
+        value: 'Weight metadata ignore_diags; if absent, analysis default 2 as cooltools 0.7.0 eigs_cis (attrs.get("ignore_diags", 2)); external balancing mask remains unknown'
+        default: '2 when weight metadata is absent (cooltools 0.7.0 eigs_cis and pileup)'
+        basis: 'Use the recorded balancing mask when available. For external normalized weights without it, use the library analysis convention and state its source; record a known mask on the weight column of a copy before importing it to choose another value.'
+      ObsExpSnipper min_diag:
+        value: 'The ignore_diags recorded by the expected table'
+        default: '2 (cooltools 0.7.0)'
+        basis: 'Masks the same near-diagonal lines as the expected table. Source interval_measurements of measure_features.py.'
+      domain score diagonal mask:
+        value: 'readout=domain_score: the ignore_diags recorded by the expected table; pixels on diagonals below it enter neither sum'
+        default: '—'
+        basis: 'The domain score masks the same near-diagonal lines as the intra-domain O/E on the same domains, so the two read the same pixels.'
+    report: []
+    sources: [measure_features.py, loop_backgrounds.py, tad_strength.py, overview_science.py, _relocate.py]
+    reference:
+      source: cooltools 0.7.0 ObsExpSnipper
+      script: assets/operators/tad_strength.py
+      script_sha256: e282121eb636393a8a1e8fb8148230c5cfac15561e735a3213282a83700db2ea
+      lines: 12-57
+      same:
+      - 'Calls the domain mode of measure_features directly: the same ObsExpSnipper and reference_domains; domain geometry, the in-domain mean and the equal weight of domains unchanged.'
+      differs:
+      - 'Layered set: the window parameter only fills the window_bp column and subdirectory of the delivered tables (when the domains of several windows are measured once each in one run, the delivery no longer writes to one file).'
+      - 'readout adjacent and domain_score (default intra keeps the original computation): adjacent snips the off-diagonal block of two adjacent domains with the same ObsExpSnipper; domain_score sums balanced cooler pixels (Cooler.matrix(balance=weight, as_pixels=True).fetch(chrom)) per domain: the source''s ratio (Krijger 2016 Results 2.3, "the fraction of intradomain contacts over its total number of cis contacts"); balanced pixels and the ignore_diags mask are this library''s choices, not stated in the source; no tool implements it, the sums are written here.'
+      - 'Split out of feature_kind=domain of measure_features (redesign-layers 4.3, item 8): takes only the matrix, the expected table and the domains (a domain set or a boundary set, one slot taking both types); delivers only values and summary, no longer the two empty tables support and cells. Delivery directory result/measure_domains/.'

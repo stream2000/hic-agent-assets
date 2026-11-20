@@ -1,0 +1,4 @@
+key: layer.operator
+en: Operator (analysis step)
+note: operators/; indexed by operator name, not file name (one file can hold several operators). Project-internal
+  term; in the field these are called function / script / step

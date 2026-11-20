@@ -1,0 +1,10 @@
+name: loop_annotations
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], counts the loop annotations (e.g. HiCCUPS) that come with the dataset: number
+  and length per sample; samples without annotations are not counted. An empty list does not. On by default exactly
+  when the dataset registers loop annotations for the selected samples (files.features.loop), otherwise the item
+  does not appear.'
+defaults:
+  default_from: dataset.registered_features:loop
+switch: true

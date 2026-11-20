@@ -1,0 +1,54 @@
+operators:
+  compartment_domain_pileup:
+    impl: compartment_domain_pileup.py
+    sources: [_common.py, coolpup_dump.py, domain_pileup.py, overview_science.py, tad_strength.py]
+    does: 'Domain-rescaled local pileup of each sample''s intra-domain O/E over the fixed domains of each annotation class, by coolpuppy (coolpup.py --local --rescale) in the lab CustardPy image: every domain is rescaled to the same size with its flanks, and the pileups average observed over expected (expected from randomly shifted controls). Reads a cooler or mcool, or a Juicer .hic (converted to a cooler at the given resolution by hictk in the same image, with the .hic normalization as the weight). Delivers per sample and class the pileup matrix and its readouts: domain_oe (mean of the domain block of the rescaled matrix) and center_oe (mean of the central 3 x 3 pixels); the changes against the reference condition come from compare_to_reference.'
+    inputs:
+      matrix:
+        type: [matrix, hic_file]
+        count: {min: 1, max: 1}
+      annotations:
+        type: metric_table
+        count: {min: 1, max: 1}
+    outputs:
+      summary:
+        type: metric_table
+        files: [result/compartment_domain_pileup]
+      pileups:
+        type: metric_table
+        files: [result/compartment_domain_pileup]
+    params:
+      classes: {type: list, default: [StrongA, WeakA, WeakB, StrongB], basis: 'Annotation classes piled up, one pileup per class (all = every domain of the table). The four reference compartment classes as the authors'' coolpup.sh (StrongA WeakA WeakB StrongB).'}
+      chroms: {type: list, default: [], basis: 'Chromosomes whose domains are piled up; an empty list means all domains of the table (the template gives the analysed chromosomes).'}
+      weight: {type: string, default: weight, basis: 'Balancing weight column of a cooler (coolpup.py --clr_weight_name; its default weight). A .hic uses hic_normalization instead.'}
+      resolution: {type: ['int', 'null'], default: null, unit: bp, basis: 'Resolution a .hic is converted at; not used for a cooler (its own resolution is the bin size).'}
+      hic_normalization: {type: string, default: SCALE, basis: 'Normalization vector of the .hic copied as the weight column when converting (hictk convert --normalization-methods); not used for a cooler. SCALE as the lab''s custardpy_process_hic.'}
+      rescale_size: {type: int, default: 99, unit: bins, basis: 'Side of the rescaled pileup (coolpup.py --rescale_size); the default 99 of coolpuppy 1.1.0 and of the authors'' run (0.9.x header: rescale_size 99).'}
+      rescale_flank: {type: float, default: 1.0, basis: 'Flank on each side as a fraction of the domain size (coolpup.py --rescale_flank); the default 1.0 of coolpuppy 1.1.0 and the authors'' rescale_pad 1.0, so the domain is the central third of the pileup.'}
+      nshifts: {type: int, default: 10, basis: 'Random shifted control windows per domain for the expected (coolpup.py --nshifts), default 10 as the authors'' run.'}
+      minshift: {type: int, default: 100000, unit: bp, basis: 'Shortest shift of a control window (coolpup.py --minshift), default of coolpuppy 1.1.0 and the authors'' run.'}
+      maxshift: {type: int, default: 1000000, unit: bp, basis: 'Longest shift of a control window (coolpup.py --maxshift), default of coolpuppy 1.1.0 and the authors'' run.'}
+      ignore_diags: {type: int, default: 2, basis: 'Near diagonals ignored (coolpup.py --ignore_diags), default 2 of coolpuppy 1.1.0 and the authors'' run.'}
+      seed: {type: int, default: 42, basis: 'Seed of the random control shifts, only for reproducibility (coolpup.py --seed; every class is its own coolpup.py process with -p 1, so the same inputs and seed give the same pileups.tsv whatever the cores of the run); the authors'' run set none, so their pileups cannot be repeated exactly. 42 is arbitrary.'}
+    reads_facts:
+      matrix: [sample, condition, replicate, resolutions, normalizations]
+    checks: []
+    report: [windows_piled]
+    container:
+      image: custardpy-3.6.1
+      memory: {peak_gb: 6, basis: 'Measured with the RPE 25 kb Control_1 cooler, one class of about 1100 domains: well under 6 GB (the benchmark host 2026-11-16).'}
+      commands:
+        pileup: [coolpup.py, '{cool}', '{bed}', --features_format, bed, --local, --rescale, --rescale_size, '{rescale_size}', --rescale_flank, '{rescale_flank}', --nshifts, '{nshifts}', --minshift, '{minshift}', --maxshift, '{maxshift}', --ignore_diags, '{ignore_diags}', --clr_weight_name, '{weight}', --seed, '{seed}', -p, '1', --outname, '{out}']
+        dump: [python, '{script}', '{clpy}', '{matrix}', '{info}']
+        hic_to_cool: [/opt/micromamba/envs/hictk/bin/hictk, convert, '{hic}', '{cool}', --resolutions, '{resolution}', --normalization-methods, '{normalization}', --threads, '{nproc}']
+    reference:
+      source: 'Nakato 2023 Fig. 6c; authors'' Analysis/02_TAD_Average_plot/coolpup.sh (coolpup.py <cool> <domain bed> --rescale --local); CustardPy image 3.6.1 (coolpuppy 1.1.0, identical to 3.5.1)'
+      script: "Analysis/02_TAD_Average_plot/coolpup.sh (authors' analysis copy)"
+      lines: coolpup.py ... --rescale --local
+      same:
+      - 'The same program, coolpup.py --local --rescale on a three-column domain bed per class, balanced weights, nshifts 10, minshift 100 kb, maxshift 1 Mb, ignore_diags 2, rescale_size 99, flank 1.0; the pileup is 99 x 99.'
+      differs:
+      - 'The authors ran coolpuppy 0.9.x (their pileup headers); the image has 1.1.0 (3.5.1 and 3.6.1 alike). 1.1.0 sets mindist to 250000 for a local pileup and writes a .clpy file; the pileup matrices differ from the authors'' saved ones in the shifted-control noise (their run was unseeded) and in which windows are piled (1117 against their 1109 for the Control_1 StrongA list); the new version''s output is the standard (user 2026-11-16) and the difference is reported.'
+      - 'coolpup.py runs with -p 1, one process per class (up to the run''s cores of them side by side), not -p <cores>: with -p 2 or more the pool workers inherit the seeded numpy generator and every domain''s random control shifts depend on which worker takes it, so the same inputs and seed gave a different pileups.tsv on every run (fig6 runs 2026-11-17: nproc 2, five runs, five different files, readouts apart by up to 0.01; nproc 1, five runs, one file). With -p 1 a pileup is exactly repeatable (tests/core/library/test_pileup.py); the authors'' own run was unseeded.'
+      - 'The readouts domain_oe and center_oe are summaries written here; the authors plotted the matrices (plotpup.py, --enrichment 3 prints the central 3 x 3 mean).'
+      - 'A .hic is converted to a cooler by hictk first; the authors worked from the 4DN coolers.'

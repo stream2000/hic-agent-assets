@@ -1,0 +1,13 @@
+description: saddle cells
+storage: parquet (+ tsv)
+prefix: sdc
+identity_fields: []
+combine_checks: []
+columns:
+- sample
+- condition
+- group_i
+- group_j
+- sum
+- count
+- mean

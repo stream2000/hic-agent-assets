@@ -1,0 +1,103 @@
+kind: measure
+measure: trans_fraction
+title: Trans (interchromosomal) fraction of each library, and its cis contacts at 20 kb and beyond
+family: trans_fraction
+says: 'Per sample, the share of contacts whose two ends are on different chromosomes (trans / (cis + trans)), and
+  the split of the cis contacts at 20 kb: the share at least 20 kb apart and the ratio of those to the cis contacts
+  closer than 20 kb (the cis long-range / short-range numbers of pairtools, Juicer, HiC-Pro and CustardPy QC). The
+  measure''s input is the contact matrix, so every dataset has the value: the trans fraction over all raw counts and
+  every chromosome of the file; the 20 kb split over the analysed chromosomes from bin-start distances at the matrix
+  QC''s resolution (bins of at most 10 kb; empty with the reason otherwise). When the dataset registers alignment /
+  pair statistics reports (with an mcool or a .hic), the tools'' own numbers are given beside them (source=report):
+  the same trans fraction where the matrix holds the reported pairs, and the exact 20 kb cut. A .hic converted at
+  bins coarser than 10 kb has the 20 kb split from its report only. Per chromosome trans fractions and chromosome-pair enrichment are chromosome_pair_enrichment.'
+user_says:
+- what fraction of the contacts are interchromosomal (trans) in each sample, the trans / cis ratio
+- percentage of inter-chromosomal Hi-C contacts per library, cis versus trans contacts
+- fraction of cis long-range contacts (at least 20 kb) per library, cis long versus short range
+- did the share of trans contacts change after treatment, more interchromosomal contacts than the control
+unit: fraction (0-1) for the trans fraction and the cis long-range share; ratio for cis long / short
+sign: none
+source:
+  paper:
+  - open2c_pairtools2024
+  - lieberman_aiden2009
+  tool: 'contact_fractions over matrix_qc (raw counts of the cooler/mcool, or of the cooler converted from a .hic)
+    and library_stats (pairtools stats cis, trans, cis_20kb+; Juicer inter.txt; HiC-Pro mergestat; CustardPy get_qc.py)'
+fragment: qc-fractions
+output: fractions
+needs:
+  samples: 1
+depends:
+- matrix_qc
+- library_stats
+- contact_fractions
+bias: 'The trans fraction is a library-quality number as much as a biological one: random ligation and nuclear
+  breakage raise it (that is why the pipelines'' QC reports it), so a difference between conditions can be how
+  the libraries were made; read it with library_batches. The matrix counts what entered the matrix (after the
+  pipeline''s filters), the report what the aligner kept; on the lab RPE maps (CustardPy, matrix from the
+  deduplicated pairs) the two agree exactly. The matrix 20 kb split uses bin-start distances and overstates the share
+  at or beyond 20 kb by up to about one bin: 0.021-0.027 at 10 kb, 0.010-0.012 at 5 kb on the same maps; the report
+  row is the exact cut.'
+baselines: []
+primary: trans fraction of each sample from its matrix (source=matrix)
+secondary:
+- the same from the registered statistics report (source=report), when there is one
+- cis contacts at least 20 kb apart, as a share of the cis contacts and over those closer than 20 kb, from the matrix
+  and from the report
+not_primary: 'No pass mark ("trans under 40 % is a good library" is a rule of thumb that depends on the protocol and
+  the genome), and no test of a difference between conditions.'
+verdict: none
+qualifiers: []
+fixed:
+  long_range_cut: 20 kb (pairtools cis_20kb+, Juicer Long Range (>20Kb), HiC-Pro cis_longRange, CustardPy get_qc.py)
+  matrix_scope: 'trans fraction over every chromosome of the file and every raw count (matrix_qc cis_fraction, the
+    coarsest resolution); the 20 kb split over the analysed chromosomes at matrix_qc''s distance resolution (10 kb by
+    default), distance = difference of the two bin starts'
+parameters: {}
+golden:
+- trans_contacts/
+delivers:
+- quantity: Trans fraction and cis split at 20 kb, matrix and report
+  table: contact_fractions/fractions.tsv
+  columns:
+  - sample
+  - condition
+  - source
+  - metric
+  - value
+  - numerator
+  - denominator
+  - bin_size
+  - detail
+  note: 'metric trans_fraction, cis_long_fraction or cis_long_short_ratio; source matrix (every sample) or report
+    (when the dataset registers a statistics report); bin_size is the matrix resolution the row was read at.'
+limits:
+- text: 'A dataset without a registered statistics report gets the matrix rows only; the exact 20 kb split needs the
+    report rows (the matrix gives it from bin starts, bins of at most 10 kb), so a sample whose map has no bins of at
+    most 10 kb (e.g. a .hic converted at a coarser bin size) and no registered report has no 20 kb value.'
+  when: {}
+- text: 'The matrix 20 kb split needs bins of at most 10 kb (matrix QC reads the coarsest stored resolution not
+    coarser than 10 kb); a map without them (a .hic read through its cooler conversion at a coarser bin size, an mcool without
+    a 10 kb resolution) gets an empty value with the reason, not a number from coarse bins.'
+  when: {}
+card_value:
+- table: contact_fractions/fractions.tsv
+  where:
+    metric: trans_fraction
+    source: matrix
+  rows_by:
+  - condition
+  value: value
+  of:
+  - numerator
+  - denominator
+  label: trans fraction (contacts between chromosomes over all contacts, from the matrix)
+- table: contact_fractions/fractions.tsv
+  where:
+    metric: cis_long_fraction
+  rows_by:
+  - condition
+  - source
+  value: value
+  label: share of cis contacts at least 20 kb apart ({source})

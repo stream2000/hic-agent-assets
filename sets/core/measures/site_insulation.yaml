@@ -1,0 +1,159 @@
+kind: measure
+measure: site_insulation
+title: On-diagonal pileup at 1D sites (peaks, TSS, boundaries) and the insulation across them
+says: 'At one set of 1D sites (peaks, TSS, boundaries; site_sets), each sample''s on-diagonal pileup: the O/E window
+  +-site_flank around every site (cooltools.pileup on the 1D features, O/E over the sample''s own distance expected),
+  averaged over the sites on the pixels valid in every sample. Its insulation strength is coolpup.py''s: the mean of
+  the two within-side quadrants over the mean of the two cross quadrants (centre row and column and the first two
+  diagonals left out); > 1 = the sites separate the contacts on their two sides. Pairs of samples are compared as
+  |log2(insulation_b / insulation_a)|, treated against control from the cross-condition pairs, beside the
+  within-control and within-treated pairs. The pileup figure shows the mean O/E of each sample.'
+user_says:
+- on-diagonal pileup centred on peaks or other 1D sites, not on loops
+- how strongly do CTCF sites insulate across them, from the pileup
+- average Hi-C map around CTCF sites
+- local pileup at binding sites
+- insulation at peaks or TSS
+- aggregate contact map around boundaries
+- does insulation at these sites change after treatment
+unit: insulation strength (within-side over cross-quadrant mean O/E; 1 = no insulation); the pair table is the
+  absolute log2 ratio, the direction is read from each sample's value
+sign: none
+source:
+  paper:
+  - flyamer2020
+  - open2c2024
+  tool: 'cooltools 0.7.0 pileup on 1D features (on-diagonal snippets, O/E with expected_df); coolpup.py 1.1.0
+    lib/numutils.py get_insulation_strength (ignore_central=0, ignore_diags=2) on the mean pileup; coolpup.py
+    flip_snip_func for minus-strand sites'
+pair_value: absolute log2 ratio of the insulation strengths of two samples
+sample_quantity: coolpup.py insulation strength of the sample's mean O/E on-diagonal pileup at the sites
+sample_unit: insulation strength
+fragment: site-pileup-change
+output: pairs
+secondary_outputs:
+- fragment: site-pileup-change
+  output: figure
+needs:
+  samples: 2
+depends:
+- expected
+- measure_loops
+- sample_pair_difference
+- pair_contrast
+- plot_site_pileup
+bias: The sites are the caller's; a site set called in one condition (the untreated peaks) is measured in every
+  sample at the same positions, so a change at sites lost in the treatment is part of the reading. Pixels count only
+  where valid in every sample, so the samples' means rest on the same pixels. O/E cancels deterministic depth
+  scaling, as for loop strength at fixed loops, so the pileup is read at full depth (no same-depth draw).
+baselines:
+- pairs of control replicates and pairs of treated replicates (the sites are the same for every sample)
+- shifted control sites (site_shift_controls > 0, site_insulation_shifted_control)
+primary: The insulation strength of each sample's mean on-diagonal pileup at the sites; the log2 ratio of each
+  cross-condition pair
+secondary:
+- each site's own insulation strength (measure_loops/values.tsv)
+- the mean pileup (measure_loops/cells.tsv) and its figure
+not_primary: The mean of the per-site strengths (a per-site ratio of sparse quadrants is noisy); coolpup.py reads
+  the strength of the mean pileup.
+verdict:
+  by: pair_contrast
+  value: difference
+  direction: distance
+  directional: false
+  within: both
+  result_key: site_insulation
+qualifiers: []
+fixed:
+  pileup: cooltools.pileup on the 1D features, O/E over each sample's own expected_cis balanced.avg
+  pixels: a pixel counts where it is finite in every sample (common pixel support)
+  readout: coolpup.py 1.1.0 insulation strength, ignore_central 0, ignore_diags 2, on the mean pileup
+delivers:
+- quantity: Insulation strength at the sites, each sample
+  table: measure_loops/summary.tsv
+  columns: [sample, condition, metric, value, n_features, n_eligible, n_valid, not_evaluable]
+  where:
+    metric: [site_insulation, site_insulation_shifted_control, site_insulation_over_shifted_control]
+  note: 'site_insulation is coolpup.py''s insulation strength of the mean O/E pileup (> 1 insulating); n_features =
+    sites on the analysed chromosomes, n_eligible = sites whose own window has a valid within-side and cross pixel.
+    With shifted controls: the control''s strength, and the strength of the pileup divided pixel by pixel by its
+    control (coolpup.py''s normalisation by controls).'
+- quantity: Insulation change per pair
+  table: sample_pair_difference/pairs.tsv
+  columns: [analysis, metric, sample_a, condition_a, sample_b, condition_b, value_a, value_b, difference]
+  where:
+    metric: site_insulation
+  note: difference = |log2(b / a)|; analysis is the label of the site pileup (sites), metric names the quantity.
+- quantity: Whether the insulation change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns: [analysis, condition, within_reference_max, within_condition_max, across_min, margin, verdict]
+  where:
+    analysis: site_insulation
+- quantity: Mean on-diagonal pileup of each sample
+  table: measure_loops/cells.tsv
+  columns: [sample, offset_x, offset_y, value_mean, n_valid]
+  note: Offsets in bins from the site; value_mean the mean O/E; the figure is plots/site_pileup.png.
+- quantity: Insulation strength at each site
+  table: measure_loops/values.tsv
+  columns: [feature_id, sample, condition, metric, value]
+  note: Sites in measure_loops/anchors.tsv (same feature_id).
+limits:
+- text: 'cooler/mcool only: measure_loops reads the cooler (no Juicer path); a .hic dataset needs its .mcool.'
+  when: {}
+- text: The strength reads the quadrants of the window +-site_flank; a wider window reads insulation over a longer
+    range, so values at different site_flank are not comparable.
+  when: {}
+card_value:
+  table: measure_loops/summary.tsv
+  where:
+    metric: site_insulation
+  rows_by:
+  - condition
+  value: value
+  mean: true
+  label: Insulation strength at the sites (coolpup.py, mean pileup) of each condition
+family: site_insulation
+golden:
+- site_insulation
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:10000
+    source:
+      library: 'site scale: nearest 10 kb; the C14 study rows pile up 1D sites at 10 kb (vocabulary/scales/site_bin_size)'
+  site_flank:
+    level: runtime_slot
+    multiple_of: bin_size
+    default: 100000
+    source:
+      library: half-window of the pileup, a multiple of the bin size
+  site_shift_controls:
+    level: runtime_slot
+    default: 0
+    source:
+      tool: coolpuppy
+      version: 1.1.0
+      where: shifted controls (--nshifts); off unless asked, adds a baseline
+  flip_negative_strand:
+    level: profile_overridable
+    default: false
+    source:
+      tool: coolpuppy
+      version: 1.1.0
+      where: --flip_negative_strand (off by default)
+  measure_loops.common_support:
+    level: locked
+    default: pixel
+    source:
+    - paper: flyamer2020
+      where: the pileup procedure (coolpup.py) this value parameterizes; the paper leaves open which pixels count when samples
+        differ
+    - library: 'a library choice, not a value from the paper (D98): a pixel counts only where it is finite in every sample;
+        pinned by the golden reference site_insulation'
+  measure_loops.expected_value_col:
+    level: locked
+    default: balanced.avg
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: expected_cis balanced.avg

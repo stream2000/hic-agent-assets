@@ -1,0 +1,4 @@
+name: bootstrap_seed
+type: int
+unit: integer
+means: 'Seed of the bootstrap resampling, only for reproducibility: the same objects and seed give the same interval.'

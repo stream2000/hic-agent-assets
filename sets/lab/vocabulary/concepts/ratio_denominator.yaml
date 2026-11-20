@@ -1,0 +1,11 @@
+name: ratio_denominator
+type:
+- condition
+- 'null'
+unit: condition
+means: The condition whose effect is the denominator of the effect ratios (each other condition's effect divided
+  by it, per quantity, on the linear and the log2 scale); named by the caller, never guessed; empty = no ratios.
+defaults:
+  default: null
+in_question: the condition whose effect the others are expressed as a fraction of (for example the stronger of
+  two factors)

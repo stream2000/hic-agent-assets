@@ -1,0 +1,51 @@
+operators:
+  cooler_region_matrix:
+    impl: cooler_region_matrix.py
+    does: 'The contacts of one region pair of a sample''s cooler/mcool matrix (one resolution), as cooler reads them: Cooler.matrix(balance=<normalization or False>, as_pixels=True, join=True).fetch(region, region2). One row per non-empty pixel of the stored upper triangle (bin starts and ends of both regions, the value). The cooler counterpart of hic_region_matrix: the same columns, params and facts, so a step reading the pixel table cannot tell the format. normalization NONE gives the raw counts, a weight column (default weight) the balanced values count x weight1 x weight2 (NaN where a bin is masked); values=oe divides by the cis expected of the same matrix bound to expected (cooltools expected_cis from the expected operator: count.avg for NONE, balanced.avg for a weight) at the pixel''s view region and diagonal, as Juicer''s oe divides by its own expected; a pixel outside one view region (across arms) or on a diagonal the expected masks is NaN. values=pearson is the Pearson correlation map of Lieberman-Aiden et al. 2009 (Fig. 3): the O/E above for the whole view region that holds the region (the expected bound to expected is computed with view=chrom for a whole chromosome), the Pearson correlation between rows i and j of it, written for the entries of region x region2 (the stored upper triangle, finite entries only). Bins the balancing masked have no row; the near-diagonal entries the expected masks are missing and two rows are correlated over the columns where both are present.'
+    inputs:
+      matrix:
+        type: matrix
+        count: {min: 1, max: 1}
+      expected:
+        type: expected_table
+        count: {min: 0, max: 1}
+    outputs:
+      pixels:
+        type: metric_table
+        files: [result/cooler_region_matrix.tsv]
+    params:
+      region:
+        type: string
+        basis: 'The first region, chrom:start-end in bp (0-based, half-open; commas allowed) or a whole chromosome, with or without chr (chr21 and 21 are one chromosome, the library''s alias rule); cooler selects the bins that overlap [start, end), as Juicer does for hic_region_matrix.'
+      region2:
+        type: [string, 'null']
+        default: null
+        basis: 'The second region in the same form; null = the first region (an intra-region map).'
+      resolution:
+        type: int
+        unit: bp
+        basis: 'Bin size of the table; must be the bin size of the bound matrix (one resolution of an mcool; refused otherwise). No default: a map display chooses its bin size by the region size.'
+      normalization:
+        type: string
+        default: weight
+        basis: 'NONE (raw counts) or the name of a balancing column of the matrix (refused otherwise). weight is the default column name of cooler balance and the cooler/cooltools API (Cooler.matrix(balance=True) reads it).'
+      values:
+        type: string
+        default: observed
+        basis: 'observed or oe (observed over the cis expected), the same two matrix kinds as hic_region_matrix (juicer_tools dump observed|oe), or pearson (correlation-map measures only; the Pearson correlation of the rows of the O/E of the whole view region, Lieberman-Aiden et al. 2009; hic_region_matrix values=pearson is Juicer''s own, juicer_tools pearsons). oe and pearson need the expected table of the same matrix and normalization.'
+    reads_facts:
+      matrix: [sample, condition, reference, binning]
+      expected: [source_matrix, weight_column, contact_type, view_regions]
+    checks: []
+    report: [n_pixels]
+    sources: [_common.py, _chromnames.py]
+    reference:
+      source: cooler 0.10 (Abdennur & Mirny 2020, doi:10.1093/bioinformatics/btz540) and cooltools 0.7.0 expected_cis, in the hicagent-assets image
+      script: cooler.Cooler.matrix(balance, as_pixels=True, join=True).fetch; cooltools.api.expected.expected_cis (through the expected operator)
+      same:
+      - 'cooler''s own selector called as it is; the values are copied unchanged (balanced = count x weight1 x weight2, NaN at masked bins).'
+      - 'The columns chrom1 start1 end1 chrom2 start2 end2 value, the params region/region2/resolution/normalization/values and the facts of hic_region_matrix.'
+      differs:
+      - 'pearson is computed here, with no cooler or cooltools function behind it (cooltools 0.7.0 eigs_cis decomposes O/E - 1 and builds no correlation matrix): numpy on the dense O/E of the view region, as the definition of Lieberman-Aiden et al. 2009 reads. Its reference is core-set D references/contact_correlation_map (a pandas pairwise-complete correlation of the same O/E, written apart from this code).'
+      - 'oe is computed here: the pixel value over the expected table''s count.avg (NONE) or balanced.avg (weight) at the same view region and diagonal |start2 - start1| / resolution. Juicer computes its own expected inside dump; the two expected definitions differ (Juicer: one per chromosome and distance over its normalization; cooltools: per view region over the valid pixels).'
+      - 'oe is refused for a pair on two chromosomes: a cis expected has no value there.'

@@ -1,0 +1,5 @@
+name: pileup_classes
+type: list
+unit: annotation classes
+means: Annotation classes of the fixed domains piled up (domain-rescaled local pileup, one per class); all = every
+  domain.

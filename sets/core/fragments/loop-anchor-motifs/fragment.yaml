@@ -1,0 +1,22 @@
+format: 1
+kind: fragment
+name: loop-anchor-motifs
+does: 'Measures motif orientation at loop anchors: the control condition''s peak replicates are first combined into reproducible peaks (combine_peaks, the same job as in loop-anchor-peaks); for the fixed loop positions and each sample''s own calls, each anchor takes the strand of the motif (for example CTCF) in the peaks it overlaps; loops with an orientation at both ends are classed as convergent, divergent or one of two tandem orientations; the convergent fraction is compared with a baseline in which anchor strands are assigned to the left and right ends at random (loop_anchor_motifs). Full depth only.'
+inputs:
+  positions: {type: loop_set, count: {min: 1, max: 1}}
+  calls: {type: loop_set}
+  peaks: {type: peak_set}
+  motifs: {type: motif_set, count: {min: 1, max: 1}}
+parameters:
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  peak_replicates: {type: string, basis: 'How peak replicates of one condition are combined (reproducible, union, each).'}
+  peak_flank_bins: {type: int, basis: 'Bins added on each side of a position (boundary, loop anchor) before looking for a peak.'}
+  motif_rule: {type: string, basis: 'How orientation is set when an anchor has several motif sites: unanimous (only when all are on one strand) or best_score (the highest-scoring site).'}
+  random_draws: {type: int, basis: Number of draws of the random baseline (also the number of label shuffles).}
+  random_seed: {type: int, basis: 'Seed of the random baseline, only for reproducibility.'}
+steps:
+- {id: combined, operator: combine_peaks, in: {peaks: peaks}, params: {rule: $peak_replicates}}
+- {id: motifs, operator: loop_anchor_motifs, in: {loops: [positions, calls], peaks: combined, motifs: motifs}, params: {reference_condition: $reference_condition, flank_bins: $peak_flank_bins, random_draws: $random_draws, random_seed: $random_seed, rule: $motif_rule}}
+outputs:
+  loops: {type: metric_table, from: motifs.loops}
+  summary: {type: metric_table, from: motifs.summary}

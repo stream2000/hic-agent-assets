@@ -1,0 +1,479 @@
+operators:
+  plot_pairs:
+    impl: plot_pairs.py
+    does: 'Criterion plot of one measure: reads the pair tables the criterion reads (same filter and parameters),
+      one panel per analysis (branch, window, tolerance, distance band); one point per sample pair, grouped on the
+      x axis as "within condition" or "across conditions", with a marker per seed at equal depth; the panel title
+      gives the verdict word and margin of each compared condition (from pair_contrast.judge, the same number as
+      the verdict card); the dashed line is the within-condition bound and the solid line the across-condition bound
+      (with one seed); branch and window labels are written in words (full depth, same depth); the caption says
+      in one sentence what each line is and what a solid line above the dashed line means; one colour per compared
+      condition (solid and dashed line in the same colour, the legend gives the condition name); the y axis shows
+      the pair_value registered for the measure.'
+    inputs:
+      pairs:
+        type:
+        - metric_table
+        - compartment_pairs
+        count:
+          min: 1
+    outputs:
+      figure:
+        type: figure
+        files:
+        - result/plots
+    params:
+      value:
+        type: string
+        basis: Column of the pair table that holds each pair's value (the criterion's value).
+      direction:
+        type: string
+        default: distance
+        basis: distance or similarity (as the criterion).
+      within:
+        type: string
+        default: both
+        enum:
+        - both
+        - reference
+        basis: Which within-condition pairs are taken (as the criterion).
+      directional:
+        type: bool
+        default: false
+        basis: Whether A→B and B→A are different quantities (as the criterion).
+      orientation:
+        type: string
+        default: reference_to_condition
+        enum:
+        - reference_to_condition
+        - condition_to_reference
+        basis: Which direction of a directional table is taken (as the criterion).
+      reference_condition:
+        type: condition
+        basis: Control condition (as the criterion).
+      filter:
+        type: mapping
+        default: {}
+        basis: Only rows where these columns equal the given values (as the criterion).
+      result_key:
+        type: string
+        default: ''
+        basis: Name of the measure in the figure title; not used in the computation.
+      title:
+        type: string
+        default: ''
+        basis: Main title of the figure (the name of the measure); empty takes result_key; not used in the computation.
+      value_label:
+        type: string
+        default: ''
+        basis: What the y axis says "the number of one sample pair" is (the pair_value registered for the measure);
+          empty writes the column name; not used in the computation.
+      name:
+        type: string
+        basis: File name (result/plots/<name>.png, .tsv); not used in the computation.
+      formats:
+        type: list
+        default:
+        - png
+        basis: Which figure formats to write (png, pdf). The CustardPy scripts write pdf (drawSquarePair:88 and
+          others); png by default for people to look at, add pdf for a vector figure.
+    reads_facts:
+      pairs: []
+    checks: []
+    report:
+    - verdicts
+    sources:
+    - _plotting.py
+    - _limits.py
+    - pair_contrast.py
+    - replicate_noise.py
+    - _filters.py
+    reference:
+      source: none
+      script: none
+      basis: Plot of a layered-set criterion (pair_contrast, replicate against replicate); CustardPy has no such
+        plot. The verdict word and margin are computed directly with pair_contrast.judge.
+      same:
+      - Verdict word and margin are the same as in the criterion step and the verdict card
+      differs:
+      - CustardPy has no plot of this kind
+  plot_table:
+    impl: plot_table.py
+    does: 'Draws any table a run delivers as bars, lines or points: x, y, the colour column and the facet columns
+      are parameters; rows are first taken by filter. The default plot for measures judged by a text rule (fraction
+      with a peak, per-loop class, trend); can also draw any delivered table.'
+    inputs:
+      tables:
+        type:
+        - metric_table
+        - overlap_table
+        - compartment_metrics
+        - compartment_region_strength
+        count:
+          min: 1
+    outputs:
+      figure:
+        type: figure
+        files:
+        - result/plots
+    params:
+      x:
+        type: string
+        basis: Column on the x axis.
+      y:
+        type: string
+        basis: Column on the y axis (numeric).
+      hue:
+        type: string
+        default: ''
+        basis: Column to colour by; empty means one colour.
+      facet:
+        type: list
+        default: []
+        basis: Columns to facet by; a column with only one value in the table is not faceted.
+      kind:
+        type: string
+        default: bar
+        enum:
+        - bar
+        - line
+        - point
+        basis: Bars, lines or points.
+      filter:
+        type: mapping
+        default: {}
+        basis: Only rows where these columns equal the given values are drawn.
+      title:
+        type: string
+        default: ''
+        basis: Overall title of the figure.
+      name:
+        type: string
+        basis: File name; not used in the computation.
+      formats:
+        type: list
+        default:
+        - png
+        basis: Which figure formats to write (png, pdf).
+    reads_facts:
+      tables: []
+    checks: []
+    report: []
+    sources:
+    - _plotting.py
+    - _limits.py
+    - _filters.py
+    reference:
+      source: none
+      script: none
+      basis: A generic table plot; CustardPy has no counterpart.
+      same: []
+      differs:
+      - CustardPy has no matching plot
+  plot_apa:
+    impl: plot_apa.py
+    does: 'APA plot: reads the pileup cell table of measure_loops, one heatmap per sample (and branch, seed); each
+      cell is the mean O/E at loop centre ±flank; all panels share one colour scale (1 to the largest cell value);
+      the title gives the APA of the central center_window² cells, the same number as the measure_loops summary.'
+    inputs:
+      cells:
+        type: pileup_cells
+        count:
+          min: 1
+    outputs:
+      figure:
+        type: figure
+        files:
+        - result/plots
+    params:
+      center_window:
+        type: int
+        default: 3
+        basis: Side length (bins) of the centre whose O/E the title reads, as center_window of measure_loops.
+      name:
+        type: string
+        basis: File name; not used in the computation.
+      formats:
+        type: list
+        default:
+        - png
+        basis: Which figure formats to write (png, pdf).
+    reads_facts:
+      cells: []
+    checks: []
+    report: []
+    sources:
+    - _plotting.py
+    - _limits.py
+    reference:
+      source: none
+      script: none
+      basis: CustardPy 3.5.1 has no script that draws APA (cooltools_dots.py only draws an example of dots, lines
+        59 and 83). The cells are measure_loops' own pileup.
+      same: []
+      differs:
+      - CustardPy has no APA plot
+  plot_saddle:
+    impl: plot_saddle.py
+    does: 'Saddle plot: reads the saddle cell table (sum and count for each pair of E1 groups), one panel per sample
+      (and branch, seed), log2(O/E) centred on 0, blue-white-red; the first and last groups, where cooltools puts
+      bins outside the quantile range, are dropped; the title gives the compartment strength computed from the same
+      cell table with corner_bins (cooltools saddle_strength, the same number as compartment_strength).'
+    inputs:
+      cells:
+        type: saddle_cells
+        count:
+          min: 1
+    outputs:
+      figure:
+        type: figure
+        files:
+        - result/plots
+    params:
+      corner_bins:
+        type: int
+        default: 10
+        basis: Number of groups in the corner blocks for the compartment strength in the title, as corner_bins of
+          saddle.
+      log2_limit:
+        type: float
+        default: 1.0
+        basis: Lower and upper limit of the colour scale, ±log2(O/E). CustardPy hands this to cooltools saddleplot,
+          whose default colour scale is log-scaled with the range taken from the data (cooltools_eigs.py:281-286);
+          here it is fixed at ±1 (two-fold enrichment or depletion), so samples are comparable.
+      track_label:
+        type: string
+        default: reference E1
+        basis: Words for the E1 track whose quantiles group the bins, written on both axes (for example "E1 of the
+          pooled control map"), so the figure says whose E1 it is grouped by; not used in the computation.
+      name:
+        type: string
+        basis: File name; not used in the computation.
+      formats:
+        type: list
+        default:
+        - png
+        basis: Which figure formats to write (png, pdf).
+    reads_facts:
+      cells: []
+    checks: []
+    report: []
+    sources:
+    - _plotting.py
+    reference:
+      source: CustardPy 3.5.1
+      script: /opt/scripts_custardPy/cooltools_eigs.py
+      lines: 260-310
+      basis: The lab pipeline draws the saddle after eigs with cooltools.saddle (38 groups, 2.5% dropped at each
+        end) and saddleplot, and also draws a saddle strength curve.
+      same:
+      - The saddle itself is the sums/counts of cooltools.saddle; O/E uses the cis expected
+      differs:
+      - The grouping is set by the saddle action (layered-set default 50 groups, qrange [0,1]), not the lab's 38
+        groups and qrange (0.025, 0.975); the plot only draws the cells and does not change the grouping
+      - Draws log2(O/E) itself with imshow, not with cooltools saddleplot (which adds E1 histogram bars at the margins);
+        no strength curve, the title gives one strength
+  plot_decay_ratio:
+    impl: plot_decay_ratio.py
+    does: 'P(s) against the control by distance: reads decay_ratio''s table and draws, per compared condition, each
+      sample''s log2 ratio to the control mean (thin) and the condition''s (thick) against the bin''s geometric
+      mid-distance on a logarithmic axis, full depth only, with a zero line at the control level.'
+    inputs:
+      ratios:
+        type: metric_table
+        count:
+          min: 1
+    outputs:
+      figure:
+        type: figure
+        files:
+        - result/plots
+    params:
+      name:
+        type: string
+        basis: File name; not used in the computation.
+      formats:
+        type: list
+        default:
+        - png
+        basis: Which figure formats to write (png, pdf).
+    reads_facts:
+      ratios: []
+    checks: []
+    report: []
+    sources:
+    - _plotting.py
+    reference:
+      source: cooltools 0.7.0
+      script: cooltools/api/expected.py
+      lines: logbin_expected, bin_layout="fixed"
+      basis: The ratio of two P(s) curves on fixed log bins, drawn against distance; the original overview delivered
+        the same log2 ratio per log bin (compare_to_reference analysis=decay) without a figure.
+      same:
+      - log2 ratio to the control mean per log bin, as decay_ratio delivers it
+      differs:
+      - a figure; full depth only
+  plot_decay_slope_curve:
+    impl: plot_decay_slope_curve.py
+    does: 'The local slope of P(s) against distance: reads contact_decay''s slope tables, the rows kind=local and
+      region=combined (derivative of log P against log s between adjacent log bins of the combined balanced curve),
+      one line per sample (colour by condition, line style by replicate), log distance axis, only from min_distance
+      up.'
+    inputs:
+      slopes:
+        type: decay_slopes
+        count:
+          min: 1
+    outputs:
+      figure:
+        type: figure
+        files:
+        - result/plots
+    params:
+      min_distance:
+        type: int
+        default: 10000
+        unit: bp
+        basis: Only distances from this one up are drawn, as plot_decay (the lab's P(s) plot starts at 10 kb, plot_distance_count_multi.log.R:44).
+      name:
+        type: string
+        basis: File name; not used in the computation.
+      formats:
+        type: list
+        default:
+        - png
+        basis: Which figure formats to write (png, pdf).
+    reads_facts:
+      slopes:
+      - sample
+      - condition
+    checks: []
+    report: []
+    sources:
+    - _plotting.py
+    reference:
+      source: cooltools 0.7.0
+      script: cooltools/api/expected.py
+      lines: 'combine_binned_expected: slope = diff(smooth(log P)) / diff(smooth(log s))'
+      basis: The derivative of P(s) in log-log space drawn as a curve, the reading of Gassler et al. 2017 (EMBO
+        J 36:3600, its maximum near the average extruded loop size) and of the cooltools contacts-vs-distance walkthrough.
+      same:
+      - cooltools combine_binned_expected slope column of the combined curve, unchanged
+      differs:
+      - drawn per sample from min_distance up
+  plot_compartment_genome:
+    impl: plot_compartment_genome.py
+    does: 'Genome-wide compartment plot: reads each sample''s PC1 track, one panel per chromosome, E1 lines per
+      sample (style=lines) or a heatmap with one row per sample (style=heatmap).'
+    inputs:
+      tracks:
+        type: pc1_track
+        count:
+          min: 1
+    outputs:
+      figure:
+        type: figure
+        files:
+        - result/plots
+    params:
+      style:
+        type: string
+        default: lines
+        enum:
+        - lines
+        - heatmap
+        basis: Lines or heatmap. The lab script draws lines by default and a heatmap with --heatmap (plotCompartmentGenome:24,
+          58-70).
+      limit:
+        type:
+        - float
+        - 'null'
+        default: null
+        basis: The y axis (or colour scale) spans ±limit; empty takes the largest |E1| among the data drawn. The
+          lab script fixes ±0.05 (plotCompartmentGenome:59, 67), the scale of the Juicer eigenvector; cooltools
+          E1 is not on that scale.
+      chroms:
+        type: list
+        default: []
+        basis: Which chromosomes to draw; empty means all in the track.
+      name:
+        type: string
+        basis: File name; not used in the computation.
+      formats:
+        type: list
+        default:
+        - png
+        basis: Which figure formats to write (png, pdf).
+    reads_facts:
+      tracks:
+      - sample
+      - condition
+    checks: []
+    report: []
+    sources:
+    - _plotting.py
+    reference:
+      source: CustardPy 3.5.1
+      script: /opt/micromamba/bin/plotCompartmentGenome
+      lines: 44-73
+      basis: 'The lab''s genome-wide compartment plot: one row per chromosome with the PC1 of all samples overlaid,
+        or a heatmap with one row per sample (blue-white-red).'
+      same:
+      - One panel per chromosome, samples overlaid; heatmap colours 1310cc-FFFFFF-d10a3f (blue-white-red)
+      differs:
+      - The lab hard-codes human chr1–chr21 (nchr=22, range(1, nchr), lines 45 and 48); here the chromosomes in
+        the track are used
+      - The y axis is taken from the data by default (see limit), not ±0.05
+  plot_boundary_classes:
+    impl: plot_boundary_classes.py
+    does: 'Per-boundary change plot: on the left a heatmap, one row per boundary (sorted by mean change) and one
+      column per sample pair (control replicate a → other sample b), the colour being the change b − a of that pair
+      at that boundary (red = larger); on the right one bar per across-condition pair, split into the fractions
+      weakened, within noise and strengthened; the dashed vertical line is the fraction beyond the bound between
+      control replicates (the noise reference). One figure per branch, depth seed and window.'
+    inputs:
+      pairs:
+        type: metric_table
+        count:
+          min: 1
+      positions:
+        type: metric_table
+        count:
+          min: 1
+    outputs:
+      figure:
+        type: figure
+        files:
+        - result/plots
+    params:
+      name:
+        type: string
+        basis: File name; not used in the computation.
+      formats:
+        type: list
+        default:
+        - png
+        basis: Which figure formats to write (png, pdf).
+    reads_facts:
+      pairs: []
+      positions: []
+    checks: []
+    report: []
+    sources:
+    - _plotting.py
+    - _limits.py
+    reference:
+      source: CustardPy 3.5.1
+      script: /opt/micromamba/bin/custardpy_clustering_boundary
+      lines: custardpy_clustering_boundary:161-194
+      basis: The lab draws a heatmap of the insulation difference of each boundary across samples (heatmap.diff.clustered,
+        sns.heatmap bwr_r, rows ordered by Ward clustering).
+      same:
+      - One row per boundary, one column per sample (pair), blue-white-red
+      differs:
+      - Rows sorted by mean change, no Ward clustering (the number of clusters is a lab parameter that the measure's
+        verdict does not use)
+      - Columns are changes of one replicate against one replicate (the layered set's per-boundary classes are made
+        on these pairs); the colour scale is the 98th percentile of |change|, red = larger (in the lab's bwr_r red
+        = smaller)
+      - The class fraction bars on the right are the layered-set measure's own numbers (not in the lab)

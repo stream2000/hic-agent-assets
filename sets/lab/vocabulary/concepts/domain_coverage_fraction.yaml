@@ -1,0 +1,5 @@
+name: domain_coverage_fraction
+type: float
+unit: fraction
+means: Strict minimum fraction of full fixed-domain bases covered by one reference class or the source cumulative
+  classes.

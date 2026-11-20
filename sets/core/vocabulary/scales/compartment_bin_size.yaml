@@ -1,0 +1,10 @@
+name: compartment_bin_size
+family: compartment-family
+says: 'A/B compartments: orientation, switching, PC1 correlation, compartment strength (cis and trans)'
+type: int
+unit: bp
+means: Analysis resolution of the compartment family.
+dataset_key: compartment_bin_size
+basis: ' By default the dataset''s compartment_bin_size; when the dataset gives none, the resolution shared by
+  the selected data closest to 100 kb. 100 kb is the example resolution of the cooltools compartment and saddle
+  tutorials, not a fixed requirement.'

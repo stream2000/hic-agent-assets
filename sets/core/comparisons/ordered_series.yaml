@@ -1,0 +1,6 @@
+title: Step changes and overall trend in an ordered series
+course:
+  operator: trajectory_steps
+  params: {order: $condition_order, ruler_condition: $reference_condition, result_key: $analysis}
+  outputs: [summary, steps]
+readings: [steps, summary]

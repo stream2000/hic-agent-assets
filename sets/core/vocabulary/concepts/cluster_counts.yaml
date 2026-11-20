@@ -1,0 +1,8 @@
+name: cluster_counts
+type: list[int]
+unit: cluster count list
+means: 'Switch: numbers of clusters of hierarchical clustering (1 - SCC as distance), one cut per k; an empty
+  list does not cluster, and the number of clusters is not set by the number of conditions.'
+defaults:
+  default: []
+switch: true

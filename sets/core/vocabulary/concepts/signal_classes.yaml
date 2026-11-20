@@ -1,0 +1,7 @@
+name: signal_classes
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], each registered 1D signal in A against B compartment bins (Mann-Whitney U); on when signal_by_compartment is named, otherwise off.'
+defaults:
+  default: []
+switch: true

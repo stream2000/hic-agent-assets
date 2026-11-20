@@ -1,0 +1,32 @@
+operators:
+  registered_loop_set:
+    impl: registered_loop_set.py
+    # words that name this verb in a template's text (delivers notes, card limits): checked against the plan
+    named_in_text: [registered loop calls]
+    does: A sample's registered loop calls (the dataset's files.features.loop, e.g. Juicer HiCCUPS merged loops) as a loop set, in place of calling loops on its matrix. Only intra-chromosomal loops on the analysed chromosomes are kept; chromosome names follow the matrix. Nothing is re-called or filtered. The set records the sample, its condition and the detector the registry names (files.features.loop.algorithm).
+    inputs:
+      matrix:
+        type: matrix
+        count: {min: 1, max: 1}
+    outputs:
+      loops:
+        type: loop_set
+        files: [loops.parquet, loops.bedpe]
+        identity:
+          reference: inherit
+          binning: inherit
+    params:
+      chroms: {type: list, default: [], basis: Chromosomes to keep; an empty list keeps every chromosome of the matrix.}
+    reads_facts:
+      matrix: [sample, condition, features, reference]
+    checks: []
+    report: []
+    sources: [_custardpy.py, measure_features.py, loop_backgrounds.py, overview_science.py, tad_strength.py]
+    reference:
+      source: lab pipeline output
+      script: CustardPy 3.5.1 scripts_juicer (call_HiCCUPS.sh, merged_loops.bedpe)
+      basis: The lab pipeline calls loops with Juicer HiCCUPS at 5, 10 and 25 kb and merges them (merged_loops.bedpe); the registry records that file per sample. Reading it is the lab's own loop set for the sample (Rao 2014 HiCCUPS; Durand 2016 Juicer).
+      same:
+      - The file is read by the one reader every verb uses for registered features (_custardpy.registered_features), so the loop set, the lab-product counts (loop_annotations) and loop matching see the same loops.
+      differs:
+      - Inter-chromosomal loops and chromosomes outside the analysis are dropped (every loop measure here is cis).

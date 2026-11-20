@@ -1,0 +1,6 @@
+name: random_draws
+type: int
+unit: draws
+means: Number of draws of the random baseline (also the number of label shuffles).
+aliases:
+- n_draws

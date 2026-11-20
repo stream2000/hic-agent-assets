@@ -1,0 +1,15 @@
+name: compartment_axis
+type: string
+unit: axis name
+means: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with
+  GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default;
+  where E2 correlates more strongly with GC than E1 the pc1_orientation check stops the run, and gc is one way
+  on.'
+defaults:
+  default: E1
+limits:
+- text: 'With compartment_axis gc the compartment track of a region is the eigenvector most correlated with GC,
+    not necessarily the first: axis_index in the compartment_orientation table gives which one per sample and
+    region, and samples or regions can use different eigenvectors.'
+  when:
+    compartment_axis: gc

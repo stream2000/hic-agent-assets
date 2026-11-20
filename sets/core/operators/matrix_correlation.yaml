@@ -1,0 +1,59 @@
+operators:
+  matrix_correlation:
+    impl: matrix_correlation.py
+    interpreter: [python3]
+    environment: hicexplorer-3.7.2
+    does: 'Pearson or Spearman correlation between the contact matrices of every pair of samples, by HiCExplorer 3.7.2 hicCorrelate run unchanged in the HiCExplorer image (Ramirez et al. 2018; the tool''s help text): each cooler/mcool matrix at bin_size is written as raw counts in HiCExplorer h5 by the tool''s own converter (hicConvertFormat --load_raw_values), then hicCorrelate compares all samples in one call: intra-chromosomal pixels only, upper triangle, the main diagonal set to 0, bins without any contact in a compared sample removed (the union over the samples), log1p of the values when log1p is true, distances in [lo, hi) when distance_range is given, and for each pair the pixels whose two values sum to more than 1, then scipy pearsonr or spearmanr. One row per ordered pair of different samples (sample_a, sample_b, their conditions, method, r). It is not HiCRep SCC (replicate_similarity): no smoothing and no stratification by distance, so the value is dominated by the distance decay that every Hi-C map shares (Yang et al. 2017).'
+    inputs:
+      matrices:
+        type: matrix
+        count: {min: 2}
+    outputs:
+      correlation:
+        type: metric_table
+        files: [result/matrix_correlation/correlation.tsv]
+    params:
+      bin_size:
+        type: int
+        unit: bp
+        basis: 'Resolution of the compared matrices (an mcool resolution); the matrices read must have this bin size (refused otherwise).'
+      chroms:
+        type: 'list[string]'
+        default: []
+        basis: 'Chromosomes compared (hicCorrelate --chromosomes); empty = every chromosome of the matrices.'
+      method:
+        type: string
+        basis: 'pearson or spearman (hicCorrelate --method; the tool''s default is pearson). The two coefficients are not comparable with each other, so each measure fixes one.'
+      log1p:
+        type: bool
+        default: false
+        basis: 'hicCorrelate --log1p: the values are log1p(count) before the pair filter and the correlation (off by default in the tool). It changes Pearson only: on integer counts the filter keeps the same pixels (a + b > 1 holds exactly when log1p(a) + log1p(b) > 1), and a rank correlation is unchanged by log1p.'
+      distance_range:
+        type: ['list[int]', 'null']
+        default: null
+        basis: 'hicCorrelate --range lo:hi in bp: pixels whose bin distance d satisfies lo//bin_size <= d <= hi//bin_size - 1 (as the tool''s code computes it); null = every intra-chromosomal distance (the tool''s default).'
+    reads_facts:
+      matrices: [sample, condition, sampling]
+    checks: []
+    report: [n_samples, n_pairs]
+    settings:
+      values:
+        value: 'raw counts (hicConvertFormat --load_raw_values)'
+        default: 'hicmatrix multiplies a cool''s counts by its weight column when the file has one'
+        basis: 'The tool''s help: "hicCorrelate is better used on un-corrected matrices in order to exclude any changes introduced by the correction". On cooler-balanced values (each row sums to about 1) the pair filter value_a + value_b > 1 keeps no pixel and the tool stops (measured on r3mini2: 0 pixels, ValueError in pearsonr).'
+        fixed: true
+      samples_per_call:
+        value: 'all compared samples in one hicCorrelate call'
+        default: 'the tool''s usage (--matrices takes every sample)'
+        basis: 'The bins removed are the union of the empty bins of all samples of the call, so a pair''s value can depend on the other samples when one of them has an empty bin the pair has not; on r3mini2 (13 samples, 100 kb) the pairwise calls gave the same values (max difference 4e-15).'
+        fixed: true
+    reference:
+      source: 'HiCExplorer 3.7.2 (Ramirez et al. 2018, Nat Commun 9:189, doi:10.1038/s41467-017-02525-w) with HiCMatrix 15, scipy 1.7.3, numpy 1.21.5, in the HiCExplorer image (hicexplorer.3.7.2.sif, built from rnakato/hicexplorer)'
+      script: 'hicexplorer/hicCorrelate.py main() (the command hicCorrelate) and hicexplorer/hicConvertFormat.py (--load_raw_values), both in the image'
+      lines: 'hicCorrelate.py main(): filterOutInterChrCounts, diagflat(0), triu, --range, log1p, nan_bins union, "_mat.sum(axis=1) > 1", correlation_opts[method]'
+      same:
+      - 'hicCorrelate''s own main() and hicConvertFormat in the same image, every coefficient copied unchanged from the matrix main() passes to plot_correlation.'
+      - 'Checked against direct hicCorrelate calls on the same r3mini2 maps (core-set D references matrix_correlation: hc_capture.py) and against a standalone numpy/scipy implementation of the same definition: max difference 6e-15.'
+      differs:
+      - 'The coefficients are written as a table (the tool writes only a heatmap and scatter plots, which are left in the job''s scratch).'
+      - 'Raw counts are converted to h5 first, so a cool''s weight column is never applied (the tool''s recommendation); there is no balanced variant.'

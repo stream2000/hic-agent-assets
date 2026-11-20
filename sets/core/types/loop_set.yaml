@@ -1,0 +1,9 @@
+description: a set of loops (bedpe-like anchor pairs) — loop-call output or an imported loop table
+storage: parquet (+ bedpe)
+prefix: lop
+identity_fields:
+- called_on
+- derivation
+combine_checks:
+- reference_consistent
+- bins_consistent

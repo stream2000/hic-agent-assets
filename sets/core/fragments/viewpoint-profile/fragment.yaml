@@ -1,0 +1,27 @@
+format: 1
+kind: fragment
+name: viewpoint-profile
+does: 'Virtual 4C of one viewpoint per sample: each sample''s region pixel table of the window (cooler/mcool: cooler_region_matrix, balanced with the weight column, and O/E over the sample''s own cis expected; .hic with hic_maps [enabled]: hic_region_matrix, Juicer dump observed and oe in the Juicer normalization asked), then the viewpoint bin''s row along the window (viewpoint_profile), balanced and O/E, and the figure (plot_viewpoint). Nothing is judged: a profile is looked at.'
+inputs:
+  matrices: {type: matrix}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the same samples, read only with hic_maps [enabled].'}
+parameters:
+  viewpoint: {type: string, basis: 'The viewpoint of a virtual 4C, chrom:position in bp (or chrom:start-end, its midpoint), in the data''s chromosome spelling.'}
+  viewpoint_region: {type: string, basis: 'The window of a virtual 4C, chrom:start-end in bp around the viewpoint (e.g. the viewpoint +-2 Mb).'}
+  bin_size: {type: int, basis: Analysis resolution.}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  hic_maps: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the steps that take contact maps read the samples'' .hic (Juicer dump), one per sample, instead of the cooler/mcool matrices; an empty list does not.'}
+  hic_normalization: {type: string, default: SCALE, basis: 'Normalization of .hic contact maps: NONE or a Juicer normalization the file holds (VC, VC_SQRT, KR, SCALE).'}
+steps:
+- {id: expected, operator: expected, in: {matrix: matrices}, for_each: matrices, when: {not: $hic_maps}, params: {view: chrom, chroms: $chroms, weight: weight, ignore_diags: 0, smooth: false, aggregate_smoothed: false, smooth_sigma: 0.1, intra_only: true, chunksize: 10000000}, why: 'The denominator of the O/E profile (cis expected, balanced.avg), as the loop strength expected.'}
+- {id: cooler_observed, operator: cooler_region_matrix, in: {matrix: matrices}, for_each: matrices, when: {not: $hic_maps}, params: {region: $viewpoint_region, resolution: $bin_size, normalization: weight, values: observed}}
+- {id: cooler_oe, operator: cooler_region_matrix, in: {matrix: matrices, expected: {from: expected, match: sample}}, for_each: matrices, when: {not: $hic_maps}, params: {region: $viewpoint_region, resolution: $bin_size, normalization: weight, values: oe}}
+- {id: hic_observed, operator: hic_region_matrix, in: {hic: hics}, for_each: hics, when: $hic_maps, params: {region: $viewpoint_region, resolution: $bin_size, normalization: $hic_normalization, values: observed}}
+- {id: hic_oe, operator: hic_region_matrix, in: {hic: hics}, for_each: hics, when: $hic_maps, params: {region: $viewpoint_region, resolution: $bin_size, normalization: $hic_normalization, values: oe}}
+- {id: observed, operator: viewpoint_profile, in: {pixels: [{from: cooler_observed, when: {not: $hic_maps}}, {from: hic_observed, when: $hic_maps}], matrix: [{from: matrices, when: {not: $hic_maps}}]}, params: {viewpoint: $viewpoint, region: $viewpoint_region, resolution: $bin_size, normalization: weight, values: observed}}
+- {id: oe, operator: viewpoint_profile, in: {pixels: [{from: cooler_oe, when: {not: $hic_maps}}, {from: hic_oe, when: $hic_maps}], matrix: [{from: matrices, when: {not: $hic_maps}}]}, params: {viewpoint: $viewpoint, region: $viewpoint_region, resolution: $bin_size, normalization: weight, values: oe}}
+- {id: figure, operator: plot_viewpoint, in: {profiles: [observed, oe]}, params: {name: viewpoint_profile}}
+outputs:
+  observed: {type: metric_table, from: observed}
+  oe: {type: metric_table, from: oe}
+  figure: {type: figure, from: figure}

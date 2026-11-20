@@ -1,0 +1,220 @@
+kind: measure
+unit: dimensionless intra-domain O/E; difference in O/E; positive-value log2 ratio
+sign:
+  positive: increase over reference mean in the same fixed domains
+  of:
+  - difference
+  - log2_ratio
+source:
+  paper:
+  - nakato2023
+  tool: cooltools eigs_cis and expected_cis balanced.avg; existing measure_domains; compare_to_reference
+needs:
+  samples: 1
+bias: Reference classes fixed on pooled map; descriptive comparisons only, no significance or causal claims.
+baselines:
+- atomic reference members at identical domains
+qualifiers: []
+limits:
+- text: Declared pooled or derived maps may define reference PC1 but must be excluded from biological comparison
+    members; their constituents are measured independently.
+  when: {}
+- text: This measure is the mean fixed-domain O/E of each sample (cooltools expected); the paper's Fig 6c readout,
+    the domain-rescaled local pileup, is the measure compartment_domain_pileup_change.
+  when: {}
+measure: compartment_domain_contact_change
+title: Same fixed-domain contact O/E changes by reference compartment class
+fragment: compartment-domain-contacts
+output: comparison
+secondary_outputs:
+- fragment: compartment-domain-contacts
+  output: values
+- fragment: compartment-domain-contacts
+  output: summary
+says: Mean finite upper-triangle intra-domain contact O/E using each sample own cis balanced.avg and matching diagonal
+  mask. Per-domain changes use the arithmetic mean of atomic reference members at that identical coordinate. Each
+  reference annotation class is summarised with equal domain weight on domains finite in every selected measurement
+  sample; compare its sample readouts to the reference-member mean and min/max, descriptively without significance
+  tests.
+user_says:
+- Same fixed-domain contact O/E changes by reference compartment class
+primary: Same fixed-domain contact O/E changes by reference compartment class
+secondary:
+- per-domain values and signed differences; finite and common-support counts
+- per-domain, per-condition change against the reference members at that domain, with the domain's reference E1
+fixed:
+  reference: own-sample cis expected and atomic reference-condition members at identical fixed TADs
+  support: equal-weight domains finite in all selected samples, missing retained per domain
+  metric: intra_domain_oe
+  comparison: descriptive reference-member mean/min/max; no significance test
+  denominator: each finite upper-triangle pixel divided by own-sample balanced.avg for that genomic distance; class
+    mean equally weights common finite fixed domains
+  effective_diagonals: 'The larger of configured expected-estimation ignore_diags and the source balancing mask:
+    existing expected masks balanced.avg by the weight-column metadata, and measure_domains follows the returned
+    expected/weight mask. The parameter table gives that larger value as the expected step''s ignore_diags, with the mask''s source.'
+depends:
+- compartment_call
+- compartment_reference_classes
+- compartment_domain_annotation
+- measure_domains
+- compartment_domain_signal
+- compartment_domain_readouts
+- compare_to_reference
+- compartment_domain_coverage
+- compartment_domain_changes
+delivers:
+- quantity: Same fixed-domain contact O/E changes by reference compartment class
+  table: compare_to_reference/per_condition.tsv
+  columns:
+  - condition
+  - metric
+  - value
+  - reference_value
+  - difference
+  - reference_min
+  - reference_max
+  note: Descriptive; no significance test. Metric encodes measurement and annotation class.
+  where:
+    analysis: compartment_domain_contacts
+- quantity: Contact O/E same-domain measurements and reference changes
+  table: compartment_domain_changes/domains.tsv
+  where:
+    metric: intra_domain_oe
+  columns:
+  - chrom
+  - start
+  - end
+  - feature_id
+  - annotation
+  - sample
+  - condition
+  - value
+  - n_valid
+  - n_total
+  - common_support
+  - reference_value
+  - difference
+  - log2_ratio
+- quantity: Contact O/E change per fixed TAD and condition against the reference members at that TAD
+  table: compartment_domain_changes/per_condition.tsv
+  where:
+    metric: intra_domain_oe
+  columns:
+  - chrom
+  - start
+  - end
+  - feature_id
+  - annotation
+  - reference_e1_mean
+  - condition
+  - n
+  - value
+  - reference_value
+  - difference
+  - log2_ratio
+  - member_min
+  - member_max
+  - reference_min
+  - reference_max
+  - reference_range_position
+  - common_support
+  note: 'One row per TAD and condition: value is the mean of the condition''s members at that TAD, reference_value
+    the reference members'' mean, reference_min/max their range (compare_to_reference''s rule, one TAD at a time);
+    a member missing at a TAD leaves it missing. Descriptive; no significance test.'
+- quantity: Contact O/E class summary and common finite-domain counts
+  table: compartment_domain_readouts/summary.tsv
+  where:
+    subset: contacts
+  columns:
+  - sample
+  - condition
+  - annotation
+  - metric
+  - value
+  - n_features
+  - n_eligible
+  - n_common
+  - common_feature_ids
+family: compartment_domain_contact_change
+golden:
+- compartment_domain
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+      library: 'compartment-domain scale: the resolution the data hold nearest 100 kb, the resolution of the source PC1
+        (vocabulary/scales/compartment_domain_bin_size)'
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+      library: 'whole chromosomes: no dependence on an arm table, and the view of the authors'' Fig. 6 products (25000_blocks.annotated2.tsv
+        per chromosome); arms is the other'
+  weight:
+    level: runtime_slot
+    default: weight
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: 'balance --name default: the weight column the maps carry; false reads raw counts'
+  compartment_axis:
+    level: runtime_slot
+    default: E1
+    source:
+      paper: lieberman_aiden2009
+      where: the first eigenvector as the compartment axis, oriented by GC
+    alternatives:
+    - value: gc
+      source:
+        paper: imakaev2012
+        where: the eigenvector most correlated with GC
+  class_method:
+    level: runtime_slot
+    default: quartile
+    source:
+    - tool: CustardPy
+      version: 3.6.1
+      where: 'classifyCompartment.py: strong/weak A/B by the quartiles of all finite PC1 of each chromosome (the authors''
+        add_compartment of Nakato 2023 does the same)'
+    - paper: nakato2023
+      where: 'Fig. 6 reference compartment classes: StrongA, WeakA, WeakB, StrongB by PC1 quartiles'
+    alternatives:
+    - value: signed
+      source:
+        library: separate positive and negative quantiles (sign_quantile); an explicit alternative the library offers
+  missing_class:
+    level: profile_overridable
+    default: StrongB
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: 'classifyCompartment.py: a bin without a finite PC1 fails every > test and takes the default StrongB (user
+        2026-11-16: the newest tool''s behaviour is the standard)'
+    alternatives:
+    - value: unclassified
+      source:
+        paper: nakato2023
+        where: the authors' saved class files (2023 version) leave such bins unclassified
+  sign_quantile:
+    level: runtime_slot
+    default: 0.5
+    source:
+      library: split quantile of positive PC1 (and the complementary quantile of negative PC1) of the optional signed rule;
+        read only with class_method signed; medians
+  domain_coverage_fraction:
+    level: profile_overridable
+    default: 0.7
+    source:
+      paper: nakato2023
+      where: 'annotateTAD.py of the authors'' Analysis/05_Eigen: thre=0.7, a strict greater-than on the share of the full
+        TAD length covered by one class or the ordered cumulative classes'
+  ignore_diags:
+    level: runtime_slot
+    default: 0
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'expected_cis ignore_diags: the near-diagonal offsets excluded from the expected; the effective value is the
+        larger of this and the balancing mask of the weight column (2 for a cooler balanced by cooler 0.9.3)'
+    - library: 0 adds nothing to the balancing mask; the same mask applies to the expected and to the fixed-domain O/E

@@ -1,0 +1,28 @@
+description: Loop matching by reference length class — per reference (left_sample/left_condition) and compared
+  sample pair, the reference loops of each equal-count length class (reference length quantiles; anchor-midpoint
+  distance) still matched in the query, and the query loops in the same length range that are new; plus an 'all'
+  row.
+storage: parquet (+ tsv)
+prefix: llr
+columns:
+- left_sample
+- left_condition
+- sample
+- condition
+- length_class
+- length_low_bp
+- length_high_bp
+- n_reference
+- n_retained
+- frac_retained
+- n_query
+- n_new
+- frac_new
+- tolerance_bp
+coordinate_columns: []
+label_columns:
+- sample
+- condition
+- length_class
+identity_fields: []
+combine_checks: []

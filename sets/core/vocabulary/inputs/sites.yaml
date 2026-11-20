@@ -1,0 +1,8 @@
+name: sites
+means: External sets of 1D positions to pile up on the diagonal (site_sets).
+spec:
+  type: peak_set
+  select:
+    external_sets: $site_sets
+  count:
+    min: 1

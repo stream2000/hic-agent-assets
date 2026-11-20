@@ -1,0 +1,25 @@
+format: 1
+kind: check
+name: loop_expected_matches
+title: 'Loop expected table matches the consuming matrix'
+requires: 'Loop expected table matches the consuming matrix'
+reads:
+- fact: source_matrix
+  of: expected
+- fact: weight_column
+  of: expected
+- fact: view
+  of: expected
+- fact: ignore_diags
+  of: expected
+- fact: weights
+  of: matrix
+- param: weight
+- param: view
+unit: expected × field
+hint: 'Remove {expected} and rerun'
+tests:
+  trap: tests/cases.yaml
+  twins:
+  - tests/cases.yaml
+  hint_replay: tests/cases.yaml

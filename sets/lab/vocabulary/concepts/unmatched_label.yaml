@@ -1,0 +1,4 @@
+name: unmatched_label
+type: string
+means: Caller-visible label for an accepted boundary matching none of the supplied rules (no rule hit at these
+  thresholds; not a test of independence from the factors).

@@ -1,0 +1,984 @@
+format: 1
+kind: query
+name: time-course-endpoints
+title: 'Time course endpoints: the onset of each quantity''s change, the fraction of the endpoint''s effect at each
+  time point, and whether the last step has levelled off'
+question: 'Along an ordered series of conditions (time points of a degradation or knockdown, a dose series) against
+  the control, for each quantity with one number per sample (loop number, loop strength at fixed positions, boundary
+  number, compartment strength, P(s) slope): what is the onset (the first time point whose effect exceeds the variation
+  between control replicates), what fraction of the endpoint (final time point) effect has each time point reached,
+  and is the last step still larger than the control replicate variation or has the effect levelled off (saturated)?'
+questions:
+- When does the effect of the treatment start, what fraction of the final change has each time point reached, and
+  has the change levelled off?
+- How quickly does depletion change loops and compartments over the time points, and is the last time point still
+  moving relative to control replicate variation?
+- 'Dose series or time series with a control: onset of the effect, fraction of the maximal effect at each point,
+  and whether it saturates.'
+use_when: 'Hi-C of a control condition (with replicates: they give the variation each time point is read against)
+  and a series of conditions in order (time points or doses, one sample or more each), asking when each quantity
+  starts to move, how far along each time point is and whether the last step is still moving. Give condition_order
+  (the control first, then the series); only the conditions on it and the control are used. Time points with a single
+  sample are read as weak evidence.'
+avoid_when: 'A comparison of conditions without an order (use structure-change: every structure family against the
+  control); a recovery after washout towards the control (loop-change-recovery); one family only (the matching single-family
+  template). Without a control with at least two samples there is no variation to read against: the onset and the
+  fractions are then not judged.'
+requires: []
+comparison: time_course_endpoints
+measures:
+- measure: loop_count_per_sample
+  primary: true
+  when: sample_loop_calls
+- measure: loop_strength
+- measure: compartment_strength
+- measure: boundary_count_change
+- measure: decay_slope
+- measure: reference_loops
+- measure: reference_boundaries
+- measure: reference_pc1
+parameter_overrides:
+  split_half_samples:
+    default: []
+    basis: 'Samples split into two random halves (split-half pseudoreplicates) whose difference is their own noise
+      ruler for a condition with a single sample; the card then says the evidence is weak (half depth, counting
+      noise only; ENCODE pseudoreplicates, Landt et al. 2012). Off by default in this question: the time points
+      are read against the control''s replicate pairs. Give the samples to split to turn it on; every measure judged
+      against replicate variation is then computed once more on the two halves.'
+  measures:
+    default:
+    - loop_count_per_sample
+    - loop_strength
+    - compartment_strength
+    - boundary_count_change
+    - decay_slope
+    - reference_loops
+    - reference_boundaries
+    - reference_pc1
+    - sample_grouping
+    - condition_separation
+    - library_batches
+# ---- generated below by tools/render.py from measures/ and vocabulary/; not written by hand ----
+parameters:
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  conditions: {type: 'list[condition]', default_from: dataset.other_conditions, basis: 'The conditions compared with the control, the control itself excluded.'}
+  groups: {type: mapping, default: {}, dataset_default: false, basis: 'Groups given by the caller, group names used as condition names; empty = group by the dataset''s conditions.'}
+  exclude_samples: {type: 'list[sample]', default: [], basis: Samples left out of the analysis.}
+  loop_bin_size: {type: int, default_from: 'dataset.finest_shared_resolution:mcool', dataset_default: false, basis: 'Analysis resolution of the loop family. By default the finest resolution shared by the selected data in a cooler/mcool (the loop and P(s) side evidence operators read cooler; a bin only a .hic has, e.g. 1 kb, is passed over; HiCCUPS reads the .hic at its own 5/10/25 kb); the dataset''s value is not read.'}
+  chroms: {type: 'list[string]', default_from: assembly.autosomes, basis: Chromosomes analysed.}
+  match_tolerance_bins: {type: int, default: 1, basis: 'Tolerance for two positions to count as one: starts at most this many bins apart (ends included); boundaries compare starts, loops compare each end separately.'}
+  lambda_bin_fdr: {type: float, default: 0.1, basis: 'FDR threshold within each lambda bin when calling loops (cooltools dots, not a differential contact test).'}
+  flank: {type: int, default: 100000, basis: Half-window of the loop pileup (bp).}
+  center_window: {type: int, default: 3, basis: 'Side length of the loop center readout (bins, odd).'}
+  min_distance: {type: int, default: 100000, basis: 'Only cis loops whose anchor midpoints are at least this far apart are measured (bp, closed interval).'}
+  max_distance: {type: int, default: 2000000, basis: 'Only cis loops whose anchor midpoints are at most this far apart are measured (bp, closed interval).'}
+  shift_controls: {type: int, default: 10, basis: Number of control positions per loop shifted at both ends in the same direction at the same distance; 0 turns them off.}
+  noise_quantile: {type: float, default: 0.95, basis: 'Noise cutoff for classifying each position (each boundary, each loop): this quantile of the differences between control replicates.'}
+  effect_similarity: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also compares the effects of the compared conditions with each other, object by object: for every two conditions the correlation of their effect vectors against the control (Pearson and Spearman), how much larger one effect is than the other (slope and ratio of the root-mean-square effects), and the agreement of the replicates of each condition with each other on the same readout as the ruler. Off by default; the question it answers is which conditions change the same objects alike.'}
+  plots: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], draws the registered default plot of every named measure (png and the plotted data tables under result/plots/); an empty list does not.'}
+  depth_seeds: {type: 'list[int]', default: [0, 1, 2], depth_match: true, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+  loop_depth_seeds: {type: 'list[int]', default_from: 'param:depth_seeds', depth_match: true, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml). For the loop family only (its same-depth block); set by the plan''s depth rule like depth_seeds, not by the call (give [] to leave same depth out; other values are refused).'}
+  depth_reference: {type: 'list[sample]', default: [], basis: Target sample for equal depth; empty = downsample to the shallowest of the selected samples.}
+  registered_sample_loops: {type: 'list[string]', default_from: dataset.registered_loops, basis: 'Switch: [enabled] takes each sample''s registered loop calls (the dataset''s files.features.loop, e.g. Juicer HiCCUPS) as its loops instead of calling loops with cooltools dots; the fixed positions are called on the pooled control map unless anchor_sets or registered_positions is given. On by default when every selected sample has registered loops; give [] to call loops on every sample (cooltools dots), which takes most of a loop run.'}
+  hiccups_sample_loops: {type: 'list[string]', default_from: dataset.hic_files, basis: 'Switch: [enabled] calls each sample''s loops with Juicer HiCCUPS on its .hic (hiccups_loops: juicer_tools 1.22.01 hiccups --cpu, 5/10/25 kb merged, as the lab pipeline calls it) instead of cooltools dots, when the samples have no registered loop calls to use (registered_sample_loops off). On by default when every selected sample registers a .hic; give [] to call with cooltools dots. Full depth only (the .hic is the full-depth map).'}
+  sample_loop_calls: {type: 'list[string]', default_from: loops.sample_calls, basis: 'Switch: given [enabled], each sample''s own loops are taken (called with cooltools dots, or its registered calls) for the quantities read from them: loop count, retained and gained loops, loop length, the anchor peak fraction of retained and lost loops, length classes, and the union of the samples'' calls as secondary positions. With fixed positions (anchor_sets) and no registered sample loops it is off by default: strength and per-loop change are measured at the given positions and no sample is called; on by default otherwise. Give [enabled] when the question is about the called loops themselves (how many, which are new).'}
+  anchor_sets: {type: 'list[string]', default_from: external_sets.loop_set, basis: External loop set used as fixed positions; empty = called on the pooled control map (or the reference replicates' registered loops with registered_positions).}
+  registered_positions: {type: 'list[string]', default: [], basis: 'Switch: given [enabled] and no anchor_sets, the fixed positions are the union of the reference replicates'' registered loop calls (the dataset''s files.features.loop) instead of the loops cooltools dots calls on the pooled control map; an empty list (default) calls them on the pooled map, as the old library and Rao 2014 call loops on one combined map.'}
+  paired_controls: {type: mapping, default_from: dataset.paired_controls, dataset_default: false, basis: 'Which control sample each compared sample is paired with (the control of its own batch): a condition whose every sample has one is judged on those pairs, the all-pairs verdict beside it. By default the registry''s paired_control, else the control samples of the same batch; empty when the registry gives neither; with pair_by=replicate, by replicate number. Give {} to compare every pair.'}
+  pair_by: {type: string, default: registry, basis: 'How compared samples are paired with control samples when paired_controls is not given: registry (the default) reads the registry''s paired_control, else the shared batch; replicate pairs each compared sample with the selected control sample of the same registered replicate number. replicate is an assumption the registry does not state (replicate 1 of a treatment need not have been made with replicate 1 of the control), so it is used only when asked, and the plan page and the cards say the pairs are assumed. A sample whose replicate number no selected control sample has, or with no replicate number, is not paired and is named; its condition is then judged on every pair.'}
+  between_conditions: {type: 'list[condition]', default: [], basis: 'Conditions to compare with each other, none of them the control (for example two treatments): every two of them are judged by the same rule, replicate-pair ruler and words as a condition against the control, and written to pair_contrast/between.tsv beside the verdicts against the control. Empty (the default): only each condition against the control. A comparison only exists where the measure''s pair table holds the samples of both conditions.'}
+  condition_order: {type: 'list[condition]', default: [], basis: 'Order of the conditions (a time course), given by the caller, not guessed from names; empty = no trend. When given, every measure with one number per sample (count, length, strength, P(s) slope) also gives its trend in this order (trajectory_steps, each step against replicate variation).'}
+  measures: {type: 'list[string]', default: [loop_count_per_sample, loop_strength, compartment_strength, boundary_count_change, decay_slope, reference_loops, reference_boundaries, reference_pc1, sample_grouping, condition_separation, library_batches], basis: 'The measures asked for, by their registry names: only what they are read from is computed (their tables, the steps those need, their judgment against replicate variation); the other measures of the template are left out and the plan lists them with their time. Empty = every measure of the template.'}
+  compartment_bin_size: {type: int, default_from: 'dataset.shared_resolution_near:100000', dataset_key: compartment_bin_size, basis: 'Analysis resolution of the compartment family. By default the dataset''s compartment_bin_size; when the dataset gives none, the resolution shared by the selected data closest to 100 kb. 100 kb is the example resolution of the cooltools compartment and saddle tutorials, not a fixed requirement.'}
+  view: {type: string, default_from: assembly.view, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  compartment_method: {type: string, default_from: 'dataset.matrix_format_choice:compartment_bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer', basis: 'Where each sample''s compartment E1 comes from: cooltools (cooltools eigs_cis on the cooler/mcool matrices) or custardpy_juicer (CustardPy''s own Juicer PC1 run in its image on the sample''s .hic: juicer_tools dump of the observed map with the operator''s normalization (default SCALE, CustardPy''s own; the 2023 paper''s merged control used VC_SQRT), then h1d PC1, per whole chromosome, so view must be chrom; h1d is slow: chr1 takes about 1.5 min at 100 kb, 11 min at 50 kb and over 65 min at 25 kb). The sign is set by the same GC rule either way. A sample without a .hic, and every map made here from a cooler (equal-depth draw, half, pooled control), is reported unavailable under custardpy_juicer, not computed another way.'}
+  compartment_axis: {type: string, default: E1, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1 the pc1_orientation check stops the run, and gc is one way on.'}
+  saddle_groups: {type: int, default: 50, basis: 'Number of equal-size E1 quantile groups of the saddle (cooltools digitize n_bins, qrange (0, 1)); no domain standard, the strength changes with it.'}
+  corner_bins: {type: int, default: 10, basis: 'How many of the most extreme E1 groups on each side form the AA, BB and AB corners of the compartment strength (cooltools saddle_strength index k).'}
+  compartment_depth_seeds: {type: 'list[int]', default_from: 'param:depth_seeds', depth_match: true, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml). For the compartment family only (its same-depth block); set by the plan''s depth rule like depth_seeds, not by the call (give [] to leave same depth out; other values are refused).'}
+  split_half_samples: {type: 'list[sample]', default_from: dataset.single_samples, dataset_default: false, basis: 'Samples split into two random halves (split-half pseudoreplicates) whose difference is their own noise ruler: each condition with a single sample (the control too) is judged against the distance between its two halves instead of having no replicate pair, and the card says the evidence is weak (half depth, counting noise only, not the variation between biological replicates; ENCODE pseudoreplicates, Landt et al. 2012). By default the samples that are alone in their condition (after exclude_samples and groups) and that a comparison of the plan reads the halves of (the control of a verdict, and every compared condition when the verdict reads both sides; a sample no comparison reads is not split); every measure judged against replicate variation is computed once more on the two halves. Give [] to leave it out.', default: []}
+  boundary_bin_size: {type: int, default_from: 'dataset.shared_resolution_near:25000', dataset_key: bin_size, basis: 'Analysis resolution of the boundary family. By default the dataset''s bin_size; when the dataset gives none, the resolution shared by the selected data closest to 25 kb: the default of the original multi-condition boundary template and overview (boundary_bin_size 25000), and the finest 1D resolution of the lab pipeline (CustardPy custardpy_process_cool 25/50/100 kb; custardpy_clustering_boundary 25 kb). The cooltools insulation tutorial shows 10 kb as an example, not a requirement.'}
+  windows: {type: 'list[int]', default: [200000, 500000], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  boundary_depth_seeds: {type: 'list[int]', default_from: 'param:depth_seeds', depth_match: true, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml). For the boundary family only (its same-depth block); set by the plan''s depth rule like depth_seeds, not by the call (give [] to leave same depth out; other values are refused).'}
+  threshold: {type: [string, float], default: Li, basis: 'Threshold rule for calling boundaries (Li, Otsu or a number), used only in the step that calls boundaries.'}
+  support_fraction: {type: float, default: 0.66, basis: 'Lower limit of the share of valid pixels for an evaluable bin (one rule shared by boundary calling, random positions and measurement).'}
+  tolerance_sweep_bins: {type: 'list[int]', default: [2, 5], basis: 'Further match tolerances (bins) at which boundary retention and gained boundaries are also given and judged, beside the main tolerance match_tolerance_bins (the main reading); empty = the main tolerance only.'}
+  boundary_random_draws: {type: int, default: 100, basis: Number of draws of the random baseline (also the number of label shuffles).}
+  boundary_random_seed: {type: int, default: 0, basis: 'Seed of the random baseline, only for reproducibility.'}
+  position_sets: {type: 'list[string]', default: [], basis: 'Switch: named sets of the control boundaries, each "name = atom & atom" (atoms: retained_any:<condition or sample>, retained_all:<condition or sample>, flag:<right condition>[/<right definition>], strength_retained(target=<condition or sample>, against=<control condition>, measure=insulation_depth, min_ratio=<ratio>) with no default, all; ! or ~ negates an atom); the peak-bearing share of each set and of the rest of its parent, each with its own random expectation, and the set against the rest with shuffled membership. The caller names every set and writes its rule; an empty list = none.'}
+  registered_sample_boundaries: {type: 'list[string]', default_from: dataset.registered_boundaries, basis: 'Switch: [enabled] takes each sample''s registered boundary calls at this bin size and window (the dataset''s files.boundaries, e.g. CustardPy insulation strong boundaries) as its boundaries at full depth instead of calling them on its insulation track; on by default when every selected sample has them at this bin size for every window; give [] to call boundaries on every sample. Equal-depth draws are always called (the registered calls exist only at each sample''s own depth).'}
+  registered_boundary_source: {type: string, default: boundaries, basis: 'Which registered calls registered_sample_boundaries reads as each sample''s boundaries: boundaries (the dataset''s files.boundaries, e.g. CustardPy insulation strong boundaries at the window; the default) or domain_ends (the ends of its registered domain calls, files.features.tad, e.g. Juicer Arrowhead TADs: every domain start and end as a boundary bin). Read only with registered_sample_boundaries [enabled].'}
+  profile_site_sets: {type: 'list[string]', default: [], basis: 'The name of one external site set (a peak set: CTCF peaks, TSS) around which the insulation profile is also drawn, beside the profile around the control boundaries; an empty list = the control boundaries only.'}
+  decay_bin_size: {type: int, default_from: 'dataset.finest_shared_resolution:mcool', dataset_key: decay_bin_size, basis: 'Analysis resolution of the distance-decay family. By default the dataset''s decay_bin_size; when the dataset gives none, the finest resolution shared by the selected data in a cooler/mcool (the P(s) operators read cooler; a bin only a .hic has, e.g. 1 kb, is passed over). Fine bins are enough for P(s) up to 10 Mb; at the same resolution as the loop family, equal-depth downsampling is shared once.'}
+  slope_ranges: {type: list, default: [[100000, 1000000], [1000000, 10000000]], basis: 'Distance ranges of the P(s) slope [[lo, hi], ...] (bp, ends included), one verdict per range.'}
+  ratio_range: {type: list, default: [100000, 10000000], basis: 'Distances [lo, hi] whose log bins the P(s) ratio to the control is judged on (bin mid-distance, ends included). Default 100 kb-10 Mb, its own setting (not taken from slope_ranges).'}
+  decay_depth_seeds: {type: 'list[int]', default_from: 'param:depth_seeds', depth_match: true, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml). For the decay family only (its same-depth block); set by the plan''s depth rule like depth_seeds, not by the call (give [] to leave same depth out; other values are refused).'}
+  batch_check: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], a plan that compares conditions also groups the samples by how their libraries are composed (cis fraction and distance-band shares of each matrix, library_batch_check) and compares those groups with the conditions: the card says on its first screen that batch structure may be present only when the two groupings disagree. On by default; the engine turns it off when fewer than three samples are selected; [] leaves it out.'}
+  label_check: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], a plan that compares conditions also checks, before any change is read, that each sample groups with its own condition''s replicates and that the conditions separate on the maps (sample_grouping and condition_separation: genome-wide HiCRep SCC, at equal depth when the plan''s depth rule draws it). On by default; the engine turns it off when fewer than two conditions are compared or a compared condition has a single sample (nothing to check a label against), and the plan page says which; [] leaves it out.'}
+  qc_bin_size: {type: int, default_from: 'dataset.shared_resolution_near:100000', dataset_key: bin_size, basis: 'Analysis resolution of the sample QC family (SCC, grouping). By default the dataset''s bin_size; when the dataset gives none, the resolution shared by the selected data closest to 100 kb (the main library wrote 100 kb). Not an optimum across experiments; matrix QC does not follow it and checks every resolution of the file.'}
+  qc_weight: {type: string, default: weight, basis: Named balancing column checked by QC; rebalancing after downsampling or pooling also writes this column; the original matrix is not changed.}
+  qc_similarity: {type: 'list[string]', default: [scc], basis: 'Switch: non-empty computes HiCRep SCC, the grouping proposal and the pooling rule; an empty list does matrix QC only.'}
+  weight: {type: [string, bool], default: weight, basis: Name of the balancing weight column; false uses raw counts.}
+  qc_h: {type: [int, 'null'], default: null, basis: 'Smoothing radius of HiCRep SCC. Empty (null) takes HiCRep''s trained value for the resolution, one per resolution for every data set (Yang et al. 2017 Methods: h = 20, 11, 5, 3, 1, 0 at 10, 25, 40, 100, 500 kb and 1 Mb; another bin size takes the nearest trained resolution on a log scale), so 3 at 100 kb; the value used is recorded as h and h_rule. The old library used 1 and the first layered set 10 (hicreppy''s command-line placeholder; its README asks for the htrain value). After changing h, SCC cannot be compared with old values directly.'}
+  qc_max_dist: {type: int, default: 5000000, basis: Maximum distance compared by SCC.}
+  qc_ps_distances: {type: 'list[int]', default: [1000000, 10000000], basis: Distances of the P(s) point readings; an empty list reads none.}
+  qc_defined_draw: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], replicate SCC is also computed as it is defined, on one equal-depth draw of every sample (same_depth_scc, as HiCRep subsamples both maps to equal contacts); the grouping evidence, the merge check and the label check read it beside the SCC at original depth. [] leaves that draw out: they then read the original-depth SCC table alone. Nothing in a plan turns it off (the label check leaves it on); only a call giving [] does.'}
+  qc_slope_ranges: {type: list, default: [[1000000, 10000000]], basis: 'Distance ranges of the P(s) slope [[lo, hi], ...] (bp, ends included), one verdict per range.'}
+  qc_cluster_counts: {type: 'list[int]', default: [], basis: 'Switch: numbers of clusters of hierarchical clustering (1 - SCC as distance), one cut per k; an empty list does not cluster, and the number of clusters is not set by the number of conditions.'}
+  qc_linkage_method: {type: string, default: average, basis: 'Linkage of hierarchical clustering (1 - SCC as distance, descriptive).'}
+  qc_proposal: {type: mapping, default: {}, basis: 'Grouping proposal filled in by the caller after seeing the results; empty = the dataset''s conditions, no sample excluded. Changes only the proposal table and does not recompute SCC.'}
+  qc_cis_only: {type: bool, default: false, basis: 'Rebalancing uses cis contacts only. The merged map takes it from the replicates'' weight records when they record it, and then the value given here does not apply.'}
+  qc_trans_only: {type: bool, default: false, basis: 'Rebalancing uses trans contacts only. The merged map takes it from the replicates'' weight records when they record it, and then the value given here does not apply.'}
+  qc_max_iters: {type: int, default: 2000, basis: 'Maximum number of balancing iterations (the limit measured in this project after small matrices did not converge in 200 iterations, not a field default).'}
+  qc_rescale_marginals: {type: bool, default: true, basis: Weights are rescaled after balancing so that the marginals sum to 1.}
+parameter_aliases: {loop_chroms: chroms, loop_match_tolerance_bins: match_tolerance_bins, loop_lambda_bin_fdr: lambda_bin_fdr, loop_flank: flank, loop_center_window: center_window, loop_min_distance: min_distance, loop_max_distance: max_distance, loop_shift_controls: shift_controls, loop_noise_quantile: noise_quantile, loop_effect_similarity: effect_similarity, loop_plots: plots, loop_loop_depth_seeds: loop_depth_seeds, loop_depth_reference: depth_reference, loop_registered_sample_loops: registered_sample_loops, loop_hiccups_sample_loops: hiccups_sample_loops, loop_sample_loop_calls: sample_loop_calls, loop_anchor_sets: anchor_sets, loop_registered_positions: registered_positions, loop_paired_controls: paired_controls, loop_pair_by: pair_by, loop_between_conditions: between_conditions, loop_condition_order: condition_order, loop_measures: measures, compartment_chroms: chroms, compartment_view: view, compartment_compartment_method: compartment_method, compartment_compartment_axis: compartment_axis, compartment_saddle_groups: saddle_groups, compartment_corner_bins: corner_bins, compartment_plots: plots, compartment_compartment_depth_seeds: compartment_depth_seeds, compartment_depth_reference: depth_reference, compartment_split_half_samples: split_half_samples, compartment_paired_controls: paired_controls, compartment_pair_by: pair_by, compartment_between_conditions: between_conditions, compartment_condition_order: condition_order, compartment_measures: measures, boundary_chroms: chroms, boundary_windows: windows, boundary_boundary_depth_seeds: boundary_depth_seeds, boundary_depth_reference: depth_reference, boundary_threshold: threshold, boundary_support_fraction: support_fraction, boundary_match_tolerance_bins: match_tolerance_bins, boundary_tolerance_sweep_bins: tolerance_sweep_bins, boundary_noise_quantile: noise_quantile, boundary_position_sets: position_sets, boundary_registered_sample_boundaries: registered_sample_boundaries, boundary_registered_boundary_source: registered_boundary_source, boundary_profile_site_sets: profile_site_sets, boundary_split_half_samples: split_half_samples, boundary_paired_controls: paired_controls, boundary_pair_by: pair_by, boundary_between_conditions: between_conditions, boundary_condition_order: condition_order, boundary_plots: plots, boundary_measures: measures, decay_chroms: chroms, decay_slope_ranges: slope_ranges, decay_ratio_range: ratio_range, decay_paired_controls: paired_controls, decay_decay_depth_seeds: decay_depth_seeds, decay_depth_reference: depth_reference, decay_split_half_samples: split_half_samples, decay_pair_by: pair_by, decay_between_conditions: between_conditions, decay_condition_order: condition_order, decay_plots: plots, decay_measures: measures, qc_batch_check: batch_check, qc_label_check: label_check, qc_chroms: chroms, qc_qc_weight: qc_weight, qc_measures: measures}
+inputs:
+  anchors: {type: loop_set, select: {external_sets: $anchor_sets}, count: {min: 0, max: 1}}
+  hics: {type: hic_file, select: {conditions: [$reference_condition, $conditions], file: hic, optional: true}, count: {min: 0}}
+  loop_matrices: {type: matrix, select: {conditions: [$reference_condition, $conditions], bin_size: $loop_bin_size}}
+  loop_reference_matrices: {type: matrix, select: {conditions: [$reference_condition], bin_size: $loop_bin_size}}
+  loop_depth_reference_matrix: {type: matrix, select: {samples: $depth_reference, bin_size: $loop_bin_size}, count: {min: 0, max: 1}}
+  compartment_matrices: {type: matrix, select: {conditions: [$reference_condition, $conditions], bin_size: $compartment_bin_size}}
+  compartment_reference_matrices: {type: matrix, select: {conditions: [$reference_condition], bin_size: $compartment_bin_size}}
+  compartment_depth_reference_matrix: {type: matrix, select: {samples: $depth_reference, bin_size: $compartment_bin_size}, count: {min: 0, max: 1}}
+  compartment_split_half_matrices: {type: matrix, select: {samples: $split_half_samples, bin_size: $compartment_bin_size}, count: {min: 0}}
+  boundary_matrices: {type: matrix, select: {conditions: [$reference_condition, $conditions], bin_size: $boundary_bin_size}}
+  boundary_reference_matrices: {type: matrix, select: {conditions: [$reference_condition], bin_size: $boundary_bin_size}}
+  boundary_depth_reference_matrix: {type: matrix, select: {samples: $depth_reference, bin_size: $boundary_bin_size}, count: {min: 0, max: 1}}
+  boundary_split_half_matrices: {type: matrix, select: {samples: $split_half_samples, bin_size: $boundary_bin_size}, count: {min: 0}}
+  decay_matrices: {type: matrix, select: {conditions: [$reference_condition, $conditions], bin_size: $decay_bin_size}}
+  decay_depth_reference_matrix: {type: matrix, select: {samples: $depth_reference, bin_size: $decay_bin_size}, count: {min: 0, max: 1}}
+  decay_split_half_matrices: {type: matrix, select: {samples: $split_half_samples, bin_size: $decay_bin_size}, count: {min: 0}}
+  qc_matrices: {type: matrix, select: {conditions: [$reference_condition, $conditions], bin_size: $qc_bin_size}}
+steps:
+- {include: loop-positions, as: positions, bind: {matrices: loop_matrices, reference_matrices: loop_reference_matrices, anchors: anchors}, params: {bin_size: $loop_bin_size}}
+- {include: loop-family, as: loop_full, bind: {matrices: loop_matrices, registered_loops: [], hics: hics, positions: positions.positions, union: positions.union, pooled_map: positions.pooled_map, peaks: [], annotations: [], site_sets: [], partner_sites: [], motifs: []}, params: {annotation_density_sets: [], loop_annotations: [], loop_length_classes: [], motif_sets: [], peak_sets: [], site_pair_sets: [], bin_size: $loop_bin_size}}
+- id: loop_depth
+  for_values: {seed: $loop_depth_seeds}
+  steps:
+  - {include: same-depth, as: draw, bind: {matrices: loop_matrices, target: loop_depth_reference_matrix}}
+  - {include: loop-family, as: m, bind: {matrices: draw.matrices, registered_loops: [], hics: [], positions: positions.positions, union: positions.union, pooled_map: positions.pooled_map, peaks: [], annotations: [], site_sets: [], partner_sites: [], motifs: []}, params: {depth_seed: $seed, annotation_density_sets: [], loop_annotations: [], loop_length_classes: [], motif_sets: [], peak_sets: [], site_pair_sets: [], depth_branch: [enabled], bin_size: $loop_bin_size}}
+  outputs: {retention_pairs: m.retention_pairs, loop_summary: m.loop_summary, loop_resolution: m.loop_resolution, count_pairs: m.count_pairs, length_pairs: m.length_pairs, length_sizes: m.length_sizes, length_size_pairs: m.length_size_pairs, strength_pairs: m.strength_pairs, donut_pairs: m.donut_pairs, p2ll_pairs: m.p2ll_pairs, strength_values: m.strength_values, strength_summary: m.strength_summary, union_strength_pairs: m.union_strength_pairs, strength_cells: m.strength_cells, per_loop_pairs: m.per_loop_pairs, per_loop_reading: m.per_loop_reading, draws: draw.draws}
+- {id: loop_count_per_sample, operator: pair_contrast, when: $sample_loop_calls, in: {pairs: [loop_full.count_pairs, {from: loop_depth.count_pairs, when: [$sample_loop_calls, {not: $registered_sample_loops}, {not: $hiccups_sample_loops}]}]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, pairs: $paired_controls, pair_by: $pair_by, between: $between_conditions, result_key: loop_count}}
+- {id: loop_strength, operator: pair_contrast, in: {pairs: [loop_full.strength_pairs, loop_depth.strength_pairs]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, pairs: $paired_controls, pair_by: $pair_by, between: $between_conditions, result_key: loop_strength}}
+- {id: loop_strength_union, operator: pair_contrast, when: $sample_loop_calls, in: {pairs: [loop_full.union_strength_pairs, loop_depth.union_strength_pairs]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, pairs: $paired_controls, pair_by: $pair_by, between: $between_conditions, result_key: loop_strength_union}}
+- {id: loop_strength_donut, operator: pair_contrast, in: {pairs: [loop_full.donut_pairs, loop_depth.donut_pairs]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, pairs: $paired_controls, pair_by: $pair_by, between: $between_conditions, result_key: loop_strength_donut}}
+- {id: loop_strength_p2ll, operator: pair_contrast, in: {pairs: [loop_full.p2ll_pairs, loop_depth.p2ll_pairs]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, pairs: $paired_controls, pair_by: $pair_by, between: $between_conditions, result_key: loop_strength_p2ll}}
+- {id: loop_count_per_sample_course, operator: trajectory_steps, in: {pairs: [loop_full.count_pairs, {from: loop_depth.count_pairs, when: [$sample_loop_calls, {not: $registered_sample_loops}, {not: $hiccups_sample_loops}]}]}, when: [$condition_order, $sample_loop_calls], params: {order: $condition_order, ruler_condition: $reference_condition, result_key: loop_count, quantity: 'the number of loops the sample calls on its own, after deduplication', value_unit: loops}}
+- {id: loop_strength_course, operator: trajectory_steps, in: {pairs: [loop_full.strength_pairs, loop_depth.strength_pairs]}, when: [$condition_order], params: {order: $condition_order, ruler_condition: $reference_condition, result_key: loop_strength, quantity: 'the sample''s mean observed/expected (O/E) of the central pixels of the fixed loops, equally weighted over the loops valid in every sample', value_unit: O/E ratio}}
+- {id: plot_loop_count_per_sample, operator: plot_pairs, when: [$plots, $sample_loop_calls], in: {pairs: [loop_full.count_pairs, {from: loop_depth.count_pairs, when: [$sample_loop_calls, {not: $registered_sample_loops}, {not: $hiccups_sample_loops}]}]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, result_key: loop_count, title: Loop count per sample, value_label: absolute log2 ratio of the loop counts of two samples, name: plot_loop_count_per_sample}}
+- {id: plot_loop_strength, operator: plot_pairs, when: $plots, in: {pairs: [loop_full.strength_pairs, loop_depth.strength_pairs]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, result_key: loop_strength, title: Loop strength at fixed positions, value_label: absolute log2 ratio of the loop strengths of two samples, name: plot_loop_strength}}
+- {id: plot_loop_strength_apa, operator: plot_apa, when: $plots, in: {cells: [loop_full.strength_cells, loop_depth.strength_cells]}, params: {center_window: $center_window, name: plot_loop_strength_apa}}
+- {include: reference-track, as: reference_track, bind: {matrices: compartment_reference_matrices}}
+- {include: compartment-family, as: compartment_full, bind: {matrices: compartment_matrices, hics: hics, reference_track: reference_track.reference_track, reference_matrices: compartment_reference_matrices, sharpness_loops: [], trans_matrices: compartment_matrices}, params: {boundary_sharpness: [], contact_classes: [], trans: []}}
+- id: compartment_depth
+  for_values: {seed: $compartment_depth_seeds}
+  steps:
+  - {include: same-depth, as: draw, bind: {matrices: compartment_matrices, target: compartment_depth_reference_matrix}}
+  - {include: compartment-family, as: m, bind: {matrices: draw.matrices, hics: [], reference_track: reference_track.reference_track, reference_matrices: compartment_reference_matrices, sharpness_loops: [], trans_matrices: draw.matrices}, params: {depth_seed: $seed, boundary_sharpness: [], contact_classes: [], trans: []}}
+  outputs: {tracks: m.tracks, orientation: m.orientation, pairs: m.pairs, bins: m.bins, segments: m.segments, sign_agreement: m.sign_agreement, strength: m.strength, chrom_strength: m.chrom_strength, strength_pairs: m.strength_pairs, own_strength: m.own_strength, own_strength_pairs: m.own_strength_pairs, strength_agreement: m.strength_agreement, strength_cells: m.strength_cells, draws: draw.draws}
+- id: compartment_halves_draw
+  for_values: {half: [1, 2]}
+  steps:
+  - {id: split, operator: split_half, when: $split_half_samples, for_each: compartment_split_half_matrices, in: {matrix: compartment_split_half_matrices}, params: {half: $half}, why: 'Split-half pseudoreplicates of each single sample: the distance between its two halves is its own noise ruler (pair_contrast halves).'}
+  outputs: {matrices: split}
+- {include: compartment-family, as: compartment_halves, when: $split_half_samples, bind: {matrices: [compartment_matrices, compartment_halves_draw.matrices], hics: [], reference_track: reference_track.reference_track, reference_matrices: compartment_reference_matrices, sharpness_loops: [], trans_matrices: [compartment_matrices, compartment_halves_draw.matrices]}, params: {boundary_sharpness: [], contact_classes: [], trans: []}}
+- {id: compartment_strength, operator: pair_contrast, in: {pairs: [compartment_full.strength_pairs, compartment_depth.strength_pairs], halves: [{from: compartment_halves.strength_pairs, when: [$split_half_samples]}]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, pairs: $paired_controls, pair_by: $pair_by, between: $between_conditions, result_key: compartment_strength}}
+- {id: compartment_strength_own_e1, operator: pair_contrast, in: {pairs: [compartment_full.own_strength_pairs, compartment_depth.own_strength_pairs], halves: [{from: compartment_halves.own_strength_pairs, when: [$split_half_samples]}]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, pairs: $paired_controls, pair_by: $pair_by, between: $between_conditions, result_key: compartment_strength_own_e1}}
+- {id: compartment_strength_course, operator: trajectory_steps, in: {pairs: [compartment_full.strength_pairs, compartment_depth.strength_pairs]}, when: [$condition_order], params: {order: $condition_order, ruler_condition: $reference_condition, result_key: compartment_strength, quantity: the sample's cis saddle compartment strength (bins grouped by quantiles of the pooled control E1 track), value_unit: ratio (saddle strength)}}
+- {id: plot_compartment_strength, operator: plot_pairs, when: $plots, in: {pairs: [compartment_full.strength_pairs, compartment_depth.strength_pairs]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, result_key: compartment_strength, title: Compartment strength, value_label: absolute log2 ratio of the compartment strengths of two samples, name: plot_compartment_strength}}
+- {id: plot_compartment_strength_saddle, operator: plot_saddle, when: $plots, in: {cells: [compartment_full.strength_cells, compartment_depth.strength_cells]}, params: {corner_bins: $corner_bins, track_label: E1 of the pooled control map, name: plot_compartment_strength_saddle}}
+- {id: plot_reference_pc1, operator: plot_compartment_genome, when: $plots, in: {tracks: [reference_track.reference_track]}, params: {name: plot_reference_pc1}}
+- id: per_window
+  for_values: {window: $windows}
+  steps:
+  - {include: reference-boundary-calls, as: reference, bind: {matrices: boundary_reference_matrices}, params: {window: $window}}
+  - {include: boundary-family, as: full, bind: {matrices: boundary_matrices, reference: reference.boundaries, peaks: [], degs: [], tested_genes: [], profile_sites: []}, params: {deg_sets: [], insulation_baseline: [], insulation_profile: [], insulation_track_correlation: [], peak_sets: [], per_boundary: [], same_depth_seeds: $boundary_depth_seeds, random_draws: $boundary_random_draws, random_seed: $boundary_random_seed}}
+  - id: depth
+    for_values: {seed: $boundary_depth_seeds}
+    steps:
+    - {include: same-depth, as: draw, bind: {matrices: boundary_matrices, target: boundary_depth_reference_matrix}}
+    - {include: boundary-family, as: m, bind: {matrices: draw.matrices, reference: reference.boundaries, peaks: [], degs: [], tested_genes: [], profile_sites: []}, params: {depth_seed: $seed, deg_sets: [], insulation_baseline: [], insulation_profile: [], insulation_track_correlation: [], peak_sets: [], per_boundary: [], same_depth_seeds: [], depth_branch: [enabled], random_draws: $boundary_random_draws, random_seed: $boundary_random_seed}}
+    outputs: {retention_pairs: m.retention_pairs, retention_random: m.retention_random, pooled_retention: m.pooled_retention, count_pairs: m.count_pairs, insulation_pairs: m.insulation_pairs, insulation_values: m.insulation_values, pooled_insulation: m.pooled_insulation, draws: draw.draws}
+  - id: halves_draw
+    for_values: {half: [1, 2]}
+    steps:
+    - {id: split, operator: split_half, when: $split_half_samples, for_each: boundary_split_half_matrices, in: {matrix: boundary_split_half_matrices}, params: {half: $half}, why: 'Split-half pseudoreplicates of each single sample: the distance between its two halves is its own noise ruler (pair_contrast halves).'}
+    outputs: {matrices: split}
+  - {include: boundary-family, as: halves, when: $split_half_samples, bind: {matrices: [boundary_matrices, halves_draw.matrices], reference: reference.boundaries, peaks: [], degs: [], tested_genes: [], profile_sites: []}, params: {deg_sets: [], insulation_baseline: [], insulation_profile: [], insulation_track_correlation: [], peak_sets: [], per_boundary: [], same_depth_seeds: [], depth_branch: [enabled], random_draws: $boundary_random_draws, random_seed: $boundary_random_seed}}
+  outputs: {reference_boundaries: reference.boundaries, full_retention_pairs: full.retention_pairs, depth_retention_pairs: depth.retention_pairs, full_registered_boundary_pairs: full.registered_boundary_pairs, full_retention_random: full.retention_random, depth_retention_random: depth.retention_random, full_pooled_retention: full.pooled_retention, depth_pooled_retention: depth.pooled_retention, full_count_pairs: full.count_pairs, depth_count_pairs: depth.count_pairs, full_insulation_pairs: full.insulation_pairs, depth_insulation_pairs: depth.insulation_pairs, full_insulation_values: full.insulation_values, depth_insulation_values: depth.insulation_values, full_pooled_insulation: full.pooled_insulation, depth_pooled_insulation: depth.pooled_insulation, draws: depth.draws, halves_retention_pairs: halves.retention_pairs, halves_retention_random: halves.retention_random, halves_pooled_retention: halves.pooled_retention, halves_count_pairs: halves.count_pairs, halves_insulation_pairs: halves.insulation_pairs, halves_insulation_values: halves.insulation_values, halves_pooled_insulation: halves.pooled_insulation}
+- {id: boundary_count_change, operator: pair_contrast, in: {pairs: [per_window.full_count_pairs, per_window.depth_count_pairs], halves: [{from: per_window.halves_count_pairs, when: [$split_half_samples]}]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, pairs: $paired_controls, pair_by: $pair_by, between: $between_conditions, result_key: boundary_count}}
+- {id: boundary_count_change_course, operator: trajectory_steps, in: {pairs: [per_window.full_count_pairs, per_window.depth_count_pairs]}, when: [$condition_order], params: {order: $condition_order, ruler_condition: $reference_condition, result_key: boundary_count, quantity: the number of evaluable boundaries the sample calls on its own insulation track, value_unit: boundaries}}
+- {id: plot_boundary_count_change, operator: plot_pairs, when: $plots, in: {pairs: [per_window.full_count_pairs, per_window.depth_count_pairs]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, result_key: boundary_count, title: Boundary number change, value_label: absolute log2 ratio of the two samples' numbers of evaluable boundaries, name: plot_boundary_count_change}}
+- {include: decay-family, as: decay_full, bind: {matrices: decay_matrices}, params: {decay_curves: []}}
+- id: decay_depth
+  for_values: {seed: $decay_depth_seeds}
+  steps:
+  - {include: same-depth, as: draw, bind: {matrices: decay_matrices, target: decay_depth_reference_matrix}}
+  - {include: decay-family, as: m, bind: {matrices: draw.matrices}, params: {depth_seed: $seed, decay_curves: []}}
+  outputs: {band_slopes: m.band_slopes, slope_pairs: m.slope_pairs, local_slopes: m.local_slopes, slope_curves: m.slope_curves, bin_values: m.bin_values, bin_pairs: m.bin_pairs, decay_agreement: m.decay_agreement, ratios: m.ratios, band_fractions: m.band_fractions, fraction_pairs: m.fraction_pairs, draws: draw.draws}
+- id: decay_halves_draw
+  for_values: {half: [1, 2]}
+  steps:
+  - {id: split, operator: split_half, when: $split_half_samples, for_each: decay_split_half_matrices, in: {matrix: decay_split_half_matrices}, params: {half: $half}, why: 'Split-half pseudoreplicates of each single sample: the distance between its two halves is its own noise ruler (pair_contrast halves).'}
+  outputs: {matrices: split}
+- {include: decay-family, as: decay_halves, when: $split_half_samples, bind: {matrices: [decay_matrices, decay_halves_draw.matrices]}, params: {decay_curves: []}}
+- {id: decay_slope, operator: pair_contrast, in: {pairs: [decay_full.slope_pairs, decay_depth.slope_pairs], halves: [{from: decay_halves.slope_pairs, when: [$split_half_samples]}]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, pairs: $paired_controls, pair_by: $pair_by, between: $between_conditions, result_key: decay_slope}}
+- {id: decay_slope_course, operator: trajectory_steps, in: {pairs: [decay_full.slope_pairs, decay_depth.slope_pairs]}, when: [$condition_order], params: {order: $condition_order, ruler_condition: $reference_condition, result_key: decay_slope, quantity: the sample's P(s) slope in the distance range (least-squares fit of log10 P against log10 s), value_unit: slope (log10 P per log10 s)}}
+- {id: plot_decay_slope, operator: plot_pairs, when: $plots, in: {pairs: [decay_full.slope_pairs, decay_depth.slope_pairs]}, params: {value: difference, direction: distance, directional: false, within: reference, reference_condition: $reference_condition, result_key: decay_slope, title: P(s) slope change, value_label: absolute difference of the P(s) slopes of two samples, name: plot_decay_slope}}
+- {id: plot_decay_slope_ps_curve, operator: plot_decay, when: $plots, in: {curves: [decay_full.slope_curves]}, params: {ranges: $slope_ranges, name: plot_decay_slope_ps_curve}}
+- {id: plot_decay_slope_decay_slope_curve, operator: plot_decay_slope_curve, when: $plots, in: {slopes: [decay_full.local_slopes]}, params: {name: plot_decay_slope_decay_slope_curve}}
+- {include: qc-family, as: qc_full, bind: {matrices: qc_matrices, merge_matrices: [], hics: []}, params: {chromosome_pairs: [], contact_fractions: [], eigenvector_gc: [], library_qc: [], map_resolution_check: [], matrix_pearson: [], matrix_spearman: [], merge_samples: [], bin_size: $qc_bin_size, similarity: $qc_similarity, h: $qc_h, max_dist: $qc_max_dist, ps_distances: $qc_ps_distances, defined_draw: $qc_defined_draw, slope_ranges: $qc_slope_ranges, cluster_counts: $qc_cluster_counts, linkage_method: $qc_linkage_method, proposal: $qc_proposal, cis_only: $qc_cis_only, trans_only: $qc_trans_only, max_iters: $qc_max_iters, rescale_marginals: $qc_rescale_marginals}, when: [{not: [{not: $batch_check}, {not: $label_check}]}]}
+outputs:
+  positions: {type: loop_set, from: positions.positions}
+  positions_union: {type: loop_set, from: positions.union, when: $sample_loop_calls}
+  positions_pooled: {type: loop_set, from: positions.pooled, when: [{not: $anchor_sets}, {not: $registered_positions}]}
+  positions_list_check: {type: metric_table, from: positions.list_check, when: {not: [{not: $anchor_sets}, {not: $registered_sample_loops}, {not: $registered_positions}]}}
+  loop_retention_pairs: {type: metric_table, from: loop_full.retention_pairs, when: $sample_loop_calls}
+  loop_depth_retention_pairs: {type: metric_table, from: loop_depth.retention_pairs, when: [$sample_loop_calls, {not: $registered_sample_loops}, {not: $hiccups_sample_loops}]}
+  loop_summary: {type: metric_table, from: loop_full.loop_summary, when: $sample_loop_calls}
+  depth_loop_summary: {type: metric_table, from: loop_depth.loop_summary, when: [$sample_loop_calls, {not: $registered_sample_loops}, {not: $hiccups_sample_loops}]}
+  loop_resolution: {type: metric_table, from: loop_full.loop_resolution, when: $sample_loop_calls}
+  depth_loop_resolution: {type: metric_table, from: loop_depth.loop_resolution, when: [$sample_loop_calls, {not: $registered_sample_loops}, {not: $hiccups_sample_loops}]}
+  loop_count_pairs: {type: metric_table, from: loop_full.count_pairs, when: $sample_loop_calls}
+  loop_depth_count_pairs: {type: metric_table, from: loop_depth.count_pairs, when: [$sample_loop_calls, {not: $registered_sample_loops}, {not: $hiccups_sample_loops}]}
+  length_pairs: {type: metric_table, from: loop_full.length_pairs, when: $sample_loop_calls}
+  depth_length_pairs: {type: metric_table, from: loop_depth.length_pairs, when: [$sample_loop_calls, {not: $registered_sample_loops}, {not: $hiccups_sample_loops}]}
+  length_sizes: {type: metric_table, from: loop_full.length_sizes, when: $sample_loop_calls}
+  depth_length_sizes: {type: metric_table, from: loop_depth.length_sizes, when: [$sample_loop_calls, {not: $registered_sample_loops}, {not: $hiccups_sample_loops}]}
+  length_size_pairs: {type: metric_table, from: loop_full.length_size_pairs, when: $sample_loop_calls}
+  depth_length_size_pairs: {type: metric_table, from: loop_depth.length_size_pairs, when: [$sample_loop_calls, {not: $registered_sample_loops}, {not: $hiccups_sample_loops}]}
+  loop_strength_pairs: {type: metric_table, from: loop_full.strength_pairs}
+  loop_depth_strength_pairs: {type: metric_table, from: loop_depth.strength_pairs}
+  donut_pairs: {type: metric_table, from: loop_full.donut_pairs}
+  depth_donut_pairs: {type: metric_table, from: loop_depth.donut_pairs}
+  p2ll_pairs: {type: metric_table, from: loop_full.p2ll_pairs}
+  depth_p2ll_pairs: {type: metric_table, from: loop_depth.p2ll_pairs}
+  strength_values: {type: feature_values, from: loop_full.strength_values}
+  depth_strength_values: {type: feature_values, from: loop_depth.strength_values}
+  strength_summary: {type: metric_table, from: loop_full.strength_summary}
+  depth_strength_summary: {type: metric_table, from: loop_depth.strength_summary}
+  union_strength_pairs: {type: metric_table, from: loop_full.union_strength_pairs, when: $sample_loop_calls}
+  depth_union_strength_pairs: {type: metric_table, from: loop_depth.union_strength_pairs, when: $sample_loop_calls}
+  effect_similarity: {type: metric_table, from: loop_full.effect_similarity, when: $effect_similarity}
+  loop_strength_cells: {type: pileup_cells, from: loop_full.strength_cells, when: $plots}
+  loop_depth_strength_cells: {type: pileup_cells, from: loop_depth.strength_cells, when: $plots}
+  per_loop_pairs: {type: metric_table, from: loop_full.per_loop_pairs}
+  depth_per_loop_pairs: {type: metric_table, from: loop_depth.per_loop_pairs}
+  per_loop_reading: {type: metric_table, from: loop_full.per_loop_reading}
+  depth_per_loop_reading: {type: metric_table, from: loop_depth.per_loop_reading}
+  merged_summary: {type: metric_table, from: loop_full.merged_summary, when: $sample_loop_calls}
+  merged_loops: {type: metric_table, from: loop_full.merged_loops, when: $sample_loop_calls}
+  merged_count_pairs: {type: metric_table, from: loop_full.merged_count_pairs, when: $sample_loop_calls}
+  loop_depth_draws: {type: depth_draw_table, from: loop_depth.draws}
+  loop_count_per_sample: {type: metric_table, from: loop_count_per_sample, when: $sample_loop_calls}
+  loop_strength: {type: metric_table, from: loop_strength}
+  loop_strength_union: {type: metric_table, from: loop_strength_union, when: $sample_loop_calls}
+  loop_strength_donut: {type: metric_table, from: loop_strength_donut}
+  loop_strength_p2ll: {type: metric_table, from: loop_strength_p2ll}
+  loop_count_per_sample_course: {type: metric_table, from: loop_count_per_sample_course.summary, when: [$condition_order, $sample_loop_calls]}
+  loop_count_per_sample_course_steps: {type: metric_table, from: loop_count_per_sample_course.steps, when: [$condition_order, $sample_loop_calls]}
+  loop_count_per_sample_course_endpoints: {type: metric_table, from: loop_count_per_sample_course.endpoints, when: [$condition_order, $sample_loop_calls]}
+  loop_count_per_sample_course_endpoint_summary: {type: metric_table, from: loop_count_per_sample_course.endpoint_summary, when: [$condition_order, $sample_loop_calls]}
+  loop_count_per_sample_course_sample_values: {type: metric_table, from: loop_count_per_sample_course.sample_values, when: [$condition_order, $sample_loop_calls]}
+  loop_strength_course: {type: metric_table, from: loop_strength_course.summary, when: [$condition_order]}
+  loop_strength_course_steps: {type: metric_table, from: loop_strength_course.steps, when: [$condition_order]}
+  loop_strength_course_endpoints: {type: metric_table, from: loop_strength_course.endpoints, when: [$condition_order]}
+  loop_strength_course_endpoint_summary: {type: metric_table, from: loop_strength_course.endpoint_summary, when: [$condition_order]}
+  loop_strength_course_sample_values: {type: metric_table, from: loop_strength_course.sample_values, when: [$condition_order]}
+  plot_loop_count_per_sample: {type: figure, from: plot_loop_count_per_sample, when: [$plots, $sample_loop_calls]}
+  plot_loop_strength: {type: figure, from: plot_loop_strength, when: $plots}
+  plot_loop_strength_apa: {type: figure, from: plot_loop_strength_apa, when: $plots}
+  reference_track: {type: pc1_track, from: reference_track.reference_track}
+  tracks: {type: pc1_track, from: compartment_full.tracks}
+  depth_tracks: {type: pc1_track, from: compartment_depth.tracks}
+  orientation: {type: metric_table, from: compartment_full.orientation}
+  depth_orientation: {type: metric_table, from: compartment_depth.orientation}
+  pairs: {type: compartment_pairs, from: compartment_full.pairs}
+  depth_pairs: {type: compartment_pairs, from: compartment_depth.pairs}
+  bins: {type: compartment_bins, from: compartment_full.bins}
+  depth_bins: {type: compartment_bins, from: compartment_depth.bins}
+  segments: {type: compartment_segments, from: compartment_full.segments}
+  depth_segments: {type: compartment_segments, from: compartment_depth.segments}
+  sign_agreement: {type: compartment_sign_agreement, from: compartment_full.sign_agreement}
+  depth_sign_agreement: {type: compartment_sign_agreement, from: compartment_depth.sign_agreement}
+  strength: {type: compartment_metrics, from: compartment_full.strength}
+  depth_strength: {type: compartment_metrics, from: compartment_depth.strength}
+  chrom_strength: {type: compartment_region_strength, from: compartment_full.chrom_strength}
+  depth_chrom_strength: {type: compartment_region_strength, from: compartment_depth.chrom_strength}
+  compartment_strength_pairs: {type: metric_table, from: compartment_full.strength_pairs}
+  compartment_depth_strength_pairs: {type: metric_table, from: compartment_depth.strength_pairs}
+  own_strength: {type: compartment_metrics, from: compartment_full.own_strength}
+  depth_own_strength: {type: compartment_metrics, from: compartment_depth.own_strength}
+  own_strength_pairs: {type: metric_table, from: compartment_full.own_strength_pairs}
+  depth_own_strength_pairs: {type: metric_table, from: compartment_depth.own_strength_pairs}
+  strength_agreement: {type: metric_table, from: compartment_full.strength_agreement}
+  depth_strength_agreement: {type: metric_table, from: compartment_depth.strength_agreement}
+  compartment_strength_cells: {type: saddle_cells, from: compartment_full.strength_cells, when: $plots}
+  compartment_depth_strength_cells: {type: saddle_cells, from: compartment_depth.strength_cells, when: $plots}
+  compartment_depth_draws: {type: depth_draw_table, from: compartment_depth.draws}
+  compartment_strength: {type: metric_table, from: compartment_strength}
+  compartment_strength_own_e1: {type: metric_table, from: compartment_strength_own_e1}
+  compartment_strength_course: {type: metric_table, from: compartment_strength_course.summary, when: [$condition_order]}
+  compartment_strength_course_steps: {type: metric_table, from: compartment_strength_course.steps, when: [$condition_order]}
+  compartment_strength_course_endpoints: {type: metric_table, from: compartment_strength_course.endpoints, when: [$condition_order]}
+  compartment_strength_course_endpoint_summary: {type: metric_table, from: compartment_strength_course.endpoint_summary, when: [$condition_order]}
+  compartment_strength_course_sample_values: {type: metric_table, from: compartment_strength_course.sample_values, when: [$condition_order]}
+  plot_compartment_strength: {type: figure, from: plot_compartment_strength, when: $plots}
+  plot_compartment_strength_saddle: {type: figure, from: plot_compartment_strength_saddle, when: $plots}
+  plot_reference_pc1: {type: figure, from: plot_reference_pc1, when: $plots}
+  reference_boundaries: {type: boundary_set, from: per_window.reference_boundaries}
+  boundary_retention_pairs: {type: metric_table, from: per_window.full_retention_pairs}
+  boundary_depth_retention_pairs: {type: metric_table, from: per_window.depth_retention_pairs}
+  registered_boundary_pairs: {type: metric_table, from: per_window.full_registered_boundary_pairs, when: [$registered_sample_boundaries, $boundary_depth_seeds]}
+  retention_random: {type: random_baseline, from: per_window.full_retention_random}
+  depth_retention_random: {type: random_baseline, from: per_window.depth_retention_random}
+  pooled_retention: {type: metric_table, from: per_window.full_pooled_retention}
+  depth_pooled_retention: {type: metric_table, from: per_window.depth_pooled_retention}
+  boundary_count_pairs: {type: metric_table, from: per_window.full_count_pairs}
+  boundary_depth_count_pairs: {type: metric_table, from: per_window.depth_count_pairs}
+  insulation_pairs: {type: metric_table, from: per_window.full_insulation_pairs}
+  depth_insulation_pairs: {type: metric_table, from: per_window.depth_insulation_pairs}
+  insulation_values: {type: metric_table, from: per_window.full_insulation_values}
+  depth_insulation_values: {type: metric_table, from: per_window.depth_insulation_values}
+  pooled_insulation: {type: metric_table, from: per_window.full_pooled_insulation}
+  depth_pooled_insulation: {type: metric_table, from: per_window.depth_pooled_insulation}
+  boundary_depth_draws: {type: depth_draw_table, from: per_window.draws}
+  boundary_count_change: {type: metric_table, from: boundary_count_change}
+  boundary_count_change_course: {type: metric_table, from: boundary_count_change_course.summary, when: [$condition_order]}
+  boundary_count_change_course_steps: {type: metric_table, from: boundary_count_change_course.steps, when: [$condition_order]}
+  boundary_count_change_course_endpoints: {type: metric_table, from: boundary_count_change_course.endpoints, when: [$condition_order]}
+  boundary_count_change_course_endpoint_summary: {type: metric_table, from: boundary_count_change_course.endpoint_summary, when: [$condition_order]}
+  boundary_count_change_course_sample_values: {type: metric_table, from: boundary_count_change_course.sample_values, when: [$condition_order]}
+  plot_boundary_count_change: {type: figure, from: plot_boundary_count_change, when: $plots}
+  band_slopes: {type: metric_table, from: decay_full.band_slopes}
+  depth_band_slopes: {type: metric_table, from: decay_depth.band_slopes}
+  slope_pairs: {type: metric_table, from: decay_full.slope_pairs}
+  depth_slope_pairs: {type: metric_table, from: decay_depth.slope_pairs}
+  local_slopes: {type: decay_slopes, from: decay_full.local_slopes}
+  depth_local_slopes: {type: decay_slopes, from: decay_depth.local_slopes}
+  slope_curves: {type: decay_curve, from: decay_full.slope_curves}
+  depth_slope_curves: {type: decay_curve, from: decay_depth.slope_curves}
+  bin_values: {type: metric_table, from: decay_full.bin_values}
+  depth_bin_values: {type: metric_table, from: decay_depth.bin_values}
+  bin_pairs: {type: metric_table, from: decay_full.bin_pairs}
+  depth_bin_pairs: {type: metric_table, from: decay_depth.bin_pairs}
+  decay_agreement: {type: metric_table, from: decay_full.decay_agreement}
+  depth_decay_agreement: {type: metric_table, from: decay_depth.decay_agreement}
+  ratios: {type: metric_table, from: decay_full.ratios}
+  depth_ratios: {type: metric_table, from: decay_depth.ratios}
+  band_fractions: {type: metric_table, from: decay_full.band_fractions}
+  depth_band_fractions: {type: metric_table, from: decay_depth.band_fractions}
+  fraction_pairs: {type: metric_table, from: decay_full.fraction_pairs}
+  depth_fraction_pairs: {type: metric_table, from: decay_depth.fraction_pairs}
+  decay_depth_draws: {type: depth_draw_table, from: decay_depth.draws}
+  decay_slope: {type: metric_table, from: decay_slope}
+  decay_slope_course: {type: metric_table, from: decay_slope_course.summary, when: [$condition_order]}
+  decay_slope_course_steps: {type: metric_table, from: decay_slope_course.steps, when: [$condition_order]}
+  decay_slope_course_endpoints: {type: metric_table, from: decay_slope_course.endpoints, when: [$condition_order]}
+  decay_slope_course_endpoint_summary: {type: metric_table, from: decay_slope_course.endpoint_summary, when: [$condition_order]}
+  decay_slope_course_sample_values: {type: metric_table, from: decay_slope_course.sample_values, when: [$condition_order]}
+  plot_decay_slope: {type: figure, from: plot_decay_slope, when: $plots}
+  plot_decay_slope_ps_curve: {type: figure, from: plot_decay_slope_ps_curve, when: $plots}
+  plot_decay_slope_decay_slope_curve: {type: figure, from: plot_decay_slope_decay_slope_curve, when: $plots}
+  qc: {type: matrix_qc_metrics, from: qc_full.qc, when: [{not: [{not: $batch_check}, {not: $label_check}]}]}
+  scc: {type: scc_matrix, from: qc_full.scc, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $qc_similarity, $label_check]}
+  same_depth_scc: {type: scc_matrix, from: qc_full.same_depth_scc, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $qc_similarity, $label_check, $qc_defined_draw]}
+  clusters: {type: qc_clusters, from: qc_full.clusters, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $qc_similarity, $label_check]}
+  groups: {type: qc_groups, from: qc_full.groups, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $qc_similarity, $label_check]}
+  evidence: {type: qc_similarity_evidence, from: qc_full.evidence, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $qc_similarity, $label_check]}
+  neighbors: {type: qc_neighbors, from: qc_full.neighbors, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $qc_similarity, $label_check]}
+  merge_check: {type: metric_table, from: qc_full.merge_check, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $qc_similarity, $label_check]}
+  separation: {type: metric_table, from: qc_full.separation, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $qc_similarity, $label_check]}
+  same_depth_decay: {type: metric_table, from: qc_full.same_depth_decay, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $qc_similarity, $label_check, $qc_defined_draw]}
+  same_depth_slopes: {type: decay_slopes, from: qc_full.same_depth_slopes, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $qc_similarity, $label_check, $qc_defined_draw]}
+  replicate_differences: {type: replicate_differences, from: qc_full.replicate_differences, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $qc_similarity, $label_check, $qc_defined_draw]}
+  batches: {type: metric_table, from: qc_full.batches, when: [{not: [{not: $batch_check}, {not: $label_check}]}, $batch_check]}
+measure_outputs:
+  loop_count_per_sample: [positions_list_check, loop_count_pairs, loop_depth_count_pairs, loop_depth_draws, loop_count_per_sample, loop_count_per_sample_course, loop_count_per_sample_course_steps, loop_count_per_sample_course_endpoints, loop_count_per_sample_course_endpoint_summary, loop_count_per_sample_course_sample_values, plot_loop_count_per_sample]
+  loop_strength: [positions_list_check, loop_strength_pairs, loop_depth_strength_pairs, loop_depth_draws, loop_strength, loop_strength_union, loop_strength_donut, loop_strength_p2ll, loop_strength_course, loop_strength_course_steps, loop_strength_course_endpoints, loop_strength_course_endpoint_summary, loop_strength_course_sample_values, plot_loop_strength, plot_loop_strength_apa]
+  reference_loops: [positions, positions_union, positions_pooled, positions_list_check]
+  compartment_strength: [strength, depth_strength, chrom_strength, depth_chrom_strength, compartment_strength_pairs, compartment_depth_strength_pairs, own_strength, depth_own_strength, own_strength_pairs, depth_own_strength_pairs, compartment_strength_cells, compartment_depth_strength_cells, compartment_depth_draws, compartment_strength, compartment_strength_own_e1, compartment_strength_course, compartment_strength_course_steps, compartment_strength_course_endpoints, compartment_strength_course_endpoint_summary, compartment_strength_course_sample_values, plot_compartment_strength, plot_compartment_strength_saddle]
+  reference_pc1: [reference_track, plot_reference_pc1]
+  boundary_count_change: [boundary_count_pairs, boundary_depth_count_pairs, boundary_depth_draws, boundary_count_change, boundary_count_change_course, boundary_count_change_course_steps, boundary_count_change_course_endpoints, boundary_count_change_course_endpoint_summary, boundary_count_change_course_sample_values, plot_boundary_count_change]
+  reference_boundaries: [reference_boundaries, boundary_depth_draws]
+  decay_slope: [band_slopes, depth_band_slopes, slope_pairs, depth_slope_pairs, local_slopes, depth_local_slopes, decay_depth_draws, decay_slope, decay_slope_course, decay_slope_course_steps, decay_slope_course_endpoints, decay_slope_course_endpoint_summary, decay_slope_course_sample_values, plot_decay_slope, plot_decay_slope_ps_curve, plot_decay_slope_decay_slope_curve]
+  sample_grouping: [clusters, groups, evidence, neighbors, merge_check]
+  condition_separation: [separation]
+  library_batches: [batches]
+depth_rule:
+  loop_depth_seeds:
+    loop_count_per_sample: {sensitive: true, basis: 'it counts the loops each sample calls on its own, and how many loops a caller finds follows sequencing depth', compares: [{kind: ordered_steps, order: condition_order}]}
+    loop_strength: {sensitive: false, basis: 'a strength is a ratio read at fixed positions, and depth changes its noise rather than its value (in a small-data downsampling test, equal depth raised the per-loop noise cutoff from 0.39 to 0.69 without changing the readings)', compares: [{kind: ordered_steps, order: condition_order}]}
+  compartment_depth_seeds:
+    compartment_strength: {sensitive: true, basis: 'the saddle strength drifts with depth, though little (+0.9% at 8-fold lower depth in a small-data downsampling test, beyond the seed spread of 0.1%; -0.8% on a second small data set, about one seed spread)', compares: [{kind: ordered_steps, order: condition_order}]}
+  boundary_depth_seeds:
+    boundary_count_change: {sensitive: true, basis: 'a count of called boundaries: how many a caller finds follows depth (245 -> 288 at 8-fold lower depth in a small-data downsampling test; flat on a deeper small data set)', compares: [{kind: ordered_steps, order: condition_order}]}
+    reference_boundaries: {sensitive: false, basis: 'descriptive (no verdict between conditions), so not in the comparison rule of the plan: the card reads full depth, equal depth beside it when the family ran it; its value does follow depth: a set of called boundaries, whose number follows depth (245 -> 288 at 8-fold lower depth in a small-data downsampling test)'}
+  decay_depth_seeds:
+    decay_slope: {sensitive: false, basis: 'the slope of log balanced P(s) against log distance keeps its expected value under downsampling (balancing removes the depth scale; downsampling 8-fold moved it by at most 0.003, about the seed spread), only its noise grows', compares: [{kind: ordered_steps, order: condition_order}]}
+delivers:
+- quantity: Loop count and median length of each sample
+  table: loop_pair_retention/summary.tsv
+  columns: [branch, depth_seed, sample, condition, metric, value, not_evaluable, loop_source]
+  note: 'Primary quantity. metric is loop_count or loop_length_median_bp; calls after deduplication. loop_source is the detector and resolution each sample''s loops come from (the registry''s, e.g. HiCCUPS 5/10/25 kb, or the engine''s own calls at the analysis bin size). A sample whose calling found no loop has loop_count 0; its length statistics are empty and not_evaluable says why (cannot be estimated: 0 loops). Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).'
+  when: sample_loop_calls
+  measure: loop_count_per_sample
+- quantity: Loop count difference per pair of samples
+  table: sample_pair_difference/pairs.tsv
+  columns: [branch, depth_seed, sample_a, condition_a, sample_b, condition_b, value_a, value_b, difference]
+  where: {metric: loop_count}
+  note: difference = |log2(b / a)|.
+  when: sample_loop_calls
+  measure: loop_count_per_sample
+- quantity: Whether the per-sample loop count change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns: [branch, depth_seed, condition, within_reference_max, within_condition_max, across_min, margin, verdict, n_seeds, margin_max]
+  where: {analysis: loop_count}
+  note: 'Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads); branch=depth is equal depth, n_missing and missing say which pairs have no value and why.'
+  when: sample_loop_calls
+  measure: loop_count_per_sample
+- quantity: 'Resolution mix of each sample''s loop calls (loops, share and median length per call resolution, beside the loop count)'
+  table: loop_pair_retention/resolution.tsv
+  columns: [branch, depth_seed, sample, condition, resolution_bp, n_loops, share, loop_length_median_bp, n_total, loop_source]
+  note: 'resolution_bp is the anchor width of the call, the bin size it was called at; a list that merges calls of several resolutions (Juicer HiCCUPS 5/10/25 kb) has several rows per sample, and the shares differ between samples. Count and length of the merged list mix them: read a difference between samples within one resolution here, and the change of loops at fixed positions in loop_strength.'
+  when: sample_loop_calls
+  measure: loop_count_per_sample
+- quantity: 'Loop count per sample: two conditions compared with each other'
+  table: pair_contrast/between.tsv
+  columns: [branch, analysis, reference_condition, condition, across_min, margin, verdict, strength]
+  where: {analysis: loop_count}
+  note: 'Same judgment as against the control, for two non-control conditions (reference_condition = the first named in between_conditions).'
+  when: 'between_conditions,sample_loop_calls'
+  measure: loop_count_per_sample
+- quantity: 'Loop count per sample: per-pair plot (one point per pair of samples, verdict and margin in the title)'
+  table: plots/plot_loop_count_per_sample.tsv
+  columns: [pair_class, sample_a, sample_b, value]
+  note: 'The image is plot_loop_count_per_sample.png in the same directory (add pdf to plot_loop_count_per_sample.formats in params for a pdf as well); the table holds every number drawn. Drawn only with plots: [enabled].'
+  when: 'sample_loop_calls,plots'
+  measure: loop_count_per_sample
+- quantity: 'Loop count per sample: course of each step in condition order'
+  table: trajectory_steps/steps.tsv
+  columns: [branch, depth_seed, step, from_condition, to_condition, mean_from, mean_to, change, change_log2, verdict, margin, noise, strength, call, difference_unit, step_difference, step_difference_min, step_difference_max, n_step_pairs, ruler_condition, ruler_min, ruler_max, n_ruler_pairs, step_vs_ruler]
+  where: {analysis: loop_count}
+  note: 'Decided step by step between adjacent conditions of condition_order (trajectory_steps, with the previous condition as baseline, by the same replicate-against-replicate rule): beyond variation is up or down by the change of the replicate means, within variation is flat; mean_from and mean_to are the replicate means of the two conditions (change: their difference in the quantity''s own unit, change_log2: their log2 ratio). Beside each step, on the scale difference_unit names: step_difference (mean difference of the sample pairs across the two conditions) and the control''s replicate-pair differences ruler_min to ruler_max (n_ruler_pairs of them), so a step is read against the control replicates even where its own conditions have one sample and no verdict; step_vs_ruler says whether the step is larger than every control pair. Read the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).'
+  when: 'condition_order,sample_loop_calls'
+  measure: loop_count_per_sample
+- quantity: 'Loop count per sample: overall course in condition order'
+  table: trajectory_steps/summary.tsv
+  columns: [branch, order, n_steps, calls, course, shape, strength]
+  where: {analysis: loop_count}
+  note: 'course is increasing, decreasing (all non-flat steps of the same sign), flat, not_monotonic or not_evaluable. shape: monotonic (every step moves, one way), plateau (the moving steps one way, some step flat), non_monotonic (steps move both ways), no_change (every step flat) or not_evaluable; strength: clear, marginal (a step deciding the shape is marginal) or not_clear (trajectory_steps).'
+  when: 'condition_order,sample_loop_calls'
+  measure: loop_count_per_sample
+- quantity: 'Loop count per sample: every sample''s own value (definition, unit, the sample set)'
+  table: trajectory_steps/sample_values.tsv
+  columns: [sample, condition, position, value, quantity, value_unit, sample_set]
+  where: {analysis: loop_count}
+  note: 'One row per sample of the control and the conditions of condition_order: its own value of the quantity (quantity says what it is, value_unit its unit), position in the order (0 = the control), and the set of samples the course reads.'
+  when: 'condition_order,sample_loop_calls'
+  measure: loop_count_per_sample
+- quantity: 'Loop count per sample: effect of each time point against the control, on two scales'
+  table: trajectory_steps/endpoints.tsv
+  columns: [time_point, n_samples, reference_condition, scale, scale_unit, mean_value, reference_mean, effect, effect_pairs, ruler_min, ruler_max, n_ruler_pairs, effect_vs_ruler, fraction_of_endpoint, fraction_min, fraction_max, fraction_status, evidence]
+  where: {analysis: loop_count}
+  note: 'Two rows per time point, one per scale (scale, scale_unit): linear = the difference in the quantity''s own unit, log2 = the log2 ratio (only where every mean is positive); a conclusion about a count or a ratio near zero can flip with the scale, so neither is chosen. effect = time point mean against the control mean on the scale (signed); effect_pairs = the mean pair value between control and time-point samples on the same scale, ruler_min to ruler_max the control replicate pairs'' values on that scale, effect_vs_ruler whether effect_pairs is larger than every control pair (the change and its ruler are always on the same scale). fraction_of_endpoint = the ratio of effects on the scale, (effect of the time point) / (effect of the endpoint) (linear: (t - control) / (endpoint - control); never a ratio of raw values), with fraction_min / fraction_max over every combination of control, time-point and endpoint sample; fraction_status unreliable when the endpoint''s effect is itself within the control fluctuation (the number is given, not to be read). A single-sample time point is weak evidence (evidence). A reading, not a verdict.'
+  when: 'condition_order,sample_loop_calls'
+  measure: loop_count_per_sample
+- quantity: 'Loop count per sample: onset, fraction and last step, on two scales'
+  table: trajectory_steps/endpoint_summary.tsv
+  columns: [reference_condition, endpoint, n_points, scale, scale_unit, onset, onset_threshold, onset_evidence, endpoint_effect, endpoint_vs_ruler, fractions, fraction_status, last_step, last_step_difference, ruler_max, last_step_vs_ruler, onset_agreement, fraction_agreement, last_step_agreement, evidence]
+  where: {analysis: loop_count}
+  note: 'Two rows per analysis, one per scale. onset = the first time point of condition_order whose effect_pairs is larger than every control replicate pair (onset_threshold: the largest control pair on this scale; none: no time point is; no_ruler: the control has no replicate pair); last_step is the last two time points, last_step_difference against ruler_max (last_step_vs_ruler: beyond_ruler_pairs = still moving, within_ruler_pairs = within the control fluctuation, levelled off as far as the control replicates can tell); fractions lists each time point''s fraction of the endpoint. onset_agreement, fraction_agreement, last_step_agreement: same when the two scales conclude alike, depends_on_scale when they do not (read both rows, the answer depends on the scale), one_scale_only when log2 does not exist for this quantity.'
+  when: 'condition_order,sample_loop_calls'
+  measure: loop_count_per_sample
+- quantity: Loop strength of each sample
+  table: measure_loops/summary.tsv
+  columns: [branch, depth_seed, sample, condition, metric, value, n_features, n_eligible]
+  note: 'Values on the fixed positions (per-sample values on the union positions are not delivered, only their pair differences and verdict); metric is center_oe (equally weighted mean of per-loop center O/E, not Juicer''s P2LL), center_oe_shifted_control or center_oe_over_shifted_control. n_eligible is the number of loops whose center is valid in every sample. Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).'
+  measure: loop_strength
+- quantity: Loop strength difference per pair
+  table: sample_pair_difference/pairs.tsv
+  columns: [branch, depth_seed, analysis, sample_a, condition_a, sample_b, condition_b, value_a, value_b, difference]
+  where: {metric: center_oe}
+  note: 'analysis empty is the fixed positions, loop_strength_union the union positions, loop_strength_anchor_* the groups split by anchor peaks; difference = |log2(b / a)|.'
+  measure: loop_strength
+- quantity: Whether the loop strength change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns: [branch, depth_seed, analysis, condition, within_reference_max, within_condition_max, across_min, margin, verdict, n_seeds, margin_max]
+  where: {analysis: [loop_strength, loop_strength_union]}
+  note: 'Read the primary number at analysis=loop_strength, on the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads); loop_strength_union is the same verdict on the union positions (several seeds combined by the seed rule). When the two sources of positions disagree, report "depends on the source of positions".'
+  measure: loop_strength
+- quantity: 'Loop strength over its local background (HiCCUPS donut, Juicer APA P2LL)'
+  table: measure_loops/summary.tsv
+  columns: [branch, depth_seed, sample, condition, metric, value, n_eligible, not_evaluable]
+  where: {metric: [donut_oe, center_over_donut, apa_p2ll]}
+  note: center_over_donut = the centre O/E over the donut O/E (both averaged over the n_eligible loops valid in every sample); donut_oe is that background; apa_p2ll is Juicer's peak to lower left of the summed balanced observed windows (n_eligible = loops at least 30 bins apart). not_evaluable says why a value is missing (no donut kernel above 28 kb).
+  measure: loop_strength
+- quantity: Whether the loop strength over its local background changes beyond replicate variation
+  table: pair_contrast/contrast.tsv
+  columns: [branch, depth_seed, analysis, condition, within_reference_max, within_condition_max, across_min, margin, verdict, n_seeds, margin_max]
+  where: {analysis: [loop_strength_donut, loop_strength_p2ll]}
+  note: The same rule as the centre O/E; the card names a background reading only when its grade or direction differs from the centre O/E.
+  measure: loop_strength
+- quantity: Strength of each loop
+  table: measure_loops/values.tsv
+  columns: [branch, depth_seed, feature_id, sample, condition, metric, value]
+  note: Loop positions are in measure_loops/anchors.tsv (same feature_id); metric donut_oe is each loop's donut background (sum O / sum E over the donut).
+  measure: loop_strength
+- quantity: 'Loop strength at fixed positions: two conditions compared with each other'
+  table: pair_contrast/between.tsv
+  columns: [branch, analysis, reference_condition, condition, across_min, margin, verdict, strength]
+  where: {analysis: loop_strength}
+  note: 'Same judgment as against the control, for two non-control conditions (reference_condition = the first named in between_conditions).'
+  when: between_conditions
+  measure: loop_strength
+- quantity: 'Loop strength at fixed positions: per-pair plot (one point per pair of samples, verdict and margin in the title)'
+  table: plots/plot_loop_strength.tsv
+  columns: [pair_class, sample_a, sample_b, value]
+  note: 'The image is plot_loop_strength.png in the same directory (add pdf to plot_loop_strength.formats in params for a pdf as well); the table holds every number drawn. Drawn only with plots: [enabled].'
+  when: plots
+  measure: loop_strength
+- quantity: 'Loop strength at fixed positions: APA plot'
+  table: plots/plot_loop_strength_apa.tsv
+  columns: [sample, offset_x, offset_y, value_mean]
+  note: 'The image is plot_loop_strength_apa.png in the same directory (add pdf to plot_loop_strength_apa.formats in params for a pdf as well); the table holds every number drawn. Drawn only with plots: [enabled].'
+  when: plots
+  measure: loop_strength
+- quantity: 'Loop strength at fixed positions: course of each step in condition order'
+  table: trajectory_steps/steps.tsv
+  columns: [branch, depth_seed, step, from_condition, to_condition, mean_from, mean_to, change, change_log2, verdict, margin, noise, strength, call, difference_unit, step_difference, step_difference_min, step_difference_max, n_step_pairs, ruler_condition, ruler_min, ruler_max, n_ruler_pairs, step_vs_ruler]
+  where: {analysis: loop_strength}
+  note: 'Decided step by step between adjacent conditions of condition_order (trajectory_steps, with the previous condition as baseline, by the same replicate-against-replicate rule): beyond variation is up or down by the change of the replicate means, within variation is flat; mean_from and mean_to are the replicate means of the two conditions (change: their difference in the quantity''s own unit, change_log2: their log2 ratio). Beside each step, on the scale difference_unit names: step_difference (mean difference of the sample pairs across the two conditions) and the control''s replicate-pair differences ruler_min to ruler_max (n_ruler_pairs of them), so a step is read against the control replicates even where its own conditions have one sample and no verdict; step_vs_ruler says whether the step is larger than every control pair. Read the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).'
+  when: condition_order
+  measure: loop_strength
+- quantity: 'Loop strength at fixed positions: overall course in condition order'
+  table: trajectory_steps/summary.tsv
+  columns: [branch, order, n_steps, calls, course, shape, strength]
+  where: {analysis: loop_strength}
+  note: 'course is increasing, decreasing (all non-flat steps of the same sign), flat, not_monotonic or not_evaluable. shape: monotonic (every step moves, one way), plateau (the moving steps one way, some step flat), non_monotonic (steps move both ways), no_change (every step flat) or not_evaluable; strength: clear, marginal (a step deciding the shape is marginal) or not_clear (trajectory_steps).'
+  when: condition_order
+  measure: loop_strength
+- quantity: 'Loop strength at fixed positions: every sample''s own value (definition, unit, the sample set)'
+  table: trajectory_steps/sample_values.tsv
+  columns: [sample, condition, position, value, quantity, value_unit, sample_set]
+  where: {analysis: loop_strength}
+  note: 'One row per sample of the control and the conditions of condition_order: its own value of the quantity (quantity says what it is, value_unit its unit), position in the order (0 = the control), and the set of samples the course reads.'
+  when: condition_order
+  measure: loop_strength
+- quantity: 'Loop strength at fixed positions: effect of each time point against the control, on two scales'
+  table: trajectory_steps/endpoints.tsv
+  columns: [time_point, n_samples, reference_condition, scale, scale_unit, mean_value, reference_mean, effect, effect_pairs, ruler_min, ruler_max, n_ruler_pairs, effect_vs_ruler, fraction_of_endpoint, fraction_min, fraction_max, fraction_status, evidence]
+  where: {analysis: loop_strength}
+  note: 'Two rows per time point, one per scale (scale, scale_unit): linear = the difference in the quantity''s own unit, log2 = the log2 ratio (only where every mean is positive); a conclusion about a count or a ratio near zero can flip with the scale, so neither is chosen. effect = time point mean against the control mean on the scale (signed); effect_pairs = the mean pair value between control and time-point samples on the same scale, ruler_min to ruler_max the control replicate pairs'' values on that scale, effect_vs_ruler whether effect_pairs is larger than every control pair (the change and its ruler are always on the same scale). fraction_of_endpoint = the ratio of effects on the scale, (effect of the time point) / (effect of the endpoint) (linear: (t - control) / (endpoint - control); never a ratio of raw values), with fraction_min / fraction_max over every combination of control, time-point and endpoint sample; fraction_status unreliable when the endpoint''s effect is itself within the control fluctuation (the number is given, not to be read). A single-sample time point is weak evidence (evidence). A reading, not a verdict.'
+  when: condition_order
+  measure: loop_strength
+- quantity: 'Loop strength at fixed positions: onset, fraction and last step, on two scales'
+  table: trajectory_steps/endpoint_summary.tsv
+  columns: [reference_condition, endpoint, n_points, scale, scale_unit, onset, onset_threshold, onset_evidence, endpoint_effect, endpoint_vs_ruler, fractions, fraction_status, last_step, last_step_difference, ruler_max, last_step_vs_ruler, onset_agreement, fraction_agreement, last_step_agreement, evidence]
+  where: {analysis: loop_strength}
+  note: 'Two rows per analysis, one per scale. onset = the first time point of condition_order whose effect_pairs is larger than every control replicate pair (onset_threshold: the largest control pair on this scale; none: no time point is; no_ruler: the control has no replicate pair); last_step is the last two time points, last_step_difference against ruler_max (last_step_vs_ruler: beyond_ruler_pairs = still moving, within_ruler_pairs = within the control fluctuation, levelled off as far as the control replicates can tell); fractions lists each time point''s fraction of the endpoint. onset_agreement, fraction_agreement, last_step_agreement: same when the two scales conclude alike, depends_on_scale when they do not (read both rows, the answer depends on the scale), one_scale_only when log2 does not exist for this quantity.'
+  when: condition_order
+  measure: loop_strength
+- quantity: Compartment strength difference per pair
+  table: sample_pair_difference/pairs.tsv
+  columns: [branch, depth_seed, sample_a, condition_a, sample_b, condition_b, value_a, value_b, difference]
+  where: {metric: compartment_strength}
+  note: 'value is each sample''s compartment strength, difference = |log2(b / a)|. Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).'
+  measure: compartment_strength
+- quantity: Whether compartment strength change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns: [branch, depth_seed, condition, within_reference_max, within_condition_max, across_min, margin, verdict, n_seeds, margin_max]
+  where: {analysis: compartment_strength}
+  note: One verdict per depth branch; with several seeds the row with depth_seed empty is the verdict across seeds. Says only whether the difference exceeds variation; whether strength rose or fell is read from value_a and value_b.
+  measure: compartment_strength
+- quantity: Compartment strength per sample
+  table: saddle/strength.tsv
+  columns: [branch, depth_seed, sample, condition, metric, value]
+  note: 'metric: compartment_strength, and AA, BB, AB corner sum, count and mean (AB is the highest-E1 groups x the lowest; BA is its mirror and has the same values in a cis saddle).'
+  measure: compartment_strength
+- quantity: 'Compartment strength per sample, each sample grouped by its own E1 (secondary reading)'
+  table: saddle_own_e1/strength.tsv
+  columns: [branch, depth_seed, sample, condition, metric, value]
+  where: {metric: compartment_strength_own_e1}
+  note: 'The same saddle and strength as saddle/strength.tsv with the bins grouped by the sample''s own GC-oriented E1 instead of the pooled control E1 (metric compartment_strength_own_e1, and its AA, BB and AB corner blocks). Judged by the same replicate rule as the primary (pair_contrast analysis=compartment_strength_own_e1); the card reads the primary verdict and says when the two readings are graded differently or move in opposite directions.'
+  measure: compartment_strength
+- quantity: Pair differences of the secondary reading
+  table: sample_pair_difference/pairs.tsv
+  columns: [branch, depth_seed, sample_a, condition_a, sample_b, condition_b, value_a, value_b, difference]
+  where: {metric: compartment_strength_own_e1}
+  measure: compartment_strength
+- quantity: Verdict of the secondary reading (same replicate rule)
+  table: pair_contrast/contrast.tsv
+  columns: [branch, depth_seed, condition, within_reference_max, within_condition_max, across_min, margin, verdict, n_seeds, margin_max]
+  where: {analysis: compartment_strength_own_e1}
+  note: 'The verdict of compartment_strength_own_e1, graded by the same strength rule; compare its grade with the primary (analysis=compartment_strength): different grades are said on the card, the same grade with a different size is not.'
+  measure: compartment_strength
+- quantity: Compartment strength per chromosome
+  table: saddle/region_strength.tsv
+  columns: [branch, depth_seed, sample, condition, contact_type, region, chrom_a, chrom_b, strength, n_pixels]
+  note: 'One row per chromosome (region is the chromosome name, contact_type=cis); the primary reading: bins grouped by the pooled control E1, same group edges and expected, each chromosome summed separately; say so when a drop comes from only one or two chromosomes.'
+  measure: compartment_strength
+- quantity: Saddle matrix
+  table: saddle/cells.tsv
+  columns: [branch, depth_seed, sample, condition, group_i, group_j, sum, count, mean]
+  note: 'The primary reading (bins grouped by the pooled control E1). Per pair of E1 groups the summed cis O/E (sum), the pixel count (count) and their ratio (mean); group_i and group_j run 0 .. saddle_groups + 1, where 0 and saddle_groups + 1 are the dropped out-of-range groups and higher = more A. The strength is computed from these cells as the fixed entries say; the table is for drawing the saddle yourself.'
+  measure: compartment_strength
+- quantity: 'Compartment strength: two conditions compared with each other'
+  table: pair_contrast/between.tsv
+  columns: [branch, analysis, reference_condition, condition, across_min, margin, verdict, strength]
+  where: {analysis: compartment_strength}
+  note: 'Same judgment as against the control, for two non-control conditions (reference_condition = the first named in between_conditions).'
+  when: between_conditions
+  measure: compartment_strength
+- quantity: 'Compartment strength: per-pair plot (one point per pair of samples, verdict and margin in the title)'
+  table: plots/plot_compartment_strength.tsv
+  columns: [pair_class, sample_a, sample_b, value]
+  note: 'Pair differences of the primary reading (bins grouped by the pooled control E1). The image is plot_compartment_strength.png in the same directory (add pdf to plot_compartment_strength.formats in params for a pdf as well); the table holds every number drawn. Drawn only with plots: [enabled].'
+  when: plots
+  measure: compartment_strength
+- quantity: 'Compartment strength: saddle plot'
+  table: plots/plot_compartment_strength_saddle.tsv
+  columns: [sample, group_i, group_j, log2_obs_over_exp]
+  note: 'Saddle of the primary reading: every sample''s bins grouped by the E1 of the pooled control map. The image is plot_compartment_strength_saddle.png in the same directory (add pdf to plot_compartment_strength_saddle.formats in params for a pdf as well); the table holds every number drawn. Drawn only with plots: [enabled].'
+  when: plots
+  measure: compartment_strength
+- quantity: 'Compartment strength: course of each step in condition order'
+  table: trajectory_steps/steps.tsv
+  columns: [branch, depth_seed, step, from_condition, to_condition, mean_from, mean_to, change, change_log2, verdict, margin, noise, strength, call, difference_unit, step_difference, step_difference_min, step_difference_max, n_step_pairs, ruler_condition, ruler_min, ruler_max, n_ruler_pairs, step_vs_ruler]
+  where: {analysis: compartment_strength}
+  note: 'Decided step by step between adjacent conditions of condition_order (trajectory_steps, with the previous condition as baseline, by the same replicate-against-replicate rule): beyond variation is up or down by the change of the replicate means, within variation is flat; mean_from and mean_to are the replicate means of the two conditions (change: their difference in the quantity''s own unit, change_log2: their log2 ratio). Beside each step, on the scale difference_unit names: step_difference (mean difference of the sample pairs across the two conditions) and the control''s replicate-pair differences ruler_min to ruler_max (n_ruler_pairs of them), so a step is read against the control replicates even where its own conditions have one sample and no verdict; step_vs_ruler says whether the step is larger than every control pair. Read the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).'
+  when: condition_order
+  measure: compartment_strength
+- quantity: 'Compartment strength: overall course in condition order'
+  table: trajectory_steps/summary.tsv
+  columns: [branch, order, n_steps, calls, course, shape, strength]
+  where: {analysis: compartment_strength}
+  note: 'course is increasing, decreasing (all non-flat steps of the same sign), flat, not_monotonic or not_evaluable. shape: monotonic (every step moves, one way), plateau (the moving steps one way, some step flat), non_monotonic (steps move both ways), no_change (every step flat) or not_evaluable; strength: clear, marginal (a step deciding the shape is marginal) or not_clear (trajectory_steps).'
+  when: condition_order
+  measure: compartment_strength
+- quantity: 'Compartment strength: every sample''s own value (definition, unit, the sample set)'
+  table: trajectory_steps/sample_values.tsv
+  columns: [sample, condition, position, value, quantity, value_unit, sample_set]
+  where: {analysis: compartment_strength}
+  note: 'One row per sample of the control and the conditions of condition_order: its own value of the quantity (quantity says what it is, value_unit its unit), position in the order (0 = the control), and the set of samples the course reads.'
+  when: condition_order
+  measure: compartment_strength
+- quantity: 'Compartment strength: effect of each time point against the control, on two scales'
+  table: trajectory_steps/endpoints.tsv
+  columns: [time_point, n_samples, reference_condition, scale, scale_unit, mean_value, reference_mean, effect, effect_pairs, ruler_min, ruler_max, n_ruler_pairs, effect_vs_ruler, fraction_of_endpoint, fraction_min, fraction_max, fraction_status, evidence]
+  where: {analysis: compartment_strength}
+  note: 'Two rows per time point, one per scale (scale, scale_unit): linear = the difference in the quantity''s own unit, log2 = the log2 ratio (only where every mean is positive); a conclusion about a count or a ratio near zero can flip with the scale, so neither is chosen. effect = time point mean against the control mean on the scale (signed); effect_pairs = the mean pair value between control and time-point samples on the same scale, ruler_min to ruler_max the control replicate pairs'' values on that scale, effect_vs_ruler whether effect_pairs is larger than every control pair (the change and its ruler are always on the same scale). fraction_of_endpoint = the ratio of effects on the scale, (effect of the time point) / (effect of the endpoint) (linear: (t - control) / (endpoint - control); never a ratio of raw values), with fraction_min / fraction_max over every combination of control, time-point and endpoint sample; fraction_status unreliable when the endpoint''s effect is itself within the control fluctuation (the number is given, not to be read). A single-sample time point is weak evidence (evidence). A reading, not a verdict.'
+  when: condition_order
+  measure: compartment_strength
+- quantity: 'Compartment strength: onset, fraction and last step, on two scales'
+  table: trajectory_steps/endpoint_summary.tsv
+  columns: [reference_condition, endpoint, n_points, scale, scale_unit, onset, onset_threshold, onset_evidence, endpoint_effect, endpoint_vs_ruler, fractions, fraction_status, last_step, last_step_difference, ruler_max, last_step_vs_ruler, onset_agreement, fraction_agreement, last_step_agreement, evidence]
+  where: {analysis: compartment_strength}
+  note: 'Two rows per analysis, one per scale. onset = the first time point of condition_order whose effect_pairs is larger than every control replicate pair (onset_threshold: the largest control pair on this scale; none: no time point is; no_ruler: the control has no replicate pair); last_step is the last two time points, last_step_difference against ruler_max (last_step_vs_ruler: beyond_ruler_pairs = still moving, within_ruler_pairs = within the control fluctuation, levelled off as far as the control replicates can tell); fractions lists each time point''s fraction of the endpoint. onset_agreement, fraction_agreement, last_step_agreement: same when the two scales conclude alike, depends_on_scale when they do not (read both rows, the answer depends on the scale), one_scale_only when log2 does not exist for this quantity.'
+  when: condition_order
+  measure: compartment_strength
+- quantity: Boundary number difference per pair
+  table: sample_pair_difference/pairs.tsv
+  columns: [branch, depth_seed, window_bp, sample_a, condition_a, sample_b, condition_b, value_a, value_b, difference]
+  where: {metric: n_called_evaluable}
+  note: value is each sample's number of evaluable boundaries; difference = |log2(b / a)|.
+  measure: boundary_count_change
+- quantity: Whether the boundary number change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns: [branch, depth_seed, window_bp, condition, within_reference_max, within_condition_max, across_min, margin, verdict, n_seeds, margin_max]
+  where: {analysis: boundary_count}
+  measure: boundary_count_change
+- quantity: 'Boundary counts on the registered boundary calls (beside, when same depth runs)'
+  table: replicate_retention/pairs.tsv
+  columns: [window_bp, condition_a, sample_a, condition_b, sample_b, n_called_a, n_called_b, detector_a]
+  where: {analysis: registered_calls}
+  note: 'Same depth runs, so full depth is called here like the draws; these rows read the dataset''s registered calls (same evaluable filter, same matching rule, main tolerance) for every ordered pair, so a reader sees whether the source changes the numbers. n_called_a, n_called_b are the evaluable registered calls of each sample. Not judged.'
+  when: 'registered_sample_boundaries,boundary_depth_seeds'
+  measure: boundary_count_change
+- quantity: 'Boundary number change: two conditions compared with each other'
+  table: pair_contrast/between.tsv
+  columns: [branch, analysis, reference_condition, condition, across_min, margin, verdict, strength]
+  where: {analysis: boundary_count}
+  note: 'Same judgment as against the control, for two non-control conditions (reference_condition = the first named in between_conditions).'
+  when: between_conditions
+  measure: boundary_count_change
+- quantity: 'Boundary number change: per-pair plot (one point per pair of samples, verdict and margin in the title)'
+  table: plots/plot_boundary_count_change.tsv
+  columns: [pair_class, sample_a, sample_b, value]
+  note: 'The image is plot_boundary_count_change.png in the same directory (add pdf to plot_boundary_count_change.formats in params for a pdf as well); the table holds every number drawn. Drawn only with plots: [enabled].'
+  when: plots
+  measure: boundary_count_change
+- quantity: 'Boundary number change: course of each step in condition order'
+  table: trajectory_steps/steps.tsv
+  columns: [branch, depth_seed, step, from_condition, to_condition, mean_from, mean_to, change, change_log2, verdict, margin, noise, strength, call, difference_unit, step_difference, step_difference_min, step_difference_max, n_step_pairs, ruler_condition, ruler_min, ruler_max, n_ruler_pairs, step_vs_ruler]
+  where: {analysis: boundary_count}
+  note: 'Decided step by step between adjacent conditions of condition_order (trajectory_steps, with the previous condition as baseline, by the same replicate-against-replicate rule): beyond variation is up or down by the change of the replicate means, within variation is flat; mean_from and mean_to are the replicate means of the two conditions (change: their difference in the quantity''s own unit, change_log2: their log2 ratio). Beside each step, on the scale difference_unit names: step_difference (mean difference of the sample pairs across the two conditions) and the control''s replicate-pair differences ruler_min to ruler_max (n_ruler_pairs of them), so a step is read against the control replicates even where its own conditions have one sample and no verdict; step_vs_ruler says whether the step is larger than every control pair. Read the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).'
+  when: condition_order
+  measure: boundary_count_change
+- quantity: 'Boundary number change: overall course in condition order'
+  table: trajectory_steps/summary.tsv
+  columns: [branch, order, n_steps, calls, course, shape, strength]
+  where: {analysis: boundary_count}
+  note: 'course is increasing, decreasing (all non-flat steps of the same sign), flat, not_monotonic or not_evaluable. shape: monotonic (every step moves, one way), plateau (the moving steps one way, some step flat), non_monotonic (steps move both ways), no_change (every step flat) or not_evaluable; strength: clear, marginal (a step deciding the shape is marginal) or not_clear (trajectory_steps).'
+  when: condition_order
+  measure: boundary_count_change
+- quantity: 'Boundary number change: every sample''s own value (definition, unit, the sample set)'
+  table: trajectory_steps/sample_values.tsv
+  columns: [sample, condition, position, value, quantity, value_unit, sample_set]
+  where: {analysis: boundary_count}
+  note: 'One row per sample of the control and the conditions of condition_order: its own value of the quantity (quantity says what it is, value_unit its unit), position in the order (0 = the control), and the set of samples the course reads.'
+  when: condition_order
+  measure: boundary_count_change
+- quantity: 'Boundary number change: effect of each time point against the control, on two scales'
+  table: trajectory_steps/endpoints.tsv
+  columns: [time_point, n_samples, reference_condition, scale, scale_unit, mean_value, reference_mean, effect, effect_pairs, ruler_min, ruler_max, n_ruler_pairs, effect_vs_ruler, fraction_of_endpoint, fraction_min, fraction_max, fraction_status, evidence]
+  where: {analysis: boundary_count}
+  note: 'Two rows per time point, one per scale (scale, scale_unit): linear = the difference in the quantity''s own unit, log2 = the log2 ratio (only where every mean is positive); a conclusion about a count or a ratio near zero can flip with the scale, so neither is chosen. effect = time point mean against the control mean on the scale (signed); effect_pairs = the mean pair value between control and time-point samples on the same scale, ruler_min to ruler_max the control replicate pairs'' values on that scale, effect_vs_ruler whether effect_pairs is larger than every control pair (the change and its ruler are always on the same scale). fraction_of_endpoint = the ratio of effects on the scale, (effect of the time point) / (effect of the endpoint) (linear: (t - control) / (endpoint - control); never a ratio of raw values), with fraction_min / fraction_max over every combination of control, time-point and endpoint sample; fraction_status unreliable when the endpoint''s effect is itself within the control fluctuation (the number is given, not to be read). A single-sample time point is weak evidence (evidence). A reading, not a verdict.'
+  when: condition_order
+  measure: boundary_count_change
+- quantity: 'Boundary number change: onset, fraction and last step, on two scales'
+  table: trajectory_steps/endpoint_summary.tsv
+  columns: [reference_condition, endpoint, n_points, scale, scale_unit, onset, onset_threshold, onset_evidence, endpoint_effect, endpoint_vs_ruler, fractions, fraction_status, last_step, last_step_difference, ruler_max, last_step_vs_ruler, onset_agreement, fraction_agreement, last_step_agreement, evidence]
+  where: {analysis: boundary_count}
+  note: 'Two rows per analysis, one per scale. onset = the first time point of condition_order whose effect_pairs is larger than every control replicate pair (onset_threshold: the largest control pair on this scale; none: no time point is; no_ruler: the control has no replicate pair); last_step is the last two time points, last_step_difference against ruler_max (last_step_vs_ruler: beyond_ruler_pairs = still moving, within_ruler_pairs = within the control fluctuation, levelled off as far as the control replicates can tell); fractions lists each time point''s fraction of the endpoint. onset_agreement, fraction_agreement, last_step_agreement: same when the two scales conclude alike, depends_on_scale when they do not (read both rows, the answer depends on the scale), one_scale_only when log2 does not exist for this quantity.'
+  when: condition_order
+  measure: boundary_count_change
+- quantity: P(s) slope difference per pair
+  table: sample_pair_difference/pairs.tsv
+  columns: [branch, depth_seed, low_bp, high_bp, sample_a, condition_a, sample_b, condition_b, value_a, value_b, difference]
+  where: {analysis: decay_slope}
+  note: 'value is each sample''s slope in that distance range, difference = |b - a|. Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).'
+  measure: decay_slope
+- quantity: Whether the P(s) slope change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns: [branch, depth_seed, low_bp, high_bp, condition, within_reference_max, within_condition_max, across_min, margin, verdict, n_seeds, margin_max, noise, strength]
+  where: {analysis: decay_slope}
+  note: 'noise is not a difference between two replicates; it is the range (largest minus smallest) of the within-condition replicate-pair differences, the ruler strength is read from (marginal when |margin| < noise), and the difference of each replicate pair is in sample_pair_difference/pairs.tsv. One verdict per distance range and depth branch; with several seeds the row with depth_seed empty is the verdict across seeds. Says only whether the difference exceeds variation; whether the slope got steeper or shallower is read from value_a and value_b (or slope in band_slopes).'
+  measure: decay_slope
+- quantity: P(s) slope of each sample in each distance range
+  table: decay_band_slopes/slopes.tsv
+  columns: [branch, depth_seed, sample, condition, low_bp, high_bp, slope, n_points]
+  note: n_points is the number of log bins used in the range (the slope is empty with fewer than 3).
+  measure: decay_slope
+- quantity: 'Local slope of P(s) at every distance, per sample (described, not judged)'
+  table: contact_decay/slopes.tsv
+  columns: [sample, condition, region, kind, low_bp, high_bp, slope]
+  where: {kind: local, region: combined}
+  note: The derivative of log P(s) against log s between adjacent log bins of the combined balanced curve (cooltools combine_binned_expected); full depth. Its maximum (the shallowest slope) sits near the average extruded loop size (Gassler 2017); the figure (plots) draws it per sample.
+  measure: decay_slope
+- quantity: P(s) slope of each chromosome in each distance range (per-chromosome consistency)
+  table: decay_band_slopes/chroms.tsv
+  columns: [branch, depth_seed, sample, condition, chrom, low_bp, high_bp, slope, n_points]
+  note: The same range fit on each chromosome's own balanced curve. Not judged; the card counts the chromosomes whose slope moved the same way as the genome-wide slope and the ones that moved the other way (per_chromosome).
+  measure: decay_slope
+- quantity: 'P(s) slope change: two conditions compared with each other'
+  table: pair_contrast/between.tsv
+  columns: [branch, analysis, reference_condition, condition, across_min, margin, verdict, strength]
+  where: {analysis: decay_slope}
+  note: 'Same judgment as against the control, for two non-control conditions (reference_condition = the first named in between_conditions).'
+  when: between_conditions
+  measure: decay_slope
+- quantity: 'P(s) slope change: per-pair plot (one point per pair of samples, verdict and margin in the title)'
+  table: plots/plot_decay_slope.tsv
+  columns: [pair_class, sample_a, sample_b, value]
+  note: 'The image is plot_decay_slope.png in the same directory (add pdf to plot_decay_slope.formats in params for a pdf as well); the table holds every number drawn. Drawn only with plots: [enabled].'
+  when: plots
+  measure: decay_slope
+- quantity: 'P(s) slope change: P(s) curve plot'
+  table: plots/plot_decay_slope_ps_curve.tsv
+  columns: [sample, condition, distance_bp, probability]
+  note: 'Each sample''s P(s) curve on log-log axes (the combined balanced curve the slope is fitted on, full depth), the slope ranges shaded. The image is plot_decay_slope_ps_curve.png in the same directory (add pdf to plot_decay_slope_ps_curve.formats in params for a pdf as well); the table holds every number drawn. Drawn only with plots: [enabled].'
+  when: plots
+  measure: decay_slope
+- quantity: 'P(s) slope change: local slope curve plot'
+  table: plots/plot_decay_slope_decay_slope_curve.tsv
+  columns: [sample, condition, distance_bp, slope]
+  note: 'The image is plot_decay_slope_decay_slope_curve.png in the same directory (add pdf to plot_decay_slope_decay_slope_curve.formats in params for a pdf as well); the table holds every number drawn. Drawn only with plots: [enabled].'
+  when: plots
+  measure: decay_slope
+- quantity: 'P(s) slope change: course of each step in condition order'
+  table: trajectory_steps/steps.tsv
+  columns: [branch, depth_seed, step, from_condition, to_condition, mean_from, mean_to, change, change_log2, verdict, margin, noise, strength, call, difference_unit, step_difference, step_difference_min, step_difference_max, n_step_pairs, ruler_condition, ruler_min, ruler_max, n_ruler_pairs, step_vs_ruler]
+  where: {analysis: decay_slope}
+  note: 'Decided step by step between adjacent conditions of condition_order (trajectory_steps, with the previous condition as baseline, by the same replicate-against-replicate rule): beyond variation is up or down by the change of the replicate means, within variation is flat; mean_from and mean_to are the replicate means of the two conditions (change: their difference in the quantity''s own unit, change_log2: their log2 ratio). Beside each step, on the scale difference_unit names: step_difference (mean difference of the sample pairs across the two conditions) and the control''s replicate-pair differences ruler_min to ruler_max (n_ruler_pairs of them), so a step is read against the control replicates even where its own conditions have one sample and no verdict; step_vs_ruler says whether the step is larger than every control pair. Read the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).'
+  when: condition_order
+  measure: decay_slope
+- quantity: 'P(s) slope change: overall course in condition order'
+  table: trajectory_steps/summary.tsv
+  columns: [branch, order, n_steps, calls, course, shape, strength]
+  where: {analysis: decay_slope}
+  note: 'course is increasing, decreasing (all non-flat steps of the same sign), flat, not_monotonic or not_evaluable. shape: monotonic (every step moves, one way), plateau (the moving steps one way, some step flat), non_monotonic (steps move both ways), no_change (every step flat) or not_evaluable; strength: clear, marginal (a step deciding the shape is marginal) or not_clear (trajectory_steps).'
+  when: condition_order
+  measure: decay_slope
+- quantity: 'P(s) slope change: every sample''s own value (definition, unit, the sample set)'
+  table: trajectory_steps/sample_values.tsv
+  columns: [sample, condition, position, value, quantity, value_unit, sample_set]
+  where: {analysis: decay_slope}
+  note: 'One row per sample of the control and the conditions of condition_order: its own value of the quantity (quantity says what it is, value_unit its unit), position in the order (0 = the control), and the set of samples the course reads.'
+  when: condition_order
+  measure: decay_slope
+- quantity: 'P(s) slope change: effect of each time point against the control, on two scales'
+  table: trajectory_steps/endpoints.tsv
+  columns: [time_point, n_samples, reference_condition, scale, scale_unit, mean_value, reference_mean, effect, effect_pairs, ruler_min, ruler_max, n_ruler_pairs, effect_vs_ruler, fraction_of_endpoint, fraction_min, fraction_max, fraction_status, evidence]
+  where: {analysis: decay_slope}
+  note: 'Two rows per time point, one per scale (scale, scale_unit): linear = the difference in the quantity''s own unit, log2 = the log2 ratio (only where every mean is positive); a conclusion about a count or a ratio near zero can flip with the scale, so neither is chosen. effect = time point mean against the control mean on the scale (signed); effect_pairs = the mean pair value between control and time-point samples on the same scale, ruler_min to ruler_max the control replicate pairs'' values on that scale, effect_vs_ruler whether effect_pairs is larger than every control pair (the change and its ruler are always on the same scale). fraction_of_endpoint = the ratio of effects on the scale, (effect of the time point) / (effect of the endpoint) (linear: (t - control) / (endpoint - control); never a ratio of raw values), with fraction_min / fraction_max over every combination of control, time-point and endpoint sample; fraction_status unreliable when the endpoint''s effect is itself within the control fluctuation (the number is given, not to be read). A single-sample time point is weak evidence (evidence). A reading, not a verdict.'
+  when: condition_order
+  measure: decay_slope
+- quantity: 'P(s) slope change: onset, fraction and last step, on two scales'
+  table: trajectory_steps/endpoint_summary.tsv
+  columns: [reference_condition, endpoint, n_points, scale, scale_unit, onset, onset_threshold, onset_evidence, endpoint_effect, endpoint_vs_ruler, fractions, fraction_status, last_step, last_step_difference, ruler_max, last_step_vs_ruler, onset_agreement, fraction_agreement, last_step_agreement, evidence]
+  where: {analysis: decay_slope}
+  note: 'Two rows per analysis, one per scale. onset = the first time point of condition_order whose effect_pairs is larger than every control replicate pair (onset_threshold: the largest control pair on this scale; none: no time point is; no_ruler: the control has no replicate pair); last_step is the last two time points, last_step_difference against ruler_max (last_step_vs_ruler: beyond_ruler_pairs = still moving, within_ruler_pairs = within the control fluctuation, levelled off as far as the control replicates can tell); fractions lists each time point''s fraction of the endpoint. onset_agreement, fraction_agreement, last_step_agreement: same when the two scales conclude alike, depends_on_scale when they do not (read both rows, the answer depends on the scale), one_scale_only when log2 does not exist for this quantity.'
+  when: condition_order
+  measure: decay_slope
+- quantity: Fixed and union positions (deduplicated)
+  table: fixed_loops/loops.tsv
+  columns: [sample, analysis, chrom1, start1, end1, chrom2, start2, end2, n_sets, samples, feature_id]
+  note: 'analysis=positions are the fixed positions (an external set; sample=pooled_reference when called on the pooled control map; or the reference replicates'' registered loops with registered_positions; after deduplication, before the distance filter); analysis=union is the union of each sample''s full-depth calls (the samples column lists the samples that called it). Neither is downsampled.'
+  measure: reference_loops
+- quantity: What is odd about the loop lists read from outside
+  table: loop_list_check/checks.tsv
+  columns: [check, list, sample, condition, n_loops, n_flagged, detail, line]
+  note: 'One row per finding on the external loop set or the samples'' registered calls (resolutions merged in one list, resolution shares differing between lists, loops beyond the measured range or the 10 Mb a loop caller searches, the same long loop in every sample); nothing is removed from the lists. No row: no finding. The loops named are in loop_list_check/flagged.tsv.'
+  measure: reference_loops
+- quantity: Raw calls on the pooled control map (before deduplication)
+  table: call_loops/summary.tsv
+  columns: [sample, condition, metric, value]
+  where: {metric: [loop_count, loop_length_median_bp]}
+  note: 'Without an external loop set, the number and median length of the loops cooltools dots calls on the control condition''s pooled map (sample=pooled_reference).'
+  when: 'not anchor_sets,not registered_positions'
+  measure: reference_loops
+- quantity: Fixed positions (the loops whose strength was measured)
+  table: measure_loops/anchors.tsv
+  columns: [feature_id, chrom1, start1, end1, chrom2, start2, end2]
+  where: {branch: main}
+  note: 'Positions from the external set or the pooled control map, deduplicated and then restricted to intrachromosomal loops within [min_distance, max_distance]; the equal-depth branch uses the same positions (rows with branch=depth are identical). "Fixed and union positions" above is the full set before the distance filter.'
+  measure: reference_loops
+- quantity: Evaluable boundaries called in each sample
+  table: set_retention/summary.tsv
+  columns: [branch, depth_seed, window_bp, sample, level, condition, n_called_evaluable, threshold_rule, cutoff]
+  note: 'Per-replicate rows (sample not empty); a control replicate''s row is the size of its own control boundary set. Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads); branch=main is full depth.'
+  measure: reference_boundaries
+- quantity: Control boundaries on the pooled control map (secondary)
+  table: set_retention/summary.tsv
+  columns: [branch, depth_seed, window_bp, reference_sample, n_reference, n_evaluable]
+  where: {sample: ''}
+  note: 'The number of boundaries called on the pooled control map and how many are evaluable in every sample; these positions are stronger in the control by construction, secondary only.'
+  measure: reference_boundaries
+- quantity: Threshold and number of control boundaries called on the pooled control map
+  table: call_boundaries/thresholds.tsv
+  columns: [window_bp, sample, threshold_rule, cutoff, n_boundaries, n_evaluable]
+  note: 'One row per window, sample=pooled_reference; called once at full depth, and both full and equal depth use these positions.'
+  measure: reference_boundaries
+- quantity: E1 of the pooled control map (saddle grouping track)
+  table: reference_track/pc1.tsv
+  columns: [sample, chrom, start, end, E1]
+  note: 'sample=pooled_reference; computed once at full depth, and the full- and equal-depth saddles both group by it. E2 and E3 are in the same table, for reference only.'
+  measure: reference_pc1
+- quantity: 'E1 of the pooled control map (for saddle grouping): genome-wide E1 plot'
+  table: plots/plot_reference_pc1.tsv
+  columns: [sample, chrom, start, end, E1]
+  note: 'The image is plot_reference_pc1.png in the same directory (add pdf to plot_reference_pc1.formats in params for a pdf as well); the table holds every number drawn. Drawn only with plots: [enabled].'
+  when: plots
+  measure: reference_pc1
+- quantity: 'Whether replicates can be pooled, and outlier samples'
+  table: replicate_merge_check/merge_check.tsv
+  columns: [branch, depth_seed, level, condition, sample, n_samples, own_scc, own_partner, other_scc, other_partner, usual_scc, status, closest]
+  note: 'level=condition has one row per condition: poolable can be pooled (every sample closest to its replicates), review has an outlier to check, not_distinct has a sample closer to another condition (the labels table says whether a relabelling explains it; when none does, the conditions do not differ on this map), check_labels has a sample label in doubt (labels table), single_sample has only one sample; level=sample has one row per sample with its status and evidence (the three SCCs own, other and usual; closest names whom a flagged sample resembles; the rule in the reason column). The primary reading is branch=depth (equal depth, by definition); branch=main is the same rule on the original-depth SCC.'
+  when: label_check
+  measure: sample_grouping
+- quantity: Labels against the similarity (a likely label swap)
+  table: replicate_merge_check/labels.tsv
+  columns: [branch, depth_seed, level, sample, condition, proposed_condition, changed, status, swap, outliers_given, outliers_proposed, within_scc_given, within_scc_proposed, reason]
+  note: 'level=dataset: labels_consistent (every sample closest to its replicates), labels_disagree, labels_unsettled (a relabelling fits some SCC table, but the tables do not all propose the same groups: not a label error), groups_differ (samples closer to another condition, no relabelling explains it), names_disagree (sample names name another condition) or not_evaluable; swap names the groups by similarity, the groups by the labels, every relabelling that fits equally, the samples not grouped with their condition and the samples whose names name another condition; level=sample: the proposed label of each sample (changed=True where it differs); level=name: a sample whose name names another condition (proposed_condition) than its label. The merge check under the proposed labels is in merge_check.tsv, level=regrouped. The primary reading is branch=depth.'
+  when: label_check
+  measure: sample_grouping
+- quantity: Similarity within and across conditions
+  table: similarity_groups/evidence.tsv
+  columns: [branch, depth_seed, sample, condition, within_score, within_min, within_max, between_score, max_between, max_between_partner]
+  note: 'Genome-wide SCC at equal depth (branch=depth) and at original depth (branch=main); within is the mean, minimum and maximum against the other samples of the same condition, between the mean and maximum against samples of other conditions.'
+  when: label_check
+  measure: sample_grouping
+- quantity: Nearest and farthest samples of each sample
+  table: similarity_groups/neighbors.tsv
+  columns: [branch, depth_seed, sample, nearest, nearest_scc, second, second_scc, margin, farthest, farthest_scc]
+  note: 'Equal-depth SCC (branch=depth) and original-depth SCC (branch=main); margin is the SCC difference between the nearest and second nearest; samples with a paired control in the dataset also have paired_control, paired_control_scc and other_controls_mean_scc.'
+  when: label_check
+  measure: sample_grouping
+- quantity: Grouping proposal and its basis
+  table: similarity_groups/groups.tsv
+  columns: [sample, proposed_condition, included, reason, status]
+  note: 'A proposal (status=proposal) for the user to confirm; the evidence numbers are in evidence.tsv, neighbors.tsv and merge_check.tsv, and the grouping by similarity, where it differs from the labels, in labels.tsv.'
+  when: label_check
+  measure: sample_grouping
+- quantity: Clustering
+  table: similarity_groups/clusters.tsv
+  columns: [branch, depth_seed, sample, k, cluster, linkage_method]
+  note: 'Hierarchical clustering with 1 - SCC as distance (equal-depth and original-depth SCC, each with its own rows); descriptive, not proof of experimental conditions or replicate independence.'
+  when: 'label_check,qc_cluster_counts'
+  measure: sample_grouping
+- quantity: Whether each pair of conditions separates by its labels
+  table: replicate_merge_check/separation.tsv
+  columns: [branch, depth_seed, condition_a, condition_b, n_a, n_b, within_min, within_min_pair, within_max, across_max, across_max_pair, margin, noise, verdict, strength, evidence]
+  note: 'One row per pair of conditions and SCC table; margin = within_min (lowest same-condition SCC of the two, between the samples of within_min_pair) - across_max (highest SCC across, between the samples of across_max_pair); noise = within_max - within_min; strength clear / marginal / not_clear; evidence says when one condition has a single sample. The primary reading is branch=depth (equal depth, by definition); branch=main is the original depth.'
+  when: label_check
+  measure: condition_separation
+- quantity: Library groups against the conditions
+  table: library_batch_check/library_batches.tsv
+  columns: [level, sample, condition, library_group, status, n_samples, n_groups, groups, max_within, min_across, max_replicate, detail, note_groups, note_reference_group, note_features, features]
+  note: 'level=dataset: status, the library groups (groups), the largest difference inside a group (max_within), the smallest across groups (min_across), the largest difference between two samples of one condition (max_replicate), and in detail which condition is split or which group holds several conditions; note_groups, note_reference_group and note_features (only when the reference condition is given): the library groups that hold two or more conditions and none of the control''s samples, the group of the control, and the features that differ most between those groups and the control; level=sample: the library group of each sample.'
+  when: batch_check
+  measure: library_batches
+- quantity: Feature values of each sample
+  table: library_batch_check/sample_features.tsv
+  columns: [sample, condition, library_group, feature, value, numerator, denominator]
+  note: 'The cis fraction and each distance-band share of every sample, with the contacts behind them: the cis_fraction row''s denominator is the sample''s total contacts (its depth) and its numerator the cis contacts.'
+  when: batch_check
+  measure: library_batches
+- quantity: Composition of each library group
+  table: library_batch_check/group_features.tsv
+  columns: [library_group, feature, n_samples, mean, min, max, samples]
+  note: 'Mean, minimum and maximum of each feature (cis_fraction, cis_share_<band>) over the samples of the group; the features are shares of the raw cis contacts.'
+  when: batch_check
+  measure: library_batches
+limits:
+- '(when sample_loop_calls is given) Loop counts depend on the caller''s strictness (HiCCUPS is conservative; Mustache calls 2-3x more on the same map; cooltools dots is a HiCCUPS re-implementation): compare counts within one caller only. The card names the caller used.'
+- '(when sample_loop_calls is given) A sample whose loop calling ran and found no loop (at full or equal depth) counts 0 loops, a real count: against a sample with loops its pair is infinitely apart in log2 ratio (every loop lost or gained), two samples with 0 loops do not differ. Its median length cannot be estimated (0 loops), with the reason in the not_evaluable column of loop_pair_retention/summary.tsv. A sample whose calling did not run or failed has no count at all.'
+- '(when sample_loop_calls is given) (when registered_sample_loops is []) At full depth the numbers each sample calls on its own (count, retention, gained, length) depend on sequencing depth; when depths differ a lot, the equal-depth check decides whether they support a conclusion.'
+- '(when sample_loop_calls is given) (when registered_sample_loops is [enabled]) Registered loop calls exist only at each sample''s own sequencing depth, so the same-depth check of the quantities read from each sample''s loops (count, retention, new loops, length) is not run; with very different depths they can reflect depth rather than biology.'
+- '(when sample_loop_calls is given) (when registered_sample_loops is [], hiccups_sample_loops is []) Calling uses the defaults of cooltools 0.7.0 dots, not adjusted for sequencing depth.'
+- '(when sample_loop_calls is given) (when registered_sample_loops is [], hiccups_sample_loops is [enabled]) Each sample''s loops are called by Juicer HiCCUPS on its .hic (juicer_tools 1.22.01 hiccups --cpu, 5/10/25 kb merged, SCALE, as the lab pipeline calls it; the CPU path searches within 8 Mb of the diagonal), at full depth only: the same-depth check of the quantities read from each sample''s loops is not run. Give hiccups_sample_loops: [] to call with cooltools dots instead.'
+- '(when sample_loop_calls is given) (when registered_sample_loops is [enabled]) Each sample''s loops are its registered loop calls (the dataset''s files.features.loop; detector as registered, e.g. Juicer HiCCUPS merged 5/10/25 kb), not called again; give registered_sample_loops: [] to call loops on every sample instead.'
+- 'The metric center_oe is the mean O/E of each loop''s central pixels, divided by the genome-wide average at the loop''s distance; the background readings divide by the loop''s own surroundings instead (center_over_donut, apa_p2ll). Values of the three are not comparable with each other, only their changes.'
+- The P2LL uses only loops at least 30 bins apart (Juicer's default; nearer loops put the lower-left box on the diagonal) and the donut needs a bin size of 4-28 kb (cooltools' kernels); n_eligible says how many loops each reading rests on.
+- 'Only cis contacts are used and the conclusion speaks only for cis; the trans check is another measure, compartment_strength_trans (switch trans, off by default; give the trans switch to check), and the two verdicts are read together.'
+- 'There is no check using only contacts >= 5 Mb (saddle has no minimum distance parameter), so a change in short-range contacts leaking into strength is not ruled out.'
+- 'No pairing by batch (see the registry entry batch_pairing); when same-numbered replicates of each condition come from the same batch, the unpaired verdict is conservative.'
+- 'The number of saddle groups and the corner size have no field standard; changing them changes the strength values, and comparisons are meaningful only within one parameter set.'
+- '(when registered_sample_boundaries is [enabled]) Where the boundaries come from, per branch: with registered_sample_boundaries [enabled] and same depth not run, full depth reads each sample''s registered boundary calls (the dataset''s files.boundaries, e.g. CustardPy insulation strong boundaries at this bin size and window), not called again, and counts only those evaluable on the sample''s own insulation track by the filter of the calls made here (support_fraction, centre not a bad bin). When same depth runs, full depth is called here as the draws are (cooltools insulation, the threshold rule, the same filter), so full and same depth differ only in depth; the registered calls are then read beside with the same rule (replicate_retention/pairs.tsv, analysis=registered_calls: each pair''s retention and both counts), not judged. Give registered_sample_boundaries: [] to call every sample here.'
+- The threshold is set on each sample's own track; when boundaries weaken globally after treatment the threshold drops with them and the difference in boundary number is underestimated (a shared threshold is not wired in this library yet).
+- 'Distance ranges have no common default in the field; the defaults are 100 kb-1 Mb (the scale of cohesin-extruded loops, commonly reported in cohesin/condensin studies) and 1-10 Mb (above loops, the compartment scale); change them to suit the question.'
+- '(when anchor_sets is [], registered_positions is []) The pooled matrix (the control replicates merged) is not a biological replicate.'
+- '(when anchor_sets is []) When the fixed positions come from the control (called on the pooled map, or the reference replicates'' registered loops), the control is stronger at them by construction, and the treated condition''s drop is inflated; the verdict on the union positions is delivered beside it, and when the two sources disagree the result is reported as "depends on the source of positions".'
+- '(when registered_sample_boundaries is [enabled], registered_boundary_source is domain_ends) With registered_sample_boundaries [enabled] and registered_boundary_source domain_ends the positions are the ends of the registered domain calls (files.features.tad, e.g. Juicer Arrowhead TADs that come with the data), not boundaries called here: per control replicate its own domain ends, and in place of the calls on the pooled control map the union of the control replicates'' domain ends (each a bin of this map, evaluable on the pooled control map).'
+- The pooled matrix (the control replicates merged) is not a biological replicate.
+- '(when label_check is given) Quality, SCC, clustering and the grouping proposal do not prove biological replicate independence; time points are not replicates; nothing is excluded, grouped or pooled automatically.'
+- '(when label_check is given) The pooling rule is a relative comparison within the data: with only two replicates per condition one verdict is only a description; read the three numbers own, other and usual.'
+- (when label_check is given) Two conditions that do not separate are either alike on this map or mislabelled; the SCC cannot tell which.
+- '(when batch_check is given) A different composition between conditions can be the treatment as well as a batch, and a batch that leaves the contact shares alone (mapping, duplicates, complexity) is not seen; only the matrices are read.'
+- Seeds of equal-depth downsampling are not biological replicates.
+- '(when loop_depth_seeds is []) Loop count per sample; Loop strength at fixed positions: same depth was not computed this run. When the plan left it out, its Depth branch line and each card head say why (the replicates cover the depth differences, or no asked measure is declared depth-sensitive); when the call left it out ([]), a conclusion of a depth-sensitive measure can reflect depth.'
+- '(when compartment_depth_seeds is []) Compartment strength: same depth was not computed this run. When the plan left it out, its Depth branch line and each card head say why (the replicates cover the depth differences, or no asked measure is declared depth-sensitive); when the call left it out ([]), a conclusion of a depth-sensitive measure can reflect depth.'
+- '(when boundary_depth_seeds is []) Boundary number change; Control boundaries: same depth was not computed this run. When the plan left it out, its Depth branch line and each card head say why (the replicates cover the depth differences, or no asked measure is declared depth-sensitive); when the call left it out ([]), a conclusion of a depth-sensitive measure can reflect depth.'
+- '(when decay_depth_seeds is []) P(s) slope change: same depth was not computed this run. When the plan left it out, its Depth branch line and each card head say why (the replicates cover the depth differences, or no asked measure is declared depth-sensitive); when the call left it out ([]), a conclusion of a depth-sensitive measure can reflect depth.'
+- Trans is dropped at equal depth; equal-depth results speak only for cis.
+- 'With only two replicates per condition this is description, not a test; a "beyond" whose margin is smaller than the range of the replicate pairs themselves is marginal (not a clear change).'
+- 'When chroms takes only some chromosomes, the results speak only for those chromosomes.'
+- '(when compartment_axis is gc) With compartment_axis gc the compartment track of a region is the eigenvector most correlated with GC, not necessarily the first: axis_index in the compartment_orientation table gives which one per sample and region, and samples or regions can use different eigenvectors.'
+- '(when compartment_method is custardpy_juicer) With compartment_method custardpy_juicer the compartment E1 of a sample is CustardPy''s Juicer PC1 (juicer_tools dump, SCALE by default, h1d PC1; PC1 only, so no second eigenvector and compartment_axis must be E1) on the sample''s .hic, per whole chromosome; samples without a .hic, equal-depth draws, split halves and the pooled control map have none, and the measures that need them are reported unavailable. The reference E1 the saddle and the pooled-control comparison read stays the cooltools one.'
+- 'With condition_order given, trends are given only for measures with one number per sample; per-position measures (retention, gained, compartment switching, insulation change, PC1 correlation) have no single number per sample and get no trend. The trend is decided step by step between adjacent conditions, not as a trend test over the whole time axis.'
+auto_measures:
+- {measure: sample_grouping, when: label_check, auto: label_check}
+- {measure: condition_separation, when: label_check, auto: label_check}
+- {measure: library_batches, when: batch_check, auto: batch_check}

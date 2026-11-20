@@ -1,0 +1,9 @@
+name: profile_site_set
+list: profile_site_sets
+type: string
+unit: external set name
+means: 'The name of one external site set (a peak set: CTCF peaks, TSS) around which the insulation profile is also drawn,
+  beside the profile around the control boundaries; an empty list = the control boundaries only.'
+defaults:
+  default: []
+switch: true

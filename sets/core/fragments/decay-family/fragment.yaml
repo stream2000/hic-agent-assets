@@ -1,0 +1,33 @@
+format: 1
+kind: fragment
+name: decay-family
+does: 'Every distance-decay-family quantity for one depth branch: the P(s) level against the control per log distance bin and the share of contacts per distance range (decay-ratio), the P(s) slope per distance range (decay-slope), each judged against replicate variation, and each sample''s P(s) curve (decay-curves, descriptive only, under the switch decay_curves, delivered at full depth only). Full depth includes it directly; equal depth includes same-depth first, then it, inside the depth block. The verdict (pair_contrast) is not here: it combines the pair tables of all branches and seeds, so it sits at the top level of the query template.'
+inputs:
+  matrices: {type: matrix}
+parameters:
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  slope_ranges: {type: list, basis: 'Distance ranges of the P(s) slope [[lo, hi], ...] (bp, ends included), one verdict per range.'}
+  decay_curves: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], delivers each sample''s P(s) curve (full depth only); an empty list does not.'}
+  ratio_range: {type: list, basis: 'Distances [lo, hi] whose log bins the P(s) ratio to the control is judged on (bin mid-distance, ends included). Default 100 kb-10 Mb, its own setting (not taken from slope_ranges).'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  paired_controls: {type: mapping, basis: 'Which control sample each compared sample is paired with (the control of its own batch): a condition whose every sample has one is judged on those pairs, the all-pairs verdict beside it. By default the registry''s paired_control, else the control samples of the same batch; empty when the registry gives neither; with pair_by=replicate, by replicate number. Give {} to compare every pair.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+steps:
+- {include: decay-ratio, as: ratio, bind: {matrices: matrices}}
+- {include: decay-slope, as: slope, bind: {matrices: matrices}}
+- {include: decay-curves, as: curves, when: $decay_curves, bind: {matrices: matrices}}
+outputs:
+  band_slopes: {type: metric_table, from: slope.band_slopes}
+  slope_pairs: {type: metric_table, from: slope.pairs}
+  local_slopes: {type: decay_slopes, from: slope.local_slopes}
+  slope_curves: {type: decay_curve, from: slope.curves}
+  bin_values: {type: metric_table, from: ratio.bin_values}
+  bin_pairs: {type: metric_table, from: ratio.bin_pairs}
+  decay_agreement: {type: metric_table, from: ratio.agreement}
+  ratios: {type: metric_table, from: ratio.ratios}
+  band_fractions: {type: metric_table, from: ratio.band_fractions}
+  fraction_pairs: {type: metric_table, from: ratio.fraction_pairs}
+  curve: {type: decay_curve, from: curves.curve, when: $decay_curves}
+  logbins: {type: decay_sample_bins, from: curves.logbins, when: $decay_curves}
+  decay_metrics: {type: metric_table, from: curves.metrics, when: $decay_curves}
+  slopes: {type: decay_slopes, from: curves.slopes, when: $decay_curves}

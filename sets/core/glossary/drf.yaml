@@ -1,0 +1,9 @@
+key: drf
+en: Directional relative frequency (DRF)
+note: Full name taken from CustardPy pkg/DirectionalRelativeFreq.py; the paper provenance is uncertain. In the
+  library it is single-sample log2(downstream/upstream), whereas CustardPy computes it on the sample/control log-ratio
+  matrix
+match: directionality
+aliases:
+- drf
+- directional relative frequency

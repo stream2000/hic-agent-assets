@@ -1,0 +1,6 @@
+cite: Arzate-Mejia RG, et al. In situ dissection of domain boundaries affect genome topology and gene transcription in
+  Drosophila. Nat Commun 11:894 (2020)
+doi: 10.1038/s41467-020-14651-z
+pmid: '32060283'
+defines: Hi-C TADs of Drosophila lines compared as Venn diagrams of overlapping TADs (Intervene, bedtools minimum overlap
+  fraction f = 0.8 of the first set only, not the reciprocal form), as recorded in the library's study of papers (PMC7021724)

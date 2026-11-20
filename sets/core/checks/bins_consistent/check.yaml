@@ -1,0 +1,15 @@
+format: 1
+kind: check
+name: bins_consistent
+title: 'Input resolutions consistent'
+requires: 'Input resolutions consistent'
+reads:
+- fact: binning
+  of: '*'
+unit: input
+hint: 'If this step is meant to combine across resolutions (delivery, summary tables), turn this check off with combine_checks: [] in the spec of that script step; otherwise set bin_size to a resolution shared by all inputs and rerun'
+tests:
+  trap: tests/cases.yaml
+  twins:
+  - tests/cases.yaml
+  hint_replay: tests/cases.yaml

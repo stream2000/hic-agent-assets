@@ -1,0 +1,7 @@
+name: group_column
+type: string
+unit: sample table column
+means: The column of the registry's sample table (samples.<name>.table.<column>) whose values name the groups
+  the two sides are taken from; empty = the only such column the registry has.
+defaults:
+  default: ''

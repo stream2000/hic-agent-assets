@@ -1,0 +1,49 @@
+operators:
+  loop_pair_retention:
+    impl: loop_pair_retention.py
+    does: 'Loops sample against sample: how many of the loops one sample called itself are matched among another sample''s own calls; and each sample''s loop count and median length. calls are each sample''s own loop set (one per sample, deduplicated with fixed_loops first). All ordered pairs of samples: a loop of A is retained in B when B has a loop on the same pair of chromosomes with both starts within match_tolerance_bins × bin_size (inclusive), the match_loops rule; frac_retained_in_b = retained / loops of A. Read with pair_contrast (similarity, directional): A in the control condition and B in another condition gives the retention of fixed loops; A in another condition and B in the control reads the other way, and 1 − it is the share of A''s loops that are new. When A called no loop the fraction is undefined (NaN, the reason in the not_evaluable column); when only B called none, none of A''s loops is retained, 0 (a real number, as in match_loops). In summary a sample that called no loop has a loop count of NaN with the reason: zero loops has no log ratio, so the change in number cannot be computed. summary: a long table of each sample''s loop_count and loop_length_median_bp (distance between the anchor midpoints), for sample_pair_difference; also loop_length_mean_bp, loop_length_q25_bp, loop_length_q75_bp and loop_length_q90_bp (the 90th percentile, the upper tail; the other statistics of the same lengths, so a card can say when they move in opposite directions). resolution: per sample and resolution (the anchor width of each loop, which is the bin size it was called at; a list that merges calls of several resolutions has several), the loops, their share of the sample''s loops and their median length, so a difference of loop count or length between samples can be read within one resolution and the mix of each sample is on record. status: per pair, whether each loop of A was retained (loop_index is the row number in A''s set, the anchor numbering <loop_index>:1|2 overlap_intervals gives).'
+    inputs:
+      calls:
+        type: loop_set
+        count: {min: 2}
+    outputs:
+      pairs:
+        type: metric_table
+        files: [result/loop_pair_retention]
+        headline:
+          columns: [sample_a, sample_b, n_called_a, n_retained_in_b, frac_retained_in_b]
+          rows: {branch: main}
+          note: 'One row per ordered pair of samples; the depth branch is the same comparison after downsampling to one depth'
+      summary:
+        type: metric_table
+        files: [result/loop_pair_retention]
+      status:
+        type: metric_table
+        files: [result/loop_pair_retention]
+      resolution:
+        type: metric_table
+        files: [result/loop_pair_retention]
+    params:
+      match_tolerance_bins: {type: int, default: 1, unit: bins, basis: 'How many bins apart both starts may be for two loops to be the same loop (inclusive), as in match_loops.'}
+      bin_size: {type: int, unit: bp, basis: 'Distance unit of match_tolerance_bins, the resolution the loops were called at.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and its subdirectory, not used in the computation.'}
+      result_key: {type: string, default: '', basis: 'Delivery subdirectory and analysis label, not used in the computation.'}
+    reads_facts:
+      calls: [sample, condition, loop_source]
+    # compares pairs of samples: with fewer than two the plan leaves it out, with what reads it (compiler.skip_reason)
+    preconditions:
+      - {objects: [calls], at_least: 2, otherwise: skip, what: 'samples (it compares pairs of samples)', fix: 'select at least two samples'}
+    checks: []
+    report: []
+    sources: [interval_relations.py, measure_features.py, loop_backgrounds.py, overview_science.py, _custardpy.py, tad_strength.py]
+    reference:
+      source: none
+      script: assets-layered/operators/replicate_retention.py
+      basis: 'replicate_retention of boundaries (pairs all) carried over to loops: the pairing rule becomes the two-end rule of match_loops (interval_relations.loop_pairs). "Call on one replicate, measure on another" removes the selection bias of the pooled control map. Written here.'
+      same:
+      - 'The rule for two loops being the same, with an inclusive tolerance, as in match_loops; length as the distance between anchor midpoints, as in call_loops and match_loops.'
+      - 'The resolution of a loop is the width of its anchor bin as Juicer HiCCUPS writes it into merged_loops.bedpe (x2 - x1). HiCCUPS merges its 5, 10 and 25 kb lists by HiCCUPSUtils.mergeAllResolutions (aidenlab/JuicerTools, sha256 47b6bfc7052bc91798d93a6b0550d15258eff5f0caf5927dfeb2dbf2d767b680, lines 360-465): 5 kb loops that have a 10 kb loop within 2 x 10 kb, 10 kb loops with no 5 kb loop near, 5 kb loops within 110 kb of the diagonal or strong (observed above 100), and 25 kb loops only where no finer loop lies within 2 x 25 kb; so which resolution a loop comes from depends on what each sample depth can resolve.'
+      differs:
+      - 'resolution (new table): each sample''s loops, share and median length per call resolution. Nothing is re-merged across samples: the lists were merged by HiCCUPS with its own radii, and a second rule on top would be ours, not the standard; the standard for comparing loops across conditions is the strength at fixed positions (Rao 2017 converted its 5, 10 and 25 kb loop lists to one standard 25 kb list and measured HiCCUPS strength at those positions in every sample, which loop_strength does), so the count and length of the merged list are read with the mix beside them.'
+      - 'match_loops pairs each sample''s calls with those of the pooled control map (control replicates too are paired with the pooled map that contains them); here samples are paired two at a time, and control replicates against each other are the baseline.'
+      - 'Samples with zero loops get no number, with the reason (at equal depth the shallowest sample may call no loop).'

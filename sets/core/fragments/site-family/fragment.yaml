@@ -1,0 +1,21 @@
+format: 1
+kind: fragment
+name: site-family
+does: 'Every on-diagonal pileup quantity at 1D sites for one depth branch: the mean O/E pileup around the sites of each sample and the insulation strength there, compared between samples (site-pileup-change). O/E cancels deterministic depth scaling, so the family has no same-depth block of its own.'
+inputs:
+  matrices: {type: matrix}
+  sites: {type: peak_set, count: {min: 1}}
+parameters:
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  site_flank: {type: int, default: 100000, basis: 'Half-window of the on-diagonal pileup at each site (bp), a multiple of the bin size.'}
+  site_shift_controls: {type: int, default: 0, basis: 'Number of control positions per site, each site moved along the genome by one random distance; 0 turns them off.'}
+  flip_negative_strand: {type: bool, default: false, basis: Turn the pileup window of a site on the - strand so every site points the same way (coolpup.py --flip_negative_strand); sites without a strand are not turned.}
+  site_figure: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], draws the on-diagonal pileup of each sample (png and the drawn table under result/plots/); an empty list does not.'}
+steps:
+- {include: site-pileup-change, as: sites, bind: {matrices: matrices, sites: sites}}
+outputs:
+  pairs: {type: metric_table, from: sites.pairs}
+  summary: {type: metric_table, from: sites.summary}
+  values: {type: feature_values, from: sites.values}
+  cells: {type: pileup_cells, from: sites.cells}
+  figure: {type: figure, from: sites.figure, when: $site_figure}

@@ -1,0 +1,10 @@
+name: hiccups_sample_loops
+type: list[string]
+unit: switch
+means: 'Switch: [enabled] calls each sample''s loops with Juicer HiCCUPS on its .hic (hiccups_loops: juicer_tools
+  1.22.01 hiccups --cpu, 5/10/25 kb merged, as the lab pipeline calls it) instead of cooltools dots, when the samples
+  have no registered loop calls to use (registered_sample_loops off). On by default when every selected sample
+  registers a .hic; give [] to call with cooltools dots. Full depth only (the .hic is the full-depth map).'
+defaults:
+  default_from: dataset.hic_files
+switch: true

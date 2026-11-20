@@ -1,0 +1,9 @@
+name: chromosome_pairs
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], gives the contacts between every two chromosomes of each sample and their observed /
+  expected (Lieberman-Aiden et al. 2009), each chromosome''s trans fraction and each condition''s pair O/E against the
+  control; on when chromosome_pair_enrichment is named, otherwise off.'
+defaults:
+  default: []
+switch: true

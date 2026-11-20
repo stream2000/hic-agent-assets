@@ -1,0 +1,43 @@
+operators:
+  decay_bin_values:
+    impl: decay_bin_values.py
+    does: 'Each sample''s P(s) per log distance bin, all samples in one table. Reads the log-bin P(s) table of each sample''s contact_decay (per chromosome, raw contacts at the distances of a bin / that chromosome''s raw cis total / pixels in the bin, then the equal-weight mean over chromosomes; bin edges fixed by bins_per_decade and the same for every sample, so two curves divide bin by bin) and keeps the bins whose geometric mid-distance lies in ratio_range. One table with the branch and depth_seed columns of the depth branch; the bin (low_bp, high_bp) is an identity column, so the pair table and the verdict are made per bin. Given the per-diagonal curves too, a second table (chroms) gives the same P(s) per bin on each chromosome alone, the per-chromosome step before the mean, for the card''s per-chromosome consistency.'
+    inputs:
+      logbins:
+        type: decay_sample_bins
+        count: {min: 1}
+      curves:
+        type: decay_curve
+        count: {min: 0}
+    outputs:
+      values:
+        type: metric_table
+        files: [result/decay_bin_values]
+        headline:
+          columns: [sample, low_bp, high_bp, probability]
+          rows: {}
+          note: One row per sample and log distance bin
+      chroms:
+        type: metric_table
+        files: [result/decay_bin_values]
+        headline:
+          columns: [sample, chrom, low_bp, high_bp, probability]
+          rows: {}
+          note: 'One row per sample, chromosome and log distance bin: P(s) of that chromosome alone; per-chromosome consistency on the card, not judged'
+    params:
+      ratio_range: {type: list, default: [100000, 10000000], unit: '[bp, bp]', basis: 'Distances [lo, hi] whose log bins are kept (bin mid-distance, ends included); default 100 kb-10 Mb.'}
+      bins_per_decade: {type: int, default: 10, basis: 'Log bins per decade of the per-chromosome table, the same as contact_decay bins_per_decade so the bins match the logbins table.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: Seed of the depth branch; only the branch and depth_seed columns and the subdirectory of the delivered table, not used in the computation.}
+    reads_facts:
+      logbins: [sample, condition]
+      curves: []
+    checks: []
+    report: []
+    sources: [contact_decay.py]
+    reference:
+      source: cooltools 0.7.0
+      script: cooltools/api/expected.py
+      lines: 'logbin_expected, bin_layout="fixed"'
+      basis: 'The values are contact_decay''s log-bin P(s) table unchanged (the raw cis-normalised P(s) of Lieberman-Aiden 2009, as in the library''s original overview comparison per log bin). Fixed log-bin edges so that curves of different datasets can be divided bin by bin are cooltools logbin_expected''s "fixed" layout ("bins are exactly the same for different datasets ... you can divide them by each other").'
+      same: [contact_decay logbins (sample, logbin, low_bp, high_bp, probability), 10 bins per decade]
+      differs: ['restricted to ratio_range; all samples in one table labelled with the depth branch']

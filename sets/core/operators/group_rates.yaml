@@ -1,0 +1,72 @@
+operators:
+  group_rates:
+    impl: group_rates.py
+    does: 'Groups positions by their retention status and computes the share of a per-position flag. flags (the flags of overlap_intervals at the fixed positions) give each position''s flag for each right-hand group; groups (the per-position table of set_retention) say whether each position is retained or lost in each sample (its own calls only) and in each condition (retained in any replicate counts as retained). For each right-hand group it gives the flag shares of the retained and lost groups over all evaluable positions, per sample and per condition; the denominator is the positions evaluable in every measured sample (evaluable of set_retention). With universe given (the flags of overlap_intervals on the candidate bins of random_positions), each group also gets a random expectation: each draw takes as many candidate bins as the group has on each chromosome, uniformly without replacement (random_positions.draws), with the same flags. Also delivers difference: per sample and per condition, the flag share of the retained group minus that of the lost group, compared with the difference after shuffling the retained/lost labels among the group''s evaluable positions n_draws times (number retained unchanged): the middle 95% range after shuffling and p_retained_above_lost = (1 + shuffled differences ≥ observed) / (1 + shuffles). Each row also has a reading (the wording rule of the two tables'' quantities written as a column): rates rows with a random expectation are above_random when the observed is above the middle 95% of random, below_random below it, within_random within it; difference rows are retained_above_lost when retained minus lost is above the middle 95% of the shuffled labels, retained_below_lost below it, within_shuffle within it; missing numbers are not_evaluable. rates rows without a random expectation have an empty reading. With sets given (the members table of position_sets) every named set is one more group: set_rates has its flag share and that of the rest of its parent (the positions evaluable in every measured sample), each with the random expectation of its own size from the same candidate bins, and set_vs_rest compares the set with the rest, shuffling which parent positions are in the set (n unchanged), reading set_above_rest / set_below_rest / within_shuffle. Without sets both tables are empty.'
+    inputs:
+      flags:
+        type: interval_flags
+        count: {min: 1, max: 1}
+      groups:
+        type: retention_table
+        count: {min: 1, max: 1}
+      universe:
+        type: interval_flags
+        count: {min: 0, max: 1}
+      sets:
+        type: metric_table
+        count: {min: 0, max: 1}
+    outputs:
+      rates:
+        type: overlap_table
+        files: [result/group_rates]
+        headline:
+          columns: [condition, reference_status, right_condition, frac_with_relation, random_mean]
+          rows: {replicate_rule: retained_in_any_replicate}
+          note: 'Retained when called in any replicate; per-replicate rows replicate_rule=this_replicate'
+      difference:
+        type: metric_table
+        files: [result/group_rates]
+        headline:
+          columns: [sample, condition, right_condition, frac_retained, frac_lost, retained_minus_lost, p_retained_above_lost]
+          rows: {replicate_rule: this_replicate}
+          note: 'Flagged share of the retained group minus the lost group, against shuffled labels'
+      set_rates:
+        type: metric_table
+        files: [result/group_rates]
+        headline:
+          columns: [set, group, right_condition, n_parent, n_reference, frac_with_relation, random_mean]
+          note: 'One row per named set (position_sets) and right set: the flag share of the set and of the rest of its parent, each with the random expectation of its own size'
+      set_vs_rest:
+        type: metric_table
+        files: [result/group_rates]
+        headline:
+          columns: [set, right_condition, n_set, n_rest, frac_set, frac_rest, set_minus_rest, p_set_above_rest]
+          note: 'The flag share of a named set minus that of the rest of its parent, against shuffled membership'
+    params:
+      status: {type: string, default: retained_any, basis: 'Which column of groups decides retained or not; condition rows use retained_any, retained when called in any replicate, as in set_retention.'}
+      n_draws: {type: int, default: 100, basis: 'Number of draws of the random expectation (only with universe given), as n_draws of random_positions; also the number of shuffles of the retained/lost labels.'}
+      seed: {type: int, default: 0, basis: 'Seed of the random draws; each group draws from the start with this seed, only for reproducibility.'}
+    reads_facts:
+      flags: []
+      groups: []
+      universe: []
+      sets: []
+    settings:
+      replicate_rule.rates:
+        value: 'Condition rows (sample empty, replicate_rule=retained_in_any_replicate): a position is retained when it matches in the calls of any replicate of the condition, lost only when it matches in none; per-replicate rows (replicate_rule=this_replicate) look only at that replicate''s calls'
+        default: —
+        fixed: true
+        basis: 'As retained_any of set_retention. Source CONDITION_RULE of group_rates.py (formerly boundary_peak_overlap.py of the main set).'
+    checks: []
+    report: []
+    sources: [random_positions.py, interval_peak_overlap.py, peak_consensus.py]
+    reference:
+      source: none
+      script: assets/operators/boundary_peak_overlap.py
+      lines: 47-102
+      basis: 'Moved unchanged from boundary_peak_overlap.by_reference_status; the random draw as regioneR randomizeRegions(per.chromosome=TRUE); written here.'
+      same:
+      - 'Retained and lost groups over all positions, per sample and per condition; the denominator is the fixed positions evaluable in every sample; the random expectation of each group draws per chromosome count from the candidate bins, the seed starting afresh for each group.'
+      differs:
+      - 'Status comes from the per-position table of set_retention (the same matching rule), no longer from the match relation table of interval_relations; flags come from overlap_intervals.flags.'
+      - 'Layered set: the random expectation gains the fold and two one-sided p (random_positions.baseline_row); adds the difference table (shuffled retained/lost labels, the verdict of quantity 5 in MEASURES; the label permutation has no direct source and is set by reasoning); both tables gain a reading column (the wording rule of the quantity written as a column).'

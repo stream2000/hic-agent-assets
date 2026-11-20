@@ -1,0 +1,13 @@
+name: core
+version: core-1
+format: 1
+environment: environment.yml
+execution_environment: hicagent-assets
+composer: tools/render.py
+cards: tools/cards.py
+response: tools/find_short.py:short_page
+listing: tools/listing.py
+# D95 (measure-schema/DESIGN.md §6.4): the measures registered before the parameter schema. A measure here may
+# go without a parameters map and keeps today's behaviour; a measure not here must declare its parameters
+# (each with its level and source), a family and a golden reference. A migrated measure leaves the list.
+legacy_measures: []

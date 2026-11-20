@@ -1,0 +1,61 @@
+operators:
+  split_by_flags:
+    impl: split_by_flags.py
+    does: 'Splits a set of positions into groups by per-position flags and measures one number per group. positions is a loop set (two anchors per loop) or an interval set (boundaries, domains, peaks); flags are the overlap_intervals flags of these positions against a right set (e.g. the peaks of a factor), and right_condition selects which right set (the rows where right_condition equals it; with several right_definition values the one named by right_definition, by default the first; the others are named in support, not used). Flags are joined back to positions by the ids overlap_intervals gives: row i of an interval set is <i>, the two anchors of a loop are <i>:1 and <i>:2; so flags must come from the same position set in the same order, without evaluable_only. Groups: loops by how many anchors are flagged, both, one, none; intervals by presence, with, without. values (feature_values, one metric) give each position''s reading in each sample; only positions where every sample''s reading is finite (and positive with log2) are counted (every group''s number uses this same set). summary: the equal-weight mean of each group per sample (the group mean of a loop set is the center_oe that measure_loops gives for these loops), with the group in the analysis column (<result_key>_<group>), so sample_pair_difference and pair_contrast decide once per group. contrast: for each sample pair (a in the control condition), log2(b/a) of the first group''s mean minus that of the last group (both minus none; with minus without), compared with the same difference after shuffling group labels among the counted positions (group sizes fixed, n_draws times): the middle 95% range and one-sided p on each side. support (one row per group): what the split rests on, so an empty or one-sided group can be read for its reason: the right set used and the ones not used, the intervals it holds and was made from, the extension each position got (flank_bp), how many anchors carry it, and each group''s size and share. With group_by density the groups are made by the annotation density inside each position instead of by its anchors: flags are then the overlap_intervals flags with loop_unit span (loops; one row per loop, id <loop>:span) or of the interval set itself, and carry n_related, left_bp and density_per_mb; the groups are none (no annotation), and, of those with some, high (density at or above the median of them) and low (below it), the split made inside each of length_classes equal-count classes of length (loop length = distance between anchor midpoints) so that a long loop is not high only because it is long, and the shuffled labels stay inside the classes (the length-stratified permutation: loops of different length weaken differently, so a contrast that only follows length lies inside the shuffle range; the groups themselves still differ in length, median_length_first and median_length_last say by how much). The tables are then written as density_groups, density_summary, density_contrast and density_reading (they have columns of their own: annotation, the right set each analysis is about, and the length), and groups and contrast carry the length (length_bp, length_class; median_length_first, median_length_last), and the contrast reads high minus none. reading has one row per condition: when every across-condition pair is below the shuffle range it is first_group_lower (e.g. loops with factor peaks at both ends drop more), when every one is above it is first_group_higher, otherwise not_separable.'
+    inputs:
+      positions:
+        type: [loop_set, boundary_set, domain_set, peak_set]
+        count: {min: 1, max: 1}
+      flags:
+        type: interval_flags
+        count: {min: 1, max: 1}
+      values:
+        type: feature_values
+        count: {min: 1}
+    outputs:
+      groups:
+        type: metric_table
+        files: [result/split_by_flags]
+      summary:
+        type: metric_table
+        files: [result/split_by_flags]
+        headline:
+          columns: [analysis, sample, group, value, n_evaluable]
+          rows: {}
+          note: 'One row per sample and group'
+      contrast:
+        type: metric_table
+        files: [result/split_by_flags]
+      reading:
+        type: metric_table
+        files: [result/split_by_flags]
+      support:
+        type: metric_table
+        files: [result/split_by_flags]
+    params:
+      right_condition: {type: string, basis: 'Which right set''s flags to use (right_condition of flags), e.g. the peaks of the control condition; empty = all the rows of flags, for flags made against one right set.'}
+      right_definition: {type: string, default: '', basis: 'Which right set of that condition (right_definition of flags: a replicate-combined set, or one registered peak set when several were given). Empty = the first right set in the order the peak sets were given; the others are listed in support (definitions_not_used) and on the card, never taken silently.'}
+      group_by: {type: string, default: anchors, enum: [anchors, density], basis: 'How positions are grouped: anchors (a loop by how many of its anchors have the flag: both, one, none; an interval by presence: with, without) or density (by the annotation density per Mb inside each position, high, low, none; see above).'}
+      length_classes: {type: int, default: 5, basis: 'Only with group_by density: the number of equal-count length classes inside which the high/low split is made and the labels shuffled; 0 = no length matching. Five follows the quintiles of the length-stratified permutation of the Rao 2017 reference (the annotation count grows with length, so unmatched groups differ in length as well as in density).'}
+      reference_condition: {type: condition, basis: 'Control condition; the difference between groups is computed as "control sample a → other sample b".'}
+      metric: {type: string, default: center_oe, basis: 'Which metric in values.'}
+      log2: {type: bool, default: true, basis: 'true when the reading is a positive ratio (O/E): only positive positions are counted, and the difference between groups uses the log2 ratio; false for readings already on a log scale.'}
+      n_draws: {type: int, default: 100, basis: 'Number of group label shuffles, as group_rates.'}
+      seed: {type: int, default: 0, basis: 'Shuffle seed, only for reproducibility.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and the subdirectory, not used in the computation.'}
+      result_key: {type: string, default: '', basis: 'Analysis label: the analysis column of summary takes <result_key>_<group>; also the delivery subdirectory.'}
+    reads_facts:
+      positions: []
+      flags: []
+      values: []
+    checks: []
+    report: []
+    sources: [interval_relations.py, measure_features.py, loop_backgrounds.py, overview_science.py, _custardpy.py, tad_strength.py, right_choice.py]
+    reference:
+      source: none
+      script: none
+      basis: 'Written here. Grouping loops by whether their anchors have factor peaks and comparing the change of each group is a test named by the expert (the closest practice is Zufferey et al. 2018, grouping by state and comparing with the same metric); shuffled group labels as the floor are as group_rates; the permutation form has no direct source and is set by logic.'
+      same:
+      - 'Flags come from overlap_intervals (expansion and half-open overlap as bioframe); a group mean is the equal-weight mean of per-position readings, the same kind of mean as center_oe of measure_loops (common support of the center).'
+      differs:
+      - 'group_by density, the length classes and the shuffle inside them are written here: Rao et al. 2017 (Cell 171:305, Methods) stratify loop domains by recovery score and compare the density of punctate features (peaks/Mb) across quantiles, with no statistical test; this operator goes the other way (groups by density, compares the change of loop strength) with a label shuffle that keeps length classes, the length-stratified permutation being the usual remedy when the stratifying variable follows length.'

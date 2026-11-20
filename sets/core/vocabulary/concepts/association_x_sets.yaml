@@ -1,0 +1,7 @@
+name: association_x_sets
+type: list[string]
+unit: external set names
+means: 'The registered per-object table (a processed_table external set, one row per object) holding the
+  first quantity of a table association.'
+defaults:
+  default: []

@@ -1,0 +1,9 @@
+name: class_trans
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], contacts between interval classes are also read in trans (bin pairs on two chromosomes,
+  O/E over the trans expected of each chromosome pair), beside the cis distance bands; the default [] does not. Needs at
+  least two chromosomes and maps that keep trans contacts (full depth).'
+defaults:
+  default: []
+switch: true

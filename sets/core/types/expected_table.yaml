@@ -1,0 +1,10 @@
+description: per-sample cis expected (contact decay) of one matrix
+storage: parquet
+prefix: exp
+identity_fields:
+- source_matrix
+- weight_column
+- view
+- ignore_diags
+- smoothed
+combine_checks: []

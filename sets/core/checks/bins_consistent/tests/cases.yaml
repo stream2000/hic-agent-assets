@@ -1,0 +1,35 @@
+objects:
+  inputs:
+  - a
+  - b
+identities:
+  a:
+    facts:
+      binning:
+        value:
+          bin_size: 25
+        source: declared
+  b:
+    facts:
+      binning:
+        value:
+          bin_size: 50
+        source: declared
+params: {}
+replay:
+  b:
+    facts:
+      binning:
+        value:
+          bin_size: 25
+        source: declared
+twin:
+  b:
+    facts:
+      binning:
+        value:
+          bin_size: 25
+          digest: different extent
+        source: declared
+hint: 'If this step is meant to combine across resolutions (delivery, summary tables), turn this check off with combine_checks: [] in the spec of that script step; otherwise set bin_size to a resolution shared by all inputs and rerun'
+replay_action: select matrices with common bin_size

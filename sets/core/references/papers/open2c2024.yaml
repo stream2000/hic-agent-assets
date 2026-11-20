@@ -1,0 +1,6 @@
+cite: Open2C, Abdennur N, et al. Cooltools - enabling high-resolution Hi-C analysis in Python. PLoS Comput Biol
+  20:e1012067 (2024)
+doi: 10.1371/journal.pcbi.1012067
+pmid: '38709825'
+defines: cooltools (insulation, eigs_cis, saddle, expected_cis, dots, pileup), the functions most measures are
+  computed with

@@ -1,0 +1,15 @@
+name: registered_tads
+means: Sample matrices with TAD annotations that come with the dataset (those of the control and every compared
+  condition the dataset has), optional.
+spec:
+  type: matrix
+  select:
+    conditions:
+    - $reference_condition
+    - $conditions
+    bin_size: $bin_size
+    feature_roles:
+    - tad
+    registered_features: true
+  count:
+    min: 0

@@ -1,0 +1,11 @@
+name: registered_sample_loops
+type: list[string]
+unit: switch
+means: 'Switch: [enabled] takes each sample''s registered loop calls (the dataset''s files.features.loop, e.g.
+  Juicer HiCCUPS) as its loops instead of calling loops with cooltools dots; the fixed positions are called on
+  the pooled control map unless anchor_sets or registered_positions is given. On by default when every selected
+  sample has registered loops; give [] to call loops on every sample (cooltools dots), which takes most of a loop
+  run.'
+defaults:
+  default_from: dataset.registered_loops
+switch: true

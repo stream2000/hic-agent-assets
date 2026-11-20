@@ -1,0 +1,7 @@
+key: term.region
+en: Region
+match: region
+aliases:
+- region
+- interval
+- segment

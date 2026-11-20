@@ -1,0 +1,268 @@
+kind: measure
+measure: compartment_switching
+title: A/B compartment switching fraction
+says: Between two samples, the fraction of bins with E1 finite and non-zero on both sides whose A/B labels differ
+  (label_difference; numerator = bins with different labels, denominator = bins valid on both sides, scope = the
+  chromosomes analysed). One number for every pair of samples, cross-condition pairs against within-condition pairs.
+user_says:
+- have the A/B compartments switched after treatment, how many regions switched, and is it beyond the differences
+  between replicates
+unit: fraction, higher = more change
+sign:
+  positive: more A-like (positive E1 = A; delta is treated minus control)
+  of:
+  - delta
+  - pc1
+  - reference_pc1
+source:
+  paper:
+  - dixon2015
+  - lieberman_aiden2009
+  tool: cooltools.eigs_cis E1 signs through compartment_compare (label_difference, frac_switched, segments)
+pair_value: fraction of bins whose A/B labels differ between two samples
+fragment: compartment-switching
+output: pairs
+secondary_outputs:
+- fragment: compartment-switching
+  output: sign_agreement
+- fragment: compartment-switching
+  output: bins
+- fragment: compartment-switching
+  output: segments
+depends:
+- compartment_call
+- compartment_compare
+- pair_contrast
+needs:
+  samples: 2
+bias: 'Sample against sample only; the switching fraction of "a sample against the PC1 of the pooled control map"
+  is not used (a control sample has its own share in the pooled map, so its switching fraction is low by construction
+  and is not the same quantity as replicate variation). The sign of bins with |PC1| near zero flips with sampling.
+  The switching fraction depends on depth (declared depth-sensitive: the depth rule reads it at equal depth when
+  depths are not covered by the replicates).'
+baselines:
+- pairs of control replicates (rows of the same table with both samples in the control)
+- pairs of treated replicates (rows of the same table with both samples in the treated condition)
+primary: label_difference of each cross-condition pair
+secondary:
+- the same number on the other depth branch (when both ran)
+- fraction of bins where the condition-mean PC1 has the same sign as the control condition-mean PC1, stratified
+  by quartiles of the control |PC1| (rows of sign_agreement with level=condition)
+- 'each sample''s own E1 against the E1 of the pooled control map, stratified the same way (rows of sign_agreement
+  with level=sample): the old library''s per-sample switching, delivered as a description'
+- strictly sign-consistent switched segments (segments)
+not_primary: 'Switching fraction of a sample against the E1 of the pooled control map (rows of sign_agreement with
+  level=sample): the old library''s default (demo-v1 compartment-strength metric switching; structure-overview reference_metrics),
+  delivered beside the primary as a description but not judged: a control sample is part of the pooled map, so its
+  own fraction is low by construction and the control-versus-treated gap on it is biased toward "beyond" (the replicate
+  rule would read that bias as a change). The primary reads sample against sample instead; whether to judge it with
+  each control sample left out of the pool is open for expert review'
+verdict:
+  by: pair_contrast
+  value: label_difference
+  direction: distance
+  directional: false
+  within: both
+  result_key: compartment_switching
+qualifiers: []
+fixed:
+  zero values: excluded (compartment_compare zero=exclude)
+  bins: E1 finite on both sides
+  orientation: see compartment_sign
+  E1: each sample's own GC-oriented E1 (compartment_sign, tracks/pc1.tsv) for the verdict, sample against sample;
+    no pooled map enters it
+  old library: demo-v1 compartment-diff compared condition means of the samples' own PC1 (pc1_group_delta, kept
+    here as sign_agreement level=condition and bins) and demo-v1 compartment-strength gave each sample's switching
+    against the shared pooled control PC1 (kept as sign_agreement level=sample); the pairwise primary was added
+    by this library so that switching is judged replicate against replicate
+delivers:
+- quantity: A/B label difference and PC1 correlation per pair
+  table: compartment_compare/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - label_difference
+  - r
+  - n_valid
+  note: One row for every pair of samples (unordered); rows whose two samples are in different conditions are cross-condition
+    pairs, the others within-condition pairs. Read the primary number on the branch the card head names (chosen
+    by the depth rule of the plan, receipt depth_reads); branch=main is full depth.
+- quantity: Whether the A/B switching fraction exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: compartment_switching
+  note: One verdict per depth branch; with several seeds the row with depth_seed empty is the verdict across seeds
+    (uncertain when seeds disagree).
+- quantity: Same-sign and switched fractions of the condition-mean PC1, and of each sample against the pooled control
+    E1 (secondary)
+  table: compartment_compare/sign_agreement.tsv
+  columns:
+  - branch
+  - depth_seed
+  - level
+  - condition
+  - against
+  - stratum
+  - n_valid
+  - n_same_sign
+  - frac_same_sign
+  - n_switched
+  - frac_switched
+  note: 'branch=depth is equal depth, branch=main full depth. level=condition: the condition-mean PC1 (the mean
+    of its samples'' own E1) against the control condition-mean PC1 (against = the control condition); level=sample:
+    one sample''s own E1 against the E1 of the pooled control map (against = pooled_reference; the old library''s
+    per-sample switching; a control sample is part of that map, so its fraction is low by construction: a description,
+    not judged); frac_switched = 1 - frac_same_sign (bins of opposite sign, where A/B switched); stratum is the
+    quartile of the control |PC1| (q1 closest to zero), all is every bin. A change concentrated in q1 is mostly
+    near-zero noise.'
+- quantity: Strictly sign-consistent switched segments (secondary)
+  table: compartment_compare/segments.tsv
+  columns:
+  - branch
+  - depth_seed
+  - chrom
+  - start
+  - end
+  - reference_condition
+  - condition
+  - direction
+  - n_bins
+  note: branch=depth is equal depth, branch=main full depth. A switch (A_to_B, B_to_A) needs every replicate of
+    the control condition and of the treated condition to have a strict sign and the two signs to be opposite; zero
+    or missing values are not called.
+- quantity: PC1 per bin compared (secondary)
+  table: compartment_compare/bins.tsv
+  columns:
+  - branch
+  - depth_seed
+  - chrom
+  - start
+  - end
+  - reference_condition
+  - condition
+  - reference_pc1
+  - pc1
+  - delta
+  note: branch=depth is equal depth, branch=main full depth. A condition's PC1 is the equally weighted mean of its
+    replicates.
+limits:
+- text: The pairwise label difference is not stratified by |PC1|; stratification exists only in the condition-mean
+    same-sign fraction (sign_agreement level=condition).
+  when: {}
+- text: With only two replicates per condition and a large within-condition difference (for example two replicates
+    several-fold apart in depth), a single downsampling can flip the verdict; when several seeds disagree, the only
+    statement is that it sits at the edge of replicate variation.
+  when: {}
+plots:
+- operator: plot_pairs
+card_value:
+- table: compartment_compare/sign_agreement.tsv
+  where:
+    level: condition
+    stratum: all
+  rows_by:
+  - condition
+  value: frac_switched
+  of:
+  - n_switched
+  - n_valid
+  label: Fraction of bins where the condition-mean E1 (mean of its samples' own E1) has the opposite sign of the
+    control condition's mean E1 (switching fraction, higher = more change)
+- table: compartment_compare/sign_agreement.tsv
+  where:
+    level: sample
+    stratum: all
+  rows_by:
+  - condition
+  value: frac_switched
+  of:
+  - n_switched
+  - n_valid
+  label: 'Old library reading, not judged: each sample''s own E1 against the E1 of the pooled control map (control
+    samples are part of that map, so theirs is low by construction)'
+  optional: true
+e1_used:
+  says: each sample's own GC-oriented E1 (tracks/pc1.tsv), compared sample against sample for the verdict; the condition-mean
+    number averages the samples' own E1; only the old library reading uses the E1 of {pooled}
+  track:
+    step: pooled.raw
+    inputs:
+    - reference_matrices
+    - compartment_reference_matrices
+depth_sensitive:
+  sensitive: true
+  basis: the fraction of bins whose E1 sign differs grows as noise grows, so its expected value moves with depth
+    (0.07 -> 0.44 at 8-fold lower depth in a small-data downsampling test)
+  source: 'downsampling on small data: lab report, not public (one sample
+    of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+family: compartment_switching
+golden:
+- compartment_measures
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+      library: 'compartment scale: the resolution the data hold nearest 100 kb, the example resolution of the cooltools
+        compartment and saddle tutorials (vocabulary/scales/compartment_bin_size)'
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source:
+      library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+  compartment_method:
+    level: runtime_slot
+    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'eigs_cis on the cooler/mcool matrices: the recipe when every selected sample has a cooler/mcool at the bin
+        size (id part e1_recipe=cooltools_e1)'
+    - tool: CustardPy
+      version: 3.6.1
+      where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image: the recipe when
+        the selected samples are Juicer maps only (.hic-only, DESIGN 10.2 route 1; id part e1_recipe=juicer_pc1)'
+    alternatives:
+    - value: custardpy_juicer
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: Juicer PC1 (h1d) on the .hic
+    - value: cooltools
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: eigs_cis; a .hic-only sample is converted to a cooler first (route 2)
+  compartment_compare.zero:
+    level: locked
+    default: exclude
+    source:
+    - paper: lieberman_aiden2009
+      where: A and B by the sign of the eigenvector, the procedure this value parameterizes; the paper leaves open what
+        a bin with E1 exactly 0 is
+    - library: 'a library choice, not a value from the paper (D98): a bin whose E1 is 0 on either side has no sign and is
+        left out of the comparison; pinned by the golden reference compartment_measures'
+id_parts:
+  e1_recipe:
+    cases:
+    - when:
+        compartment_method: custardpy_juicer
+      kind: juicer_pc1
+    - kind: cooltools_e1
+    note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
+      eigs_cis on the cooler); compartment_method follows the selected samples'' matrix format unless the call gives it'

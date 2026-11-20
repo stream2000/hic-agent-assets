@@ -1,0 +1,9 @@
+name: recovery_condition
+type:
+- condition
+- 'null'
+unit: condition
+means: The recovery condition (for example after washout); given by the caller, not guessed from names.
+defaults:
+  default: null
+in_question: the condition whose recovery is judged (e.g. after washout)

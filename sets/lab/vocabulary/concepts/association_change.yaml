@@ -1,0 +1,6 @@
+name: association_change
+type: string
+unit: column name
+means: 'Which per-object change the associations read: log2_ratio (log2 of the condition mean over the reference
+  mean, defined for positive values only; the usual scale of a fold change) or difference (condition mean minus
+  reference mean).'

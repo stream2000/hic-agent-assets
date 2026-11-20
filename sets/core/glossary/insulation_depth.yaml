@@ -1,0 +1,4 @@
+key: insulation_depth
+en: Insulation depth (−log2 IS)
+note: Project-defined quantity with no standard name; used by boundary_per_boundary_change, positive = boundary
+  gets stronger

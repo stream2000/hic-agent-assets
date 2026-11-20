@@ -1,0 +1,4 @@
+name: de_background_mode
+type: string
+means: gene_subset draws equal-size gene-ID subsets of declared tested genes (original DEG script); boundary_subset
+  draws equal-size subsets of accepted reference boundaries.

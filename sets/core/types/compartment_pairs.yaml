@@ -1,0 +1,13 @@
+description: compartment pairs
+storage: parquet (+ tsv)
+prefix: cpr
+identity_fields: []
+combine_checks: []
+columns:
+- sample_a
+- condition_a
+- sample_b
+- condition_b
+- r
+- label_difference
+- n_valid

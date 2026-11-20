@@ -1,0 +1,5 @@
+name: de_gene_geometry
+type: string
+means: 'Geometry of DE genes and of the tested-gene universe they are drawn against (one switch for both): interval
+  uses the annotation coordinates; tss makes both strand-aware one-base BED0 TSS (needs a +/- strand column).
+  Full gene annotation sets stay intervals.'

@@ -1,0 +1,15 @@
+format: 1
+kind: fragment
+name: compartment-contact-classes
+does: 'Contacts between compartment classes per sample, read from the cis saddle compartment-strength already computed (no new pass over the map): AA_mean, BB_mean and AB_mean of saddle/strength.tsv, the pixel-weighted mean cis O/E of the AA, BB and AB corner blocks (each corner the corner_bins most extreme of saddle_groups E1 quantile groups of the grouping E1, the out-of-range groups dropped, every cis distance). Each class is arranged as |log2(Sa/Sb)| for every pair of samples, one pair table per class, each passed to the replicate-versus-replicate verdict.'
+inputs:
+  strength: {type: compartment_metrics, basis: 'The per-sample saddle metrics of compartment-strength (saddle/strength.tsv: compartment_strength and the AA, BB, AB corner sum, count and mean).'}
+parameters: {}
+steps:
+- {id: aa_pairs, operator: sample_pair_difference, in: {values: strength}, params: {value: AA_mean, difference: abs_log2_ratio, result_key: compartment_contacts_aa}, why: 'Mean cis O/E of the AA corner (A with A), every pair of samples.'}
+- {id: bb_pairs, operator: sample_pair_difference, in: {values: strength}, params: {value: BB_mean, difference: abs_log2_ratio, result_key: compartment_contacts_bb}, why: 'Mean cis O/E of the BB corner (B with B), every pair of samples.'}
+- {id: ab_pairs, operator: sample_pair_difference, in: {values: strength}, params: {value: AB_mean, difference: abs_log2_ratio, result_key: compartment_contacts_ab}, why: 'Mean cis O/E of the AB corner (A with B; BA is its mirror in a cis saddle), every pair of samples.'}
+outputs:
+  aa_pairs: {type: metric_table, from: aa_pairs}
+  bb_pairs: {type: metric_table, from: bb_pairs}
+  ab_pairs: {type: metric_table, from: ab_pairs}

@@ -1,0 +1,6 @@
+key: term.count
+en: Number
+match: count
+aliases:
+- count
+- number of

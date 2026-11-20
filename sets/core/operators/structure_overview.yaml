@@ -1,0 +1,756 @@
+operators:
+  contact_decay:
+    impl: contact_decay.py
+    does: 'Computes the distance expected and P(s). The expected here and the expected action (contact_type=cis) are the same code (expected.py); a step that needs only the O/E denominator calls the expected action; this action also gives P(s). The expected defaults to smooth=false, ignore_diags=0; balanced.sum/avg additionally masks diagonals by the weight metadata. The raw count.sum is still masked by bins with missing weights, so it is not the complete raw cis total; P(s) excludes contacts of masked bins, is normalised per chromosome by count.sum/cis_total/n_total and then averaged with equal weight; the log bin index is floor(bins_per_decade×log10(distance)). The full curve keeps the raw and balanced numerators and n_total/n_valid; readings at the given log-bin distances are a separate table. slopes gives the P(s) slope: the local slope of each cooltools log bin, and the log-log fitted slope of each interval in slope_ranges. logbins gives P(s) per log bin: per chromosome, raw contacts divided by that chromosome''s raw cis total and the number of pixels in the bin, then averaged over chromosomes with equal weight (distance 0 is not binned); bin index as above, bin edges 10^(index/bins_per_decade).'
+    inputs:
+      matrix:
+        type: matrix
+        count:
+          min: 1
+          max: 1
+    outputs:
+      expected:
+        type: expected_table
+        files:
+        - expected.parquet
+      curve:
+        type: decay_curve
+        files:
+        - result/contact_decay/<sample>/curve.parquet
+        - result/contact_decay/<sample>/curve.tsv
+      metrics:
+        type: metric_table
+        files:
+        - result/contact_decay/<sample>/metrics.parquet
+        - result/contact_decay/<sample>/metrics.tsv
+        - result/contact_decay/<sample>/distance_bins.parquet
+        - result/contact_decay/<sample>/distance_bins.tsv
+      slopes:
+        type: decay_slopes
+        files:
+        - result/contact_decay/<sample>/slopes.parquet
+        - result/contact_decay/<sample>/slopes.tsv
+      logbins:
+        type: decay_sample_bins
+        files:
+        - result/contact_decay/<sample>/logbins.parquet
+        - result/contact_decay/<sample>/logbins.tsv
+    params:
+      view:
+        type: string
+        default: chrom
+        basis: 'View for the distance expected and P(s): chrom (whole chromosomes, the default) or arms; independent of the compartment view.'
+      chroms:
+        type: list
+        default: []
+        basis: 'Chromosomes to compute; an empty list means all chromosomes of the input; the template gives the assembly''s autosomes or the dataset''s choice.'
+      weight:
+        type: string
+        default: weight
+        basis: Name of the balancing column to use. The default weight is the default column name of the cooler/cooltools public API.
+      ignore_diags:
+        type: int
+        default: 0
+        unit: bins
+        basis: Number of near-diagonals the expected table ignores; the default 0 adds no masking. The sum/avg of the balancing column additionally masks diagonals by the weight metadata.
+      smooth:
+        type: bool
+        default: false
+        basis: 'Whether to add a smoothed column to the expected table; default false, and the P(s) reading uses the unsmoothed per-distance mean. cooltools 0.7.0 expected_cis defaults to true; here it is changed to false, and the smoothed column is only added on request.'
+      aggregate_smoothed:
+        type: bool
+        default: true
+        basis: Whether to aggregate across regions before smoothing; only takes effect with smooth=true. Default as cooltools 0.7.0 expected_cis.
+      smooth_sigma:
+        type: float
+        default: 0.1
+        basis: Sigma of the smoothing (on the log distance scale); only takes effect with smooth=true. Default as cooltools 0.7.0 expected_cis.
+      intra_only:
+        type: bool
+        default: true
+        basis: Compute the expected only within the same region of the view. Default as cooltools 0.7.0 expected_cis.
+      chunksize:
+        type: int
+        default: 10000000
+        basis: 'Chunk size for reading; affects only memory, not the values. Default as cooltools 0.7.0 expected_cis.'
+      distances:
+        type: list
+        default:
+        - 1000000
+        - 10000000
+        basis: Distances (bp) of the P(s) point readings; the full curve is delivered too. 1 Mb and 10 Mb are descriptive points that can be overridden.
+      bins_per_decade:
+        type: int
+        default: 10
+        basis: 'Number of log bins per decade of the P(s) histogram; the log binning of the slopes uses it too. 10 bins is a method choice, not a cooltools default.'
+      slope_ranges:
+        type: list
+        default: []
+        basis: 'Distance intervals [[lo, hi], ...] (bp, inclusive) over which to fit the P(s) slope; an empty list gives only the local slope per bin, with no interval fit. Intervals have no general default and are given by the research question (cohesin/condensin studies often report 100 kb–1 Mb); the fit follows the library''s original ps_slope (after log binning, a log10 least-squares fit over the bins inside the interval).'
+    reads_facts:
+      matrix:
+      - sample
+      - condition
+      - reference
+      - binning
+      - members
+      - sampling
+    checks: []
+    settings:
+      diagonal mask source:
+        value: 'Weight metadata ignore_diags; if absent, analysis default 2 as cooltools 0.7.0 eigs_cis (attrs.get("ignore_diags", 2)); external balancing mask remains unknown'
+        default: '2 when weight metadata is absent (cooltools 0.7.0 eigs_cis and pileup)'
+        basis: 'Use the recorded balancing mask when available. For external normalized weights without it, use the library analysis convention and state its source; record a known mask on the weight column of a copy before importing it to choose another value.'
+    report: []
+    sources:
+    - expected.py
+    - contact_decay_ps.py
+    - overview_science.py
+    - _common.py
+    reference:
+      source: Existing HiCAgent implementations (source-controlled)
+      same:
+      - 'expected.py (cis) and contact_decay_ps are reused unchanged; with the same view, chroms, weight, ignore_diags, smooth, aggregate_smoothed, smooth_sigma, intra_only and chunksize, the expected table is identical bit for bit and the point readings stay identical bit for bit.'
+      - The slope is the cooltools log-binned fit of the original ps_slope (cdf3425^).
+      differs:
+      - Adds fixed columns for the full curve; the masked raw count.sum is not called the full raw cis.
+      - 'contact_decay_ps is unregistered, with no action alias; the P(s) readings go to the metrics output, delivered tables are in result/contact_decay/<sample>/. The cis expected also has its own expected action (the same expected.py); steps that need only the O/E denominator call it.'
+      - Slopes can cover several intervals and are also given per chromosome; fewer than 3 bins give NaN; no difference between replicates is given.
+      - 'logbins is moved unchanged from the distance-curve binning of contrast (the curve part of contrast.reference_range), one table per sample; comparisons are made by compare_to_reference.'
+      script: assets/operators/contact_decay_ps.py
+      lines: 1-36; expected.py (cis)
+      script_sha256: ee0ad36ec81dd0dc081595f9a5c52d9054a8e6fa248c8b70008a651c313eb2e9
+    references: &id003
+    - &id001
+      track: arms
+      when:
+        view: arms
+    - &id002
+      track: gc
+      bin_size: 100000
+      when:
+        view: arms
+  compartment_call:
+    does: 'Computes the GC-phased E1 track. For each sample and each region (whole chromosome or arm) the E1 sign is set to correlate positively with GC; positive values are compartment A; all samples are phased with the same GC track, so signs are comparable across samples and conditions (compartment A is GC-rich and gene-rich, Lieberman-Aiden 2009; cooltools eigs_cis phasing_track). The E1–GC correlation of each region is recorded in the track facts gc_correlation and orientation.oriented_regions. Can also read an existing CustardPy product (backend=custardpy_product). The library backend calls cooltools.eigs_cis by view, defaults chrom, seed=42, clip=99.9, sort_metric=null, n_eigs=3, with the ignore_diags of the weights. Which eigenvector is the compartment axis is the parameter axis (user 2026-11-16: E1 by default; when E2 correlates more strongly with GC than E1 the run stops at the pc1_orientation check placed after this step, and axis=gc takes, in every region, the eigenvector most correlated with GC, recorded in the track facts eigvec_index). The custardpy_product backend reads a named E1 column and allows only the chrom convention; the historical command that produced it is unverified. The parameter method (user 2026-11-16) chooses where E1 comes from: auto (default: cooltools on a cooler/mcool matrix as above, custardpy_juicer on a Juicer map), cooltools, or custardpy_juicer, which runs CustardPy''s own PC1 step inside the lab image on the sample''s Juicer map: on the registered Juicer dense matrices (user 2026-11-17: the drf template''s default call failed there, the step opened the folder as a cooler) h1d one PC1 alone, on the registered file; on a .hic (juicer_tools dump observed <normalization>, convert_JuicerDump_to_dense.py, h1d one PC1: makeMatrix_intra.sh and makeEigen.sh of CustardPy 3.5.1), per whole chromosome, and sets its sign by the same GC rule (the pc1_orientation check follows). The result is the same pc1_track (same columns, the facts say method custardpy_juicer); h1d writes only PC1, so E2 and E3 are empty and axis must be E1. Without a Juicer map or a .hic for the sample (cooler/mcool only with method=custardpy_juicer, or a map made here: equal-depth draw, half, pooled reference) method=custardpy_juicer is not computed and the step is reported unavailable with that reason; it does not fall back to cooltools.'
+    inputs:
+      matrix:
+        type: matrix
+        count:
+          min: 0
+          max: 1
+      hic:
+        type: hic_file
+        count:
+          min: 0
+          max: 1
+    methods:
+      # one implementation (eigs_cis.py resolve_method); the methods tell the compiler which matrix formats each reads,
+      # so that a .hic-only sample under cooltools is converted (hic_to_cooler, DESIGN 10.2 route 2) instead of refused
+      auto:
+        impl: compartment_call.py
+        matrix_formats: [cooler, juicer_dense, juicer_hic]
+        outputs:
+          track:
+            type: pc1_track
+            files:
+            - pc1.parquet
+            identity:
+              reference: inherit
+              binning: inherit
+      cooltools:
+        impl: compartment_call.py
+        matrix_formats: [cooler]
+        outputs:
+          track:
+            type: pc1_track
+            files:
+            - pc1.parquet
+            identity:
+              reference: inherit
+              binning: inherit
+      custardpy_juicer:
+        impl: compartment_call.py
+        matrix_formats: [cooler, juicer_dense, juicer_hic]
+        outputs:
+          track:
+            type: pc1_track
+            files:
+            - pc1.parquet
+            identity:
+              reference: inherit
+              binning: inherit
+    params:
+      backend:
+        type: string
+        default: library
+        basis: 'How to compute: library (computed with cooltools eigs_cis) or custardpy_product (reads an existing whole-chromosome CustardPy product). library keeps the locked per-arm analysis; a whole-chromosome product must be chosen explicitly with custardpy_product.'
+      custardpy_product:
+        type: mapping
+        default: {}
+        basis: 'An existing CustardPy table (named columns), used only with backend=custardpy_product; its path and sha256 go into the reuse key. The historical command and parameters that produced it must be registered, otherwise it is marked unverified.'
+      axis:
+        type: string
+        default: E1
+        basis: 'Which eigenvector is the compartment axis in each region: E1 (cooltools order, as CustardPy makeEigen_cool and the cooltools tutorial take it) or gc (the eigenvector of the n_eigs computed with the largest |Pearson r| with GC, oriented so r > 0, written into column E1 and swapped with the E1 computed first; eigvec_index in the track facts gives the index taken per region). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1 the pc1_orientation check stops the run, and gc is one of the ways on. backend=custardpy_product allows only E1.'
+      method:
+        type: string
+        default: auto
+        basis: 'Where E1 comes from. auto (the operator default, for steps that name no method: cooltools on a cooler/mcool matrix, and CustardPy''s own PC1 on a Juicer map, the registered dense matrices or a .hic; the lab DRF chain on registered Juicer dense matrices relies on it). No measure uses auto: the compartment measures declare compartment_method, which follows the data (cooltools when every selected sample has a cooler/mcool, custardpy_juicer when they are .hic-only, refused on a mixed selection) and names the recipe in the id part e1_recipe, because the two give different tracks. cooltools: E1 of cooltools eigs_cis on the cooler/mcool matrix (the locked per-arm analysis); it reads cooler only, so a sample registered only as a .hic is converted to a cooler at compile time (hic_to_cooler, ICE). custardpy_juicer: CustardPy''s PC1 step, run in the CustardPy image: for a .hic juicer_tools dump of the observed contacts, the dense matrix, h1d one PC1; for the registered Juicer dense matrices (what makeMatrix_intra.sh already wrote) h1d one PC1 alone, on the registered file. The two methods give different tracks (Juicer normalization instead of cooler weights, h1d''s own expected and PCA instead of cooltools'' cis eigendecomposition, whole chromosomes only, PC1 only), so one comparison must use one method for every sample.'
+      normalization:
+        type: [string, 'null']
+        default: null
+        basis: 'method=custardpy_juicer only: the Juicer normalization the PC1 is made from. null = the normalization the map has: the registered one of Juicer dense matrices (they are already normalized and cannot be renormalized: a different one asked for is an error), and SCALE for a .hic, CustardPy''s own (the -n default of custardpy_process_hic, which makeMatrix_intra.sh and makeEigen.sh then follow), so the call with no choice does what CustardPy does. For a .hic it can be NONE, VC, VC_SQRT, KR or SCALE and must be in the .hic. The lab''s CustardPyResults_Juicer/*/Eigen (a 2024 re-run: single samples, SCALE) is that default. The 2023 paper''s PC1 is not: it used a merged control map with VC_SQRT (author outputs under Hi-C/Manuscript_data); the registered VC_SQRT dense matrices of the merged control give it with no choice made (data provenance note from the project lead, 2026-11-16, not checked here against the paper''s files). Not used by method=cooltools.'
+      resolution:
+        type:
+        - int
+        - 'null'
+        default: null
+        unit: bp
+        basis: 'method=custardpy_juicer only: bin size of the dump, one of the .hic''s resolutions. Null takes the bin size of the bound matrix (as the templates do, so the track has the bins of the cooler tracks); without a matrix it must be given. The lab pipeline runs 25, 50 and 100 kb (custardpy_process_hic -r); h1d''s PC1 step costs about 1.5 min for chr1 at 100 kb, 11 min at 50 kb and over 65 min at 25 kb (see container.memory.basis), so a whole genome is practical at 100 kb only. Not used by method=cooltools.'
+      view:
+        type: string
+        default: chrom
+        basis: 'Compartment view: arms or chrom; the template gives the default by dataset or assembly. method=custardpy_juicer allows only chrom: CustardPy computes PC1 per whole chromosome.'
+      chroms:
+        type: list
+        default: []
+        basis: 'Chromosomes to compute; an empty list means all (with method=custardpy_juicer all but chrY, chrM and chrMT, which makeEigen.sh leaves out); the template gives the default from the input assembly''s autosomes or the dataset.'
+      weight:
+        type: string
+        default: weight
+        basis: Name of the balancing column to use. The default weight is the default column name of the cooler/cooltools public API.
+      n_eigs:
+        type: int
+        default: 3
+        basis: 'How many eigenvectors to compute; with axis=E1 only E1 is used, with axis=gc the axis is chosen among them. Default as cooltools 0.7.0 eigs_cis.'
+      seed:
+        type: int
+        default: 42
+        basis: 'Seed that fixes the NumPy global random state before the call, for bit-for-bit reproduction. cooltools eigs_cis has no seed parameter; 42 is an arbitrary choice of this library, not a scientific parameter.'
+      clip_percentile:
+        type: float
+        default: 99.9
+        basis: Matrix values are clipped at this percentile before the eigenvectors are computed. Default as cooltools 0.7.0 eigs_cis.
+      sort_metric:
+        type:
+        - string
+        - 'null'
+        default: null
+        basis: Metric to sort the eigenvectors by; null means no reordering. Default as cooltools eigs_cis (sort_metric=None).
+    reads_facts:
+      matrix:
+      - sample
+      - condition
+      - reference
+      - binning
+      - members
+      - matrix_format
+      - matrix_normalization
+      - normalizations
+      - dense_names
+      hic:
+      - sample
+      - condition
+      - reference
+      - resolutions
+      - normalizations
+      - members
+    checks:
+    - check: pc1_orientation
+      'on':
+      - track
+      after: true
+    settings:
+      diagonal mask source:
+        value: 'Weight metadata ignore_diags; if absent, analysis default 2 as cooltools 0.7.0 eigs_cis (attrs.get("ignore_diags", 2)); external balancing mask remains unknown'
+        default: '2 when weight metadata is absent (cooltools 0.7.0 eigs_cis and pileup)'
+        basis: 'Use the recorded balancing mask when available. For external normalized weights without it, use the library analysis convention and state its source; record a known mask on the weight column of a copy before importing it to choose another value.'
+      axis_rule:
+        value: 'Which eigenvector the track''s E1 column holds in each region: axis=E1 the first eigenvector of cooltools eigs_cis; axis=gc the one with the largest |Pearson r| with GC, oriented so r > 0 (ties keep the lower index; a region without a GC correlation keeps E1)'
+        default: 'E1 (cooltools eigs_cis returns E1..En in its own order and does not choose among them)'
+        basis: 'User 2026-11-16: E1 by default; when E2 is more GC-correlated than E1 the run stops (pc1_orientation) and the caller chooses the axis. Compartment A is GC-rich (Lieberman-Aiden 2009), so the GC-correlated eigenvector is the A/B axis; in the CustardPy pilot domains map after ICE r(E1, GC) = 0.02 and r(E2, GC) = 0.96. Source: eigs_cis.py gc_axis.'
+      balance_scope:
+        value: 'Source of the balancing column (from the file, or recomputed by a rebalance step on this matrix''s chromosomes) and mad_max, ignore_diags, min_nnz, cis_only in its weight column metadata'
+        default: Reads the named balancing column of the input matrix; the source is not recorded
+        basis: 'The pooled control map is rebalanced on this matrix''s chromosomes, while samples use the weights from their files; on small data with only some chromosomes the bad bins of the two can differ by nearly two-fold (pitfalls science 3.11), so each step records it; on full data both are genome-wide balancing.'
+      cooltools.eigs_cis ignore_diags:
+        value: ignore_diags in the balancing column metadata (library backend)
+        default: 'None, i.e. the value in the balancing column metadata is read'
+        basis: 'The same near-diagonals as the balancing mask; the value follows the library''s default behaviour. Source: eigs_cis.py.'
+      cooltools.eigs_cis phasing_track:
+        value: GC (each sample phased on its own with the same GC track)
+        default: 'None, i.e. no phasing; the eigenvector sign is arbitrary'
+        basis: 'Compartment A is GC-rich and gene-rich; after GC phasing positive values are A, and signs are comparable across samples and conditions. Source: eigs_cis.py; CustardPy makeEigen_cool.sh phases by GC as well.'
+      phasing_rule:
+        value: 'Within each region the E1 sign is set so that its Pearson correlation with GC content is positive; E1 > 0 is compartment A, E1 < 0 compartment B; which eigenvector is E1 follows axis (axis_rule)'
+        default: —
+        fixed: true
+        basis: 'Compartment A is GC-rich and gene-rich (Lieberman-Aiden 2009); given phasing_track, cooltools eigs_cis flips the sign per region so the correlation is positive. Source: eigs_cis.py.'
+      phasing_track_source:
+        value: 'Name and file of the phasing track: the GC content table registered for the reference genome at the matrix resolution (fraction of G and C among non-N bases in each bin), and its genome sequence'
+        default: —
+        basis: 'All samples of the same assembly and resolution are phased with the same GC table. Source: eigs_cis.py, overview_science.gc.'
+      phasing_scope:
+        value: 'Scope of phasing: per chromosome with view=chrom, per chromosome arm with view=arms; the actual regions are listed'
+        default: —
+        basis: 'Each region is phased on its own; flipping one region does not affect the others. Source: view_for in eigs_cis.py.'
+      e1_source:
+        value: 'Which map E1 is taken from: the sample''s own matrix, or the pooled map and its members'
+        default: —
+        basis: 'The sample step computes one per sample; the E1 of the pooled control map is computed separately, for saddle grouping and sign comparison. Source: eigs_cis.py.'
+      scipy eigsh starting vector:
+        value: numpy.random.default_rng(seed) per region (library backend)
+        default: 'None, i.e. scipy takes the start vector from system entropy each time'
+        basis: 'The start vector only affects the last digits of the converged values; when it is not fixed, the last digits of E1 differ on every run of the same matrix, and the PC1 and downstream object IDs change every time. Source: eigs_cis.py.'
+      juicer normalization:
+        value: 'method=custardpy_juicer: the Juicer normalization and bin size of the dump (juicer_tools dump observed <normalization> chrN chrN BP <resolution>)'
+        default: 'SCALE, as the -n default of CustardPy custardpy_process_hic'
+        basis: 'The lab pipeline builds its PC1 from the SCALE-normalized observed matrix (eigen.SCALE.chrN); the .hic must hold the normalization vector. Source: custardpy_pc1.py; /opt/scripts_juicer/makeMatrix_intra.sh:67.'
+      h1d one PC1:
+        value: 'method=custardpy_juicer: h1d one PC1 on the dense observed matrix of one whole chromosome: NaN set to 0; expected = mean of each diagonal, widened over neighbouring diagonals while it is below the matrix mean; O/E = observed / expected (no log); bins with no signal left out; Pearson correlation of the O/E rows; the first of 5 principal components (scikit-learn PCA) written with 6 decimals; no -p, so h1d does not set the sign (the GC rule does)'
+        default: 'with -p <gene density> h1d sets the sign by Spearman correlation with gene density'
+        basis: 'These are h1d''s own steps (CompartmentPC1.getPC1), run unchanged in the image; the library neither reimplements nor tunes them. Source: /opt/micromamba/lib/python3.10/site-packages/h1d/calculateMetrics.py:308-392 in the image; makeEigen.sh:56.'
+    report:
+    - n_bins
+    - n_e2_stronger_regions
+    - n_axis_switched_regions
+    sources:
+    - overview_science.py
+    - _common.py
+    - _custardpy.py
+    - _limits.py
+    - ../references/custardpy.json
+    - custardpy_pc1.py
+    - eigs_cis.py
+    - _juicer.py
+    container:
+      image: custardpy-3.6.1
+      memory:
+        java_heap_gb: 4
+        basis: >-
+          Only method=custardpy_juicer (what auto takes on a Juicer map) runs in the image; on a cooler, auto is cooltools and starts no
+          container. On registered Juicer dense matrices only the h1d step runs, on the registered file: chr20 (the
+          largest of chr19-22) at 25 kb (2578 bins) takes 70 s and 0.6 GB on the benchmark host, the same at 1 thread (measured 2026-11-17;
+          its makeExpect is a Python loop over the matrix, O(bins^2)), so the 7 maps x 4 chromosomes of the Nakato 2023 drf set
+          are about 7 min at 16 cores. For a .hic, one
+          chromosome at a time takes three commands, measured on the benchmark host with RPE Control_1 inter_30.hic, SCALE, chr1
+          (the largest): dump 2.6 s / 0.4 GB at 100 kb, 4.3 s / 0.6 GB at 50 kb, 4.4 s / 0.5 GB at 25 kb (a 4G heap, the
+          dump is streamed); dense matrix (pandas) 14 s / 0.3 GB, 47 s / 0.8 GB, 95 s / 2.5 GB; h1d one PC1 (single
+          thread, the slow step) 86 s / 0.6 GB at 100 kb, 684 s (11 min) / 1.7 GB at 50 kb, and at 25 kb more than 65 min
+          and still running (2.8 GB) after 66 min of CPU, when it was stopped. All 23 chromosomes at 100 kb, four at a time: 273 s. So
+          25 kb on the large chromosomes is impractical here; 100 kb is the practical resolution and 50 kb costs about
+          10 minutes per large chromosome. peak_gb is not declared on purpose: the executor schedules every job of an
+          operator by it, and the cooltools jobs of this same operator need well under 1 GB, so declaring the Juicer
+          figure (2.5 GB at 25 kb) would throttle the default path; a job instead runs at most four chromosomes at a time
+          (custardpy_pc1.PARALLEL_CHROMOSOMES). A heap that is too short shows as OutOfMemoryError in the log, which the
+          action turns into a failure.
+      commands:
+        dump: [java, -Xms512m, '-Xmx{java_heap_mb}m', -jar, /opt/juicer/juicer_tools.1.22.01.jar, dump, observed, '{normalization}', '{hic}',
+               '{chrom}', '{chrom}', BP, '{resolution}', '{dump}']
+        dense: [/opt/micromamba/bin/convert_JuicerDump_to_dense.py, '{dump}', '{matrix}', '{genometable}', '{chrom}', '{chrom}', -r, '{resolution}']
+        pc1: [/opt/micromamba/bin/h1d, one, PC1, '{matrix}', '{resolution}', '{chrom}', -o, '{prefix}']
+    reference:
+      source: CustardPy 3.5.1
+      script: /opt/scripts_custardPy/makeEigen_cool.sh
+      lines: 49-66; 94-118
+      same:
+      - 'cooltools eigs-cis, GC phasing, n_eigs=3.'
+      - 'With backend=custardpy_product, E1..E3 of the given vecs TSV are read directly; the file sha256 goes into the reuse key with the parameters.'
+      - 'method=custardpy_juicer (makeMatrix_intra.sh and makeEigen.sh, the Juicer branch of custardpy_process_hic): the same three commands in the newest CustardPy image, 3.6.1 (user 2026-11-16: the newest version is the standard; compared with 3.5.1 the PC1 step is identical: the juicer_tools jar, convert_JuicerDump_to_dense.py, makeMatrix_intra.sh, h1d 0.2.10 and its libraries are byte for byte the same, makeEigen.sh differs only at line 117, the classification file name, which is not run here; the 100 kb comparison below was made with 3.5.1 and repeated on 3.6.1), per whole chromosome: juicertools.sh dump observed <norm> <hic> chrN chrN BP <res> (java -jar juicer_tools.1.22.01.jar as juicertools.sh writes it), convert_JuicerDump_to_dense.py, h1d one PC1 <matrix> <res> chrN. Same defaults: SCALE (CustardPy''s own; VC_SQRT of the 2023 paper is the normalization parameter); the lab''s resolutions 25/50/100 kb are the resolution given. The input is the one .hic bound to the step: a single sample''s, or a merged control map registered as a sample (members declared); this operator does not merge .hic files.'
+      - 'method=custardpy_juicer, checked against the lab''s own output (11-16): on RPE Control_1 aligned/inter_30.hic, the .hic CustardPyResults_Juicer/Control_1/Eigen was made from, SCALE at 100 kb, the PC1 of all 23 chromosomes (chr1-22, X; run in the image on the benchmark host, with four chromosomes at a time: 273 s in 3.5.1, 405 s in 3.6.1 on a busier host; the two images give the same result) equals the lab''s eigen.SCALE.<chrom>.bedGraph in every bin to the 6 written decimals (max difference 0, r = +1.000000, the same empty bins), and the GC sign agrees with the lab''s gene-density sign on all 23 (chr21 at 100 kb in a real-data test of the private integration repository, kept to one small chromosome; the wiring, refusals and unavailable samples with a stand-in image in tests/core/engine/test_container_steps.py).'
+      differs:
+      - 'method=custardpy_juicer on registered Juicer dense matrices (user 2026-11-17): makeMatrix_intra.sh''s own output is what h1d reads, so dump and dense are not run; the file is bound read-only and h1d one PC1 runs on it unchanged, the sign by the GC rule as for a .hic. The registered normalization stands (a dense matrix cannot be renormalized: another one asked for is an error); method=cooltools on a Juicer map is refused at the step, with the way on.'
+      - 'method=custardpy_juicer: h1d is run without -p (gene density), so the sign is not set by h1d; the library''s one rule applies, Pearson r(E1, GC) > 0 per chromosome, and the pc1_orientation check follows. CustardPy sets the sign by Spearman correlation with gene density of the genome''s refFlat; the two agree where gene density and GC do, which they did on every chromosome of the lab''s Control_1 at 100 kb (23 of 23, above); where they would not, the track is the GC-signed one, and the pc1_orientation check reads the GC correlation either way.'
+      - 'method=custardpy_juicer: the lab step leaves out chrY, chrM and chrMT and always runs every other chromosome; chroms here names the chromosomes, and an empty list takes every chromosome of the .hic except those three. The genome table is the .hic''s own chromosome sizes (not a registered file); the last bin of a chromosome is cut at its end, and the extra empty bin h1d adds when the length is a multiple of the resolution is dropped.'
+      - 'method=custardpy_juicer: not made are the compartment classification (classifyCompartment.py: strong/weak A/B by quartiles of PC1), the bed12 files and the genome-wide concatenation of makeEigen.sh:106-124; the library''s own measures read the track. The geneDensity table (h1d basic gd) is not made, since the sign is set by GC.'
+      - 'method=custardpy_juicer: four chromosomes at a time at most inside one job (makeEigen.sh runs -p <cores> of them); the java heap is the registered java_heap_gb (4G) instead of 64G; the matrix and dump of a chromosome are deleted once read.'
+      - 'The script works on whole chromosomes; it exports by the fifth column, and the summary BED check wrongly uses the name Compartment.SCALE; named weight/view/seed are not exposed.'
+      - 'The script always exports E1. The default axis=E1 does the same; axis=gc (not the default, user 2026-11-16) takes in each region the eigenvector most correlated with GC instead, recorded in eigvec_index.'
+      - 'Reading a product allows only whole chromosomes and the original script''s weight/clip/sort conventions; the library implementation is called with the chosen view, the action defaults to chrom, and the template gives the default view by assembly. When the historical seed, command or image digest is unknown, it is recorded explicitly as unverified.'
+      basis: 'eigs_cis.py + _custardpy.eigen_product: require path/sha256 and named columns E1..En, record reference_implementation; the product backend requires chrom/weight/99.9/null and must not pose as arms or forge a historical production image hash.'
+      image_sha256: 96a499500332491faf00c4b3bb8530175c6f0ac315909e63480219d390cdf5e3
+      script_sha256: 808324b5d07ef58141b2f742462d0fda7c21bb0daf9f885a2243204ee085138e
+      related:
+      - source: CustardPy 3.6.1 Juicer PC1 (method=custardpy_juicer), in the CustardPy image (newest, user 2026-11-16; the PC1 step is the same in 3.5.1, whose makeEigen.sh has sha256 bef1c8c3...)
+        script: /opt/scripts_juicer/makeEigen.sh
+        lines: '55-62 (getEigen: h1d one PC1 ... -p geneDensity.txt), 100-109'
+        sha256: ed9f8bf8ac3e62a350683a227cd5c1f2520862351ad355a399fe95477f5b6787
+      - source: CustardPy 3.6.1 Juicer PC1 (method=custardpy_juicer), in the image (identical in 3.5.1)
+        script: /opt/scripts_juicer/makeMatrix_intra.sh
+        lines: '52-76 (juicertools.sh dump observed, convert_JuicerDump_to_dense.py)'
+        sha256: 2306bf5a0ea1370243f45e50a7a4806b1a83b470f6a4ba8d157d984c3e7ec8bc
+      - source: h1d 0.2.10 (Hi-C 1D metrics) in the CustardPy 3.6.1 image (identical in 3.5.1), the PC1 step (method=custardpy_juicer)
+        script: /opt/micromamba/lib/python3.10/site-packages/h1d/calculateMetrics.py
+        lines: 308-392 (CompartmentPC1.getPC1)
+        sha256: f5758d9e36b9a25be9ef274600966157544ab26f73e8ba86f2275cb77553d426
+      - source: Nakato et al. 2023 local analysis; final figure identity unverified
+        script: "Analysis/05_Eigen/barplot_compartmentswitching.ipynb (authors' analysis copy)"
+        lines: notebook cells 14-16 (0-based)
+        sha256: 9cf8e0e362acc57e4512d7db3e42bd811691e766504c4d1b8f4dab070e550319
+    references:
+    - gc
+    - *id001
+    - *id002
+  saddle:
+    impl: saddle.py
+    does: 'Groups bins by a grouping E1 track and computes the saddle and compartment strength, with contact_type=cis (default, within a chromosome) or trans (between chromosomes), one definition: every sample is grouped by the quantiles of the same grouping E1 over the whole view (the same edges for cis and trans); O/E uses balanced.avg of the expected table of the same contact type (the expected action, or for cis also the expected of contact_decay), on the balanced matrix; strength = mean of (AA+BB)/(AB+BA) over the corner blocks, each corner block taking the corner_bins most extreme groups, with the first and last out-of-range groups dropped. Each region is accumulated separately: for cis each chromosome, for trans each pair of chromosomes; the genome-wide value is their sum, and each region''s own strength is also given (regions: contact_type, region, chrom_a, chrom_b, strength, n_pixels; for cis region is the chromosome name, for trans "A|B"). For cis, near-diagonals are masked by ignore_diags in the balancing column metadata and max_diag applies; in trans blocks cooltools masks no diagonals and max_diag has no effect. The measure name is compartment_strength for cis and compartment_strength_trans for trans; tables are written to result/saddle/ (cis) or result/saddle_trans/ (trans). The saddle is symmetric, the AB and BA corners are the same, only AB is given; no compartment switching verdict is made (the switching fraction is in compartment_compare). Fails when the contact_type of the expected table differs from this step''s.'
+    inputs:
+      matrix:
+        type: matrix
+        count:
+          min: 1
+          max: 1
+      expected:
+        type: expected_table
+        count:
+          min: 1
+          max: 1
+      reference_track:
+        type: pc1_track
+        count:
+          min: 1
+          max: 1
+    outputs:
+      cells:
+        type: saddle_cells
+        files:
+        - result/saddle/<sample>/cells.parquet
+        - result/saddle/depth_seed<seed>/<sample>/cells.parquet
+        - result/saddle/<sample>/cells.tsv
+        - result/saddle/depth_seed<seed>/<sample>/cells.tsv
+        - result/saddle_trans/<sample>/cells.parquet
+        - result/saddle_trans/depth_seed<seed>/<sample>/cells.parquet
+        - result/saddle_trans/<sample>/cells.tsv
+        - result/saddle_trans/depth_seed<seed>/<sample>/cells.tsv
+        - result/saddle_own_e1/<sample>/cells.parquet
+        - result/saddle_own_e1/depth_seed<seed>/<sample>/cells.parquet
+        - result/saddle_own_e1/<sample>/cells.tsv
+        - result/saddle_own_e1/depth_seed<seed>/<sample>/cells.tsv
+      metrics:
+        type: compartment_metrics
+        files:
+        - result/saddle/<sample>/strength.parquet
+        - result/saddle/depth_seed<seed>/<sample>/strength.parquet
+        - result/saddle/<sample>/strength.tsv
+        - result/saddle/depth_seed<seed>/<sample>/strength.tsv
+        - result/saddle_trans/<sample>/strength.parquet
+        - result/saddle_trans/depth_seed<seed>/<sample>/strength.parquet
+        - result/saddle_trans/<sample>/strength.tsv
+        - result/saddle_trans/depth_seed<seed>/<sample>/strength.tsv
+        - result/saddle_own_e1/<sample>/strength.parquet
+        - result/saddle_own_e1/depth_seed<seed>/<sample>/strength.parquet
+        - result/saddle_own_e1/<sample>/strength.tsv
+        - result/saddle_own_e1/depth_seed<seed>/<sample>/strength.tsv
+      regions:
+        type: compartment_region_strength
+        files:
+        - result/saddle/<sample>/region_strength.parquet
+        - result/saddle/depth_seed<seed>/<sample>/region_strength.parquet
+        - result/saddle/<sample>/region_strength.tsv
+        - result/saddle/depth_seed<seed>/<sample>/region_strength.tsv
+        - result/saddle_trans/<sample>/region_strength.parquet
+        - result/saddle_trans/depth_seed<seed>/<sample>/region_strength.parquet
+        - result/saddle_trans/<sample>/region_strength.tsv
+        - result/saddle_trans/depth_seed<seed>/<sample>/region_strength.tsv
+        - result/saddle_own_e1/<sample>/region_strength.parquet
+        - result/saddle_own_e1/depth_seed<seed>/<sample>/region_strength.parquet
+        - result/saddle_own_e1/<sample>/region_strength.tsv
+        - result/saddle_own_e1/depth_seed<seed>/<sample>/region_strength.tsv
+        headline:
+          columns: [sample, strength]
+          spread: {column: region, value: strength}
+    params:
+      view:
+        type: string
+        default: chrom
+        basis: 'Saddle view: arms or chrom; the template gives the default by dataset or assembly.'
+      chroms:
+        type: list
+        default: []
+        basis: 'Chromosomes to compute; an empty list means all; the template gives the default from the input assembly''s autosomes or the dataset.'
+      weight:
+        type: string
+        default: weight
+        basis: Name of the balancing column to use. The default weight is the default column name of the cooler/cooltools public API.
+      corner_bins:
+        type: int
+        default: 10
+        basis: 'Number of most extreme groups taken for each of the AA, BB and AB corner blocks for the compartment strength. cooltools has no default; 10 groups (1/5 of 50) is this library''s analysis choice, to be reconsidered together when the number of groups changes.'
+      qrange:
+        type: list
+        default:
+        - 0
+        - 1
+        basis: 'Which quantile range of the track values sets the group edges; [0, 1] means all finite track values. cooltools 0.7.0 saddle defaults to None (one of this and vrange must be given).'
+      max_diag:
+        type: int
+        default: -1
+        basis: Largest diagonal distance included in the saddle; -1 means no limit. Default as cooltools 0.7.0 saddle.
+      trim_outliers:
+        type: bool
+        default: false
+        basis: Whether to drop bins whose track value falls outside the grouping range. Default as cooltools 0.7.0 saddle.
+      drop_track_na:
+        type: bool
+        default: false
+        basis: Whether to drop bins with a missing track value. Default as cooltools 0.7.0 saddle.
+      expected_value_col:
+        type: string
+        default: balanced.avg
+        basis: Column of the expected table used as the O/E denominator. Default as cooltools 0.7.0 saddle.
+      n_groups:
+        type: int
+        default: 50
+        basis: 'Number of groups of track values. n_bins of cooltools saddle has no default; 50 groups follows this library''s existing assets (the official tutorial example uses 38), not a field standard.'
+      depth_seed:
+        type: ['int', 'null']
+        default: null
+        basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the strength, region_strength and cells tables and the subdirectory depth_seed<seed>/, not used in the computation; with null, branch=main and no subdirectory (so full-depth and downsampled maps of the same sample no longer write the same file).'
+      grouping:
+        type: string
+        default: shared
+        basis: 'shared (default): every sample grouped by the one reference_track given (the pooled control E1), the primary reading of compartment_strength. own: each sample grouped by its own GC-oriented E1 (reference_track matched by sample), cis only; tables under result/saddle_own_e1/, metric compartment_strength_own_e1, the secondary reading (Schwarzer 2017 methods; the cooltools saddle tutorial and CustardPy cooltools_eigs.py also group a map by its own E1).'
+      contact_type:
+        type: string
+        default: cis
+        basis: 'cis (saddle within a chromosome, the default) or trans (between chromosomes). trans needs a trans expected, and the matrix must keep trans contacts (the original map at full depth, a whole-map downsample scope=genome at equal depth); with only two chromosomes there is only one pair, and trans carries very little information.'
+    reads_facts:
+      matrix:
+      - sample
+      - condition
+      - reference
+      - binning
+      - members
+      reference_track:
+      - sample
+      - members
+      expected:
+      - contact_type
+    checks:
+    - check: expected_matches
+      'on':
+      - matrix
+      - expected
+      after: false
+    settings:
+      diagonal mask source:
+        value: 'Weight metadata ignore_diags; if absent, analysis default 2 as cooltools 0.7.0 eigs_cis (attrs.get("ignore_diags", 2)); external balancing mask remains unknown'
+        default: '2 when weight metadata is absent (cooltools 0.7.0 eigs_cis and pileup)'
+        basis: 'Use the recorded balancing mask when available. For external normalized weights without it, use the library analysis convention and state its source; record a known mask on the weight column of a copy before importing it to choose another value.'
+      balance_scope:
+        value: 'Source of the balancing column (from the file, or recomputed by a rebalance step on this matrix''s chromosomes) and mad_max, ignore_diags, min_nnz, cis_only in its weight column metadata'
+        default: Reads the named balancing column of the input matrix; the source is not recorded
+        basis: 'The pooled control map is rebalanced on this matrix''s chromosomes, while samples use the weights from their files; on small data with only some chromosomes the bad bins of the two can differ by nearly two-fold (pitfalls science 3.11), so each step records it; on full data both are genome-wide balancing.'
+      cooltools.saddle min_diag:
+        value: 'For cis, ignore_diags in the balancing column metadata (not recorded for trans)'
+        default: 3 (cooltools 0.7.0)
+        basis: 'The same near-diagonals as the balancing and expected masks. Source: ignored() in saddle.py; with ignore_diags=2 in the balancing column, one off-diagonal fewer is excluded than the library default.'
+      cooltools.saddle_strength input:
+        value: 'sums/counts[1:-1, 1:-1] with the first and last out-of-range groups removed'
+        default: No trimming
+        basis: 'The first and last groups hold bins whose track values are out of range and do not enter the corner blocks. Source: strength() in saddle.py; the cooltools saddle tutorial also cuts the first and last.'
+      e1_source:
+        value: 'Which map the grouping E1 is taken from: the sample, or the pooled map and its members, of the grouping E1 track (reference_track)'
+        default: —
+        basis: 'Every sample''s saddle is grouped by the quantiles of the same grouping E1, so corner blocks are comparable across samples. Source: saddle.py.'
+      corner_fraction:
+        value: 'corner_bins / n_groups, i.e. the fraction of the groups each of the AA, BB and AB corner blocks takes (e.g. 10/50 = 0.2)'
+        default: —
+        basis: 'Corner blocks are given as a number of groups; only as a fraction can they be compared across numbers of groups; the first and last out-of-range groups are not counted in n_groups. Source: saddle.py.'
+      chromosome_pairs:
+        value: 'For trans, the number of chromosome pairs included (not recorded for cis)'
+        default: —
+        basis: n chromosomes give n(n−1)/2 pairs; with only two chromosomes there is only one pair.
+    report: []
+    sources:
+    - overview_science.py
+    - _common.py
+    reference:
+      source: CustardPy 3.5.1
+      script: /opt/scripts_custardPy/cooltools_eigs.py
+      lines: 202-209; 261-309
+      same:
+      - cooltools expected_cis / saddle / saddle_strength; reads by the E1 column name.
+      differs:
+      - 'Whole chromosomes, own PC1, 38 groups, qrange=.025–.975; only draws a figure. The current chain: arms, a shared merged_control PC1, 50 groups, qrange=0–1, 10-group corner blocks, output sums/counts. The GENOVA entry is another algorithm too and cannot stand in under the same name.'
+      - The standard verb writes a fixed long table; compartment comparison is separate.
+      - 'Layered set: the three tables carry the branch (main/depth) and depth_seed columns; the depth branch is written to the subdirectory depth_seed<seed>/ (used at equal depth by the compartment family).'
+      - 'grouping=own: each sample grouped by its own E1 as CustardPy does, but with this chain''s 50 groups, qrange 0-1, 10 corner groups and per-chromosome accumulation, so the secondary number differs from a CustardPy run only in those parameters.'
+      - '2026-11-15: cis and trans merged into one action (contact_type); the former saddle_trans action and compartment_strength.py are merged into saddle.py, values unchanged; the per-chromosome table chrom_strength and the per-chromosome-pair table pair_strength are merged into region_strength (columns contact_type, region, chrom_a, chrom_b, strength, n_pixels). The CustardPy comparison pointed out that cooltools 0.7.0 saddle supports trans; measured on 2026-11-15 on one small test sample at 100 kb: trans saddle 52×52, strength with 10-group corners 1.963 (cis 2.956).'
+      basis: saddle.py; groups by the shared reference E1; switching uses own/shared E1 separately.
+      image_sha256: 96a499500332491faf00c4b3bb8530175c6f0ac315909e63480219d390cdf5e3
+      script_sha256: c514901ea7d90a60acabb3f9c9aa5a5b4e4e366e1a206e560ca4d8c21509560c
+      related:
+      - script: /opt/scripts_custardPy/compartment_strength_GENOVA.R
+        lines: 26-46
+        cli: calculate_compartment_strength input.cool SAMPLE
+        product: SAMPLE.GENOVA_compartment_score.txt
+        sha256: 454e87eb93df5c4128a5e6a4f44b09a343a1e8d63d47bc2a9cc93ebf43647553
+    references: *id003
+  compartment_compare:
+    impl: compartment_compare.py
+    does: 'Compares several PC1 tracks. Keeps the original correlation, condition difference and strict same-sign segments, and also gives the same-sign fraction (sign_agreement: the mean PC1 of each condition against the mean PC1 of the control condition, and each sample against the E1 track of the pooled control map; the denominator is the bins finite and non-zero on both sides, then stratified by quantiles of the control |PC1|; all tracks are GC-phased). A/B transitions on a single track: compartment_transitions.'
+    inputs:
+      tracks:
+        type: pc1_track
+        count:
+          min: 1
+      reference_track:
+        type: pc1_track
+        count:
+          min: 0
+          max: 1
+    outputs:
+      pairs:
+        type: compartment_pairs
+        files:
+        - result/compartment_compare/pairs.parquet
+        - result/compartment_compare/pairs.tsv
+      bins:
+        type: compartment_bins
+        files:
+        - result/compartment_compare/bins.parquet
+        - result/compartment_compare/bins.tsv
+      segments:
+        type: compartment_segments
+        files:
+        - result/compartment_compare/segments.parquet
+        - result/compartment_compare/segments.tsv
+      reference_metrics:
+        type: compartment_metrics
+        files:
+        - result/compartment_compare/reference_metrics.parquet
+        - result/compartment_compare/reference_metrics.tsv
+      sign_agreement:
+        type: compartment_sign_agreement
+        files:
+        - result/compartment_compare/sign_agreement.parquet
+        - result/compartment_compare/sign_agreement.tsv
+        headline:
+          columns: [condition, n_valid, frac_same_sign, frac_switched]
+          rows: {stratum: all, level: condition}
+          note: 'Condition mean PC1 against the control condition; per-sample rows have level=sample, q1–q4 are quantile strata of the control |PC1|'
+    params:
+      reference_condition:
+        type: [condition, 'null']
+        default: null
+        basis: Control condition; the condition difference and the switching segments are both relative to it.
+      chroms:
+        type: list
+        default: []
+        basis: 'Chromosomes to compare, given explicitly by the caller.'
+      zero:
+        type: string
+        default: exclude
+        basis: 'How zeros count in sample comparisons: exclude, A or B (zero belongs to that compartment). Condition segments need every replicate strictly of the same sign; zeros and missing values never count as a switch.'
+      sign_strata:
+        type: int
+        default: 4
+        basis: 'Number of strata of the same-sign fraction by the control |PC1| (quantile cuts, q1 closest to zero). The default quartiles only serve to separate sign noise near zero from real A/B changes; there is no standard number of strata.'
+      depth_seed:
+        type: ['int', 'null']
+        default: null
+        basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of each table and the subdirectory depth_seed<seed>/, not used in the computation; with null, branch=main and no subdirectory. When the pair tables of full depth and several seeds go together into pair_contrast, these two columns keep the verdicts apart.'
+    reads_facts:
+      tracks:
+      - sample
+      - condition
+      - replicate
+      - orientation_basis
+      - reference
+      - binning
+      - eigvec_index
+      - gc_correlation
+      - regions
+      reference_track:
+      - sample
+      - condition
+      - orientation_basis
+    settings:
+      replicate_rule.bins:
+        value: The PC1 of a condition (pc1 and reference_pc1 in bins.tsv) is the equal-weight per-bin mean of the E1 of its replicates; the mean is missing where any replicate is missing in that bin; delta is the condition mean minus the control condition mean
+        default: —
+        fixed: true
+        basis: 'Each replicate is GC-phased on its own first, then averaged. Source: pc1_group_delta.py.'
+      replicate_rule.segments:
+        value: A_to_B / B_to_A segments take only bins where all replicates of the control condition share a sign and all replicates of the condition have the opposite sign; adjacent bins in the same direction form one segment
+        default: —
+        fixed: true
+        basis: 'Strict same-sign consensus: a bin where any replicate disagrees in sign does not count as a switch. Source: pc1_group_delta.py.'
+      replicate_rule.sign_agreement:
+        value: 'level=condition rows compare the condition mean PC1 with the control condition mean PC1 (mean as in replicate_rule.bins); level=sample rows compare each sample''s own PC1 with the PC1 of the pooled control map (reference_track), without merging replicates'
+        default: —
+        fixed: true
+        basis: 'Source: sign_agreement in compartment_compare.py.'
+    checks: []
+    report: []
+    sources:
+    - pc1_group_delta.py
+    - pc1_repeat_comparison.py
+    - _common.py
+    - overview_science.py
+    reference:
+      source: Existing HiCAgent implementations (source-controlled)
+      same:
+      - 'Exact coordinates, the complete replicate mean, strict same sign across replicates and merging of adjacent bins in the same direction follow the original implementation.'
+      - 'switching/switch_valid_bins of the optional shared grouping E1 track reuse overview_science.switch directly, the same as the old compartment_strength.'
+      differs:
+      - Five comparison tables are always given. Transitions on a single track are split out into compartment_transitions (redesign-layers 4.1); the segments here are switches across conditions and are not mixed with single-track transitions.
+      - Extended to several conditions with fixed column names; sample/condition are read from facts; excluding zeros for each sample pair is the default.
+      - 'Layered set: every table carries branch (main at full depth), so pair tables at full and equal depth can go into one pair_contrast; on delivery the tables of the branches are concatenated by these two columns.'
+      script: assets/operators/pc1_group_delta.py
+      lines: 1-66; pc1_repeat_comparison.py:1-57
+      script_sha256: 8421abac8b83729be34a58e78a72f8768cf9eb9b8f798627646bfd98125b3149
+  compartment_transitions:
+    impl: compartment_transitions.py
+    actions: [compartment_compare]
+    does: 'A/B transitions on one PC1 track. Two adjacent bins on the same chromosome, both finite and of opposite sign, make one transition; zero counts as A; transitions do not cross missing bins. The interval is the right bin; the transition position (start of the right bin), the left bin''s coordinates and the left and right labels are recorded too. Calls pc1_transitions unchanged.'
+    inputs:
+      track:
+        type: pc1_track
+        count:
+          min: 1
+          max: 1
+    outputs:
+      transitions:
+        type: boundary_set
+        files: [result/compartment_transitions, transitions.parquet]
+        identity: {reference: inherit, binning: inherit}
+    params:
+      value_column:
+        type: string
+        default: E1
+        basis: Which column of the phased PC1 to read. E1 follows pc1_transitions.
+      chroms:
+        type: list
+        default: []
+        basis: Only these chromosomes; an empty list means all chromosomes in the track.
+      result_key:
+        type: string
+        default: ''
+        basis: 'Key that separates delivery directories; the track''s sample name by default.'
+    reads_facts:
+      track:
+      - sample
+      - condition
+      - replicate
+      - orientation_basis
+      - reference
+      - binning
+      - eigvec_index
+      - gc_correlation
+      - regions
+    checks: []
+    report: []
+    sources:
+    - pc1_transitions.py
+    - _common.py
+    reference:
+      source: Existing HiCAgent implementations (source-controlled)
+      script: assets/operators/pc1_transitions.py
+      script_sha256: dd0b7021b5f513c110625638cc89cefed6bc471be720f7528481b543a5289c29
+      lines: 1-33
+      same:
+      - 'Calls the original pc1_transitions.run directly: finite adjacent bins on the same chromosome, E1>=0 is A, the transition position is the start of the right bin, the interval and the left/right label columns are all unchanged.'
+      differs:
+      - 'Split out of operation=transitions of compartment_compare (redesign-layers 4.1): delivers only the transition table, in the delivery directory result/compartment_transitions/<sample>/; the four empty comparison tables are no longer attached.'

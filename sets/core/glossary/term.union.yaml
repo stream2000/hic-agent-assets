@@ -1,0 +1,3 @@
+key: term.union
+en: Union
+note: Sets are combined as a union; not called “merge”

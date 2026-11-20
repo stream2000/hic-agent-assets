@@ -1,0 +1,9 @@
+key: boundary
+en: Insulation boundary
+note: Boundaries called by cooltools on the insulation curve; CustardPy calls them TAD boundary
+match: boundary
+aliases:
+- boundary
+- boundaries
+- tad boundary
+- insulation boundary

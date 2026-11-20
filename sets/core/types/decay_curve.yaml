@@ -1,0 +1,18 @@
+description: decay curve
+storage: parquet (+ tsv)
+prefix: dcy
+identity_fields: []
+combine_checks: []
+columns:
+- sample
+- condition
+- region
+- distance_bp
+- n_total
+- n_valid
+- raw_sum
+- balanced_sum
+- raw_mean
+- balanced_mean
+- cis_total
+- probability

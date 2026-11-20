@@ -1,0 +1,6 @@
+name: association_residual_covariate
+type: [string, 'null']
+unit: column name
+means: 'Numeric column of table association_x regressed out of both quantities before correlating (partial correlation); empty = none.'
+defaults:
+  default: null

@@ -1,0 +1,172 @@
+kind: measure
+measure: loop_anchor_peak_fraction
+title: Anchor peak fraction of retained / lost loops
+says: The loops control replicate A calls on its own are split into retained and lost by whether treated replicate
+  B's own calls keep them (one replicate against one replicate); for each group, the fraction whose two anchors
+  both overlap the reproducible peaks of a factor in the control condition (primary), and with a peak at either
+  end (secondary); retained minus lost, compared with shuffled retained/lost labels.
+user_says:
+- do the anchors of lost and retained loops have CTCF
+unit: fraction
+sign: none
+source:
+  paper:
+  - rao2014
+  tool: combine_peaks, overlap_intervals and loop_pair_retention; pair_status_rates (frac_retained, frac_lost, retained_minus_lost)
+fragment: loop-anchor-peak-fraction
+output: rates
+depends:
+- combine_peaks
+- overlap_intervals
+- loop_pair_retention
+- pair_status_rates
+bias: Retention status is set by a single treated replicate, not by the calls on the pooled control map; peaks are
+  the reproducible peaks of the control condition.
+baselines:
+- 95% range of the difference with shuffled retained/lost labels (number retained kept)
+- the same table for control replicate pairs (rows with A and B both in the control)
+primary: Per "control replicate -> treated replicate" pair, the fraction with peaks at both ends of the retained
+  and lost groups and their difference
+secondary:
+- peak at either end (flagged=any)
+not_primary: Fractions counted by anchor (lost_loop_peaks and retained_loop_peaks of the main library's loop-call,
+  peaks not combined)
+verdict:
+  by: rule
+  rule: When the retained group has peaks at both ends more often than the lost group and p_retained_above_lost
+    is small (the difference beyond the 97.5% quantile of shuffled labels), the reading is "retained loops have
+    peaks more often"; the permutation scheme has no direct source.
+  reading:
+  - label: Retained loops have peaks at both ends more often
+    table: pair_status_rates/rates.tsv
+    column: reading
+    where:
+      flagged: both
+    reference:
+      condition_a: same
+      condition_b: other
+      right_condition: same
+    rows_by:
+    - tolerance_bp
+    - condition_b
+    clear: retained_above_lost
+    words:
+      retained_above_lost: beyond shuffled
+      within_shuffle: within the shuffled range
+      retained_below_lost: below shuffled
+      not_evaluable: not evaluable
+qualifiers:
+- peak_flank_bins
+- match_tolerance_bins
+fixed:
+  peak set: reproducible peaks of the control condition
+  count: by loop (both ends / either end)
+delivers:
+- quantity: Anchor peak fraction of retained and lost loops
+  table: pair_status_rates/rates.tsv
+  columns:
+  - tolerance_bp
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - right_condition
+  - flagged
+  - n_retained
+  - n_lost
+  - frac_retained
+  - frac_lost
+  - retained_minus_lost
+  - shuffled_low
+  - shuffled_high
+  - p_retained_above_lost
+  - reading
+  note: Read the primary number at flagged=both, with A in the control and B treated; rows with A and B both in
+    the control are the control replicate pairs.
+limits:
+- text: The peak fractions of retained and lost loops have no random-position floor (random loops shifting both
+    ends together are not wired yet), only shuffled labels; full depth only.
+  when: {}
+  card: true
+plots:
+- operator: plot_table
+  params:
+    x: sample_b
+    y: retained_minus_lost
+    hue: sample_a
+    facet:
+    - flagged
+    - right_condition
+    kind: bar
+    title: retained minus lost loops with anchor peaks (a = reference replicate)
+peak_support:
+  kind: rates
+  table: pair_status_rates/rates.tsv
+card_value:
+- table: pair_status_rates/rates.tsv
+  where:
+    flagged: both
+  reference:
+    condition_a: same
+    condition_b: other
+    right_condition: same
+  rows_by:
+  - tolerance_bp
+  - condition_b
+  value: frac_retained
+  each:
+  - sample_a
+  - sample_b
+  label: Retained loops with peaks at both ends
+- table: pair_status_rates/rates.tsv
+  where:
+    flagged: both
+  reference:
+    condition_a: same
+    condition_b: other
+    right_condition: same
+  rows_by:
+  - tolerance_bp
+  - condition_b
+  value: frac_lost
+  each:
+  - sample_a
+  - sample_b
+  label: Lost loops with peaks at both ends
+family: loop_anchor_peak_fraction
+golden:
+- loop_measures
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution:mcool
+    source:
+      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+  match_tolerance_bins:
+    level: runtime_slot
+    default: 1
+    source:
+      library: two loops count as one when both starts are at most this many bins apart (ends included); one bin is the
+        precision of a call; part of the id
+  peak_flank_bins:
+    level: runtime_slot
+    default: 1
+    source:
+      library: 'bins added on each side of an anchor before looking for a peak: a call is good to about one bin; part of
+        the id'
+  peak_replicates:
+    level: runtime_slot
+    default: reproducible
+    source:
+      library: peaks of the replicates of one factor combined by naive overlap (ENCODE reproducible peaks); union or each
+        are the other ways
+  random_draws:
+    level: runtime_slot
+    default: 100
+    source:
+      library: draws of the shuffled-label baseline
+  random_seed:
+    level: runtime_slot
+    default: 0
+    source:
+      library: seed of the shuffled-label baseline, only for reproducibility

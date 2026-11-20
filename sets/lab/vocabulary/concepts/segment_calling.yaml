@@ -1,0 +1,9 @@
+name: segment_calling
+type: string
+unit: method name
+means: 'Which program calls the differential segments: native (the engine chain: per-sample DRF, independent-unit
+  intervals, screen, segments) or custardpy_script (CustardPy''s own custardpy_differential_DRF, run unchanged
+  in the CustardPy image on the Juicer dense matrices, the .hic or the cooler files; its segment table is the
+  standard product of Nakato 2023 Fig. 7). The native chain always runs for the per-bin group means and intervals;
+  with custardpy_script the segments that the profiles, relations and similarity read are the script''s, and the
+  native segments are delivered beside them as a cross-check.'

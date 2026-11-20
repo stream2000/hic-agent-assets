@@ -1,0 +1,50 @@
+operators:
+  loop_anchor_motifs:
+    impl: loop_anchor_motifs.py
+    does: 'Orientation of the motifs (e.g. CTCF) at the two anchors of each loop, and whether loops with convergent anchors are many (Rao 2014; the lab''s Juicer MotifFinder). Each anchor is extended by flank_bins bins on both sides; the control condition''s peaks overlapping it are taken, then the motif sites overlapping those peaks: with rule unanimous, all on the + strand is +, all on the − strand is −, both strands is both, none is none; with rule best_score, the strand of the highest-scoring site (a tie between strands is both). A cis loop with + or − at both ends has an orientation: left + right − convergent, left − right + divergent, both + or both − tandem (left = the anchor with the smaller coordinate). Random baseline: the strands of all oriented anchors of the loop set are pooled and dealt randomly to left and right ends, random_draws times, giving the convergent share when a motif''s strand has nothing to do with which end of the loop it is at (about 1/4 when both strands are equally many). One row per loop set: loops, oriented loops, the count of each of the four classes, the convergent share, the random mean and 97.5% quantile, the empirical p, and the reading.'
+    inputs:
+      loops:
+        type: loop_set
+        count: {min: 1}
+      peaks:
+        type: peak_set
+        count: {min: 1}
+      motifs:
+        type: motif_set
+        count: {min: 1, max: 1}
+    outputs:
+      loops:
+        type: metric_table
+        files: [result/loop_anchor_motifs]
+      summary:
+        type: metric_table
+        files: [result/loop_anchor_motifs]
+        headline:
+          columns: [loop_set, condition, n_loops, n_oriented, n_convergent, frac_convergent, random_mean, random_high, reading]
+          rows: {branch: main}
+          note: 'One row per loop set (fixed = the fixed loop positions; the others are each sample''s own calls)'
+    params:
+      reference_condition: {type: condition, basis: 'Whose peaks to use (the control; after treatment the factor may be degraded).'}
+      flank_bins: {type: int, basis: 'How many bins each anchor is extended by on both sides before looking for peaks.'}
+      rule: {type: string, default: unanimous, enum: [unanimous, best_score], basis: 'How an anchor with several motif sites gets an orientation: unanimous requires all on one strand (conservative, default); best_score takes the highest-scoring site.'}
+      score_column: {type: string, default: score, basis: 'Which column of the annotation table is the site score; in FIMO output the column is named score.'}
+      strand_column: {type: string, default: strand, basis: 'Which column of the annotation table kept when the motif set was imported is the strand; in FIMO output the column is named strand.'}
+      random_draws: {type: int, basis: 'Number of random strand deals.'}
+      random_seed: {type: int, basis: 'Random seed, only for reproducibility.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and its subdirectory, not used in the computation.'}
+    reads_facts:
+      loops: [sample, condition]
+    checks: []
+    report: []
+    sources: []
+    reference:
+      source: 'Rao SSP et al. 2014, Cell 159:1665 (convergent orientation); the lab pipeline CustardPy 3.5.1 scripts_juicer/call_MotifFinder.sh (Juicer MotifFinder)'
+      script: '/opt/scripts_juicer/call_MotifFinder.sh:19-25 (java -jar juicer_tools motifs <build> <motifdir> <loops.bedpe> /opt/motiffiles/<build>.motifs.txt)'
+      basis: 'Juicer MotifFinder reads a loop BEDPE, a directory of CTCF (and cohesin) peaks and the genome-wide CTCF motif table, marks the strand and position of each anchor''s motif, and outputs a BEDPE with motif columns; the user counts the convergent share. Here the layered set computes the anchor orientation and the counts of the four loop classes directly, with the same motif table as the image (/opt/motiffiles/<build>.motifs.txt, a copy in the original comparison).'
+      same: ['The same genome-wide CTCF motif table (FIMO, p < 0.001)', 'Only motifs inside CTCF peaks count', 'Convergent = left + right − (JASPAR MA0139.1 orientation)']
+      differs:
+      - 'Juicer wants the peak directory split into unique (the intersection of CTCF, RAD21 and SMC3 peaks) and inferred, and picks the unique or most likely motif per anchor; here only one condition''s CTCF peaks are used (the reproducible peaks combined by combine_peaks), an anchor gets an orientation only when the motifs in its peaks are all on one strand, and both strands are both, nothing picked'
+      - 'An anchor is the loop table''s bin extended by flank_bins bins on both sides; Juicer uses HiCCUPS''s anchors (possibly wider)'
+      - 'Also gives a random baseline (anchor strands dealt randomly to left and right ends) and a reading; Juicer only annotates'
+      - 'With several sites at an anchor: unanimous requires all on one strand, best_score takes the highest-scoring one; Juicer''s choice is described above'
+      - 'The jar path in the lab script (/opt/juicer_tools.1.9.9_jcuda.0.8.jar, :25) does not exist in the 3.5.1 image (the jar is under /opt/juicer/), so the script does not run as written'

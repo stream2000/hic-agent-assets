@@ -1,0 +1,4 @@
+name: center_window
+type: int
+unit: bins
+means: Side length of the loop center readout (bins, odd).

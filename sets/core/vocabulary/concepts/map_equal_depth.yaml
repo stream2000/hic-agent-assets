@@ -1,0 +1,9 @@
+name: map_equal_depth
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], draws every condition''s map to the lowest cis contacts among the maps (one draw) before maps
+  are compared; an empty list compares the maps at their own depth. On by default.'
+defaults:
+  default:
+  - enabled
+switch: true

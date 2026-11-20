@@ -1,0 +1,208 @@
+format: 1
+kind: query
+name: reference-drf-segments
+title: Reference-relative directional contact changes, segments, PC1 context and local sample similarity
+question: Where do directional contacts change relative to a chosen map, how do the regions relate to reference
+  compartments, and which samples show similar changes there?
+questions:
+- Compare all selected samples with a specified reference using CustardPy DRF and inspect contiguous changed regions.
+use_when: Complete reference-relative DRF analysis with explicit independent-unit grouping, interval comparison
+  target and selected-set provenance.
+avoid_when: 'Single-sample downstream/upstream ratio: use the directionality family; cosine here describes the selected
+  local relative-contact matrices.'
+measures:
+- measure: reference_relative_drf
+  primary: false
+- measure: reference_drf_selection
+  primary: true
+- measure: reference_drf_script_segments
+  primary: false
+- measure: reference_drf_transition_profiles
+  primary: false
+- measure: reference_drf_selected_cosine
+  primary: false
+parameter_overrides:
+  reference_samples:
+    type: list[sample]
+  segment_calling:
+    default: custardpy_script
+  chroms:
+    default_from: dataset.matrix_chroms_except:chrX,chrY,chrM
+    basis: 'Chromosomes analysed. Default (lab standard, the authors'' differential DRF regions): the autosomes
+      the registered matrices cover (the assembly''s primary chromosomes except chrX, chrY and chrM); a dataset''s
+      own defaults.chroms or the call''s chroms replaces it, and the results then speak only for those chromosomes.'
+standard_defaults:
+  chroms:
+    name: "Published CustardPy standard (Nakato et al. 2023): differential DRF regions"
+    rule: the autosomes the registered matrices cover (the assembly's primary chromosomes except chrX, chrY and
+      chrM)
+    source: 'Nakato et al. 2023 differential DRF regions as the authors computed them: DRF_analysis.ipynb loops
+      over chr1-chr22 only (Hi-C/Manuscript_data/Analysis/09_Interaction_between_two_genomic_regions/), and the
+      241 regions of Fig. 7c are those'
+standard_roles:
+  name: "CustardPy standard for differential DRF regions (Nakato et al. 2023)"
+  cite: Nakato 2023 Methods + the authors' saved results
+  source: Nakato et al. 2023, Nat Commun, 10.1038/s41467-023-41316-4, Methods "Directional relative frequency" (the
+    three classes, the 99% intervals, the threshold on the mean of "cohesin and loaders") and the authors' saved
+    results (Hi-C/Manuscript_data/Analysis/09_Interaction_between_two_genomic_regions/DRF_analysis.ipynb, the cells
+    that write diffDFRregions/DFRdiff.*.thre0.7.tsv, and Fig4E_Cosim_diffDRFregions.ipynb for the similarity)
+  treated: cohesin and loaders
+  comparison: others
+  neither:
+  - cohesin unloaders
+  units: every registered sample on a side is one unit, a merged map the registry lists as its own sample included
+    (the paper does not say; the authors' notebook lists them in both groups)
+  reference: the one merged map of the reference condition
+  segment_calling: custardpy_script
+  pc1: one representative map per perturbation target on the treated side (the merged map where one exists; a target
+    with several maps and no single merged map keeps all of them), besides the reference map; the authors' Fig.
+    7c/7d show the reference and the NIPBL merged map (Heatmap_of_Eigen_around_diffDRFregions.ipynb); pc1_samples
+    widens it
+  similarity: one representative map per perturbation target among the perturbed samples (a control or vehicle is
+    not a perturbation; a double knockdown is a target of its own), the merged map when one exists, labelled by
+    the target (samples.<name>.perturbation_target, data/registry/FIELDS.md). Withheld, and said, when a target
+    has several maps and no single merged map, or when the registry records no target
+  similarity_reference:
+    source: Fig4E_Cosim_diffDRFregions.ipynb cell 3 (Hi-C/Manuscript_data/Analysis/09_Interaction_between_two_genomic_regions/)
+    samples:
+    - Rad21KD_merged
+    - NIPBLKD_merged
+    - Mau2KD
+    - CTCFKD_merged
+    - ESCO1KD_merged
+    - WAPLKD
+    - PDS5AKD_72h
+    - PDS5BKD
+    - PDS5ABKD
+    - JQ1_plus
+template_limits:
+- The reference matrix sample defaults to the registered merged map of the reference condition (standard_roles)
+  and is otherwise the call's choice; the confidence-interval comparison group is a separate choice. No evaluated-agent
+  or paired-performance evidence is claimed.
+- Which samples are on the two sides, which count as interval units, the reference map and the segment caller follow
+  the lab standard (standard_roles) when the registry's groups are those the lab vocabulary names; the plan, the
+  run reply and the cards say so, and say what a call that sets a role itself replaced.
+# ---- generated below by tools/render.py from measures/ and vocabulary/; not written by hand ----
+parameters:
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  conditions: {type: 'list[condition]', default_from: dataset.other_conditions, basis: 'The conditions compared with the control, the control itself excluded.'}
+  groups: {type: mapping, default: {}, dataset_default: false, basis: 'Groups given by the caller, group names used as condition names; empty = group by the dataset''s conditions.'}
+  exclude_samples: {type: 'list[sample]', default: [], basis: Samples left out of the analysis.}
+  bin_size: {type: int, default_from: 'dataset.shared_resolution_near:25000', dataset_default: false, basis: Analysis resolution. CustardPy differential CLI uses 25 kb; caller may override.}
+  chroms: {type: 'list[string]', basis: 'Chromosomes analysed. Default (lab standard, the authors'' differential DRF regions): the autosomes the registered matrices cover (the assembly''s primary chromosomes except chrX, chrY and chrM); a dataset''s own defaults.chroms or the call''s chroms replaces it, and the results then speak only for those chromosomes.', default_from: 'dataset.matrix_chroms_except:chrX,chrY,chrM'}
+  reference_drf_range: {type: list, default: [500000, 2000000], basis: 'Distance [lower,upper] in bp. CustardPy differential CLI and Nakato 2023 DRF Methods use 0.5-2 Mb; DirectionalRelativeFreq function defaults to 0-2 Mb.'}
+  median_size: {type: int, default: 3, basis: 'Odd square filter width; CustardPy make3dmatrixRatio default 3, scipy reflect endpoints.'}
+  rpm_target: {type: float, default: 10000000.0, basis: 'CustardPy JuicerMatrix RPM normalization is 10000000/nansum(symmetric cis matrix), despite the RPM label.'}
+  weight: {type: [string, bool], default: false, basis: Name of the balancing weight column; false uses raw counts.}
+  endpoint_policy: {type: string, default: source_zero, basis: 'source_zero preserves CustardPy uncomputed edge zeros, with evaluable=false; nan writes NaN at those edges.'}
+  chunk_bins: {type: int, default: 128, basis: 'Rows per bounded dense tile; computational choice only, halo ensures identical finite-matrix filtering.'}
+  confidence: {type: float, default: 0.99, basis: Student t confidence level for each group per bin; 0.99 in CustardPy differential CLI and paper Methods.}
+  effect_threshold: {type: float, default: 0.7, basis: Strict abs(group mean DRF)>threshold combined with disjoint intervals; 0.7 in CustardPy and paper Methods.}
+  interval_samples: {type: 'list[sample]', default: [], basis: 'Samples declared independent and counted in interval n; [] takes every registered sample on a side when the sides come from the registry''s grouping (treated_groups, comparison_groups), else requires independent_units or verified registry independence. A merged map the registry lists as its own sample counts as that sample; maps the engine pooled itself (pooled, members, source_samples facts) never count, even if named here.'}
+  independent_units: {type: mapping, default: {}, basis: 'Optional sample-to-independent-unit map; duplicate units are rejected. Default each distinct atomic sample identity is one unit, as declared by caller.'}
+  group_column: {type: string, default: '', basis: The column of the registry's sample table (samples.<name>.table.<column>) whose values name the groups the two sides are taken from; empty = the only such column the registry has.}
+  treated_groups: {type: 'list[string]', default: [], basis: 'Values of group_column whose samples are the treated side, as registered (a merged map the registry lists counts as the sample it is); with comparison_groups they replace groups, reference_condition and interval_samples, and the plan and the cards say which samples are on each side. [] with a registry grouping asks for both sides; groups={group: [samples]} replaces the registered grouping and the delivery says where it differs.'}
+  comparison_groups: {type: 'list[string]', default: [], basis: 'Values of group_column whose samples are the comparison side (the script''s control group, several values pool into one group); the treated side is tested against it.'}
+  selection_conditions: {type: 'list[condition]', default: [], basis: 'Which groups select segments; [] screens all groups except reference_condition. Selection and similarity share samples and are descriptive, not independent validation.'}
+  min_segment_bins: {type: int, default: 1, basis: Minimum number of bins for a differential segment to be kept (length filter applied after adjacent differential bins are joined into segments).}
+  merge_direction: {type: string, default: any, basis: any joins touching selected bins even with opposite signs (CustardPy); same additionally requires same sign.}
+  profile_flank_bins: {type: int, default: 80, basis: 'Number of bins on each side of segment midpoint, default 80 = 2 Mb at the paper 25 kb resolution; override with resolution.'}
+  transition_flank_bp: {type: int, default: 0, basis: Padding of selected segment for overlap with right-bin intervals of reference PC1 transitions; default zero uses exact half-open overlap.}
+  value_column: {type: string, default: E1, basis: 'Named GC-oriented reference/sample eigenvector column, default E1 as compartment_call and pc1_transitions.'}
+  cosine_flank_bp: {type: int, default: 2000000, basis: Distance on each side of selected segment midpoint for local relative-contact matrix cosine. Fig.7e uses approximately 2 Mb from each center.}
+  cosine_geometry: {type: string, default: center_window, basis: center_window uses source-style segment midpoint plus flank; segment uses only selected bin-aligned segment bounds.}
+  drf_cluster_counts: {type: 'list[int]', default: [], basis: 'Optional cluster counts on 1-median segment cosine using average linkage; [] gives pair distributions without clustering. This is descriptive grouping, not a significance test.'}
+  segment_calling: {type: string, default: custardpy_script, basis: 'Which program calls the differential segments: native (the engine chain: per-sample DRF, independent-unit intervals, screen, segments) or custardpy_script (CustardPy''s own custardpy_differential_DRF, run unchanged in the CustardPy image on the Juicer dense matrices, the .hic or the cooler files; its segment table is the standard product of Nakato 2023 Fig. 7). The native chain always runs for the per-bin group means and intervals; with custardpy_script the segments that the profiles, relations and similarity read are the script''s, and the native segments are delivered beside them as a cross-check.'}
+  drf_similarity: {type: string, default: cosine_then_pearson, basis: 'Which similarity is the headline of the selected-region similarity table: cosine_then_pearson (the default: what the authors'' notebook for Nakato 2023 Fig. 7e computes, the Pearson correlation between the columns of the region''s matrix of pairwise sample cosines) or cosine (the pairwise cosine the paper text describes). Both are written to the pairs table either way.'}
+  similarity_samples: {type: 'list[sample]', default: [], basis: 'The samples the selected-region similarity is computed on, in this order; they need not belong to the compared conditions (they are read from the registry by name). [] = the samples of the compared conditions.'}
+  pc1_samples: {type: 'list[sample]', default: [], basis: 'The samples whose compartment PC1 is computed for the transition and profile part, besides the reference map (read from the registry by name; they need not belong to the compared conditions). [] = every sample of the compared conditions. With the lab standard the call leaves it to, it is one representative map per perturbation target of the treated side (the merged map where one exists): the authors'' Fig. 7c/7d read the reference and one treated map.'}
+  similarity_labels: {type: mapping, default: {}, basis: Display labels for the similarity table (label -> sample); the sample behind each label is written beside it.}
+  view: {type: string, default: chrom, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  compartment_axis: {type: string, default: E1, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1 the pc1_orientation check stops the run, and gc is one way on.'}
+  reference_samples: {type: 'list[sample]', basis: Exactly one DRF reference matrix sample; may be a previously pooled matrix. It is distinct from the interval comparison group. A template with standard roles takes the one merged map the registry lists for the reference condition; otherwise the caller names it.}
+  measures: {type: 'list[string]', default: [], basis: 'The measures asked for, by their registry names: only what they are read from is computed (their tables, the steps those need, their judgment against replicate variation); the other measures of the template are left out and the plan lists them with their time. Empty = every measure of the template.'}
+parameter_aliases: {reference-drf_bin_size: bin_size, reference-drf_chroms: chroms, reference-drf_reference_drf_range: reference_drf_range, reference-drf_median_size: median_size, reference-drf_rpm_target: rpm_target, reference-drf_weight: weight, reference-drf_endpoint_policy: endpoint_policy, reference-drf_chunk_bins: chunk_bins, reference-drf_confidence: confidence, reference-drf_effect_threshold: effect_threshold, reference-drf_interval_samples: interval_samples, reference-drf_independent_units: independent_units, reference-drf_group_column: group_column, reference-drf_treated_groups: treated_groups, reference-drf_comparison_groups: comparison_groups, reference-drf_selection_conditions: selection_conditions, reference-drf_min_segment_bins: min_segment_bins, reference-drf_merge_direction: merge_direction, reference-drf_profile_flank_bins: profile_flank_bins, reference-drf_transition_flank_bp: transition_flank_bp, reference-drf_value_column: value_column, reference-drf_cosine_flank_bp: cosine_flank_bp, reference-drf_cosine_geometry: cosine_geometry, reference-drf_drf_cluster_counts: drf_cluster_counts, reference-drf_segment_calling: segment_calling, reference-drf_drf_similarity: drf_similarity, reference-drf_similarity_samples: similarity_samples, reference-drf_pc1_samples: pc1_samples, reference-drf_similarity_labels: similarity_labels, reference-drf_view: view, reference-drf_compartment_axis: compartment_axis, reference-drf_reference_samples: reference_samples, reference-drf_measures: measures}
+inputs:
+  drf_reference_track: {type: pc1_track, count: {min: 0, max: 1}, replaces: full.chain.reference_pc1}
+  drf_tracks: {type: pc1_track, count: {min: 0}, replaces: full.chain.pc1}
+  matrices: {type: matrix, select: {conditions: [$reference_condition, $conditions], bin_size: $bin_size}}
+  pc1_matrices: {type: matrix, select: {samples: $pc1_samples, bin_size: $bin_size}, count: {min: 0}}
+  reference_matrix: {type: matrix, select: {samples: $reference_samples, bin_size: $bin_size}, count: {min: 1, max: 1}}
+  similarity_matrices: {type: matrix, select: {samples: $similarity_samples, bin_size: $bin_size}, count: {min: 0}}
+steps:
+- {include: reference-drf-family, as: full, bind: {matrices: matrices, reference_matrix: reference_matrix, drf_reference_track: drf_reference_track, drf_tracks: drf_tracks, similarity_matrices: similarity_matrices, pc1_matrices: pc1_matrices}}
+outputs:
+  values: {type: feature_values, from: full.values}
+  bins: {type: metric_table, from: full.bins}
+  membership: {type: metric_table, from: full.membership}
+  segments: {type: metric_table, from: full.segments}
+  script_segments: {type: metric_table, from: full.script_segments, when: {equals: [$segment_calling, custardpy_script]}}
+  reference_pc1: {type: pc1_track, from: full.reference_pc1}
+  tracks: {type: pc1_track, from: full.tracks}
+  transitions: {type: boundary_set, from: full.transitions}
+  relations: {type: metric_table, from: full.relations}
+  profiles: {type: metric_table, from: full.profiles}
+  cosine_pairs: {type: metric_table, from: full.cosine_pairs}
+  cosine_summary: {type: metric_table, from: full.cosine_summary}
+  cosine_groups: {type: metric_table, from: full.cosine_groups, when: $drf_cluster_counts}
+measure_outputs:
+  reference_relative_drf: [values]
+  reference_drf_selection: [bins, membership, segments]
+  reference_drf_script_segments: [script_segments]
+  reference_drf_transition_profiles: [reference_pc1, tracks, transitions, relations, profiles]
+  reference_drf_selected_cosine: [cosine_pairs, cosine_summary, cosine_groups]
+delivers:
+- quantity: Reference-relative DRF per sample and bin
+  table: reference_drf/values.tsv
+  columns: [chrom, start, end, sample, condition, value, downstream, upstream, evaluable]
+  note: 'Positive means stronger relative enrichment downstream than upstream, relative to the reference matrix sample.'
+  measure: reference_relative_drf
+- quantity: Per-bin group interval/effect screening
+  table: reference_drf_screen/bins.tsv
+  columns: [chrom, start, end, condition, n, mean, ci_low, ci_high, reference_condition, reference_n, reference_mean, reference_ci_low, reference_ci_high, interval_status, selected, direction]
+  note: 'Primary quantity. '
+  measure: reference_drf_selection
+- quantity: Contiguous selected segments
+  table: reference_drf_segments/segments.tsv
+  columns: [chrom, start, end, condition, segment_id, n_bins, mean, peak_value, direction, selection_samples]
+  measure: reference_drf_selection
+- quantity: Independent-unit selection membership
+  table: reference_drf_intervals/membership.tsv
+  columns: [sample, condition, independent_unit, interval_included, exclusion_reason, members]
+  measure: reference_drf_selection
+- quantity: Differential DRF segments (script)
+  table: reference_drf_custardpy/segments.tsv
+  columns: [chrom, start, end, condition, segment_id, n_bins, maxval, maxval_abs, direction, selection_samples]
+  note: 'maxval and maxval_abs are the script''s columns ("DRF maxval", "DRF maxval_abs"); the raw script table is DifferentialDRFregions.thre<threshold>.tsv beside it.'
+  measure: reference_drf_script_segments
+- quantity: Aligned two-sided PC1 and DRF readings
+  table: reference_drf_profiles/profiles.tsv
+  columns: [segment_id, selection_condition, chrom, anchor, offset_bp, sample, condition, metric, value, evaluable, selection_sample_overlap]
+  measure: reference_drf_transition_profiles
+- quantity: Reference PC1 transition overlap and nearest relationships
+  table: reference_drf_relations/relations.tsv
+  columns: [chrom, start, end, condition, segment_id, relation, transition_position, left_label, right_label, distance_bp]
+  measure: reference_drf_transition_profiles
+- quantity: Selected-window cosine per segment and sample or condition pair
+  table: reference_drf_cosine/pairs.tsv
+  columns: [segment_id, selection_condition, level, sample_a, sample_b, label_a, label_b, condition_a, condition_b, cosine, pearson_of_cosine, similarity, n_pixels, status, selection_sample_overlap, selection_samples]
+  note: 'cosine is the pairwise cosine of two samples'' local relative-contact squares; pearson_of_cosine is the Pearson correlation between the columns of the region''s matrix of pairwise cosines (the authors'' notebook for Fig. 7e, csim.corr(); needs three or more samples); similarity is the one asked for by drf_similarity (default cosine_then_pearson). label_a and label_b are the similarity_labels given, the sample behind each is sample_a and sample_b.'
+  measure: reference_drf_selected_cosine
+- quantity: Descriptive cosine distribution per pair
+  table: reference_drf_cosine/summary.tsv
+  columns: [level, sample_a, sample_b, label_a, label_b, n_segments, n_estimable, median_cosine, q25, q75, median_pearson_of_cosine, median_similarity]
+  measure: reference_drf_selected_cosine
+- quantity: Optional descriptive groups from selected-window cosine
+  table: reference_drf_grouping/groups.tsv
+  columns: [level, n_clusters, sample, cluster, n_segments, method]
+  when: drf_cluster_counts
+  measure: reference_drf_selected_cosine
+limits:
+- The reference matrix sample defaults to the registered merged map of the reference condition (standard_roles) and is otherwise the call's choice; the confidence-interval comparison group is a separate choice. No evaluated-agent or paired-performance evidence is claimed.
+- 'Which samples are on the two sides, which count as interval units, the reference map and the segment caller follow the lab standard (standard_roles) when the registry''s groups are those the lab vocabulary names; the plan, the run reply and the cards say so, and say what a call that sets a role itself replaced.'
+- 'Independent units are declared by the caller or, when the sides come from the registry grouping (the lab standard when its values are the lab classes), every registered sample on a side (a merged map registered as its own sample included). Samples the engine pooled itself and duplicated units never enlarge interval n; singleton intervals are unestimable. Intervals are descriptive per-bin screens, without genome-wide multiple-testing control.'
+- Source RPM scales symmetric cis matrix sum to 1e7. Source and paper equation differ (mean/log1p vs sum/log). No expected biological direction or region count is encoded.
+- 'The script''s maxval is the mean DRF at the bin of largest absolute value over the pandas label slice start:end, which includes the bin that starts at the segment end; it can differ from peak_value of reference_drf_segments, which takes the bins inside the segment.'
+- 'The script has one treated group and one control group with a 99% interval and a median filter of 3 written in its code; the group sizes count every sample given, merged maps and single libraries alike.'
+- 'When chroms takes only some chromosomes, the results speak only for those chromosomes.'
+- '(when compartment_axis is gc) With compartment_axis gc the compartment track of a region is the eigenvector most correlated with GC, not necessarily the first: axis_index in the compartment_orientation table gives which one per sample and region, and samples or regions can use different eigenvectors.'

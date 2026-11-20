@@ -1,0 +1,130 @@
+operators:
+  replicate_similarity:
+    impl: replicate_similarity.py
+    does: 'Computes the pairwise HiCRep SCC of samples. Outputs a per-chromosome long table and a genome-wide summary row (chrom=ALL: per-chromosome SCC averaged with weights chrom_length, i.e. the whole chromosome length, as the aggregation column states); grouping and clustering are left to similarity_groups.'
+    inputs:
+      matrices:
+        type: matrix
+        count:
+          min: 2
+    outputs:
+      scc:
+        type: scc_matrix
+        files:
+        - result/replicate_similarity
+    params:
+      bin_size:
+        type: int
+        default: 100000
+        basis: 'Resolution for SCC; the bin_size given by the dataset is preferred. An overridable starting point for this step''s similarity analysis, not a domain optimum.'
+      h:
+        type: [int, 'null']
+        default: null
+        basis: 'Smoothing radius of SCC (unit: bins). null takes HiCRep''s trained value for the resolution (Yang et al. 2017 Methods: h = 20, 11, 5, 3, 1, 0 at 10, 25, 40, 100, 500 kb, 1 Mb; another bin size takes the value of the nearest trained resolution on a log scale), recorded with how it was chosen (h_rule in the settings). hicreppy''s command-line default 10 is a placeholder (its README asks for the htrain value).'
+      max_dist:
+        type: int
+        default: 5000000
+        basis: 'Maximum distance compared by SCC (bp). 5 Mb follows the comparison range of the existing assets; it is not the hicreppy default.'
+      chroms:
+        type: list[string]
+        default: []
+        basis: 'Chromosomes for SCC; an empty list takes all chromosomes of the input matrices.'
+      weight:
+        type:
+        - string
+        - bool
+        default: weight
+        basis: 'Balancing column used; false uses raw counts. This is the balance parameter of cooler.matrix.'
+    reads_facts:
+      matrices:
+      - sample
+      - condition
+      - replicate
+      - paired_control
+      - condition_annotated   # False only when the registry names no conditions (dataset.Dataset)
+      - reference
+      - binning
+      - members
+      - sampling
+    # compares pairs of samples: with fewer than two the plan leaves it out, with what reads it (compiler.skip_reason)
+    preconditions:
+      - {objects: [matrices], at_least: 2, otherwise: skip, what: 'samples (it compares pairs of samples)', fix: 'select at least two samples'}
+    checks: []
+    settings:
+      hicreppy missing input pixels:
+        value: 'After balancing, non-finite pixels are set to 0 before smoothing'
+        default: 'hicreppy genome_scc reads raw counts and has no missing pixels'
+        basis: 'Bins with missing weights in a balanced matrix have no value and enter smoothing as 0. Source replicate_concordance.py.'
+    report: []
+    sources:
+    - replicate_concordance.py
+    - _common.py
+    reference:
+      source: hicreppy 0.1.0 and existing project operators
+      script: assets/operators/replicate_concordance.py
+      lines: 9-48
+      same:
+      - 'Calls the balanced/raw HiCRep and the per-chromosome length-weighted aggregation of the existing replicate_concordance directly; no scientific values changed.'
+      differs:
+      - 'Outputs a fixed-column long table with the real condition and replicate facts for the separate similarity_groups to decide on; no merge threshold.'
+      - 'Delivery is provided by the verb''s result directory and the engine; the wide-table delivery operator is no longer called.'
+      - 'When the inputs are matrices downsampled by downsample_matrix, a depth table is delivered (source, target, actual contacts and seed), and settings record downsample.'
+      script_sha256: 722ff5c3c871fb156ed400faa06c8762b453e8e5f9a093887622462ecd26c46a
+  similarity_groups:
+    impl: similarity_groups.py
+    does: 'Gives grouping suggestions and optional clustering from the SCC already computed; given the equal-depth SCC (branch=depth) beside the original-depth one, reads the equal-depth one (its first seed), and the tables carry the branch and depth_seed read. Also lists per sample the most similar, second most similar and least similar samples, the lead of the first over the second, and the SCC to the paired control named by the dataset (neighbors). Changing the number of clusters or the decision does not recompute SCC. evidence uses genome-wide SCC: within_score and between_score are the means over partners of the same condition and of other conditions, max_between is the highest SCC with a sample of another condition, and max_between_partner is that sample.'
+    inputs:
+      scc:
+        type: scc_matrix
+        count: {min: 1}
+    outputs:
+      clusters:
+        type: qc_clusters
+        files:
+        - result/similarity_groups/clusters.parquet
+      groups:
+        type: qc_groups
+        files:
+        - result/similarity_groups/groups.parquet
+      evidence:
+        type: qc_similarity_evidence
+        files:
+        - result/similarity_groups/evidence.parquet
+      neighbors:
+        type: qc_neighbors
+        files:
+        - result/similarity_groups/neighbors.parquet
+        headline:
+          columns: [sample, nearest, nearest_scc, margin]
+          note: 'One row per sample; margin is the lead of the most similar sample over the second'
+    params:
+      cluster_counts:
+        type: list[int]
+        default: []
+        basis: 'Switch: clustering is off by default; only a list of cluster counts clusters for each k; k is not set from the number of experimental conditions.'
+      linkage_method:
+        type: string
+        default: average
+        basis: 'Linkage method of hierarchical clustering (with 1−SCC as distance). average follows the existing descriptive clustering.'
+      proposal:
+        type: mapping
+        default: {}
+        basis: 'A suggestion that can fill group names into members/excluded/reason; when empty, only the conditions in the dataset are kept and no sample is dropped automatically.'
+    reads_facts:
+      scc:
+      - samples
+      - sample_metadata
+    checks: []
+    report: []
+    sources:
+    - scc_cluster.py
+    - _common.py
+    reference:
+      source: existing scc_cluster and registered input facts
+      script: assets/operators/scc_cluster.py
+      lines: 9-25
+      same:
+      - 'Reuses 1-SCC, average linkage and cut_tree directly; results for a given k unchanged.'
+      differs:
+      - 'No clustering by default; the fixed-column long table keeps experimental conditions and replicates; suggestions are separate from the scientific measurement, and changing a suggestion does not recompute HiCRep.'
+      script_sha256: 3e0ecc976210e42796317ee99f98251bcbfa96cd4a25ba6d4ae0687e75947bae

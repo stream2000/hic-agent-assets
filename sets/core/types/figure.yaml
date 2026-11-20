@@ -1,0 +1,6 @@
+description: a plot made by a plotting verb (operators/plots.yaml) — result/plots/<name>.png (and .pdf when
+  asked) with <name>.tsv, the numbers drawn; the registered file is that table. A leaf no step reads.
+prefix: fig
+storage: parquet (+ tsv) + png / pdf beside it
+identity_fields: []
+combine_checks: []

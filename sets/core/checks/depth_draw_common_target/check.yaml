@@ -1,0 +1,15 @@
+format: 1
+kind: check
+name: depth_draw_common_target
+title: 'Every sample of the depth branch is drawn to the same target depth (with the whole group as reference, the depth of the shallowest sample)'
+requires: 'The draw jobs of this step use the same set of reference matrices; when the reference is the group of samples being drawn, the effective target of each region equals the shallowest source depth among them'
+reads:
+- fact: sampling
+  of: matrix
+unit: 'Draw job (sample); job × region'
+hint: 'The samples have different references and cannot reach the same depth; bind the whole group {reference} to every job (write a whole-group binding from=matrices, all=true, not match or per-sample binding)'
+tests:
+  trap: tests/cases.yaml
+  twins:
+  - tests/cases.yaml
+  hint_replay: tests/cases.yaml

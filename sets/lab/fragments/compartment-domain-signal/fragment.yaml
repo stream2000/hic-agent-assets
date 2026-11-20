@@ -1,0 +1,25 @@
+format: 1
+kind: fragment
+name: compartment-domain-signal
+does: 'Processed ChIP signal over the same fixed TADs for independently named samples: finite coverage-weighted mean per domain, each sample''s distribution in each compartment class with Mann-Whitney tests between adjacent classes, and (with a baseline condition) per-domain changes, common-domain class summaries and descriptive reference-member range comparisons. One signal and unit per comparison.'
+inputs:
+  signals: {type: signal_track, count: {min: 1}}
+  annotations: {type: metric_table, count: {min: 1, max: 1}}
+  coverage: {type: metric_table, count: {min: 1, max: 1}}
+parameters:
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  signal_baseline: {type: string, basis: 'The condition whose processed-signal samples are the baseline of the signal changes; empty = the signal samples are read on their own (class distributions and tests only, no change against a baseline), as for a processed signal that already is an effect against its control. Default: the reference condition.'}
+steps:
+- {id: measure, operator: compartment_domain_signal, in: {domains: coverage, signal: signals}, for_each: signals}
+- {id: changes, operator: compartment_domain_changes, in: {annotations: annotations, values: measure.values, samples: signals}, params: {reference_condition: $signal_baseline, result_key: signal}}
+- {id: classes, operator: compartment_domain_readouts, in: {changes: changes.values}, params: {result_key: signal}}
+- {id: compare, operator: compare_to_reference, when: $signal_baseline, in: {values: classes.summary, samples: signals}, params: {reference_condition: $reference_condition, result_key: compartment_domain_signal}}
+outputs:
+  measured: {type: feature_values, from: measure.values}
+  values: {type: metric_table, from: changes.values}
+  per_condition: {type: metric_table, from: changes.per_condition}
+  summary: {type: metric_table, from: classes.summary}
+  distribution: {type: metric_table, from: classes.distribution}
+  tests: {type: metric_table, from: classes.tests}
+  comparison: {type: condition_contrast, from: compare.comparison, when: $signal_baseline}
+  per_sample: {type: sample_metric_table, from: compare.per_sample, when: $signal_baseline}

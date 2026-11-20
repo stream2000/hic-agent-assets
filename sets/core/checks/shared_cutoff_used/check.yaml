@@ -1,0 +1,17 @@
+format: 1
+kind: check
+name: shared_cutoff_used
+title: 'With a shared threshold connected, every sample (including the depth branch) calls boundaries with it'
+requires: 'The threshold used to call boundaries equals the shared threshold set by boundary_cutoff'
+reads:
+- fact: cutoff
+  of: cutoff
+- fact: derivation
+  of: boundaries
+unit: 'A sample''s boundary set'
+hint: 'Boundary calling did not use the connected shared threshold {cutoff}: the call is connected correctly, so the call_boundaries implementation did not call by it; these boundaries cannot be used; report this to the asset maintainer and rerun after the step is fixed'
+tests:
+  trap: tests/cases.yaml
+  twins:
+  - tests/cases.yaml
+  hint_replay: tests/cases.yaml

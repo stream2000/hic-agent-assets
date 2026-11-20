@@ -1,0 +1,7 @@
+name: boundary_set
+list: boundary_sets
+type: string
+unit: external set name
+means: Insulation is compared only at the positions of these dataset boundary sets; empty = all fixed bins.
+defaults:
+  default: []

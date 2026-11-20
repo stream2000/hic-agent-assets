@@ -1,0 +1,7 @@
+name: reference_drf_bin_size
+family: reference-drf-family
+says: CustardPy reference-relative DRF, selected segments and local relative-contact similarity
+type: int
+unit: bp
+means: Analysis resolution of reference-relative DRF.
+basis: ' CustardPy differential CLI uses 25 kb; caller may override.'

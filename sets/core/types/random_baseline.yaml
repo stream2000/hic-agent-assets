@@ -1,0 +1,29 @@
+description: an observed rate against its chance expectation from random_positions draws — per sample/condition
+  and metric, the random mean, central 95% range, the observed value's quantile among the draws, the fold over
+  the random mean and the empirical p on each side
+prefix: rbl
+columns:
+- window
+- condition
+- sample
+- metric
+- against
+- observed
+- n
+- random_mean
+- random_low
+- random_high
+- n_draws
+- observed_quantile
+- fold_over_random
+- p_above_random
+- p_below_random
+coordinate_columns: []
+label_columns:
+- condition
+- sample
+- metric
+- against
+storage: parquet (+ tsv)
+identity_fields: []
+combine_checks: []

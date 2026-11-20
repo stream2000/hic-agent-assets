@@ -1,0 +1,325 @@
+kind: measure
+measure: boundary_insulation_change
+title: Boundary insulation change
+computes: 'the median insulation depth (-log2 insulation score) at the boundaries each control replicate calls itself
+  (its registered boundary calls or cooltools insulation calls on its own track), treated minus control; not at
+  the dataset''s registered TAD (domain) boundaries'
+says: At the boundaries control replicate A calls on its own track (A itself is not measured), the treated sample's
+  median insulation depth (-log2 insulation score, higher = stronger boundary) minus that of the other control replicates;
+  a pair within the control is the difference of the two medians, each measured where the other calls.
+user_says:
+- has the insulation at boundaries changed after treatment, how much weaker is the insulation at the control boundaries
+- insulation change at the control TAD boundaries (the ends of the Arrowhead TADs or domain calls that come with the data)
+unit: insulation depth difference (difference of -log2 insulation scores)
+sign:
+  positive: stronger boundary (higher insulation depth)
+  of:
+  - delta_median_depth
+  - median_delta_depth
+  - delta_depth
+source:
+  paper:
+  - crane2015
+  tool: cooltools.insulation (log2_insulation_score_<window>, negated as insulation depth); crossed_insulation_pairs
+    (delta_median_depth); compare_positions (median_delta_depth, delta_depth)
+pair_value: absolute difference of the median insulation depth at boundaries between two samples
+fragment: boundary-insulation-change
+output: pairs
+depends:
+- insulation
+- call_boundaries
+- crossed_insulation_pairs
+- pair_contrast
+needs:
+  samples: 2
+bias: Positions come from A, and A takes no part in the measurement; the control level excludes the replicate that
+  called the positions.
+baselines:
+- pairs of control replicates (each measured where the other calls)
+primary: One number per control replicate A x treated sample (pair=across)
+secondary:
+- the same number on the other depth branch (when both ran)
+- change relative to the control mean at the boundaries of the pooled control map (compare_positions, the main library's
+  current number; its noise cutoff is on another scale and is conservative)
+verdict:
+  by: pair_contrast
+  value: abs_delta
+  direction: distance
+  directional: true
+  within: reference
+  orientation: reference_to_condition
+  result_key: boundary_insulation
+qualifiers:
+- window
+fixed:
+  quantity: insulation depth (-log2 insulation score)
+  positions: median over the positions evaluable in every measured sample
+  control pairs: each measured where the other calls
+  boundary source: each sample's registered boundary calls at full depth when registered_sample_boundaries is on
+    (the default when every selected sample has them at this bin size and window) and same depth does not run; called
+    here (cooltools insulation, threshold rule) at same depth, and at full depth too whenever same depth runs (registered
+    calls then beside, not judged); either source counts only calls evaluable by the same filter (support_fraction,
+    centre not a bad bin). The registered calls read are files.boundaries, or with registered_boundary_source=domain_ends
+    the ends of the registered domain calls (files.features.tad, e.g. Arrowhead TADs that come with the data), each
+    domain start and end as a boundary bin; the card names the source (detector)
+delivers:
+- quantity: Boundary insulation change per pair
+  table: crossed_insulation_pairs/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - pair
+  - sample_a
+  - sample_b
+  - condition_b
+  - positions_from
+  - n_positions
+  - level_from
+  - median_a
+  - median_b
+  - delta_median_depth
+  note: pair=across is the primary number (a is the control replicate that called the positions; median_a is taken
+    over the other control replicates, level_from other_reference_replicates; with a single control replicate it
+    is that replicate on its own calls, level_from calling_replicate); pair=within_reference are the control pairs.
+- quantity: Insulation depth of each sample at the positions of each control replicate
+  table: crossed_insulation_pairs/values.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - positions_from
+  - chrom
+  - start
+  - end
+  - sample
+  - condition
+  - insulation_depth
+  - evaluable
+  - joint
+  note: 'One row per position of control replicate positions_from and measured sample: insulation depth (-log2 insulation
+    score, higher = stronger boundary), whether the position is evaluable in that sample, and joint = evaluable
+    in every measured sample. median_a and median_b of the pair table are the medians of insulation_depth over the
+    rows with joint true (median_a over the other control replicates averaged, or the calling replicate when it
+    is the only one).'
+- quantity: Whether boundary insulation change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - condition
+  - within_reference_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: boundary_insulation
+  note: Within-condition variation uses only the control pairs (pairs within the treated condition are not compared
+    on the same positions).
+- quantity: Insulation change at the boundaries of the pooled control map (secondary)
+  table: compare_positions/summary.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - sample
+  - condition
+  - n_evaluable
+  - median_depth
+  - median_delta_depth
+  - noise_cutoff
+  - frac_weakened
+  - delta_scale
+  - direction_bound
+  - n_increased
+  - n_decreased
+  - delta_q25
+  - delta_median
+  - delta_q75
+  note: The main library's current number; the control mean contains the control sample itself, and the noise cutoff
+    is a single-replicate difference while a difference of means is compared, so the per-condition call is conservative
+    by about 1.4x.
+- quantity: Insulation change at each boundary of the pooled control map (secondary, per position)
+  table: compare_positions/positions.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - condition
+  - chrom
+  - start
+  - end
+  - evaluable
+  - reference_mean_depth
+  - mean_depth
+  - delta_depth
+  - noise_cutoff
+  - class
+  note: One row per control boundary and condition; class is weakened (difference below minus the noise cutoff,
+    weaker boundary), within_noise or strengthened; positions that are not evaluable have evaluable=False. Read
+    which boundaries changed directly from this table.
+limits:
+- text: 'With registered_sample_boundaries [enabled] and registered_boundary_source domain_ends the positions are the ends of the registered domain calls (files.features.tad, e.g. Juicer Arrowhead
+    TADs that come with the data), not boundaries called here; the control boundaries of the main numbers
+    (compare_positions) are the union of the control replicates'' domain ends, each a bin of this map, evaluable on
+    the pooled control map; each control replicate''s own domain ends are its positions in the crossed pairs. A
+    domain end is where a domain caller put a corner, not necessarily an insulation minimum, so the depth there is
+    lower than at insulation boundaries and the change is read at different positions than with the default (the
+    Positions line of the card says which source this run used).'
+  when:
+    registered_sample_boundaries:
+    - enabled
+    registered_boundary_source: domain_ends
+- text: 'Where the boundaries come from, per branch: with registered_sample_boundaries [enabled] and same depth
+    not run, full depth reads each sample''s registered boundary calls (the dataset''s files.boundaries, e.g. CustardPy
+    insulation strong boundaries at this bin size and window), not called again, and counts only those evaluable
+    on the sample''s own insulation track by the filter of the calls made here (support_fraction, centre not a bad
+    bin). When same depth runs, full depth is called here as the draws are (cooltools insulation, the threshold
+    rule, the same filter), so full and same depth differ only in depth; the registered calls are then read beside
+    with the same rule (replicate_retention/pairs.tsv, analysis=registered_calls: each pair''s retention and both
+    counts), not judged. Give registered_sample_boundaries: [] to call every sample here. With registered_boundary_source=domain_ends
+    the registered calls are the ends of each sample''s registered domain calls (files.features.tad, e.g. Arrowhead
+    TADs), every domain start and end as the bin starting at or containing it.'
+  when:
+    registered_sample_boundaries:
+    - enabled
+- text: With only two replicates per condition there is a single control pair (R2 at the R1 positions against R1
+    at the R2 positions), and the verdict is descriptive only.
+  when: {}
+- text: With a single control replicate there is no other control map to measure its boundaries on, so the control
+    level is that replicate on its own calls (level_from calling_replicate). A boundary is strongest in the map
+    it was called in, so this favours the control and overstates a loss of insulation; with two or more control
+    replicates the calling replicate is not measured.
+  when:
+    replicates: 1
+plots:
+- operator: plot_pairs
+card_position_source: true
+card_value:
+- table: compare_positions/summary.tsv
+  where:
+    sample:
+      not: ''
+  rows_by:
+  - window_bp
+  - condition
+  value: median_depth
+  label: Median insulation depth of each sample at the control boundaries (-log2 insulation score, higher = stronger)
+  mean: true
+- table: compare_positions/summary.tsv
+  where:
+    sample: ''
+  rows_by:
+  - window_bp
+  - condition
+  value: median_delta_depth
+  label: 'Median over the control boundaries of the condition mean minus the control mean (insulation depth; the
+    original median_delta_is with its sign turned: negative = weaker)'
+- table: compare_positions/positions.tsv
+  where:
+    evaluable: 'True'
+  rows_by:
+  - window_bp
+  - condition
+  value:
+    counts: class
+    names:
+      weakened: weakened
+      within_noise: within noise
+      strengthened: strengthened
+  label: Evaluable control boundaries by change relative to the control mean (noise cutoff from pairwise control
+    replicate differences)
+depth_sensitive:
+  sensitive: false
+  basis: insulation read at fixed boundary positions keeps its expected value under downsampling (genome mean log2
+    insulation unchanged within seed spread at 8-fold), only its noise grows
+  source: 'downsampling on small data: lab report, not public (one sample
+    of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+family: boundary_insulation_change
+golden:
+- boundary_family/
+- domain_end_positions/
+parameters:
+  window:
+    level: runtime_slot
+    default:
+    - 200000
+    - 500000
+    source:
+      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+    alternatives:
+    - value:
+      - 100000
+      - 500000
+      - 1000000
+      source:
+        tool: CustardPy
+        version: 3.5.1
+        where: cooltools_insulation.py:219
+    multiple_of: bin_size
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000
+    source:
+      library: 'boundary scale: nearest 25 kb, the resolution of the original boundary feature counts (vocabulary/scales/boundary_bin_size)'
+  threshold:
+    level: profile_overridable
+    default: Li
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+    alternatives:
+    - value: Otsu
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Otsu'
+  support_fraction:
+    level: profile_overridable
+    default: 0.66
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation min_frac_valid_pixels=0.66 (one rule shared by boundary calling, random positions and measurement)
+  registered_boundary_source:
+    level: runtime_slot
+    default: boundaries
+    source:
+      library: 'which registered calls are read when the registered boundaries are used (files.boundaries, or domain_ends:
+        the registered domain calls)'
+  insulation.method:
+    level: locked
+    default: cooltools
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'insulation: the log2 diamond insulation score (insulation_track); another program is another measure (D96)'
+  insulation.ignore_diags:
+    level: locked
+    default: 2
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance ignore_diags=2, read by cooltools insulation
+  insulation.weight:
+    level: locked
+    default: weight
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+id_parts:
+  boundary_source:
+    cases:
+    - when: {registered_sample_boundaries: 'on', boundary_depth_seeds: 'off', registered_boundary_source: domain_ends}
+      kind: domain_ends
+    - when: {registered_sample_boundaries: 'on', boundary_depth_seeds: 'off'}
+      kind: registered
+    - when: {registered_sample_boundaries: 'on'}
+      kind: called
+      why: registered calls were present; same depth called boundaries at full depth
+    - kind: called

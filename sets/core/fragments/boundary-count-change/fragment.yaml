@@ -1,0 +1,11 @@
+format: 1
+kind: fragment
+name: boundary-count-change
+does: 'Measures boundary count change: the number of evaluable boundaries each sample calls itself, |log2(n_b / n_a)| for every pair of samples, passed to the replicate-versus-replicate verdict.'
+inputs:
+  summary: {type: metric_table}
+parameters: {}
+steps:
+- {id: pairs, operator: sample_pair_difference, in: {values: summary}, params: {value: n_called_evaluable, difference: abs_log2_ratio, result_key: boundary_count}}
+outputs:
+  pairs: {type: metric_table, from: pairs}

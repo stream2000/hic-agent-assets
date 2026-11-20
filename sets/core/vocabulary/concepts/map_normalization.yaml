@@ -1,0 +1,5 @@
+name: map_normalization
+type: string
+unit: balancing column
+means: 'Normalization of cooler/mcool contact maps: NONE (raw counts) or the balancing column of the matrix (weight, the iterative-correction
+  balanced map).'

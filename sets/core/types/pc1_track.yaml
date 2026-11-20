@@ -1,0 +1,15 @@
+description: eigenvector track of one sample
+storage: parquet
+prefix: pc1
+identity_fields:
+- regions
+- eigvec_index
+- orientation_basis
+- gc_correlation
+combine_checks:
+- reference_consistent
+- bins_consistent
+coordinate_columns:
+- chrom
+- start
+- end

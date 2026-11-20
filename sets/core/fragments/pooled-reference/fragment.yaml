@@ -1,0 +1,13 @@
+format: 1
+kind: fragment
+name: pooled-reference
+does: 'Merges the raw counts of the control condition''s replicates into one map, then rebalances it with the balancing parameters recorded in the original weight column; with a single replicate, the original map is used directly. The pooled map is only for choosing positions or as a reference, and does not count as an extra biological replicate.'
+inputs:
+  matrices: {type: matrix}
+parameters:
+  reference_condition: {type: condition, basis: 'The control condition being pooled, recorded as the pooled map''s condition; passed down automatically when the including template has a parameter of the same name.'}
+steps:
+- {id: raw, operator: merge_replicates, passthrough_single: matrices, in: {matrices: matrices}, params: {sample: pooled_reference, condition: $reference_condition, rebalance: false}}
+- {id: balance, operator: rebalance_matrix, passthrough_single: matrices, in: {matrix: raw, like: matrices}, params: {inherit_contacts: true, max_iters: 2000}, why: 'After merging, genome-wide rebalancing with the contacts kept and the filtering and convergence parameters (cis_only, trans_only, mad_max, ignore_diags, min_nnz, min_count, tol) from each replicate''s weight-column metadata; 2000 iterations is the cap adopted after two pooled sets failed to converge on small chromosomes in 200 iterations in practice.'}
+outputs:
+  matrix: {type: matrix, from: balance}

@@ -1,0 +1,37 @@
+operators:
+  replicate_retention:
+    impl: replicate_retention.py
+    does: 'Compares boundary retention and counts between replicates of the same condition, pairwise. For each pair of samples within a condition (ordered, one row each for A→B and B→A): A''s evaluable calls are the positions, and one is retained when the start of some evaluable call of B is within match_tolerance_bins bins of it (inclusive), the same rule set_retention uses for fixed positions; the boundary count difference = B''s evaluable calls / A''s − 1, the same comparison as relative_change_n_called_evaluable of set_retention. Used next to "how much the treated condition lost": how much two control replicates differ anyway. With tolerance_sweep_bins every pair is also matched at each of those tolerances (one block of rows per tolerance, the main tolerance first); every row names its tolerance (tolerance_bp, tolerance_bins) and whether it is the main one (main_tolerance).'
+    inputs:
+      calls:
+        type: boundary_set
+        count: {min: 1}
+    outputs:
+      pairs:
+        type: metric_table
+        files: [result/replicate_retention]
+        headline:
+          columns: [condition, sample_a, sample_b, frac_retained_in_b, relative_change_n_called]
+          rows: {branch: main, window_bp: first, main_tolerance: true}
+          note: 'One row per ordered replicate pair; the depth branch is the same comparison after downsampling to equal depth'
+    params:
+      pairs: {type: string, default: within, basis: 'within (default) compares only replicates of the same condition; all compares all samples pairwise (ordered), with two extra columns condition_a and condition_b, condition being B''s condition. With all, a control replicate A against a treated replicate B gives the single-replicate retention rate "called in one replicate, measured in the other", without a pooled map that contains the sample itself and so without selection bias; in the same table, A→B within the control condition is the baseline on the same scale.'}
+      match_tolerance_bins: {type: int, default: 1, unit: bins, basis: 'How many bins a call may be from A''s boundary to count as retained (tolerance = number of bins × boundary width, inclusive), as set_retention.'}
+      tolerance_sweep_bins: {type: 'list[int]', default: [], unit: bins, basis: 'Further tolerances (bins) at which every pair is also matched, beside match_tolerance_bins; empty = the main tolerance only. Retention rises with the tolerance (and so does chance retention), so each tolerance is a reading of its own.'}
+      window: {type: int, default: 500000, unit: bp, basis: 'Window label and subdirectory of the delivery (bp); not used in the computation.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and the subdirectory, not used in the computation.'}
+      result_key: {type: string, default: '', basis: 'Branch or analysis label and subdirectory of the delivered table; not used in the computation.'}
+    reads_facts:
+      calls: [sample, condition, derivation]
+    checks: []
+    report: []
+    sources: [_custardpy.py, interval_relations.py]
+    reference:
+      source: none
+      script: assets/operators/boundary_change.py
+      lines: 24-31
+      basis: 'Matching calls interval_relations.match_counts directly (above 0 is a match; the same function set_retention uses; the former main library boundary_change.match); positions are replaced by the other replicate''s own calls. Written here.'
+      same:
+      - 'Only evaluable calls are used; start distance inclusive; tolerance is the number of bins times the boundary width.'
+      differs:
+      - 'The positions of set_retention are the control boundary set, and with support connected the denominator counts only fixed positions evaluable in every sample; here the positions are A''s own evaluable calls and the denominator is their number.'

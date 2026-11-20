@@ -1,0 +1,93 @@
+operators:
+  compartment_transition_tracks:
+    impl: compartment_transition_tracks.py
+    named_in_text: [edge score, sliding derivative correlation, sliding correlation score, compartment boundaries, compartment transitions]
+    does: 'Compartment transitions of one sample at 25 kb, as Rao et al. 2017 (Cell, STAR Methods "Evaluation of genome compartmentalization") find them on each chromosome''s log2(observed/expected) intrachromosomal map. Edge score of locus j: in column j every pixel''s gradient mean(map[i, j..j+3]) - mean(map[i, j-4..j-1]); edges are stretches of at least 7 pixels of the column with |gradient| > 0.5, extended through adjacent pixels with |gradient| >= 0.3 (hysteresis along the column, as in Canny edge detection); the score is the number of the column''s edge pixels. Its local peaks (edge_peak_prominence) are the boundary set J. Sliding derivative correlation (SDC) of locus i: for every boundary j of J within 15 Mb of i the gradient mean(map[j..j+5, c]) - mean(map[j-6..j-1, c]) of column c = i - 1 and of c = i + 1, then the Spearman correlation of the two gradient vectors (at least sdc_min_pairs boundaries with both gradients). The sample''s compartment boundaries are the edge-score peaks and the SDC valleys (sdc_valley_prominence) merged when within boundary_merge_bins. The map: cooler/mcool balanced (weight) over the cooltools expected_cis balanced.avg of the same sample (the expected operator, whole-chromosome view), or the .hic''s Juicer dump oe table (hic_region_matrix with values oe; the .hic itself only for the chromosome lengths). An empty pixel (O/E 0), a masked bin and the first ignore_diags diagonals are missing values that no mean or count uses. Refuses a map that is not at 25 kb: the thresholds are defined there.'
+    inputs:
+      matrix:
+        type: matrix
+        count: {min: 0, max: 1}
+      expected:
+        type: expected_table
+        count: {min: 0, max: 1}
+      hic_pixels:
+        type: metric_table
+        count: {min: 0, max: 1}
+      hic:
+        type: hic_file
+        count: {min: 0, max: 1}
+    outputs:
+      tracks:
+        type: metric_table
+        files:
+        - result/compartment_transition_tracks/<sample>/tracks.parquet
+        - result/compartment_transition_tracks/<sample>/tracks.tsv
+        - result/compartment_transition_tracks/depth_seed<seed>/<sample>/tracks.parquet
+        - result/compartment_transition_tracks/depth_seed<seed>/<sample>/tracks.tsv
+        headline:
+          columns: [sample, chrom, start, edge_score, sdc, edge_peak, sdc_valley]
+          rows: {}
+          note: 'One row per 25 kb locus: the edge score, the SDC, and whether the locus is an edge-score peak or an SDC valley.'
+      boundaries:
+        type: metric_table
+        files:
+        - result/compartment_transition_tracks/<sample>/boundaries.parquet
+        - result/compartment_transition_tracks/<sample>/boundaries.tsv
+        - result/compartment_transition_tracks/depth_seed<seed>/<sample>/boundaries.parquet
+        - result/compartment_transition_tracks/depth_seed<seed>/<sample>/boundaries.tsv
+        headline:
+          columns: [sample, chrom, start, end, source]
+          rows: {}
+          note: 'The sample''s compartment boundaries: source edge (an edge-score peak), sdc (an SDC valley) or both.'
+    params:
+      chroms:
+        type: list
+        default: []
+        basis: Chromosomes to compute; an empty list means every chromosome of the input.
+      weight:
+        type: string
+        default: weight
+        basis: 'Balancing column of a cooler/mcool map (the default column name of the public cooler API).'
+      ignore_diags:
+        type: int
+        default: 2
+        unit: bins
+        basis: 'Diagonals left out of the map (0 = the main diagonal). Not stated in Rao 2017 STAR Methods; this library''s choice because 2 is what the registered coolers were balanced with (cooler balance ignore_diags 2) and what cooltools masks in the balanced expected, so the cooler and .hic paths leave out the same pixels.'
+      edge_peak_prominence:
+        type: float
+        default: 50
+        unit: edge pixels
+        basis: 'Prominence (scipy.signal.find_peaks) an edge-score peak needs. Not stated in Rao 2017 STAR Methods ("stringent peak calling"); this library''s choice because at 7 (one minimal edge) about a quarter of the loci of a deep 25 kb map are peaks and the SDC computed over them has no contrast (median 0.28), while from 50 on the SDC inside compartments is above 0.5 (tested 7, 25, 50, 100 on one chromosome of a deep 25 kb map, untreated and 6 h auxin; the saved reference (release notes)).'
+      sdc_valley_prominence:
+        type: float
+        default: 0.3
+        unit: Spearman r
+        basis: 'Prominence an SDC valley needs. Not stated in Rao 2017 STAR Methods; this library''s choice: a fall of 0.3 in a rank correlation (range -1..1); 0.2 and 0.3 gave readouts within 0.05 of each other on a deep 25 kb map.'
+      boundary_merge_bins:
+        type: int
+        default: 1
+        unit: bins
+        basis: 'Edge-score peaks and SDC valleys at most this many bins apart are one boundary. Not stated in Rao 2017 STAR Methods ("merging the two peak call lists"); this library''s choice because 25 kb (one bin) is the tolerance the same methods use for a boundary to coincide with another feature.'
+      sdc_min_pairs:
+        type: int
+        default: 3
+        unit: boundaries
+        basis: 'Fewest boundaries within 15 Mb with both gradients finite for an SDC value; fewer leave the locus without one. Not stated in Rao 2017 STAR Methods; 3 is the fewest for which a rank correlation is not fixed by the ranks alone.'
+      depth_seed:
+        type: [int, 'null']
+        default: null
+        basis: 'Seed of the equal-depth draw the matrix comes from (null = full depth); only labels the rows and folders.'
+    reads_facts:
+      matrix: [sample, condition, reference]
+      hic_pixels: [sample, condition, bin_size, values, normalization]
+      hic: [reference]
+    checks: []
+    report: [n_edge_peaks, n_sdc_valleys, n_boundaries]
+    reference:
+      source: Rao SSP et al. 2017, Cell 171:305-320, STAR Methods "Evaluation of genome compartmentalization" (doi:10.1016/j.cell.2017.09.026, PMC5846482)
+      script: none published; written here from the methods text
+      basis: 'No code accompanies the methods. The operator is checked against a second implementation written from the same text (the saved reference (release notes): numpy/scipy/cooler only, its own per-diagonal expected), the saved reference of this operator: same author and the same recorded choices as the operator; checks the implementation, not a second reading of the methods.'
+      same:
+      - 'Fixed numbers of the text: 25 kb map, gradient windows of 4 (edge) and 6 (SDC) pixels on each side, |gradient| > 0.5 over at least 7 pixels extended through >= 0.3, boundaries within 15 Mb, Spearman correlation.'
+      differs:
+      - 'Settled where the text is open (recorded in the measure compartment_boundary_sharpness and in the saved reference (release notes)): gradients are means of the pixels on each side, the slices read inclusively ([j:j+3] = four pixels) so both sides have the same width; "upstream/downstream of i" are columns i - 1 and i + 1; hysteresis along the column; the peak and valley rule (prominence), the merge distance, empty pixels and masked diagonals missing.'

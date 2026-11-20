@@ -1,0 +1,8 @@
+name: correlation_map_juicer
+type: list[string]
+unit: switch
+switch: true
+means: 'Switch: given [enabled], the Pearson correlation map of each sample from the Juicer .hic (juicer_tools pearsons);
+  on when contact_correlation_map_juicer is named, otherwise off.'
+defaults:
+  default: []

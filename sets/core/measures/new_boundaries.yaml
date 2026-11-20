@@ -1,0 +1,250 @@
+kind: measure
+measure: new_boundaries
+title: Gained boundaries
+says: Of the evaluable boundaries a treated replicate calls on its own track, the fraction with no control replicate
+  boundary within the tolerance; the same pair table as boundary_retention read the other way (A treated, B control;
+  gained fraction = 1 - frac_retained_in_b).
+user_says:
+- are there new boundaries after treatment, what fraction of the boundaries are gained and absent in the control
+unit: fraction (the verdict reads its complement frac_retained_in_b; lower = more gained)
+sign: none
+source:
+  paper:
+  - crane2015
+  - zufferey2018
+  - cresswell2020
+  tool: cooltools.insulation boundaries through call_boundaries; replicate_retention (1 - frac_retained_in_b, A
+    treated); pair_contrast
+reads: this measure's across and within ranges are the fraction of a treated sample's boundaries also present in
+  a control sample (frac_retained_in_b), not the gained fraction; gained = 1 - this, so a LOWER number means MORE
+  boundaries gained
+pair_value: fraction of a treated sample's boundaries also present in a control sample (gained = 1 - this)
+fragment: boundary-retention
+output: pairs
+needs:
+  samples: 2
+depends:
+- replicate_retention
+- pair_contrast
+bias: As boundary_retention, called in one replicate and measured in another.
+baselines:
+- pairs of control replicates (rows of the same table with A and B both in the control)
+primary: 1 - frac_retained_in_b in the treated replicate -> control replicate direction, at the main match tolerance
+  (match_tolerance_bins, 1 bin by default)
+secondary:
+- the same number on the other depth branch (when both ran)
+- the same number at each further tolerance of tolerance_sweep_bins (2 and 5 bins by default), each with its own
+  verdict
+verdict:
+  by: pair_contrast
+  value: frac_retained_in_b
+  direction: similarity
+  directional: true
+  within: both
+  orientation: condition_to_reference
+  result_key: new_boundaries
+qualifiers:
+- window
+- match_tolerance_bins
+fixed:
+  as boundary_retention: the matching rule and the denominator
+  boundary source: each sample's registered boundary calls at full depth when registered_sample_boundaries is on
+    (the default when every selected sample has them at this bin size and window) and same depth does not run; called
+    here (cooltools insulation, threshold rule) at same depth, and at full depth too whenever same depth runs (registered
+    calls then beside, not judged); either source counts only calls evaluable by the same filter (support_fraction,
+    centre not a bad bin)
+delivers:
+- quantity: Gained boundaries per pair
+  table: replicate_retention/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - tolerance_bp
+  - main_tolerance
+  - condition_a
+  - sample_a
+  - condition_b
+  - sample_b
+  - n_called_a
+  - n_retained_in_b
+  - frac_retained_in_b
+  note: The rows with A treated and B in the control; gained fraction = 1 - frac_retained_in_b. One row per ordered
+    sample pair and tolerance (main_tolerance marks the main reading).
+- quantity: Whether gained boundaries exceed replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - tolerance_bp
+  - condition
+  - within_reference_min
+  - within_condition_min
+  - across_max
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: new_boundaries
+  note: Reads the pairs with A treated and B in the control; the per-pair numbers are in replicate_retention/pairs.tsv
+    (rows with A treated and B in the control; gained fraction = 1 - frac_retained_in_b).
+- quantity: Gained boundaries on the registered boundary calls (beside, when same depth runs)
+  table: replicate_retention/pairs.tsv
+  columns:
+  - window_bp
+  - tolerance_bp
+  - condition_a
+  - sample_a
+  - condition_b
+  - sample_b
+  - n_called_a
+  - n_retained_in_b
+  - frac_retained_in_b
+  - detector_a
+  where:
+    analysis: registered_calls
+  when: registered_sample_boundaries,boundary_depth_seeds
+  note: 'Same depth runs, so full depth is called here like the draws; these rows read the dataset''s registered
+    calls (same evaluable filter, same matching rule, main tolerance) for every ordered pair, so a reader sees whether
+    the source changes the numbers. n_called_a is the number of evaluable registered calls of sample A. Rows with
+    A treated and B in the control: gained fraction = 1 - frac_retained_in_b. Not judged.'
+limits:
+- text: 'A condition with a single sample has no replicate pair: its gained fraction is given pair by pair and judged
+    against the other side''s replicate pairs only (weak evidence); with no side having two samples there is no
+    threshold, only the numbers.'
+  when:
+    replicates: 1
+- text: 'Where the boundaries come from, per branch: with registered_sample_boundaries [enabled] and same depth
+    not run, full depth reads each sample''s registered boundary calls (the dataset''s files.boundaries, e.g. CustardPy
+    insulation strong boundaries at this bin size and window), not called again, and counts only those evaluable
+    on the sample''s own insulation track by the filter of the calls made here (support_fraction, centre not a bad
+    bin). When same depth runs, full depth is called here as the draws are (cooltools insulation, the threshold
+    rule, the same filter), so full and same depth differ only in depth; the registered calls are then read beside
+    with the same rule (replicate_retention/pairs.tsv, analysis=registered_calls: each pair''s retention and both
+    counts), not judged. Give registered_sample_boundaries: [] to call every sample here.'
+  when:
+    registered_sample_boundaries:
+    - enabled
+- text: 'The gained fraction depends on the match tolerance: the main reading is 1 bin (the original boundary_change);
+    2 and 5 bins are given beside it (tolerance_sweep_bins; Zufferey et al. 2018, TADCompare). A boundary that only
+    moved by a few bins is gained at a small tolerance and not at a large one.'
+  card: true
+- text: The strength of gained boundaries is not checked (a flattened insulation curve gives the threshold extra
+    weak minima); only the fraction is reported.
+  when: {}
+plots:
+- operator: plot_pairs
+depth_sensitive:
+  sensitive: true
+  basis: made of called boundaries, whose number follows depth (245 -> 288 at 8-fold lower depth in a small-data
+    downsampling test)
+  source: 'Forcato et al. 2017; downsampling on small data: lab report, not public
+    (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+family: new_boundaries
+golden:
+- boundary_family/
+parameters:
+  window:
+    level: runtime_slot
+    default:
+    - 200000
+    - 500000
+    source:
+      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+    alternatives:
+    - value:
+      - 100000
+      - 500000
+      - 1000000
+      source:
+        tool: CustardPy
+        version: 3.5.1
+        where: cooltools_insulation.py:219
+    multiple_of: bin_size
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000
+    source:
+      library: 'boundary scale: nearest 25 kb, the resolution of the original boundary feature counts (vocabulary/scales/boundary_bin_size)'
+  threshold:
+    level: profile_overridable
+    default: Li
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+    alternatives:
+    - value: Otsu
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Otsu'
+  support_fraction:
+    level: profile_overridable
+    default: 0.66
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation min_frac_valid_pixels=0.66 (one rule shared by boundary calling, random positions and measurement)
+  registered_boundary_source:
+    level: runtime_slot
+    default: boundaries
+    source:
+      library: 'which registered calls are read when the registered boundaries are used (files.boundaries, or domain_ends:
+        the registered domain calls)'
+  insulation.method:
+    level: locked
+    default: cooltools
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'insulation: the log2 diamond insulation score (insulation_track); another program is another measure (D96)'
+  insulation.ignore_diags:
+    level: locked
+    default: 2
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance ignore_diags=2, read by cooltools insulation
+  insulation.weight:
+    level: locked
+    default: weight
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+  match_tolerance_bins:
+    level: runtime_slot
+    default: 1
+    source:
+      library: two boundaries are one when their starts are at most this many bins apart; part of the id
+  tolerance_sweep_bins:
+    level: runtime_slot
+    default:
+    - 2
+    - 5
+    source:
+      library: further match tolerances read beside the main one
+  random_draws:
+    level: runtime_slot
+    default: 100
+    source:
+      library: draws of the random baseline (also the label shuffles)
+  random_seed:
+    level: runtime_slot
+    default: 0
+    source:
+      library: seed of the random baseline, for reproducibility
+id_parts:
+  boundary_source:
+    cases:
+    - when: {registered_sample_boundaries: 'on', boundary_depth_seeds: 'off', registered_boundary_source: domain_ends}
+      kind: domain_ends
+    - when: {registered_sample_boundaries: 'on', boundary_depth_seeds: 'off'}
+      kind: registered
+    - when: {registered_sample_boundaries: 'on'}
+      kind: called
+      why: registered calls were present; same depth called boundaries at full depth
+    - kind: called

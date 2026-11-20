@@ -1,0 +1,5 @@
+name: min_segment_bins
+type: int
+unit: bins
+means: Minimum number of bins for a differential segment to be kept (length filter applied after adjacent differential
+  bins are joined into segments).

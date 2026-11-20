@@ -1,0 +1,11 @@
+description: long table of per-sample/per-condition statistics (counts, condition summaries, PC1 comparisons,
+  loop lengths)
+storage: parquet (+ tsv)
+prefix: met
+identity_fields:
+- sample
+- source_matrix
+- reference_set
+- reference_track
+- groups
+combine_checks: []

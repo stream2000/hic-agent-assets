@@ -1,0 +1,7 @@
+name: comparison_groups
+type: list[string]
+unit: group values
+means: Values of group_column whose samples are the comparison side (the script's control group, several values
+  pool into one group); the treated side is tested against it.
+defaults:
+  default: []

@@ -1,0 +1,15 @@
+format: 1
+kind: fragment
+name: map-resolution
+does: 'Finds each sample''s map resolution (Rao et al. 2014: the smallest bin size at which at least 80 % of the bins hold at least 1,000 contacts, each contact counted in the bin of each of its two ends) over the bin sizes its file stores, coarse to fine, stopping at the first that fails. cooler/mcool by default (map_resolution, cooltools coverage, every resolution of an mcool); .hic with hic_map_resolution [enabled] (Juicer dump of every chromosome pair at each stored resolution, in the CustardPy image). Same columns either way.'
+inputs:
+  matrices: {type: matrix}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the same samples, read only with hic_map_resolution [enabled].'}
+parameters:
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  hic_map_resolution: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the map resolution is read from each sample''s .hic instead of its cooler/mcool.'}
+steps:
+- {id: resolution, operator: map_resolution, when: {not: $hic_map_resolution}, in: {matrix: matrices}, params: {chroms: $chroms, min_contacts: 1000, min_fraction: 0.8}, why: 'Rao et al. 2014 definition, fixed (1,000 contacts, 80 % of bins).'}
+- {id: resolution, operator: hic_map_resolution, when: $hic_map_resolution, in: {hic: hics}, params: {chroms: $chroms, min_contacts: 1000, min_fraction: 0.8}, why: 'The same definition on the .hic, with Juicer''s own dump.'}
+outputs:
+  resolutions: {type: metric_table, from: resolution}

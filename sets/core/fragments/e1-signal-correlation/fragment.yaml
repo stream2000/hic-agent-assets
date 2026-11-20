@@ -1,0 +1,13 @@
+format: 1
+kind: fragment
+name: e1-signal-correlation
+does: 'E1 against a 1D signal across the Hi-C bins (Lieberman-Aiden 2009 Fig. 3): for every Hi-C sample and signal, Pearson r and Spearman rho of the bin E1 with the bin''s signal mean, with n, two-sided p and an object bootstrap interval, over all bins with both values and within the A (E1 > 0) and B (E1 < 0) bins (feature-association on the binned table of compartment-signal-bins).'
+inputs:
+  bins: {type: metric_table, count: {min: 1, max: 1}}
+parameters:
+  bootstrap_reps: {type: int, default: 1000, basis: 'Number of bootstrap resamples behind an interval; 0 = no interval.'}
+  bootstrap_seed: {type: int, default: 714, basis: 'Seed of the bootstrap resampling, only for reproducibility.'}
+steps:
+- {include: feature-association, as: association, bind: {x: bins, y: bins}, params: {x_column: e1, x_name: E1, y_column: value, y_name: signal, keys: [chrom, start, end], by: [sample, condition, signal], reference_condition: null, strata: e1, strata_sign: true, residual_strata: null, residual_covariate: null, bootstrap_reps: $bootstrap_reps, bootstrap_seed: $bootstrap_seed, result_key: e1_signal}, why: 'The bins are the objects: E1 and the signal mean of each bin, per Hi-C sample and signal; strata by the sign of E1 give the correlation within A and within B.'}
+outputs:
+  correlations: {type: metric_table, from: association.associations}

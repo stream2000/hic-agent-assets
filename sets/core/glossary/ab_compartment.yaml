@@ -1,0 +1,8 @@
+key: ab_compartment
+en: A/B compartments
+note: Lieberman-Aiden et al. 2009 Science; A is GC-rich and gene-rich
+match: compartment
+aliases:
+- compartment
+- a/b compartment
+- compartmentalization

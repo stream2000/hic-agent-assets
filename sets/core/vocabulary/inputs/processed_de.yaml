@@ -1,0 +1,8 @@
+name: processed_de
+means: Already-computed DE tables to adapt; empty uses registered DE gene sets.
+spec:
+  type: metric_table
+  count:
+    min: 0
+  select:
+    external_sets: $processed_de_sets

@@ -1,0 +1,3 @@
+name: de_adjusted_p_max
+type: float
+means: Caller threshold applied to already-computed adjusted DE p-values; no new DE fit.

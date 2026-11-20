@@ -1,0 +1,10 @@
+key: term.grouping
+en: Grouping and merging replicates
+match: grouping
+aliases:
+- grouping
+- cluster
+- clustering
+- merge
+- pool
+- pooled

@@ -1,0 +1,8 @@
+name: sharpness_loop_set
+list: sharpness_loop_sets
+type: string
+unit: external set name
+means: External loop set the compartment boundaries are classed against for compartment-boundary sharpness (inside a
+  loop, at a loop anchor); empty = loops called with cooltools dots on the pooled control map.
+defaults:
+  default_from: external_sets.loop_set

@@ -1,0 +1,18 @@
+key: term.time_course
+en: Time course
+match: time
+aliases:
+- time course
+- timecourse
+- time point
+- timepoint
+- kinetics
+- time series
+- timeseries
+- time-resolved
+- dose series
+- dose-response
+- dose response
+- hours
+- hour
+- minutes

@@ -1,0 +1,9 @@
+name: insulation_baseline
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], compares the median insulation at the boundaries of the pooled control map, and
+  its change relative to the control, with the same quantity at random evaluable bins on the same chromosome,
+  as many (random_draws times); an empty list does not.'
+defaults:
+  default: []
+switch: true

@@ -1,0 +1,7 @@
+name: boundary_multifactor_bin_size
+family: boundary-multifactor-family
+says: CustardPy multifactor boundary classes and annotation enrichment
+type: int
+unit: bp
+means: Analysis resolution of the CustardPy boundary multifactor family.
+basis: ' CustardPy and Nakato 2023 Methods use 25 kb; the caller may select another shared resolution.'

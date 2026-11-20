@@ -1,0 +1,22 @@
+format: 1
+kind: fragment
+name: loop-span-density
+does: 'Measures loop strength change split by the density of an annotation inside each loop (between its two anchors, not at them). Each fixed loop is taken as the interval between the midpoints of its anchors (left included, right excluded) and every annotation set is counted inside it by the annotation midpoint (overlap_intervals, loop_unit span, right_midpoint); the count per Mb of the interval is the density. Loops are split into none (no annotation), and, of those with some, high and low (at or above, and below, the median density of them), the split made inside each of density_length_classes equal-count classes of loop length (split_by_flags, group_by density), so that a long loop is not high only because it is long; each group uses the equal-weight center O/E over one set of loops (valid in every sample), the log2 ratio of high over none for every pair of samples is compared with shuffled group labels, shuffled inside the same length classes. One analysis per annotation set.'
+inputs:
+  positions: {type: loop_set, count: {min: 1, max: 1}}
+  values: {type: feature_values}
+  annotations: {type: peak_set}
+parameters:
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  density_length_classes: {type: int, default: 5, basis: The number of equal-count length classes of the loops inside which loops are split by annotation density and the group labels are shuffled; 0 = no length matching. Five follows the length quintiles of the permutation of the Rao 2017 reference.}
+  random_draws: {type: int, basis: Number of draws of the random baseline (also the number of label shuffles).}
+  random_seed: {type: int, basis: 'Seed of the random baseline, only for reproducibility.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+steps:
+- {id: overlap, operator: overlap_intervals, in: {left: positions, right: annotations}, params: {relation: overlap, loop_unit: span, right_midpoint: true, result_key: loop_span_density}, why: 'Annotations are counted inside each loop (between the anchor midpoints) by their midpoints; trans loops have no span.'}
+- {id: split, operator: split_by_flags, in: {positions: positions, flags: overlap.flags, values: values}, params: {right_condition: '', reference_condition: $reference_condition, metric: center_oe, log2: true, group_by: density, length_classes: $density_length_classes, n_draws: $random_draws, seed: $random_seed, depth_seed: $depth_seed, result_key: loop_span_density}}
+outputs:
+  summary: {type: metric_table, from: split.summary}
+  contrast: {type: metric_table, from: split.contrast}
+  reading: {type: metric_table, from: split.reading}
+  groups: {type: metric_table, from: split.groups}

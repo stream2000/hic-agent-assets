@@ -1,0 +1,6 @@
+name: random_seed
+type: int
+unit: integer
+means: Seed of the random baseline, only for reproducibility.
+aliases:
+- seed

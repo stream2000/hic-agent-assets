@@ -1,0 +1,37 @@
+operators:
+  arrowhead_domains:
+    impl: arrowhead_domains.py
+    interpreter: [python3]
+    environment: custardpy-3.6.1
+    named_in_text: [Arrowhead domain calls]
+    does: 'A sample''s contact domains called by Juicer Arrowhead on its .hic (Rao et al. 2014), run as the lab pipeline runs it (CustardPy juicer_callTAD.sh: juicer_tools 1.22.01 arrowhead -m 2000 -r <resolution> -k SCALE --ignore-sparsity), in the CustardPy image. Arrowhead scores domain corners; its domains can nest and need not tile the genome (not the intervals between insulation boundaries, call_domains). Reads the .hic only: a cooler/mcool sample cannot be given to Arrowhead.'
+    inputs:
+      hic:
+        type: hic_file
+        count: {min: 1, max: 1}
+    outputs:
+      domains:
+        type: tad_set
+        files: [result/arrowhead_domains/*/domains.tsv, result/arrowhead_domains/*/domains.bed]
+        identity:
+          reference: inherit
+    params:
+      resolution: {type: int, unit: bp, default: 25000, basis: 'Bin size Arrowhead runs at (-r). The Juicer wiki default is 10 kb for medium-depth and 5 kb for high-depth maps; the lab pipeline (juicer_callTAD.sh) calls 10, 25 and 50 kb and the lab''s registered domains are the 25 kb call, so 25 kb keeps them comparable. Must be stored in the .hic.'}
+      matrix_size: {type: int, unit: bins, default: 2000, basis: 'Sliding window along the diagonal in which domains are found (-m): Juicer wiki default 2000, as the lab pipeline.'}
+      normalization: {type: string, default: SCALE, basis: 'Juicer normalization (-k). SCALE is the lab pipeline''s; the Juicer wiki recommends KR where present. Must be stored in the .hic.'}
+      chroms: {type: list, default: [], basis: 'Chromosomes to call on (-c); an empty list calls every chromosome of the .hic, as Juicer does.'}
+    reads_facts:
+      hic: [sample, condition, reference, resolutions, normalizations]
+    checks: []
+    report: [n_domains]
+    settings:
+      ignore_sparsity: {value: '--ignore-sparsity', default: 'Arrowhead refuses maps it judges too sparse', basis: 'As the lab pipeline (juicer_callTAD.sh) calls it.', fixed: true}
+      java_heap: {value: '-Xmx16g for juicer_tools', default: 'the JVM default', basis: 'Memory only; the calls do not depend on it.', fixed: true}
+    reference:
+      source: 'Juicer Tools 1.22.01 arrowhead (Rao et al. 2014, doi:10.1016/j.cell.2014.11.021; Durand et al. 2016), in the CustardPy 3.6.1 image'
+      script: /opt/scripts_juicer/juicer_callTAD.sh (image)
+      lines: 'juicertools.sh arrowhead -m 2000 -r $res --threads $ncore -k $norm --ignore-sparsity $hic $dir'
+      same:
+      - 'The same jar and arguments as the lab pipeline; <res>_blocks.bedpe copied row for row. On Control_1 chr21+22 at 25 kb all 75 domains equal the lab''s registered TAD/SCALE/25000_blocks.bedpe (references/domain_calls_arrowhead).'
+      differs:
+      - 'The table keeps chrom, start, end and Arrowhead''s corner score, upper/lower variance and sign columns (Juicer wiki Arrowhead output); one resolution per call.'

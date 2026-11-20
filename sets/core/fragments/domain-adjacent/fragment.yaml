@@ -1,0 +1,18 @@
+format: 1
+kind: fragment
+name: domain-adjacent
+does: 'Measures contacts between adjacent domains: over the same fixed domains and the same cis expected as domain-strength (between adjacent control boundaries of the pooled control map), the mean of the finite O/E values of the block between each two adjacent domains of one view region (rows in the first, columns in the second), averaged with equal weight over the pairs into one number per sample (measure_domains readout=adjacent); arranged as |log2(Sa/Sb)| for every pair of samples, passed to the replicate-versus-replicate verdict.'
+inputs:
+  matrices: {type: matrix}
+  expected: {type: expected_table}
+  domains: {type: boundary_set, count: {min: 1, max: 1}}
+parameters:
+  window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity). Null where the window does not choose the pooled positions (the registered domain ends: window.applies_with of the measure): computed once, and its tables have no window_bp column.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+steps:
+- {id: values, operator: measure_domains, in: {matrix: matrices, expected: {from: expected, match: sample}, domains: domains}, for_each: matrices, params: {readout: adjacent, window: $window, depth_seed: $depth_seed, result_key: adjacent_domain_contacts}, why: 'The block between adjacent fixed domains, on the expected domain-strength computed (the same O/E scale as the intra-domain mean).'}
+- {id: pairs, operator: sample_pair_difference, in: {values: values.summary}, params: {value: adjacent_domain_oe, difference: abs_log2_ratio, result_key: adjacent_domain_contacts}}
+outputs:
+  summary: {type: metric_table, from: values.summary}
+  values: {type: feature_values, from: values.values}
+  pairs: {type: metric_table, from: pairs}

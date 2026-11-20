@@ -1,0 +1,41 @@
+operators:
+  library_stats:
+    impl: library_stats.py
+    does: 'Library-level QC read from the alignment / pair statistics reports the dataset registers for each sample (alignment_stats), and the layout of the registered sequencing or library batches (batch) against the conditions. The report format is recognised from its own keys: pairtools stats (key<TAB>value; also distiller and CustardPy qc_report/pairtools*.stats.txt), the CustardPy get_qc.py summary (mapping_stats.txt), Juicer inter.txt / inter_30.txt, HiC-Pro .mpairstat and .mergestat. library: per sample total read pairs, mapped fraction, duplicate fraction, valid pairs, cis fraction, long-range (>= 20 kb) fraction of cis and long/short cis ratio, with numerator, denominator, format and source file. design: level=dataset confounded (no batch holds two conditions), crossed (every batch holds every condition), partial or not_evaluable; level=pair, for each ordered pair of conditions, no_shared_batch, some_shared_batch or shared_in_every_batch. Samples without a registered batch are listed, not guessed. Several reports of one sample are read in the registered order, a count the first gives is not replaced.'
+    inputs:
+      matrices:
+        type: matrix
+        count: {min: 1}
+    outputs:
+      library:
+        type: metric_table
+        files: [result/library_stats/library.parquet]
+      design:
+        type: metric_table
+        files: [result/library_stats/design.parquet]
+    params: {}
+    reads_facts:
+      matrices: [sample, condition, alignment_stats, batch]
+    checks: []
+    settings:
+      long_range_cut:
+        value: 20000 bp
+        default: —
+        fixed: true
+        basis: 'The cut every supported tool reports: pairtools stats cis_20kb+, Juicer Long Range (>20Kb), HiC-Pro cis_longRange (> 20 kb), CustardPy get_qc.py No-Dup Cis Read Pairs >= 20kb.'
+      duplicate_denominator:
+        value: 'mapped pairs (pairtools total_mapped, Juicer Alignable, CustardPy Mapped Read Pairs); valid pairs for HiC-Pro'
+        default: —
+        fixed: true
+        basis: 'Each tool removes duplicates from a different set: pairtools and Juicer deduplicate the mapped pairs, HiC-Pro the valid interaction pairs; numerator and denominator are both delivered.'
+    report: []
+    sources: [_common.py, _limits.py]
+    reference:
+      source: pairtools stats format (Open2C 2024), Juicer statistics (inter.txt), HiC-Pro merged statistics, CustardPy 3.5.1 get_qc.py
+      script: none
+      basis: 'Reads the statistics these tools already wrote; nothing is recomputed from reads or pairs.'
+      same:
+      - 'The counts are the tools'' own numbers (pairtools total, total_mapped, total_dups, total_nodups, cis, trans, cis_20kb+; Juicer Sequenced Read Pairs, Alignable, PCR and Optical Duplicates, Hi-C Contacts, Intra- and Inter-chromosomal, Long Range (>20Kb); HiC-Pro Total_pairs_processed, Reported_pairs, valid_interaction, valid_interaction_rmdup, cis/trans_interaction, cis_longRange).'
+      differs:
+      - 'Fractions are recomputed from the counts with explicit denominators instead of copied from each tool''s percentages, so one definition holds across formats; Juicer''s percentages of Hi-C contacts are over sequenced pairs, ours of cis/trans over cis + trans.'
+      - 'The batch layout (confounded / partial / crossed) has no tool counterpart; it is the experimental-design reading of the registered batches (Leek 2010).'

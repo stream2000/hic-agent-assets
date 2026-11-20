@@ -1,0 +1,3 @@
+name: processed_de_sets
+type: list[string]
+means: Already-computed DE tables to adapt; empty uses registered DE gene sets.

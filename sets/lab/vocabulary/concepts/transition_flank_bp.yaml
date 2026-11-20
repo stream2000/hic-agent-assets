@@ -1,0 +1,5 @@
+name: transition_flank_bp
+type: int
+unit: bp
+means: Padding of selected segment for overlap with right-bin intervals of reference PC1 transitions; default
+  zero uses exact half-open overlap.

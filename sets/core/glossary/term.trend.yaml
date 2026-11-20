@@ -1,0 +1,8 @@
+key: term.trend
+en: Trend
+match: trend
+aliases:
+- trend
+- trajectory
+- monotonic
+- monotonically

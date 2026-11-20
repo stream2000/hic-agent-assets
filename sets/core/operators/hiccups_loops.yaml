@@ -1,0 +1,43 @@
+operators:
+  hiccups_loops:
+    impl: hiccups_loops.py
+    interpreter: [python3]
+    environment: custardpy-3.6.1
+    named_in_text: [HiCCUPS loop calls]
+    does: 'A sample''s loops called by Juicer HiCCUPS on its .hic (Rao et al. 2014), run as the lab pipeline runs it (CustardPy call_HiCCUPS.sh: juicer_tools 1.22.01 hiccups -r 5000,10000,25000 -k SCALE --ignore-sparsity) with --cpu, in the CustardPy image. The loop set is Juicer''s merged_loops (the loops of all resolutions merged by Juicer), with Juicer''s observed, expected and FDR columns. CPU HiCCUPS searches only within 8 Mb of the diagonal. Reads the .hic only: a cooler/mcool sample has no .hic to give it (its loops are called with cooltools dots, call_loops).'
+    inputs:
+      hic:
+        type: hic_file
+        count: {min: 1, max: 1}
+    outputs:
+      loops:
+        type: loop_set
+        files: [result/hiccups_loops/*/loops.tsv, result/hiccups_loops/*/loops.bedpe]
+        identity:
+          reference: inherit
+    params:
+      resolutions: {type: 'list[int]', unit: bp, default: [5000, 10000, 25000], basis: 'Resolutions HiCCUPS calls at and merges: Juicer''s default set (Juicer wiki HiCCUPS; Rao 2014), the same as CustardPy call_HiCCUPS.sh -r. Each must be stored in the .hic.'}
+      normalization: {type: string, default: SCALE, basis: 'Juicer normalization (-k). SCALE is the lab pipeline''s (custardpy_process_hic -n, call_HiCCUPS.sh); the Juicer wiki recommends KR where present. Must be stored in the .hic.'}
+      chroms: {type: list, default: [], basis: 'Chromosomes to call on (-c); an empty list calls every chromosome of the .hic, as Juicer and the lab pipeline do.'}
+      bin_size: {type: int, unit: bp, basis: 'The analysis bin size the loop set is matched and measured at downstream (its binning fact); HiCCUPS itself calls at resolutions.'}
+    reads_facts:
+      hic: [sample, condition, reference, resolutions, normalizations]
+    checks: []
+    report: [n_loops]
+    settings:
+      cpu:
+        value: 'juicer_tools hiccups --cpu (CPU path of the jar)'
+        default: 'the GPU path (jcuda), which exits "GPU/CUDA Installation Not Detected" on a host without a GPU'
+        basis: 'No lab host the engine runs on has a GPU. On Control_1 chr21+22 the CPU call and the official GPU call agree: 224 of 227/228 loops identical, 0.99/0.98 within 25 kb (references/loop_calls_hiccups). The jar warns that the CPU path is experimental and searches within 8 Mb of the diagonal.'
+        fixed: true
+      ignore_sparsity: {value: '--ignore-sparsity', default: 'HiCCUPS refuses maps it judges too sparse', basis: 'As the lab pipeline (call_HiCCUPS.sh) calls it; the calls on maps HiCCUPS accepts are unchanged.', fixed: true}
+      java_heap: {value: '-Xmx16g for juicer_tools', default: 'the JVM default', basis: 'Memory only; the calls do not depend on it.', fixed: true}
+    reference:
+      source: 'Juicer Tools 1.22.01 hiccups (Rao et al. 2014, doi:10.1016/j.cell.2014.11.021; Durand et al. 2016, doi:10.1016/j.cels.2016.07.002), in the CustardPy 3.6.1 image'
+      script: /opt/scripts_juicer/call_HiCCUPS.sh (image)
+      lines: 'ex "juicertools.sh hiccups -r $resolutions -k $norm $hic $hicdir --ignore-sparsity"'
+      same:
+      - 'The same jar, resolutions, normalization and --ignore-sparsity the lab pipeline uses; merged_loops.bedpe is copied row for row (references/loop_calls_hiccups: the operator equals the direct CPU call).'
+      differs:
+      - '--cpu: the lab''s registered calls were made on a GPU. On Control_1 chr21+22: 214 of the lab''s 224 loops identical, 0.96/0.97 within 25 kb (the GPU call on chr21+22 alone: 218 identical).'
+      - 'The table drops Juicer''s empty name, score, strand and color columns and names the coordinates chrom1 start1 end1 chrom2 start2 end2.'

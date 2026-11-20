@@ -1,0 +1,6 @@
+cite: Marti-Marimon M, et al. Major reorganization of chromosome conformation during muscle development in pig. Front Genet
+  12:748239 (2021)
+doi: 10.3389/fgene.2021.748239
+pmid: '34675966'
+defines: Hi-C of pig fetal muscle at two stages; stable and group-specific TADs from TADs matched with bedtools intersect
+  -f 0.9 -r (reciprocal overlap of at least 0.9 of both lengths), as recorded in the library's study of papers (PMC8523936)

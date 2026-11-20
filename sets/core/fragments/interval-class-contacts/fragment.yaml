@@ -1,0 +1,30 @@
+format: 1
+kind: fragment
+name: interval-class-contacts
+does: 'Contacts between two classes of genomic intervals per sample (interval_class_contacts): each sample''s cis expected (whole chromosomes, balanced.avg; with class_trans also the trans expected), then the mean O/E of the bin pairs within X, between X and Y and within Y, per cis distance band and in trans, with the same values at shuffled class positions (HOMER SIMA control); XX, XY and YY each arranged as |log2(Sa/Sb)| for every pair of samples (one pair table per class pair, the bands and trans as groups), each passed to the replicate-versus-replicate verdict.'
+inputs:
+  matrices: {type: matrix}
+  class_sets: {type: peak_set, count: {min: 0, max: 2}, basis: 'The interval sets named in interval_class_sets (none when the classes are regions).'}
+parameters:
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  interval_class_regions: {type: 'list[string]', basis: 'Classes given as named regions instead of interval sets: one entry per class (one or two), each chrom:start-end in bp (0-based, half-open; commas allowed) or a whole chromosome, several regions of one class joined by ";" (two loci, two clusters, a locus against a set of loci). An empty list = the classes come from interval_class_sets.'}
+  distance_bands: {type: list, basis: 'Cis distance bands [[low_bp, high_bp], ...] of the contacts between interval classes: a bin pair enters a band when low_bp <= its separation (diagonal x bin size) < high_bp; high_bp -1 = no upper end. One reading per band.'}
+  class_trans: {type: 'list[string]', basis: 'Switch: given [enabled], contacts between interval classes are also read in trans (bin pairs on two chromosomes, O/E over the trans expected of each chromosome pair), beside the cis distance bands; the default [] does not. Needs at least two chromosomes and maps that keep trans contacts (full depth).'}
+  random_draws: {type: int, basis: Number of draws of the random baseline (also the number of label shuffles). Here the number of shuffled-position draws (this fragment shuffles no labels).}
+  random_seed: {type: int, basis: 'Seed of the random baseline, only for reproducibility.'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml). Here not used (full depth only): it only fills the branch and depth_seed columns.'}
+steps:
+- {id: expected, operator: expected, in: {matrix: matrices}, for_each: matrices, params: {view: chrom, chroms: $chroms, weight: weight, aggregate_smoothed: false, ignore_diags: 0, smooth: false, smooth_sigma: 0.1, intra_only: true, chunksize: 10000000}, why: 'The O/E denominator: each sample''s whole-chromosome cis expected (balanced.avg), the parameters of the site pileups'' and viewpoint profiles'' expected, so a run with them computes it once.'}
+- {id: expected_trans, operator: expected, when: $class_trans, in: {matrix: matrices}, for_each: matrices, params: {contact_type: trans, view: chrom, chroms: $chroms, weight: weight, chunksize: 10000000}, why: 'The trans O/E denominator (one balanced.avg per chromosome pair).'}
+- {id: contacts, operator: interval_class_contacts, in: {matrices: matrices, expecteds: expected.expected, trans_expecteds: [{from: expected_trans.expected, when: $class_trans}], class_sets: class_sets}, params: {chroms: $chroms, weight: weight, class_regions: $interval_class_regions, distance_bands: $distance_bands, trans: $class_trans, random_draws: $random_draws, random_seed: $random_seed, reference_condition: $reference_condition, depth_seed: $depth_seed, result_key: interval_class_contacts}, why: 'One reading per sample: the cis distance bands and, with class_trans, the trans reading (the switch given as trans).'}
+- {id: xx_pairs, operator: sample_pair_difference, in: {values: contacts.summary}, params: {value: XX, difference: abs_log2_ratio, result_key: interval_class_contacts_xx}, why: 'Mean O/E within X, every pair of samples, per band and trans.'}
+- {id: xy_pairs, operator: sample_pair_difference, in: {values: contacts.summary}, params: {value: XY, difference: abs_log2_ratio, result_key: interval_class_contacts_xy}, why: 'Mean O/E between X and Y, every pair of samples, per band and trans.'}
+- {id: yy_pairs, operator: sample_pair_difference, in: {values: contacts.summary}, params: {value: YY, difference: abs_log2_ratio, result_key: interval_class_contacts_yy}, why: 'Mean O/E within Y, every pair of samples, per band and trans.'}
+outputs:
+  summary: {type: metric_table, from: contacts.summary}
+  regions: {type: metric_table, from: contacts.regions}
+  conditions: {type: metric_table, from: contacts.conditions}
+  xx_pairs: {type: metric_table, from: xx_pairs}
+  xy_pairs: {type: metric_table, from: xy_pairs}
+  yy_pairs: {type: metric_table, from: yy_pairs}

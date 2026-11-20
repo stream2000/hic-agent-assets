@@ -1,0 +1,12 @@
+format: 1
+kind: fragment
+name: insulation-track-correlation
+does: 'Pearson correlation between the insulation tracks of every pair of samples (insulation_track_correlation): r over the bins whose cooltools log2 insulation score of the window is finite in both samples, all analysed chromosomes together, with the number of bins and whether the pair is of one condition. Nothing is judged and nothing is downsampled.'
+inputs:
+  tracks: {type: insulation_track}
+parameters:
+  window: {type: int, basis: 'Insulation window (bp); passed down automatically when the including template has a parameter of the same name or expands per window.'}
+steps:
+- {id: correlation, operator: insulation_track_correlation, in: {tracks: tracks}, params: {window: $window}}
+outputs:
+  correlation: {type: metric_table, from: correlation.correlation}

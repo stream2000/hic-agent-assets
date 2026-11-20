@@ -1,0 +1,3 @@
+name: de_strip_id_version
+type: bool
+means: Remove a final dot plus numeric version from IDs on both tables.

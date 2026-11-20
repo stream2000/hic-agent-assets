@@ -1,0 +1,65 @@
+operators:
+  call_domains:
+    impl: call_domains.py
+    does: 'Takes the intervals between adjacent insulation boundaries as domains. Not Arrowhead TADs; no domains are added at chromosome ends.'
+    inputs:
+      boundaries:
+        type: boundary_set
+        count:
+          min: 1
+      expected:
+        type: expected_table
+        count:
+          min: 0
+    outputs:
+      domains:
+        type: domain_set
+        files:
+        - domains.parquet
+    params:
+      method:
+        type: string
+        default: adjacent_boundaries
+        basis: 'How domains are formed; only adjacent_boundaries for now (a domain between adjacent boundaries). Does not silently pass itself off as Arrowhead or hicFindTADs.'
+      chroms:
+        type: list[string]
+        default: []
+        basis: 'Chromosomes to form domains on; an empty list means all.'
+      min_length_bp:
+        type: int
+        default: 0
+        basis: 'Lower limit of domain length (bp); not filtered by default.'
+      max_length_bp:
+        type:
+        - int
+        - 'null'
+        default: null
+        basis: 'Upper limit of domain length (bp); not filtered by default.'
+    reads_facts:
+      boundaries:
+      - sample
+      - condition
+      - reference
+      - binning
+      - derivation
+      expected:
+      - view
+    combine_checks:
+    - reference_consistent
+    checks: []
+    report: []
+    sources:
+    - _common.py
+    - tad_strength.py
+    - overview_science.py
+    reference:
+      source: Existing HiCAgent operators and public bioframe API
+      script: assets/operators/tad_strength.py
+      same:
+      - 'Reuses reference_domains directly: adjacent deduplicated boundary starts, separately per view region.'
+      differs:
+      - 'A separate explicit geometry verb, keeping method_id/parent_id/level; it does not stand in for a caller run here.'
+      lines: 14-23
+      script_sha256: 84bb77de01e0350fd845cb56adb9b1132d4241c1dbd02f076eafca57c40b2c8f
+    references:
+    - chromsizes

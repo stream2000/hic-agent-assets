@@ -1,0 +1,18 @@
+format: 1
+kind: fragment
+name: boundary-insulation-change
+does: 'Measures boundary insulation change: at the boundaries each control replicate A calls itself, the median insulation depth (-log2 insulation score, larger = stronger boundary) of the other samples, arranged as pairwise differences (positive = stronger boundary) (crossed_insulation_pairs). Secondary definition: the change relative to the control mean at the pooled-control-map boundaries (compare_positions, the number the main set reports now, in boundary-strength).'
+inputs:
+  calls: {type: boundary_set}
+  tracks: {type: insulation_track}
+parameters:
+  window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  support_fraction: {type: float, basis: 'Lower limit of the share of valid pixels for an evaluable bin (one rule shared by boundary calling, random positions and measurement).'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+steps:
+- {id: pairs, operator: crossed_insulation_pairs, in: {calls: calls, tracks: tracks}, params: {reference_condition: $reference_condition, window: $window, support_fraction: $support_fraction, depth_seed: $depth_seed}}
+outputs:
+  pairs: {type: metric_table, from: pairs.pairs}
+  values: {type: metric_table, from: pairs.values}
+  sample_medians: {type: metric_table, from: pairs.sample_medians}

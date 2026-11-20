@@ -1,0 +1,211 @@
+kind: measure
+measure: decay_slope_recovery
+title: P(s) slope recovery
+says: 'How much of the P(s) slope change under treatment the recovery condition restores, answered as a class per
+  distance range: within noise of the control and beyond noise of the treated condition -> back to control level;
+  beyond noise of both -> partial recovery; beyond noise of the control and within noise of the treated condition
+  -> no recovery; within noise of both -> not separable (on this data the measure cannot tell control from treated).
+  The quantity is the primary number of decay_slope (the same pair table, decided once more against another baseline
+  condition). Beside the class, the recovered fraction (recovery - treated) / (control - treated) of the P(s) slope
+  in each distance range, from the condition means and as a range over replicate combinations, and whether the denominator
+  (control - treated) is larger than the difference between two control replicates of the same quantity (fraction_status:
+  ok; unreliable = the loss is within what two control replicates differ by, the number is given and not to be read;
+  no_ruler = no pair of control replicates).'
+user_says:
+- after the treatment is removed, has P(s) (distance decay) recovered, has the slope come back
+unit: class; recovered fraction (1 = back to control level)
+sign: none
+source:
+  paper:
+  - lieberman_aiden2009
+  tool: decay_band_slopes (slope) against the control and against the treated condition; recovery_status (status);
+    recovery_range (recovery_fraction_of_means, recovery_fraction_min, recovery_fraction_max, fraction_status)
+pair_value: absolute difference of the P(s) slopes of two samples
+fragment: decay-slope
+output: pairs
+beside:
+- family: decay-family
+  fragment: decay-slope-recovery
+  bind:
+    slopes: band_slopes
+  as:
+    slope_recovery_range: recovery_range
+depends:
+- recovery_range
+- contact_decay
+- decay_band_slopes
+- sample_pair_difference
+- pair_contrast
+- recovery_status
+needs:
+  samples: 2
+bias: As decay_slope.
+baselines:
+- pairs of control replicates
+- pairs of treated replicates
+- pairs of recovery replicates
+primary: Class (one row per distance range and depth branch; with several seeds an extra row across seeds)
+secondary:
+- Recovered fraction (recovery - treated) / (control - treated) with its range over replicate combinations, the
+  denominator and the control replicates' own difference (recovery_range summary)
+verdict:
+  by: recovery_status
+  compares:
+  - kind: second_baseline
+    baseline: treated_condition
+    compared: recovery_condition
+    when: recovery
+    what: the treated condition {baseline} against the recovery {compared}
+  to_reference: decay_slope
+  to_treated:
+    by: pair_contrast
+    value: difference
+    direction: distance
+    directional: false
+    within: both
+    reference: treated_condition
+    result_key: decay_slope_vs_treated
+  condition: recovery_condition
+  result_key: decay_slope_recovery
+qualifiers: []
+fixed:
+  end points: the caller names the treated and recovery conditions; they are not guessed from names
+delivers:
+- quantity: P(s) slope recovery status
+  table: recovery_status/status.tsv
+  columns:
+  - branch
+  - depth_seed
+  - low_bp
+  - high_bp
+  - condition
+  - verdict_to_reference
+  - margin_to_reference
+  - verdict_to_treated
+  - margin_to_treated
+  - status
+  where:
+    analysis: decay_slope_recovery
+  note: status is back_to_reference (back to control level), partial (partial recovery), none (no recovery), not_separable
+    (within noise of both the control and the treated condition; the measure cannot separate them), uncertain (seeds
+    disagree) or not_evaluable.
+- quantity: P(s) slope verdict with the treated condition as baseline
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - low_bp
+  - high_bp
+  - reference_condition
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: decay_slope_vs_treated
+  note: The same per-pair slope difference table, decided once more with the treated condition as baseline; read
+    the rows whose condition is the recovery condition.
+- quantity: Recovered fraction of P(s) slope in each distance range, with its denominator against the control replicates
+  table: recovery_range/summary.tsv
+  columns:
+  - branch
+  - depth_seed
+  - low_bp
+  - high_bp
+  - metric
+  - n_combinations
+  - recovery_fraction_min
+  - recovery_fraction_max
+  - recovery_fraction_of_means
+  - denominator
+  - ruler_max
+  - n_ruler_pairs
+  - denominator_vs_ruler
+  - fraction_status
+  where:
+    analysis: decay_slope_recovery_fraction
+  note: 'recovery_fraction_of_means = (recovery - treated) / (control - treated) from the condition means (not clipped;
+    1 = back to control level, 0 = stays at the treated level); min and max over the combinations of one control,
+    one treated and one recovery replicate. denominator = control mean - treated mean; ruler_max = the largest difference
+    between two control replicates of the same quantity (n_ruler_pairs of them, same scale as the denominator);
+    denominator_vs_ruler: beyond_ruler_pairs when |denominator| is larger than every control pair, within_ruler_pairs
+    when not; fraction_status ok / unreliable (denominator within the control fluctuation: the fraction is given,
+    not to be read) / no_ruler. '
+limits:
+- text: 'The recovered fraction comes from replicate combinations, not a test; when the end points (control and
+    treated) are close, within the difference of two control replicates, it is unstable and fraction_status says
+    unreliable: read the class, not the ratio.'
+  when: {}
+card_value:
+- table: recovery_range/summary.tsv
+  where:
+    analysis: decay_slope_recovery_fraction
+  rows_by:
+  - - low_bp
+    - high_bp
+  value: recovery_fraction_of_means
+  label: Recovered fraction ((recovery - treated) / (control - treated); 1 = back to control, 0 = stays at treated)
+  also:
+  - - denominator (control - treated)
+    - denominator
+  - - difference of two control replicates
+    - ruler_max
+- table: recovery_range/summary.tsv
+  where:
+    analysis: decay_slope_recovery_fraction
+  rows_by:
+  - - low_bp
+    - high_bp
+  value:
+    share: fraction_status
+    equals: ok
+  label: 'Denominator larger than the difference of every two control replicates (ok: the fraction is to be read;
+    otherwise given but unreliable)'
+plots:
+- operator: plot_pairs
+depth_sensitive:
+  sensitive: false
+  basis: built on the P(s) slope, whose expected value does not move with depth (downsampling 8-fold moved it by
+    at most 0.003); only its noise grows
+  source: 'downsampling on small data: lab report, not public (one sample
+    of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+family: decay_slope_recovery
+golden:
+- decay_measures
+parameters:
+  slope_ranges:
+    level: runtime_slot
+    default:
+    - - 100000
+      - 1000000
+    - - 1000000
+      - 10000000
+    source:
+      library: distance ranges have no common default in the field; 100 kb-1 Mb is the scale of cohesin-extruded loops and
+        1-10 Mb the compartment scale; the researcher sets them to suit the question
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution:mcool
+    source:
+      library: 'decay scale: the finest resolution shared by the selected data in a cooler/mcool (the P(s) operators read
+        cooler); fine bins are enough for P(s) up to 10 Mb (vocabulary/scales/decay_bin_size)'
+  contact_decay.view:
+    level: locked
+    default: chrom
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'expected_cis view_df=None: expected for whole chromosomes (one region per chromosome)'
+  contact_decay.bins_per_decade:
+    level: locked
+    default: 10
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: logbin_expected bins_per_order_magnitude=10 (the default), bin_layout fixed
+switches:
+- recovery

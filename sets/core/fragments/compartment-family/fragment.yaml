@@ -1,0 +1,62 @@
+format: 1
+kind: fragment
+name: compartment-family
+does: 'Every compartment-family quantity for one depth branch: each sample''s A/B compartments (sign of E1) (compartment-calls), then the A/B switching fraction and PC1 correlation (compartment-switching) and compartment strength (compartment-strength); with the switch contact_classes on, the AA, BB and AB corner blocks of the same saddle as pair tables (compartment-contact-classes); with the switch trans on, interchromosomal compartment strength as well (compartment-strength-trans, reading trans_matrices); with the switch boundary_sharpness on, compartment-boundary sharpness at boundaries that loops span (compartment-boundary-sharpness, Rao 2017: a different quantity from the genome-wide saddle strength). Full depth includes it directly; equal depth includes same-depth first, then it, inside the depth block. The E1 used for saddle binning is computed once by the template on the full-depth pooled control map and passed in, so both branches bin by the same track. The verdict (pair_contrast) is not here: it combines the pair tables of all branches and seeds, so it sits at the top level of the query template.'
+inputs:
+  matrices: {type: matrix}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the same samples, read only with compartment_method=custardpy_juicer (a sample without one is reported unavailable, not computed another way).'}
+  reference_track: {type: pc1_track, count: {min: 1, max: 1}}
+  reference_matrices: {type: matrix, count: {min: 0}, basis: 'The control''s matrices, pooled to call the loops that class compartment boundaries when no external loop set is given (boundary_sharpness only).'}
+  sharpness_loops: {type: loop_set, count: {min: 0, max: 1}, basis: 'The external loop set that classes compartment boundaries (sharpness_loop_sets; boundary_sharpness only).'}
+  trans_matrices: {type: matrix, count: {min: 0}, basis: 'Matrices that keep trans contacts, only for interchromosomal compartment strength: at full depth these are matrices; at equal depth, genome-wide downsampling (same-depth with scope=genome); per-chromosome cis downsampling drops trans.'}
+parameters:
+  view: {type: string, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  compartment_method: {type: string, basis: 'Where each sample''s compartment E1 comes from: cooltools (cooltools eigs_cis on the cooler/mcool matrices) or custardpy_juicer (CustardPy''s own Juicer PC1 run in its image on the sample''s .hic: juicer_tools dump of the observed map with the operator''s normalization (default SCALE, CustardPy''s own; the 2023 paper''s merged control used VC_SQRT), then h1d PC1, per whole chromosome, so view must be chrom; h1d is slow: chr1 takes about 1.5 min at 100 kb, 11 min at 50 kb and over 65 min at 25 kb). The sign is set by the same GC rule either way. A sample without a .hic, and every map made here from a cooler (equal-depth draw, half, pooled control), is reported unavailable under custardpy_juicer, not computed another way. By default it follows the data (the measures'' default_from dataset.matrix_format_choice): cooltools when every selected sample has a cooler/mcool at the bin size, custardpy_juicer when the selected samples are Juicer maps only (.hic), and a selection that mixes the two is refused at plan time until the call gives compartment_method. The two recipes are two ids (id part e1_recipe: cooltools_e1, juicer_pc1). Given cooltools, a .hic-only sample is converted to a cooler first (DESIGN 10.2 route 2). The former value auto is retired.'}
+  compartment_axis: {type: string, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1 the pc1_orientation check stops the run, and gc is one way on.'}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  saddle_groups: {type: int, basis: 'Number of equal-size E1 quantile groups of the saddle (cooltools digitize n_bins, qrange (0, 1)); no domain standard, the strength changes with it.'}
+  corner_bins: {type: int, basis: 'How many of the most extreme E1 groups on each side form the AA, BB and AB corners of the compartment strength (cooltools saddle_strength index k).'}
+  plots: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], draws the registered default plot of every named measure (png and the plotted data tables under result/plots/); an empty list does not.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+  contact_classes: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also gives the contacts within A, within B and between A and B (the AA, BB and AB corner blocks of the cis saddle) per sample, each judged against replicate variation; the default [] does not. Reads the saddle compartment strength already computes, so it adds only the pair tables.'}
+  trans: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also computes trans (between-chromosome) compartment strength to check the cis conclusion; the default [] does not (on a full 19-chromosome data set it adds about 85% wall clock, see QC-RETIRE.md). Needs at least two chromosomes.'}
+  boundary_sharpness: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also measures compartment-boundary sharpness at boundaries that loops span (Rao 2017 STAR Methods: edge score and sliding derivative correlation at 25 kb, the dip at boundaries inside loops and at loop anchors); the default [] does not. Needs the analysis bin size 25 kb.'}
+  sharpness_loop_sets: {type: 'list[string]', basis: 'External loop set the compartment boundaries are classed against for compartment-boundary sharpness (inside a loop, at a loop anchor); empty = loops called with cooltools dots on the pooled control map.'}
+  hic_maps: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the steps that take contact maps read the samples'' .hic (Juicer dump), one per sample, instead of the cooler/mcool matrices; an empty list does not. In this family only the compartment-boundary-sharpness steps read it; the E1 and the saddle read the .hic through compartment_method: custardpy_juicer.'}
+  hic_normalization: {type: string, basis: 'Normalization of .hic contact maps: NONE or a Juicer normalization the file holds (VC, VC_SQRT, KR, SCALE). KR as in Rao 2017 STAR Methods (the source of this measure); the other families default to SCALE.'}
+  edge_peak_prominence: {type: float, basis: Prominence (scipy.signal.find_peaks) a peak of the compartment edge-score track needs to count as a candidate compartment transition.}
+  sdc_valley_prominence: {type: float, basis: Prominence a valley of the sliding derivative correlation (SDC) track needs to count as a compartment boundary.}
+  boundary_merge_bins: {type: int, basis: 'Compartment-boundary calls (edge-score peaks, SDC valleys, and the calls of two samples of one condition) at most this many bins apart are one boundary.'}
+  sdc_min_pairs: {type: int, basis: 'Fewest boundaries within 15 Mb, with both gradients present, for a locus to get a sliding derivative correlation.'}
+  dip_flank_fraction: {type: float, basis: 'The flank of a boundary-sharpness dip, the outer fraction of each half of the 1 Mb interval around the boundaries; dip = flank mean of the averaged profile minus its centre.'}
+steps:
+- {include: compartment-calls, as: calls, bind: {matrices: matrices, hics: hics}}
+- {include: compartment-switching, as: switching, bind: {tracks: calls.tracks, reference_track: reference_track}}
+- {include: compartment-strength, as: strength, bind: {matrices: matrices, hics: hics, reference_track: reference_track}}
+- {include: compartment-contact-classes, as: classes, when: $contact_classes, bind: {strength: strength.strength}}
+- {include: compartment-strength-trans, as: strength_trans, when: $trans, bind: {matrices: trans_matrices, reference_track: reference_track}}
+- {include: compartment-boundary-sharpness, as: sharpness, when: $boundary_sharpness, bind: {matrices: matrices, hics: hics, reference_matrices: reference_matrices, sharpness_loops: sharpness_loops}}
+outputs:
+  tracks: {type: pc1_track, from: calls.tracks}
+  orientation: {type: metric_table, from: calls.orientation}
+  pairs: {type: compartment_pairs, from: switching.pairs}
+  bins: {type: compartment_bins, from: switching.bins}
+  segments: {type: compartment_segments, from: switching.segments}
+  sign_agreement: {type: compartment_sign_agreement, from: switching.sign_agreement}
+  strength: {type: compartment_metrics, from: strength.strength}
+  chrom_strength: {type: compartment_region_strength, from: strength.chrom_strength}
+  strength_pairs: {type: metric_table, from: strength.pairs}
+  own_strength: {type: compartment_metrics, from: strength.own_strength}
+  own_strength_pairs: {type: metric_table, from: strength.own_strength_pairs}
+  strength_agreement: {type: metric_table, from: strength.agreement}
+  class_aa_pairs: {type: metric_table, from: classes.aa_pairs, when: $contact_classes}
+  class_bb_pairs: {type: metric_table, from: classes.bb_pairs, when: $contact_classes}
+  class_ab_pairs: {type: metric_table, from: classes.ab_pairs, when: $contact_classes}
+  trans_strength: {type: compartment_metrics, from: strength_trans.strength, when: $trans}
+  trans_pair_strength: {type: compartment_region_strength, from: strength_trans.pair_strength, when: $trans}
+  trans_strength_pairs: {type: metric_table, from: strength_trans.pairs, when: $trans}
+  strength_cells: {type: saddle_cells, from: strength.cells, when: $plots}
+  sharpness_dips: {type: metric_table, from: sharpness.dips, when: $boundary_sharpness}
+  sharpness_profiles: {type: metric_table, from: sharpness.profiles, when: $boundary_sharpness}
+  sharpness_boundaries: {type: metric_table, from: sharpness.boundaries, when: $boundary_sharpness}

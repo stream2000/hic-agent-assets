@@ -1,0 +1,12 @@
+key: term.treatment
+en: Treatment
+match: treatment
+aliases:
+- treatment
+- treated
+- knockdown
+- knockout
+- degradation
+- depletion
+- deletion
+- degron

@@ -1,0 +1,4 @@
+name: ignore_diags
+type: int
+unit: bins
+means: Near-diagonal offsets excluded from cis expected and fixed-domain O/E; identical mask for both.

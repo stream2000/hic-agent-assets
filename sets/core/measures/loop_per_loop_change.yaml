@@ -1,0 +1,208 @@
+kind: measure
+measure: loop_per_loop_change
+title: Weakened / within noise / strengthened per loop
+says: At each fixed loop, a treated sample's log2 strength is compared with a single control replicate (one replicate
+  against one replicate), with a quantile of the two control replicates' |log2 difference| at the same loops as
+  the cutoff; loops are classed as weakened, within noise or strengthened, and the count and fraction of each class
+  are reported (denominator = loops evaluable in every sample). "Loops that came back" = within noise + strengthened.
+user_says:
+- has each loop changed after treatment, how many loops weakened and how many came back
+unit: number and fraction of loops
+sign:
+  positive: stronger loop
+  of:
+  - delta
+source:
+  paper:
+  - rao2014
+  - open2c2024
+  tool: measure_loops (center_oe per loop); pair_classes (delta, class)
+fragment: loop-per-loop-change
+output: pairs
+needs:
+  samples: 2
+side_evidence:
+- decay_ratio
+depends:
+- measure_loops
+- pair_classes
+bias: The cutoff and the compared difference are both one sample against one sample, so the scales match (the main
+  library's compare_loops compares a difference of condition means with a single-replicate difference, which is
+  conservative); with two replicates per condition the cutoff comes from a single pair, and the quantile is unstable
+  when loops are few.
+baselines:
+- fraction beyond the cutoff between the two treated samples of the same condition (same cutoff, pair=within_condition)
+primary: One set of three class fractions per cross-condition pair
+secondary:
+- the same number on the other depth branch (when both ran)
+- condition mean against condition mean of the main library's compare_loops (not delivered by this library)
+not_primary: The fraction beyond the cutoff of the control pair that sets the cutoff is 1 - the quantile by definition,
+  and is not a baseline
+alongside:
+- registered_loop_count
+verdict:
+  by: rule
+  rule: When the weakened fraction of every cross-condition pair is above the fraction beyond the cutoff of the
+    within-condition pair, the reading is "more weakened loops than the differences between replicates" (reading=weakened_beyond_replicates),
+    likewise for strengthened, otherwise "uncertain"; whether loops weaken overall is decided by loop_strength.
+  reading:
+  - label: Per-loop change
+    table: pair_classes/reading.tsv
+    column: reading
+    rows_by:
+    - condition
+    words:
+      weakened_beyond_replicates: more weakened loops than the differences between replicates
+      strengthened_beyond_replicates: more strengthened loops than the differences between replicates
+      uncertain: uncertain
+      not_evaluable: not evaluable
+qualifiers: []
+fixed:
+  readout: log2 center O/E
+  positions: loops valid in every sample
+  cutoff: sample pairs within the control condition
+delivers:
+- quantity: Weakened, within-noise and strengthened loops per pair
+  table: pair_classes/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - pair
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - n_evaluable
+  - noise_cutoff
+  - n_weakened
+  - frac_weakened
+  - n_within_noise
+  - n_strengthened
+  - n_not_weakened
+  - frac_not_weakened
+  - frac_beyond
+  - delta_scale
+  - direction_bound
+  - n_increased
+  - n_decreased
+  - delta_q25
+  - delta_median
+  - delta_q75
+  note: pair=across is control replicate a against sample b of another condition (the primary number); within_condition
+    is two samples of the same condition, and frac_beyond is the fraction already beyond the cutoff between them;
+    within_reference is the pair that sets the cutoff.
+- quantity: Reading of the per-loop change
+  table: pair_classes/reading.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - across_frac_weakened_min
+  - across_frac_strengthened_min
+  - within_condition_frac_beyond_max
+  - reading
+  note: reading is weakened_beyond_replicates, strengthened_beyond_replicates, uncertain or not_evaluable.
+- quantity: Class of each loop
+  table: pair_classes/positions.tsv
+  columns:
+  - branch
+  - depth_seed
+  - feature_id
+  - sample_a
+  - sample_b
+  - value_a
+  - value_b
+  - delta
+  - noise_cutoff
+  - class
+  note: Cross-condition pairs only; delta is log2 b minus log2 a (negative = weaker).
+- quantity: Loops weakened, or strengthened, in every pair of samples
+  table: pair_classes/consistent.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - n_across_pairs
+  - n_evaluable
+  - n_weakened_every_pair
+  - frac_weakened_every_pair
+  - n_strengthened_every_pair
+  - frac_strengthened_every_pair
+  - n_other
+  note: One row per condition; n_evaluable is the loops evaluable in all of the condition's cross-condition pairs
+    (each of its samples against each control replicate), n_weakened_every_pair those of them weakened in every
+    pair, likewise for strengthened, and n_other the rest.
+limits:
+- text: The per-loop cutoff comes only from one control replicate pair (with two replicates per condition); the
+    quantile noise_quantile is a descriptive cutoff with no direct source.
+  when: {}
+plots:
+- operator: plot_table
+  params:
+    x: sample_b
+    y: frac_weakened
+    hue: sample_a
+    facet:
+    - branch
+    - depth_seed
+    - pair
+    kind: bar
+    title: fraction of loops weaker than the replicate bound
+card_value:
+- table: pair_classes/pairs.tsv
+  where:
+    pair: across
+  rows_by:
+  - condition_b
+  value: frac_weakened
+  each:
+  - sample_a
+  - sample_b
+  of:
+  - n_weakened
+  - n_evaluable
+  label: Fraction of loops weakened in cross-condition pairs
+- table: pair_classes/consistent.tsv
+  rows_by:
+  - condition
+  value:
+    counts:
+      n_weakened_every_pair: weakened in every pair
+      n_strengthened_every_pair: strengthened in every pair
+      n_other: other
+    total: n_evaluable
+  label: Loops evaluable in every pair of samples of this condition by class
+depth_sensitive:
+  sensitive: true
+  basis: 'the per-pair class fractions are read against a cutoff from the control replicates, so a shallower treated
+    sample has more loops beyond it: with the same biology in both conditions, the fraction of loops beyond the
+    cutoff between control and a treated sample thinned to 1/2, 1/4, 1/8 rose from 0.04 to 0.07, 0.14, 0.26 (weakened
+    0.01 to 0.17) (0.05 between the control replicates that set it, by construction); the reading held at uncertain
+    only because the shallow treated pair rose too (0.04 to 0.43)'
+  source: 'null design on small data: two control replicates of a small mouse map (2 chromosomes, 20 kb) each split
+    into three read-disjoint thirds that play three conditions, the treated thirds binomially thinned
+    to 1/2, 1/4, 1/8, rebalanced, the measure run by the engine on full depth: lab table, not public'
+family: loop_per_loop_change
+golden:
+- loop_measures
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution:mcool
+    source:
+      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+  noise_quantile:
+    level: runtime_slot
+    default: 0.95
+    source:
+      library: the quantile of the differences between control replicates above which a change is called real; no field
+        standard
+  measure_loops.common_support:
+    level: locked
+    default: center
+    source:
+    - paper: rao2014
+      where: the aggregate peak analysis (APA) procedure this value parameterizes; the paper leaves open which loops count
+        when samples differ
+    - library: 'a library choice, not a value from the paper (D98): a loop counts only where its centre pixel is finite
+        in every sample, equal weight per loop; pinned by the golden reference loop_measures'

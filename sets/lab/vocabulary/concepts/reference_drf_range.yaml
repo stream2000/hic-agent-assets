@@ -1,0 +1,5 @@
+name: reference_drf_range
+type: list
+unit: bp pair
+means: Distance [lower,upper] in bp. CustardPy differential CLI and Nakato 2023 DRF Methods use 0.5-2 Mb; DirectionalRelativeFreq
+  function defaults to 0-2 Mb.

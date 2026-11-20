@@ -1,0 +1,7 @@
+name: saddle_groups
+type: int
+unit: groups
+means: Number of equal-size E1 quantile groups of the saddle (cooltools digitize n_bins, qrange (0, 1)); no domain
+  standard, the strength changes with it.
+aliases:
+- n_groups

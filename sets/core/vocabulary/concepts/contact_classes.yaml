@@ -1,0 +1,9 @@
+name: contact_classes
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], also gives the contacts within A, within B and between A and B (the AA, BB and AB corner
+  blocks of the cis saddle) per sample, each judged against replicate variation; the default [] does not. Reads the saddle
+  compartment strength already computes, so it adds only the pair tables.'
+defaults:
+  default: []
+switch: true

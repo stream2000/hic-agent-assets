@@ -1,0 +1,44 @@
+operators:
+  tad_endpoints:
+    impl: tad_endpoints.py
+    does: First and last bin of each caller-supplied reference TAD; duplicate and bookended intervals merged as
+      classify_boundaries.sh.
+    inputs:
+      tads:
+        type: tad_set
+        count: &id001
+          min: 1
+          max: 1
+      reference_matrix:
+        type: matrix
+        count: *id001
+    outputs:
+      boundaries:
+        type: boundary_set
+        files: []
+    params:
+      bin_size:
+        type: int
+        basis: Width of each endpoint in bp; same as reference TAD resolution.
+      chroms:
+        type: list[string]
+        basis: Caller-selected chromosomes; empty means every matrix chromosome.
+        default: []
+    reads_facts:
+      tads:
+      - reference
+      - derivation
+      - called_on
+      - reference_members
+      reference_matrix:
+      - sample
+      - members
+      - reference
+    sources: []
+    reference:
+      source: CustardPy 32ec0351dcce0dd92c1c38da42970bea58958040; Nakato 2023 doi:10.1038/s41467-023-41316-4
+      script: docs/queries/custardpy-boundary-multifactor.md
+      basis: First and last bin of each caller-supplied reference TAD; duplicate and bookended intervals merged
+        as classify_boundaries.sh.
+    checks: []
+    report: []

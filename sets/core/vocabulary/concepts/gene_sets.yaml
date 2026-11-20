@@ -1,0 +1,5 @@
+name: gene_sets
+type: list[string]
+means: Gene annotation sets to annotate; first one supplies processed-DE coordinates.
+defaults:
+  default: []

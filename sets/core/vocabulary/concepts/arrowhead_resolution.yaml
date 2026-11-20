@@ -1,0 +1,5 @@
+name: arrowhead_resolution
+type: int
+unit: bp
+means: 'Bin size Juicer Arrowhead runs at. The Juicer wiki default is 10 kb for medium-depth and 5 kb for high-depth
+  maps; 25 kb (default) is the lab pipeline''s middle call and the resolution of the lab''s registered domains.'

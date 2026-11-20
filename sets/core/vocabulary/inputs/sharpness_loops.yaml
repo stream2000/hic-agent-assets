@@ -1,0 +1,9 @@
+name: sharpness_loops
+means: External loop set that classes compartment boundaries (compartment-boundary sharpness), optional.
+spec:
+  type: loop_set
+  select:
+    external_sets: $sharpness_loop_sets
+  count:
+    min: 0
+    max: 1

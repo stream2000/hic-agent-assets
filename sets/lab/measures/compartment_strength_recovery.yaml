@@ -1,0 +1,270 @@
+kind: measure
+measure: compartment_strength_recovery
+title: Compartment strength recovery
+says: 'How much of the compartment strength change under treatment the recovery condition restores, answered as
+  a class: within noise of the control and beyond noise of the treated condition -> back to control level; beyond
+  noise of both -> partial recovery; beyond noise of the control and within noise of the treated condition -> no
+  recovery; within noise of both -> not separable (on this data the measure cannot tell control from treated). The
+  quantity is the primary number of compartment_strength (the same pair table, decided once more against another
+  baseline condition). Beside the class, the recovered fraction (recovery - treated) / (control - treated) of the
+  compartment strength (saddle strength), from the condition means and as a range over replicate combinations, and
+  whether the denominator (control - treated) is larger than the difference between two control replicates of the
+  same quantity (fraction_status: ok; unreliable = the loss is within what two control replicates differ by, the
+  number is given and not to be read; no_ruler = no pair of control replicates).'
+user_says:
+- after the treatment is removed, does compartment strength return to the control level, recover partially, or not
+  recover
+unit: class; recovered fraction (1 = back to control level)
+sign: none
+source:
+  paper:
+  - schwarzer2017
+  - flyamer2017
+  tool: cooltools.saddle_strength through saddle (compartment_strength) against the control and against the treated
+    condition; recovery_status (status); recovery_range (recovery_fraction_of_means, recovery_fraction_min, recovery_fraction_max,
+    fraction_status)
+pair_value: absolute log2 ratio of the compartment strengths of two samples
+fragment: compartment-strength
+output: pairs
+beside:
+- family: compartment-family
+  fragment: compartment-strength-recovery
+  bind:
+    values: strength
+  as:
+    strength_recovery_range: recovery_range
+depends:
+- recovery_range
+- saddle
+- sample_pair_difference
+- pair_contrast
+- recovery_status
+needs:
+  samples: 2
+bias: As compartment_strength; equal depth matters especially (full and equal depth can give opposite readings of
+  "how much recovered").
+baselines:
+- pairs of control replicates
+- pairs of treated replicates
+- pairs of recovery replicates
+primary: Class (one row per depth branch; with several seeds an extra row across seeds)
+secondary:
+- Recovered fraction (recovery - treated) / (control - treated) with its range over replicate combinations, the
+  denominator and the control replicates' own difference (recovery_range summary)
+verdict:
+  by: recovery_status
+  compares:
+  - kind: second_baseline
+    baseline: treated_condition
+    compared: recovery_condition
+    when: recovery
+    what: the treated condition {baseline} against the recovery {compared}
+  to_reference: compartment_strength
+  to_treated:
+    by: pair_contrast
+    value: difference
+    direction: distance
+    directional: false
+    within: both
+    reference: treated_condition
+    result_key: compartment_strength_vs_treated
+  condition: recovery_condition
+  result_key: compartment_strength_recovery
+qualifiers: []
+fixed:
+  end points: the caller names the treated and recovery conditions; they are not guessed from names
+delivers:
+- quantity: Compartment strength recovery status
+  table: recovery_status/status.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - verdict_to_reference
+  - margin_to_reference
+  - verdict_to_treated
+  - margin_to_treated
+  - status
+  note: status is back_to_reference (back to control level), partial (partial recovery), none (no recovery), not_separable
+    (within noise of both the control and the treated condition; the measure cannot separate them), uncertain (seeds
+    disagree) or not_evaluable.
+- quantity: Compartment strength verdict with the treated condition as baseline
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - reference_condition
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: compartment_strength_vs_treated
+  note: The same per-pair strength difference table, decided once more with the treated condition as baseline; read
+    the rows whose condition is the recovery condition.
+- quantity: Recovered fraction of compartment strength (saddle strength), with its denominator against the control
+    replicates
+  table: recovery_range/summary.tsv
+  columns:
+  - branch
+  - depth_seed
+  - metric
+  - n_combinations
+  - recovery_fraction_min
+  - recovery_fraction_max
+  - recovery_fraction_of_means
+  - denominator
+  - ruler_max
+  - n_ruler_pairs
+  - denominator_vs_ruler
+  - fraction_status
+  where:
+    analysis: compartment_strength_recovery_fraction
+  note: 'recovery_fraction_of_means = (recovery - treated) / (control - treated) from the condition means (not clipped;
+    1 = back to control level, 0 = stays at the treated level); min and max over the combinations of one control,
+    one treated and one recovery replicate. denominator = control mean - treated mean; ruler_max = the largest difference
+    between two control replicates of the same quantity (n_ruler_pairs of them, same scale as the denominator);
+    denominator_vs_ruler: beyond_ruler_pairs when |denominator| is larger than every control pair, within_ruler_pairs
+    when not; fraction_status ok / unreliable (denominator within the control fluctuation: the fraction is given,
+    not to be read) / no_ruler. '
+limits:
+- text: 'The recovered fraction comes from replicate combinations, not a test; when the end points (control and
+    treated) are close, within the difference of two control replicates, it is unstable and fraction_status says
+    unreliable: read the class, not the ratio.'
+  when: {}
+card_value:
+- table: recovery_range/summary.tsv
+  where:
+    analysis: compartment_strength_recovery_fraction
+  rows_by:
+  - metric
+  value: recovery_fraction_of_means
+  label: Recovered fraction ((recovery - treated) / (control - treated); 1 = back to control, 0 = stays at treated)
+  also:
+  - - denominator (control - treated)
+    - denominator
+  - - difference of two control replicates
+    - ruler_max
+- table: recovery_range/summary.tsv
+  where:
+    analysis: compartment_strength_recovery_fraction
+  rows_by:
+  - metric
+  value:
+    share: fraction_status
+    equals: ok
+  label: 'Denominator larger than the difference of every two control replicates (ok: the fraction is to be read;
+    otherwise given but unreliable)'
+plots:
+- operator: plot_pairs
+depth_sensitive:
+  sensitive: true
+  basis: built on the saddle strength, which drifts a little with depth (+0.9% at 8-fold lower depth in a small-data
+    downsampling test)
+  source: 'downsampling on small data: lab report, not public (one sample
+    of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+e1_used:
+  says: 'the primary reading of compartment_strength: every sample''s bins grouped by the E1 of {pooled} (the reading
+    grouped by each sample''s own E1 has no recovery class)'
+  track:
+    step: pooled.raw
+    inputs:
+    - reference_matrices
+    - compartment_reference_matrices
+family: compartment_strength_recovery
+golden:
+- compartment_measures
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+      library: 'compartment scale: the resolution the data hold nearest 100 kb, the example resolution of the cooltools
+        compartment and saddle tutorials (vocabulary/scales/compartment_bin_size)'
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source:
+      library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+  compartment_axis:
+    level: runtime_slot
+    default: E1
+    source:
+      paper: lieberman_aiden2009
+      where: the first eigenvector as the compartment axis, oriented by GC
+    alternatives:
+    - value: gc
+      source:
+        paper: imakaev2012
+        where: the eigenvector most correlated with GC
+  compartment_method:
+    level: runtime_slot
+    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'eigs_cis on the cooler/mcool matrices: the recipe when every selected sample has a cooler/mcool at the bin
+        size (id part e1_recipe=cooltools_e1)'
+    - tool: CustardPy
+      version: 3.6.1
+      where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image: the recipe when
+        the selected samples are Juicer maps only (.hic-only, DESIGN 10.2 route 1; id part e1_recipe=juicer_pc1)'
+    alternatives:
+    - value: custardpy_juicer
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: Juicer PC1 (h1d) on the .hic
+    - value: cooltools
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: eigs_cis; a .hic-only sample is converted to a cooler first (route 2)
+  saddle_groups:
+    level: runtime_slot
+    default: 50
+    source:
+      library: 50 equal E1 quantile groups, the old library default (demo-v1 compartment-strength); no field standard
+    alternatives:
+    - value: 38
+      source:
+        tool: CustardPy
+        version: 3.5.1
+        where: cooltools_eigs.py N_GROUPS = 38
+  corner_bins:
+    level: profile_overridable
+    default: 10
+    source:
+      paper: schwarzer2017
+      where: 'methods: AA and BB from the top and bottom 20% of E1 (10 of 50 groups)'
+  saddle.qrange:
+    level: locked
+    default:
+    - 0
+    - 1
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'saddle digitize qrange (0, 1): every finite E1 value'
+  saddle.expected_value_col:
+    level: locked
+    default: balanced.avg
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: expected_cis balanced.avg
+id_parts:
+  e1_recipe:
+    cases:
+    - when:
+        compartment_method: custardpy_juicer
+      kind: juicer_pc1
+    - kind: cooltools_e1
+    note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
+      eigs_cis on the cooler); compartment_method follows the selected samples'' matrix format unless the call gives it'
+switches:
+- recovery

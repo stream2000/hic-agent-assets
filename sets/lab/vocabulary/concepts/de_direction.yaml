@@ -1,0 +1,3 @@
+name: de_direction
+type: string
+means: both, up, or down from already-computed effect.

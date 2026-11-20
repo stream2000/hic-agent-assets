@@ -1,0 +1,87 @@
+format: 1
+kind: fragment
+name: boundary-family
+does: 'Every boundary-family quantity for one window and one depth branch: each sample''s insulation and boundary calls, then the fragment of each quantity (boundary-retention, boundary-count-change, boundary-insulation-change, boundary-peaks; boundary-per-boundary-change with the switch per_boundary; boundary-gene-fraction when deg_sets is given; insulation-profile under the switch insulation_profile: the mean insulation-score profile around the control boundaries or one site set; insulation-track-correlation under the switch insulation_track_correlation: the correlation between the insulation tracks of the samples). Full depth includes it directly; equal depth includes same-depth first, then it, inside the depth block. The verdict (pair_contrast) is not here: it combines the pair tables of all branches and seeds, so it sits at the top level of the query template.'
+inputs:
+  matrices: {type: matrix}
+  reference: {type: boundary_set, count: {min: 1, max: 1}}
+  peaks: {type: peak_set, count: {min: 0}}
+  degs: {type: gene_set, count: {min: 0}}
+  tested_genes: {type: gene_set, count: {min: 0, max: 1}}
+  profile_sites: {type: peak_set, count: {min: 0, max: 1}, basis: 'The one site set named in profile_site_sets.'}
+parameters:
+  window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  windows: {type: 'list[int]', basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  threshold: {type: [string, float], basis: 'Threshold rule for calling boundaries (Li, Otsu or a number), used only in the step that calls boundaries.'}
+  support_fraction: {type: float, basis: 'Lower limit of the share of valid pixels for an evaluable bin (one rule shared by boundary calling, random positions and measurement).'}
+  match_tolerance_bins: {type: int, basis: 'Tolerance for two positions to count as one: starts at most this many bins apart (ends included); boundaries compare starts, loops compare each end separately.'}
+  tolerance_sweep_bins: {type: 'list[int]', basis: 'Further match tolerances (bins) at which boundary retention and gained boundaries are also given and judged, beside the main tolerance match_tolerance_bins (the main reading); empty = the main tolerance only.'}
+  noise_quantile: {type: float, basis: 'Noise cutoff for classifying each position (each boundary, each loop): this quantile of the differences between control replicates.'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  random_draws: {type: int, basis: Number of draws of the random baseline (also the number of label shuffles).}
+  random_seed: {type: int, basis: 'Seed of the random baseline, only for reproducibility.'}
+  peak_sets: {type: 'list[string]', basis: 'Peak sets used to see whether positions (boundaries, loop anchors) have a peak nearby; an empty list = peaks not looked at.'}
+  position_sets: {type: 'list[string]', basis: 'Switch: named sets of the control boundaries, each "name = atom & atom" (atoms: retained_any:<condition or sample>, retained_all:<condition or sample>, flag:<right condition>[/<right definition>], strength_retained(target=<condition or sample>, against=<control condition>, measure=insulation_depth, min_ratio=<ratio>) with no default, all; ! or ~ negates an atom); the peak-bearing share of each set and of the rest of its parent, each with its own random expectation, and the set against the rest with shuffled membership. The caller names every set and writes its rule; an empty list = none.'}
+  peak_replicates: {type: string, basis: 'How peak replicates of one condition are combined (reproducible, union, each).'}
+  peak_flank_bins: {type: int, basis: 'Bins added on each side of a position (boundary, loop anchor) before looking for a peak.'}
+  deg_sets: {type: 'list[string]', basis: Differentially expressed gene sets (external gene sets declaring their condition); an empty list = genes not looked at.}
+  gene_flank_max: {type: int, default: 300000, basis: Upper limit of the extension on each side when looking at genes near boundaries (from 0 in steps).}
+  gene_flank_step: {type: int, default: 10000, basis: Step of the extension when looking at genes near boundaries.}
+  per_boundary: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], classes each boundary as weakened, within noise or strengthened (one replicate against one replicate, cutoff from the differences between control replicates).'}
+  treated_condition: {type: [condition, 'null'], default: null, basis: 'The treated condition (for example degradation); given by the caller, not guessed from names.'}
+  insulation_baseline: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], compares the median insulation at the boundaries of the pooled control map, and its change relative to the control, with the same quantity at random evaluable bins on the same chromosome, as many (random_draws times); an empty list does not.'}
+  registered_sample_boundaries: {type: 'list[string]', default_from: dataset.registered_boundaries, basis: 'Switch: [enabled] takes each sample''s registered boundary calls at this bin size and window (the dataset''s files.boundaries, e.g. CustardPy insulation strong boundaries) as its boundaries at full depth instead of calling them on its insulation track; on by default when every selected sample has them at this bin size for every window; give [] to call boundaries on every sample. Equal-depth draws are always called (the registered calls exist only at each sample''s own depth).'}
+  registered_boundary_source: {type: string, basis: 'Which registered calls registered_sample_boundaries reads as each sample''s boundaries: boundaries (the dataset''s files.boundaries, e.g. CustardPy insulation strong boundaries at the window; the default) or domain_ends (the ends of its registered domain calls, files.features.tad, e.g. Juicer Arrowhead TADs: every domain start and end as a boundary bin). Read only with registered_sample_boundaries [enabled].'}
+  insulation_profile: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], gives the mean insulation-score profile of each sample around the control boundaries (and around the site set named in profile_site_sets): the 1D track profile at -profile_flank to +profile_flank, not the on-diagonal Hi-C pileup; on when insulation_profile is named, otherwise off.'}
+  profile_flank: {type: int, basis: 'Half-width of the insulation profile on each side of a position (bp), a multiple of the bin size.'}
+  profile_site_sets: {type: 'list[string]', default: [], basis: 'The name of one external site set (a peak set: CTCF peaks, TSS) around which the insulation profile is also drawn, beside the profile around the control boundaries; an empty list = the control boundaries only.'}
+  insulation_track_correlation: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], gives the Pearson correlation between the insulation tracks of every pair of samples; on when insulation_track_correlation is named, otherwise off.'}
+  depth_branch: {type: 'list[string]', default: [], basis: 'Set to [enabled] by the generated wiring on a family''s same-depth include; the family''s steps not redone at same depth read it. Not a caller''s parameter.'}
+  same_depth_seeds: {type: 'list[int]', default: [], basis: 'Set by the generated wiring on a family''s full-depth include to the family''s same-depth seeds ([] in its depth and halves blocks): the family''s full-depth steps that change when same depth runs read it (boundary family: full depth is called like the draws, registered calls read beside). Not a caller''s parameter.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+steps:
+- {include: boundary-strength, as: strength, bind: {matrices: matrices, reference: reference}}
+- {include: boundary-calls, as: calls, bind: {tracks: strength.tracks, matrices: matrices}, params: {chroms: $chroms, registered_sample_boundaries: $registered_sample_boundaries, registered_boundary_source: $registered_boundary_source, depth_branch: $depth_branch, same_depth_seeds: $same_depth_seeds}}
+- {id: registered_pairs, operator: replicate_retention, when: [$registered_sample_boundaries, $same_depth_seeds], in: {calls: calls.registered}, params: {pairs: all, match_tolerance_bins: $match_tolerance_bins, tolerance_sweep_bins: [], window: $window, result_key: registered_calls}, why: 'Same depth runs, so full depth is called here like the draws; the registered boundary calls (same evaluable filter) are read beside with the same rule: retention of each pair, both counts.'}
+- {include: boundary-retention, as: retention, bind: {calls: calls.calls, tracks: strength.tracks, reference: reference, support: strength.values}}
+- {include: boundary-count-change, as: count, bind: {summary: retention.pooled_summary}}
+- {include: boundary-insulation-change, as: insulation, bind: {calls: calls.calls, tracks: strength.tracks}}
+- {include: boundary-insulation-baseline, as: baseline, when: $insulation_baseline, bind: {reference: reference, tracks: strength.tracks, values: strength.values, matrices: matrices}}
+- {include: insulation-profile, as: profile, when: $insulation_profile, bind: {tracks: strength.tracks, reference: reference, sites: profile_sites}}
+- {include: insulation-track-correlation, as: track_correlation, when: $insulation_track_correlation, bind: {tracks: strength.tracks}}
+- {include: boundary-per-boundary-change, as: per_boundary, when: $per_boundary, bind: {values: strength.values}}
+- {include: boundary-gene-fraction, as: genes, when: $deg_sets, bind: {values: strength.values, degs: degs, tested: tested_genes}}
+- {include: boundary-peaks, as: peaks, when: $peak_sets, bind: {sets: calls.calls, peaks: peaks, tracks: strength.tracks, reference: reference, status: retention.pooled_features, values: strength.values}}
+outputs:
+  # export: false: a family output only a derived measure reads (inside the window block); the generator does not export it
+  calls: {type: boundary_set, from: calls.calls, export: false}
+  tracks: {type: insulation_track, from: strength.tracks, export: false}
+  retention_pairs: {type: metric_table, from: retention.pairs}
+  registered_boundary_pairs: {type: metric_table, from: registered_pairs, when: [$registered_sample_boundaries, $same_depth_seeds]}
+  retention_random: {type: random_baseline, from: retention.random_baseline}
+  pooled_retention: {type: metric_table, from: retention.pooled_summary}
+  count_pairs: {type: metric_table, from: count.pairs}
+  insulation_pairs: {type: metric_table, from: insulation.pairs}
+  insulation_values: {type: metric_table, from: insulation.values}
+  insulation_sample_medians: {type: metric_table, from: insulation.sample_medians, export: false}
+  pooled_insulation: {type: metric_table, from: strength.summary}
+  insulation_baseline: {type: random_baseline, from: baseline.baseline, when: $insulation_baseline}
+  insulation_observed: {type: sample_metric_table, from: baseline.observed, when: $insulation_baseline}
+  insulation_boundary_profile: {type: metric_table, from: profile.boundary_profile, when: $insulation_profile}
+  insulation_site_profile: {type: metric_table, from: profile.site_profile, when: [$insulation_profile, $profile_site_sets]}
+  insulation_track_correlations: {type: metric_table, from: track_correlation.correlation, when: $insulation_track_correlation}
+  per_boundary_pairs: {type: metric_table, from: per_boundary.pairs, when: $per_boundary}
+  per_boundary_reading: {type: metric_table, from: per_boundary.reading, when: $per_boundary}
+  per_boundary_positions: {type: metric_table, from: per_boundary.positions, when: $per_boundary}
+  per_boundary_consistent: {type: metric_table, from: per_boundary.consistent, when: $per_boundary}
+  gene_fractions: {type: metric_table, from: genes.fractions, when: $deg_sets}
+  gene_reading: {type: metric_table, from: genes.reading, when: $deg_sets}
+  peak_rates: {type: overlap_table, from: peaks.rates, when: $peak_sets}
+  peak_retained_vs_lost: {type: metric_table, from: peaks.retained_vs_lost, when: $peak_sets}
+  peak_per_sample: {type: overlap_table, from: peaks.per_sample, when: $peak_sets}
+  peak_per_sample_random: {type: random_baseline, from: peaks.per_sample_random, when: $peak_sets}
+  position_set_members: {type: metric_table, from: peaks.set_members, when: [$peak_sets, $position_sets]}
+  position_set_registry: {type: metric_table, from: peaks.set_registry, when: [$peak_sets, $position_sets]}
+  position_set_rates: {type: metric_table, from: peaks.set_rates, when: [$peak_sets, $position_sets]}
+  position_set_vs_rest: {type: metric_table, from: peaks.set_vs_rest, when: [$peak_sets, $position_sets]}

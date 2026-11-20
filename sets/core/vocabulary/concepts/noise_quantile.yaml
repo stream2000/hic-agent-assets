@@ -1,0 +1,5 @@
+name: noise_quantile
+type: float
+unit: quantile
+means: 'Noise cutoff for classifying each position (each boundary, each loop): this quantile of the differences
+  between control replicates.'

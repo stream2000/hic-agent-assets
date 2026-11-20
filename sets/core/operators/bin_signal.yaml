@@ -1,0 +1,43 @@
+operators:
+  bin_signal:
+    impl: bin_signal.py
+    does: 'Averages each registered 1D signal track (bedGraph intervals: ChIP-seq, ATAC, methylation, replication
+      timing ...) onto the Hi-C bins of each compartment track: a bin''s value is the mean of the signal over the bases
+      of the bin it covers, sum(value x overlap bp) / covered bp, with covered_bp beside it; bases no interval covers
+      and intervals with a missing value are left out, and a bin with no covered base has no value (never zero).
+      The bin''s E1 (the track''s GC-oriented compartment axis) is written in the same row. One row per Hi-C sample,
+      signal and bin; every Hi-C sample is paired with every signal. Refuses a signal on another assembly than the
+      map (both known), not 0-based half-open, or with no interval on any of the map''s chromosomes (another
+      spelling), instead of returning an empty or all-missing table; the bin sizes read are recorded.'
+    inputs:
+      tracks:
+        type: pc1_track
+        count: {min: 1}
+      signals:
+        type: signal_track
+        count: {min: 1}
+    outputs:
+      bins:
+        type: metric_table
+        files: [result/bin_signal/bins.parquet, result/bin_signal/bins.tsv]
+    params: {}
+    reads_facts:
+      tracks: [sample, condition, binning, reference]
+      signals: [sample, condition, signal_name, signal_unit, signal_normalization, coordinate_system, assembly, reference]
+    checks: []
+    report: [n_bins, n_signals, n_tracks]
+    sources: [_common.py]
+    reference:
+      source: 'pyBigWig 0.3 bigWig stats(chrom, start, end, type=''mean'', exact=True) on the Hi-C bins (the per-bin
+        mean deepTools 3.5.1 multiBigwigSummary BED-file reads, getScorePerBigWigBin.py line 107 bwh.stats(chrom,
+        start, end))'
+      script: null
+      lines: ''
+      same:
+      - 'The bin value is the mean over covered bases, uncovered bases left out, as pyBigWig stats(type=mean,
+        exact=True) on the bigWig the bedGraph was dumped from (golden reference compartment_signal).'
+      differs:
+      - 'Reads the bedGraph the engine imports, not a bigWig (the engine has no bigWig adapter). deepTools
+        multiBigwigSummary calls stats without exact=True, so it reads the bigWig''s zoom levels: on the reference
+        bins its values differ from the exact mean by a median 1.2 % (max 47 %) and the E1 correlations by at most
+        0.008; the exact mean is taken here.'

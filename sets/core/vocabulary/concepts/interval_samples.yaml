@@ -1,0 +1,9 @@
+name: interval_samples
+type: list[sample]
+unit: sample list
+means: Samples declared independent and counted in interval n; [] takes every registered sample on a side when
+  the sides come from the registry's grouping (treated_groups, comparison_groups), else requires independent_units
+  or verified registry independence. A merged map the registry lists as its own sample counts as that sample;
+  maps the engine pooled itself (pooled, members, source_samples facts) never count, even if named here.
+defaults:
+  default: []

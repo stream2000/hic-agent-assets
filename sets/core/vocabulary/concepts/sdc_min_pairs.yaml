@@ -1,0 +1,4 @@
+name: sdc_min_pairs
+type: int
+unit: boundaries
+means: Fewest boundaries within 15 Mb, with both gradients present, for a locus to get a sliding derivative correlation.

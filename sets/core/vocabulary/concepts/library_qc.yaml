@@ -1,0 +1,8 @@
+name: library_qc
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], reads the alignment / library statistics and sequencing batches the dataset registers
+  for each sample; on by default exactly when the dataset registers either, otherwise the item does not appear.'
+defaults:
+  default_from: dataset.library_qc
+switch: true

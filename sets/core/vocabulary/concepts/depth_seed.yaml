@@ -1,0 +1,6 @@
+name: depth_seed
+list: depth_seeds
+type: int
+unit: integer
+means: Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as
+  uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).

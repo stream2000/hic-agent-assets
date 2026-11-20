@@ -1,0 +1,28 @@
+objects:
+  matrix:
+  - matrix
+  expected:
+  - expected
+params:
+  view: chrom
+  weight: weight
+  flank: 100000
+facts:
+  matrix:
+    binning:
+      bin_size: 10000
+    weights:
+      weight:
+        ignore_diags: 2
+  expected:
+    source_matrix: matrix
+    weight_column: weight
+    view: chrom
+    ignore_diags: 2
+    bin_size: 10000
+trap:
+  expected:
+    source_matrix: another-matrix
+hint: 'Remove {expected} and rerun'
+replay:
+  provide: {}

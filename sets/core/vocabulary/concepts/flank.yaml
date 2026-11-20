@@ -1,0 +1,4 @@
+name: flank
+type: int
+unit: bp
+means: Half-window of the loop pileup (bp).

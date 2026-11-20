@@ -1,0 +1,9 @@
+name: matrix_pearson
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], gives the Pearson correlation of the contact counts of every pair of samples (HiCExplorer
+  hicCorrelate, not HiCRep SCC), at equal depth with the as-is value beside it; on when matrix_pearson_correlation is
+  named, otherwise off.'
+defaults:
+  default: []
+switch: true

@@ -1,0 +1,4 @@
+name: map_values
+type: string
+unit: map kind
+means: observed (raw or balanced contacts) or oe (observed over the map's own distance expected).

@@ -1,0 +1,7 @@
+name: decay_curves
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], delivers each sample''s P(s) curve (full depth only); an empty list does not.'
+defaults:
+  default: []
+switch: true

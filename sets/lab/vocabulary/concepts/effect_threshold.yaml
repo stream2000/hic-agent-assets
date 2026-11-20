@@ -1,0 +1,4 @@
+name: effect_threshold
+type: float
+unit: natural log1p relative-contact difference
+means: Strict abs(group mean DRF)>threshold combined with disjoint intervals; 0.7 in CustardPy and paper Methods.

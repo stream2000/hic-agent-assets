@@ -1,0 +1,9 @@
+name: fixed_tads
+means: One caller fixed external TAD set.
+spec:
+  type: tad_set
+  select:
+    external_sets: $fixed_tad_sets
+  count:
+    min: 1
+    max: 1

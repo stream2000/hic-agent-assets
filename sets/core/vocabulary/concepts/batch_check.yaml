@@ -1,0 +1,12 @@
+name: batch_check
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], a plan that compares conditions also groups the samples by how their libraries
+  are composed (cis fraction and distance-band shares of each matrix, library_batch_check) and compares those
+  groups with the conditions: the card says on its first screen that batch structure may be present only when
+  the two groupings disagree. On by default; the engine turns it off when fewer than three samples are selected;
+  [] leaves it out.'
+defaults:
+  default:
+  - enabled
+switch: true

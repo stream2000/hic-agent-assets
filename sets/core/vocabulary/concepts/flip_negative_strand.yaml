@@ -1,0 +1,5 @@
+name: flip_negative_strand
+type: bool
+unit: switch value
+means: Turn the pileup window of a site on the - strand so every site points the same way (coolpup.py
+  --flip_negative_strand); sites without a strand are not turned.

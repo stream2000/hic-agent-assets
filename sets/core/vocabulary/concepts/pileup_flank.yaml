@@ -1,0 +1,4 @@
+name: pileup_flank
+type: float
+unit: domain sizes
+means: Flank on each side of a domain in domain sizes (coolpup.py --rescale_flank); 1.0 makes the domain the central third of the pileup.

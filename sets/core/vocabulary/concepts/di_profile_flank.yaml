@@ -1,0 +1,4 @@
+name: di_profile_flank
+type: int
+unit: bp
+means: Half-width of the directionality-index profile on each side of a position (bp), a multiple of the bin size.

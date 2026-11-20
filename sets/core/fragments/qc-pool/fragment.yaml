@@ -1,0 +1,17 @@
+format: 1
+kind: fragment
+name: qc-pool
+does: 'Merges user-confirmed replicates: the raw integer counts of the same-condition samples listed in merge_samples are added up (merge_replicates, existing weights are not averaged), then rebalanced on their own with the balancing parameters recorded in the original weight column (rebalance_matrix). Delivers the merged map and its balancing status. The merged map does not count as a biological replicate.'
+inputs:
+  merge_matrices: {type: matrix, count: {min: 0}}
+parameters:
+  qc_weight: {type: string, basis: Named balancing column checked by QC; rebalancing after downsampling or pooling also writes this column; the original matrix is not changed.}
+  cis_only: {type: bool, default: false, basis: 'Rebalancing uses cis contacts only. The merged map takes it from the replicates'' weight records when they record it, and then the value given here does not apply.'}
+  trans_only: {type: bool, default: false, basis: 'Rebalancing uses trans contacts only. The merged map takes it from the replicates'' weight records when they record it, and then the value given here does not apply.'}
+  max_iters: {type: int, default: 2000, basis: 'Maximum number of balancing iterations (the limit measured in this project after small matrices did not converge in 200 iterations, not a field default).'}
+  rescale_marginals: {type: bool, default: true, basis: Weights are rescaled after balancing so that the marginals sum to 1.}
+steps:
+- {id: merge, operator: merge_replicates, in: {matrices: merge_matrices}, params: {rebalance: false}}
+- {id: balance, operator: rebalance_matrix, in: {matrix: merge, like: merge_matrices}, params: {inherit_contacts: true, cis_only: $cis_only, trans_only: $trans_only, max_iters: $max_iters, rescale_marginals: $rescale_marginals, weight: $qc_weight}}
+outputs:
+  pooled: {type: matrix, from: balance}

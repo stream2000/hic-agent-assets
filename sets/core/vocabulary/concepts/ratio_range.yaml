@@ -1,0 +1,6 @@
+name: ratio_range
+type: list
+unit: '[bp, bp]'
+means: Distances [lo, hi] whose log bins the P(s) ratio to the control is judged on (bin mid-distance, ends included).
+  Default 100 kb-10 Mb, its own setting (not taken from slope_ranges).
+in_question: genomic distance span of the P(s) ratio, [lo, hi] bp

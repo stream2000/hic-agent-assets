@@ -1,0 +1,8 @@
+name: adjacent_domains
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], also reads the contacts between adjacent domains (the O/E of the block between each
+  two neighbouring fixed domains, on the domains and expected of the intra-domain O/E); the default [] does not.'
+defaults:
+  default: []
+switch: true

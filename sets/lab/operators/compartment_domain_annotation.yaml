@@ -1,0 +1,54 @@
+operators:
+  compartment_domain_annotation:
+    impl: compartment_domain_annotation.py
+    actions:
+    - measure_features
+    does: Classifies separately computed TAD class coverage by source-ordered strict
+      majority rules.
+    inputs:
+      coverage:
+        type: metric_table
+        count:
+          min: 1
+          max: 1
+    outputs:
+      annotations:
+        type: metric_table
+        files:
+        - result/compartment_domain_annotation/annotations.*
+    params:
+      support_fraction:
+        type: float
+        default: 0.7
+        basis: Source annotateTAD.py thre=0.7; strict greater-than. Adjustable majority
+          threshold in [0.5,1).
+    reads_facts:
+      coverage:
+      - reference_set
+      - reference_pc1
+      - regions
+      - called_on
+      - derivation
+    checks: []
+    report: []
+    sources:
+    - _common.py
+    reference:
+      source: Original Analysis/05_Eigen/annotateTAD.py and classifyTAD.sh; oldscripts/TADannotation.ipynb
+        cell 2
+      same:
+      - Union coverage divided by full domain length; ordered strict threshold decisions
+        StrongA, WeakA (A total), StrongB, WeakB (B total), Perturbated (weak total),
+        ambiguous.
+      differs:
+      - Reference classes are fixed for all samples; duplicate coordinates collapsed;
+        missing/outside support explicit; only domains contained in a view region
+        passed to contact measurement.
+      - 'The strict >threshold decision is made in integer bases (covered_bp * denominator > numerator * domain_bp, the
+        threshold read as the decimal written), not on the float fractions: annotateTAD.py adds float fractions
+        (1/12 + 37/60 = 0.7000000000000001) and calls a domain at exactly 70% a majority class; here it is not
+        (found on a real domain, chr6:24500000-26000000, 2026-11-16). The image has no annotateTAD program, so the
+        paper''s strict inequality is kept as written, exactly.'
+      script: "Analysis/05_Eigen/annotateTAD.py (authors' analysis copy)"
+      script_sha256: 1801a59d34f44acc8427c014fd0677e60bcdea311f2b055e32bdc172815400e1
+      lines: annotation loop; notebook cell 2

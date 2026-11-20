@@ -1,0 +1,8 @@
+key: tad
+en: TAD (topologically associating domain)
+note: Dixon et al. 2012 / Nora et al. 2012 Nature; in this library it refers only to dataset-provided annotations
+  such as Arrowhead calls
+match: domain
+aliases:
+- tad
+- topologically associating domain

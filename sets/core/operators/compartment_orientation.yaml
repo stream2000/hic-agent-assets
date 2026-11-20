@@ -1,0 +1,29 @@
+operators:
+  compartment_orientation:
+    impl: compartment_orientation.py
+    does: 'The basis of orienting E1 by GC, one row per sample and region (chromosome or arm): which eigenvector the track''s E1 column holds (axis_index: 1 with the default compartment axis E1; with compartment_axis=gc the eigenvector most correlated with GC), the Pearson correlation of E1 with GC (positive after orientation means the sign was set, sign_set), the correlation of E2 with GC, and whether E2 correlates more strongly with GC than E1 (e2_stronger: E1 of these regions may reflect a difference between arms rather than A/B; the pc1_orientation check stops the run there unless it is accepted, user 2026-11-16). The numbers are the eigvec_index and gc_correlation compartment_call recorded in the track facts, not recomputed.'
+    inputs:
+      tracks:
+        type: pc1_track
+        count: {min: 1}
+    outputs:
+      orientation:
+        type: metric_table
+        files: [result/compartment_orientation]
+        headline:
+          columns: [sample, region, axis_index, r_e1_gc, r_e2_gc, e2_stronger]
+          rows: {}
+          note: 'One row per sample and region'
+    params:
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the table and the subdirectory depth_seed<seed>/, not used in the computation; null gives branch=main and no subdirectory.'}
+    reads_facts:
+      tracks: [sample, condition, gc_correlation, eigvec_index]
+    checks: []
+    report: [n_e2_stronger_regions, n_sign_not_set]
+    sources: [_common.py]
+    reference:
+      source: none
+      script: none
+      basis: 'Written here; only writes the correlations compartment_call already computed (eigs_cis.py gc_correlations) into a table. The orientation rule is compartment_call''s (Lieberman-Aiden 2009; cooltools eigs_cis phasing_track); "mark the regions where E2 correlates more strongly with GC" is quantity 8 of the layered set''s measure list (MEASURES.md).'
+      same: []
+      differs: []

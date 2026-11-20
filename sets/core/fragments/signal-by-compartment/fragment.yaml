@@ -1,0 +1,11 @@
+format: 1
+kind: fragment
+name: signal-by-compartment
+does: 'A 1D signal in A against B compartment bins: for every Hi-C sample and signal, the bins with E1 > 0 (A) and E1 < 0 (B) (Lieberman-Aiden 2009: positive GC-oriented E1 = A), n, mean and median of the bin signal means in each, the two-sided Mann-Whitney U test between them and its effect size auc (class_comparison on the binned table of compartment-signal-bins).'
+inputs:
+  bins: {type: metric_table, count: {min: 1, max: 1}}
+parameters: {}
+steps:
+- {id: classes, operator: class_comparison, in: {table: bins}, params: {value_column: value, value_name: signal, class_column: e1, class_sign: true, classes: [], by: [sample, condition, signal], result_key: signal_by_compartment}}
+outputs:
+  comparison: {type: metric_table, from: classes.comparison}

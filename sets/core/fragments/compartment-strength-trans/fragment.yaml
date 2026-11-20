@@ -1,0 +1,21 @@
+format: 1
+kind: fragment
+name: compartment-strength-trans
+does: 'Measures interchromosomal compartment strength (trans saddle): each sample''s trans expected (one mean contact per chromosome pair), then a trans saddle with bins grouped by quantiles of the same binning E1 as cis (reference_track); strength defined as for compartment strength, (AA+BB)/(AB+BA), with the corner blocks the most extreme corner_bins groups; one number per sample, arranged as a pair table of |log2(Sa/Sb)| for every pair of samples, passed to the replicate-versus-replicate verdict. Strength per chromosome pair as well (region_strength). The matrices must keep trans contacts: the original maps at full depth, genome-wide downsampling at equal depth (same-depth with scope=genome).'
+inputs:
+  matrices: {type: matrix}
+  reference_track: {type: pc1_track, count: {min: 1, max: 1}}
+parameters:
+  view: {type: string, basis: 'View for compartments and the saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  chroms: {type: 'list[string]', basis: 'Chromosomes analysed; at least two.'}
+  saddle_groups: {type: int, basis: 'Number of saddle groups by the binning E1 (quantile cuts); not a field standard, and the strength values change with the number of groups.'}
+  corner_bins: {type: int, basis: 'Number of most extreme saddle groups taken as the AA, BB and AB corner blocks for compartment strength.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seeds for equal-depth downsampling; one draw per seed given, and calls that disagree between seeds are marked uncertain. Not biological replicates.'}
+steps:
+- {id: expected, operator: expected, in: {matrix: matrices}, for_each: matrices, params: {contact_type: trans, view: $view, chroms: $chroms, weight: weight, chunksize: 10000000}, why: 'O/E denominator of the trans saddle (one balanced.avg per chromosome pair); view and balancing column as for cis.'}
+- {id: saddle, operator: saddle, in: {matrix: matrices, expected: {from: expected.expected, match: sample}, reference_track: reference_track}, for_each: matrices, params: {contact_type: trans, view: $view, chroms: $chroms, n_groups: $saddle_groups, corner_bins: $corner_bins, depth_seed: $depth_seed}}
+- {id: pairs, operator: sample_pair_difference, in: {values: saddle.metrics}, params: {value: compartment_strength_trans, difference: abs_log2_ratio, result_key: compartment_strength_trans}}
+outputs:
+  strength: {type: compartment_metrics, from: saddle.metrics}
+  pair_strength: {type: compartment_region_strength, from: saddle.regions}
+  pairs: {type: metric_table, from: pairs}

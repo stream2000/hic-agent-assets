@@ -1,0 +1,16 @@
+key: verdict.recovery_status
+en: Recovery call
+note: 'Outcome: back to control level / partial recovery / no recovery'
+# a combined verdict (core tools/render.py combined()): the card, catalog and listing words of its classes
+classes:
+  back_to_reference: back to the reference level
+  partial: partial recovery
+  none: no recovery
+  not_separable: not separable (reference and treated alike on this quantity)
+legend: 'Recovery: back to the reference level / partial recovery / no recovery / not separable, each clear or marginal.'
+reads: judged as recovery against replicate variation
+judged: where the recovery ended up, against the replicate variation
+filter: recovery
+switch_words:
+  recovery: for a recovery condition
+short_legend: 'Recovery classes carry clear or marginal the same way.'

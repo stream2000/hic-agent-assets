@@ -1,0 +1,4 @@
+name: rescale_marginals
+type: bool
+unit: yes/no
+means: Weights are rescaled after balancing so that the marginals sum to 1.

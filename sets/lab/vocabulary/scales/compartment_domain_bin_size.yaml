@@ -1,0 +1,8 @@
+name: compartment_domain_bin_size
+family: compartment-domain-family
+says: 'fixed domains annotated by reference compartments: contacts and processed continuous ChIP signal'
+type: int
+unit: bp
+means: Analysis resolution of the compartment-domain family.
+basis: One shared resolution for reference PC1 and fixed-domain contact O/E; source PC1 at 100 kb, user may choose
+  finer matrices.

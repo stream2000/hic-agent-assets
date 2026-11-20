@@ -1,0 +1,7 @@
+key: insulation_score
+en: Insulation score
+note: Cooltools reports log2_insulation_score_<window> (Crane et al. 2015). Lower scores indicate stronger insulation.
+match: insulation
+aliases:
+- insulation
+- insulation score

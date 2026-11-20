@@ -1,0 +1,242 @@
+"""condition_region_maps: one contact map per condition of a region (pair), as a map display reads it, and the log2
+ratio of each condition's map over the control's (core group C01).
+
+cooler/mcool maps. Per condition, two or more replicates have their raw counts added and the sum rebalanced as the
+replicates' weight column records (merge_replicates with like bound, max_iters 2000, the pooled-map rule of
+condition_merged_loops and pooled-reference); a condition with one sample is its own map. Maps of different
+conditions are compared at equal depth: with two or more conditions, every map is drawn per chromosome (cis) to the
+lowest cis contacts among the maps on the region's chromosomes (downsample_matrix, scope chromosome_cis, one seed) and
+rebalanced like the map it came from (rebalance_matrix, cis per chromosome, max_iters 2000), as condition_merged_loops
+draws its maps. The region's pixels of every map are cooler_region_matrix's (the same pixel table as
+hic_region_matrix gives for a .hic): raw counts, balanced values, or O/E over the map's own cis expected.
+
+values=pearson gives the correlation map of each map (cooler_region_matrix: Pearson correlation between the rows of the
+map's O/E over its whole chromosome, Lieberman-Aiden et al. 2009; the expected is the map's own with view=chrom), on the
+same merged and equal-depth maps as the other values; no ratio is made of it.
+
+The ratio (values=observed only) is read on the depth-matched maps (full depth when equal_depth is off or only one
+condition is there, said in the table): each map scaled to contacts per 10 million on the first region's chromosome
+(CustardPy JuicerMatrix "RPM": x 1e7 / the chromosome matrix sum), then log2((a + p) / (b + p)) pixel by pixel with
+the pseudocount p in those units (CustardPy drawSquareRatioPair: log1p of each RPM map, i.e. p = 1), a = the
+condition's map, b = the control's. The dense region matrices are cooler's own fetch (0 where no contact, NaN at a
+masked bin), so an empty pixel of one map is a 0, not a missing value.
+
+.hic maps (Juicer). A .hic cannot be summed and rebalanced in place, so a condition with two or more .hic replicates
+has no merged map (a maps row says so); each sample's own map is the hic_region_matrix table bound to hic_pixels. No
+equal-depth draw and no ratio either (both need the counts of a cooler): said in the maps rows.
+
+The merged maps and the draws are made under the step's staging area and deleted once read; only the tables are kept."""
+import shutil
+from dataclasses import replace
+
+import cooler
+import numpy as np
+import pandas as pd
+from scipy import ndimage
+
+from hicagent.asset_api import StepInput
+
+from . import cooler_region_matrix, downsample_matrix, expected, rebalance_matrix
+from ._common import outputs, write_table
+from ._limits import DataUnavailable
+from .condition_merged_loops import _defaults, _merged
+
+ID = ['branch', 'depth_seed', 'sample', 'condition', 'n_replicates', 'members', 'map', 'cis_contacts']
+MAPS = ID + ['n_pixels', 'not_evaluable']
+RATIO_ID = ['branch', 'depth_seed', 'condition', 'sample', 'reference_condition', 'reference_sample']
+RATIO = RATIO_ID + cooler_region_matrix.COLUMNS + ['value_a', 'value_b']
+PER = 1e7   # CustardPy JuicerMatrix("RPM"): the chromosome matrix scaled to 10 million contacts
+HIC_MERGE = ('no merged map: a .hic cannot be summed and rebalanced in place (Juicer keeps its normalization vectors '
+             "per file); each replicate's own map is given, or use the cooler/mcool of the same samples")
+HIC_COMPARE = ('no equal-depth draw and no ratio for .hic maps: both need the counts of a cooler (downsample_matrix, '
+               'rebalance_matrix); use the cooler/mcool of the same samples')
+
+
+def _cis(obj, chroms):
+    clr = cooler.Cooler(obj.uri)
+    return {c: int(downsample_matrix._cis_pixels(clr, c)['count'].sum()) for c in chroms}
+
+
+def _chrom_total(clr, chrom, balance):
+    """The chromosome matrix sum as CustardPy's np.nansum of the dense matrix takes it (an off-diagonal pixel twice)."""
+    pixels = clr.matrix(balance=balance, as_pixels=True, join=False)
+    lo, hi = clr.extent(chrom)
+    column = 'balanced' if balance else 'count'
+    total = 0.0
+    for i in range(lo, hi, 2000):   # rows of bins per chunk; only memory
+        part = pixels[i:min(i + 2000, hi), lo:hi]
+        values = part[column].to_numpy(dtype=float)
+        diagonal = (part['bin1_id'] == part['bin2_id']).to_numpy()
+        total += 2 * np.nansum(values) - np.nansum(values[diagonal])
+    return total
+
+
+def _dense(obj, params, sizes):
+    """The region's dense matrix of one map in contacts per 10 million on the first region's chromosome."""
+    clr = cooler.Cooler(obj.uri)
+    first = cooler_region_matrix.region(params['region'], sizes)
+    second = cooler_region_matrix.region(params.get('region2') or params['region'], sizes)
+    balance = False if params['normalization'] == 'NONE' else params['normalization']
+    mat = clr.matrix(balance=balance).fetch(f'{first[0]}:{first[1]}-{first[2]}', f'{second[0]}:{second[1]}-{second[2]}')
+    return np.asarray(mat, dtype='float64') * (PER / _chrom_total(clr, first[0], balance)), first, second, int(clr.binsize)
+
+
+def ratio_table(a, b, first, second, binsize, sizes, pseudocount, median_filter=1):
+    """log2((a + p) / (b + p)) of two dense region matrices (rows: first region's bins, columns: second's), as the
+    stored upper triangle's pixels (an intra-region map keeps i <= j), NaN where either map is NaN. median_filter > 1
+    smooths the ratio with a square median filter of that side (CustardPy drawSquareRatioPair: 3)."""
+    ratio = np.log2((a + pseudocount) / (b + pseudocount))
+    if int(median_filter) > 1:
+        bad = ~np.isfinite(ratio)
+        ratio = ndimage.median_filter(np.where(bad, 0.0, ratio), int(median_filter))
+        ratio[bad] = np.nan
+    i, j = np.indices(ratio.shape)
+    s1 = first[1] // binsize * binsize + i * binsize
+    s2 = second[1] // binsize * binsize + j * binsize
+    keep = (s1 <= s2) if first[0] == second[0] else np.ones_like(ratio, dtype=bool)
+    keep &= np.isfinite(a) | np.isfinite(b)
+    return pd.DataFrame({'chrom1': first[0], 'start1': s1[keep], 'end1': np.minimum(s1[keep] + binsize, sizes[first[0]]),
+                         'chrom2': second[0], 'start2': s2[keep], 'end2': np.minimum(s2[keep] + binsize, sizes[second[0]]),
+                         'value': ratio[keep], 'value_a': a[keep], 'value_b': b[keep]})
+
+
+def _pixels(ctx, obj, params, tag):
+    """The region's pixel table of one map (cooler_region_matrix; with values=oe or pearson, over the map's own cis expected)."""
+    inputs = {'matrix': [obj], 'expected': []}
+    if params['values'] in ('oe', 'pearson'):   # pearson correlates the rows of the same O/E (view=chrom: the chromosome)
+        exp_params = dict(_defaults('expected.yaml', 'expected'), view='chrom', chroms=[],
+                          weight='weight' if params['normalization'] == 'NONE' else params['normalization'])
+        e = expected.run(replace(ctx, staging=ctx.staging / f'expected-{tag}'), {'matrix': [obj]}, exp_params)
+        inputs['expected'] = [StepInput(f'expected:{tag}', 'expected_table', e.files['expected'], None,
+                                        dict(e.facts['expected'], source_matrix=obj.object_id))]
+    keys = ('region', 'region2', 'resolution', 'normalization', 'values')
+    r = cooler_region_matrix.run(replace(ctx, staging=ctx.staging / f'pixels-{tag}'), inputs,
+                                 {k: params.get(k) for k in keys})
+    return pd.read_csv(r.files['pixels'], sep='\t', float_precision='round_trip', dtype={'chrom1': str, 'chrom2': str})
+
+
+def _hic(inputs, params):
+    """The .hic route: each sample's hic_region_matrix table as its map; merging, equal depth and ratio said unavailable."""
+    rows, tables, by_condition = [], [], {}
+    for obj in inputs['hic_pixels']:
+        by_condition.setdefault(obj.facts.get('condition'), []).append(obj)
+    for condition, members in by_condition.items():
+        if len(members) > 1:
+            rows.append(dict(branch='main', depth_seed=np.nan, sample=f'merged_{condition}', condition=condition,
+                             n_replicates=len(members), members=', '.join(sorted(m.facts['sample'] for m in members)),
+                             map='not made', cis_contacts=np.nan, n_pixels=0, not_evaluable=HIC_MERGE))
+        for obj in members:
+            pixels = pd.read_csv(obj.path, sep='\t', float_precision='round_trip', dtype={'chrom1': str, 'chrom2': str})
+            base = dict(branch='main', depth_seed=np.nan, sample=obj.facts['sample'], condition=condition, n_replicates=1,
+                        members=obj.facts['sample'], map='the sample itself (.hic)', cis_contacts=np.nan)
+            note = HIC_COMPARE if len(by_condition) > 1 else ''
+            rows.append(dict(base, n_pixels=len(pixels), not_evaluable=note))
+            tables.append(pixels.assign(**base))
+    return rows, tables, {}, len(by_condition), sum(len(v) > 1 for v in by_condition.values())
+
+
+def run(ctx, inputs, params):
+    if params['values'] == 'pearson' and params.get('map_kind', 'contact') != 'correlation':
+        raise ValueError('a correlation map is not a contact map: values=pearson is only for the correlation-map measures (contact_correlation_map for cooler/mcool, contact_correlation_map_juicer for .hic); a contact map takes values observed or oe')
+    if inputs.get('hic_pixels') and not inputs.get('matrices'):
+        rows, tables, ratios_of, n_conditions, n_merged = _hic(inputs, params)
+        target, source = None, 'hic'
+    else:
+        rows, tables, ratios_of, target, n_conditions, n_merged = _cooler(ctx, inputs, params)
+        source = 'cooler'
+    columns = ID + cooler_region_matrix.COLUMNS
+    pixels = pd.concat(tables, ignore_index=True)[columns] if tables else pd.DataFrame(columns=columns)
+    ratios = pd.concat(ratios_of, ignore_index=True)[RATIO] if ratios_of else pd.DataFrame(columns=RATIO)
+    norm = params['normalization']
+    if source == 'hic':   # the Juicer normalization the dumps were made with
+        norm = next((o.facts.get('normalization') for o in inputs['hic_pixels'] if (o.facts or {}).get('normalization')), norm)
+    facts = {'region': params['region'], 'region2': params.get('region2') or params['region'],
+             'bin_size': int(params['resolution']), 'normalization': norm, 'values': params['values'],
+             'equal_depth': bool(target), 'source_format': source, 'pseudocount': float(params['pseudocount']),
+             'ratio_per': PER, 'median_filter': int(params['median_filter'])}
+    where = 'result/condition_region_maps'
+    (ctx.staging / where).mkdir(parents=True, exist_ok=True)
+    p = write_table(ctx, f'{where}/pixels.parquet', pixels, facts, tsv=True)
+    m = write_table(ctx, f'{where}/maps.parquet', pd.DataFrame(rows, columns=MAPS), facts, tsv=True)
+    r = write_table(ctx, f'{where}/ratios.parquet', ratios, facts, tsv=True)
+    return outputs({'pixels': p, 'maps': m, 'ratios': r}, facts={'pixels': facts, 'maps': facts, 'ratios': facts},
+                   stats={'conditions': n_conditions, 'merged': n_merged, 'ratio_pixels': int(len(ratios)),
+                          'equal_depth_cis_contacts': {c: int(n) for c, n in target.items()} if target else None})
+
+
+def _cooler(ctx, inputs, params):
+    by_condition = {}
+    for obj in inputs['matrices']:
+        by_condition.setdefault(obj.facts['condition'], []).append(obj)
+    clr = cooler.Cooler(inputs['matrices'][0].uri)
+    sizes = {str(c): int(n) for c, n in clr.chromsizes.items()}
+    chroms = sorted({cooler_region_matrix.region(params['region'], sizes)[0],
+                     cooler_region_matrix.region(params.get('region2') or params['region'], sizes)[0]})
+    work = replace(ctx, staging=ctx.staging / '_work')
+    rows, tables, made, maps = [], [], [], {}
+    for k, (condition, members) in enumerate(by_condition.items()):
+        names = ', '.join(sorted(m.facts['sample'] for m in members))
+        sample = members[0].facts['sample'] if len(members) == 1 else f'merged_{condition}'
+        base = dict(branch='main', depth_seed=np.nan, sample=sample, condition=condition, n_replicates=len(members),
+                    members=names, cis_contacts=np.nan)
+        here = replace(work, staging=work.staging / str(k))
+        try:
+            obj, how = _merged(here, members, condition, {})
+        except (ValueError, DataUnavailable) as exc:   # the merged map did not balance: said, the others go on
+            rows.append(dict(base, map='not made', n_pixels=0, not_evaluable=str(exc)))
+            continue
+        cis = _cis(obj, chroms)
+        base.update(map=how, cis_contacts=float(sum(cis.values())))
+        pixels = _pixels(here, obj, params, 'main')
+        rows.append(dict(base, n_pixels=len(pixels), not_evaluable=''))
+        tables.append(pixels.assign(**base))
+        made.append((here, obj, cis, base, condition))
+        maps[('main', condition)] = (obj, base)
+    target = None
+    if len(made) > 1 and params['equal_depth']:   # a switch list: [enabled] on, [] off
+        # comparisons at equal depth: every map drawn per chromosome to the lowest cis contacts among the maps there
+        target = {c: min(cis[c] for _, _, cis, _, _ in made) for c in chroms}
+        seed = int(params.get('depth_seed') or 0)
+        draw_params = dict(_defaults('downsample_matrix.yaml', 'downsample_matrix'), scope='chromosome_cis',
+                           seed=seed, target_contacts=target, chroms=chroms)
+        bal_params = dict(_defaults('rebalance_matrix.yaml', 'rebalance_matrix'), cis_only=True, max_iters=2000,
+                          chroms=chroms, weight='weight' if params['normalization'] == 'NONE' else params['normalization'])
+        for here, obj, cis, base, condition in made:
+            base = dict(base, branch='depth', depth_seed=seed,
+                        map=base['map'] + '; drawn per chromosome to the lowest cis contacts among the maps, rebalanced cis')
+            depth = replace(here, staging=here.staging / 'depth')
+            try:
+                d = downsample_matrix.run(replace(depth, staging=depth.staging / 'draw'), {'matrix': [obj], 'reference': []}, draw_params)
+                drawn = StepInput(f'drawn:{condition}', 'matrix', d.files['matrix'], None, d.facts['matrix'])
+                b = rebalance_matrix.run(replace(depth, staging=depth.staging / 'balance'), {'matrix': [drawn], 'like': [obj]}, bal_params)
+            except (ValueError, DataUnavailable) as exc:
+                rows.append(dict(base, n_pixels=0, not_evaluable=f'equal depth: {exc}'))
+                continue
+            balanced = StepInput(f'equal:{condition}', 'matrix', b.files['matrix'], None, b.facts['matrix'])
+            base['cis_contacts'] = float(sum(_cis(balanced, chroms).values()))
+            pixels = _pixels(depth, balanced, params, 'depth')
+            rows.append(dict(base, n_pixels=len(pixels), not_evaluable=''))
+            tables.append(pixels.assign(**base))
+            maps[('depth', condition)] = (balanced, base)
+    ratios = _ratios(maps, params, sizes, 'depth' if target else 'main')
+    shutil.rmtree(work.staging, ignore_errors=True)   # the merged maps, the draws and the intermediates
+    return rows, tables, ratios, target, len(by_condition), sum(len(v) > 1 for v in by_condition.values())
+
+
+def _ratios(maps, params, sizes, branch):
+    """Each condition's map over the control's on one branch (values=observed; the control from reference_condition)."""
+    control = params.get('reference_condition')
+    if params['values'] != 'observed' or control is None or (branch, control) not in maps:
+        return []
+    b, ref = maps[(branch, control)]
+    dense_b, first, second, binsize = _dense(b, params, sizes)
+    out = []
+    for (br, condition), (obj, base) in maps.items():
+        if br != branch or condition == control:
+            continue
+        dense_a = _dense(obj, params, sizes)[0]
+        table = ratio_table(dense_a, dense_b, first, second, binsize, sizes, float(params['pseudocount']),
+                            params.get('median_filter', 1))
+        out.append(table.assign(branch=branch, depth_seed=base['depth_seed'], condition=condition, sample=base['sample'],
+                                reference_condition=control, reference_sample=ref['sample']))
+    return out

@@ -1,0 +1,8 @@
+name: differential_test
+type: list[string]
+unit: switch
+switch: true
+means: 'Switch: given [enabled], the replicate-aware differential test of a region''s bin pairs (diffHic) beside
+  the contact maps; an empty list does not test.'
+defaults:
+  default: []

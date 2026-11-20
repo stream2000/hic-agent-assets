@@ -1,0 +1,219 @@
+format: 1
+kind: query
+name: compartment-stratified-domains
+title: Fixed TAD contacts and processed ChIP signal by reference compartment class
+question: How do contacts inside the same fixed TADs and processed ChIP signal change relative to reference samples
+  in strong and weak A and B compartment classes?
+questions:
+- Compare fixed domains by reference compartment classes, including continuous histone signal and missing support.
+use_when: 'Caller fixed TADs, a reference pooled map or reference replicates (or a registered reference PC1 track),
+  sample matrices and processed continuous ChIP tracks are available; reference identity and class thresholds must
+  stay fixed across all samples. The paper (Nakato 2023 Fig. 6) mode: reference_pc1_sets names the registered HiC1Dmetrics
+  PC1, signal_baseline is empty for ChIP effects that are already against their control.'
+avoid_when: Calling new TADs independently per sample; raw ChIP sequencing alignment or peak calling.
+requires: []
+template_limits:
+- 'Associations across TADs (feature_association/associations.tsv): reference_e1_vs_contact_change correlates each
+  TAD''s reference E1 (reference_e1_mean) with its contact change; signal_change_vs_contact_change correlates its
+  processed-signal change with its contact change on the same TAD and condition. A change is the condition mean
+  against the reference-member mean at that TAD (association_change), the reference condition itself left out. The
+  strata reference_e1_mean > 0 and < 0 are the A and B sides of the GC-oriented reference E1; the residual line
+  removes the mean of each annotation class (the four classes and the unclassified labels) from both quantities.'
+measures:
+- measure: compartment_domain_reference
+- measure: compartment_domain_contact_change
+  primary: true
+- measure: compartment_domain_signal_change
+- measure: compartment_domain_pileup_change
+- measure: compartment_domain_association
+standard_defaults:
+  chroms:
+    name: "Published CustardPy standard (Nakato et al. 2023 Fig. 6): compartment-class products"
+    rule: every chromosome the registered matrices cover, except chrY and chrM
+    source: 'Nakato et al. 2023 Fig. 6 products as the authors saved them: fixed-domain classes and class beds with
+      chrX (Hi-C/Manuscript_data/Analysis/05_Eigen/*/25000_blocks.annotated2.tsv, Compartment.VC_SQRT.genome.*.bed)
+      and the coolpup pileups of those lists (02_TAD_Average_plot/coolpup.sh, no chromosome restriction; coolpup
+      excludes chrY and chrM by default)'
+parameter_overrides:
+  chroms:
+    default_from: dataset.matrix_chroms_except:chrY,chrM
+    basis: 'Chromosomes analysed. Default (lab standard, the authors'' Fig. 6 products): every chromosome the registered
+      matrices cover except chrY and chrM; a dataset''s own defaults.chroms or the call''s chroms replaces it, and
+      registered domains or PC1 bins on chromosomes it leaves out are marked excluded_by_chroms.'
+# ---- generated below by tools/render.py from measures/ and vocabulary/; not written by hand ----
+parameters:
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  conditions: {type: 'list[condition]', default_from: dataset.other_conditions, basis: 'The conditions compared with the control, the control itself excluded.'}
+  groups: {type: mapping, default: {}, dataset_default: false, basis: 'Groups given by the caller, group names used as condition names; empty = group by the dataset''s conditions.'}
+  exclude_samples: {type: 'list[sample]', default: [], basis: Samples left out of the analysis.}
+  bin_size: {type: int, default_from: 'dataset.shared_resolution_near:100000', dataset_default: false, basis: 'Analysis resolution.One shared resolution for reference PC1 and fixed-domain contact O/E; source PC1 at 100 kb, user may choose finer matrices.'}
+  chroms: {type: 'list[string]', basis: 'Chromosomes analysed. Default (lab standard, the authors'' Fig. 6 products): every chromosome the registered matrices cover except chrY and chrM; a dataset''s own defaults.chroms or the call''s chroms replaces it, and registered domains or PC1 bins on chromosomes it leaves out are marked excluded_by_chroms.', default_from: 'dataset.matrix_chroms_except:chrY,chrM'}
+  view: {type: string, default: chrom, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  compartment_axis: {type: string, default: E1, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1 the pc1_orientation check stops the run, and gc is one way on.'}
+  weight: {type: [string, bool], default: weight, basis: Name of the balancing weight column; false uses raw counts.}
+  ignore_diags: {type: int, default: 0, basis: Near-diagonal offsets excluded from cis expected and fixed-domain O/E; identical mask for both.}
+  class_method: {type: string, default: quartile, basis: 'Reference PC1 classification: quartile uses all finite regional PC1; signed uses separate positive and negative quantiles.'}
+  missing_class: {type: string, default: StrongB, basis: 'Class of a bin without a finite PC1 in the quartile rule: StrongB (what the lab''s classifyCompartment.py in the CustardPy image does, user 2026-11-16: the newest tool''s behaviour) or unclassified (the 2023 version and the authors'' saved class files).'}
+  reference_pc1_sets: {type: 'list[string]', default: [], basis: 'Switch: the name of a registered PC1 track (a bedGraph registered as a signal set, one PC1 value per bin, nan where missing, e.g. the HiC1Dmetrics PC1 of the merged control) used as the reference compartment track in place of computing E1 from the reference matrix; empty = computed. The pc1_orientation check applies to it.'}
+  signal_baseline: {type: string, default_from: 'param:reference_condition', basis: 'The condition whose processed-signal samples are the baseline of the signal changes; empty = the signal samples are read on their own (class distributions and tests only, no change against a baseline), as for a processed signal that already is an effect against its control. Default: the reference condition.'}
+  pileup_classes: {type: list, default: [StrongA, WeakA, WeakB, StrongB], basis: 'Annotation classes of the fixed domains piled up (domain-rescaled local pileup, one per class); all = every domain.'}
+  pileup_nshifts: {type: int, default: 10, basis: Random shifted control windows per domain that give the expected of the pileup (coolpup.py --nshifts).}
+  pileup_seed: {type: int, default: 42, basis: 'Seed of the random control shifts of the pileup, only for reproducibility; the same objects and seed give the same pileup.'}
+  sign_quantile: {type: float, default: 0.5, basis: Split quantile of positive PC1 and complementary quantile of negative PC1 for the optional signed rule.}
+  domain_coverage_fraction: {type: float, default: 0.7, basis: Strict minimum fraction of full fixed-domain bases covered by one reference class or the source cumulative classes.}
+  association_change: {type: string, default: log2_ratio, basis: 'Which per-object change the associations read: log2_ratio (log2 of the condition mean over the reference mean, defined for positive values only; the usual scale of a fold change) or difference (condition mean minus reference mean).'}
+  bootstrap_reps: {type: int, default: 1000, basis: Number of bootstrap resamples behind an interval; 0 = no interval.}
+  bootstrap_seed: {type: int, default: 714, basis: 'Seed of the bootstrap resampling, only for reproducibility: the same objects and seed give the same interval.'}
+  fixed_tad_sets: {type: 'list[string]', basis: 'Caller fixed TAD set names; exactly one set, reused in all samples.'}
+  signal_sets: {type: 'list[string]', basis: 'Caller processed continuous signal sets with independent sample identities, condition and units.'}
+  measures: {type: 'list[string]', default: [], basis: 'The measures asked for, by their registry names: only what they are read from is computed (their tables, the steps those need, their judgment against replicate variation); the other measures of the template are left out and the plan lists them with their time. Empty = every measure of the template.'}
+parameter_aliases: {compartment-domain_bin_size: bin_size, compartment-domain_chroms: chroms, compartment-domain_view: view, compartment-domain_compartment_axis: compartment_axis, compartment-domain_weight: weight, compartment-domain_ignore_diags: ignore_diags, compartment-domain_class_method: class_method, compartment-domain_missing_class: missing_class, compartment-domain_reference_pc1_sets: reference_pc1_sets, compartment-domain_signal_baseline: signal_baseline, compartment-domain_pileup_classes: pileup_classes, compartment-domain_pileup_nshifts: pileup_nshifts, compartment-domain_pileup_seed: pileup_seed, compartment-domain_sign_quantile: sign_quantile, compartment-domain_domain_coverage_fraction: domain_coverage_fraction, compartment-domain_association_change: association_change, compartment-domain_bootstrap_reps: bootstrap_reps, compartment-domain_bootstrap_seed: bootstrap_seed, compartment-domain_fixed_tad_sets: fixed_tad_sets, compartment-domain_signal_sets: signal_sets, compartment-domain_measures: measures}
+inputs:
+  fixed_tads: {type: tad_set, select: {external_sets: $fixed_tad_sets}, count: {min: 1, max: 1}}
+  matrices: {type: matrix, select: {conditions: [$reference_condition, $conditions], bin_size: $bin_size}}
+  reference_matrices: {type: matrix, select: {conditions: [$reference_condition], bin_size: $bin_size}}
+  reference_pc1: {type: signal_track, select: {external_sets: $reference_pc1_sets}, count: {min: 0, max: 1}}
+  signals: {type: signal_track, select: {external_sets: $signal_sets}, count: {min: 1}}
+steps:
+- {include: compartment-domain-family, as: full, bind: {matrices: matrices, reference_matrices: reference_matrices, fixed_tads: fixed_tads, signals: signals, reference_pc1: reference_pc1}}
+outputs:
+  reference_track: {type: pc1_track, from: full.reference_track, when: {not: $reference_pc1_sets}}
+  reference_external_track: {type: pc1_track, from: full.reference_external_track, when: $reference_pc1_sets}
+  reference_orientation: {type: metric_table, from: full.reference_orientation}
+  reference_bins: {type: pc1_track, from: full.reference_bins}
+  reference_cutoffs: {type: metric_table, from: full.reference_cutoffs}
+  annotations: {type: metric_table, from: full.annotations}
+  contact_values: {type: metric_table, from: full.contact_values}
+  contact_summary: {type: metric_table, from: full.contact_summary}
+  contact_comparison: {type: condition_contrast, from: full.contact_comparison}
+  signal_measured: {type: feature_values, from: full.signal_measured}
+  signal_values: {type: metric_table, from: full.signal_values}
+  signal_summary: {type: metric_table, from: full.signal_summary}
+  signal_distribution: {type: metric_table, from: full.signal_distribution}
+  signal_tests: {type: metric_table, from: full.signal_tests}
+  signal_comparison: {type: condition_contrast, from: full.signal_comparison, when: $signal_baseline}
+  pileup_summary: {type: metric_table, from: full.pileup_summary}
+  pileups: {type: metric_table, from: full.pileups}
+  pileup_comparison: {type: condition_contrast, from: full.pileup_comparison}
+  reference_association: {type: metric_table, from: full.reference_association}
+  signal_association: {type: metric_table, from: full.signal_association}
+measure_outputs:
+  compartment_domain_reference: [reference_track, reference_external_track, reference_orientation, reference_bins, reference_cutoffs, annotations]
+  compartment_domain_contact_change: [contact_values, contact_summary, contact_comparison]
+  compartment_domain_signal_change: [signal_measured, signal_values, signal_summary, signal_distribution, signal_tests, signal_comparison]
+  compartment_domain_pileup_change: [pileup_summary, pileups, pileup_comparison]
+  compartment_domain_association: [reference_association, signal_association]
+delivers:
+- quantity: Reference compartment classes and fixed TAD annotation
+  table: compartment_domain_annotation/annotations.tsv
+  columns: [feature_id, chrom, start, end, annotation, StrongA_fraction, WeakA_fraction, WeakB_fraction, StrongB_fraction, StrongA_bp, WeakA_bp, WeakB_bp, StrongB_bp, domain_bp, missing_pc1_bp, outside_reference_bp, contact_status, unclassified_bp, reference_e1_mean, reference_e1_bp]
+  note: 'Descriptive; no significance test. reference_e1_mean is the TAD''s reference E1: finite bin E1 weighted by the bases each bin has inside the TAD (a partly covered bin counts by its overlap), reference_e1_bp those bases. A TAD on a chromosome the run''s chroms leaves out has annotation and contact_status excluded_by_chroms (never analysed: not a class, not ambiguous); the plan page and the cards name those chromosomes and how many TADs they hold.'
+  measure: compartment_domain_reference
+- quantity: Basis of the reference compartment axis
+  table: compartment_orientation/orientation.tsv
+  columns: [sample, region, axis_index, r_e1_gc, r_e2_gc, sign_set, e2_stronger]
+  note: One row per region of the reference map. axis_index is the eigenvector taken as E1 (1 with the default compartment_axis E1). In regions with e2_stronger true E1 may not be A/B and the classes below follow it; the pc1_orientation check stops the run there unless it is accepted (user 2026-11-16).
+  measure: compartment_domain_reference
+- quantity: Reference PC1 quantile thresholds and finite counts
+  table: compartment_reference_classes/cutoffs.tsv
+  columns: [region, class_method, n_finite, q25, q50, q75, positive_cutoff, negative_cutoff]
+  measure: compartment_domain_reference
+- quantity: Same fixed-domain contact O/E changes by reference compartment class
+  table: compare_to_reference/per_condition.tsv
+  columns: [condition, metric, value, reference_value, difference, reference_min, reference_max]
+  where: {analysis: compartment_domain_contacts}
+  note: Primary quantity. Descriptive; no significance test. Metric encodes measurement and annotation class.
+  measure: compartment_domain_contact_change
+- quantity: Contact O/E same-domain measurements and reference changes
+  table: compartment_domain_changes/domains.tsv
+  columns: [chrom, start, end, feature_id, annotation, sample, condition, value, n_valid, n_total, common_support, reference_value, difference, log2_ratio]
+  where: {metric: intra_domain_oe}
+  measure: compartment_domain_contact_change
+- quantity: Contact O/E change per fixed TAD and condition against the reference members at that TAD
+  table: compartment_domain_changes/per_condition.tsv
+  columns: [chrom, start, end, feature_id, annotation, reference_e1_mean, condition, n, value, reference_value, difference, log2_ratio, member_min, member_max, reference_min, reference_max, reference_range_position, common_support]
+  where: {metric: intra_domain_oe}
+  note: 'One row per TAD and condition: value is the mean of the condition''s members at that TAD, reference_value the reference members'' mean, reference_min/max their range (compare_to_reference''s rule, one TAD at a time); a member missing at a TAD leaves it missing. Descriptive; no significance test.'
+  measure: compartment_domain_contact_change
+- quantity: Contact O/E class summary and common finite-domain counts
+  table: compartment_domain_readouts/summary.tsv
+  columns: [sample, condition, annotation, metric, value, n_features, n_eligible, n_common, common_feature_ids]
+  where: {subset: contacts}
+  measure: compartment_domain_contact_change
+- quantity: Processed continuous ChIP signal changes over the same fixed domains
+  table: compare_to_reference/per_condition.tsv
+  columns: [condition, metric, value, reference_value, difference, reference_min, reference_max]
+  where: {analysis: compartment_domain_signal}
+  note: Descriptive; no significance test. Metric encodes measurement and annotation class.
+  measure: compartment_domain_signal_change
+- quantity: Processed-signal same-domain measurements and reference changes
+  table: compartment_domain_changes/domains.tsv
+  columns: [chrom, start, end, feature_id, annotation, sample, condition, value, n_valid, n_total, common_support, reference_value, difference, log2_ratio]
+  where: {metric: processed_signal}
+  measure: compartment_domain_signal_change
+- quantity: Processed-signal change per fixed TAD and condition against the reference members at that TAD
+  table: compartment_domain_changes/per_condition.tsv
+  columns: [chrom, start, end, feature_id, annotation, reference_e1_mean, condition, n, value, reference_value, difference, log2_ratio, member_min, member_max, reference_min, reference_max, reference_range_position, common_support]
+  where: {metric: processed_signal}
+  note: 'One row per TAD and condition: value is the mean of the condition''s members at that TAD, reference_value the reference members'' mean, reference_min/max their range (compare_to_reference''s rule, one TAD at a time); a member missing at a TAD leaves it missing. Descriptive; no significance test.'
+  measure: compartment_domain_signal_change
+- quantity: Processed-signal class summary and common finite-domain counts
+  table: compartment_domain_readouts/summary.tsv
+  columns: [sample, condition, annotation, metric, value, n_features, n_eligible, n_common, common_feature_ids]
+  where: {subset: signal}
+  measure: compartment_domain_signal_change
+- quantity: 'Processed-signal distribution in each compartment class, per sample on its own finite domains'
+  table: compartment_domain_readouts/distribution.tsv
+  columns: [sample, condition, annotation, metric, n_domains, n, mean, median, q25, q75, min, max, sd]
+  where: {subset: signal}
+  note: 'One row per sample and class (StrongA, WeakA, WeakB, StrongB, Perturbated, ambiguous): n domains with a finite value of n_domains, mean, median, quartiles; descriptive.'
+  measure: compartment_domain_signal_change
+- quantity: Mann-Whitney U tests between adjacent compartment classes of the per-domain processed signal
+  table: compartment_domain_readouts/adjacent_tests.tsv
+  columns: [sample, condition, metric, class_a, class_b, n_a, n_b, median_a, median_b, median_difference, alternative, U, p_value, rank_biserial, not_evaluable]
+  where: {subset: signal}
+  note: 'StrongA-WeakA, WeakA-WeakB and WeakB-StrongB per sample, scipy.stats.mannwhitneyu on the per-domain values; U is for class_a; rank_biserial = 2U/(n_a n_b) - 1 (positive when class_a is higher). Domains are not independent draws (neighbours share their surroundings), so p is a description.'
+  measure: compartment_domain_signal_change
+- quantity: Processed-signal processed signal coverage and missing support per fixed domain
+  table: compartment_domain_signal/values.tsv
+  columns: [chrom, start, end, feature_id, sample, condition, signal_unit, value, n_valid, covered_bp, missing_signal_bp, uncovered_bp, support_fraction]
+  measure: compartment_domain_signal_change
+- quantity: 'Change of the domain-rescaled local pileup against the reference condition, per class'
+  table: compare_to_reference/per_condition.tsv
+  columns: [condition, metric, value, reference_value, difference, reference_min, reference_max]
+  where: {analysis: compartment_domain_pileup}
+  note: Descriptive; no significance test. Metric encodes the readout (domain_oe or center_oe) and the annotation class.
+  measure: compartment_domain_pileup_change
+- quantity: Per sample and class readouts of the domain-rescaled local pileup
+  table: compartment_domain_pileup/summary.tsv
+  columns: [sample, condition, annotation, metric, value, n_features, n_eligible, n_common]
+  note: 'n_features: domains of the class piled up; n_eligible: windows actually piled (coolpuppy drops windows that fall outside the map).'
+  measure: compartment_domain_pileup_change
+- quantity: Pileup matrix of each sample and class
+  table: compartment_domain_pileup/pileups.tsv
+  columns: [sample, condition, annotation, row, col, value]
+  note: 'The rescaled observed-over-expected matrix, one row per pixel (99 x 99 with the defaults); the domain is the central third.'
+  measure: compartment_domain_pileup_change
+- quantity: 'Association across objects of two per-object quantities, overall, within strata and after removing category means or a covariate'
+  table: feature_association/associations.tsv
+  columns: [condition, x, x_column, y, y_column, scope, stratum, n, n_missing, n_controls, spearman, spearman_low, spearman_high, spearman_p, pearson, pearson_low, pearson_high, pearson_p, bootstrap_valid, not_evaluable]
+  note: 'One row per pair of quantities (x, y: their names; x_column, y_column: the columns read), condition and line. scope: all (every object), stratum (stratum names it), residual_strata (stratum names the column whose category means were removed) or residual_covariate (stratum names the covariate). spearman_low/high, pearson_low/high: bootstrap interval; n_missing: objects of that line left out for a missing value; not_evaluable says why a line has no coefficient. Descriptive; p takes objects as independent.'
+  measure: compartment_domain_association
+limits:
+- 'Associations across TADs (feature_association/associations.tsv): reference_e1_vs_contact_change correlates each TAD''s reference E1 (reference_e1_mean) with its contact change; signal_change_vs_contact_change correlates its processed-signal change with its contact change on the same TAD and condition. A change is the condition mean against the reference-member mean at that TAD (association_change), the reference condition itself left out. The strata reference_e1_mean > 0 and < 0 are the A and B sides of the GC-oriented reference E1; the residual line removes the mean of each annotation class (the four classes and the unclassified labels) from both quantities.'
+- 'Without reference_pc1_sets the reference PC1 is the library''s own GC-oriented cooltools E1 of the control map, not the HiC1Dmetrics PC1 of the paper; give reference_pc1_sets with the registered PC1 track to use the paper''s.'
+- 'Bins without a finite PC1 are StrongB by default, as the CustardPy classifyCompartment.py of the newest image does (user 2026-11-16: the newest tool is the standard); the authors'' saved class files left them unclassified (missing_class unclassified), so domains with many such bins can fall in another class than in the authors'' files.'
+- 'If reference_pc1_sets gives a PC1 track it is used as supplied: no eigenvector is computed and its sign is not changed; the pc1_orientation check compares only the sign of its correlation with GC (E2 is not known).'
+- Declared pooled or derived maps may define reference PC1 but must be excluded from biological comparison members; their constituents are measured independently.
+- 'This measure is the mean fixed-domain O/E of each sample (cooltools expected); the paper''s Fig 6c readout, the domain-rescaled local pileup, is the measure compartment_domain_pileup_change.'
+- 'The distribution and test tables take each ChIP sample on its own finite domains; the Mann-Whitney p values treat domains as independent draws, but neighbouring domains share their surroundings, so read them as a description. A -log10 p bedGraph is a processed effect, not raw ChIP; no raw ChIP processing is done here.'
+- 'Common support here means finite domain means in every sample, not identical covered bases. Different missing or uncovered bases can change those means without a biological signal change; inspect each domain coverage and missing-base counts.'
+- 'The expected of a pileup comes from randomly shifted control windows (coolpup.py --nshifts), so the pileup carries sampling noise of its own; pileup_seed fixes it for reproducibility, and the authors'' own pileups were unseeded, so they cannot be repeated exactly.'
+- coolpuppy in the image is 1.1.0; the authors ran 0.9.x. The newer version's output is the standard here; the saved pileups of the authors differ from it in the shifted-control noise and in the windows piled.
+- 'The readouts domain_oe (mean of the domain block of the rescaled matrix) and center_oe (mean of the central 3 x 3 pixels) are summaries written for comparison; the authors plotted the matrices. The pixels of the masked near-diagonal band (ignore_diags; coolpuppy 1.1.0 writes 0 there, the authors'' 0.9.x gave about 1) are NaN in the delivered matrices and left out of both means, so the diagonal of the rescaled domain is not counted as depleted contact.'
+- 'Objects are not independent replicates: neighbouring objects share their surroundings and are measured on the same samples, so the p values (which take the objects as independent) are optimistic, and the object bootstrap, which resamples them independently, gives an interval that is too narrow when they are correlated. Read the coefficient and its interval, and p only as a description.'
+- 'A correlation is not causation: two quantities that both follow a third one (a stratum, a covariate) correlate without either driving the other. The within-stratum and residual lines show how much of the correlation is left once that third quantity is held fixed; a correlation that vanishes there came from the differences between strata.'
+- 'Within-stratum lines correlate the objects of one stratum only. The residual line after removing the mean of each category pools the categories (its p uses n - 2 - (categories - 1) degrees of freedom); a category with one object adds nothing to it. The covariate line removes a straight line only, so a curved dependence on the covariate stays in it.'
+- 'The per-object values are condition means: replicate noise is not separated from the object-to-object differences, and it weakens a correlation rather than creating one (unless the same noise enters both quantities).'
+- 'When chroms takes only some chromosomes, the results speak only for those chromosomes.'
+- '(when compartment_axis is gc) With compartment_axis gc the compartment track of a region is the eigenvector most correlated with GC, not necessarily the first: axis_index in the compartment_orientation table gives which one per sample and region, and samples or regions can use different eigenvectors.'

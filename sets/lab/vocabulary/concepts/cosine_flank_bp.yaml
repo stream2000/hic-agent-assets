@@ -1,0 +1,5 @@
+name: cosine_flank_bp
+type: int
+unit: bp
+means: Distance on each side of selected segment midpoint for local relative-contact matrix cosine. Fig.7e uses
+  approximately 2 Mb from each center.

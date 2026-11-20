@@ -1,0 +1,3 @@
+name: mean_score_min
+type: float
+means: Original get_averagedIS_for_boundaries filters average score across all samples > 0.3.

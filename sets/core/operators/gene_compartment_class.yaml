@@ -1,0 +1,47 @@
+operators:
+  gene_compartment_class:
+    impl: gene_compartment_class.py
+    does: 'Places each gene of a registered gene table (gene_set: BED with strand, and the gene''s value in a named
+      column: expression, fold change ...) at its transcription start site (start of a + gene, end - 1 of a - gene,
+      0-based) and gives it the compartment class of the Hi-C bin containing that base. From a pc1_track (one Hi-C
+      sample): A (E1 > 0) or B (E1 < 0). From a compartment_bins table (per bin, the reference condition''s and a
+      condition''s complete-replicate mean E1, from compartment_compare): the switch class A-to-A, A-to-B, B-to-A or
+      B-to-B of the two signs. No E1, E1 = 0 or no bin: no class (counted downstream), never a guessed one. Every
+      gene table is paired with every compartment input (with match_condition, only with those of its own declared
+      condition); the value is carried unchanged. Refuses a gene table on
+      another assembly than the map (both known), with no gene on any of the map''s chromosomes (another spelling),
+      or with a gene without a + or - strand.'
+    inputs:
+      genes:
+        type: gene_set
+        count: {min: 1}
+      compartments:
+        type: [pc1_track, compartment_bins]
+        count: {min: 1}
+    outputs:
+      genes:
+        type: metric_table
+        files: [result/gene_compartment_class]
+    params:
+      value_column: {type: string, default: value, basis: 'Column of the gene table holding the value compared (expression, log2 fold change ...); the importer keeps the BED columns after strand under their header names.'}
+      match_condition: {type: bool, default: false, basis: 'Pair a gene table only with the compartments of its own declared condition (a pc1_track''s condition, a compartment_bins row''s condition); refuses a gene table no compartment matches. Off: every gene table with every compartment input.'}
+      result_key: {type: string, default: genes, basis: 'Name of the delivered table (result/gene_compartment_class/<result_key>.tsv), one per use; takes no part in computation.'}
+    reads_facts:
+      genes: [sample, condition, source, assembly, reference]
+      compartments: [sample, condition, reference]
+    checks: []
+    report: [n_genes, n_unclassified]
+    sources: [_common.py]
+    reference:
+      source: 'bedtools intersect (2.26+) of a TSS BED with the Hi-C bin BED (the gene-to-compartment step of the
+        study papers, e.g. PMC6635386), here bioframe 0.8 overlap in the golden reference gene_compartment'
+      script: null
+      lines: ''
+      same:
+      - 'A gene is in the bin containing its TSS (1-bp TSS interval, strand-aware); class by the sign of that bin''s E1
+        (A > 0, GC-oriented), switch class by the signs of the reference and condition mean E1 (golden reference
+        gene_compartment, ref_gene_classes.py).'
+      differs:
+      - 'Some papers place a gene by the majority of its body (>= 50 % or 75 %) or by any overlap; the TSS is used
+        here (the five study papers that state a rule use five different ones: TSS, TSS +- 2 kb, >= 50 % of the body,
+        the whole body, any overlap; the TSS gives each gene exactly one bin and needs no threshold).'

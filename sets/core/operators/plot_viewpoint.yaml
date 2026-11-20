@@ -1,0 +1,29 @@
+operators:
+  plot_viewpoint:
+    impl: plot_viewpoint.py
+    does: 'Virtual 4C figure: one panel per value kind (balanced contacts, O/E), one line per sample along the window (colour per condition, line style per replicate), the viewpoint marked by a dotted line and O/E 1 by a grey line; the data drawn are the profile rows.'
+    inputs:
+      profiles:
+        type: metric_table
+        count: {min: 1}
+    outputs:
+      figure:
+        type: figure
+        files:
+        - result/plots
+    params:
+      name: {type: string, default: viewpoint_profile, basis: 'File name of the figure under result/plots/.'}
+      formats: {type: list, default: [png], basis: 'Figure formats (png, pdf).'}
+    reads_facts:
+      profiles: []
+    checks: []
+    report: []
+    sources: [_common.py, _plotting.py]
+    reference:
+      source: 'CustardPy 0.9.2 plotHiCfeature_module.py plot_virtual_4c (one line per sample, the anchor marked by a dashed line)'
+      script: /opt/micromamba/lib/python3.10/site-packages/custardpy/plotHiCfeature_module.py
+      lines: '191-217'
+      same:
+      - 'A line per sample along the window, the viewpoint marked.'
+      differs:
+      - 'All samples on one panel per value kind (CustardPy draws one panel per sample); Mb ticks at round positions (mb_ticks).'

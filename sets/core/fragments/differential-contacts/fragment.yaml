@@ -1,0 +1,21 @@
+format: 1
+kind: fragment
+name: differential-contacts
+does: 'Replicate-aware differential contacts of one region at one bin size, each condition against the control, by diffHic''s statistical procedure (diffhic_bin_pairs in the Bioconductor diffHic image): the raw counts of every sample''s region (cooler/mcool by default through cooler_region_matrix, the .hic with hic_maps [enabled] through hic_region_matrix, both normalization NONE and observed: diffHic models counts), the count filter (mean count >= min_mean_count) and the diagonal removed, loess offsets, edgeR quasi-likelihood GLM over the replicates, BH FDR per comparison. One row per tested bin pair (logFC, logCPM, F, PValue, FDR, direction at fdr). Needs at least two samples in the control and in each compared condition.'
+inputs:
+  matrices: {type: matrix, count: {min: 0}, basis: 'The cooler/mcool matrices of the samples at bin_size (read unless hic_maps [enabled]).'}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the samples, read only with hic_maps [enabled].'}
+parameters:
+  region: {type: string, basis: 'The region, chrom:start-end in bp or a whole chromosome, in the data''s chromosome spelling; tested against itself (intra-region bin pairs).'}
+  bin_size: {type: int, basis: 'Bin size of the bin pairs tested (a resolution the data hold); diffHic tests bin pairs at one fixed bin size.'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  conditions: {type: 'list[condition]', basis: 'The conditions compared with the control, the control itself excluded.'}
+  min_mean_count: {type: float, default: 5, basis: 'Count filter of the diffHic User''s Guide 4.1.1: bin pairs whose average abundance is below that of a mean count of min_mean_count at the average library size are not tested; 5 is the guide''s example.'}
+  fdr: {type: float, default: 0.05, basis: 'FDR (Benjamini-Hochberg, within each comparison) at which a bin pair is counted as increased or decreased; the guide controls the FDR at 0.05.'}
+  hic_maps: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the counts are read from the samples'' .hic (Juicer dump, NONE) instead of the cooler/mcool matrices.'}
+steps:
+- {id: cool, operator: cooler_region_matrix, in: {matrix: matrices}, for_each: matrices, when: {not: $hic_maps}, params: {region: $region, resolution: $bin_size, normalization: NONE, values: observed}, why: 'diffHic models raw counts (negative binomial); normalisation is the loess offsets of the test, not balancing.'}
+- {id: hic, operator: hic_region_matrix, in: {hic: hics}, for_each: hics, when: $hic_maps, params: {region: $region, resolution: $bin_size, normalization: NONE, values: observed}, why: 'The same raw-count pixel table from the .hic (Juicer dump NONE).'}
+- {id: test, operator: diffhic_bin_pairs, in: {pixels: {from: cool, when: {not: $hic_maps}}, hic_pixels: {from: hic, when: $hic_maps}}, params: {reference_condition: $reference_condition, conditions: $conditions, min_mean_count: $min_mean_count, fdr: $fdr}}
+outputs:
+  bin_pairs: {type: metric_table, from: test.bin_pairs}

@@ -1,0 +1,21 @@
+description: compartment bins
+storage: parquet (+ tsv)
+prefix: cbi
+identity_fields: []
+combine_checks: []
+columns:
+- chrom
+- start
+- end
+- reference_condition
+- condition
+- reference_pc1
+- pc1
+- delta
+coordinate_columns:
+- chrom
+- start
+- end
+label_columns:
+- reference_condition
+- condition

@@ -1,0 +1,26 @@
+name: cohesin and loaders
+terms:
+- cohesin and loaders
+- cohesin/loaders
+source: 'Nakato et al. 2023 (Nat Commun, 10.1038/s41467-023-41316-4) Methods "Directional relative frequency":
+  Hi-C samples classified as "cohesin and loaders", "cohesin unloaders" and "others (including control)"'
+targets:
+- names:
+  - RAD21
+  source: the paper depletes "cohesin (Rad21)"; the authors' differential-DRF lists (09_Interaction_between_two_genomic_regions/DRF_analysis.ipynb)
+    put Rad21KD in "cohesin and loaders"
+- names:
+  - SMC1A
+  - SMC1B
+  - SMC3
+  - STAG1
+  - STAG2
+  source: the other subunits of the cohesin ring, classed with RAD21 by function; none of them is depleted in
+    the Nakato 2023 data, so no list of the authors shows them (an extension of the class by its definition, not
+    an observation)
+- names:
+  - NIPBL
+  - MAU2
+  source: 'the paper depletes "cohesin loaders (NIPBL and Mau2)"; the authors'' lists put NIPBLKD and NIPBL_Rad21_KD
+    in "cohesin and loaders" (NIPBLKD_si8 stands under others and Mau2KD in no list, in their own sample table:
+    the registry''s grouping wins, see disagreements)'

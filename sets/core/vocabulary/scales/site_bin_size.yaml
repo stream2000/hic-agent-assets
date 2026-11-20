@@ -1,0 +1,11 @@
+name: site_bin_size
+family: site-family
+says: 'on-diagonal pileups at 1D sites (peaks, TSS, boundaries): the mean O/E around the sites in each sample and the
+  insulation strength there, compared between conditions'
+type: int
+unit: bp
+means: Bin size of the on-diagonal pileups at sites.
+default_from: dataset.shared_resolution_near:10000
+basis: ' By default the resolution shared by the selected data closest to 10 kb: the C14 study rows pile up 1D sites at
+  10 kb (PMC13018191, cooltools pileup at ATAC peaks and enhancers), 5 kb on Micro-C and 25 kb in coolpup.py''s local
+  pileups (PMC7214034).'

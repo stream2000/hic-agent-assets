@@ -1,0 +1,39 @@
+operators:
+  effect_similarity:
+    impl: effect_similarity.py
+    does: 'How alike are the effects of different conditions against the control, object by object. Reads one table of per-object values per sample (a loop, a boundary, a bin: the object is named by the key columns), makes each condition''s effect vector (the difference, or log2 ratio, of its mean over its samples against the control''s mean) and, for every two compared conditions, gives the correlation of the two vectors (Pearson r and Spearman rho over the objects both are defined on), the slope of one effect on the other through the origin and the ratio of the root-mean-square effects (how much larger one effect is), beside the agreement of the replicates of each condition with each other on the same readout (the correlation of the effect vectors of single samples, each against the control mean). The reading says whether r is as high as the replicates agree. Descriptive: it does not say that two conditions act by the same mechanism, and the two conditions are not judged against each other here (pair_contrast between does that for a summary number).'
+    inputs:
+      values:
+        type: [feature_values, metric_table]
+        count: {min: 1}
+    outputs:
+      similarity:
+        type: metric_table
+        files: [result/effect_similarity]
+        headline:
+          columns: [condition_a, condition_b, n_objects, r, magnitude_ratio, r_replicates_a_min, r_replicates_b_min, reading]
+          rows: {}
+          note: 'One row per pair of compared conditions (each pair once, in the order of the conditions)'
+    params:
+      reference_condition: {type: condition, basis: 'Control condition: every effect is against its mean.'}
+      conditions: {type: 'list[condition]', default: [], basis: 'Conditions whose effects are compared with each other; empty takes every condition in the table but the control.'}
+      key: {type: 'list[string]', default: [feature_id], basis: 'Columns that name an object (the same object in every sample): feature_id for loops, boundaries and other registered features; give several columns for a table whose objects are positions (chrom, start, end).'}
+      value: {type: string, default: value, basis: 'Column holding the per-object value of a sample.'}
+      effect: {type: string, default: difference, enum: [difference, log2_ratio], basis: 'difference: the condition''s mean minus the control''s, in the unit of the value; log2_ratio: log2 of the ratio of the two means (objects with a non-positive mean are left out). The ratio suits values that scale with depth or contrast (O/E strength), the difference values that are already differences or scores.'}
+      filter: {type: mapping, default: {}, basis: 'Use only rows where these columns equal the given values, e.g. {metric: center_oe, branch: main}; by default all rows (a table with several metrics or branches must be filtered to one).'}
+    reads_facts:
+      values: []
+    checks: []
+    preconditions:
+      - {replicates: reference_condition, at_least: 1, otherwise: skip, what: 'samples of the control condition', fix: 'name a control condition that has samples'}
+    settings:
+      effect_vector: {value: 'mean over the samples of the condition minus (or over) the mean over the control samples, per object', default: —, fixed: true, basis: 'The same effect definition as against the control in the rest of the library (the control is the reference condition of the template).'}
+    report: []
+    sources: [_common.py]
+    reference:
+      source: none
+      script: none
+      basis: 'Written here. Correlating the effect vectors of two perturbations over the same features is the usual way to ask whether they change the same features alike (as log fold changes of two treatments are compared over the same genes); the replicate agreement beside it is the ruler of the replicate rule, applied to the effect vectors (the correlation of one effect measured twice).'
+      same: []
+      differs:
+      - 'New layered operator: before, an agent compared two treatments'' effects with its own script on the per-object tables (the overview long-chain reruns of 2026-11-16: sim.py, sim2.py); no operator gave the correlation, the magnitude ratio or the replicate agreement beside them.'

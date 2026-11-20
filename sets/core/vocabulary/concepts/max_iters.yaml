@@ -1,0 +1,5 @@
+name: max_iters
+type: int
+unit: iterations
+means: Maximum number of balancing iterations (the limit measured in this project after small matrices did not
+  converge in 200 iterations, not a field default).

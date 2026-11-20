@@ -1,0 +1,25 @@
+format: 1
+kind: fragment
+name: boundary-strength
+does: 'Each sample''s insulation track, reading the log2 insulation score at a fixed set of positions, compared with the control condition by insulation depth (-log2 insulation score, larger = stronger boundary): how far the replicate mean of each condition and each sample differs from the control condition, and how many positions exceed the variation between control replicates. Included once each for the main result, the depth baseline and every depth seed.'
+inputs:
+  matrices: {type: matrix}
+  reference: {type: boundary_set}
+parameters:
+  window: {type: int, basis: 'Insulation window (bp); passed down automatically when the including template has a parameter of the same name or expands per window.'}
+  windows: {type: 'list[int]', basis: 'Every window the insulation track is computed for in one go (cooltools computes several windows at once, one column each); when expanded per window every block has the same track parameters, so each sample is computed once and the steps in a block read the column for window. Must contain window; passed down automatically when the including template has a parameter of the same name.'}
+  chroms: {type: 'list[string]', basis: 'Chromosomes for insulation; passed down automatically when the including template has a parameter of the same name.'}
+  support_fraction: {type: float, basis: 'Lower limit of the share of valid pixels for an evaluable bin, as in call_boundaries.'}
+  reference_condition: {type: condition, basis: 'The control condition, with at least two replicates.'}
+  noise_quantile: {type: float, basis: 'Quantile of the pairwise absolute differences between control replicates taken as the noise bound; descriptive.'}
+  depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch, only for the branch and depth_seed columns of the delivered tables; write $seed when included inside a block expanded per seed.'}
+  result_key: {type: string, default: '', basis: 'Branch label of the delivered tables (for example depth_baseline); not used in the computation.'}
+steps:
+- {id: tracks, operator: insulation, in: {matrix: matrices}, for_each: matrices, params: {window: $windows, chroms: $chroms}}
+- {id: values, operator: measure_boundaries, in: {track: tracks, boundaries: reference}, for_each: tracks, params: {window: $window, support_fraction: $support_fraction, depth_seed: $depth_seed, result_key: $result_key}}
+- {id: compare, operator: compare_positions, in: {values: values, reference: reference}, params: {reference_condition: $reference_condition, noise_quantile: $noise_quantile, window: $window, depth_seed: $depth_seed, result_key: $result_key}}
+outputs:
+  tracks: {type: insulation_track, from: tracks}
+  values: {type: boundary_values, from: values}
+  positions: {type: position_comparison, from: compare.positions}
+  summary: {type: metric_table, from: compare.summary}

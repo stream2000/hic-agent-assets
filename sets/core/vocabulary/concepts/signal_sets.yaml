@@ -1,0 +1,4 @@
+name: signal_sets
+type: list[string]
+means: Caller processed continuous signal sets with independent sample identities, condition and units.
+unit: external set names

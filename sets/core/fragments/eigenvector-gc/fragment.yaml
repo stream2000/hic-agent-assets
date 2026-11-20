@@ -1,0 +1,14 @@
+format: 1
+kind: fragment
+name: eigenvector-gc
+does: 'How well each compartment eigenvector follows GC, per sample and region: cis eigenvectors of each sample (compartment_call, cooltools eigs_cis, n_eigs 3) and the Pearson r of E1, E2 and E3 (cooltools order) with GC in every region (eigenvector_gc_correlation). The call takes axis=gc, which only decides which eigenvector the track uses (taken) and cannot fail the pc1_orientation check, so the correlations are delivered whatever they are, without accepting that check; the eigenvectors themselves do not depend on the axis.'
+inputs:
+  matrices: {type: matrix}
+parameters:
+  view: {type: string, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+steps:
+- {id: pc1, operator: compartment_call, in: {matrix: matrices}, for_each: matrices, params: {view: $view, chroms: $chroms, axis: gc, method: cooltools}, why: 'axis=gc so that the orientation check (which asks E1 to be the GC axis) holds by construction: this measure reports the correlation that check reads, it does not use E1 as A/B.'}
+- {id: correlation, operator: eigenvector_gc_correlation, in: {tracks: pc1}}
+outputs:
+  correlations: {type: metric_table, from: correlation}

@@ -1,0 +1,6 @@
+key: term.length
+en: Length
+match: length
+aliases:
+- length
+- loop length

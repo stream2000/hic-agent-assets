@@ -1,0 +1,26 @@
+HiCAgent asset library (standard set)
+Copyright 2026 The HiCAgent Authors
+
+This asset set is distributed under the Apache License, Version 2.0.
+The third-party resources below retain their own terms.
+
+UCSC Genome Browser and NCBI RefSeq
+----------------------------------
+The known-locus tables contain transcription start sites derived from
+the UCSC refGene tracks for hg19, hg38, mm9, and mm10, based on NCBI RefSeq.
+Assembly lengths and chromosome arm coordinates are derived from UCSC
+assembly reference files. Source registrations are in references/.
+
+https://www.ncbi.nlm.nih.gov/refseq/
+https://genome.ucsc.edu/credits.html
+
+CustardPy
+---------
+HiCAgent references and invokes CustardPy to reproduce methods for
+compartment analysis, insulation, loop and domain calls, and directional
+relative frequency. The operator registrations describe the correspondence
+between HiCAgent and the reference workflows. CustardPy is a separate
+GPL-3.0 project by its authors (Nakato et al. 2023, doi:10.1038/s41467-023-41316-4).
+
+https://github.com/rnakato/CustardPy
+https://github.com/rnakato/CustardPy/blob/master/LICENSE

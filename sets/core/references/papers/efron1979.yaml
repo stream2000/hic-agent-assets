@@ -1,0 +1,5 @@
+cite: Efron B. Bootstrap methods - another look at the jackknife. Ann Stat 7:1-26 (1979)
+doi: 10.1214/aos/1176344552
+defines: the bootstrap (resampling the observed units with replacement); the percentile interval of feature_association
+note: not indexed in PubMed (statistics); the percentile interval and the usual 1000 resamples are as in Efron
+  and Tibshirani, An Introduction to the Bootstrap (1993), ch. 13

@@ -1,0 +1,41 @@
+operators:
+  chance_baseline:
+    impl: chance_baseline.py
+    does: 'Compares an observed value with the same quantity at random positions. observed is the summary table of an action on the real position set, random the summary table of the same action on the output of random_positions (one per draw, with a draw column). Observed and random tables are paired in order; with one observed table and several random tables (e.g. random positions drawn per sample A, each computed with set_retention), the random tables are read together. For each row of the observed table and each column of metrics present in it, the values of the draws with the same keys in the random tables form the random distribution: mean, middle 95% range, the quantile of the observed value in it, the fold over random fold_over_random (observed / random mean), and one one-sided empirical p on each side: p_above_random = (1 + draws with random ≥ observed) / (1 + draws), p_below_random = (1 + draws with random ≤ observed) / (1 + draws). Whether it is above random is read from p_above_random, below from p_below_random; without a direction set beforehand, 2 × the smaller of the two is the two-sided p. keys and metrics can be lists of column names (same name in both tables) or {observed column: random column} (e.g. sample_a of a pair table against reference_sample of set_retention). A long table (metric and value columns) is spread into one column per metric before comparing; a key missing from a table is left empty. The action does not know what quantity it compares.'
+    inputs:
+      observed:
+        type: [metric_table, overlap_table, sample_metric_table, condition_contrast]
+        count: {min: 1}
+      random:
+        type: [metric_table, overlap_table, sample_metric_table, condition_contrast]
+        count: {min: 1}
+    outputs:
+      baseline:
+        type: random_baseline
+        files: [result/chance_baseline]
+        # the file it writes, by result_key (the plan matches an asked measure's delivered table to the step writing
+        # it, compiler.step_tables)
+        tables: ['{result_key|baseline}.tsv']
+    params:
+      metrics: {type: ['list[string]', mapping], basis: 'Columns to compare with random (in a long table, the values of metric), or {observed column: random column}; those missing from the observed table are skipped.'}
+      keys: {type: ['list[string]', mapping], default: [condition, sample], basis: 'Columns that match observed rows with random rows, or {observed column: random column}; columns missing from the observed table are not used.'}
+      n_column: {type: string, basis: 'Which column of the observed table is the number of positions of the row; written into the n column of the baseline table.'}
+      against: {type: string, default: '', basis: 'Text of the against column of the baseline table; {column} quotes a value of the observed row.'}
+      result_key: {type: string, default: '', basis: 'Analysis label and file name of the delivered table (empty = baseline), not used in the computation.'}
+    reads_facts:
+      observed: []
+      random: [positions_derivation]
+    checks: []
+    report: []
+    sources: [random_positions.py]
+    reference:
+      source: none
+      script: random_positions.py
+      lines: 21-41
+      basis: 'Merges the random baselines boundary_change and boundary_peak_overlap each wrote on their own (random_positions.baseline_row, drawn_from); the empirical p as in North et al. 2002; written here.'
+      same:
+      - 'One value per draw; mean, 2.5% and 97.5% quantiles, the quantile of the observed value; the empirical p written as in North et al. 2002, one on each side (the evaluation side chose both sides on 2026-11-14, FROM-EVAL.md).'
+      differs:
+      - 'No longer written once per action: observed and random are both computed by the same action, here they are only paired and compared; comparing by column name, per-sample rows also get frac_retained_all (formerly only condition rows had it).'
+      - 'Layered set: the empirical p is two one-sided values (p_above_random, p_below_random), with the fold over random fold_over_random; one observed table can pair with several random tables; keys and metrics can be mappings.'
+      - 'The random insulation baseline of the overview (formerly insulation_random_baseline of contrast) also goes here: observed and random are both long tables of compare_to_reference.'

@@ -1,0 +1,5 @@
+name: pileup_seed
+type: int
+unit: seed
+means: Seed of the random control shifts of the pileup, only for reproducibility; the same objects and seed give
+  the same pileup.

@@ -1,0 +1,222 @@
+kind: measure
+measure: domain_strength
+title: Intra-domain contact O/E over the genome-wide expected (not relative to the flanking domains)
+computes: 'the mean O/E of the pixels inside fixed domains (between adjacent control boundaries), over the genome-wide
+  expected at each distance; intra-domain contact enrichment, not a flank-relative score (inside relative to the
+  contacts with neighbouring domains)'
+says: Control boundaries are called on the pooled control map, and within each view region the intervals between
+  adjacent control boundaries are fixed domains (the two ends excluded); each sample takes the mean of the finite
+  O/E values of the upper-triangle pixels inside each of these domains, and the domains are averaged with equal
+  weight into one number; pairs of samples are compared as |log2(Sa / Sb)|, cross-condition pairs against within-condition
+  pairs.
+user_says:
+- have contacts inside TADs changed against the genome-wide expected at each distance (not against the neighbouring domains)
+- has TAD (domain) strength changed after treatment, have contacts inside domains weakened
+unit: O/E ratio, higher = more enriched intra-domain contacts; the pair difference is the absolute log2 ratio
+pair_value: absolute log2 ratio of the intra-domain O/E of two samples
+sign: none
+source:
+  paper:
+  - dixon2012
+  - crane2015
+  tool: cooltools.expected_cis (balanced.avg); measure_domains (intra_domain_oe)
+fragment: domain-strength
+output: pairs
+secondary_outputs:
+- fragment: reference-boundary-calls
+  output: boundaries
+depends:
+- pooled-reference
+- insulation
+- call_boundaries
+- expected
+- measure_domains
+- sample_pair_difference
+- pair_contrast
+needs:
+  samples: 2
+bias: The fixed domains are set on the pooled control map, so the control's intra-domain enrichment is higher by
+  construction and cross-condition differences are inflated; both control replicates are in the pooled map, so differences
+  within the control are not affected. Crossed per-replicate domains (one control replicate sets the domains, the
+  other samples are measured) are not wired in this library.
+baselines:
+- pairs of control replicates
+- pairs of treated replicates
+primary: '|log2(Sa / Sb)| of each cross-condition pair'
+secondary:
+- the same number on the other depth branch (when both ran)
+- per-sample intra-domain contact O/E (intra_domain_oe) and per-domain O/E
+not_primary: 'The condition mean against the range of the control members (tad_strength row of compare_to_reference
+  in the main library''s overview, called intra_domain_oe in the new library): ignores the spread of the treated
+  condition''s own replicates'
+alongside:
+- registered_tad_count
+verdict:
+  by: pair_contrast
+  value: difference
+  direction: distance
+  directional: false
+  within: both
+  result_key: domain_strength
+qualifiers:
+- window
+fixed:
+  fixed domains: between adjacent control boundaries on the pooled control map at full depth
+  O/E: balanced.avg of the cis expected (the expected table with ignore_diags)
+  summary: domains averaged with equal weight
+delivers:
+- quantity: Intra-domain contact O/E difference per pair
+  table: sample_pair_difference/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - value_a
+  - value_b
+  - difference
+  where:
+    analysis: domain_strength
+  note: value is each sample's mean intra-domain O/E, difference = |log2(b / a)|. Read the primary number on the
+    branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).
+- quantity: Whether the intra-domain contact O/E change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: domain_strength
+  note: Says only whether the difference exceeds variation; whether it got stronger or weaker is read from value_a
+    and value_b.
+- quantity: Intra-domain contact O/E per sample
+  table: measure_domains/summary.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - sample
+  - condition
+  - metric
+  - value
+  - n_features
+  - n_eligible
+  note: metric=intra_domain_oe; n_features is the number of fixed domains, n_eligible the number of domains with
+    a finite value in this sample.
+- quantity: Control boundaries that set the fixed domains
+  table: call_boundaries/thresholds.tsv
+  columns:
+  - window_bp
+  - sample
+  - threshold_rule
+  - cutoff
+  - n_boundaries
+  - n_evaluable
+  note: sample=pooled_reference; called once at full depth only, and both depth branches use the same domains.
+limits:
+- text: The pooled matrix (the control replicates merged) is not a biological replicate.
+  when: {}
+- text: The fixed domains are set on the pooled control map, so cross-condition strength differences are inflated
+    (the control benefits from choosing the positions); keep the margin in mind when reading the verdict.
+  when: {}
+card_value:
+  table: measure_domains/summary.tsv
+  where:
+    metric: intra_domain_oe
+    sample:
+      not: ''
+  rows_by:
+  - window_bp
+  - condition
+  value: value
+  label: Mean intra-domain O/E of each sample
+  mean: true
+depth_sensitive:
+  sensitive: false
+  basis: mean O/E inside fixed domains keeps its expected value under downsampling (1.075 and 1.255 at full and
+    8-fold lower depth on the two data sets), only its noise grows
+  source: 'downsampling on small data: lab report, not public (one sample
+    of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+family: domain_strength
+golden:
+- domain_strength
+parameters:
+  window:
+    level: runtime_slot
+    multiple_of: bin_size
+    applies_with:
+      boundary_source:
+      - called
+    default:
+    - 200000
+    - 500000
+    source:
+      library: 'insulation windows of the domain family (cooltools insulation window); swept, part of the id; it chooses
+        the pooled positions only when they are called (the fixed domains lie between all of them, with no evaluable
+        filter), so with the registered domain ends it does not apply: the measure is computed once and its tables have
+        no window_bp column'
+    alternatives:
+    - value:
+      - 100000
+      - 500000
+      - 1000000
+      source:
+        tool: CustardPy
+        version: 3.5.1
+        where: cooltools_insulation.py:219
+  threshold:
+    level: profile_overridable
+    default: Li
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'insulation call_boundaries: threshold Li (skimage threshold_li)'
+    alternatives:
+    - value: Otsu
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: call_boundaries threshold Otsu
+  support_fraction:
+    level: runtime_slot
+    default: 0.66
+    source:
+      library: least share of valid pixels for an evaluable bin, one rule shared by boundary calling, random positions and
+        measurement
+  registered_boundary_source:
+    level: runtime_slot
+    default: boundaries
+    source:
+      library: which registered calls are read when the registered boundaries are used
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source:
+      library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000
+    source:
+      library: 'domain scale: nearest 25 kb, the resolution of the original boundary feature counts (vocabulary/scales/domain_bin_size)'
+id_parts:
+  boundary_source:
+    cases:
+    - when:
+        registered_sample_boundaries: 'on'
+        registered_boundary_source: domain_ends
+      kind: domain_ends
+    - kind: called
+    note: 'the fixed domains lie between adjacent positions of the pooled control: domain_ends = the ends of the control
+      replicates'' registered domain calls (files.features.tad), called = boundaries called on the pooled control map at
+      each window; both depth branches read the same positions'

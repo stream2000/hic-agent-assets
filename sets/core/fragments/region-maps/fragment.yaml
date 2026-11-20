@@ -1,0 +1,30 @@
+format: 1
+kind: fragment
+name: region-maps
+does: 'Contact maps of one region (or region pair), one per condition, and the log2 ratio of each condition''s map over the control''s, with the figure. cooler/mcool (default): each condition''s replicates merged raw and rebalanced (one sample is its own map), every map also drawn to the lowest cis contacts among the maps and rebalanced (equal depth, one draw), the region''s pixel table of every map (raw, balanced or O/E), and the ratio log2((a + p) / (b + p)) of the maps in contacts per 10 million on the chromosome at equal depth (condition_region_maps). .hic (hic_maps [enabled]): each sample''s Juicer dump of the region (hic_region_matrix, in the CustardPy image) is its map; merging, equal depth and ratio are not possible on a .hic and the maps table says so. The figure (map_figure, on by default) draws every map on one shared colour scale and the ratio maps on a fixed symmetric scale (plot_region_map).'
+inputs:
+  matrices: {type: matrix}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the same samples, read only with hic_maps [enabled].'}
+parameters:
+  region: {type: string, basis: 'The region of a contact map, chrom:start-end in bp (0-based, half-open; commas allowed) or a whole chromosome, in the data''s chromosome spelling.'}
+  region2: {type: [string, 'null'], default: null, basis: 'A second region for a region-pair map, in the same form; null = the region against itself.'}
+  bin_size: {type: int, basis: Analysis resolution.}
+  map_normalization: {type: string, default: weight, basis: 'Normalization of cooler/mcool contact maps: NONE (raw counts) or the balancing column of the matrix (weight, the iterative-correction balanced map).'}
+  hic_normalization: {type: string, default: SCALE, basis: 'Normalization of .hic contact maps: NONE or a Juicer normalization the file holds (VC, VC_SQRT, KR, SCALE).'}
+  map_values: {type: string, default: observed, basis: 'observed (raw or balanced contacts) or oe (observed over the map''s own distance expected).'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  map_equal_depth: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], draws every condition''s map to the lowest cis contacts among the maps (one draw) before maps are compared; an empty list compares the maps at their own depth. On by default.'}
+  ratio_pseudocount: {type: float, default: 1.0, basis: 'Pseudocount added to both maps before their log2 ratio, in contacts per 10 million on the region''s chromosome.'}
+  ratio_median_filter: {type: int, default: 1, basis: Side of a square median filter on the log2 ratio map; 1 = none.}
+  ratio_limit: {type: float, default: 1.0, basis: 'Ends of the fixed symmetric colour scale of a log2 ratio map, -ratio_limit to +ratio_limit.'}
+  hic_maps: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the steps that take contact maps read the samples'' .hic (Juicer dump), one per sample, instead of the cooler/mcool matrices; an empty list does not.'}
+  map_figure: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], draws the contact maps and ratio maps (png and the drawn table under result/plots/); an empty list does not.'}
+steps:
+- {id: hic, operator: hic_region_matrix, in: {hic: hics}, for_each: hics, when: $hic_maps, params: {region: $region, region2: $region2, resolution: $bin_size, normalization: $hic_normalization, values: $map_values}}
+- {id: maps, operator: condition_region_maps, in: {matrices: {from: matrices, when: {not: $hic_maps}}, hic_pixels: {from: hic, when: $hic_maps}}, params: {region: $region, region2: $region2, resolution: $bin_size, normalization: $map_normalization, values: $map_values, reference_condition: $reference_condition, equal_depth: $map_equal_depth, depth_seed: 0, pseudocount: $ratio_pseudocount, median_filter: $ratio_median_filter}, why: 'A condition''s map is its replicates merged raw and rebalanced (the pooled-map rule of the library); maps are compared at equal depth (Yardimci et al. 2019; study rows PMC10948358, PMC12860192 downsample to equal contacts before a ratio map).'}
+- {id: figure, operator: plot_region_map, when: $map_figure, in: {pixels: maps.pixels, ratios: maps.ratios}, params: {values: $map_values, ratio_limit: $ratio_limit, region: $region, region2: $region2, name: region_map}}
+outputs:
+  pixels: {type: metric_table, from: maps.pixels}
+  maps: {type: metric_table, from: maps.maps}
+  ratios: {type: metric_table, from: maps.ratios}
+  figure: {type: figure, from: figure, when: $map_figure}

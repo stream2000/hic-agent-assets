@@ -1,0 +1,40 @@
+operators:
+  replicate_difference:
+    impl: replicate_difference.py
+    does: 'Differences and directions of each metric between replicates. For each condition, each replicate pair (the lower replicate number is a) and each metric, gives value_b − value_a and higher/lower, plus a summary of how many conditions share the same direction for each metric. Reads the long metric_table (sample, metric, value) and the interval-fit slopes of the whole curve (region=combined) in decay_slopes (metric name slope_<lo>_<hi>). Answers "is there a systematic difference between replicates, and is its direction the same across conditions"; with measurements after equal-depth downsampling, the differences exclude the effect of depth. Computes only differences and directions; no significance test and no comparison with differences between conditions.'
+    inputs:
+      matrices:
+        type: matrix
+        count: {min: 2}
+      metrics:
+        type: metric_table
+        count: {min: 0}
+      slopes:
+        type: decay_slopes
+        count: {min: 0}
+    outputs:
+      differences:
+        type: replicate_differences
+        files:
+        - result/replicate_difference/differences.parquet
+        - result/replicate_difference/consistency.parquet
+    params: {}
+    reads_facts:
+      matrices: [sample, condition, replicate, sampling]
+      metrics: []
+      slopes: []
+    # compares pairs of samples: with fewer than two the plan leaves it out, with what reads it (compiler.skip_reason)
+    preconditions:
+      - {objects: [matrices], at_least: 2, otherwise: skip, what: 'samples (it compares pairs of samples)', fix: 'select at least two samples'}
+    checks: []
+    report: []
+    sources: [_common.py]
+    reference:
+      source: none
+      script: replicate_difference.py
+      lines: 1-67
+      basis: 'A table operation written here. The same as the usual practice when comparing replicates: at equal depth, check metric by metric whether the direction of the difference between replicates is the same across conditions.'
+      same:
+      - 'Differences are b − a, and direction looks only at the sign, as the difference definition in contrast ("the depth difference is after minus before") (difference-type metrics are not ratios, PITFALLS 3.8).'
+      differs:
+      - 'Does not read the definition of each metric, pairs by name only; one value per sample and metric.'

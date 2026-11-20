@@ -1,0 +1,6 @@
+name: bin_size
+type: int
+unit: bp
+means: Analysis resolution.
+aliases:
+- tad_bin_size

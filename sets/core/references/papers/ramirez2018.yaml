@@ -1,0 +1,9 @@
+cite: Ramirez F, et al. High-resolution TADs reveal DNA sequences underlying genome organization in flies. Nat Commun
+  9:189 (2018)
+doi: 10.1038/s41467-017-02525-w
+pmid: '29335486'
+defines: 'HiCExplorer (hicBuildMatrix, hicCorrectMatrix, hicFindTADs, hicCorrelate); hicCorrelate gives the Pearson
+  or Spearman correlation of pairs of Hi-C matrices (Supplementary Fig. legend: "Pearson correlation of corrected Hi-C
+  matrices. The correlation was done between Hi-C bins within 50 kbp"); the tool''s help: computed "taking the values
+  from each pair of matrices and discarding values that are zero in both matrices", "better used on un-corrected
+  matrices", and bin size and --range "strongly affect correlations"'

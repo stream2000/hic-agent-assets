@@ -1,0 +1,4 @@
+name: gene_flanks_bp
+type: list[int]
+means: Extension around boundaries for gene/DE overlap; original permute_boundary_DEG.sh uses 50 kb; supply a
+  distance sweep for S5b-style proximity curves.

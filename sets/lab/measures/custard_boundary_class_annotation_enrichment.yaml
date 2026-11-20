@@ -1,0 +1,306 @@
+kind: measure
+measure: custard_boundary_class_annotation_enrichment
+title: Class-specific peak loop gene and DE enrichment
+says: For each accepted reference-boundary class, count distinct peak intervals, loops with either anchor, stable
+  gene IDs and already-computed DE genes overlapping widened class intervals. Denominator is all distinct features
+  of that declared set; gene IDs collapse multiple loci and loops collapse both anchors. Deliver feature-to-class
+  nearest interval gaps, overlap fractions, their declared-universe null distributions and corrected empirical tails
+  beside original notebook statistics.
+user_says:
+- Class-specific peak loop gene and DE enrichment
+unit: fraction of distinct features; interval-gap distance in bp; log2 enrichment; empirical probability
+sign:
+  positive: enrichment over random
+  of:
+  - source_log2_fold
+source:
+  paper:
+  - nakato2023
+  tool: CustardPy calceach and classify_boundaries.py; boundary_multifactor_*
+fragment: boundary-multifactor-computation
+output: enrichment
+depends:
+- insulation
+- boundary_multifactor_classify
+- boundary_multifactor_enrichment
+qualifiers: []
+fixed:
+  scale: feature fraction; log2 observed fraction / random mean plus configured source epsilon
+  direction: positive source_log2_fold is enrichment
+  support: accepted classified reference boundaries; BED0 half-open features; stable gene namespace
+  reference: uniform equal-size subsets without replacement of declared boundary universe; optionally DE gene subsets
+    of tested gene IDs
+  summary: per class, feature kind, declared feature set, condition and flank
+  comparison: conditional random enrichment; corrected two-sided empirical p and original source minimum-tail value
+    separately
+delivers:
+- quantity: "Class-specific peak loop gene and DE enrichment \u2014 enrichment"
+  table: boundary_multifactor_enrichment/enrichment.tsv
+  columns:
+  - classification
+  - feature_kind
+  - feature_set
+  - condition
+  - flank_bp
+  - observed
+  - random_mean
+  - p_two_sided
+  - source_log2_fold
+- quantity: "Class-specific peak loop gene and DE enrichment \u2014 annotations"
+  table: boundary_multifactor_annotation/annotations.tsv
+  columns:
+  - classification
+  - feature_kind
+  - feature_id
+  - distance_bp
+- quantity: "Class-specific peak loop gene and DE enrichment \u2014 summary"
+  table: boundary_multifactor_annotation/summary.tsv
+  columns:
+  - classification
+  - feature_kind
+  - feature_set
+  - condition
+  - flank_bp
+  - n_features
+  - n_with_overlap
+  - fraction
+limits:
+- text: Descriptive configurable class rules; random enrichment is conditional on the declared universe, not evidence
+    of causality.
+  when: {}
+secondary_outputs:
+- fragment: boundary-multifactor-computation
+  output: annotations
+- fragment: boundary-multifactor-computation
+  output: annotation_summary
+- fragment: boundary-multifactor-computation
+  output: random
+primary: class-specific distinct-feature fraction and random enrichment
+secondary:
+- per-feature nearest gap and overlap
+- draw-level fractions
+bias: Conditional on background and reference-selected boundaries; DE inference and causal interpretation are out
+  of scope.
+card_value:
+- table: boundary_multifactor_enrichment/enrichment.tsv
+  rows_by:
+  - classification
+  - feature_kind
+  - feature_set
+  - condition
+  - flank_bp
+  value: observed
+  label: Distinct feature fraction overlapping class boundaries
+family: custard_boundary_class_annotation_enrichment
+golden:
+- custard_insulation/
+parameters:
+  insulation.method:
+    level: locked
+    default: custardpy_image
+    source:
+    - tool: CustardPy
+      version: 3.6.1
+      where: /opt/micromamba/bin/InsulationScore.py (calceach)
+    - paper: nakato2023
+      where: 'Methods: insulation score with CustardPy'
+  insulation.normalization:
+    level: locked
+    default: VC_SQRT
+    source:
+      paper: nakato2023
+      where: 'Methods: VC_SQRT-normalized contact matrices for the insulation score'
+  window:
+    level: runtime_slot
+    default: 500000
+    source:
+      paper: nakato2023
+      where: 'Methods: single-window insulation score at 500 kb'
+    multiple_of: bin_size
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000
+    source:
+      paper: nakato2023
+      where: 'Methods: 25 kb'
+  threshold:
+    level: runtime_slot
+    default: Li
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation threshold='Li'; only for the cooltools reference boundaries on the pooled map, never on CustardPy
+        scores
+  support_fraction:
+    level: runtime_slot
+    default: 0.66
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation min_frac_valid_pixels=0.66; reference boundaries only
+  tad_sets:
+    level: runtime_slot
+    default: []
+    source:
+      library: a registered TAD set as the reference boundaries; empty = called on the pooled reference map
+  factor_groups:
+    level: runtime_slot
+    source:
+      library: factor names to the conditions measured for each; the caller names them
+  class_rules:
+    level: runtime_slot
+    default: []
+    source:
+      library: ordered {label, when} rules of replicate_vote; empty for paper
+  classification_mode:
+    level: runtime_slot
+    default: paper
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: 'classify_boundaries.py: one comparison per factor, the seven ordered classes of Nakato 2023'
+  delta_threshold:
+    level: runtime_slot
+    default: 0.13
+    source:
+      paper: nakato2023
+      where: 'Methods: delta of the CustardPy score > 0.13'
+  mean_score_min:
+    level: runtime_slot
+    default: 0.3
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: 'get_averagedIS_for_boundaries: mean score over samples > 0.3'
+  nonboundary_threshold:
+    level: runtime_slot
+    default: 0.8
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: 'annotate_boundary: control score >= 0.8 is not a boundary'
+  majority_proportion:
+    level: runtime_slot
+    default: 0.5
+    source:
+      library: passing vote share of replicate_vote; the source intends half
+  majority_inclusive:
+    level: runtime_slot
+    default: false
+    source:
+      library: a vote at exactly the proportion does not pass
+  vote_unit:
+    level: runtime_slot
+    default: sample
+    source:
+      library: 'who votes in replicate_vote: each sample, or condition means'
+  nonboundary_priority:
+    level: runtime_slot
+    default: after_rules
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: classify_boundaries.py precedence
+  nonboundary_label:
+    level: runtime_slot
+    default: non_boundary
+    source:
+      library: label shown for the reference-score exclusion
+  filtered_label:
+    level: runtime_slot
+    default: filtered
+    source:
+      library: label shown for failed evaluability or mean-score filter
+  unmatched_label:
+    level: runtime_slot
+    default: unclassified
+    source:
+      library: label shown for an accepted boundary no rule matches
+  class_labels:
+    level: runtime_slot
+    default: []
+    source:
+      library: classes annotated; empty = every accepted observed class
+  random_draws:
+    level: runtime_slot
+    default: 1000
+    source:
+      paper: nakato2023
+      where: 'BoundaryPeakPermute: 1000 permutations'
+  random_seed:
+    level: runtime_slot
+    default: 0
+    source:
+      library: seed of the random draws, for reproducibility
+  gene_flanks_bp:
+    level: runtime_slot
+    default:
+    - 50000
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: 'permute_boundary_DEG.sh: 50 kb around boundaries'
+  annotation_flank_bp:
+    level: runtime_slot
+    default: 0
+    source:
+      library: extension around boundaries for peaks and loop anchors; the Fig. 5 scripts use overlap
+  de_background_mode:
+    level: runtime_slot
+    default: gene_subset
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: 'permute_boundary_DEG.sh: equal-size gene subsets of the tested genes'
+  fold_epsilon:
+    level: runtime_slot
+    default: 0.0001
+    source:
+      library: 'BoundaryPeakPermute notebook: + 0.0001 before log2'
+  gene_id_namespace:
+    level: runtime_slot
+    source:
+      library: stable gene-ID namespace; needed only with gene inputs
+  processed_de_sets:
+    level: runtime_slot
+    default: []
+    source:
+      library: already-computed DE tables to adapt; empty = registered DE gene sets
+  de_columns:
+    level: runtime_slot
+    default:
+      gene_id: gene_id
+      effect: log2FoldChange
+      adjusted_p: padj
+    source:
+      library: columns of a processed DE table (DESeq2 names by default)
+  de_strip_id_version:
+    level: runtime_slot
+    default: false
+    source:
+      library: strip a trailing .N version from gene IDs
+  de_unmatched_ids:
+    level: runtime_slot
+    default: error
+    source:
+      library: 'processed IDs absent from the annotation: error or drop'
+  de_gene_geometry:
+    level: runtime_slot
+    default: interval
+    source:
+      library: DE genes and tested genes as intervals or strand-aware TSS
+  de_adjusted_p_max:
+    level: runtime_slot
+    default: 0.01
+    source:
+      library: caller threshold on already-computed adjusted p
+  de_effect_min:
+    level: runtime_slot
+    default: 0.0
+    source:
+      library: caller minimum absolute processed DE effect
+  de_direction:
+    level: runtime_slot
+    default: both
+    source:
+      library: both, up or down

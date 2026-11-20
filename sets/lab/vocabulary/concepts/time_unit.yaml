@@ -1,0 +1,6 @@
+name: time_unit
+type: string
+unit: unit name
+means: Time unit of condition_times.
+defaults:
+  default_from: dataset.time_unit

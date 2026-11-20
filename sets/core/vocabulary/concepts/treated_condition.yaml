@@ -1,0 +1,9 @@
+name: treated_condition
+type:
+- condition
+- 'null'
+unit: condition
+means: The treated condition (for example degradation); given by the caller, not guessed from names.
+defaults:
+  default: null
+in_question: the treated condition (for example after degradation)

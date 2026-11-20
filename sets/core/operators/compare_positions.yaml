@@ -1,0 +1,51 @@
+operators:
+  compare_positions:
+    impl: compare_positions.py
+    does: 'How much each condition and each sample differs from the control condition at a set of fixed positions. At each position for each condition: the equal-weight replicate mean of insulation depth (−log2 insulation score; larger means a stronger boundary; every boundary comparison in this library uses it, positive = stronger boundary) minus the control condition''s mean (positive = boundary strengthened, negative = weakened), compared with the variation between control replicates (the noise_quantile quantile of the pairwise absolute differences between control replicates, on positions evaluable in every measured sample), and classed as weakened, within variation, strengthened or not evaluable. The summary gives per condition and sample: number of fixed positions, number evaluable, noise bound, median of the readings and median of the differences at these positions, and the count and fraction weakened and strengthened. Groups come from the sample and condition columns of the measurement table. When the position set has a draw column (random_positions), each draw is computed separately. With fewer than two reference replicates there is no bound: the changes are given, noise_cutoff is NaN and positions are no_noise_bound; it errors only when the reference condition has no measured sample. Beside the classes every pair or condition row also describes the change (replicate_noise.describe): delta_scale, direction_bound 0, n_increased / n_decreased (the direction alone) and delta_q25 / delta_median / delta_q75 over the evaluable positions; with one reference replicate there is no bound, so these are the answer and positions are not classed.'
+    inputs:
+      values:
+        type: boundary_values
+        count: {min: 1}
+      reference:
+        type: boundary_set
+        count: {min: 1, max: 1}
+    outputs:
+      positions:
+        type: position_comparison
+        files: [result/compare_positions]
+        identity:
+          reference: inherit
+          binning: inherit
+      summary:
+        type: metric_table
+        files: [result/compare_positions]
+        headline:
+          columns: [condition, sample, median_delta_depth, frac_weakened, frac_strengthened]
+          rows: {branch: main, window_bp: first}
+          note: 'The depth branch is the sensitivity after downsampling to equal depth, depth_baseline is its baseline without downsampling; the other windows are the other values in the parameter list'
+    params:
+      reference_condition: {type: condition, basis: 'Control condition; each condition''s replicate mean is compared with it. At least two replicates.'}
+      noise_quantile: {type: float, default: 0.95, basis: 'Which quantile of the pairwise absolute differences between control replicates is the descriptive noise bound. The default 0.95 follows the original boundary_change; it is not a significance test.'}
+      window: {type: int, default: 500000, unit: bp, basis: 'Window label and subdirectory of the delivery, the same as the measured window (bp). The default 500000 follows the original boundary_change.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and the subdirectory, not used in the computation.'}
+      result_key: {type: string, default: '', basis: 'Branch or analysis label (depth_baseline etc.) and subdirectory of the delivered table; not used in the computation.'}
+    reads_facts:
+      values: []
+      reference: [derivation, reference, binning]
+    # judged against replicate variation: checked when the plan compiles (compiler.precondition_rows)
+    preconditions:
+      - {replicates: reference_condition, at_least: 2, otherwise: no_variation}
+    # no runtime replicate check: a mismatch stops the run, and one reference replicate gives the changes without a
+    # bound (replicate_noise.describe); the precondition above names it when the plan compiles
+    checks: []
+    report: []
+    sources: [replicate_noise.py]
+    reference:
+      source: none
+      script: assets/operators/boundary_change.py
+      lines: 34-109
+      basis: 'The noise part of boundary_change.run moved out unchanged (condition mean minus control mean, quantile of pairwise absolute differences between control replicates, jointly evaluable positions, classes); written here.'
+      same:
+      - 'A positive difference means insulation weakened; differences, noise and fractions are computed only on positions evaluable in every measured sample; a control condition with fewer than two replicates is an error.'
+      differs:
+      - 'The retained fraction moved to set_retention; the summary has one more column, median_depth (the median of the reading itself, which used to appear only in the random baseline table), and on random positions each draw is computed separately and passed to chance_baseline for comparison.'

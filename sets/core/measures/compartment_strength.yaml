@@ -1,0 +1,452 @@
+kind: measure
+measure: compartment_strength
+title: Compartment strength
+computes: 'genome-wide A/B separation from a cis saddle: pooled O/E of the AA and BB corners over the AB corners,
+  bins grouped by E1 quantiles, all cis distances beyond the masked diagonals (no minimum distance); not the
+  sharpness of compartment boundaries, which is compartment_boundary_sharpness'
+says: 'Compartment strength from a cis saddle. The bins are grouped by quantiles of one E1 track, the GC-oriented
+  E1 of the pooled control map at full depth (positive = A), the same track for every sample and both depth branches:
+  saddle_groups groups (default 50) of equal size between the 0 and 1 quantiles of the finite E1 values over the
+  whole view (cooltools digitize, qrange (0, 1)). Saddle cell (i, j) holds the sum and count of cis O/E pixels between
+  a bin of group i and a bin of group j. With the groups ordered from lowest E1 (B) to highest (A), the corners
+  are the corner_bins most extreme groups on each side (default 10, the outer 20%): BB, AA, and AB with BA. Strength
+  = pooled O/E of the AA and BB corners / pooled O/E of the AB and BA corners (cooltools saddle_strength at k =
+  corner_bins), one number per sample; samples are compared pairwise as |log2(Sa / Sb)|, pairs across conditions
+  against pairs within. Secondary reading (no verdict of its own): the same saddle and strength with each sample
+  grouped by its own GC-oriented E1, as Schwarzer 2017 defined it; the card names both groupings and says when they
+  move in opposite directions. Distance range: all cis distances beyond the diagonals the balancing masked; there
+  is no minimum distance. It measures genome-wide A/B separation; it does not measure how sharp compartment
+  boundaries are where loops used to span them (Rao 2017''s reading of "stronger compartmentalization"), which is
+  compartment_boundary_sharpness: a question saying only "compartments stronger or weaker" names neither by itself,
+  and the two can move in opposite directions.'
+user_says:
+- has compartment strength changed after treatment, are the A and B compartments still well separated
+- is compartmentalization stronger
+- genome-wide A/B compartment segregation from a saddle plot, AA and BB against AB contacts
+unit: ratio, higher = stronger compartment segregation; the pair difference is the absolute log2 ratio
+sign: none
+source:
+  paper:
+  - schwarzer2017
+  - lieberman_aiden2009
+  - flyamer2017
+  - open2c2024
+  tool: cooltools.saddle and cooltools.saddle_strength (corner ratio (AA + BB) / (AB + BA)); saddle (compartment_strength;
+    grouping=own gives the secondary compartment_strength_own_e1)
+  first: schwarzer2017 methods ("We introduce the genome-wide measure of a Hi-C map compartmentalization", AA and
+    BB from the top and bottom 20% of eigenvector values, each map by its own eigenvector); cooltools.api.saddle.saddle_strength
+    computes the same ratio for k corner groups
+pair_value: absolute log2 ratio of the compartment strengths of two samples
+sample_quantity: the sample's cis saddle compartment strength (bins grouped by quantiles of the pooled control E1
+  track)
+sample_unit: ratio (saddle strength)
+fragment: compartment-strength
+output: pairs
+secondary_outputs:
+- fragment: compartment-strength
+  output: strength
+- fragment: compartment-strength
+  output: chrom_strength
+- fragment: compartment-strength
+  output: own_strength
+- fragment: compartment-strength
+  output: own_strength_pairs
+- fragment: compartment-strength
+  output: cells
+  when: plots
+depends:
+- expected
+- compartment_call
+- pooled-reference
+- saddle
+- sample_pair_difference
+- pair_contrast
+needs:
+  samples: 2
+bias: All samples and both depth branches are grouped by the same pooled control E1 (full depth), so corner blocks
+  are comparable between samples; "the condition mean falls outside the range of the control members" is not used
+  (it ignores the spread of the treated condition's own replicates), replicate against replicate instead. Compartment
+  strength depends on depth, so equal depth is primary.
+baselines:
+- pairs of control replicates
+- pairs of treated replicates
+primary: '|log2(Sa / Sb)| of each cross-condition pair'
+secondary:
+- the same number on the other depth branch (when both ran)
+- strength per chromosome (region_strength)
+- per-sample strength and the AA, BB and AB corner blocks
+- 'per-sample strength with each sample grouped by its own E1 (saddle_own_e1/strength.tsv, metric compartment_strength_own_e1):
+  the secondary reading, its direction against the control compared on the card'
+verdict:
+  by: pair_contrast
+  value: difference
+  direction: distance
+  directional: false
+  within: both
+  result_key: compartment_strength
+  own_e1:
+    by: pair_contrast
+    value: difference
+    direction: distance
+    directional: false
+    within: both
+    result_key: compartment_strength_own_e1
+    output: own_strength_pairs
+    note: the secondary reading (each sample grouped by its own E1) judged by the same replicate rule; the card
+      reads the primary verdict and says when the two readings are graded differently (readings)
+qualifiers: []
+fixed:
+  grouping track: GC-oriented E1 of the pooled control map at full depth (positive = A), one track for every sample
+    and both depth branches
+  groups: saddle_groups quantile groups of equal size between the 0 and 1 quantiles of the finite E1 values over
+    the whole view, all chromosomes (or arms) together (cooltools.api.saddle.digitize, qrange (0, 1)); bins bad
+    in the sample's balanced map are masked first (align_track_with_cooler, mask_clr_bad_bins), so the edges can
+    differ slightly between samples
+  out-of-range groups: digitize adds group 0 below the lowest edge and group n+1 above the highest; with qrange
+    (0, 1) group 0 is empty and group n+1 holds only the bin(s) at the maximal E1 (cooltools 0.7.0 leaves a value
+    equal to the top edge there, although its docstring says it moves it into group n); both are dropped before
+    the corners are taken (sums and counts [1:-1, 1:-1], as in the cooltools saddle tutorial)
+  cells: cis O/E = balanced observed / expected balanced.avg at that diagonal; sum and count per pair of groups,
+    each chromosome accumulated separately (cooltools.saddle per region, diagonals below the balancing ignore_diags
+    masked) and summed over chromosomes
+  corners: groups ordered by E1 from B to A; BB = the lowest corner_bins groups x the same, AA = the highest x the
+    same, AB and BA = lowest x highest and highest x lowest
+  strength: '(sum of O/E over AA and BB pixels / their pixel count) / (sum over AB and BA pixels / their count):
+    a pixel-weighted mean O/E, not the mean of the four corner means (cooltools.api.saddle.saddle_strength, index
+    k = corner_bins)'
+  basis: 'cooltools 0.7.0 saddle, digitize and saddle_strength, read in the installed source 2026-11-15. saddle_groups
+    and corner_bins have no cooltools default (n_bins is required; the cooltools tutorial uses 38 groups and qrange
+    (0.025, 0.975)); 50 groups and 10 corner groups are this library''s choice, see limits. Primary grouping: the
+    shared pooled control E1 keeps the corner blocks the same genomic bins in every sample, so a change in strength
+    is a change in contacts between fixed A and B bins, not a change in which bins are called A or B'
+  secondary grouping: each sample grouped by its own GC-oriented E1 (the same compartment_call as compartment-calls),
+    everything else as the primary
+  old library: 'demo-v1 compartment-strength (the old template "compare compartment strength by the shared pooled
+    control PC1"): saddle grouped by the PC1 of merged_control (the control replicates merged), the same track for
+    every sample; n_bins 50, corner_bins 10, qrange [0, 1], max_diag -1, trim_outliers false, drop_track_na false,
+    expected_value_col balanced.avg, view arms, expected from expected_cis with ignore_diags 0 and no smoothing;
+    structure-overview of the main assets kept the same (a shared reference_pc1, n_groups 50, corner_bins 10). Every
+    one of these is this measure''s primary default, unchanged'
+  secondary basis: 'Chosen as the common other reading because it is the original one: Schwarzer 2017 (methods)
+    takes AA, BB and AB from each map''s own eigenvector, and the cooltools saddle tutorial and CustardPy cooltools_eigs.py
+    (lines 202-209, 261-309) group a map by its own E1. It differs from the primary in one thing only, whose E1
+    groups the bins, so the two cross-check each other: when they agree, the change does not come from the grouping
+    track; when they move in opposite directions, the change of strength depends on whether the A/B calls are allowed
+    to move with the treatment. The other candidate, A and B by the sign of E1 instead of quantile corners, changes
+    both the grouping and the corner definition and is less common for saddle strength, so it is not given'
+delivers:
+- quantity: Compartment strength difference per pair
+  table: sample_pair_difference/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - value_a
+  - value_b
+  - difference
+  where:
+    metric: compartment_strength
+  note: value is each sample's compartment strength, difference = |log2(b / a)|. Read the primary number on the
+    branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).
+- quantity: Whether compartment strength change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: compartment_strength
+  note: One verdict per depth branch; with several seeds the row with depth_seed empty is the verdict across seeds.
+    Says only whether the difference exceeds variation; whether strength rose or fell is read from value_a and value_b.
+- quantity: Compartment strength per sample
+  table: saddle/strength.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - metric
+  - value
+  note: 'metric: compartment_strength, and AA, BB, AB corner sum, count and mean (AB is the highest-E1 groups x
+    the lowest; BA is its mirror and has the same values in a cis saddle).'
+- quantity: Compartment strength per sample, each sample grouped by its own E1 (secondary reading)
+  table: saddle_own_e1/strength.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - metric
+  - value
+  where:
+    metric: compartment_strength_own_e1
+  note: The same saddle and strength as saddle/strength.tsv with the bins grouped by the sample's own GC-oriented
+    E1 instead of the pooled control E1 (metric compartment_strength_own_e1, and its AA, BB and AB corner blocks).
+    Judged by the same replicate rule as the primary (pair_contrast analysis=compartment_strength_own_e1); the card
+    reads the primary verdict and says when the two readings are graded differently or move in opposite directions.
+- quantity: Pair differences of the secondary reading
+  table: sample_pair_difference/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - value_a
+  - value_b
+  - difference
+  where:
+    metric: compartment_strength_own_e1
+- quantity: Verdict of the secondary reading (same replicate rule)
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: compartment_strength_own_e1
+  note: 'The verdict of compartment_strength_own_e1, graded by the same strength rule; compare its grade with the
+    primary (analysis=compartment_strength): different grades are said on the card, the same grade with a different
+    size is not.'
+- quantity: Compartment strength per chromosome
+  table: saddle/region_strength.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - contact_type
+  - region
+  - chrom_a
+  - chrom_b
+  - strength
+  - n_pixels
+  note: 'One row per chromosome (region is the chromosome name, contact_type=cis); the primary reading: bins grouped
+    by the pooled control E1, same group edges and expected, each chromosome summed separately; say so when a drop
+    comes from only one or two chromosomes.'
+- quantity: Saddle matrix
+  table: saddle/cells.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - group_i
+  - group_j
+  - sum
+  - count
+  - mean
+  note: The primary reading (bins grouped by the pooled control E1). Per pair of E1 groups the summed cis O/E (sum),
+    the pixel count (count) and their ratio (mean); group_i and group_j run 0 .. saddle_groups + 1, where 0 and
+    saddle_groups + 1 are the dropped out-of-range groups and higher = more A. The strength is computed from these
+    cells as the fixed entries say; the table is for drawing the saddle yourself.
+limits:
+- text: Only cis contacts are used and the conclusion speaks only for cis; the trans check is another measure, compartment_strength_trans
+    (switch trans, off by default; give the trans switch to check), and the two verdicts are read together.
+  when: {}
+- text: There is no check using only contacts >= 5 Mb (saddle has no minimum distance parameter), so a change in
+    short-range contacts leaking into strength is not ruled out.
+  when: {}
+- text: No pairing by batch (see the registry entry batch_pairing); when same-numbered replicates of each condition
+    come from the same batch, the unpaired verdict is conservative.
+  when: {}
+- text: The number of saddle groups and the corner size have no field standard; changing them changes the strength
+    values, and comparisons are meaningful only within one parameter set.
+  when: {}
+plots:
+- operator: plot_pairs
+  says: pair differences of the primary reading (bins grouped by the pooled control E1)
+- operator: plot_saddle
+  output: cells
+  params:
+    corner_bins: $corner_bins
+    track_label: E1 of the pooled control map
+  says: 'saddle of the primary reading: every sample''s bins grouped by the E1 of the pooled control map'
+card_value:
+- table: saddle/strength.tsv
+  where:
+    metric: compartment_strength
+    sample:
+      not: ''
+  rows_by:
+  - condition
+  value: value
+  label: Compartment strength of each sample, primary (bins grouped by the pooled control E1)
+  mean: true
+- table: saddle_own_e1/strength.tsv
+  where:
+    metric: compartment_strength_own_e1
+    sample:
+      not: ''
+  rows_by:
+  - condition
+  value: value
+  label: Secondary, each sample grouped by its own E1
+  mean: true
+  optional: true
+readings:
+  primary:
+    table: saddle/strength.tsv
+    where:
+      metric: compartment_strength
+    value: value
+    contrast: compartment_strength
+    name: primary, bins grouped by the E1 of the pooled control map (one track for every sample and both depth branches)
+    short: primary (pooled control E1)
+    track:
+      step: pooled.raw
+      inputs:
+      - reference_matrices
+      - compartment_reference_matrices
+    why: 'the same genomic bins are A and B in every sample, so a change of strength is a change of contacts between
+      fixed A and B bins, not of which bins are called A or B; it is also the old library''s default (demo-v1 compartment-strength:
+      a shared pooled control PC1, 50 groups, qrange 0-1, 10 corner groups)'
+  secondary:
+    table: saddle_own_e1/strength.tsv
+    where:
+      metric: compartment_strength_own_e1
+    value: value
+    name: secondary, each sample grouped by its own E1 (the definition of Schwarzer 2017)
+    short: secondary (own E1)
+    contrast: compartment_strength_own_e1
+  disagree: 'give both, each with its own grade and means, the primary first: "with A and B fixed to the control''s
+    compartments (bins grouped by the pooled control E1): ..."; "with each sample''s own A/B (its own E1, Schwarzer
+    2017): ...". The two differ only in whose E1 groups the bins, so a disagreement means the A/B calls themselves
+    moved with the treatment (read compartment_switching and pc1_correlation beside it): the own-E1 reading says
+    how segregated each sample''s own compartments are, the primary how contacts changed between the bins that are
+    A and B in the control. Neither reading is an error of the other; the verdict lines above stay the primary,
+    the secondary is said beside them, and the two are not merged into one word.'
+  agree: 'Both readings (the pooled control E1 and each sample''s own E1) give the same grade and direction for
+    every judged condition: the conclusion does not depend on whose E1 groups the bins.'
+per_chromosome:
+- table: saddle/region_strength.tsv
+  where:
+    contact_type: cis
+  chrom: region
+  value: strength
+  change: log2_ratio
+  words:
+    up: stronger
+    down: weaker
+  name: compartment strength
+  genome:
+    table: saddle/strength.tsv
+    where:
+      metric: compartment_strength
+    value: value
+depth_sensitive:
+  sensitive: true
+  basis: the saddle strength drifts with depth, though little (+0.9% at 8-fold lower depth in a small-data downsampling
+    test, beyond the seed spread of 0.1%; -0.8% on a second small data set, about one seed spread)
+  source: 'downsampling on small data: lab report, not public (one sample
+    of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+family: compartment_strength
+golden:
+- compartment_measures
+- compartment_contact_classes
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+      library: 'compartment scale: the resolution the data hold nearest 100 kb, the example resolution of the cooltools
+        compartment and saddle tutorials (vocabulary/scales/compartment_bin_size)'
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source:
+      library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+  compartment_axis:
+    level: runtime_slot
+    default: E1
+    source:
+      paper: lieberman_aiden2009
+      where: the first eigenvector as the compartment axis, oriented by GC
+    alternatives:
+    - value: gc
+      source:
+        paper: imakaev2012
+        where: the eigenvector most correlated with GC
+  compartment_method:
+    level: runtime_slot
+    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'eigs_cis on the cooler/mcool matrices: the recipe when every selected sample has a cooler/mcool at the bin
+        size (id part e1_recipe=cooltools_e1)'
+    - tool: CustardPy
+      version: 3.6.1
+      where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image: the recipe when
+        the selected samples are Juicer maps only (.hic-only, DESIGN 10.2 route 1; id part e1_recipe=juicer_pc1)'
+    alternatives:
+    - value: custardpy_juicer
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: Juicer PC1 (h1d) on the .hic
+    - value: cooltools
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: eigs_cis; a .hic-only sample is converted to a cooler first (route 2)
+  saddle_groups:
+    level: runtime_slot
+    default: 50
+    source:
+      library: 50 equal E1 quantile groups, the old library default (demo-v1 compartment-strength); no field standard
+    alternatives:
+    - value: 38
+      source:
+        tool: CustardPy
+        version: 3.5.1
+        where: cooltools_eigs.py N_GROUPS = 38
+  corner_bins:
+    level: profile_overridable
+    default: 10
+    source:
+      paper: schwarzer2017
+      where: 'methods: AA and BB from the top and bottom 20% of E1 (10 of 50 groups)'
+  saddle.qrange:
+    level: locked
+    default:
+    - 0
+    - 1
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'saddle digitize qrange (0, 1): every finite E1 value'
+  saddle.expected_value_col:
+    level: locked
+    default: balanced.avg
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: expected_cis balanced.avg
+id_parts:
+  e1_recipe:
+    cases:
+    - when:
+        compartment_method: custardpy_juicer
+      kind: juicer_pc1
+    - kind: cooltools_e1
+    note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
+      eigs_cis on the cooler); compartment_method follows the selected samples'' matrix format unless the call gives it'

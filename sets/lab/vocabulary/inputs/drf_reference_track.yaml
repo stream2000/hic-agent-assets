@@ -1,0 +1,8 @@
+name: drf_reference_track
+means: Caller-provided processed oriented reference PC1, otherwise computed once.
+spec:
+  type: pc1_track
+  count:
+    min: 0
+    max: 1
+  replaces: full.chain.reference_pc1

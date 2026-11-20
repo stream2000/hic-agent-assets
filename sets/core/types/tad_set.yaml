@@ -1,0 +1,9 @@
+description: raw TAD intervals (e.g. Arrowhead blocks) as intervals, not endpoints
+storage: parquet (+ bed)
+prefix: tad
+identity_fields:
+- called_on
+- derivation
+combine_checks:
+- reference_consistent
+- bins_consistent

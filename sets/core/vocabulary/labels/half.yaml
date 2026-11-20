@@ -1,0 +1,3 @@
+name: half
+means: 'The half variable of the split-half block (block halves_draw, values 1 and 2: the two complementary random
+  halves of each single sample, split_half).'

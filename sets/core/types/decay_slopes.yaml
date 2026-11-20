@@ -1,0 +1,23 @@
+description: P(s) slopes per sample; local slopes between adjacent log-bins and least-squares slopes over requested
+  distance ranges
+prefix: dsl
+columns:
+- sample
+- condition
+- region
+- kind
+- low_bp
+- high_bp
+- slope
+- n_points
+coordinate_columns:
+- region
+- low_bp
+- high_bp
+label_columns:
+- sample
+- condition
+- kind
+storage: parquet (+ tsv)
+identity_fields: []
+combine_checks: []

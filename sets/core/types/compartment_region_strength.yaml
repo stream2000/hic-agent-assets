@@ -1,0 +1,19 @@
+description: Saddle compartment strength per region of one sample, with the genome-wide track bin edges and
+  the same expected; a region is a chromosome (cis, region = the chromosome, chrom_a = chrom_b) or a pair of
+  chromosomes (trans, region = chrom_a|chrom_b). The regions' saddle sums/counts add up to the genome-wide saddle.
+  contact_type says which (cis or trans); strength is the region's compartment strength. n_pixels is the saddle's
+  pixel count inside the outer bins; cooltools adds a trans block's transpose, so in trans it counts each finite
+  inter-chromosomal pixel twice.
+storage: parquet (+ tsv)
+prefix: crs
+identity_fields: []
+combine_checks: []
+columns:
+- sample
+- condition
+- contact_type
+- region
+- chrom_a
+- chrom_b
+- strength
+- n_pixels

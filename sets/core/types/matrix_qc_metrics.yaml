@@ -1,0 +1,16 @@
+description: Finite named-weight coverage and cooler metadata, one sample/resolution/region/metric per row.
+storage: parquet (+ tsv)
+prefix: qcm
+identity_fields: []
+combine_checks: []
+columns:
+- sample
+- condition
+- bin_size
+- weight
+- chrom
+- metric
+- value
+- numerator
+- denominator
+- definition

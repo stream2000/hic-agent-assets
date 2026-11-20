@@ -1,0 +1,6 @@
+cite: Rossini R, et al. Loss of multilevel 3D genome organization during breast cancer progression. Genome Res 36:20-37 (2026)
+doi: 10.1101/gr.280791.125
+pmid: '41067888'
+defines: Hi-C of an in vitro breast cancer progression model; TADs of two cell types paired by their highest Jaccard index
+  of coordinates, with the fraction of pairs overlapping at least 80 % reported (Jaccard form, not the reciprocal form), as
+  recorded in the library's study of papers (PMC12758403)

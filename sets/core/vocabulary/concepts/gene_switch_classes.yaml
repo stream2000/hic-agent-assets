@@ -1,0 +1,7 @@
+name: gene_switch_classes
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], a gene value change (log2 fold change ...) of the genes whose TSS is in an A-to-B (B-to-A) switched bin against those in a stable A (B) bin, per condition against the reference condition; on when expression_change_by_compartment_switch is named, otherwise off.'
+defaults:
+  default: []
+switch: true

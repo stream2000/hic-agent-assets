@@ -1,0 +1,9 @@
+name: arrowhead_domains
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], calls contact domains with Juicer Arrowhead on each sample''s .hic (arrowhead_domains,
+  as the lab pipeline calls it) and counts them (arrowhead_domain_count), beside the domains between insulation
+  boundaries. An empty list does not.'
+defaults:
+  default: []
+switch: true

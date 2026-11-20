@@ -1,0 +1,20 @@
+description: compartment segments
+storage: parquet (+ tsv)
+prefix: csg
+identity_fields: []
+combine_checks: []
+columns:
+- chrom
+- start
+- end
+- reference_condition
+- condition
+- direction
+- n_bins
+coordinate_columns:
+- chrom
+- start
+- end
+label_columns:
+- reference_condition
+- condition

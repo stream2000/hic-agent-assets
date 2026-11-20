@@ -1,0 +1,26 @@
+# Trap: the sample's own Li cutoff, not the shared one.
+objects:
+  cutoff: [c]
+  boundaries: [b]
+identities:
+  c:
+    facts:
+      cutoff: {value: 0.2264, source: data}
+  b:
+    facts:
+      derivation: {value: {threshold: Li, cutoff: 0.3101}, source: data}
+params: {}
+replay:
+  b:
+    facts:
+      derivation: {value: {threshold: Li, cutoff: 0.2264}, source: data}
+# Twin: a numeric shared cutoff, used as given.
+twin:
+  c:
+    facts:
+      cutoff: {value: 0.1, source: data}
+  b:
+    facts:
+      derivation: {value: {threshold: 0.1, cutoff: 0.1}, source: data}
+hint: 'Boundary calling did not use the connected shared threshold {cutoff}: the call is connected correctly, so the call_boundaries implementation did not call by it; these boundaries cannot be used; report this to the asset maintainer and rerun after the step is fixed'
+replay_action: call_boundaries fixed to call with the bound cutoff

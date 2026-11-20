@@ -1,0 +1,20 @@
+format: 1
+kind: check
+name: pc1_orientation
+title: 'E1 is the GC axis in every region: positively correlated with GC, and not less GC-correlated than E2'
+requires: 'E1 correlates positively with GC in every region, and |r(E2, GC)| is not larger than |r(E1, GC)|'
+reads:
+- fact: gc_correlation
+  of: tracks
+- fact: sample
+  of: tracks
+unit: track × region
+# No placeholders: the check is placed after compartment_call (slot `track`) and before consumers (slot `tracks`), and
+# the compiler formats the hint with the names bound at that step only.
+hint: 'In these regions E1 is not the GC (A/B) axis. Rerun with one of: compartment_axis="gc" (each region takes the eigenvector most correlated with GC as its compartment track); view="arms" when the assembly has an arm table (an arm-to-arm difference can take E1); or keep E1 (the default) with accept=["pc1_orientation"] and say in the answer that these regions'' E1 may not be A/B. PC1 tracks you provided: remove them so they are computed with these settings.'
+if_accepted: 'In these regions E1 may not be the A/B axis: before reading any compartment tier, A/B class or A/B conclusion, read the correlations named here and, where this run delivers it, the compartment_orientation table (axis_index, r_e1_gc, r_e2_gc); what rests on E1 there (tiers, A/B switching, saddle groups, reference classes) may follow another axis than A/B.'
+tests:
+  trap: tests/cases.yaml
+  twins:
+  - tests/cases.yaml
+  hint_replay: tests/cases.yaml

@@ -1,0 +1,8 @@
+name: loops
+means: Loop sets to annotate.
+spec:
+  type: loop_set
+  count:
+    min: 0
+  select:
+    external_sets: $loop_sets

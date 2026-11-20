@@ -1,0 +1,9 @@
+name: map_resolution_check
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], finds each sample''s map resolution (Rao et al. 2014: the smallest bin size at which
+  80 % of the bins hold at least 1,000 contacts) over the bin sizes its file stores; on when map_resolution is named,
+  otherwise off.'
+defaults:
+  default: []
+switch: true

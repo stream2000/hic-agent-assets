@@ -1,0 +1,10 @@
+key: qc-family
+en: Sample QC
+note: 'Group: data quality'
+match: quality
+aliases:
+- quality
+- qc
+- quality control
+whole:
+- quality control

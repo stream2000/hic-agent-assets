@@ -1,0 +1,8 @@
+name: directionality_bin_size
+family: directionality-family
+says: 'the directionality index of each bin (the contact bias between its upstream and downstream window) and its profile around positions such as TAD borders'
+type: int
+unit: bp
+means: Analysis resolution of the directionality index.
+default_from: dataset.shared_resolution_near:40000
+basis: ' By default the resolution shared by the selected data closest to 40 kb: the resolution of Dixon et al. 2012 and the one most of the study papers that compute the DI state (4 of 9: 40 kb; 10 kb, 15 kb, 5 kb and 1-5 kb for the others); give a finer bin size for a small genome.'

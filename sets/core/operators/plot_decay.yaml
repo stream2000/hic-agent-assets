@@ -1,0 +1,60 @@
+operators:
+  plot_decay:
+    impl: plot_decay.py
+    does: 'The P(s) curve of each sample: reads contact_decay''s per-distance curve tables, log-bins each with
+      cooltools logbin_expected and combine_binned_expected (regions combined weighted by n_valid, the curve the P(s)
+      slope is fitted on) and draws the combined balanced curve against distance on log-log axes, one line per
+      sample (colour by condition, line style by replicate), only from min_distance up; the distance ranges given
+      are shaded. Descriptive.'
+    inputs:
+      curves:
+        type: decay_curve
+        count:
+          min: 1
+    outputs:
+      figure:
+        type: figure
+        files:
+        - result/plots
+    params:
+      min_distance:
+        type: int
+        default: 10000
+        unit: bp
+        basis: Only distances from this one up are drawn, as plot_decay_slope_curve (the lab's P(s) plot starts at
+          10 kb, plot_distance_count_multi.log.R:44).
+      bins_per_decade:
+        type: int
+        default: 10
+        basis: Log bins per decade, the same as contact_decay bins_per_decade in the decay fragments, so the curve
+          drawn is the one the slope is fitted on.
+      ranges:
+        type: list
+        default: []
+        unit: '[[bp, bp], ...]'
+        basis: Distance ranges to shade (the measure passes its slope_ranges); drawing only, not used in the numbers.
+      name:
+        type: string
+        basis: File name; not used in the computation.
+      formats:
+        type: list
+        default:
+        - png
+        basis: Which figure formats to write (png, pdf).
+    reads_facts:
+      curves:
+      - sample
+      - condition
+    checks: []
+    report: []
+    sources:
+    - _plotting.py
+    reference:
+      source: cooltools 0.7.0
+      script: cooltools/api/expected.py
+      lines: 'logbin_expected (bin_layout fixed, min_nvalid 200, min_count 50) and combine_binned_expected (Pc_name
+        balanced.avg): the log-binned P(s) curve of the cooltools contacts-vs-distance example'
+      same:
+      - the combined curve contact_decay.slopes fits the P(s) slope on (same calls, same diagonal filter)
+      differs:
+      - a figure; the drawn table is the combined curve per sample (distance_bp = dist.avg x bin size)

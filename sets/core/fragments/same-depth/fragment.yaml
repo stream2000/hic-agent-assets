@@ -1,0 +1,19 @@
+format: 1
+kind: fragment
+name: same-depth
+does: 'Shared wiring for equal depth, written only here in the whole set. Each sample in matrices is downsampled with one seed per chromosome in cis, then rebalanced on cis only with the balancing parameters recorded in the original weight column; interchromosomal quantities include it a second time with scope=genome and cis_only=false (genome-wide downsampling and genome-wide rebalancing). Target depth: with target given (the sample chosen by depth_reference), downsample to it; otherwise downsample to the shallowest sample in matrices (depth-draw reads the reference as a whole group, PITFALLS 2.15). Included inside a block named depth whose variable is seed; the branch and depth_seed columns of the delivered tables come from the block name and the seed.'
+inputs:
+  matrices: {type: matrix}
+  target: {type: matrix, count: {min: 0, max: 1}}
+parameters:
+  seed: {type: int, default: 0, basis: 'The seed variable of the equal-depth block (block depth, variable seed; the depth_seed column of the delivered tables comes from it).'}
+  depth_reference: {type: 'list[sample]', default: [], basis: Target sample for equal depth; empty = downsample to the shallowest of the selected samples.}
+  scope: {type: string, default: chromosome_cis, basis: 'Downsampling scope: chromosome_cis (per-chromosome cis quota, trans dropped) or genome (whole map).'}
+  cis_only: {type: bool, default: true, basis: Rebalancing uses cis contacts only.}
+  chroms: {type: 'list[string]', default: [], basis: Chromosomes analysed.}
+steps:
+- {include: depth-draw, as: draw, when: $depth_reference, bind: {matrices: matrices, depth_reference: target}, params: {seed: $seed, scope: $scope, cis_only: $cis_only}}
+- {include: depth-draw, as: draw, when: {not: $depth_reference}, bind: {matrices: matrices, depth_reference: matrices}, params: {seed: $seed, scope: $scope, cis_only: $cis_only}, why: 'Without a target sample, draws to the depth of the shallowest of the selected samples (Yardimci et al. 2019: match depth before comparing).'}
+outputs:
+  matrices: {type: matrix, from: draw.matrices}
+  draws: {type: depth_draw_table, from: draw.draws}

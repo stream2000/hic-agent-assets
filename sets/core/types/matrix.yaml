@@ -1,0 +1,14 @@
+description: one resolution of a contact matrix (external cool, or one /resolutions/<r> group of an mcool; pointer
+  only)
+storage: external cooler pointer
+prefix: mat
+identity_fields:
+- weights
+- valid_bins
+- features
+- members
+- source_matrices
+- balance_parameters
+combine_checks:
+- reference_consistent
+- bins_consistent

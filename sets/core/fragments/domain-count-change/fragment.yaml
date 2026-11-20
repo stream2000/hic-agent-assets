@@ -1,0 +1,11 @@
+format: 1
+kind: fragment
+name: domain-count-change
+does: 'Measures domain count change: each sample''s number of domains (domain-calls), |log2(n_b / n_a)| for every pair of samples, passed to the replicate-versus-replicate verdict.'
+inputs:
+  summary: {type: feature_summary_table}
+parameters: {}
+steps:
+- {id: pairs, operator: sample_pair_difference, in: {values: summary}, params: {value: domain_count, difference: abs_log2_ratio, filter: {region_id: all}, result_key: domain_count}}
+outputs:
+  pairs: {type: metric_table, from: pairs}

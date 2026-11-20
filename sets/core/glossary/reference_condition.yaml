@@ -1,0 +1,9 @@
+key: reference_condition
+en: Control condition
+note: Every “reference condition” in operator text means this
+match: control
+aliases:
+- control
+- untreated
+- wild type
+- wt

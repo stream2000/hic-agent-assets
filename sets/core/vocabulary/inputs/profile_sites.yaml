@@ -1,0 +1,9 @@
+name: profile_sites
+means: The external site set around which the insulation profile is also drawn (profile_site_sets), optional.
+spec:
+  type: peak_set
+  select:
+    external_sets: $profile_site_sets
+  count:
+    min: 0
+    max: 1

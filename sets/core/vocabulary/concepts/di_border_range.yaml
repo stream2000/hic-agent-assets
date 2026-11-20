@@ -1,0 +1,4 @@
+name: di_border_range
+type: int
+unit: bp
+means: 'Range beside a position over which the directionality-index profile reads the mean absolute DI (offsets 1 <= |offset| <= range, the position bin left out), a multiple of the bin size.'

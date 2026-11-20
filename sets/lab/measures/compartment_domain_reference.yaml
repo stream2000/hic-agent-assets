@@ -1,0 +1,199 @@
+kind: measure
+unit: base fraction and regional PC1 quartile class
+sign: none
+source:
+  paper:
+  - nakato2023
+  tool: CustardPy 2023 add_compartment; bedtools coverage; original annotateTAD.py
+needs:
+  samples: 1
+bias: Reference classes fixed on pooled map; descriptive comparisons only, no significance or causal claims.
+baselines:
+- all reference members at identical domains
+qualifiers: []
+limits:
+- text: Without reference_pc1_sets the reference PC1 is the library's own GC-oriented cooltools E1 of the control
+    map, not the HiC1Dmetrics PC1 of the paper; give reference_pc1_sets with the registered PC1 track to use the
+    paper's.
+  when: {}
+- text: 'Bins without a finite PC1 are StrongB by default, as the CustardPy classifyCompartment.py of the newest
+    image does (user 2026-11-16: the newest tool is the standard); the authors'' saved class files left them unclassified
+    (missing_class unclassified), so domains with many such bins can fall in another class than in the authors''
+    files.'
+  when: {}
+- text: 'If reference_pc1_sets gives a PC1 track it is used as supplied: no eigenvector is computed and its sign
+    is not changed; the pc1_orientation check compares only the sign of its correlation with GC (E2 is not known).'
+  when: {}
+measure: compartment_domain_reference
+title: Reference compartment classes and fixed TAD annotation
+fragment: compartment-domain-reference
+output: annotations
+secondary_outputs:
+- fragment: compartment-domain-reference
+  output: bins
+- fragment: compartment-domain-reference
+  output: cutoffs
+- fragment: compartment-domain-reference
+  output: track
+- fragment: compartment-domain-reference
+  output: external_track
+- fragment: compartment-domain-reference
+  output: orientation
+says: Reference compartment track (the GC-oriented E1 of the control map, or a registered external PC1 such as the
+  HiC1Dmetrics PC1); per-chromosome quartiles of all finite PC1 by the lab's classifyCompartment.py (strict lower-class
+  ties; bins without a finite PC1 StrongB as that program does, or unclassified), or an explicitly optional sign-separated
+  rule. Fixed external TADs are annotated by per-class union bases / full TAD length with the sourced strict ordered
+  cumulative majority rules. Cutoffs, missing-PC1 bases and outside-reference support remain visible.
+user_says:
+- Reference compartment classes and fixed TAD annotation
+primary: Reference compartment classes and fixed TAD annotation
+secondary:
+- per-domain values and signed differences; finite and common-support counts
+fixed:
+  reference: caller PC1 map and fixed external TAD geometry
+  support: equal-weight domains finite in all selected samples, missing retained per domain
+  metric: reference class coverage and ordered annotation
+  comparison: descriptive reference-member mean/min/max; no significance test
+  denominator: full original TAD length in bases; all finite PC1 values per reference view region define quartiles
+  domain_e1: reference_e1_mean = sum(E1 x overlap bp) / sum(overlap bp) over the finite reference E1 bins overlapping
+    the TAD; continuous, beside the class annotation
+depends:
+- compartment_call
+- compartment_orientation
+- compartment_reference_classes
+- compartment_domain_annotation
+- measure_domains
+- compartment_domain_signal
+- compartment_domain_readouts
+- compare_to_reference
+- compartment_domain_coverage
+- compartment_domain_changes
+delivers:
+- quantity: Reference compartment classes and fixed TAD annotation
+  table: compartment_domain_annotation/annotations.tsv
+  columns:
+  - feature_id
+  - chrom
+  - start
+  - end
+  - annotation
+  - StrongA_fraction
+  - WeakA_fraction
+  - WeakB_fraction
+  - StrongB_fraction
+  - StrongA_bp
+  - WeakA_bp
+  - WeakB_bp
+  - StrongB_bp
+  - domain_bp
+  - missing_pc1_bp
+  - outside_reference_bp
+  - contact_status
+  - unclassified_bp
+  - reference_e1_mean
+  - reference_e1_bp
+  note: 'Descriptive; no significance test. reference_e1_mean is the TAD''s reference E1: finite bin E1 weighted
+    by the bases each bin has inside the TAD (a partly covered bin counts by its overlap), reference_e1_bp those
+    bases. A TAD on a chromosome the run''s chroms leaves out has annotation and contact_status excluded_by_chroms
+    (never analysed: not a class, not ambiguous); the plan page and the cards name those chromosomes and how many
+    TADs they hold.'
+- quantity: Basis of the reference compartment axis
+  table: compartment_orientation/orientation.tsv
+  columns:
+  - sample
+  - region
+  - axis_index
+  - r_e1_gc
+  - r_e2_gc
+  - sign_set
+  - e2_stronger
+  note: One row per region of the reference map. axis_index is the eigenvector taken as E1 (1 with the default compartment_axis
+    E1). In regions with e2_stronger true E1 may not be A/B and the classes below follow it; the pc1_orientation
+    check stops the run there unless it is accepted (user 2026-11-16).
+- quantity: Reference PC1 quantile thresholds and finite counts
+  table: compartment_reference_classes/cutoffs.tsv
+  columns:
+  - region
+  - class_method
+  - n_finite
+  - q25
+  - q50
+  - q75
+  - positive_cutoff
+  - negative_cutoff
+family: compartment_domain_reference
+golden:
+- compartment_domain
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+      library: 'compartment-domain scale: the resolution the data hold nearest 100 kb, the resolution of the source PC1
+        (vocabulary/scales/compartment_domain_bin_size)'
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+      library: 'whole chromosomes: no dependence on an arm table, and the view of the authors'' Fig. 6 products (25000_blocks.annotated2.tsv
+        per chromosome); arms is the other'
+  weight:
+    level: runtime_slot
+    default: weight
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: 'balance --name default: the weight column the maps carry; false reads raw counts'
+  compartment_axis:
+    level: runtime_slot
+    default: E1
+    source:
+      paper: lieberman_aiden2009
+      where: the first eigenvector as the compartment axis, oriented by GC
+    alternatives:
+    - value: gc
+      source:
+        paper: imakaev2012
+        where: the eigenvector most correlated with GC
+  class_method:
+    level: runtime_slot
+    default: quartile
+    source:
+    - tool: CustardPy
+      version: 3.6.1
+      where: 'classifyCompartment.py: strong/weak A/B by the quartiles of all finite PC1 of each chromosome (the authors''
+        add_compartment of Nakato 2023 does the same)'
+    - paper: nakato2023
+      where: 'Fig. 6 reference compartment classes: StrongA, WeakA, WeakB, StrongB by PC1 quartiles'
+    alternatives:
+    - value: signed
+      source:
+        library: separate positive and negative quantiles (sign_quantile); an explicit alternative the library offers
+  missing_class:
+    level: profile_overridable
+    default: StrongB
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: 'classifyCompartment.py: a bin without a finite PC1 fails every > test and takes the default StrongB (user
+        2026-11-16: the newest tool''s behaviour is the standard)'
+    alternatives:
+    - value: unclassified
+      source:
+        paper: nakato2023
+        where: the authors' saved class files (2023 version) leave such bins unclassified
+  sign_quantile:
+    level: runtime_slot
+    default: 0.5
+    source:
+      library: split quantile of positive PC1 (and the complementary quantile of negative PC1) of the optional signed rule;
+        read only with class_method signed; medians
+  domain_coverage_fraction:
+    level: profile_overridable
+    default: 0.7
+    source:
+      paper: nakato2023
+      where: 'annotateTAD.py of the authors'' Analysis/05_Eigen: thre=0.7, a strict greater-than on the share of the full
+        TAD length covered by one class or the ordered cumulative classes'
+switches:
+- reference_pc1_sets

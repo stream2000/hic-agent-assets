@@ -1,0 +1,8 @@
+name: same_depth
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], also downsamples each sample over the whole map to the shallowest depth among
+  the compared samples, rebalances with the parameters recorded on the original weight column, and computes SCC
+  on these maps (branch=depth, the primary SCC; on by default, [] leaves it out); the grouping evidence, the pooling
+  rule and the label check read it too, with the original-depth SCC judged beside it.'
+switch: true

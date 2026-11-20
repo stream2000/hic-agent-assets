@@ -1,0 +1,5 @@
+name: edge_peak_prominence
+type: float
+unit: edge pixels
+means: Prominence (scipy.signal.find_peaks) a peak of the compartment edge-score track needs to count as a candidate
+  compartment transition.

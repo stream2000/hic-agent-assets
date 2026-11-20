@@ -1,0 +1,4 @@
+name: site_flank
+type: int
+unit: bp
+means: Half-window of the on-diagonal pileup at each site (bp), a multiple of the bin size.

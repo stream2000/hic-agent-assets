@@ -1,0 +1,205 @@
+kind: measure
+measure: loop_retention
+title: Loop retention
+says: Of the loops control replicate A calls on its own, the fraction that a loop called by treated replicate B
+  on its own matches with both starts within the tolerance (called in one replicate, measured in another); one number
+  per "control replicate -> treated replicate" pair, beside the control replicate pairs.
+user_says:
+- are the loops still there after treatment, how many of the control loops remain after treatment
+unit: fraction, higher = more retained
+sign: none
+source:
+  paper:
+  - rao2014
+  - open2c2024
+  tool: the dataset's registered loop calls (files.features.loop, e.g. Juicer HiCCUPS merged 5/10/25 kb) through
+    registered_loop_set by default (registered_sample_loops, on when every selected sample has them); cooltools.dots
+    through call_loops only when registered_sample_loops is [] or a selected sample has none; loop_pair_retention
+    (frac_retained_in_b); pair_contrast
+pair_value: fraction of sample a's loops retained in sample b
+fragment: loop-calls
+output: pairs
+needs:
+  samples: 2
+side_evidence:
+- decay_ratio
+depends:
+- call_loops
+- fixed_loops
+- loop_pair_retention
+- pair_contrast
+bias: Positions are chosen on A and measured on B, and B takes no part in choosing them; no pairing with the pooled
+  control map, which contains the control itself.
+baselines:
+- pairs of control replicates (rows of the same table with A and B both in the control)
+primary: Single-replicate cross retention, one number per "control replicate -> treated replicate"
+secondary:
+- the same number on the other depth branch (when both ran)
+not_primary: Retention paired with the calls on the pooled control map (frac_retained_any of the main library's
+  loop-call; control replicates are also paired with the pooled map that contains them, mixing scales)
+alongside:
+- registered_loop_count
+verdict:
+  by: pair_contrast
+  value: frac_retained_in_b
+  direction: similarity
+  directional: true
+  within: both
+  orientation: reference_to_condition
+  result_key: loop_retention
+qualifiers:
+- match_tolerance_bins
+fixed:
+  match: same chromosome pair and both start distances within the tolerance (ends included), compared only in the
+    original BEDPE order
+  denominator: all of A's loops after deduplication
+  loop source: 'The dataset''s registered loop calls when every selected sample has them (default, registered_sample_loops);
+    otherwise Juicer HiCCUPS on each sample''s .hic when every selected sample registers one (hiccups_sample_loops;
+    juicer_tools 1.22.01 hiccups --cpu, 5/10/25 kb merged, as the lab pipeline calls it); cooltools dots only when
+    neither applies or the caller gives both switches [] (vocabulary registered_sample_loops, hiccups_sample_loops).'
+  detector: 'Both sides of a retention come from one detector: sample against sample always. The fixed positions
+    come from cooltools dots on the pooled reference (registered_positions: the reference replicates'' registered
+    loops, the samples'' detector) unless anchor_sets names an external set. When the two sides'' detectors differ
+    (reference_detector and query_detector in the table), the card says so: part of the difference is then the detectors'',
+    not the samples''.'
+resolution_mix:
+  table: loop_pair_retention/resolution.tsv
+delivers:
+- quantity: Loop retention per pair
+  table: loop_pair_retention/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - tolerance_bp
+  - condition_a
+  - sample_a
+  - condition_b
+  - sample_b
+  - n_called_a
+  - n_called_b
+  - n_retained_in_b
+  - frac_retained_in_b
+  - not_evaluable
+  note: One row per ordered sample pair; rows with A in the control and B treated are the primary number, rows with
+    A and B both in the control the control replicate pairs. Read the primary number on the branch the card head
+    names (chosen by the depth rule of the plan, receipt depth_reads).
+- quantity: Whether loop retention exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - tolerance_bp
+  - condition
+  - within_reference_min
+  - within_condition_min
+  - across_max
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: loop_retention
+  note: Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt
+    depth_reads); at equal depth missing pairs are recorded as not_evaluable.
+- quantity: Resolution mix of each sample's loop calls (loops, share and median length per call resolution, beside
+    loop retention)
+  table: loop_pair_retention/resolution.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - resolution_bp
+  - n_loops
+  - share
+  - loop_length_median_bp
+  - n_total
+  - loop_source
+  note: 'resolution_bp is the anchor width of the call, the bin size it was called at; a list that merges calls
+    of several resolutions (Juicer HiCCUPS 5/10/25 kb) has several rows per sample, and the shares differ between
+    samples. Count and length of the merged list mix them: read a difference between samples within one resolution
+    here, and the change of loops at fixed positions in loop_strength.'
+limits:
+- text: When a sample with no loop calls is A, retention has no denominator and is empty, with the reason in the
+    not_evaluable column of loop_pair_retention/pairs.tsv; when it is B, retention is 0.
+  when: {}
+- text: At full depth the numbers each sample calls on its own (count, retention, gained, length) depend on sequencing
+    depth; when depths differ a lot, the equal-depth check decides whether they support a conclusion.
+  when:
+    registered_sample_loops: []
+- text: Registered loop calls exist only at each sample's own sequencing depth, so the same-depth check of the quantities
+    read from each sample's loops (count, retention, new loops, length) is not run; with very different depths they
+    can reflect depth rather than biology.
+  when:
+    registered_sample_loops:
+    - enabled
+- text: Calling uses the defaults of cooltools 0.7.0 dots, not adjusted for sequencing depth.
+  when:
+    registered_sample_loops: []
+    hiccups_sample_loops: []
+- text: 'Each sample''s loops are called by Juicer HiCCUPS on its .hic (juicer_tools 1.22.01 hiccups --cpu, 5/10/25
+    kb merged, SCALE, as the lab pipeline calls it; the CPU path searches within 8 Mb of the diagonal), at full depth
+    only: the same-depth check of the quantities read from each sample''s loops is not run. Give hiccups_sample_loops:
+    [] to call with cooltools dots instead.'
+  when:
+    registered_sample_loops: []
+    hiccups_sample_loops:
+    - enabled
+- text: 'Each sample''s loops are its registered loop calls (the dataset''s files.features.loop; detector as registered,
+    e.g. Juicer HiCCUPS merged 5/10/25 kb), not called again; give registered_sample_loops: [] to call loops on
+    every sample instead.'
+  when:
+    registered_sample_loops:
+    - enabled
+- text: Loop retention and gained loops have no random baseline (random positions shifting both ends together are
+    not wired yet); a loop must match at both ends, so the chance hit rate is very low.
+  when: {}
+plots:
+- operator: plot_pairs
+card_value:
+  table: loop_pair_retention/pairs.tsv
+  reference:
+    condition_a: same
+  pairs:
+  - sample_a
+  - sample_b
+  rows_by:
+  - tolerance_bp
+  - condition_b
+  value: frac_retained_in_b
+  each:
+  - sample_a
+  - sample_b
+  of:
+  - n_retained_in_b
+  - n_called_a
+  label: Fraction of the control replicates' loops retained in each sample of this condition
+depth_sensitive:
+  sensitive: true
+  basis: it counts the loops each sample calls on its own, and how many loops a caller finds follows sequencing
+    depth
+  source: Rao et al. 2014 (loop calls grow with map depth) and Forcato et al. 2017 (caller output depends on depth);
+    this measure's registry bias and limits
+family: loop_retention
+golden:
+- loop_measures
+- loop_calls_hiccups
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution:mcool
+    source:
+      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+  lambda_bin_fdr:
+    level: profile_overridable
+    default: 0.1
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'dots lambda_bin_fdr=0.1 (the default): FDR within each lambda bin'
+  match_tolerance_bins:
+    level: runtime_slot
+    default: 1
+    source:
+      library: two loops count as one when both starts are at most this many bins apart (ends included); one bin is the
+        precision of a call; part of the id

@@ -1,0 +1,49 @@
+format: 1
+kind: fragment
+name: loop-strength
+does: 'Contact strength of each sample at fixed loops. Each sample first computes its own distance expected, then O/E is measured at one given set of loops (measure_loops, with shifted controls at the same distance); no recalling.'
+inputs:
+  matrices: {type: matrix}
+  loops: {type: loop_set, count: {min: 1, max: 1}}
+parameters:
+  chroms: {type: 'list[string]', default: [], basis: 'Chromosomes to measure; an empty list means every input chromosome.'}
+  aggregate_smoothed: {type: bool, default: false, basis: 'The expected table''s "smooth after aggregating across regions"; no smoothing here (smooth=false), so it does not change the expected values, only the expected table object. Each template keeps its earlier value; whether to unify them is open.'}
+  flank: {type: int, basis: 'Half-window of the loop pileup (bp).'}
+  center_window: {type: int, basis: 'Side of the loop center (bins, odd).'}
+  min_diag: {type: [int, 'null'], default: null, basis: 'Number of near-diagonal bins excluded from the pileup; null reads the balancing weight''s ignore_diags (2 when it records none).'}
+  min_distance: {type: int, basis: 'Lower limit of the distance between cis anchor midpoints (bp, inclusive).'}
+  max_distance: {type: int, basis: 'Upper limit of the distance between cis anchor midpoints (bp, inclusive).'}
+  common_support: {type: string, default: center, basis: 'Pixel support rule: center (complete common center), window (complete common window) or independent (each sample''s own finite pixels).'}
+  shift_controls: {type: int, basis: 'Number of shifted controls per loop (both ends shifted together, distance unchanged); 0 turns it off; as in coolpup.py.'}
+  backgrounds: {type: 'list[string]', default: [], basis: 'Readings of each loop over its local background besides the centre O/E: donut (HiCCUPS donut, metric center_over_donut) and p2ll (Juicer APA peak to lower left, metric apa_p2ll); empty = centre O/E only.'}
+  result_key: {type: string, default: primary, basis: 'Key that separates delivery subdirectories (depth_baseline and so on).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of the depth branch, used as a delivery key; not a biological replicate.'}
+steps:
+- {id: expected, operator: expected, in: {matrix: matrices}, for_each: matrices, params: {view: chrom, chroms: $chroms, weight: weight, aggregate_smoothed: $aggregate_smoothed, ignore_diags: 0, smooth: false, smooth_sigma: 0.1, intra_only: true, chunksize: 10000000}}
+- {id: measure, operator: measure_loops, in: {matrices: matrices, expecteds: expected.expected, loops: loops}, params: {view: chrom, chroms: $chroms, weight: weight, flank: $flank, center_window: $center_window, min_diag: $min_diag, min_distance: $min_distance, max_distance: $max_distance, common_support: $common_support, shift_controls: $shift_controls, backgrounds: $backgrounds, result_key: $result_key, depth_seed: $depth_seed}}
+outputs:
+  expected: {type: expected_table, from: expected.expected}
+  values: {type: feature_values, from: measure.values}
+  support: {type: feature_support, from: measure.support}
+  summary: {type: metric_table, from: measure.summary}
+  cells: {type: pileup_cells, from: measure.cells}
+delivers:
+- quantity: 'Loop strength'
+  table: measure_loops/summary.tsv
+  columns: [sample, condition, metric, value, n_features, n_eligible, n_valid]
+  where: {branch: main}
+  note: 'One row per sample per metric: center_oe is the equal-weight mean of each loop''s center O/E (not Juicer''s P2LL), center_oe_shifted_control is the control with both ends shifted in the same direction, center_oe_over_shifted_control is their ratio; with backgrounds also donut_oe and center_over_donut (the loop over its HiCCUPS donut) and apa_p2ll (Juicer APA peak to lower left); n_features is the number of loops given, n_eligible the number within the distance range that enter the common support.'
+- quantity: Per-loop strength
+  table: measure_loops/values.tsv
+  columns: [feature_id, sample, condition, metric, value]
+  where: {branch: main}
+  note: 'Loop positions are in measure_loops/anchors.tsv (same feature_id).'
+- quantity: 'Aggregate pileup map'
+  table: measure_loops/cells.tsv
+  columns: [sample, offset_x, offset_y, value_mean, n_valid]
+  where: {branch: main}
+  note: 'Per-pixel mean O/E within +-flank around the loop center, for drawing APA plots.'
+- quantity: 'Loop positions used for measurement'
+  table: measure_loops/anchors.tsv
+  columns: [feature_id, chrom1, start1, end1, chrom2, start2, end2]
+  where: {branch: main}

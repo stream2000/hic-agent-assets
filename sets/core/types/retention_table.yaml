@@ -1,0 +1,28 @@
+description: per fixed position x condition (sample empty) and x sample — how many replicates still call it,
+  retained in all / any (set_retention)
+prefix: ret
+columns:
+- chrom
+- start
+- end
+- condition
+- sample
+- n_replicates
+- evaluable
+- n_replicates_called
+- retained_all
+- retained_any
+coordinate_columns:
+- chrom
+- start
+- end
+label_columns:
+- condition
+- sample
+storage: parquet (+ tsv)
+identity_fields:
+- reference_set
+- groups
+combine_checks:
+- reference_consistent
+- bins_consistent

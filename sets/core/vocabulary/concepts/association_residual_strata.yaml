@@ -1,0 +1,6 @@
+name: association_residual_strata
+type: [string, 'null']
+unit: column name
+means: 'Column of table association_x whose category means are removed from both quantities before correlating; empty = none.'
+defaults:
+  default: null

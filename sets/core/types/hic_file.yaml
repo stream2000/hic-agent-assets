@@ -1,0 +1,6 @@
+description: 'one sample''s registered .hic file (Juicer format, all its resolutions and normalizations); pointer
+  only, read-only. Selected with select {..., file: hic}; read by operators that run Juicer tools in an image.'
+storage: external .hic pointer
+prefix: hic
+identity_fields: []
+combine_checks: []

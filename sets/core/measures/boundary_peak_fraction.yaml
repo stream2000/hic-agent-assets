@@ -1,0 +1,454 @@
+kind: measure
+measure: boundary_peak_fraction
+title: Peak fraction of retained and lost boundaries
+says: Control boundaries are split into retained and lost by whether each treated replicate still calls them on
+  its own; for each group, the fraction that overlaps a peak after extending peak_flank_bins bins on each side;
+  each group's random expectation and fold enrichment; the difference between the retained and lost groups against
+  shuffled labels. Also, for the peaks of every condition, the retained boundaries WITHOUT a peak (their number,
+  their share of the retained group and of all the initial boundaries) with the geometry (flank_bp) written beside
+  them.
+user_says:
+- after treatment, do the remaining boundaries carry a factor's peaks more often, what fraction of the retained
+  and of the lost boundaries have a peak nearby
+unit: fraction; fold enrichment = observed / random mean
+sign: none
+source:
+  paper:
+  - dixon2012
+  - crane2015
+  - north2002
+  tool: combine_peaks, overlap_intervals and set_retention; group_rates (frac_with_relation, random_mean, retained_minus_lost);
+    random_positions
+fragment: boundary-peaks
+output: rates
+depends:
+- combine_peaks
+- overlap_intervals
+- set_retention
+- group_rates
+- random_positions
+bias: Retention status is set per treated replicate (per-replicate rows), not "called in any replicate" (the union
+  enlarges the retained set and changes the denominator).
+baselines:
+- random positions (each group drawn among evaluable bins by its own number and chromosomes, with the same extension
+  and overlap rule)
+- shuffled retained/lost labels
+primary: Per treated replicate (replicate_rule=this_replicate), reproducible peaks of the control condition (right_condition
+  = control), +/-peak_flank_bins
+secondary:
+- condition rows (retained when called in any replicate)
+- peak sets of the treated condition
+- peak fraction of the boundaries each sample calls on its own
+verdict:
+  by: rule
+  rules:
+  - 'Retained group enriched for peaks: "clear" when the retained group''s observed value of every treated replicate
+    is above the random 95% range (frac_with_relation > random_high)'
+  - 'Retained boundaries have peaks more often than lost: "clear" when retained_minus_lost of every treated replicate
+    is above the 95% range of shuffled labels (> shuffled_high)'
+  reading:
+  - label: Retained group enriched for peaks
+    table: group_rates/rates.tsv
+    column: reading
+    where:
+      replicate_rule: this_replicate
+      reference_status: retained
+    reference:
+      condition: other
+      right_condition: same
+    rows_by:
+    - window_bp
+    - condition
+    clear: above_random
+    words:
+      above_random: above random
+      within_random: within the random range
+      below_random: below random
+      not_evaluable: not evaluable
+    expected:
+      when_none_clear: 'Contrary to what is expected for insulator peaks: if these are CTCF or cohesin peaks, domain
+        boundaries carry them far above random (Dixon et al. 2012 Nature 485:376; Rao et al. 2014 Cell 159:1665).
+        No line here is above random: check first that the peak coordinates and the contact matrices are on the
+        same genome assembly and coordinate convention (the chromosome-length check cannot catch this: a peak file
+        only bounds the chromosome lengths from below, and builds such as mm9 and mm10 differ in chromosome length
+        by about 1% or less, less than the gap between the last peak and the chromosome end).'
+  - label: Retained boundaries have peaks more often than lost
+    table: group_rates/retained_vs_lost.tsv
+    column: reading
+    where:
+      replicate_rule: this_replicate
+    reference:
+      condition: other
+      right_condition: same
+    rows_by:
+    - window_bp
+    - condition
+    clear: retained_above_lost
+    words:
+      retained_above_lost: beyond shuffled
+      within_shuffle: within the shuffled range
+      retained_below_lost: below shuffled
+      not_evaluable: not evaluable
+input_check:
+- label: All control boundaries with a peak of the control condition
+  table: group_rates/rates.tsv
+  where:
+    reference_status: all
+  reference:
+    right_condition: same
+  rows_by:
+  - window_bp
+  column: reading
+  expect: above_random
+  says_off: not above random positions
+  value: frac_with_relation
+  baseline: random_mean
+  baseline_high: random_high
+  basis: 'Peaks of the architectural proteins (CTCF, cohesin) are enriched at the boundaries a contact map calls
+    (dixon2012: CTCF enriched at domain boundaries; rao2014: CTCF and cohesin at loop anchors); the boundaries having
+    such peaks no more often than random positions goes against this, and the usual cause is coordinates not on
+    the matrices'' genome (another assembly, a shift). For a factor not expected at boundaries the line does not
+    apply.'
+peak_support:
+  kind: annotation
+  table: group_rates/rates.tsv
+qualifiers:
+- window
+- peak_flank_bins
+fixed:
+  reproducible peaks: peaks of two replicates overlapping by half the length of either (ENCODE)
+  denominator: control boundaries evaluable in every sample
+  random: per chromosome
+delivers:
+- quantity: Peak fraction of retained and lost boundaries
+  table: group_rates/rates.tsv
+  columns:
+  - window_bp
+  - sample
+  - condition
+  - reference_status
+  - right_condition
+  - flank_bp
+  - n_reference
+  - n_with_relation
+  - frac_with_relation
+  - n_without_relation
+  - frac_without_relation
+  - n_initial
+  - frac_of_initial_without_relation
+  - random_mean
+  - random_low
+  - random_high
+  - fold_over_random
+  - p_above_random
+  - reading
+  where:
+    replicate_rule: this_replicate
+  note: 'right_condition names whose peaks are read: the control condition''s (the reference peaks, the boundaries
+    each treated replicate keeps against the peaks they had) or the treated condition''s own (what is still bound
+    after treatment); both are rows, read the one the question asks for. reference_status is retained or lost; flank_bp
+    is the geometry (the boundary start plus this much on each side must overlap a peak). n_without_relation is
+    the group without a peak (the retained boundaries WITHOUT a peak for reference_status retained), frac_without_relation
+    its share of the group, n_initial all the control boundaries evaluable in every sample and frac_of_initial_without_relation
+    the group without a peak as a share of those: the two denominators of "how many of them have no peak". Condition
+    rows (replicate_rule=retained_in_any_replicate, retained in any replicate) are the union definition, for reference
+    only.'
+- quantity: Retained boundaries have peaks more often than lost (shuffled labels)
+  table: group_rates/retained_vs_lost.tsv
+  columns:
+  - window_bp
+  - sample
+  - condition
+  - right_condition
+  - frac_retained
+  - frac_lost
+  - retained_minus_lost
+  - shuffled_high
+  - p_retained_above_lost
+  - reading
+  where:
+    replicate_rule: this_replicate
+- quantity: Peak fraction of the boundaries each sample calls on its own (secondary)
+  table: overlap_intervals/summary.tsv
+  columns:
+  - window_bp
+  - sample
+  - condition
+  - right_condition
+  - right_definition
+  - flank_bp
+  - n_left
+  - n_with_relation
+  - frac_with_relation
+  note: All boundaries each sample calls on its own track, the fraction overlapping a peak after extension on each
+    side; per boundary in overlap_intervals/flags.tsv.
+- quantity: Random baseline of the peak fraction of the boundaries each sample calls on its own
+  table: chance_baseline/peak_overlap.tsv
+  columns:
+  - window_bp
+  - sample
+  - condition
+  - right_condition
+  - right_definition
+  - observed
+  - random_mean
+  - random_high
+  - fold_over_random
+  - p_above_random
+  where:
+    analysis: peak_overlap
+  note: Each sample's calls replaced by random evaluable bins on the same chromosome, as many, with the same extension
+    and overlap rule.
+limits:
+- text: 'The chromosome-length check (reference_consistent) cannot tell a peak set from another genome build: a
+    peak file gives only lower bounds of the chromosome lengths (its last peak end), and builds such as mm9 and
+    mm10 differ in chromosome length by about 1% or less (chr18 0.08%, chr19 0.15%, chr1 0.9%), less than the gap
+    between the last peak and the chromosome end, so peaks of the other build pass. A peak set registered without
+    an assembly takes the dataset''s.'
+  when: {}
+- text: The control boundaries are those of the pooled control map (per-control-replicate position sets are not
+    wired yet), and they are stronger in the control.
+  when: {}
+- text: Looks only at whether there is a peak, not at peak strength; no peak does not mean no binding, and overlap
+    does not imply cause.
+  when: {}
+- text: Peak overlap is done at full depth only.
+  when: {}
+  card: true
+plots:
+- operator: plot_table
+  output: rates
+  params:
+    x: sample
+    y: frac_with_relation
+    hue: reference_status
+    facet:
+    - window_bp
+    - right_condition
+    kind: bar
+    filter:
+      replicate_rule: this_replicate
+    title: boundary groups with a peak (retained / lost), per treated replicate
+card_value:
+- table: group_rates/rates.tsv
+  where:
+    replicate_rule: this_replicate
+    reference_status: retained
+  reference:
+    condition: other
+    right_condition: same
+  rows_by:
+  - window_bp
+  - condition
+  value: frac_with_relation
+  of:
+  - n_with_relation
+  - n_reference
+  label: Retained group with a peak
+  baseline: random_mean
+  baseline_range:
+  - random_low
+  - random_high
+- table: group_rates/rates.tsv
+  where:
+    replicate_rule: this_replicate
+    reference_status: lost
+  reference:
+    condition: other
+    right_condition: same
+  rows_by:
+  - window_bp
+  - condition
+  value: frac_with_relation
+  of:
+  - n_with_relation
+  - n_reference
+  label: Lost group with a peak
+  baseline: random_mean
+  baseline_range:
+  - random_low
+  - random_high
+- table: group_rates/rates.tsv
+  where:
+    replicate_rule: this_replicate
+    reference_status: retained
+  reference:
+    condition: other
+    right_condition: other
+  rows_by:
+  - window_bp
+  - condition
+  each: right_condition
+  value: frac_without_relation
+  of:
+  - n_without_relation
+  - n_reference
+  label: Retained boundaries WITHOUT a peak of the treated condition (share of the retained group, n without / n
+    retained)
+  also:
+  - - share of the initial control boundaries
+    - frac_of_initial_without_relation
+  - - initial control boundaries
+    - n_initial
+- table: group_rates/rates.tsv
+  where:
+    replicate_rule: retained_in_any_replicate
+    reference_status: retained
+  reference:
+    condition: other
+  rows_by:
+  - window_bp
+  - condition
+  each: right_condition
+  value: frac_with_relation
+  of:
+  - n_with_relation
+  - n_reference
+  label: Boundaries retained in any replicate of the condition with a peak (by the condition of the peak set)
+- table: group_rates/rates.tsv
+  where:
+    replicate_rule: retained_in_any_replicate
+    reference_status: retained
+  reference:
+    condition: other
+  rows_by:
+  - window_bp
+  - condition
+  each: right_condition
+  value: frac_without_relation
+  of:
+  - n_without_relation
+  - n_reference
+  label: Boundaries retained in any replicate of the condition WITHOUT a peak (by the condition of the peak set;
+    share of the retained group)
+  also:
+  - - share of the initial control boundaries
+    - frac_of_initial_without_relation
+  - - initial control boundaries
+    - n_initial
+- table: group_rates/rates.tsv
+  where:
+    replicate_rule: retained_in_any_replicate
+    reference_status: lost
+  reference:
+    condition: other
+  rows_by:
+  - window_bp
+  - condition
+  each: right_condition
+  value: frac_with_relation
+  of:
+  - n_with_relation
+  - n_reference
+  label: Boundaries lost in every replicate of the condition with a peak (by the condition of the peak set)
+family: boundary_peak_fraction
+golden:
+- boundary_family/
+parameters:
+  window:
+    level: runtime_slot
+    default:
+    - 200000
+    - 500000
+    source:
+      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+    alternatives:
+    - value:
+      - 100000
+      - 500000
+      - 1000000
+      source:
+        tool: CustardPy
+        version: 3.5.1
+        where: cooltools_insulation.py:219
+    multiple_of: bin_size
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000
+    source:
+      library: 'boundary scale: nearest 25 kb, the resolution of the original boundary feature counts (vocabulary/scales/boundary_bin_size)'
+  threshold:
+    level: profile_overridable
+    default: Li
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+    alternatives:
+    - value: Otsu
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Otsu'
+  support_fraction:
+    level: profile_overridable
+    default: 0.66
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: insulation min_frac_valid_pixels=0.66 (one rule shared by boundary calling, random positions and measurement)
+  registered_boundary_source:
+    level: runtime_slot
+    default: boundaries
+    source:
+      library: 'which registered calls are read when the registered boundaries are used (files.boundaries, or domain_ends:
+        the registered domain calls)'
+  insulation.method:
+    level: locked
+    default: cooltools
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'insulation: the log2 diamond insulation score (insulation_track); another program is another measure (D96)'
+  insulation.ignore_diags:
+    level: locked
+    default: 2
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance ignore_diags=2, read by cooltools insulation
+  insulation.weight:
+    level: locked
+    default: weight
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+  random_draws:
+    level: runtime_slot
+    default: 100
+    source:
+      library: draws of the random baseline (also the label shuffles)
+  random_seed:
+    level: runtime_slot
+    default: 0
+    source:
+      library: seed of the random baseline, for reproducibility
+  peak_flank_bins:
+    level: runtime_slot
+    default: 1
+    source:
+      library: bins added on each side of a boundary before looking for a peak; part of the id
+  peak_replicates:
+    level: runtime_slot
+    default: reproducible
+    source:
+      library: how the peak replicates of a condition are combined
+  position_sets:
+    level: runtime_slot
+    default: []
+    source:
+      library: named sets of the control boundaries; the caller writes each rule
+id_parts:
+  boundary_source:
+    cases:
+    - when: {registered_sample_boundaries: 'on', boundary_depth_seeds: 'off', registered_boundary_source: domain_ends}
+      kind: domain_ends
+    - when: {registered_sample_boundaries: 'on', boundary_depth_seeds: 'off'}
+      kind: registered
+    - when: {registered_sample_boundaries: 'on'}
+      kind: called
+      why: registered calls were present; same depth called boundaries at full depth
+    - kind: called
+    note: the kind names the per-sample calls (the primary); the retention status of each control boundary reads the
+      pooled control positions, called on the pooled map unless registered domain ends are read

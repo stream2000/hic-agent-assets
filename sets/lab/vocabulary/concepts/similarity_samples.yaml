@@ -1,0 +1,7 @@
+name: similarity_samples
+type: list[sample]
+unit: sample list
+means: The samples the selected-region similarity is computed on, in this order; they need not belong to the compared
+  conditions (they are read from the registry by name). [] = the samples of the compared conditions.
+defaults:
+  default: []

@@ -1,0 +1,9 @@
+name: treated_groups
+type: list[string]
+unit: group values
+means: 'Values of group_column whose samples are the treated side, as registered (a merged map the registry lists
+  counts as the sample it is); with comparison_groups they replace groups, reference_condition and interval_samples,
+  and the plan and the cards say which samples are on each side. [] with a registry grouping asks for both sides;
+  groups={group: [samples]} replaces the registered grouping and the delivery says where it differs.'
+defaults:
+  default: []

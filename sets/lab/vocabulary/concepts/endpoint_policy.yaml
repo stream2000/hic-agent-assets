@@ -1,0 +1,4 @@
+name: endpoint_policy
+type: string
+unit: policy
+means: source_zero preserves CustardPy uncomputed edge zeros, with evaluable=false; nan writes NaN at those edges.

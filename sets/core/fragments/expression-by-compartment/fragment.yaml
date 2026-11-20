@@ -1,0 +1,24 @@
+format: 1
+kind: fragment
+name: expression-by-compartment
+does: 'A gene value (expression ...) of the genes whose TSS is in an A bin against those in a B bin: each gene of each registered gene table placed at its TSS in each Hi-C sample''s compartment track (compartment-calls: cis E1, GC-oriented; then gene_compartment_class: A = E1 > 0, B = E1 < 0, GC-oriented), then per Hi-C sample and gene table n, mean and median of the value in each class, the two-sided Mann-Whitney U test between them and its effect size auc (class_comparison).'
+inputs:
+  matrices: {type: matrix}
+  hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the same samples, read with compartment_method custardpy_juicer (the default when the selected samples are Juicer maps only).'}
+  genes: {type: gene_set, count: {min: 1}, basis: 'The registered gene tables.'}
+parameters:
+  view: {type: string, default_from: assembly.view, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  compartment_method: {type: string, basis: 'Where each sample''s compartment E1 comes from: cooltools (cooltools eigs_cis on the cooler/mcool) or custardpy_juicer (CustardPy''s Juicer PC1, h1d, on the .hic), as in compartment-calls. By default it follows the data (the measures'' default_from dataset.matrix_format_choice): cooltools when every selected sample has a cooler/mcool at the bin size, custardpy_juicer when the selected samples are Juicer maps only (.hic), and a selection that mixes the two is refused at plan time until the call gives compartment_method. The two recipes are two ids (id part e1_recipe: cooltools_e1, juicer_pc1). Given cooltools, a .hic-only sample is converted to a cooler first (DESIGN 10.2 route 2). The former value auto is retired.'}
+  compartment_axis: {type: string, default: E1, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC).'}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling (not used here: full depth).'}
+  gene_value_column: {type: string, default: value, basis: 'Column of the gene tables holding the value compared.'}
+steps:
+- {include: compartment-calls, as: calls, bind: {matrices: matrices, hics: hics}}
+- {id: placed, operator: gene_compartment_class, in: {genes: genes, compartments: calls.tracks}, params: {value_column: $gene_value_column, result_key: expression_by_compartment}}
+- {id: classes, operator: class_comparison, in: {table: placed.genes}, params: {value_column: value, value_name: expression, class_column: class, class_sign: false, classes: [A, B], by: [sample, condition, gene_set], result_key: expression_by_compartment}}
+outputs:
+  tracks: {type: pc1_track, from: calls.tracks}
+  orientation: {type: metric_table, from: calls.orientation}
+  genes: {type: metric_table, from: placed.genes}
+  comparison: {type: metric_table, from: classes.comparison}

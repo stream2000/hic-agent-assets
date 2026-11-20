@@ -1,0 +1,9 @@
+name: association_x
+means: The registered per-object table holding the first quantity of a table association, optional.
+spec:
+  type: metric_table
+  select:
+    external_sets: $association_x_sets
+  count:
+    min: 0
+    max: 1

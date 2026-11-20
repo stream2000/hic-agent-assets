@@ -1,0 +1,5 @@
+name: boundary_merge_bins
+type: int
+unit: bins
+means: Compartment-boundary calls (edge-score peaks, SDC valleys, and the calls of two samples of one condition) at
+  most this many bins apart are one boundary.

@@ -1,0 +1,10 @@
+name: viewpoint_bin_size
+family: viewpoint-family
+says: 'virtual 4C: the contacts of one viewpoint with every bin of a window around it, per sample, balanced and O/E,
+  with the figure'
+type: int
+unit: bp
+means: Bin size of the virtual 4C profile.
+default_from: dataset.shared_resolution_near:10000
+basis: ' By default the resolution shared by the selected data closest to 10 kb: the C15 study rows read virtual 4C
+  at 5-10 kb (PMC6436840 5 kb; the phase-B request 10 kb); give the bin size that suits the window.'

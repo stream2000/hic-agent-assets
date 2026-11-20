@@ -1,0 +1,8 @@
+name: degs
+means: External differentially expressed gene sets, optional.
+spec:
+  type: gene_set
+  select:
+    external_sets: $deg_sets
+  count:
+    min: 0

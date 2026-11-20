@@ -1,0 +1,11 @@
+name: reference_matrix
+means: Exactly one DRF reference matrix (the registered merged map of the reference condition under the standard
+  roles, else the call's choice).
+spec:
+  type: matrix
+  select:
+    samples: $reference_samples
+    bin_size: $bin_size
+  count:
+    min: 1
+    max: 1

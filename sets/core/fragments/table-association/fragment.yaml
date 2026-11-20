@@ -1,0 +1,25 @@
+format: 1
+kind: fragment
+name: table-association
+does: 'The association across objects of two per-object quantities read from two registered tables (feature-association: Spearman rho and Pearson r with n, p and an object bootstrap interval, over all objects, within strata, after removing category means or a covariate). The caller names the tables, the key, the columns and the strata.'
+inputs:
+  x: {type: metric_table, count: {min: 1, max: 1}}
+  y: {type: metric_table, count: {min: 1, max: 1}}
+parameters:
+  x_column: {type: string, basis: Column of table x holding the first per-object quantity.}
+  y_column: {type: string, basis: Column of table y holding the second per-object quantity.}
+  x_name: {type: string, default: '', basis: 'Name of the first quantity in the delivered table; empty = x_column.'}
+  y_name: {type: string, default: '', basis: 'Name of the second quantity in the delivered table; empty = y_column.'}
+  keys: {type: 'list[string]', default: [feature_id], basis: Columns naming one object in both tables.}
+  by: {type: 'list[string]', default: [], basis: 'Columns giving separate analyses (e.g. condition); empty = one analysis.'}
+  reference_condition: {type: [condition, 'null'], default: null, basis: 'When by has condition, rows of this condition are left out.'}
+  strata: {type: [string, 'null'], default: null, basis: Column of table x splitting the objects into strata.}
+  strata_sign: {type: bool, default: false, basis: Strata are the sign of the numeric strata column.}
+  residual_strata: {type: [string, 'null'], default: null, basis: Column of table x whose category means are removed before correlating.}
+  residual_covariate: {type: [string, 'null'], default: null, basis: Numeric column of table x regressed out before correlating.}
+  bootstrap_reps: {type: int, default: 1000, basis: 'Number of bootstrap resamples behind an interval; 0 = no interval.'}
+  bootstrap_seed: {type: int, default: 714, basis: 'Seed of the bootstrap resampling, only for reproducibility.'}
+steps:
+- {include: feature-association, as: association, bind: {x: x, y: y}, params: {result_key: association}}
+outputs:
+  associations: {type: metric_table, from: association.associations}

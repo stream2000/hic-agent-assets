@@ -1,0 +1,40 @@
+operators:
+  registered_boundary_set:
+    impl: registered_boundary_set.py
+    # words that name this verb in a template's text (delivers notes, card limits): checked against the plan
+    named_in_text: [registered boundary calls]
+    does: 'A sample''s registered boundary calls at one insulation window (the dataset''s files.boundaries, e.g. CustardPy InsulationScore Boundaries.w<window>.strong.bed) as a boundary set, in place of calling boundaries on its insulation track. Columns as call_boundaries writes them (chrom, start, end, strength, evaluable). With the sample''s insulation track and support_fraction, evaluable is marked as call_boundaries marks it on that track (the same filter as the calls made here); without them every registered call counts as evaluable. Only rows on the analysed chromosomes are kept; chromosome names follow the matrix. Nothing is re-called. With source=domain_ends the boundaries are the ends of the sample''s registered domain calls (files.features.tad, e.g. Arrowhead), each as the bin of the matrix grid that starts at or contains it, the detector fact naming the domain caller. Given several matrices (the control replicates) and the pooled control map''s insulation track, the set is the control''s reference positions: the union of the replicates'' registered calls (a bin called in any replicate once, the largest strength kept), evaluable on that track.'
+    inputs:
+      matrix:
+        type: matrix
+        count: {min: 1}
+      track:
+        type: insulation_track
+        count: {min: 0, max: 1}
+    outputs:
+      boundaries:
+        type: boundary_set
+        files: [boundaries.parquet, boundaries.bed]
+        identity:
+          reference: inherit
+          binning: inherit
+    params:
+      window: {type: int, basis: Insulation window (bp) whose registered calls are read; the matrix's bin size picks the file.}
+      chroms: {type: list, default: [], basis: Chromosomes to keep; an empty list keeps every chromosome of the matrix.}
+      source: {type: string, default: boundaries, basis: 'Which registered calls are the boundaries: boundaries (the sample''s registered boundary calls at this window, files.boundaries) or domain_ends (the ends of its registered domain calls, files.features.tad, e.g. Juicer Arrowhead blocks: every domain start and end coordinate as the bin of the matrix grid that starts at or contains it, a coordinate shared by adjacent domains once). The window then only names the insulation column the evaluable filter reads.'}
+      support_fraction: {type: [float, 'null'], default: null, basis: 'With the track connected: evaluable as call_boundaries marks it (finite score, centre not a bad bin, valid pixels at least support_fraction of the window, window inside the chromosome); null marks every call evaluable.'}
+    reads_facts:
+      matrix: [sample, condition, boundaries, features, reference, binning]
+      track: [reference, sample]
+    checks: []
+    report: []
+    sources: [_custardpy.py, _common.py]
+    reference:
+      source: lab pipeline output
+      script: CustardPy 3.5.1 insulation score (InsulationScore/<bin>/Boundaries.w<window>.strong.bed)
+      basis: The lab pipeline computes insulation with cooltools and writes the strong boundaries per window (cooltools insulation is_boundary, Li threshold); the registry records that file per sample. The comparison uses this library's insulation and call_boundaries on the same matrices.
+      same:
+      - The calls the lab pipeline wrote, read as they are.
+      differs:
+      - 'source=domain_ends: Juicer Arrowhead (Rao et al. 2014) writes each domain as chr x1 x2 chr y1 y2 with x1 = y1 the domain start and x2 = y2 its end; the boundaries are those coordinates on the matrix bin grid (no file of the lab pipeline lists them).'
+      - Rows outside the analysed chromosomes are dropped; evaluable comes from this library's insulation track of the same sample (the file has no per-bin support column), with the filter call_boundaries uses, so both sources count only evaluable calls.

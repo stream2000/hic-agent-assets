@@ -1,0 +1,196 @@
+kind: measure
+measure: e1_signal_correlation
+family: e1_signal_correlation
+title: Correlation of E1 with a 1D signal (ChIP-seq, ATAC, methylation) across the Hi-C bins, per sample
+says: 'For each Hi-C sample and each registered 1D signal (a bedGraph: histone-mark or factor ChIP-seq, ATAC,
+  DNA methylation, replication timing ...), the correlation across the Hi-C bins of the bin''s compartment E1 (cis
+  eigenvector, GC-oriented so positive = A, computed on the sample''s map) with the bin''s signal: Pearson r (the
+  main number) and Spearman rho, with n, the two-sided p and a bootstrap interval, over all bins with both values
+  and within the A bins (E1 > 0) and the B bins (E1 < 0). A bin''s signal is the mean over the bases of the bin the
+  track covers. Whether a mark follows the A/B axis, not a comparison between conditions; the signal in A against
+  B as two groups is signal_by_compartment.'
+user_says:
+- does PC1 (E1) correlate with H3K27ac / a ChIP-seq or ATAC signal across bins
+- correlation between the compartment eigenvector and histone marks, DNA methylation or replication timing
+- Pearson or Spearman correlation of E1 with a chromatin mark in 100 kb bins
+unit: correlation coefficient (Pearson r, Spearman rho), dimensionless, -1 to 1
+sign:
+  positive: the signal is higher where E1 is higher (more A-like)
+  of:
+  - pearson
+  - spearman
+source:
+  paper:
+  - lieberman_aiden2009
+  tool: compartment_call (cooltools 0.7.0 eigs_cis, or CustardPy's Juicer PC1 on a .hic); bin_signal (the per-bin
+    covered-base mean of pyBigWig stats exact, the value deepTools multiBigwigSummary reads); feature_association
+    (scipy.stats.pearsonr / spearmanr, object bootstrap)
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+    - {library: 'the compartment group''s default (vocabulary/scales/compartment_bin_size); 100 kb is the resolution the core-measure study''s papers use most for E1 against 1D signals (8 of 42 analyses)'}
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source:
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis view_df: chromosome arms where the assembly has an arm table (the compartment group default)'}
+  compartment_method:
+    level: runtime_slot
+    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'eigs_cis on the cooler/mcool matrices: the recipe when every selected sample has a cooler/mcool at the bin size
+        (id part e1_recipe=cooltools_e1)'
+    - tool: CustardPy
+      version: 3.6.1
+      where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image: the recipe when
+        the selected samples are Juicer maps only (.hic-only, DESIGN 10.2 route 1; id part e1_recipe=juicer_pc1)'
+    alternatives:
+    - value: custardpy_juicer
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: Juicer PC1 (h1d) on the .hic
+    - value: cooltools
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: eigs_cis; a .hic-only sample is converted to a cooler first (route 2)
+  compartment_axis:
+    level: profile_overridable
+    default: E1
+    source:
+    - {paper: lieberman_aiden2009, where: 'the first eigenvector of the correlation map is the A/B axis; its sign set by GC (positive = A)'}
+  bootstrap_reps:
+    level: runtime_slot
+    default: 1000
+    source:
+    - {paper: efron1979, where: 'percentile interval; 1000 resamples as Efron and Tibshirani 1993 ch. 13'}
+  bootstrap_seed:
+    level: runtime_slot
+    default: 714
+    source:
+    - {library: 'seed of the bootstrap, only for reproducibility (the library''s bootstrap seed)'}
+golden:
+- compartment_signal/
+fragment: e1-signal-correlation
+output: correlations
+depends:
+- compartment_call
+- bin_signal
+- feature_association
+needs:
+  samples: 1
+bias: 'Neighbouring bins are not independent (E1 and marks both vary smoothly along the chromosome), so p values
+  and the bootstrap interval, which take bins as independent, are optimistic; read the coefficient. A strong
+  correlation over all bins can come mostly from the A/B difference: the lines within A and within B show how much
+  follows E1 inside each compartment. Bins with no E1 (masked by balancing) or no covered signal base are left out
+  and counted.'
+baselines: []
+primary: Pearson r of E1 with the signal over all bins, per Hi-C sample and signal
+secondary:
+- Spearman rho; both within the A bins (E1 > 0) and within the B bins (E1 < 0); n, p and the bootstrap intervals
+verdict: none
+qualifiers: []
+fixed:
+  bins: the Hi-C map's bins at bin_size; a bin's signal is the mean over the bases of the bin the track covers
+    (sum of value x overlap / covered bases; uncovered bases and missing values left out; no covered base = no
+    value), the exact pyBigWig stats mean
+  correlation: Pearson r and Spearman rho (average ranks) on the bins with both values, two-sided p by the t
+    distribution with n - 2 degrees of freedom; strata by the sign of E1 (E1 > 0 = A, E1 < 0 = B)
+  pairing: every Hi-C sample with every signal named
+  map: 'E1 is read from the balanced map: on a cooler the cooltools eigs_cis input is the cooler''s weight column
+    (ICE balancing, clr_weight_name weight, diagonals masked as the weight metadata records); on a .hic the Juicer
+    dump compartment_call reads uses its normalization parameter (null = SCALE for a .hic, CustardPy''s own; a dense
+    Juicer matrix keeps the normalization it was registered with). The method that ran is in the pc1 facts and in
+    parameters.tsv'
+  depth: 'not drawn to equal depth: each sample''s E1 is computed once on its full balanced map and the signal is
+    taken as declared (its signal_normalization). The coefficients are per-sample descriptions, not a comparison
+    against replicate variation; a shallower map gives a noisier E1, which lowers |r| and moves auc towards 0.5,
+    so compare samples of very different depth with that in mind'
+delivers:
+- quantity: Correlation across the Hi-C bins of E1 with each signal, per Hi-C sample, overall and within A and B
+  table: feature_association/associations.tsv
+  columns:
+  - sample
+  - condition
+  - signal
+  - x
+  - y
+  - scope
+  - stratum
+  - n
+  - n_missing
+  - pearson
+  - pearson_low
+  - pearson_high
+  - pearson_p
+  - spearman
+  - spearman_low
+  - spearman_high
+  - spearman_p
+  - bootstrap_valid
+  - not_evaluable
+  note: 'One row per Hi-C sample, signal and line: scope all (every bin with both values) or stratum (stratum
+    e1 > 0 = A bins, e1 < 0 = B bins). *_low/*_high: bootstrap interval over bins; p takes bins as independent.'
+- quantity: E1 and the signal mean of every Hi-C bin, per Hi-C sample and signal
+  table: bin_signal/bins.tsv
+  columns:
+  - sample
+  - condition
+  - signal
+  - signal_sample
+  - signal_condition
+  - chrom
+  - start
+  - end
+  - e1
+  - value
+  - covered_bp
+  note: value is the signal's mean over covered_bp bases of the bin (NaN when none); e1 the sample's GC-oriented
+    compartment axis.
+limits:
+- text: 'The signal enters as a bedGraph (the engine imports bedGraph, not bigWig): convert a bigWig first
+    (bigWigToBedGraph, or pyBigWig intervals).'
+  when: {}
+  card: true
+- text: 'deepTools 3.5.1 multiBigwigSummary reads a bigWig''s zoom levels instead of the exact covered-base mean: on the golden reference (chr21-22, 100 kb, two marks, two samples) its bin values differ by a median 1.2 % and at most 47 % (sparse bins with few covered bases), and r by at most 0.008 (auc by at most 0.0034); within the tolerance taken as the same analysis (|r difference| <= 0.01, |auc difference| <= 0.01), so one measure with the exact mean'
+  when: {}
+  card: true
+- text: Correlation across bins is descriptive; two signals that both follow the A/B axis correlate with E1 without
+    either driving it.
+  when: {}
+card_value:
+- table: feature_association/associations.tsv
+  rows_by:
+  - - sample
+    - signal
+  - scope
+  - stratum
+  names:
+    scope:
+      all: all bins
+      stratum: ''
+  value: pearson
+  label: Pearson r(E1, signal)
+  interval:
+  - pearson_low
+  - pearson_high
+  interval_label: bootstrap
+  also:
+  - - Spearman rho
+    - spearman
+  - - n
+    - n
+id_parts:
+  e1_recipe:
+    cases:
+    - when:
+        compartment_method: custardpy_juicer
+      kind: juicer_pc1
+    - kind: cooltools_e1
+    note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
+      eigs_cis on the cooler); compartment_method follows the selected samples'' matrix format unless the call gives it'

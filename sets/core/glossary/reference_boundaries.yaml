@@ -1,0 +1,3 @@
+key: reference_boundaries
+en: Control boundaries (per-replicate calls)
+note: 'Primary: calls made on each replicate separately; calls made on the pooled control map are secondary'

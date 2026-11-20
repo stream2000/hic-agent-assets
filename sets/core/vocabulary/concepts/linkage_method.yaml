@@ -1,0 +1,4 @@
+name: linkage_method
+type: string
+unit: method name
+means: Linkage of hierarchical clustering (1 - SCC as distance, descriptive).

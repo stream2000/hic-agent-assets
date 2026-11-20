@@ -1,0 +1,8 @@
+name: reference_matrices
+means: Matrices of the control condition only (for the pooled control map and fixed positions).
+spec:
+  type: matrix
+  select:
+    conditions:
+    - $reference_condition
+    bin_size: $bin_size

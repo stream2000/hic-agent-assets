@@ -1,0 +1,12 @@
+format: 1
+kind: fragment
+name: qc-library
+does: 'Reads the library-level QC the dataset registers for each sample (library_stats): the alignment / pair statistics reports (alignment_stats; pairtools, CustardPy, Juicer or HiC-Pro format, recognised from the file) give mapped fraction, duplicate fraction, cis fraction and long-range fraction per sample, and the registered sequencing or library batches (batch) are laid out against the conditions (confounded, partial or crossed). Nothing is recomputed from reads; descriptive, plus the batch layout.'
+inputs:
+  matrices: {type: matrix}
+parameters: {}
+steps:
+- {id: library, operator: library_stats, in: {matrices: matrices}}
+outputs:
+  library: {type: metric_table, from: library.library}
+  design: {type: metric_table, from: library.design}

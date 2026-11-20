@@ -1,0 +1,6 @@
+cite: Cresswell KG, Dozmorov MG. TADCompare - An R Package for Differential and Temporal Analysis of Topologically
+  Associated Domains. Front Genet 11:158 (2020)
+doi: 10.3389/fgene.2020.00158
+pmid: '32211023'
+defines: a boundary within five bins (user-defined) of a boundary of the other map is shifted, not differential;
+  shifted and strength-change boundaries are the noisy kind of boundary change

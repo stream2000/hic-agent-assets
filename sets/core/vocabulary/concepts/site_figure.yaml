@@ -1,0 +1,9 @@
+name: site_figure
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], draws the on-diagonal pileup of each sample (png and the drawn table under result/plots/);
+  an empty list does not.'
+defaults:
+  default:
+  - enabled
+switch: true

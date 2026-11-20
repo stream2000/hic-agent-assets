@@ -1,0 +1,22 @@
+format: 1
+kind: fragment
+name: domain-calls
+does: 'Measures the number of domains per sample: each sample calls boundaries on its own insulation track with the same threshold rule (insulation and call_boundaries with the boundary family''s parameters, computed once when both families run), domains are formed between adjacent boundaries within each view region (call_domains adjacent_boundaries, chromosome ends excluded, not Arrowhead TADs), then counted with lengths and coverage (count_features). Domains use every call, not only evaluable ones (as domains.call in the main set''s multi-condition-overview).'
+inputs:
+  matrices: {type: matrix}
+  expected: {type: expected_table}
+parameters:
+  window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  windows: {type: 'list[int]', basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  threshold: {type: [string, float], basis: 'Threshold rule for calling boundaries (Li, Otsu or a number), used only in the step that calls boundaries.'}
+  support_fraction: {type: float, basis: 'Lower limit of the share of valid pixels for an evaluable bin (one rule shared by boundary calling, random positions and measurement).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+steps:
+- {id: tracks, operator: insulation, in: {matrix: matrices}, for_each: matrices, params: {window: $windows, chroms: $chroms}}
+- {id: boundaries, operator: call_boundaries, in: {track: tracks}, for_each: tracks, params: {window: $window, threshold: $threshold, support_fraction: $support_fraction}}
+- {id: domains, operator: call_domains, in: {boundaries: boundaries, expected: {from: expected, match: sample}}, for_each: boundaries, params: {method: adjacent_boundaries, chroms: $chroms}, why: 'The view (whole chromosome or arm) is taken from the expected table, as in the main set''s multi-condition-overview.'}
+- {id: count, operator: count_features, in: {sets: domains, registered: []}, params: {chroms: $chroms, window: $window, depth_seed: $depth_seed, result_key: domain_count}}
+outputs:
+  domains: {type: domain_set, from: domains}
+  summary: {type: feature_summary_table, from: count.summary}

@@ -1,0 +1,129 @@
+kind: measure
+measure: chromosome_pair_enrichment
+title: Observed / expected contacts between every two chromosomes (Lieberman-Aiden 2009)
+family: chromosome_pair_enrichment
+says: 'For each sample, the raw contacts between every two analysed chromosomes over the number expected from the two
+  chromosomes'' own trans contacts (Lieberman-Aiden et al. 2009 Fig. 2B; the expected restated by Wang et al. 2013):
+  expected_ij = T_i T_j / 2N, where T_i is chromosome i''s trans contacts with the other analysed chromosomes and N
+  all trans contacts among them, so the O/E sits near 1 (median 1.05 over the autosomes of the lab maps) and says which chromosome pairs contact each other more
+  (above 1) or less (below 1) than their overall trans contacts predict. Raw counts summed over every pixel of the
+  map (no bin size, no balancing enter). Also each chromosome''s trans fraction (its trans over its cis + trans
+  contacts), and per condition the O/E of its samples'' pooled counts against the control''s, as a log2 ratio
+  (descriptive, no test). It is not the trans saddle (compartment_strength_trans) and not the balanced mean contact of
+  a chromosome pair (cooltools expected_trans), which ranks the pairs differently.'
+user_says:
+- observed/expected interchromosomal contacts between every pair of chromosomes, which chromosomes interact more than expected
+- trans contact enrichment between chromosome pairs (chromosome-by-chromosome O/E matrix, chromosome territories)
+- do small gene-rich chromosomes preferentially contact each other, inter-chromosomal interaction preferences
+- how do interchromosomal contacts between chromosomes change after treatment compared with the control
+unit: observed / expected contacts (ratio, 1 = as expected) and its log2; trans fraction per chromosome (0-1); log2
+  ratio of O/E to the control
+sign:
+  positive: the two chromosomes contact each other more than their trans contacts predict (O/E above 1, log2 above 0;
+    for the change, more than in the control)
+  of:
+  - log2_oe
+  - log2_ratio
+source:
+  paper:
+  - lieberman_aiden2009
+  - wang2013
+  tool: 'chromosome_pair_contacts (and chromosome_pair_change for the pooled comparison): raw chromosome sums of the cooler pixel table (cooler 0.9.3), the expected of the
+    sources; a .hic gives the same sums as juicer_tools 1.22.01 dump observed NONE of every chromosome pair'
+fragment: chromosome-pairs
+output: pairs
+secondary_outputs:
+- fragment: chromosome-pairs
+  output: chromosomes
+- fragment: chromosome-pairs
+  output: change
+  needs_control: optional
+needs:
+  samples: 1
+depends:
+- chromosome_pair_contacts
+- chromosome_pair_change
+bias: 'The expected removes each chromosome''s overall trans propensity (small, gene-rich chromosomes have more trans
+  contacts), so an O/E of 1 means "as the two chromosomes'' own trans totals predict", not "as their sizes predict".
+  Copy-number changes and translocations raise the O/E of the chromosomes involved (a translocation shows as a strong
+  pair); the measure does not tell them from nuclear positioning. The marginals and N are over the analysed
+  chromosomes, so another chromosome set changes every value a little. On the lab RPE maps the O/E of the autosome
+  pairs ranges 0.76-1.89, two control replicates differ by a median |log2| of 0.011 per pair, and Rad21 knock-down
+  differs from the control by a median 0.025.'
+baselines:
+- O/E = 1 (the two chromosomes'' trans totals alone)
+primary: O/E of every pair of analysed chromosomes per sample (pairs table)
+secondary:
+- each chromosome's cis and trans contacts and trans fraction (chromosomes table)
+- per condition, the pooled pair O/E against the control's as a log2 ratio (change table)
+not_primary: 'No test of a change and no cutoff for "enriched": the change table is descriptive; read it against the
+  replicate spread of the pairs table.'
+verdict: none
+qualifiers: []
+fixed:
+  expected: 'T_i T_j / 2N over the analysed chromosomes, raw counts (Lieberman-Aiden et al. 2009 Fig. 2B; Wang et al.
+    2013 Methods; the factor 2 is this library''s reading of f_i as the share of trans read ends, which the sources
+    leave open: with f_i f_j N read as T_i T_j / 4N every O/E doubles, the order of the pairs unchanged). The balanced block mean over the genome-wide trans mean (cooltools expected_trans) is another
+    quantity: on the five lab RPE maps its log2 ranks the pairs with Spearman 0.20-0.24 against this O/E (core-set D
+    references trans_contacts), so it is not an option of this measure.'
+  counts: 'raw counts summed over every pixel of the coarsest resolution the file stores (the same at every
+    resolution); a .hic through its cooler conversion gives the juicer_tools dump sums exactly'
+parameters: {}
+golden:
+- trans_contacts/
+delivers:
+- quantity: Observed / expected contacts of each chromosome pair
+  table: chromosome_pairs/pairs.tsv
+  columns:
+  - sample
+  - condition
+  - chrom1
+  - chrom2
+  - observed
+  - expected
+  - oe
+  - log2_oe
+  - trans1
+  - trans2
+  - trans_total
+  note: 'One row per sample and unordered pair of analysed chromosomes: observed raw contacts, expected = trans1 x
+    trans2 / (2 trans_total), oe and log2_oe.'
+- quantity: Trans fraction of each chromosome
+  table: chromosome_pairs/chromosomes.tsv
+  columns:
+  - sample
+  - condition
+  - chrom
+  - cis
+  - trans
+  - total
+  - trans_fraction
+  note: 'cis = contacts with both ends on the chromosome (main diagonal included), trans = with the other analysed
+    chromosomes.'
+- quantity: Chromosome pair O/E against the control
+  table: chromosome_pairs/change.tsv
+  columns:
+  - condition
+  - reference_condition
+  - chrom1
+  - chrom2
+  - n_samples
+  - oe
+  - oe_reference
+  - log2_ratio
+  note: 'Each condition''s samples pooled (raw counts summed), the same O/E, over the control pooled the same way;
+    empty without a control condition.'
+limits:
+- text: 'At least two analysed chromosomes. The default analysis chromosomes are the autosomes (the qc family''s
+    chroms); give chroms with chrX to include it.'
+  when: {}
+- text: 'One number per chromosome pair: it says nothing about which regions of the two chromosomes contact each other
+    (use a contact map of the two chromosomes for that).'
+  when: {}
+card_value:
+- table: chromosome_pairs/pairs.tsv
+  rows_by:
+  - sample
+  value:
+    count: rows
+  label: chromosome pairs with an O/E (Lieberman-Aiden 2009; each pair's O/E in pairs.tsv)

@@ -1,0 +1,3 @@
+name: vote_unit
+type: string
+means: sample = biological samples vote individually; condition = equally weighted condition means vote.

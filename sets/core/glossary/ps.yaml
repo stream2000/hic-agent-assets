@@ -1,0 +1,11 @@
+key: ps
+en: P(s), contact probability vs. genomic distance
+note: cooltools expected_cis / logbin_expected; slope = log10 P vs. log10 s
+match: decay
+aliases:
+- p(s)
+- contact probability
+- distance decay
+- contact decay
+- decay
+- scaling

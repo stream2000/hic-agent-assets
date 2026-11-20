@@ -1,0 +1,37 @@
+title: Treatment effect similarity, ranking and ratios
+extends: time_course_endpoints
+condition_axis: unordered
+readings: [sample_values, endpoints]
+combine:
+  id: factor_comparison
+  operator: factor_comparison
+  input: endpoints
+  params: {ratio_denominator: $ratio_denominator, result_key: factor_comparison}
+  parameters: [ratio_denominator]
+  outputs: [effects, similarity, similarity_by_quantity, dendrogram, ranking, ratios]
+  card: treatment_factor_comparison.py
+  delivers:
+    effects:
+      quantity: Effect of each condition against the control, in the control replicates' ruler
+      columns: [branch, depth_seed, quantity, condition, scale, used, n_samples, effect, effect_pairs, ruler_max, n_ruler_pairs, effect_over_ruler, effect_vs_ruler, unit, evidence]
+      note: 'Each condition against the control, per quantity: the effect in the quantity''s unit (effect, on the scale used), the control replicates'' ruler (ruler_max: the largest distance between two control replicates on that scale) and effect_over_ruler = the mean pair distance between the control and the condition over that ruler, signed by the effect; used = the scale the vectors, the ranking and the composite read (log2 where the quantity is positive, else linear), the other scale is listed too. A condition with a single sample is weak evidence (evidence).'
+    similarity:
+      quantity: Similarity of the conditions' effects (cosine, Pearson r; the quantities they agree and differ in)
+      columns: [branch, depth_seed, condition_a, condition_b, n_quantities, cosine, pearson, join_height, n_same, n_opposite, n_one_moves, n_neither, differs_in, cosine_pattern, join_height_pattern, left_out]
+      note: 'Every two conditions over the quantities all conditions have (left_out names the others): cosine and Pearson r of their effect_over_ruler vectors and the height at which the two first join in the dendrogram (average linkage on 1 - cosine). The cosine is carried by the quantities with the largest effects in rulers, so it is never to be read alone: n_same / n_opposite / n_one_moves / n_neither count the quantities where the two change in the same direction, in opposite directions, only one of them changes, or neither (a direction is read only where both effects are beyond the control ruler), differs_in names the last two kinds, and cosine_pattern with join_height_pattern is the second reading in which each quantity counts once (+1 / -1 beyond the ruler, 0 within it). A reading of which conditions change the same quantities in the same way, not a test.'
+    similarity_by_quantity:
+      quantity: Similarity of every two conditions quantity by quantity (agreement, share of the cosine)
+      columns: [branch, depth_seed, condition_a, condition_b, quantity, effect_a, effect_b, agreement, product, share_of_dot]
+      note: 'The similarity table quantity by quantity: for every two conditions the two effects in rulers, whether they agree (same direction, opposite direction, one moves, neither beyond the ruler), their product and its share of the dot product the cosine is made of (empty where that dot product is not positive).'
+    dendrogram:
+      quantity: Clustering of the conditions by their effect vectors
+      columns: [branch, depth_seed, merge, left, right, height, size, weighting]
+      note: 'The merges of the average-linkage clustering of the conditions: weighting = ruler (1 - cosine of the effect vectors in rulers) or pattern (1 - cosine of the change patterns, each quantity counted once): which join first and at what height. One set per branch (main: every quantity; depth: the depth-sensitive ones read at the same depth); the groupings can differ between weightings and branches.'
+    ranking:
+      quantity: Ranking of the conditions by effect size, per quantity and composite, with the neighbours not separable
+      columns: [branch, depth_seed, quantity, rank, condition, size_in_rulers, gap_to_next, tied_with_next, n_quantities, evidence]
+      note: 'Per quantity (size_in_rulers = |effect_over_ruler|) and for the composite (the mean over the quantities all conditions have), the conditions from the largest effect down; gap_to_next in rulers, and tied_with_next = true when the gap is under one ruler: the two neighbours cannot be told apart by this ruler.'
+    ratios:
+      quantity: Ratio of each condition's effect to the denominator condition's effect
+      columns: [branch, depth_seed, quantity, condition, denominator, scale, effect, denominator_effect, ratio, status, evidence]
+      note: 'With ratio_denominator given: each condition''s effect divided by the denominator condition''s, per quantity on the linear and the log2 scale (the ratio of effects, not of raw values) and for the composite; status unreliable when the denominator''s own effect is within the control replicates'' ruler (the number is given, not to be read), weak for a single-sample side. Empty without a denominator.'

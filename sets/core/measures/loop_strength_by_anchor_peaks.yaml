@@ -1,0 +1,233 @@
+kind: measure
+measure: loop_strength_by_anchor_peaks
+title: Loop strength change split by factor peaks at the anchors
+says: Fixed loops are split into three groups by the overlap of their two anchors with the reproducible peaks of
+  a factor (for example CTCF) in the control condition (peaks at both ends, at one end, at neither end); each group
+  computes loop strength on one set of loops (valid in every sample), and pairs of samples are compared as |log2
+  ratio|, one verdict per group; the difference in log2 change between the "both ends" group and the "neither end"
+  group is compared with shuffled group labels.
+user_says:
+- is the change in loop strength after treatment related to factor peaks at the anchors, do CTCF-anchored loops
+  drop more
+unit: center O/E and log2 ratio of each group's loops; between-group difference (log2)
+sign:
+  positive: the group with peaks at both ends rises more (or drops less) than the group without peaks; a positive
+    log2 ratio = b stronger
+  of:
+  - difference
+  - log2_ratio_first
+  - log2_ratio_last
+source:
+  paper:
+  - rao2014
+  - open2c2024
+  tool: combine_peaks, overlap_intervals and split_by_flags (group, difference, shuffled_low, shuffled_high); measure_loops
+    (center_oe)
+pair_value: absolute log2 ratio of this group's loop strengths of two samples
+fragment: loop-anchor-peaks
+output: pairs
+needs:
+  samples: 2
+depends:
+- combine_peaks
+- overlap_intervals
+- split_by_flags
+- measure_loops
+- sample_pair_difference
+- pair_contrast
+bias: Peaks of the control condition are used (the factor may be degraded after treatment, and using the treated
+  condition's peaks would mix "the loop is gone" with "the peak is gone"); loops with factor peaks are usually stronger
+  in the control, and strong loops tend to drop more (regression to the mean), so the between-group difference is
+  read together with each group's control strength (the summary has every group's and sample's center O/E).
+baselines:
+- pairs of control replicates and pairs of treated replicates within each group
+- 95% range of the between-group difference with shuffled group labels (group sizes kept)
+primary: Each group's cross-condition log2 center O/E ratio, and the difference in change of the both group minus
+  the none group
+secondary:
+- between-group difference stratified by control strength (not wired in this library)
+- peaks at either end only (read one and both together in the summary)
+not_primary: counting by anchor (not grouping by loop)
+verdict:
+  by: pair_contrast
+  value: difference
+  direction: distance
+  directional: false
+  within: both
+  result_key: loop_strength_anchor
+  groups:
+    by: rule
+    rule: When on every cross-condition pair the log2 ratio of the both group minus that of the none group is below
+      the 2.5% quantile of shuffled labels, the reading is "loops with peaks at both ends drop more" (reading=first_group_lower);
+      when all are above the 97.5% quantile, first_group_higher; otherwise not_separable; the permutation scheme
+      has no direct source.
+qualifiers:
+- peak_flank_bins
+fixed:
+  peak set: 'reproducible peaks of the control condition: replicates of one factor combined by the ENCODE naive
+    overlap (peaks of the replicates overlapping by half of either); peak sets that are not replicates of one another
+    (another factor, a super-enhancer list) are never combined, the split reads the first one given and says which
+    it did not'
+  grouping: by loop (both ends, one end, neither), not by counting anchors
+  strength: as loop_strength (center common support, equal weight)
+delivers:
+- quantity: Loop strength of each group and sample
+  table: split_by_flags/summary.tsv
+  columns:
+  - analysis
+  - sample
+  - condition
+  - group
+  - value
+  - n_positions
+  - n_evaluable
+  note: analysis is loop_strength_anchor_both / _one / _none; value is the equally weighted center O/E of the group's
+    loops valid in every sample.
+- quantity: Whether each group's strength change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - analysis
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  where:
+    analysis:
+    - loop_strength_anchor_both
+    - loop_strength_anchor_one
+    - loop_strength_anchor_none
+  note: One verdict per group; when a group has few loops the verdict is unstable, read it with n_evaluable.
+- quantity: Difference in change between the both-ends group and the neither-end group
+  table: split_by_flags/contrast.tsv
+  columns:
+  - pair
+  - sample_a
+  - sample_b
+  - condition_b
+  - n_first
+  - n_last
+  - log2_ratio_first
+  - log2_ratio_last
+  - difference
+  - shuffled_low
+  - shuffled_high
+  - p_lower
+  - p_higher
+  note: difference = log2(b/a) of the both group minus that of the none group; shuffled_* is the middle 95% with
+    shuffled group labels.
+- quantity: Reading of the between-group difference
+  table: split_by_flags/reading.tsv
+  columns:
+  - condition
+  - group_first
+  - group_last
+  - n_across
+  - difference_max
+  - difference_min
+  - reading
+  note: reading is first_group_lower (loops with peaks at both ends drop more), first_group_higher, not_separable
+    or not_evaluable.
+- quantity: What the peak split rests on (peak set read, peaks kept, extension, anchors with a peak, each group's
+    size)
+  table: split_by_flags/support.tsv
+  columns:
+  - analysis
+  - right_condition
+  - right_condition_note
+  - right_definition
+  - definitions_not_used
+  - n_right_input
+  - n_right
+  - flank_bp
+  - n_anchors
+  - n_anchors_with_peak
+  - group
+  - n_positions
+  - fraction
+  note: one row per group; right_condition_note says when the peak sets declare no condition of the samples (annotations,
+    read for every condition) instead of the control condition asked for; right_definition is the peak set read,
+    definitions_not_used the other peak sets given (not read, one peak set per split), n_right_input the peaks it
+    was made from and n_right the peaks left after the replicate rule, flank_bp the extension of each anchor on
+    each side. A group with none or all of the loops is said on the first screen with these numbers.
+- quantity: Group of each loop
+  table: split_by_flags/groups.tsv
+  columns:
+  - feature_id
+  - n_flagged
+  - group
+limits:
+- text: Looks only at whether an anchor has a peak, not at peak strength; no peak does not mean no binding, and
+    overlap does not imply cause.
+  when: {}
+- text: Splitting by anchor peaks is done at full depth only; the between-group difference is not stratified by
+    control strength.
+  when: {}
+  card: true
+plots:
+- operator: plot_pairs
+peak_support:
+  kind: split
+  table: split_by_flags/support.tsv
+  unit: loops
+  names:
+    both: peaks at both ends
+    one: peak at one end
+    none: no peak at either end
+card_value:
+  table: split_by_flags/summary.tsv
+  where:
+    sample:
+      not: ''
+  rows_by:
+  - analysis
+  - condition
+  names:
+    analysis:
+      loop_strength_anchor_both: peaks at both ends
+      loop_strength_anchor_one: peak at one end
+      loop_strength_anchor_none: no peak at either end
+  value: value
+  label: Loop strength of this group in each sample
+family: loop_strength_by_anchor_peaks
+golden:
+- loop_measures
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution:mcool
+    source:
+      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+  peak_flank_bins:
+    level: runtime_slot
+    default: 1
+    source:
+      library: 'bins added on each side of an anchor before looking for a peak: a call is good to about one bin; part of
+        the id'
+  peak_replicates:
+    level: runtime_slot
+    default: reproducible
+    source:
+      library: peaks of the replicates of one factor combined by naive overlap (ENCODE reproducible peaks); union or each
+        are the other ways
+  random_draws:
+    level: runtime_slot
+    default: 100
+    source:
+      library: draws of the shuffled-label baseline
+  random_seed:
+    level: runtime_slot
+    default: 0
+    source:
+      library: seed of the shuffled-label baseline, only for reproducibility
+  measure_loops.common_support:
+    level: locked
+    default: center
+    source:
+    - paper: rao2014
+      where: the aggregate peak analysis (APA) procedure this value parameterizes; the paper leaves open which loops count
+        when samples differ
+    - library: 'a library choice, not a value from the paper (D98): a loop counts only where its centre pixel is finite
+        in every sample, equal weight per loop; pinned by the golden reference loop_measures'

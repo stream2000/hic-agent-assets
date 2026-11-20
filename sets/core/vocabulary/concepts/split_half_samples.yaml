@@ -1,0 +1,14 @@
+name: split_half_samples
+type: list[sample]
+unit: sample list
+means: 'Samples split into two random halves (split-half pseudoreplicates) whose difference is their own noise
+  ruler: each condition with a single sample (the control too) is judged against the distance between its two
+  halves instead of having no replicate pair, and the card says the evidence is weak (half depth, counting noise
+  only, not the variation between biological replicates; ENCODE pseudoreplicates, Landt et al. 2012). By default
+  the samples that are alone in their condition (after exclude_samples and groups) and that a comparison of the
+  plan reads the halves of (the control of a verdict, and every compared condition when the verdict reads both
+  sides; a sample no comparison reads is not split); every measure judged against replicate variation is computed
+  once more on the two halves. Give [] to leave it out.'
+defaults:
+  default_from: dataset.single_samples
+  dataset_default: false

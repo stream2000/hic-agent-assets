@@ -1,0 +1,8 @@
+name: gene_change_tables
+means: Registered gene tables of changes (BED with strand and a per-gene change of one condition against the reference, e.g. a DESeq2 log2 fold change), each declared with that condition, for the switch classes.
+spec:
+  type: gene_set
+  select:
+    external_sets: $gene_change_table_sets
+  count:
+    min: 1

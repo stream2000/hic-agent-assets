@@ -1,0 +1,10 @@
+name: site_pair_partner_set
+list: site_pair_partner_sets
+type: string
+unit: external set name
+means: 'The name of a second external site set (a peak set), given with site_pair_sets: each pair that is piled up takes
+  one site from the first set and one from this one (A x B: enhancers x promoters, factor A x factor B), cis, with
+  midpoints min_distance to max_distance apart; an empty list = the pairs are within the first set.'
+defaults:
+  default: []
+switch: true

@@ -1,0 +1,6 @@
+name: similarity
+type: list[string]
+unit: switch
+means: 'Switch: non-empty computes HiCRep SCC, the grouping proposal and the pooling rule; an empty list does
+  matrix QC only.'
+switch: true

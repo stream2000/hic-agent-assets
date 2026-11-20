@@ -1,0 +1,5 @@
+name: class_method
+type: string
+means: 'Reference PC1 classification: quartile uses all finite regional PC1; signed uses separate positive and
+  negative quantiles.'
+unit: method

@@ -1,0 +1,201 @@
+format: 1
+kind: fragment
+name: reference-drf-family
+does: 'Family for reference-relative DRF: measurement, independent-unit interval/effect selection, contiguous segments,
+  reference transition relationships, aligned profiles and descriptive selected-window cosine.'
+inputs:
+  matrices:
+    type: matrix
+  reference_matrix:
+    type: matrix
+    count:
+      min: 1
+      max: 1
+  drf_reference_track:
+    type: pc1_track
+    count:
+      min: 0
+      max: 1
+  drf_tracks:
+    type: pc1_track
+    count:
+      min: 0
+  similarity_matrices:
+    type: matrix
+    count:
+      min: 0
+  pc1_matrices:
+    type: matrix
+    count:
+      min: 0
+parameters:
+  reference_drf_range:
+    type: list
+    basis: Distance [lower,upper] in bp. CustardPy differential CLI and Nakato 2023 DRF Methods use 0.5-2 Mb; DirectionalRelativeFreq
+      function defaults to 0-2 Mb.
+  median_size:
+    type: int
+    basis: Odd square filter width; CustardPy make3dmatrixRatio default 3, scipy reflect endpoints.
+  rpm_target:
+    type: float
+    basis: CustardPy JuicerMatrix RPM normalization is 10000000/nansum(symmetric cis matrix), despite the RPM label.
+  weight:
+    type:
+    - string
+    - bool
+    basis: Cooler balancing weight column or false for raw counts; current public CustardPy cool input loader uses
+      balance=False when norm_matrix is absent.
+  endpoint_policy:
+    type: string
+    basis: source_zero preserves CustardPy uncomputed edge zeros, with evaluable=false; nan writes NaN at those
+      edges.
+  chunk_bins:
+    type: int
+    basis: Rows per bounded dense tile; computational choice only, halo ensures identical finite-matrix filtering.
+  confidence:
+    type: float
+    basis: Student t confidence level for each group per bin; 0.99 in CustardPy differential CLI and paper Methods.
+  effect_threshold:
+    type: float
+    basis: Strict abs(group mean DRF)>threshold combined with disjoint intervals; 0.7 in CustardPy and paper Methods.
+  interval_samples:
+    type: list[sample]
+    basis: Samples declared independent and counted in n. [] takes every registered sample on a side when the sides
+      come from the registry grouping (treated_groups, comparison_groups), else requires independent_units or verified
+      registry independence. A merged map registered as its own sample counts as that sample; maps the engine pooled
+      itself (pooled, members, source_samples facts) never count.
+    default: []
+  independent_units:
+    type: mapping
+    basis: Caller declaration mapping each independent sample to its independent unit. Duplicate units are rejected;
+      unnamed samples require interval_samples or verified registry independence.
+  group_column:
+    type: string
+    basis: Column of the registry sample table whose values name the groups the two sides are taken from.
+    default: ''
+  treated_groups:
+    type: list[string]
+    basis: Values of group_column whose samples are the treated side.
+    default: []
+  comparison_groups:
+    type: list[string]
+    basis: Values of group_column whose samples are the comparison side.
+    default: []
+  selection_conditions:
+    type: list[condition]
+    basis: Which groups select segments; [] screens all groups except reference_condition. Selection and similarity
+      share samples and are descriptive, not independent validation.
+    default: []
+  min_segment_bins:
+    type: int
+    basis: Minimum selected-bin count after joining touching bins, default 1 as CustardPy getBedfromList.
+  merge_direction:
+    type: string
+    basis: any joins touching selected bins even with opposite signs (CustardPy); same additionally requires same
+      sign.
+  profile_flank_bins:
+    type: int
+    basis: Number of bins on each side of segment midpoint, default 80 = 2 Mb at the paper 25 kb resolution; override
+      with resolution.
+  transition_flank_bp:
+    type: int
+    basis: Padding of selected segment for overlap with right-bin intervals of reference PC1 transitions; default
+      zero uses exact half-open overlap.
+  value_column:
+    type: string
+    basis: Named GC-oriented reference/sample eigenvector column, default E1 as compartment_call and pc1_transitions.
+  cosine_flank_bp:
+    type: int
+    basis: Distance on each side of selected segment midpoint for local relative-contact matrix cosine. Fig.7e uses
+      approximately 2 Mb from each center.
+  cosine_geometry:
+    type: string
+    basis: center_window uses source-style segment midpoint plus flank; segment uses only selected bin-aligned segment bounds.
+  drf_cluster_counts:
+    type: list[int]
+    basis: Optional cluster counts on 1-median segment cosine using average linkage; [] gives pair distributions
+      without clustering. This is descriptive grouping, not a significance test.
+  segment_calling:
+    type: string
+    basis: placeholder
+  drf_similarity:
+    type: string
+    basis: placeholder
+  similarity_samples:
+    type: list[sample]
+    basis: placeholder
+    default: []
+  pc1_samples:
+    type: list[sample]
+    basis: placeholder
+    default: []
+  similarity_labels:
+    type: mapping
+    basis: placeholder
+  view:
+    type: string
+    basis: PC1 region view; chrom by default (no chromosome-arm dependency); existing compartment_call GC orientation.
+  compartment_axis: {type: string, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1 the pc1_orientation check stops the run, and gc is one way on.'}
+  chroms:
+    type: list[string]
+    basis: Chromosomes selected by caller; [] reads all chromosomes of each matrix.
+    default: []
+  reference_condition:
+    type: condition
+    basis: Group whose DRF confidence interval is the screening comparison target; independent of the reference
+      matrix.
+  bin_size:
+    type: int
+    basis: Analysis/profile resolution in bp.
+steps:
+- include: reference-drf-chain
+  as: chain
+  bind:
+    matrices: matrices
+    reference_matrix: reference_matrix
+    drf_reference_track: drf_reference_track
+    drf_tracks: drf_tracks
+    similarity_matrices: similarity_matrices
+    pc1_matrices: pc1_matrices
+outputs:
+  values:
+    type: feature_values
+    from: chain.values
+  bins:
+    type: metric_table
+    from: chain.bins
+  membership:
+    type: metric_table
+    from: chain.membership
+  segments:
+    type: metric_table
+    from: chain.segments
+  script_segments:
+    type: metric_table
+    from: chain.script_segments
+    when: {equals: [$segment_calling, custardpy_script]}
+  reference_pc1:
+    type: pc1_track
+    from: chain.reference_pc1
+  tracks:
+    type: pc1_track
+    from: chain.tracks
+  transitions:
+    type: boundary_set
+    from: chain.transitions
+  relations:
+    type: metric_table
+    from: chain.relations
+  profiles:
+    type: metric_table
+    from: chain.profiles
+  cosine_pairs:
+    type: metric_table
+    from: chain.cosine_pairs
+  cosine_summary:
+    type: metric_table
+    from: chain.cosine_summary
+  cosine_groups:
+    type: metric_table
+    from: chain.cosine_groups
+    when: $drf_cluster_counts

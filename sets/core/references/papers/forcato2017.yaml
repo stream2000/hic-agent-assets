@@ -1,0 +1,5 @@
+cite: Forcato M, et al. Comparison of computational methods for Hi-C data analysis. Nat Methods 14:679-685 (2017)
+doi: 10.1038/nmeth.4325
+pmid: '28604721'
+defines: 'a benchmark of Hi-C loop (interaction) and TAD callers: how many calls each finds, and their reproducibility,
+  on the same data downsampled to lower depths; the number of loop calls depends strongly on sequencing depth'

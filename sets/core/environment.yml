@@ -1,0 +1,19 @@
+# Packages imported by this asset set's operators and checks (scripts may use the same).
+# Versions follow the engine environment the set was validated with (repo environment.yml / environment.lock.txt).
+name: hicagent-core-assets
+channels: [conda-forge, bioconda]
+dependencies:
+  - python=3.12
+  - numpy<2.1
+  - pandas=2.3.3   # cooltools 0.7.0 dotfinder requires pre-3 idxmin all-NA behaviour
+  - scipy
+  - scikit-image
+  - pyarrow
+  - pyyaml
+  - threadpoolctl
+  - cooler=0.9.3
+  - cooltools=0.7.0  # eigs_cis temporarily replaces scipy.sparse.linalg.eigsh during cooltools.eigs_cis to seed its start vector (cooltools.lib.numutils.get_eig passes none); recheck on any cooltools/scipy upgrade
+  - bioframe
+  - pip
+  - pip:
+      - hicreppy==0.1.0
