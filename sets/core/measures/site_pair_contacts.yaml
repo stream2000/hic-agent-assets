@@ -73,6 +73,8 @@ verdict:
   directional: false
   within: both
   result_key: site_pair_contacts
+qualifiers:
+- shift_controls
 fixed:
   pairs: every cis pair of the set's sites with midpoints min_distance to max_distance apart (closed), each pair once; with a second set (site_pair_partner_sets), every cis pair of one site of each set at that distance, each pair once
   O/E: balanced observed over each sample's cis expected balanced.avg (the expected of loop strength)
@@ -236,12 +238,12 @@ parameters:
     source:
       library: side of the centre readout, bins, odd
   shift_controls:
-    level: profile_overridable
+    level: runtime_slot
     default: 10
     source:
       tool: coolpuppy
       version: 1.1.0
-      where: --nshifts
+      where: coolpup.py CLI --nshifts (default 10, 0 disables shifted controls)
   bin_size:
     level: runtime_slot
     default_from: dataset.finest_shared_resolution:mcool

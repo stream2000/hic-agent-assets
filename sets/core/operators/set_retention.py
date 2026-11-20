@@ -4,8 +4,8 @@ A reference position is retained in a sample when one of that sample's evaluable
 match_tolerance_bins bins of it (inclusive; interval_relations.match_counts > 0). Per position: how many replicates of each
 condition retain it, in all and in any of them, and each sample's own flag. Both tables hold rows of two levels, told by `level`: `condition` (the condition's own row, `sample` empty) and
 `sample` (one row per sample), so a count over every row counts each position twice; filter one level. The summary gives, per condition
-and sample, how many positions are retained in all / any replicate and how many evaluable boundaries each
-sample called itself against the reference condition's replicate mean. With `support` (measure_boundaries
+and sample, how many positions are retained in all / any replicate, the raw number of calls, and the evaluable
+count against the reference condition's replicate mean. With `support` (measure_boundaries
 values) the denominators are the positions evaluable in every measured sample, the same set as
 compare_positions; without it every position counts. A position set with a `draw` column (random_positions) is
 summarised draw by draw. Both tables name the sample the reference positions came from (reference_sample, the set's
@@ -24,11 +24,11 @@ FEATURE_COLUMNS = COORDS + ['condition', 'sample', 'level', 'n_replicates', 'eva
                             'retained_all', 'retained_any']
 SUMMARY_COLUMNS = ['condition', 'sample', 'level', 'n_replicates', 'n_reference', 'n_evaluable',
                    'n_retained_all', 'frac_retained_all', 'n_retained_any', 'frac_retained_any',
-                   'n_called_evaluable', 'reference_n_called_evaluable', 'relative_change_n_called_evaluable',
+                   'n_called_raw', 'n_called_evaluable', 'reference_n_called_evaluable', 'relative_change_n_called_evaluable',
                    'threshold_rule', 'cutoff']
 
 
-def retention(reference, joint, groups, called, evaluable_calls, thresholds, base):
+def retention(reference, joint, groups, called, raw_counts, evaluable_calls, thresholds, base):
     """boundary_change.run's retention part on one position set: (position rows, summary rows)."""
     reference_called = (float(np.mean([len(evaluable_calls[s]) for s in groups[base]]))
                         if base in groups else np.nan)
@@ -40,6 +40,7 @@ def retention(reference, joint, groups, called, evaluable_calls, thresholds, bas
             row[f'n_retained_{label}'] = int((flag & joint).sum())
             row[f'frac_retained_{label}'] = float(flag[joint].mean()) if joint.any() else np.nan
         own = [len(evaluable_calls[s]) for s in members]
+        row['n_called_raw'] = float(np.mean([raw_counts[s] for s in members]))
         row['n_called_evaluable'] = float(np.mean(own))
         row['reference_n_called_evaluable'] = reference_called
         row['relative_change_n_called_evaluable'] = row['n_called_evaluable'] / reference_called - 1
@@ -71,7 +72,7 @@ def run(ctx, inputs, params):
     width = int((reference.end - reference.start).iloc[0]) if len(reference) else 0
     tolerance = params['match_tolerance_bins'] * width
     sweep = [b for b in dict.fromkeys(params['tolerance_sweep_bins'] or []) if b != params['match_tolerance_bins']]
-    groups, called, evaluable_calls, thresholds = {}, {}, {}, {}
+    groups, raw_counts, evaluable_calls, thresholds = {}, {}, {}, {}
     for obj in inputs['calls']:
         sample = obj.facts['sample']
         groups.setdefault(obj.facts['condition'], []).append(sample)
@@ -79,6 +80,7 @@ def run(ctx, inputs, params):
         # The threshold each sample's calls were made with (call_boundaries records the actual cutoff).
         derivation = obj.facts.get('derivation', {})
         thresholds[sample] = (derivation.get('threshold'), derivation.get('cutoff'))
+        raw_counts[sample] = len(calls)
         evaluable_calls[sample] = calls.loc[calls.evaluable]
     base = params['reference_condition']
     support = (pd.concat([read_table(obj.path)[0] for obj in inputs['support']], ignore_index=True)
@@ -97,7 +99,7 @@ def run(ctx, inputs, params):
             for draw, part in reference.groupby('draw', sort=True):
                 part = part.reset_index(drop=True)
                 own = {s: match_counts(part, evaluable_calls[s], tolerance) > 0 for s in evaluable_calls}
-                rows, sums = retention(part, joint_of(part), groups, own, evaluable_calls, thresholds, base)
+                rows, sums = retention(part, joint_of(part), groups, own, raw_counts, evaluable_calls, thresholds, base)
                 features.append(rows.assign(draw=draw))
                 summary += [dict(row, draw=draw) for row in sums]
             # 0 positions drawn: an empty table with its columns (0 features, not judged)
@@ -106,7 +108,7 @@ def run(ctx, inputs, params):
             return features, pd.DataFrame(summary, columns=SUMMARY_COLUMNS + ['draw'])
         fixed = reference[COORDS].drop_duplicates().reset_index(drop=True)
         called = {s: match_counts(fixed, evaluable_calls[s], tolerance) > 0 for s in evaluable_calls}
-        features, summary = retention(fixed, joint_of(fixed), groups, called, evaluable_calls, thresholds, base)
+        features, summary = retention(fixed, joint_of(fixed), groups, called, raw_counts, evaluable_calls, thresholds, base)
         return features, pd.DataFrame(summary, columns=SUMMARY_COLUMNS)
 
     features, summary = tables(tolerance)

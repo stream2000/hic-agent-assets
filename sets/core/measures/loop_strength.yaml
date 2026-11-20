@@ -122,7 +122,9 @@ input_check:
     the loop pixel against the pixels around it); the fixed loops having no more contacts at their centres than
     the same loops shifted along the diagonal goes against this, and the usual cause is loop coordinates not on
     the matrices'' genome (another assembly, a shift).'
-qualifiers: []
+qualifiers:
+- shift_controls
+- view
 fixed:
   pixels: center (the same loops, whose central pixels are valid in every sample)
   mean: equal weight per loop
@@ -307,6 +309,14 @@ golden:
 - loop_measures
 - site_pair_contacts
 parameters:
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
+    - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
   bin_size:
     level: runtime_slot
     default_from: dataset.finest_shared_resolution:mcool
@@ -339,12 +349,12 @@ parameters:
     source:
       library: distance range of the loops measured (closed interval between the anchor midpoints); no field standard
   shift_controls:
-    level: profile_overridable
+    level: runtime_slot
     default: 10
     source:
       tool: coolpuppy
       version: 1.1.0
-      where: --nshifts
+      where: coolpup.py CLI --nshifts (default 10, 0 disables shifted controls)
   measure_loops.common_support:
     level: locked
     default: center

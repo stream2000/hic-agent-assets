@@ -181,10 +181,13 @@ parameters:
         from slope_ranges); the researcher sets it for shorter or longer distances
   bin_size:
     level: runtime_slot
-    default_from: dataset.finest_shared_resolution:mcool
+    default_from: dataset.shared_resolution_near:1000:mcool
     source:
-      library: 'decay scale: the finest resolution shared by the selected data in a cooler/mcool (the P(s) operators read
-        cooler); fine bins are enough for P(s) up to 10 Mb (vocabulary/scales/decay_bin_size)'
+      tool: cooltools
+      version: 0.7.0
+      where: 'contacts_vs_distance tutorial (expected_cis, logbin_expected): resolution = 1000, "could be lowered to
+        10kb for increased speed"; the shared cooler/mcool resolution nearest 1 kb (the P(s) operators read cooler).
+        Was the finest shared resolution (B9: 500 bp on GSE162617 for a 100 kb-10 Mb slope)'
   contact_decay.view:
     level: locked
     default: chrom

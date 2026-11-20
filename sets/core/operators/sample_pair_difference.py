@@ -44,6 +44,12 @@ def values_of(obj, value):
 
 def run(ctx, inputs, params):
     value = params['value']
+    value_columns = params.get('value_columns') or {}
+    if value_columns and value not in value_columns:
+        raise ValueError(f'{value!r}: choose one of {", ".join(value_columns)}')
+    value = value_columns.get(value, value)
+    carried = list(dict.fromkeys(value_columns.values()))
+    carried_columns = [f'{column}_{side}' for column in carried for side in ('a', 'b')]
     table = pd.concat([values_of(obj, value) for obj in inputs['values']], ignore_index=True)
     for column, wanted in params['filter'].items():
         table = table.loc[same_value(table[column], wanted)]
@@ -60,14 +66,16 @@ def run(ctx, inputs, params):
         values = pd.to_numeric(part[value], errors='coerce').astype(float)
         # why a sample has no value: its own reason (not_evaluable) when the table gives one
         why = (part['not_evaluable'].fillna('').astype(str) if 'not_evaluable' in part else pd.Series('', part.index))
-        samples = list(zip(part['sample'], part['condition'], values, why))
-        for (sample_a, condition_a, a, why_a), (sample_b, condition_b, b, why_b) in combinations(samples, 2):
+        samples = list(zip(part['sample'], part['condition'], values, why, part.index))
+        for (sample_a, condition_a, a, why_a, i), (sample_b, condition_b, b, why_b, j) in combinations(samples, 2):
             reason = '; '.join(f"{s}: {w or f'no {value}'}" for s, x, w in ((sample_a, a, why_a), (sample_b, b, why_b))
                                if np.isnan(x))
             rows.append(dict(zip(groups, key), metric=value, sample_a=sample_a, condition_a=condition_a, sample_b=sample_b,
                              condition_b=condition_b, value_a=a, value_b=b,
-                             difference=np.nan if reason else float(difference(a, b)), not_evaluable=reason))
-    frame = pd.DataFrame(rows, columns=groups + COLUMNS)
+                             difference=np.nan if reason else float(difference(a, b)), not_evaluable=reason,
+                             **{f'{column}_{side}': part.at[index, column]
+                                for column in carried for side, index in (('a', i), ('b', j))}))
+    frame = pd.DataFrame(rows, columns=groups + COLUMNS + carried_columns)
     # The result_key is the analysis label when the values carry none (e.g. loop strength on the fixed positions),
     # so the pair tables of several analyses merge by identity on delivery.
     label = identity(params).get('analysis')

@@ -60,7 +60,8 @@ verdict:
   directional: false
   within: both
   result_key: loop_apa
-qualifiers: []
+qualifiers:
+- view
 fixed:
   tool: juicer_tools 1.22.01 apa in the CustardPy 3.6.1 image, --threads 1 -u, Juicer's defaults
   input: each sample's .hic at full depth; cooler/mcool samples are not read (loop_strength reads the P2LL from a
@@ -139,6 +140,14 @@ family: loop_strength
 golden:
 - loop_apa_juicer
 parameters:
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
+    - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
   measure_loops.method:
     level: locked
     default: juicer_apa

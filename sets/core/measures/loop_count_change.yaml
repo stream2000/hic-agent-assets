@@ -83,7 +83,8 @@ equal_depth_definition:
     sequencing depth, shown by downsampling); Yardimci et al. 2019 (maps compared after the deeper is downsampled
     to the shallower); the draw is the library's same-depth draw (downsample_matrix chromosome_cis, rebalance_matrix
     like the source), one seed as hicreppy genome_scc subsamples once
-qualifiers: []
+qualifiers:
+- view
 fixed:
   merging: raw counts added pixel by pixel, rebalanced with the filter and convergence settings the replicates'
     weight column records, max_iters 2000 (as the pooled control map); the control condition's map is the pooled
@@ -218,6 +219,14 @@ family: loop_count_change
 golden:
 - loop_measures
 parameters:
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
+    - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
   bin_size:
     level: runtime_slot
     default_from: dataset.finest_shared_resolution:mcool

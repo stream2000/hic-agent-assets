@@ -116,7 +116,9 @@ def _depth_matrix(reuse, obj, target, draw_params, bal_params):
 def _count(work, obj, exp_params, call_params, base, condition, n, reuse):
     """(rows of loop_count and loop_length_median_bp, the calls or None, the expected) of loops cooltools dots calls on
     one map; base takes the loop source (detector and bin size) of the calls."""
-    exp_obj = _reuse(reuse.get('reuse_expecteds', []), 'expected', exp_params, {'matrix': [obj.object_id]})
+    # On whole chromosomes the arm filter cannot affect a cached expected table.
+    ignored = ('exclude_all_n_arms',) if exp_params['view'] == 'chrom' else ()
+    exp_obj = _reuse(reuse.get('reuse_expecteds', []), 'expected', exp_params, {'matrix': [obj.object_id]}, ignored)
     if exp_obj is not None:
         _saved(reuse, 'expected')
     else:
@@ -226,7 +228,8 @@ def run(ctx, inputs, params):
     by_condition = {}
     for obj in inputs['matrices']:
         by_condition.setdefault(obj.facts['condition'], []).append(obj)
-    exp_params = dict(_defaults('expected.yaml', 'expected'), view=params['view'], chroms=params['chroms'])
+    exp_params = dict(_defaults('expected.yaml', 'expected'), view=params['view'], chroms=params['chroms'],
+                      exclude_all_n_arms=False)
     call_params = dict(_defaults('recovery_loops.yaml', 'call_loops'), view=params['view'], chroms=params['chroms'],
                        lambda_bin_fdr=params['lambda_bin_fdr'])
     ml_params = dict(_defaults('measure_loops.yaml', 'measure_loops'), view=params['view'], chroms=params['chroms'],

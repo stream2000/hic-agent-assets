@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import poisson
 
-from ._common import identity, one, outputs, read_table, with_identity, write_table
+from ._common import COORDS, identity, one, outputs, read_table, with_identity, write_table
 from .measure_features import feature_ids
 from .overview_science import BEDPE, view_for
 
@@ -55,7 +55,11 @@ def run(ctx, inputs, params):
     caller, compatibility = dots_callable()
     keys = ["expected_value_col", "max_loci_separation", "max_nans_tolerated", "n_lambda_bins",
             "lambda_bin_fdr", "clustering_radius", "cluster_filtering", "tile_size"]
-    raw = caller(clr, read_table(expected.path)[0], view_df=view_for(clr, ctx, obj, params),
+    # The cis expected records the exact region coordinates it supplied to cooltools.
+    regions = expected.facts.get("view_regions") if params["view"] == "arms" else None
+    view = (pd.DataFrame(regions, columns=COORDS + ["name"]) if regions is not None
+            else view_for(clr, ctx, obj, params, exclude_all_n_arms=False))
+    raw = caller(clr, read_table(expected.path)[0], view_df=view,
                  clr_weight_name=params["weight"], nproc=ctx.nproc, **{k: params[k] for k in keys})
     loops = raw.loc[raw.chrom1.eq(raw.chrom2) & raw.chrom1.isin(params["chroms"] or clr.chromnames), BEDPE].copy()
     loops["feature_id"] = feature_ids(loops)

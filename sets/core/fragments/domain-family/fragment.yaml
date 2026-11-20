@@ -13,7 +13,7 @@ parameters:
   window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
   windows: {type: 'list[int]', basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
-  view: {type: string, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  view: {type: string, basis: 'Analysis view: arms (each chromosome arm) or chrom (whole chromosome).'}
   threshold: {type: [string, float], basis: 'Threshold rule for calling boundaries (Li, Otsu or a number), used only in the step that calls boundaries.'}
   support_fraction: {type: float, basis: 'Lower limit of the share of valid pixels for an evaluable bin (one rule shared by boundary calling, random positions and measurement).'}
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}

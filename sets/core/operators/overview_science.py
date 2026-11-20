@@ -27,11 +27,15 @@ def gc(ctx, obj, size):
     return in_data_spelling(ctx, obj, table, f'{size} bp GC table')
 
 
-def view_for(clr, ctx, obj, params):
+def view_for(clr, ctx, obj, params, *, exclude_all_n_arms=True):
     if params['view'] == 'chrom':
         view = chrom_view(clr)
     elif params['view'] == 'arms':
-        view = pd.read_csv(reference(ctx, obj)['arms'], sep='\t', header=None,
+        assembly = obj.facts['reference']['assembly']
+        arms = ctx.references.get(assembly, {}).get('arms')
+        if not arms:
+            raise ValueError(f"view=arms requires a registered arm table for assembly {assembly}")
+        view = pd.read_csv(arms, sep='\t', header=None,
                            names=COORDS + ['name'], dtype={'chrom': str})
         view = in_data_spelling(ctx, obj, view, 'arm table', names=dict(clr.chromsizes.astype('int64')))
         view = view.loc[view.chrom.isin(clr.chromnames)].copy()
@@ -40,7 +44,7 @@ def view_for(clr, ctx, obj, params):
         raise ValueError(f"unknown view: {params['view']}")
     if params['chroms']:
         view = view.loc[view.chrom.isin(params['chroms'])].reset_index(drop=True)
-    if params['view'] == 'arms':
+    if params['view'] == 'arms' and exclude_all_n_arms:
         # Cold record omits all-N acrocentric arms using the 100 kb GC track.
         track = gc(ctx, obj, 100000)
         keep = [np.isfinite(track.loc[track.chrom.eq(r.chrom) & track.start.ge(r.start)

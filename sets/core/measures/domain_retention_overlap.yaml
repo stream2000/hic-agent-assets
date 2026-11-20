@@ -61,6 +61,7 @@ verdict:
   orientation: reference_to_condition
   result_key: domain_retention_overlap
 qualifiers:
+- overlap_fraction
 - window
 fixed:
   match: 'a domain of A is kept in B when a domain of B on the same chromosome overlaps it by at least overlap_fraction
@@ -248,7 +249,7 @@ parameters:
       version: 0.9.3
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
   overlap_fraction:
-    level: profile_overridable
+    level: runtime_slot
     default: 0.9
     source:
     - paper: barutcu2015

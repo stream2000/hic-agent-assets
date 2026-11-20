@@ -56,6 +56,7 @@ verdict:
       retained_below_lost: below shuffled
       not_evaluable: not evaluable
 qualifiers:
+- view
 - peak_flank_bins
 - match_tolerance_bins
 fixed:
@@ -137,6 +138,14 @@ family: loop_anchor_peak_fraction
 golden:
 - loop_measures
 parameters:
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
+    - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
   bin_size:
     level: runtime_slot
     default_from: dataset.finest_shared_resolution:mcool

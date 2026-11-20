@@ -58,7 +58,7 @@ def run(ctx, inputs, params):
         raise ValueError(f"contact_type is cis or trans; got {contact_type!r}")
     obj = one(inputs, 'matrix')
     clr = cooler.Cooler(obj.uri)
-    view = view_for(clr, ctx, obj, params)
+    view = view_for(clr, ctx, obj, params, exclude_all_n_arms=params.get('exclude_all_n_arms', True))
     table, mask, stats = (cis if contact_type == 'cis' else trans)(clr, view, params, ctx.nproc)
     facts = dict(source_matrix=obj.object_id, sample=obj.facts['sample'], bin_size=int(clr.binsize),
                  weight_column=params['weight'], view=params['view'], ignore_diags=mask,

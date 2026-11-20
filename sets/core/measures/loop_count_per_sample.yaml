@@ -49,7 +49,8 @@ verdict:
   directional: false
   within: both
   result_key: loop_count
-qualifiers: []
+qualifiers:
+- view
 fixed:
   count: intrachromosomal calls after deduplication
   calling parameters: the same for all samples
@@ -193,7 +194,16 @@ family: loop_count_per_sample
 golden:
 - loop_measures
 - loop_calls_hiccups
+- callers
 parameters:
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
+    - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
   bin_size:
     level: runtime_slot
     default_from: dataset.finest_shared_resolution:mcool

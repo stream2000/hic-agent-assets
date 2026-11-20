@@ -10,6 +10,7 @@ inputs:
   tested_genes: {type: gene_set, count: {min: 0, max: 1}}
   profile_sites: {type: peak_set, count: {min: 0, max: 1}, basis: 'The one site set named in profile_site_sets.'}
 parameters:
+  calls: {type: string, basis: 'Which boundary calls enter the count comparison: all or evaluable.'}
   window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
   windows: {type: 'list[int]', basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}

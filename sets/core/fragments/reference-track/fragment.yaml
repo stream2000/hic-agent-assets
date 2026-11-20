@@ -6,7 +6,7 @@ inputs:
   matrices: {type: matrix}
 parameters:
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
-  view: {type: string, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  view: {type: string, basis: 'Analysis view: arms (each chromosome arm) or chrom (whole chromosome).'}
   compartment_axis: {type: string, default: E1, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1, E1 of that region is withheld (NaN; coordinator B5 2026-11-20, it used to stop the run), and gc is the way to a compartment track there.'}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
 steps:

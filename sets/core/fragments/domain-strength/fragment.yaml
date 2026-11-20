@@ -6,7 +6,7 @@ inputs:
   matrices: {type: matrix}
   domains: {type: [boundary_set, tad_set], count: {min: 1, max: 1}, basis: 'The fixed domains: the boundaries called on the pooled control map (domains between adjacent boundaries) or a domain set read as its intervals (the control''s pooled Arrowhead domains).'}
 parameters:
-  view: {type: string, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  view: {type: string, basis: 'Analysis view: arms (each chromosome arm) or chrom (whole chromosome).'}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity). Null where the window does not choose the pooled positions (the registered domain ends: window.applies_with of the measure): computed once, and its tables have no window_bp column.'}
   depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}

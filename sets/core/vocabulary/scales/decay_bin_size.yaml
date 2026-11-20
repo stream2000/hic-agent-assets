@@ -5,7 +5,6 @@ type: int
 unit: bp
 means: Analysis resolution of the distance-decay family.
 dataset_key: decay_bin_size
-basis: ' By default the dataset''s decay_bin_size; when the dataset gives none, the finest resolution shared by
-  the selected data in a cooler/mcool (the P(s) operators read cooler; a bin only a .hic has, e.g. 1 kb, is passed
-  over). Fine bins are enough for P(s) up to 10 Mb; at the same
-  resolution as the loop family, equal-depth downsampling is shared once.'
+basis: ' By default the dataset''s decay_bin_size; when the dataset gives none, the resolution shared by the
+  selected data in a cooler/mcool nearest 1 kb, the resolution of the cooltools contacts_vs_distance tutorial (which
+  notes 10 kb for speed). The P(s) operators read cooler, so a bin only a .hic has is passed over.'

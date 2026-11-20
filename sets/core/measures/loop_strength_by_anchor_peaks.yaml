@@ -62,6 +62,7 @@ verdict:
       when all are above the 97.5% quantile, first_group_higher; otherwise not_separable; the permutation scheme
       has no direct source.
 qualifiers:
+- view
 - peak_flank_bins
 fixed:
   peak set: 'reproducible peaks of the control condition: replicates of one factor combined by the ENCODE naive
@@ -195,6 +196,14 @@ family: loop_strength_by_anchor_peaks
 golden:
 - loop_measures
 parameters:
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
+    - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
   bin_size:
     level: runtime_slot
     default_from: dataset.finest_shared_resolution:mcool

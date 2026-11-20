@@ -33,7 +33,7 @@ operators:
       view:
         type: string
         default: chrom
-        basis: 'View for expected and calling: arms or chrom; templates give the default from the dataset or assembly.'
+        basis: 'View for expected and calling: chrom (the cooltools dots default) or arms (registered chromosome arms, as in the callers golden).'
       chroms:
         type: list
         default: []
@@ -82,6 +82,8 @@ operators:
         type: int
         default: 5000000
         basis: 'Tile size of the tiled computation (bp); only affects memory and speed, not the calls. Default as cooltools 0.7.0 dots.'
+    references:
+    - {track: arms, when: {view: arms}}
     reads_facts:
       matrix:
       - sample
@@ -89,6 +91,7 @@ operators:
       - reference
       - binning
       - members
+      expected: [view_regions]
     checks:
     - check: loop_expected_matches
       'on':

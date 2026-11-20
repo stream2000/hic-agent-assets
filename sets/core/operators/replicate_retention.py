@@ -20,17 +20,19 @@ import pandas as pd
 from ._common import identity, outputs, read_table, with_identity, write_table
 from .interval_relations import match_counts
 
-COLUMNS = ['tolerance_bins', 'main_tolerance', 'condition', 'sample_a', 'sample_b', 'n_called_a', 'n_called_b', 'n_retained_in_b', 'frac_retained_in_b',
+COLUMNS = ['tolerance_bins', 'main_tolerance', 'condition', 'sample_a', 'sample_b', 'n_called_a', 'n_called_b',
+           'n_called_raw_a', 'n_called_raw_b', 'n_retained_in_b', 'frac_retained_in_b',
            'relative_change_n_called', 'cutoff_a', 'cutoff_b', 'detector_a', 'detector_b']
 
 
 def run(ctx, inputs, params):
-    groups, calls, cutoffs, condition_of, detector = {}, {}, {}, {}, {}
+    groups, calls, raw_counts, cutoffs, condition_of, detector = {}, {}, {}, {}, {}, {}
     for obj in inputs['calls']:
         sample = obj.facts['sample']
         groups.setdefault(obj.facts['condition'], []).append(sample)
         condition_of[sample] = obj.facts['condition']
         frame = read_table(obj.path)[0]
+        raw_counts[sample] = len(frame)
         calls[sample] = frame.loc[frame.evaluable].reset_index(drop=True)
         cutoffs[sample] = obj.facts.get('derivation', {}).get('cutoff')
         # where the calls come from (called here, or the dataset's registered calls), as the card names each branch's
@@ -50,6 +52,7 @@ def run(ctx, inputs, params):
             hit = match_counts(own, other, bins * width) > 0
             rows.append(dict(tolerance_bp=bins * width, tolerance_bins=bins, main_tolerance=bins == main,
                              condition=condition, sample_a=a, sample_b=b, n_called_a=len(own), n_called_b=len(other),
+                             n_called_raw_a=raw_counts[a], n_called_raw_b=raw_counts[b],
                              n_retained_in_b=int(hit.sum()), frac_retained_in_b=float(hit.mean()) if len(own) else np.nan,
                              relative_change_n_called=len(other) / len(own) - 1 if len(own) else np.nan,
                              cutoff_a=cutoffs[a], cutoff_b=cutoffs[b], detector_a=detector[a], detector_b=detector[b],

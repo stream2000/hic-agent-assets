@@ -1400,8 +1400,8 @@ def _brief_values(m, items, root, render, params, dataset=None):
     The other branch, the per-sample values that a condition mean or a condition row stands for, stay on the full
     card. The lines of the reference (control) condition come after the others: the treated conditions' numbers are
     the answer, the control's only the ruler of them (a card whose first line was the control's gave the control as the
-    card's reading, 11-16). Returns (source, lines, heads): heads = [(name, first spec's main-branch value)], the
-    treated ones first, for the headline."""
+    card's reading, 11-16). Returns (source, lines, heads): heads = [(name, first numeric reading, its table)],
+    the treated ones first, for the headline."""
     sources, merged, empty, cells = [], {}, [], {}
     reference = _reference(params or {})
     for cv in _specs(m):
@@ -1413,12 +1413,12 @@ def _brief_values(m, items, root, render, params, dataset=None):
         for who, text, cell in entries:
             merged.setdefault(who, []).append(text)
             if cv.get('bp') and SIZE.search(cell):   # a size column's number is the size (20kb), not a stray number of a reason beside it
-                cells.setdefault(who, SIZE.search(cell).group())
+                cells.setdefault(who, (SIZE.search(cell).group(), cv['table']))
             elif FIRST_NUMBER.search(cell):
-                cells.setdefault(who, cell)
+                cells.setdefault(who, (cell, cv['table']))
     order = sorted(merged, key=lambda who: _is_reference(who, reference))   # stable: the table's order inside each side
     lines = [f"- {who + ': ' if who else ''}{'; '.join(merged[who])}" for who in order]
-    heads = [(who, cells[who]) for who in order if who in cells]
+    heads = [(who, *cells[who]) for who in order if who in cells]
     return '; '.join(sources) or None, _capped(lines, 'the full card') + [e[1] for e in empty], heads
 
 
@@ -2641,21 +2641,23 @@ def _headline(m, brief_values, reference, verdict_lines, ruler_text):
     """One line of a measure for the page's opening block: the treated conditions' main-branch numbers first, the
     control's after them as the reference, the unit, the verdict words and the ruler. None when the card has no
     number to give (the opening block then says so)."""
-    source, _, heads = brief_values
+    _, _, heads = brief_values
     first = lambda c: (FIRST_NUMBER.search(c) or SIZE.search(c)).group()
-    treated = [(w, first(c)) for w, c in heads if not _is_reference(w, reference)]
-    control = [(w, first(c)) for w, c in heads if _is_reference(w, reference)]
+    treated = [(w, first(c), table) for w, c, table in heads if not _is_reference(w, reference)]
+    control = [(w, first(c), table) for w, c, table in heads if _is_reference(w, reference)]
     if not treated and not control:
         return None
     unit = m.get('sample_unit') or ''
-    said = ', '.join(f'{w} {x}' if w else x for w, x in treated[:HEADLINE_GROUPS])
-    if len(treated) > HEADLINE_GROUPS:
-        said += f', … {len(treated) - HEADLINE_GROUPS} more (on the card)'
+    shown = treated[:HEADLINE_GROUPS]
+    said = ', '.join(f'{w} {x}' if w else x for w, x, _ in shown)
+    if len(treated) > len(shown):
+        said += f', … {len(treated) - len(shown)} more (on the card)'
     if control:
         said += (f" (control {control[0][1]})" if len(control) == 1 and not control[0][0].replace(reference or '', '').strip()
-                 else ' (control ' + ', '.join(f'{w} {x}' for w, x in control) + ')')
+                 else ' (control ' + ', '.join(f'{w} {x}' for w, x, _ in control) + ')')
+    tables = '; '.join(dict.fromkeys(table for _, _, table in shown + control))
     return {'numbers': said, 'unit': unit, 'verdicts': _verdict_words(verdict_lines) if verdict_lines else '',
-            'ruler': ruler_text, 'table': re.sub(r' \[.*', '', (source or '').split(' | ')[-1])}
+            'ruler': ruler_text, 'table': tables}
 
 
 # what agreeing depth seeds say and do not say (coach 11-15 18:3x: an agent read three seeds giving the same value as

@@ -17,18 +17,30 @@ used: a chromosome outside them (chrM or chrY of a whole-genome file, never read
 whether or not it converged, and is marked analysed=false in the status table. Before 11-15 a whole-genome mcool lost
 its whole same-depth branch because chrM at 25 kb has every bin filtered.
 
-Balancing that does not converge, or leaves an analysed chromosome without weights (every bin filtered), is a limit of the
-data (too few contacts at this depth and bin size; measured on small test data at 20 kb: about 22 500 cis contacts do not
-converge, 34 000 do), not an error. The step raises DataUnavailable with the reason: the engine marks the steps that
-need this matrix unavailable and goes on with the rest (the full-depth branch, the other measures); the cards say
-which branch is unavailable and why. The lab's balancing stores NaN weights instead (CustardPy cooler zoomify
---balance-args '--convergence-policy store_nan'); here nothing downstream is computed on a matrix without weights."""
+Balancing that does not converge keeps the final weights, as cooler's default --convergence-policy store_final does
+and cooltools reads them (D114): the weight column records converged false (per chromosome under cis_only) and the
+run's Data: lines name the draw or half, the chromosomes and "balance did not converge after N iterations"
+(stats data_notes, which the executor adds to the run's dataset_notes). Too few contacts at this depth and bin size
+is the usual cause (measured on small test data at 20 kb: about 22 500 cis contacts do not converge, 34 000 do).
+An analysed chromosome left without weights (every bin filtered) is a limit of the data: the step raises
+DataUnavailable with the reason, the engine marks the steps that need this matrix unavailable and goes on with the
+rest; nothing downstream is computed on a matrix without weights."""
 import cooler
 import numpy as np
 import pandas as pd
 from ._common import one, write_json, write_table
 from ._limits import DataUnavailable
 from .merge_replicates import BALANCE, INHERITED, POOL_INHERITED, balance_in_memory, balance_like, run as merge_and_balance
+
+
+def _which(obj, facts):
+    """The matrix a note is about: the sample, and the draw (seed) or half it is."""
+    sampling, parts = obj.facts.get('sampling') or {}, []
+    if 'seed' in sampling:
+        parts.append(f"equal-depth draw seed {sampling['seed']}")
+    if obj.facts.get('half') is not None:
+        parts.append(f"half {obj.facts['half']}")
+    return facts['sample'] + (f" ({', '.join(parts)})" if parts else '')
 
 
 def run(ctx, inputs, params):
@@ -57,14 +69,22 @@ def run(ctx, inputs, params):
     analysed = [r in chroms or r == 'ALL' for r in regions]
     failed = [r for r, ok, a in zip(regions, converged, analysed) if a and not ok]
     empty = [c for c in chroms if c not in failed and not np.isfinite(weights[slice(*clr.extent(c))]).any()]
-    if failed or empty:
+    if empty:
         raise DataUnavailable(
             f"{facts['sample']} ({int(clr.info['sum'])} contacts, {int(clr.binsize)} bp bins) cannot be balanced: "
-            + '; '.join(filter(None, [
-                f"{', '.join(failed)} did not converge in {params['max_iters']} iterations" if failed else '',
-                f"every bin of {', '.join(empty)} was filtered out (fewer than {params['min_nnz']} nonzero pixels, "
-                f"or the MAD filter)" if empty else ''])))
-    facts['weights'] = {params['weight']: dict(facts['balance_parameters'], converged=True)}
+            f"every bin of {', '.join(empty)} was filtered out (fewer than {params['min_nnz']} nonzero pixels, "
+            f"or the MAD filter)")
+    # converged: true when every analysed region converged (as before); otherwise as cooler stores it, one flag per
+    # chromosome under cis_only (read by dataset.unconverged_notes) and one for the genome otherwise
+    flags = [bool(ok) or not a for ok, a in zip(converged, analysed)]
+    facts['weights'] = {params['weight']: dict(facts['balance_parameters'], converged=True if all(flags) else
+                                               flags if params['cis_only'] else False)}
+    if failed:
+        result.stats['data_notes'] = [
+            f"balance did not converge after {params['max_iters']} iterations for {_which(obj, facts)} on "
+            + ('the whole genome' if failed == ['ALL'] else ', '.join(failed))
+            + f" ({int(clr.info['sum'])} contacts, {int(clr.binsize)} bp bins); the run uses the final weights, as "
+            "cooler (--convergence-policy store_final) and cooltools do, so read its results with that in mind"]
     if like:
         facts['balance_like'] = {'matrices': [o.object_id for o in like], 'inherited': inherited}
     for name in ('sampling', 'replicate'):

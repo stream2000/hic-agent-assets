@@ -1,0 +1,3 @@
+name: calls
+type: string
+means: 'Which boundary calls enter the count comparison: all or evaluable.'

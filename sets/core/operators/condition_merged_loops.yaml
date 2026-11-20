@@ -36,13 +36,15 @@ operators:
           rows: {}
           note: 'The loops cooltools dots calls on each condition''s merged map.'
     params:
-      view: {type: string, default: chrom, basis: 'View for the expected, the calls and the pileup; whole chromosome, as loop-calls and loop-strength.'}
+      view: {type: string, default: chrom, basis: 'View for the expected, the calls and the pileup; whole chromosomes by default, or registered chromosome arms.'}
       chroms: {type: 'list[string]', default: [], basis: 'Chromosomes analysed; an empty list means all.'}
       lambda_bin_fdr: {type: float, default: 0.1, basis: 'FDR threshold within each lambda bin of cooltools dots (its API default), as loop-calls.'}
       flank: {type: int, default: 100000, unit: bp, basis: 'Half-window of the loop pileup, as loop-strength.'}
       center_window: {type: int, default: 3, unit: bins, basis: 'Side of the centre readout, as loop-strength.'}
       min_distance: {type: int, default: 100000, unit: bp, basis: 'Shortest loop (anchor midpoints) measured, as loop-strength.'}
       max_distance: {type: int, default: 2000000, unit: bp, basis: 'Longest loop (anchor midpoints) measured, as loop-strength.'}
+    references:
+    - {track: arms, when: {view: arms}}
     execution: {cores: all}
     reads_facts:
       matrices: [sample, condition, reference, binning, weights, members]

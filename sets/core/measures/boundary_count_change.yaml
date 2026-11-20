@@ -1,8 +1,8 @@
 kind: measure
 measure: boundary_count_change
 title: Boundary number change
-says: Each sample's number of evaluable boundaries called on its own insulation track; for every pair of samples
-  |log2(n_b / n_a)|, pairs across conditions compared with pairs within a condition.
+says: Counts all boundary calls by default, with an option to count evaluable calls. Compares |log2(n_b / n_a)|
+  across conditions with the same statistic within a condition.
 user_says:
 - did the number of boundaries change after treatment, and by how much
 unit: absolute log2 ratio
@@ -10,10 +10,10 @@ sign: none
 source:
   paper:
   - crane2015
-  tool: cooltools.insulation (is_boundary_<window>, boundary_strength_<window>) through call_boundaries (n_called_evaluable);
+  tool: cooltools.insulation (is_boundary_<window>, boundary_strength_<window>) through call_boundaries;
     sample_pair_difference (difference = |log2(b / a)|); pair_contrast
-pair_value: absolute log2 ratio of the two samples' numbers of evaluable boundaries
-sample_quantity: the number of evaluable boundaries the sample calls on its own insulation track
+pair_value: absolute log2 ratio of the two samples' selected boundary counts
+sample_quantity: the sample's boundary count under the selected calls rule
 sample_unit: boundaries
 fragment: boundary-count-change
 output: pairs
@@ -31,7 +31,6 @@ baselines:
 primary: '|log2(n_b / n_a)| for each pair'
 secondary:
 - the same number on the other depth branch (when both ran)
-- set_retention relative_change_n_called_evaluable (against the mean of the control replicates)
 verdict:
   by: pair_contrast
   value: difference
@@ -42,12 +41,16 @@ verdict:
 qualifiers:
 - window
 fixed:
-  count only evaluable calls: true
   boundary source: each sample's registered boundary calls at full depth when registered_sample_boundaries is on
     (the default when every selected sample has them at this bin size and window) and same depth does not run; called
     here (cooltools insulation, threshold rule) at same depth, and at full depth too whenever same depth runs (registered
-    calls then beside, not judged); either source counts only calls evaluable by the same filter (support_fraction,
-    centre not a bad bin)
+    calls then delivered for comparison).
+changelog:
+- >-
+  D116 (2026-11-20). The default now counts all calls, following the source paper and the standard cooltools
+  insulation count. The previous evaluable-only count remains available through calls=evaluable. At 25 kb resolution
+  with a 500 kb window on chr15–17, the siControl_1 default changes from 208 to 225, matching cooltools.
+  Every pair includes the raw and evaluable counts for both samples.
 delivers:
 - quantity: Boundary number difference per pair
   table: sample_pair_difference/pairs.tsv
@@ -61,10 +64,14 @@ delivers:
   - condition_b
   - value_a
   - value_b
+  - n_called_raw_a
+  - n_called_raw_b
+  - n_called_evaluable_a
+  - n_called_evaluable_b
   - difference
   where:
-    metric: n_called_evaluable
-  note: value is each sample's number of evaluable boundaries; difference = |log2(b / a)|.
+    analysis: boundary_count
+  note: value_a and value_b give each sample's selected boundary count. The difference is |log2(b / a)|.
 - quantity: Whether the boundary number change exceeds replicate variation
   table: pair_contrast/contrast.tsv
   columns:
@@ -91,23 +98,20 @@ delivers:
   - sample_b
   - n_called_a
   - n_called_b
+  - n_called_raw_a
+  - n_called_raw_b
   - detector_a
   where:
     analysis: registered_calls
   when: registered_sample_boundaries,boundary_depth_seeds
-  note: Same depth runs, so full depth is called here like the draws; these rows read the dataset's registered calls
-    (same evaluable filter, same matching rule, main tolerance) for every ordered pair, so a reader sees whether
-    the source changes the numbers. n_called_a, n_called_b are the evaluable registered calls of each sample. Not
-    judged.
+  note: When same depth runs, both depth branches call boundaries here. These comparison rows give every ordered
+    pair's registered raw counts and the evaluable counts used in the retention calculation.
 limits:
-- text: 'Where the boundaries come from, per branch: with registered_sample_boundaries [enabled] and same depth
-    not run, full depth reads each sample''s registered boundary calls (the dataset''s files.boundaries, e.g. CustardPy
-    insulation strong boundaries at this bin size and window), not called again, and counts only those evaluable
-    on the sample''s own insulation track by the filter of the calls made here (support_fraction, centre not a bad
-    bin). When same depth runs, full depth is called here as the draws are (cooltools insulation, the threshold
-    rule, the same filter), so full and same depth differ only in depth; the registered calls are then read beside
-    with the same rule (replicate_retention/pairs.tsv, analysis=registered_calls: each pair''s retention and both
-    counts), not judged. Give registered_sample_boundaries: [] to call every sample here.'
+- text: 'With registered_sample_boundaries [enabled] and same depth off, full depth reads each sample''s registered
+    boundary calls at this resolution and window. The counts use the selected calls rule on the sample''s own track.
+    When same depth runs, both depth branches call boundaries with cooltools insulation and the same threshold rule.
+    The registered counts are then available for comparison in replicate_retention/pairs.tsv (analysis=registered_calls).
+    Give registered_sample_boundaries: [] to call every sample here.'
   when:
     registered_sample_boundaries:
     - enabled
@@ -133,7 +137,7 @@ card_value:
   - window_bp
   - condition
   value: value
-  label: Evaluable boundaries called in each sample
+  label: Selected boundary count in each sample
   mean: true
 depth_sensitive:
   sensitive: true
@@ -145,7 +149,19 @@ depth_sensitive:
 family: boundary_count_change
 golden:
 - boundary_family/
+- boundary_count_change/
 parameters:
+  calls:
+    level: runtime_slot
+    default: all
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: "insulation: count all rows with is_boundary_<window> true"
+    alternatives:
+    - value: evaluable
+      source:
+        library: 'Previous count based on the call_boundaries support, centre-bin and chromosome-edge filter (D116).'
   window:
     level: runtime_slot
     default:
@@ -187,7 +203,7 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: insulation min_frac_valid_pixels=0.66 (one rule shared by boundary calling, random positions and measurement)
+      where: 'insulation min_frac_valid_pixels=0.66 supplies the fraction. The separate evaluable mask uses the fixed denominator documented by call_boundaries.'
   registered_boundary_source:
     level: runtime_slot
     default: boundaries
@@ -216,6 +232,11 @@ parameters:
       version: 0.9.3
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
 id_parts:
+  calls:
+    cases:
+    - when: {calls: evaluable}
+      kind: evaluable
+    - kind: all
   boundary_source:
     cases:
     - when: {registered_sample_boundaries: 'on', boundary_depth_seeds: 'off', registered_boundary_source: domain_ends}

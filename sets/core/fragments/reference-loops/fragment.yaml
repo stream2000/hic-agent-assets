@@ -7,11 +7,12 @@ inputs:
 parameters:
   reference_condition: {type: condition, basis: 'The control condition being pooled; passed down automatically when the including template has a parameter of the same name.'}
   chroms: {type: 'list[string]', default: [], basis: 'Chromosomes for the expected and the calls; an empty list means all.'}
+  view: {type: string, default: chrom, basis: 'View of the cooltools dots calls and their cis expected: chrom (whole chromosomes) or arms (registered chromosome arms).'}
   lambda_bin_fdr: {type: float, default: 0.1, basis: 'FDR threshold within each lambda bin (not a differential contact test). Default as in the cooltools dots API.'}
 steps:
 - {include: pooled-reference, as: pooled_reference}
-- {id: native, operator: expected, in: {matrix: pooled_reference.matrix}, params: {view: chrom, chroms: $chroms, weight: weight, ignore_diags: 0, smooth: false, aggregate_smoothed: true, smooth_sigma: 0.1, intra_only: true, chunksize: 10000000}}
-- {id: loops, operator: call_loops, in: {matrix: pooled_reference.matrix, expected: native.expected}, params: {view: chrom, chroms: $chroms, lambda_bin_fdr: $lambda_bin_fdr}}
+- {id: native, operator: expected, in: {matrix: pooled_reference.matrix}, params: {view: $view, chroms: $chroms, exclude_all_n_arms: false, weight: weight, ignore_diags: 0, smooth: false, aggregate_smoothed: true, smooth_sigma: 0.1, intra_only: true, chunksize: 10000000}}
+- {id: loops, operator: call_loops, in: {matrix: pooled_reference.matrix, expected: native.expected}, params: {view: $view, chroms: $chroms, lambda_bin_fdr: $lambda_bin_fdr}}
 outputs:
   loops: {type: loop_set, from: loops.loops}
   expected: {type: expected_table, from: native.expected}

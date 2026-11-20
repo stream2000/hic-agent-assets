@@ -19,6 +19,10 @@ operators:
         type: string
         default: chrom
         basis: 'View: chrom (whole chromosomes, default) or arms, the same view as the saddle, loops and so on that read it; the template gives the default by dataset or assembly.'
+      exclude_all_n_arms:
+        type: bool
+        default: true
+        basis: 'With view=arms, omit all-N arms using the 100 kb GC track. The cooltools dots pipeline uses every registered arm, as in the callers golden.'
       chroms:
         type: list
         default: []
@@ -73,4 +77,4 @@ operators:
       basis: 'The CustardPy comparison  only checked the trans signature; measured on 2026-11-15 in the hicagent environment on the benchmark host on one pair of small test data, 100 kb chr18–chr19: n_valid 485944, count.sum 198771.'
     references:
     - {track: arms, when: {view: arms}}
-    - {track: gc, bin_size: 100000, when: {view: arms}}
+    - {track: gc, bin_size: 100000, when: {view: arms, exclude_all_n_arms: true}}

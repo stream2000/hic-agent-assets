@@ -1277,6 +1277,10 @@ def combine(built, taken=(), side=(), guests=()):
             seen_host.setdefault(k, []).append(v)
     clash_host = {k for k, vs in seen_host.items() if len(vs) > 1 and any(v != vs[0] for v in vs)} | leaking(hosts)
     host_names = {n for b in hosts.values() for n in b['params']}
+    # Dots has its own view. Keep the existing shared view for the other families when they agree.
+    other_views = [b['params']['view'] for f, b in built.items() if f != 'loop-family' and 'view' in b['params']]
+    separate_loop_view = ('view' in built.get('loop-family', {}).get('params', {})
+                          and other_views and all(v == other_views[0] for v in other_views))
     for f, b in built.items():
         # a guest's parameter the template does not have takes the prefix too (qc_h, qc_similarity): the template's
         # parameter list gains no short name that acts only in the added check (a viewpoint template takes no chroms);
@@ -1286,6 +1290,11 @@ def combine(built, taken=(), side=(), guests=()):
                if not n.startswith(prefix[f]) and prefix[f] + n not in b['params']}
         clash = clash_all | own if f in guests else clash_host
         passed = {n: prefix[f] + n for n in b['params'] if n in clash and (f in guests or not keep(f, n))}
+        if separate_loop_view:
+            if f == 'loop-family':
+                passed['view'] = 'loop_view'
+            else:
+                passed.pop('view', None)
         # a renamed parameter wins over one already named so: depth_seeds clashing (the depth family declares its own)
         # becomes <family>_depth_seeds, the name of the family's own seeds parameter (family_seeds), whose default
         # reads the template's depth_seeds that the clash removes; the family's depth_seeds spec stands in for both

@@ -56,7 +56,8 @@ verdict:
       strengthened_beyond_replicates: more strengthened loops than the differences between replicates
       uncertain: uncertain
       not_evaluable: not evaluable
-qualifiers: []
+qualifiers:
+- view
 fixed:
   readout: log2 center O/E
   positions: loops valid in every sample
@@ -186,6 +187,14 @@ family: loop_per_loop_change
 golden:
 - loop_measures
 parameters:
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
+    - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
   bin_size:
     level: runtime_slot
     default_from: dataset.finest_shared_resolution:mcool

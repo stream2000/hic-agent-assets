@@ -48,7 +48,7 @@ parameters:
   exclude_samples: {type: 'list[sample]', default: [], basis: Samples left out of the analysis.}
   bin_size: {type: int, default_from: 'dataset.shared_resolution_near:100000', dataset_default: false, basis: 'Analysis resolution.One shared resolution for reference PC1 and fixed-domain contact O/E; source PC1 at 100 kb, user may choose finer matrices.'}
   chroms: {type: 'list[string]', basis: 'Chromosomes analysed. Default (lab standard, the authors'' Fig. 6 products): every chromosome the registered matrices cover except chrY and chrM; a dataset''s own defaults.chroms or the call''s chroms replaces it, and registered domains or PC1 bins on chromosomes it leaves out are marked excluded_by_chroms.', default_from: 'dataset.matrix_chroms_except:chrY,chrM'}
-  view: {type: string, default: chrom, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  view: {type: string, default: chrom, basis: 'Analysis view: arms (each chromosome arm) or chrom (whole chromosome).'}
   compartment_axis: {type: string, default: E1, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1, E1 of that region is withheld (NaN; coordinator B5 2026-11-20, it used to stop the run), and gc is the way to a compartment track there.'}
   weight: {type: [string, bool], default: weight, basis: Name of the balancing weight column; false uses raw counts.}
   ignore_diags: {type: int, default: 0, basis: Near-diagonal offsets excluded from cis expected and fixed-domain O/E; identical mask for both.}

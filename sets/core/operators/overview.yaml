@@ -314,7 +314,13 @@ operators:
       support_fraction:
         type: [float, 'null']
         default: null
-        basis: 'Only when given is evaluable marked (lower bound on the fraction of valid pixels, window not leaving the chromosome); otherwise all True. Templates use 0.66.'
+        basis: >-
+          With null, every call is evaluable. With a fraction, require a finite log2_insulation_score_<window>,
+          is_bad_bin false (cooltools marks a bin bad when its balancing weight is NaN), and
+          n_valid_pixels_<window> at least support_fraction times ((window // bin_size)^2 - 1).
+          Here // is integer division and bin_size is the full bin width in bp. The denominator is a fixed
+          diamond pixel count with one pixel subtracted for the default two ignored diagonals.
+          Also require start >= window and end + window <= the chromosome length. Templates use 0.66.
     reads_facts:
       track:
       - sample

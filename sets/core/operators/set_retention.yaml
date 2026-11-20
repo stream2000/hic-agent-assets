@@ -23,7 +23,7 @@ operators:
         type: metric_table
         files: [result/set_retention]
         headline:
-          columns: [condition, sample, frac_retained_any, n_called_evaluable, relative_change_n_called_evaluable]
+          columns: [condition, sample, frac_retained_any, n_called_raw, n_called_evaluable, relative_change_n_called_evaluable]
           rows: {branch: main, window_bp: first}
           note: 'The depth branch is the sensitivity after downsampling to equal depth; the other windows are the other values in the parameter list'
     params:

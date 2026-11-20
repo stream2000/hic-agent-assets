@@ -120,6 +120,10 @@ def gc_table_text(ctx, assembly, size):
     registered = ctx.references[assembly]
     table = registered['gc'][size] if size in registered['gc'] else registered['gc'][str(size)]
     digest = hashlib.sha256(Path(table).read_bytes()).hexdigest()
+    computed = registered.get('computed_gc', {})
+    if method := computed.get(size, computed.get(str(size))):
+        return (f"GC content: the {size} bp bin GC table for assembly {assembly} computed using {method} "
+                f"(sha256 {digest[:12]})")
     return (f"GC content: the {size} bp bin GC table {Path(table).name} registered for assembly {assembly} (sha256 {digest[:12]})"
             + (f", computed from the genome sequence {Path(registered['fasta']).name}" if 'fasta' in registered else ''))
 

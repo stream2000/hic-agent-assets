@@ -52,6 +52,7 @@ not_primary: Crossed calls (called on control R1, measured on the other samples)
   per condition only one control is left and there is no control pair as baseline; not wired in this library
 verdict: none
 qualifiers:
+- view
 - match_tolerance_bins
 fixed:
   deduplication: same chromosome pair and both starts within the tolerance (ends included) count as one loop; the
@@ -152,6 +153,14 @@ golden:
 - loop_measures
 - callers
 parameters:
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
+    - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
   bin_size:
     level: runtime_slot
     default_from: dataset.finest_shared_resolution:mcool

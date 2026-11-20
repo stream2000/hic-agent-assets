@@ -35,7 +35,7 @@ parameters:
   matrix_spearman: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], gives the Spearman correlation of the contact counts of every pair of samples (HiCExplorer hicCorrelate, not HiCRep SCC), at equal depth with the as-is value beside it; on when matrix_spearman_correlation is named, otherwise off.'}
   contact_fractions: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], gives each sample''s trans fraction and its cis contacts split at 20 kb, from the matrix and from the registered statistics reports side by side; on when trans_fraction is named, otherwise off.'}
   chromosome_pairs: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], gives the contacts between every two chromosomes of each sample and their observed / expected (Lieberman-Aiden et al. 2009), each chromosome''s trans fraction and each condition''s pair O/E against the control; on when chromosome_pair_enrichment is named, otherwise off.'}
-  view: {type: string, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
+  view: {type: string, basis: 'Analysis view: arms (each chromosome arm) or chrom (whole chromosome).'}
   rescale_marginals: {type: bool, default: true, basis: Weights are rescaled after balancing so that the marginals sum to 1.}
 steps:
 - {include: qc-metrics, as: metrics, bind: {matrices: matrices}}
