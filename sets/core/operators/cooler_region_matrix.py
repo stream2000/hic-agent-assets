@@ -22,8 +22,14 @@ COLUMNS = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2', 'value']
 # values=pearson holds about fifteen dense float64 arrays of the view region's bins squared: measured peak 0.12 GB at 1000
 # bins, 1.9 GB at 4000, 4.4 GB at 6000, 7.8 GB at 8000 (bins squared; chr1 at 10 kb, 25k bins, would need about 76 GB);
 # the same cap as hic_region_matrix's MAX_PEARSON_BINS, so the two recipes of one measure refuse at the same size
-# (post-release/cleanup/size-guard/measure2.txt, 11-20)
+# (post-release/cleanup/size-guard/measure2.txt, 11-20). It is the default of the parameter max_pearson_bins (D110, 11-20:
+# a published 10 or 25 kb correlation map of a large chromosome is a choice the caller can make, at that memory cost)
 MAX_PEARSON_BINS = 6000
+
+
+def pearson_gb(bins):
+    """Measured peak memory of values=pearson for a view region of this many bins (bins squared)."""
+    return 0.12 * (bins / 1000) ** 2
 FILE = 'result/cooler_region_matrix.tsv'
 
 
@@ -92,7 +98,7 @@ def held_resolutions(clr):
         return [int(clr.binsize)]
 
 
-def pearson_pixels(clr, norm, first, second, view, table, resolution):
+def pearson_pixels(clr, norm, first, second, view, table, resolution, max_bins=MAX_PEARSON_BINS):
     """The Pearson map's entries of region x region2 as the stored upper triangle (bin1 <= bin2); only finite entries."""
     inside = view.loc[(view.chrom == first[0]) & (view.start <= first[1]) & (view.end >= first[2])
                       & (view.start <= second[1]) & (view.end >= second[2])]
@@ -102,16 +108,16 @@ def pearson_pixels(clr, norm, first, second, view, table, resolution):
                          f'{second[0]}:{second[1]}-{second[2]} do not (give a whole chromosome view, or one region per arm)')
     window = inside.iloc[0]
     lo, hi = clr.extent(f'{window.chrom}:{window.start}-{window.end}')
-    if hi - lo > MAX_PEARSON_BINS:
+    if hi - lo > max_bins:
         size = int(window.end) - int(window.start)
-        least = -(-size // MAX_PEARSON_BINS)
+        least = -(-size // max_bins)
         held = sorted(r for r in held_resolutions(clr) if r >= least)
         advice = (f'the smallest bin size this file holds that is allowed is {held[0]} bp' if held else
                   f'this file holds no bin size of {least} bp or more')
         raise ValueError(f"values=pearson correlates the whole view region {window['name']} ({hi - lo} bins at {resolution} bp) "
-                         f'in memory, about {0.12 * ((hi - lo) / 1000) ** 2:.0f} GB; the operator takes at most '
-                         f'{MAX_PEARSON_BINS} bins (the cap of the Juicer recipe too): a bin size of at least {least} bp is '
-                         f'needed for this region, and {advice}')
+                         f'in memory, about {pearson_gb(hi - lo):.0f} GB; max_pearson_bins is {max_bins} (the cap of the '
+                         f'Juicer recipe too): a bin size of at least {least} bp is needed for this region, and {advice}; '
+                         f'or give max_pearson_bins={hi - lo} when the host has that memory')
     balance = False if norm == 'NONE' else norm
     a = np.asarray(clr.matrix(balance=balance)[lo:hi, lo:hi], dtype='float64')
     n = a.shape[0]
@@ -152,7 +158,8 @@ def run(ctx, inputs, params):
     balance = False if norm == 'NONE' else norm
     if kind == 'pearson':
         view, table, column = expected_of(inputs, obj, norm, first, second)
-        frame, n_rows, window = pearson_pixels(clr, norm, first, second, view, table, resolution)
+        frame, n_rows, window = pearson_pixels(clr, norm, first, second, view, table, resolution,
+                                               int(params.get('max_pearson_bins') or MAX_PEARSON_BINS))
         if frame.empty:
             raise ValueError(f"the O/E of {window['name']} in the matrix of {obj.facts.get('sample')} gives no finite Pearson "
                              f"correlation for {params['region']} x {params.get('region2') or params['region']} at {resolution} bp")

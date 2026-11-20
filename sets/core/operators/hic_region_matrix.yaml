@@ -31,20 +31,24 @@ operators:
       values:
         type: string
         default: observed
-        basis: 'observed or oe (observed over Juicer''s expected), the two matrix kinds of juicer_tools dump that a map display uses, or pearson (correlation-map measures only, map_kind=correlation; juicer_tools pearsons: the Pearson correlation map of the whole chromosome, Lieberman-Aiden et al. 2009; both regions must be on one chromosome, and a chromosome of more than 6000 bins is refused with the bin size to give).'
+        basis: 'observed or oe (observed over Juicer''s expected), the two matrix kinds of juicer_tools dump that a map display uses, or pearson (correlation-map measures only, map_kind=correlation; juicer_tools pearsons: the Pearson correlation map of the whole chromosome, Lieberman-Aiden et al. 2009; both regions must be on one chromosome, and a chromosome of more than max_pearson_bins bins, 6000 by default, is refused with the bin size to give).'
       map_kind:
         type: string
         default: contact
         basis: 'contact (a contact map: values observed or oe) or correlation (a correlation map: values pearson). The measures contact_correlation_map and contact_correlation_map_juicer set correlation; values=pearson with contact is refused, so a correlation map is never delivered under a contact-map measure.'
+      max_pearson_bins:
+        type: int
+        default: 6000
+        basis: 'Largest view region (cooler) or chromosome (.hic), in bins, that values=pearson correlates in memory; a larger one is refused with the bin size that fits. Default 6000, the cap both recipes share. A larger value is allowed (D110, 2026-11-20: a published 10 or 25 kb correlation map of a large chromosome), at a Java heap of max(4, 0.11 x (bins / 1000)^2) GB for Juicer pearsons (measured 1.7 GB at 4,990 bins, chr1 at 50 kb; 1.6 times that); chr1 at 25 kb (about 10,000 bins) needs about 12 GB (cooler) or an 11 GB heap (Juicer). Only values=pearson reads it.'
     reads_facts:
       hic: [sample, condition, reference, resolutions, normalizations]
     checks: []
     report: [n_pixels]
     settings:
       java_heap:
-        value: '-Xmx4g for juicer_tools'
+        value: '-Xmx4g for juicer_tools; for pearsons on a chromosome of more than 6000 bins (max_pearson_bins raised) max(4, 0.11 x (bins / 1000)^2) GB'
         default: 'the JVM default (a quarter of the host memory)'
-        basis: 'A region dump holds only the region''s block; the heap does not change the output.'
+        basis: 'A region dump holds only the region''s block; the heap does not change the output. pearsons holds the chromosome: measured 1.7 GB at 4,990 bins, scaled by bins squared, times 1.6.'
         fixed: true
     reference:
       source: Juicer Tools 1.22.01 (Durand et al. 2016, doi:10.1016/j.cels.2016.07.002), in the CustardPy 3.6.1 image

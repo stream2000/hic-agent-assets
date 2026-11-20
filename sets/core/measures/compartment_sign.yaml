@@ -4,8 +4,9 @@ title: A/B compartments (sign of E1)
 says: For each sample and region (whole chromosome or chromosome arm) the cis eigenvector E1 is taken and its sign
   set so that it correlates positively with GC content, positive = A compartment; all samples are oriented with
   the same GC table and the same view, so signs are comparable between samples. Each region also records the correlations
-  of E1 and E2 with GC; where E2 correlates more strongly with GC than E1 the run stops (pc1_orientation) and the
-  caller chooses the axis (user 2026-11-16).
+  of E1 and E2 with GC; where E2 correlates more strongly with GC than E1 (or E1 does not correlate positively), E1 of
+  that region is withheld (NaN) and the region is named on top of the answer, the other regions carry on (coordinator
+  B5 2026-11-20; it used to stop the run); the caller can keep E1 there or choose the axis (user 2026-11-16).
 user_says:
 - which regions of each sample are in the A compartment and which in the B compartment
 unit: one signed number per bin (E1), positive = A
@@ -29,9 +30,10 @@ depends:
 - compartment_call
 - compartment_orientation
 bias: 'E1 by default (user 2026-11-16). In regions where E2 correlates more strongly with GC, E1 may reflect a difference
-  between arms rather than A/B: the pc1_orientation check stops the run there, and the caller reruns with compartment_axis=gc
-  (each region takes the eigenvector most correlated with GC), with view=arms when the assembly has an arm table,
-  or keeps E1 with accept=["pc1_orientation"], which puts the regions on top of the answer.'
+  between arms rather than A/B: E1 is withheld (NaN) there and the pc1_orientation check names the regions on top of
+  the answer (coordinator B5 2026-11-20); the caller can rerun with compartment_axis=gc (each region takes the
+  eigenvector most correlated with GC), with view=arms when the assembly has an arm table, or keep E1 with
+  accept=["pc1_orientation"], which also names the regions on top of the answer.'
 baselines: []
 primary: GC-oriented E1 (tracks/pc1.tsv), view by assembly (arms when an arm table exists)
 secondary:
@@ -78,7 +80,7 @@ delivers:
   note: Read the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads), one row
     per sample and region. axis_index is the eigenvector taken as E1 (1 with the default compartment_axis E1). Regions
     with sign_set false could not be oriented; in regions with e2_stronger true E1 may be a difference between arms
-    (the run stops there unless pc1_orientation is accepted), check these before reading A/B.
+    (their E1 is withheld, NaN, unless pc1_orientation is accepted), check these before reading A/B.
 limits:
 - text: compartment_method=custardpy_juicer reads the sample's .hic (a sample registered with only a cooler/mcool
     has none and is reported unavailable, never computed another way), per whole chromosome (view=chrom) and PC1
@@ -91,9 +93,10 @@ limits:
     another track.
   when: {}
 - text: The compartment axis is E1 by default (user 2026-11-16). Where E2 correlates more strongly with GC than
-    E1 the run stops at the pc1_orientation check; it goes on only with compartment_axis=gc (the eigenvector most
-    correlated with GC per region), another view, or the check accepted, and then the accepted regions are named
-    on top of the answer. Assemblies without an arm table are computed per whole chromosome, and E1 may reflect
+    E1, or E1 does not correlate positively with GC, E1 of that region is withheld (NaN; the region, r(E1, GC), r(E2, GC)
+    and the reason are named on top of the answer) and the other regions carry on; accept=["pc1_orientation"] keeps E1
+    there (named on top as accepted), compartment_axis=gc takes the eigenvector most correlated with GC per region,
+    or another view (coordinator B5 2026-11-20; it used to stop the run). Assemblies without an arm table are computed per whole chromosome, and E1 may reflect
     a difference between arms rather than A/B.
   when: {}
 plots:

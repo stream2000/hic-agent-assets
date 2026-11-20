@@ -15,6 +15,7 @@ operators:
     params:
       view: {type: string, default: chrom, basis: 'Only chrom: the track is one value per bin and the quartiles of the class step are taken per chromosome, as the authors'' classifyCompartment.py does; an arm table is not read.'}
       chroms: {type: list, default: [], basis: 'Chromosomes taken from the track; an empty list means all it has; the template gives the default from the assembly or the dataset.'}
+      e1_on_mismatch: {type: string, default: withhold, basis: 'As compartment_call: withhold (default) sets the PC1 to NaN in a region whose r(PC1, GC) <= 0, records it in the track facts e1_withheld, and the run goes on with the other regions; keep leaves it as supplied; accept=["pc1_orientation"] sets keep. Coordinator B5 (2026-11-20, decision c); such a region used to stop the run.'}
     reads_facts:
       signal: [sample, condition, reference, coordinate_system, signal_name, signal_unit, signal_normalization, source, cell]
     checks:
@@ -29,4 +30,4 @@ operators:
       same: [the GC table, the correlation, the facts recorded for the pc1_orientation check]
       differs:
       - no eigenvector is computed; E2 correlation is not known, so the check compares the sign of r(PC1, GC) only
-      - the sign is kept as supplied (a computed E1 is flipped to r > 0); a region with r <= 0 stops the run at pc1_orientation
+      - the sign is kept as supplied (a computed E1 is flipped to r > 0); a region with r <= 0 is withheld (NaN, e1_on_mismatch; it used to stop the run at pc1_orientation)

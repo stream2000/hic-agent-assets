@@ -92,12 +92,6 @@ def run(ctx, inputs, params):
     table = pd.concat(frames, ignore_index=True)
     facts = dict(method='Dixon 2012 directionality index (sum form)', window=window, bin_size=bin_size, weight=weight,
                  matrix=obj.object_id, chroms=scope)
-    for name in ('sample', 'condition', 'replicate'):
-        # kept on the track itself: the engine copies them from the matrix only when the step's matrix is the one the dataset
-        # registers, and not when the map was converted from a .hic at compile (executor._prepare looks the parent up by the
-        # registered id), and the profile and the delivered table need them
-        if obj.facts.get(name) is not None:
-            facts[name] = obj.facts[name]
     if 'sampling' in obj.facts:
         facts['depth_seed'] = obj.facts['sampling']['seed']
     settings = {'balance_scope': balance_scope(clr, obj, weight)} if weight != RAW else {'values': 'raw counts'}

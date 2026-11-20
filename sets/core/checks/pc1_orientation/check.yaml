@@ -11,7 +11,11 @@ reads:
 unit: track × region
 # No placeholders: the check is placed after compartment_call (slot `track`) and before consumers (slot `tracks`), and
 # the compiler formats the hint with the names bound at that step only.
-hint: 'In these regions E1 is not the GC (A/B) axis. Rerun with one of: compartment_axis="gc" (each region takes the eigenvector most correlated with GC as its compartment track); view="arms" when the assembly has an arm table (an arm-to-arm difference can take E1); or keep E1 (the default) with accept=["pc1_orientation"] and say in the answer that these regions'' E1 may not be A/B. PC1 tracks you provided: remove them so they are computed with these settings.'
+hint: 'In these regions E1 is not the GC (A/B) axis. (A computed track withholds E1 there and the run goes on; this stop is for a track used as supplied.) Rerun with one of: compartment_axis="gc" (each region takes the eigenvector most correlated with GC as its compartment track); view="arms" when the assembly has an arm table (an arm-to-arm difference can take E1); or keep E1 (the default) with accept=["pc1_orientation"] and say in the answer that these regions'' E1 may not be A/B. PC1 tracks you provided: remove them so they are computed with these settings.'
+# accepting the check keeps E1 where it is not the GC axis: the steps that place it get e1_on_mismatch=keep (without
+# accept they withhold E1 there and the units are said as withheld; coordinator B5 11-20)
+if_accepted_params:
+  e1_on_mismatch: keep
 if_accepted: 'In these regions E1 may not be the A/B axis: before reading any compartment tier, A/B class or A/B conclusion, read the correlations named here and, where this run delivers it, the compartment_orientation table (axis_index, r_e1_gc, r_e2_gc); what rests on E1 there (tiers, A/B switching, saddle groups, reference classes) may follow another axis than A/B.'
 tests:
   trap: tests/cases.yaml

@@ -16,12 +16,11 @@ stronger, negative = weaker):
   reference-to-reference number);
 - within another condition (a, b two of its samples, on A's positions): b's median minus a's.
 
-With `positions_condition` (another condition than the reference, e.g. the untreated control when the treated
-condition is the baseline of a recovery verdict) the positions come from each replicate A of that condition instead,
+With `positions_condition` set to another condition, the positions come from each replicate A of that condition,
 A is not measured, and the reference condition only gives the replicate baseline: within the reference (two of its
 replicates, both on A's positions) b's median minus a's; across (a = a reference replicate, b = a sample of another
 condition, on A's positions) b's median minus a's; within another condition as above. Every comparison is then on
-the same positions, those the control replicates called (lead 2026-11-15, EXPERT-REVIEW-QUEUE).
+the same positions, those called by replicates of `positions_condition`.
 
 The pair value for the replicate rule (pair_contrast, distance, directional, within reference) is abs_delta.
 level_from says what median_a is: other_reference_replicates (the mean over the control replicates other than A),
@@ -29,7 +28,7 @@ calling_replicate (the single control replicate on its own calls) or sample_a (a
 every pair with positions_condition). A second table (values) gives each measured sample's insulation depth at each
 of A's positions and whether the position is in the jointly evaluable set the medians are taken over, so every
 median of the pair table is the median of that sample's depth over the rows with joint true. A third (sample_medians)
-is the medians themselves, one number per sample per set of positions (the per-sample table recovery_range reads)."""
+gives one median per sample per set of positions."""
 from itertools import combinations
 
 import numpy as np

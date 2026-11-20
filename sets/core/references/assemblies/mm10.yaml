@@ -1,0 +1,102 @@
+species: Mus musculus
+coordinate_system: 0-based half-open
+fasta:
+  path: mm10/genome.fa
+  external: true
+  size: 2780048573
+  mtime_ns: 1559625144083492595
+  sha256: 383fbc47a986ed4ad1ec4160b3a3cefd60d686aa405f6e01091b0d76f9f33661
+fai:
+  path: mm10/genome.fa.fai
+  external: true
+  size: 691
+  mtime_ns: 1795150188333813053
+  sha256: d2228b615a131f834f48ba63d793ad7be6ce97d9834fbe86f44cd5f83af5bca3
+chromsizes:
+  path: mm10/genome_table
+  external: true
+  size: 331
+  mtime_ns: 1559625194479679107
+  sha256: a11e0cc2756321fc0dcb487ccd8f5ecdc16963bb8fc7dd073cffe5f9b0e183cb
+  chromsizes:
+    chr1: 195471971
+    chr2: 182113224
+    chr3: 160039680
+    chr4: 156508116
+    chr5: 151834684
+    chr6: 149736546
+    chr7: 145441459
+    chr8: 129401213
+    chr9: 124595110
+    chr10: 130694993
+    chr11: 122082543
+    chr12: 120129022
+    chr13: 120421639
+    chr14: 124902244
+    chr15: 104043685
+    chr16: 98207768
+    chr17: 94987271
+    chr18: 90702639
+    chr19: 61431566
+    chrX: 171031299
+    chrY: 91744698
+    chrM: 16299
+chrom:
+  path: mm10/chrom.tsv
+  external: true
+  size: 516
+  mtime_ns: 1795150188397813565
+  sha256: 3abb3b73209943f4ffcb811e6ca6add5f0eae61f2187aea35875a3b48136e029
+  columns:
+  - chrom
+  - start
+  - end
+  - name
+  rows: 22
+default_view: chrom
+notes:
+- Whole chromosomes; no arm table (mouse telocentric chromosomes).
+gc:
+  20000:
+    path: mm10/gc.20000.parquet
+    external: true
+    size: 806496
+    mtime_ns: 1795150219850066405
+    sha256: ea6983568190baf90fd147251bb9f2a9115d158f6bc50e5192f096f4b8eecf34
+    resolution: 20000
+    columns:
+    - chrom
+    - start
+    - end
+    - GC
+    rows: 136289
+    notes:
+    - bioframe.frac_gc(mapped_only=True); N excluded; all-N bins NaN
+  100000:
+    path: mm10/gc.100000.parquet
+    external: true
+    size: 226479
+    mtime_ns: 1795150255746357842
+    sha256: 0c2dc7a1014d7d53e76f0c97a03c1108301de048316bc0b30c3b46c1be514480
+    resolution: 100000
+    columns:
+    - chrom
+    - start
+    - end
+    - GC
+    rows: 27269
+    notes:
+    - bioframe.frac_gc(mapped_only=True); N excluded; all-N bins NaN
+bins:
+  20000:
+    path: mm10/bins.20000.parquet
+    external: true
+    size: 564582
+    mtime_ns: 1795150188993818334
+    sha256: 009e0aae40d5a86ca0749b2de02621d142a5df0960cf8f0b52b5bf1101446179
+  100000:
+    path: mm10/bins.100000.parquet
+    external: true
+    size: 84379
+    mtime_ns: 1795150220238069539
+    sha256: bc8774927ea2373dc1ba189f1124ba2e716d8e296dcc6cf220903bda4b791e92

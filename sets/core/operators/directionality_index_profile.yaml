@@ -27,7 +27,8 @@ operators:
     reads_facts:
       tracks: [sample, condition, replicate, window, reference]
       positions: [derivation]
-    checks: []
+    checks:
+    - {check: di_track_consistent, 'on': [tracks]}
     report: [n_positions, n_positions_on_tracks, n_samples]
     sources: [_common.py, insulation_profile.py]
     reference:

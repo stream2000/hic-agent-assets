@@ -108,8 +108,8 @@ delivers:
   - sign_set
   - e2_stronger
   note: One row per region of the reference map. axis_index is the eigenvector taken as E1 (1 with the default compartment_axis
-    E1). In regions with e2_stronger true E1 may not be A/B and the classes below follow it; the pc1_orientation
-    check stops the run there unless it is accepted (user 2026-11-16).
+    E1). In regions with e2_stronger true E1 may not be A/B and the classes below follow it; E1 there is
+    withheld (NaN) unless the pc1_orientation check is accepted (coordinator B5 2026-11-20; user 2026-11-16).
 - quantity: Reference PC1 quantile thresholds and finite counts
   table: compartment_reference_classes/cutoffs.tsv
   columns:

@@ -59,7 +59,7 @@ delivers:
 limits:
 - text: 'No merged map of a condition with replicates and no equal-depth draw: each .hic is its own map. Use the cooler/mcool of the same samples for merged and depth-matched maps (contact_correlation_map).'
   when: {}
-- text: 'A whole chromosome is correlated in memory: the operator refuses a chromosome of more than 6000 bins at the bin size and names the bin size to give; juicer_tools pearsons holds the chromosome in the 4 GB heap: measured on chr1 (4,990 bins at 50 kb) 1.7 GB and about 10 minutes, at 100 kb 0.35 GB and 80 s; the 6000-bin limit is that measurement scaled by bins squared (2.5 GB).'
+- text: 'A whole chromosome is correlated in memory: the operator refuses a chromosome of more than 6000 bins at the bin size and names the bin size to give; juicer_tools pearsons holds the chromosome in the 4 GB heap: measured on chr1 (4,990 bins at 50 kb) 1.7 GB and about 10 minutes, at 100 kb 0.35 GB and 80 s; the 6000-bin limit is that measurement scaled by bins squared (2.5 GB). A larger max_pearson_bins (params full.correlation_juicer.hic.max_pearson_bins in a composed request) is allowed: the Java heap is then max(4, 0.11 x (bins / 1000)^2) GB (chr1 at 25 kb, about 10,000 bins: 11 GB).'
   when: {}
 card_value:
   table: condition_region_maps/maps.tsv

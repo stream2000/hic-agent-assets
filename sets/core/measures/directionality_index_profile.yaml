@@ -74,6 +74,8 @@ delivers:
   - difference_z
   note: 'One row per sample and offset (offset_bp from -di_profile_flank to +di_profile_flank in bin steps). border_abs_di is the mean of mean_abs_di over the offsets 1 <= |offset| <= di_border_range (the position bin left out), one number per sample repeated on its rows (raw counts, depends on depth); mean_di, mean_abs_di and mean_z are means over the n_positions positions with a DI in every compared sample; mean_own and n_own are the sample''s own finite DI. control_mean and control_mean_z are the means of the control samples'' mean_di and mean_z; difference = mean_di - control_mean and difference_z = mean_z - control_mean_z (positive = a stronger downstream bias than the control).'
 limits:
+- text: 'Gap-edge bins with one empty side can have DI = ±(A + B). Finite values enter the profile averages and the standard deviation used for the standard score.'
+  when: {}
 - text: 'cooler/mcool input: the DI track is computed from the cooler. A .hic-only dataset is converted to cooler at compile by the engine (the hic_to_cooler step); the converted cooler holds the same raw counts as the .hic, so the DI is the same.'
   when: {}
 - text: 'One position set per analysis (the one named in di_site_sets); the positions are a registered external set (TAD borders called elsewhere, promoters, TSS, CTCF peaks). The borders called on this analysis'' own maps by the boundary family are not wired in.'
@@ -101,7 +103,7 @@ parameters:
     default: 2000000
     source:
       paper: dixon2012
-      where: 'Methods: the upstream and downstream regions of the DI are 2 Mb (the DI is roughly independent of the window above it, per PMC4704492)'
+      where: 'Supplementary Information, “Directionality Index, Domain and Boundary Calling,” pp. 6–7, Eq. 1. A and B count reads from a 40 kb bin to the upstream and downstream 2 Mb, respectively.'
     alternatives:
     - value: 1000000
       source:

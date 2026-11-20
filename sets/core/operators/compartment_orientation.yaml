@@ -1,7 +1,7 @@
 operators:
   compartment_orientation:
     impl: compartment_orientation.py
-    does: 'The basis of orienting E1 by GC, one row per sample and region (chromosome or arm): which eigenvector the track''s E1 column holds (axis_index: 1 with the default compartment axis E1; with compartment_axis=gc the eigenvector most correlated with GC), the Pearson correlation of E1 with GC (positive after orientation means the sign was set, sign_set), the correlation of E2 with GC, and whether E2 correlates more strongly with GC than E1 (e2_stronger: E1 of these regions may reflect a difference between arms rather than A/B; the pc1_orientation check stops the run there unless it is accepted, user 2026-11-16). The numbers are the eigvec_index and gc_correlation compartment_call recorded in the track facts, not recomputed.'
+    does: 'The basis of orienting E1 by GC, one row per sample and region (chromosome or arm): which eigenvector the track''s E1 column holds (axis_index: 1 with the default compartment axis E1; with compartment_axis=gc the eigenvector most correlated with GC), the Pearson correlation of E1 with GC (positive after orientation means the sign was set, sign_set), the correlation of E2 with GC, and whether E2 correlates more strongly with GC than E1 (e2_stronger: E1 of these regions may reflect a difference between arms rather than A/B; E1 of these regions is withheld, NaN, unless the pc1_orientation check is accepted, coordinator B5 2026-11-20; user 2026-11-16). The numbers are the eigvec_index and gc_correlation compartment_call recorded in the track facts, not recomputed.'
     inputs:
       tracks:
         type: pc1_track

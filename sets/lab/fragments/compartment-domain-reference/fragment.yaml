@@ -11,7 +11,7 @@ parameters:
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   view: {type: string, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
-  compartment_axis: {type: string, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1 the pc1_orientation check stops the run, and gc is one way on.'}
+  compartment_axis: {type: string, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1, E1 of that region is withheld (NaN; coordinator B5 2026-11-20, it used to stop the run), and gc is the way to a compartment track there.'}
   weight: {type: string, basis: Name of the balancing weight column; false uses raw counts.}
   class_method: {type: string, basis: 'Reference PC1 classification: quartile uses all finite regional PC1; signed uses separate positive and negative quantiles.'}
   missing_class: {type: string, basis: 'Class of a bin without a finite PC1 in the quartile rule: StrongB (what the lab''s classifyCompartment.py in the CustardPy image does, user 2026-11-16: the newest tool''s behaviour) or unclassified (the 2023 version and the authors'' saved class files).'}

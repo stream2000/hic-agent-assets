@@ -109,7 +109,7 @@ def _pixels(ctx, obj, params, tag):
         e = expected.run(replace(ctx, staging=ctx.staging / f'expected-{tag}'), {'matrix': [obj]}, exp_params)
         inputs['expected'] = [StepInput(f'expected:{tag}', 'expected_table', e.files['expected'], None,
                                         dict(e.facts['expected'], source_matrix=obj.object_id))]
-    keys = ('region', 'region2', 'resolution', 'normalization', 'values')
+    keys = ('region', 'region2', 'resolution', 'normalization', 'values', 'max_pearson_bins')
     r = cooler_region_matrix.run(replace(ctx, staging=ctx.staging / f'pixels-{tag}'), inputs,
                                  {k: params.get(k) for k in keys})
     return pd.read_csv(r.files['pixels'], sep='\t', float_precision='round_trip', dtype={'chrom1': str, 'chrom2': str})

@@ -136,7 +136,7 @@ def endpoints(part, order, reference, unit):
       a ruler pair). A reading, not a verdict.
     - onset: the first time point of the order whose effect is beyond the reference's fluctuation.
     - fraction_of_endpoint: the ratio of effects, (effect of the time point) / (effect of the endpoint), on the scale
-      (linear: (t - reference) / (endpoint - reference), the loop_recovery fraction's form (recovery_range); log2: the
+      (linear: (t - reference) / (endpoint - reference), log2: the
       log2 ratios' quotient, never a ratio of raw values), with its min / max over every combination of one reference
       sample, one sample of the time point and one of the endpoint. fraction_status: ok; unreliable when the endpoint's
       own effect is within the reference's fluctuation (a ratio with a denominator that small is noise: the number is

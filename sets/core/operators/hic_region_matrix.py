@@ -6,13 +6,21 @@ A script entry (D72): it runs directly in the CustardPy image as `python3 hic_re
 the job file (inputs, params, output_dir, result) and writes the pixel table and the result file the job names.
 Standard library only: the image's python3 has no pyarrow, so the table is a TSV."""
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
 
 JAR = '/opt/juicer/juicer_tools.1.22.01.jar'
 HEAP = '-Xmx4g'
-MAX_PEARSON_BINS = 6000   # bins per chromosome that pearsons holds in the 4 GB heap (measured, see the operator's settings)
+MAX_PEARSON_BINS = 6000   # bins per chromosome that pearsons holds in the 4 GB heap (measured, see the operator's settings);
+# the default of max_pearson_bins (D110, 11-20): a larger value is the caller's, and the heap grows with it (pearson_heap)
+
+
+def pearson_heap(nbins):
+    """The Java heap for pearsons on a chromosome of nbins bins: measured 1.7 GB at 4,990 bins (chr1 at 50 kb), so about
+    0.068 GB x (bins / 1000)^2; given 1.6 times that, and never less than the 4 GB of a dump."""
+    return max(4, math.ceil(0.11 * (nbins / 1000) ** 2))
 
 
 def fail(message):
@@ -32,22 +40,23 @@ def region(text, sizes):
     return chrom, start, end
 
 
-def pearson_rows(sink, hic, norm, resolution, sizes, first, second, tmp, commands, resolutions):
+def pearson_rows(sink, hic, norm, resolution, sizes, first, second, tmp, commands, resolutions, max_bins=MAX_PEARSON_BINS):
     """values=pearson: `juicer_tools pearsons -p <norm> <hic> <chrom> BP <resolution> <out>` for the whole chromosome (the
     matrix is correlated over all of it), then the entries of the first region's rows and the second region's columns that
     are finite, as the stored upper triangle (bin1 <= bin2). -p is the tool's own switch for the resolutions it does not
     compute by default (it refuses 100 kb without it). Returns the number of entries written."""
     chrom, size = first[0], sizes[first[0]]
     nbins = -(-size // resolution)
-    if nbins > MAX_PEARSON_BINS:
-        least = -(-size // MAX_PEARSON_BINS)
+    if nbins > max_bins:
+        least = -(-size // max_bins)
         coarser = sorted(r for r in resolutions if r >= least)   # only the bin sizes this .hic holds can be asked for
         advice = (f'the smallest bin size this .hic holds that is allowed is {coarser[0]} bp' if coarser else
                   f'this .hic holds no bin size of {least} bp or more (its resolutions: {sorted(resolutions)})')
         fail(f'{chrom} has {nbins} bins at {resolution} bp: juicer_tools pearsons holds the {nbins} x {nbins} matrix in memory '
-             f'and this operator gives it {HEAP[4:]}; a bin size of at least {least} bp is needed for this chromosome, and {advice}')
+             f'(max_pearson_bins {max_bins}); a bin size of at least {least} bp is needed for this chromosome, and {advice}; '
+             f'or give max_pearson_bins={nbins}, which runs pearsons with a {pearson_heap(nbins)} GB Java heap')
     out = tmp / 'pearsons.txt'
-    command = ['java', HEAP, '-jar', JAR, 'pearsons', '-p', norm, hic['path'], chrom, 'BP', str(resolution), str(out)]
+    command = ['java', f'-Xmx{pearson_heap(nbins)}g', '-jar', JAR, 'pearsons', '-p', norm, hic['path'], chrom, 'BP', str(resolution), str(out)]
     print(' '.join(command), flush=True)
     code = subprocess.run(command, stdout=sys.stdout, stderr=subprocess.STDOUT).returncode
     if code or not out.is_file():
@@ -111,7 +120,8 @@ def main(job_path):
         for first, second in pairs:
             if kind == 'pearson':
                 rows += pearson_rows(sink, hic, norm, resolution, sizes, first, second, tmp, commands,
-                                    [int(r) for r in facts['resolutions']])
+                                    [int(r) for r in facts['resolutions']],
+                                    int(params.get('max_pearson_bins') or MAX_PEARSON_BINS))
                 continue
             dump = tmp / 'dump.txt'
             command = ['java', HEAP, '-jar', JAR, 'dump', kind, norm, hic['path'],

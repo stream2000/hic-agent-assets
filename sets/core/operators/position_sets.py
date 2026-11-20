@@ -19,8 +19,7 @@ evaluable in every measured sample (the parent, the denominator of every other t
                                        must remain for a boundary to count as retained is a decision of the caller, not of the
                                        asset; a run without them stops and says what to give.
   all                                  every position of the parent
-The target `@treated` stands for the parameter treated_condition (the condition the caller names as treated, as the recovery
-measures read it): `retained_any:@treated & !flag:@treated` is the control boundaries that the treated condition keeps and that
+The target `@treated` stands for the parameter treated_condition (the condition the caller names as treated): `retained_any:@treated & !flag:@treated` is the control boundaries that the treated condition keeps and that
 carry no peak of the treated condition, whatever that condition is called; with no treated_condition given the set cannot be
 made and the error says so.
 An atom may be negated with `!` or `~` (`!retained_any:Auxin` = called in no replicate of Auxin). Nothing in the rule

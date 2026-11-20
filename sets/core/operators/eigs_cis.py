@@ -38,6 +38,41 @@ def gc_correlations(track, phase, view):
     return correlations
 
 
+E1_ON_MISMATCH = ('withhold', 'keep')
+
+
+def mismatched_regions(correlations):
+    """{region: reason} for the regions whose E1 is not the GC axis, by the pc1_orientation check's rule: r(E1, GC) <= 0,
+    or |r(E2, GC)| > |r(E1, GC)|. A region without an E1 correlation is not judged (the check says unchecked)."""
+    out = {}
+    for name, v in correlations.items():
+        e1, e2 = v.get('E1'), v.get('E2')
+        if e1 is None or not np.isfinite(e1):
+            continue
+        if e1 <= 0:
+            out[name] = 'E1 is not positively correlated with GC'
+        elif e2 is not None and np.isfinite(e2) and abs(e2) > abs(e1):
+            out[name] = 'E2 is more GC-correlated than E1: E1 may not be the A/B axis here'
+    return out
+
+
+def withhold_e1(track, view, correlations, mode):
+    """e1_on_mismatch=withhold (the default, coordinator B5 11-20): E1 is NaN in every region whose E1 is not the GC
+    axis, so nothing downstream reads A/B there, and the other regions are as computed; E2.. are kept. Returns the
+    track and {region: {r_e1_gc, r_e2_gc, reason}} (empty with keep, which accept=["pc1_orientation"] sets)."""
+    if mode not in E1_ON_MISMATCH:
+        raise ValueError(f"e1_on_mismatch must be one of {', '.join(E1_ON_MISMATCH)}, got {mode!r}")
+    reasons = mismatched_regions(correlations) if mode == 'withhold' else {}
+    if not reasons:
+        return track, {}
+    track = track.copy()
+    for region in view.itertuples(index=False):
+        if str(region.name) in reasons:
+            track.loc[_in_region(track, region), 'E1'] = np.nan
+    return track, {name: dict(r_e1_gc=correlations[name].get('E1'), r_e2_gc=correlations[name].get('E2'), reason=reason)
+                   for name, reason in reasons.items()}
+
+
 METHODS = ('auto', 'cooltools', 'custardpy_juicer')
 AXES = ('E1', 'gc')
 AXIS_RULES = {
@@ -220,6 +255,8 @@ def run(ctx, inputs, params):
     if axis == 'gc':
         track, chosen = gc_axis(track.copy(), phase, view, params['n_eigs'])
     correlations = gc_correlations(track, phase, view)
+    # the correlations are those of the E1 computed; the regions where it is not the GC axis are then left out
+    track, withheld = withhold_e1(track, view, correlations, params.get('e1_on_mismatch', 'withhold'))
     source = {'source_matrix': obj.object_id} if method == 'cooltools' else source_ids
     facts = dict(sample=obj.facts['sample'], **source,
                  members=obj.facts.get('members', [obj.facts['sample']]), orientation_basis='GC',
@@ -244,12 +281,16 @@ def run(ctx, inputs, params):
     if axis != 'E1':
         # recorded only off the default, so a default track's facts and file stay as they were before axis existed
         facts['axis'] = axis
+    if withheld:
+        # recorded only where E1 was withheld, so a track without such a region keeps its facts (pc1_orientation reads it)
+        facts['e1_withheld'] = withheld
     stronger = sum(v['E1'] is not None and v['E2'] is not None and abs(v['E2']) > abs(v['E1'])
                    for v in correlations.values())
     effective = {**({'method': method} if method != asked else {}),
                  **({'normalization': used_norm} if method == 'custardpy_juicer' and used_norm != params.get('normalization') else {})}
     return output('track', write_table(ctx, 'pc1.parquet', track, facts), facts=facts,
                   stats={'n_bins': len(track), 'n_e2_stronger_regions': stronger,
-                         'n_axis_switched_regions': sum(index != 1 for index in chosen.values()), 'settings': settings,
+                         'n_axis_switched_regions': sum(index != 1 for index in chosen.values()),
+                         'n_e1_withheld_regions': len(withheld), 'settings': settings,
                          'unused_params': stats_unused, **({'container_commands': commands} if commands else {}),
                          **({'effective_params': effective} if effective else {})})

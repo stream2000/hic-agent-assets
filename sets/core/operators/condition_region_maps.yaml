@@ -56,6 +56,10 @@ operators:
         type: string
         default: contact
         basis: 'contact (a contact map: values observed or oe) or correlation (a correlation map: values pearson). The measures contact_correlation_map and contact_correlation_map_juicer set correlation; values=pearson with contact is refused, so a correlation map is never delivered under a contact-map measure.'
+      max_pearson_bins:
+        type: int
+        default: 6000
+        basis: 'Largest view region (cooler) or chromosome (.hic), in bins, that values=pearson correlates in memory; a larger one is refused with the bin size that fits. Default 6000, the cap both recipes share. A larger value is allowed (D110, 2026-11-20: a published 10 or 25 kb correlation map of a large chromosome), at 0.12 GB x (bins / 1000)^2 for the cooler recipe (measured 0.12 GB at 1000 bins, 4.4 at 6000, 7.8 at 8000; post-release/cleanup/size-guard/measure2.txt), passed on to cooler_region_matrix; chr1 at 25 kb (about 10,000 bins) needs about 12 GB (cooler) or an 11 GB heap (Juicer). Only values=pearson reads it.'
       reference_condition:
         type: [condition, 'null']
         default: null

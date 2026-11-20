@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from ._common import COORDS, chromsizes, one, output, read_table, write_table
-from .eigs_cis import gc_correlations
+from .eigs_cis import gc_correlations, withhold_e1
 from .overview_science import gc
 
 
@@ -54,6 +54,7 @@ def run(ctx, inputs, params):
     view = pd.DataFrame([(c, 0, int(lengths[c]), c) for c in chroms], columns=COORDS + ['name'])
     phase = gc(ctx, obj, size)[COORDS + ['GC']]
     correlations = gc_correlations(frame, phase, view)
+    frame, withheld = withhold_e1(frame, view, correlations, params.get('e1_on_mismatch', 'withhold'))
     declared = {k: obj.facts.get(k) for k in ('signal_name', 'signal_unit', 'signal_normalization', 'source', 'cell')}
     facts = dict(sample=obj.facts.get('sample'), condition=obj.facts.get('condition'), source_matrix=None,
                  members=[obj.facts.get('sample')], orientation_basis='GC',
@@ -70,7 +71,9 @@ def run(ctx, inputs, params):
                  reference={'assembly': obj.facts['reference']['assembly'],
                             'chroms': [[c, int(n)] for c, n in lengths.items()], 'lengths': 'exact'},
                  binning={'bin_size': size})
+    if withheld:
+        facts['e1_withheld'] = withheld
     return output('track', write_table(ctx, 'pc1.parquet', frame, facts), facts=facts,
                   stats={'n_bins': len(frame), 'n_missing_bins': int(frame.E1.isna().sum()),
                          'n_bins_cut_at_chromosome_end': int(past.sum()),
-                         'n_e2_stronger_regions': 0, 'n_axis_switched_regions': 0})
+                         'n_e2_stronger_regions': 0, 'n_axis_switched_regions': 0, 'n_e1_withheld_regions': len(withheld)})

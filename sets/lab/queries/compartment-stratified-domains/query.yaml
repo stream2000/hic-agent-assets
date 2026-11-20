@@ -49,7 +49,7 @@ parameters:
   bin_size: {type: int, default_from: 'dataset.shared_resolution_near:100000', dataset_default: false, basis: 'Analysis resolution.One shared resolution for reference PC1 and fixed-domain contact O/E; source PC1 at 100 kb, user may choose finer matrices.'}
   chroms: {type: 'list[string]', basis: 'Chromosomes analysed. Default (lab standard, the authors'' Fig. 6 products): every chromosome the registered matrices cover except chrY and chrM; a dataset''s own defaults.chroms or the call''s chroms replaces it, and registered domains or PC1 bins on chromosomes it leaves out are marked excluded_by_chroms.', default_from: 'dataset.matrix_chroms_except:chrY,chrM'}
   view: {type: string, default: chrom, basis: 'View of compartments and saddle: arms (each chromosome arm) or chrom (whole chromosome).'}
-  compartment_axis: {type: string, default: E1, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1 the pc1_orientation check stops the run, and gc is one way on.'}
+  compartment_axis: {type: string, default: E1, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1, E1 of that region is withheld (NaN; coordinator B5 2026-11-20, it used to stop the run), and gc is the way to a compartment track there.'}
   weight: {type: [string, bool], default: weight, basis: Name of the balancing weight column; false uses raw counts.}
   ignore_diags: {type: int, default: 0, basis: Near-diagonal offsets excluded from cis expected and fixed-domain O/E; identical mask for both.}
   class_method: {type: string, default: quartile, basis: 'Reference PC1 classification: quartile uses all finite regional PC1; signed uses separate positive and negative quantiles.'}
@@ -112,7 +112,7 @@ delivers:
 - quantity: Basis of the reference compartment axis
   table: compartment_orientation/orientation.tsv
   columns: [sample, region, axis_index, r_e1_gc, r_e2_gc, sign_set, e2_stronger]
-  note: One row per region of the reference map. axis_index is the eigenvector taken as E1 (1 with the default compartment_axis E1). In regions with e2_stronger true E1 may not be A/B and the classes below follow it; the pc1_orientation check stops the run there unless it is accepted (user 2026-11-16).
+  note: One row per region of the reference map. axis_index is the eigenvector taken as E1 (1 with the default compartment_axis E1). In regions with e2_stronger true E1 may not be A/B and the classes below follow it; E1 there is withheld (NaN) unless the pc1_orientation check is accepted (coordinator B5 2026-11-20; user 2026-11-16).
   measure: compartment_domain_reference
 - quantity: Reference PC1 quantile thresholds and finite counts
   table: compartment_reference_classes/cutoffs.tsv

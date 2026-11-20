@@ -26,7 +26,7 @@ source:
   paper:
   - dixon2012
   tool: 'h1d 0.2.10 in the CustardPy 3.6.1 image (`h1d one DI`, calculateMetrics.py DirectionalityIndex.getDI): the same A, B, E, window rule and sign; h1d returns sign * log1p of the statistic, this measure the raw statistic (core-set D references directionality_index: h1d = sign * log1p(this) to 5e-7)'
-  first: 'dixon2012: "we devised a simple statistic termed the directionality index (DI) to quantify the degree of upstream or downstream interaction bias for a genomic region" (Nature 485:376; the formula and the 2 Mb window are in its Supplemental Methods, not retrievable from the corpus; the formula as the study papers restate it: PMC13730118 Methods, PMC4639323 "a modified chi-squared statistic")'
+  first: 'dixon2012: "we devised a simple statistic termed the directionality index (DI) to quantify the degree of upstream or downstream interaction bias for a genomic region" (Nature 485:376; the formula and the 2 Mb window are in the Supplementary Information, pp. 6–7, Eq. 1. For restatements see PMC13730118 Methods, PMC4639323 "a modified chi-squared statistic")'
 fragment: directionality-index
 output: tracks
 depends:
@@ -59,6 +59,8 @@ delivers:
   - di
   note: 'One row per bin and sample. upstream (A) and downstream (B) are the contact sums of the two windows (raw counts with weight NONE); di is empty within one window of a chromosome end, where A + B = 0 and, with a balancing column, at a masked bin. A bin with A = B has di 0.'
 limits:
+- text: 'A gap can leave one side of the window empty, giving DI = ±(A + B) from the remaining contacts. The magnitude can be large even when missing coverage drives the apparent bias.'
+  when: {}
 - text: 'cooler/mcool input: the DI is formed from the pixel table of the cooler. A .hic-only dataset is converted to cooler at compile by the engine (the hic_to_cooler step, named in the plan and the receipt); the converted cooler holds the same raw counts as the .hic (juicer_tools dump observed NONE), so the raw DI is the same.'
   when: {}
 - text: 'Raw counts by default. A balancing column can be pinned by a variant (directionality_index.weight); the balanced DI is on a different scale and is not comparable with the raw one.'
@@ -76,7 +78,7 @@ parameters:
     default: 2000000
     source:
       paper: dixon2012
-      where: 'Methods: the upstream and downstream regions of the DI are 2 Mb (the DI is roughly independent of the window above it, per PMC4704492)'
+      where: 'Supplementary Information, “Directionality Index, Domain and Boundary Calling,” pp. 6–7, Eq. 1. A and B count reads from a 40 kb bin to the upstream and downstream 2 Mb, respectively.'
     alternatives:
     - value: 1000000
       source:
