@@ -5,6 +5,6 @@ type: int
 unit: bp
 means: Analysis resolution of the distance-decay family.
 dataset_key: decay_bin_size
-basis: ' By default the dataset''s decay_bin_size; when the dataset gives none, the resolution shared by the
-  selected data in a cooler/mcool nearest 1 kb, the resolution of the cooltools contacts_vs_distance tutorial (which
-  notes 10 kb for speed). The P(s) operators read cooler, so a bin only a .hic has is passed over.'
+basis: ' A caller value or the dataset’s decay_bin_size takes precedence. Otherwise the coarsest shared cooler layer
+  that supports the nominal log bins at the lowest distance among the active measures (cooltools logbin_expected).
+  If no range is given or no shared cooler layer is fine enough, use the shared cooler layer nearest 1 kb.'

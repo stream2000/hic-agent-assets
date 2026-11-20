@@ -1,0 +1,8 @@
+name: saddle_groupings
+type: list[string]
+unit: E1 grouping list
+means: 'Cis saddle groupings to compute. Give [shared] for the pooled control E1, [own] for each sample’s E1, or [shared, own] for both. The default is [shared]. When only own runs, it supplies the main verdict.'
+choices: [[shared], [own], [shared, own], [own, shared]]
+defaults:
+  default: [shared]
+switch: true

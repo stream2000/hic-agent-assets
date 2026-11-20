@@ -20,6 +20,7 @@ parameters:
   tolerance_sweep_bins: {type: 'list[int]', basis: 'Further match tolerances (bins) at which boundary retention and gained boundaries are also given and judged, beside the main tolerance match_tolerance_bins (the main reading); empty = the main tolerance only.'}
   noise_quantile: {type: float, basis: 'Noise cutoff for classifying each position (each boundary, each loop): this quantile of the differences between control replicates.'}
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  random_baseline: {type: 'list[string]', basis: 'Switch: given [enabled], run the random-position chance baseline for boundary retention. Off by default.'}
   random_draws: {type: int, basis: Number of draws of the random baseline (also the number of label shuffles).}
   random_seed: {type: int, basis: 'Seed of the random baseline, only for reproducibility.'}
   peak_sets: {type: 'list[string]', basis: 'Peak sets used to see whether positions (boundaries, loop anchors) have a peak nearby; an empty list = peaks not looked at.'}
@@ -40,7 +41,7 @@ parameters:
   insulation_track_correlation: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], gives the Pearson correlation between the insulation tracks of every pair of samples; on when insulation_track_correlation is named, otherwise off.'}
   depth_branch: {type: 'list[string]', default: [], basis: 'Set to [enabled] by the generated wiring on a family''s same-depth include; the family''s steps not redone at same depth read it. Not a caller''s parameter.'}
   same_depth_seeds: {type: 'list[int]', default: [], basis: 'Set by the generated wiring on a family''s full-depth include to the family''s same-depth seeds ([] in its depth and halves blocks): the family''s full-depth steps that change when same depth runs read it (boundary family: full depth is called like the draws, registered calls read beside). Not a caller''s parameter.'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).'}
 steps:
 - {include: boundary-strength, as: strength, bind: {matrices: matrices, reference: reference}}
 - {include: boundary-calls, as: calls, bind: {tracks: strength.tracks, matrices: matrices}, params: {chroms: $chroms, registered_sample_boundaries: $registered_sample_boundaries, registered_boundary_source: $registered_boundary_source, depth_branch: $depth_branch, same_depth_seeds: $same_depth_seeds}}
@@ -60,7 +61,7 @@ outputs:
   tracks: {type: insulation_track, from: strength.tracks, export: false}
   retention_pairs: {type: metric_table, from: retention.pairs}
   registered_boundary_pairs: {type: metric_table, from: registered_pairs, when: [$registered_sample_boundaries, $same_depth_seeds]}
-  retention_random: {type: random_baseline, from: retention.random_baseline}
+  retention_random: {type: random_baseline, from: retention.random_baseline, when: $random_baseline}
   pooled_retention: {type: metric_table, from: retention.pooled_summary}
   count_pairs: {type: metric_table, from: count.pairs}
   insulation_pairs: {type: metric_table, from: insulation.pairs}

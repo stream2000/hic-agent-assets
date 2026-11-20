@@ -79,6 +79,9 @@ def steps(query, measures, refs):
                               result_key=key, title=m['title'], value_label=m['pair_value'])
                 output = output or v.get('output', m['output'])
             when = ['$plots'] + [f'${w}' for w in str(e.get('when') or '').split(',') if w]
+            if p.get('when'):
+                name, _, member = p['when'].partition(' has ')
+                when.append({'contains': ['$' + name, member]})
             slots = p.get('inputs') or {SLOTS[p['operator']]: output or m['output']}
             out.append({'id': sid, 'operator': p['operator'], 'when': when if len(when) > 1 else when[0],
                         'in': {slot: refs(m['fragment'], o, p.get('depth', True)) for slot, o in slots.items()},
@@ -91,7 +94,7 @@ def delivers(entry, m):
     items = []
     for sid, p in figures(entry, m):
         columns = COLUMNS.get(p['operator']) or [p['params']['x'], p['params']['y']]
-        when = ','.join([w for w in (entry.get('when'),) if w] + ['plots'])
+        when = ','.join([w for w in (entry.get('when'),) if w] + ['plots'] + ([p['when']] if p.get('when') else []))
         items.append({'quantity': f"{m['title']}: {KINDS[p['operator']]}", 'table': f'plots/{sid}.tsv',
                       'columns': columns,
                       'note': (f"{p['says'][0].upper()}{p['says'][1:]}. " if p.get('says') else '') + f'The image is {sid}.png in the same directory (add pdf to {sid}.formats in params for a pdf as well); the table holds every number drawn. Drawn only with plots: [enabled].',

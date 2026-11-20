@@ -7,7 +7,7 @@ inputs:
   expected: {type: expected_table}
   matrices: {type: matrix}
 parameters:
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).'}
 steps:
 - {id: pairs, operator: sample_pair_difference, in: {values: summary}, params: {value: loop_length_median_bp, difference: abs_log2_ratio, result_key: loop_length}}
 - {id: size, operator: loop_size_from_decay, in: {expected: expected, matrices: matrices}, params: {depth_seed: $depth_seed}, why: 'Secondary reading of loop length: the loop size P(s) shows (Gassler 2017, Gibcus 2018), from the expected table the loop strength computes, so nothing is recomputed; it does not depend on how many long loops a deeper sample calls.'}

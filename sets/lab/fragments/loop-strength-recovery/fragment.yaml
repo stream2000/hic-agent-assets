@@ -9,7 +9,7 @@ parameters:
   recovery: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], decides where the recovery condition ended up (needs treated_condition and recovery_condition).'}
   treated_condition: {type: [condition, 'null'], default: null, basis: 'The treated condition (for example degradation); given by the caller, not guessed from names.'}
   recovery_condition: {type: [condition, 'null'], default: null, basis: 'The recovery condition (for example after washout); given by the caller, not guessed from names.'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Three by default (measures/same_depth.yaml).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).'}
 steps:
 - {id: recovery_range, operator: recovery_range, when: $recovery, in: {values: summary}, params: {metric: center_oe, reference_condition: $reference_condition, treated_condition: $treated_condition, recovery_condition: $recovery_condition, depth_seed: $depth_seed, result_key: loop_strength}}
 outputs:

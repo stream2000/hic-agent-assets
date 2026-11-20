@@ -327,6 +327,15 @@ def family_of(query, measures, vocab=None):
     return next(iter(parts))
 
 
+def reference_grouping_gate(query, measures):
+    entries = families_of(query, measures).get('compartment-family', [])
+    return (any(e['measure'] == 'reference_pc1' and e.get('dependency') for e in entries)
+            and any(e['measure'] == 'compartment_strength' for e in entries)
+            and not any(e['measure'] in {'compartment_switching', 'pc1_correlation',
+                                         'compartment_contact_classes', 'compartment_strength_trans'}
+                        for e in entries))
+
+
 def family_statement(query, measures, window):
     """{include, bind, upstream} of the family: each feeding measure's fragment upstream (as the first family input
     it feeds; its inputs bound by name to the template inputs, or as its registry `inputs` says; `window: $window`
@@ -340,6 +349,8 @@ def family_statement(query, measures, window):
         step = {'include': frag, 'as': alias, 'bind': {i: (m.get('inputs') or {}).get(i, i) for i in names}}
         if window and 'window' in qualifier_names(m):
             step['params'] = {'window': '$window'}
+        if m['measure'] == 'reference_pc1' and reference_grouping_gate(query, measures):
+            step['when'] = {'contains': ['$saddle_groupings', 'shared']}
         upstream.append(step)
         fed.update({i: f'{alias}.{o}' for i, o in m['feeds'].items()})
     template_inputs = {i['name'] for i in VOCAB['inputs']}
@@ -357,6 +368,11 @@ def family_statement(query, measures, window):
         if name not in fed and name not in template_inputs:
             raise ValueError(f'input {name} of family fragment {family} is provided by no named measure (name the measure whose registry entry feeds it)')
         bind[name] = fed.get(name, name)
+    for step in upstream:
+        if step.get('when'):
+            for name, source in bind.items():
+                if source.startswith(step['as'] + '.'):
+                    bind[name] = [{'from': source, 'when': step['when']}]
     return {'include': family, 'bind': bind, 'upstream': upstream}
 
 
@@ -376,6 +392,11 @@ def switch_problems(query, measures, family):
         if when and not depth_reading(m) and not _gates(when) <= set(params):
             problems.append(f"{m['measure']} is done at full depth only, so its switch {when} must be a parameter of family fragment {family} (turned off in the depth block)")
     return problems
+
+
+def _membership_gates(when):
+    items = when if isinstance(when, list) else [when]
+    return [item for item in items if isinstance(item, dict) and 'contains' in item]
 
 
 def _gates(when):
@@ -697,6 +718,14 @@ def _one_family(query, measures):
                       if not _gates(o.get('when')) & unnamed and o.get('export', True)}
     in_depth = {name: o for name, o in family_outputs.items()
                 if not _gates(o.get('when')) & off and not _full_only(o.get('when'))}
+    # Explicit SCC outputs can share the QC include with the optional label screen.
+    direct_similarity = {f'{alias[frag]}.{output}' for e in query['measures'] if not e.get('auto')
+                         for frag, output, _ in outputs_of(measures[e['measure']])
+                         if frag == 'qc-similarity' and frag in alias}
+    for name, spec in family_outputs.items():
+        if spec['from'] in direct_similarity:
+            family_outputs[name] = {**spec, 'when': [gate for gate in spec['when'] if gate != '$label_check']}
+
     # A family output as the steps after the blocks see it: exported by the window block as full_<name> /
     # depth_<name>, or (no window block) straight from the full include and the depth block.
     def src(include, name):
@@ -755,12 +784,17 @@ def _one_family(query, measures):
                       between='$between_conditions', result_key=v['result_key'])
         params.update(design.get('contrast', {}))
         split = halves(m['fragment'], v.get('output', m['output']))
-        return dict(id=sid, operator='pair_contrast', **({'when': _switch_ref(when)} if when else {}),
-                    **{'in': {'pairs': pairs(m['fragment'], v.get('output', m['output'])),
+        output = v.get('output', m['output'])
+        name = exported[f"{alias[m['fragment']]}.{output}"]
+        gates = _switch_ref(when) if when else None
+        for gate in _membership_gates(family_outputs[name].get('when')):
+            gates = [*(gates if isinstance(gates, list) else [gates] if gates else []), gate]
+        return dict(id=sid, operator='pair_contrast', **({'when': gates} if gates else {}),
+                    **{'in': {'pairs': pairs(m['fragment'], output),
                               **({'halves': split} if split else {})}}, params=params)
 
     # template inputs: the vocabulary's `inputs` the family and its upstream bind by name, matrices first
-    bound = {'matrices'} | set((fam.get('bind') or {}).values())
+    bound = {'matrices'} | {v for v in fam['bind'].values() if isinstance(v, str)}
     bound |= {v for s in fam.get('upstream') or [] for v in (s.get('bind') or {}).values()}
     inputs = {i['name']: i['spec'] for i in VOCAB['inputs'] if i['name'] in bound}
     # A parent flow binds these family slots to typed outputs of its own.
@@ -779,6 +813,7 @@ def _one_family(query, measures):
     # A registered output computed upstream (outside the family, at full depth once, e.g. the reference positions)
     # is exported by name <alias>_<output> (just <alias> when the output has the alias's name).
     upstream = {s['include']: s['as'] for s in inner if 'include' in s}
+    upstream_when = {s['include']: s.get('when') for s in inner if 'include' in s}
     up_outputs = {}
     for e in query['measures']:
         if measures[e['measure']].get('derived'):
@@ -789,11 +824,13 @@ def _one_family(query, measures):
             if frag not in upstream:
                 raise ValueError(f"{e['measure']}: fragment {frag} is neither in family fragment {fam['include']} nor the fragment of a named position set or intermediate (feeds)")
             o = load(SET / 'fragments' / frag / 'fragment.yaml')['outputs'][output]
-            when = o.get('when') or when or (_switch_ref(e['when']) if e.get('when') else None)
+            when = o.get('when') or when or upstream_when[frag] or (_switch_ref(e['when']) if e.get('when') else None)
             name = upstream[frag] if output == upstream[frag] else f'{upstream[frag]}_{output}'
             up_outputs[name] = dict(type=o['type'], source=f'{upstream[frag]}.{output}', **({'when': when} if when else {}))
     full_params = {**{switch: [] for switch in sorted(unnamed)},
                    **({SAME_DEPTH_SEEDS: f'${family_seeds(fam["include"], depth)}'} if seeds_marked else {})}
+    if direct_similarity:
+        full_params['label_check'] = SWITCH_ON
     inner.append({'include': fam['include'], 'as': 'full', 'bind': {'matrices': 'matrices', **fam.get('bind', {})},
                   **({'params': full_params} if full_params else {})})
     inner += beside_steps('full', full_params)
@@ -917,7 +954,12 @@ def _one_family(query, measures):
     # pairs its verdict reads (full depth and the depth block), under condition_order and the measure's own switch
     for e, m, v in courses(query, measures):
         sid, when = m['measure'] + COURSE_SUFFIX, course_when(e)
-        steps.append(comparison_course(design, m, pairs(m['fragment'], v.get('output', m['output'])), sid, when, {}))
+        reads = pairs(m['fragment'], v.get('output', m['output']))
+        if m['measure'] == 'compartment_strength':
+            shared = {'contains': ['$saddle_groupings', 'shared']}
+            reads = [{'from': reads, 'when': shared},
+                     {'from': pairs(m['fragment'], 'own_strength_pairs'), 'when': {'not': shared}}]
+        steps.append(comparison_course(design, m, reads, sid, when, {}))
         for table in design['course']['outputs']:
             key = sid if table == 'summary' else f'{sid}_{table}'
             outputs[key] = {'type': 'metric_table', 'from': f'{sid}.{table}', 'when': when}
@@ -1313,6 +1355,8 @@ def combine(built, taken=(), side=(), guests=()):
             if origin.startswith('dataset.matrix_format_choice:'):
                 from hicagent.param_use import rename_default
                 params[new] = {**spec, 'default_from': rename_default(origin, passed)}
+            if 'logbin_ranges' in spec:
+                params[new] = {**params[new], 'logbin_ranges': _rename(spec['logbin_ranges'], {}, passed, False)}
         if 'bin_size' in passed:
             scale = scales[f]
             params[passed['bin_size']] = {**params[passed['bin_size']], 'basis': scale['means'] + scale['basis']}
@@ -1367,7 +1411,7 @@ def combine(built, taken=(), side=(), guests=()):
 
 
 DEFAULT_KEYS = ('default', 'default_from', 'dataset_default')
-MARK_KEYS = ('depth_match', 'only_with')   # markers the engine reads off a parameter (equal-depth switch; a parameter read only beside another)
+MARK_KEYS = ('depth_match', 'only_with', 'choices')   # markers the engine reads off a parameter (equal-depth switch; a parameter read only beside another)
 
 
 def _refs(value):
@@ -1531,6 +1575,16 @@ def template_parameters(query, measures, fam, qualifiers, wired):
             spec = {'type': scale['type'], **(declared.get(name) or {'default_from': scale['default_from']})}
             spec.update({'dataset_key': scale['dataset_key']} if scale.get('dataset_key') else {'dataset_default': False})
             spec['basis'] = concepts['bin_size'][0]['means'] + scale['basis']
+            if str(spec.get('default_from', '')).startswith('dataset.shared_resolution_for_log_bins:'):
+                spec['logbin_ranges'] = []
+                for row in query['measures']:
+                    measure = measures[row['measure']]
+                    entries = measure.get('parameters') or {}
+                    if band := (entries.get('bin_size') or {}).get('logbin_range'):
+                        density = entries['contact_decay.bins_per_decade']['default']
+                        gates = ['$' + w.strip() for w in row.get('when', '').split(',') if w.strip()]
+                        spec['logbin_ranges'].append(dict(measure=row['measure'], range='$' + band,
+                                                          bins_per_decade=density, when=gates))
             params[name] = spec
             continue
         if name in own_lists:
@@ -1539,7 +1593,7 @@ def template_parameters(query, measures, fam, qualifiers, wired):
             params[name] = {'type': params[base]['type'], 'default_from': f'param:{base}',
                             **({'depth_match': True} if params[base].get('depth_match') else {}),
                             'basis': concepts[base][0]['means'] + f' For the {short} family only (its same-depth block); '
-                                     f'set by the plan\'s depth rule like {base}, not by the call (give [] to leave same depth out; other values are refused).'}
+                                     f'Give this parameter to override {base} for this family.'}
             continue
         c, is_list = concepts[name]
         spec = {'type': f"list[{c['type']}]" if is_list else c['type']}
@@ -1551,7 +1605,7 @@ def template_parameters(query, measures, fam, qualifiers, wired):
         spec.update(next((x for x in sources if x), {}))
         # the family fragment's equal-depth switch marker reaches every template and composition of the family
         # (compiler.single_sample_switches turns such a switch off when one sample is selected)
-        spec.update({k: v for k, v in (family.get(name) or {}).items() if k in MARK_KEYS})
+        spec.update({k: v for k, v in {**c, **(family.get(name) or {})}.items() if k in MARK_KEYS})
         if 'default' in spec and spec['default'] is None:
             # a parameter left empty by default takes null too: a block variable whose block this template does not
             # have (no named measure carries its qualifier) is a plain parameter, depth_seed int or null with null =
@@ -1650,7 +1704,9 @@ def generated(query, measures, auto=(), ports=None):
                             for w in str(d.get('when') or '').split(',') if w.strip())
             # the entry's own switch too: the name its family gives the parameter when two families clash on it (boundary_peak_sets)
             named_when = renamed_when(m['measure'], entry.get('when'))
-            when = [w for w in (named_when, own) if w]
+            grouping = ('saddle_groupings has shared'
+                        if m['measure'] == 'reference_pc1' and reference_grouping_gate(query, measures) else None)
+            when = [w for w in (named_when, own, grouping) if w]
             if when:
                 item['when'] = ','.join(when)
             item['measure'] = m['measure']
@@ -2018,15 +2074,7 @@ def source_problems(measures):
     return problems
 
 
-# The label check a cross-condition comparison carries (user 11-15, coach: two label-swap runs composed boundary
-# measures by name and never ran the grouping check, so a swapped label read as "within replicate variation"). Before
-# a change between conditions is read, the samples are checked to group with their own condition: the routine sample
-# QC of differential analysis (DESeq2 vignette, "Exploratory analysis and visualization": sample distances and PCA of
-# the transformed counts before testing; for Hi-C, the replicate-versus-non-replicate SCC of Yang et al. 2017 and
-# Yardimci et al. 2019). Added here, once for every template and composition, not written into each template: a plan
-# with a pair_contrast verdict gets sample_grouping and condition_separation under the label_check switch (on by
-# default; the engine turns it off when the conditions have no replicates, src/hicagent/label_rule.py). The old
-# library's comparison templates (boundary-diff and the like) had no such step: this is new, not a restored default.
+# Attach the optional label screen to cross-condition comparisons. The plan recommends it by design (D119).
 LABEL_CHECK = 'label_check'
 LABEL_CHECK_MEASURES = ('sample_grouping', 'condition_separation')
 
@@ -2183,7 +2231,8 @@ def _switch_of(m, family):
             # measure turns both on
             names = list(_switch_names(o['when']))
             onoff = {c['name'] for c in VOCAB['concepts'] if c.get('switch') and c.get('unit') == 'switch'}
-            return with_verdict(','.join([names[0], *[n for n in names[1:] if n in onoff]]))
+            # The label screen is a separate opt-in when a measure is named directly.
+            return with_verdict(','.join([names[0], *[n for n in names[1:] if n in onoff and n != LABEL_CHECK]]))
     own = next((_switch(s.get('when')) for s in fragment['steps'] if s.get('include') == m['fragment']), None)
     return with_verdict(own) if own else verdict
 
@@ -2309,10 +2358,10 @@ def complete(names, measures, bound=()):
     if problems:
         return entries, [], problems
     added = []
-    def put(name, before, move=False):
+    def put(name, before, move=False, dependency=False):
         at = next((i for i, e in enumerate(entries) if e['measure'] == name), None)
         if at is None:
-            entries.insert(entries.index(before), {'measure': name})
+            entries.insert(entries.index(before), {'measure': name, **({'dependency': True} if dependency else {})})
             added.append(name)
         elif move and at > entries.index(before):
             # named after the measure that combines it: the combined verdict reads it, so it goes first
@@ -2335,7 +2384,7 @@ def complete(names, measures, bound=()):
     for family, part in families_of({'measures': list(entries)}, measures).items():
         for i in load(SET / 'fragments' / family / 'fragment.yaml')['inputs']:
             if i not in template_inputs and i not in bound and i in feeds:
-                put(feeds[i], part[0])
+                put(feeds[i], part[0], dependency=feeds[i] == 'reference_pc1')
     # `alongside`: a measure listed beside this one by default (the dataset's own TAD annotations beside any domain
     # measure); it sits under its family's switch, which the dataset's registry turns on or leaves off
     for e in list(entries):
@@ -2739,11 +2788,7 @@ def name_page(name):
                                   'baselines', 'qualifiers', 'catalog_note') if m.get(k)},
             'status': m.get('status', 'implemented'),
             'depth': depth_statement(m),
-            # the same-depth seeds of a measure with a same-depth reading are set by the plan's depth rule, not the call
-            'settable': {p: concepts.get(p, {}).get('means', '') for p in settable(m)
-                         if not (p == 'depth_seeds' and m.get('depth_sensitive'))},
-            **({'set_by_plan': {'depth_seeds': 'set by the plan (its depth rule), not by the call'}}
-               if 'depth_seeds' in settable(m) and m.get('depth_sensitive') else {}),
+            'settable': {p: concepts.get(p, {}).get('means', '') for p in settable(m)},
             'limits': [x['text'] for x in m.get('limits') or []],
             'delivers': [{'quantity': d.get('quantity'), 'table': d.get('table')} for d in m.get('delivers') or []],
             'templates': [{'template': t, **({'switch': e['when']} if e.get('when') else {}),

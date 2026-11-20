@@ -1,6 +1,7 @@
 """Pool the selected raw matrix layers and balance once with explicit parameters."""
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
-from concurrent.futures import ThreadPoolExecutor
+from multiprocessing import get_context
 
 import cooler
 import h5py
@@ -85,13 +86,40 @@ class _MemoryCooler:
         return self._indexes[name.removeprefix('indexes/')]
 
 
-def balance_in_memory(clr, params, nproc=1):
+_worker_cooler = None
+
+
+def _set_worker_cooler(resident):
+    global _worker_cooler
+    _worker_cooler = resident
+
+
+def _get_worker_cooler():
+    return _worker_cooler
+
+
+class _SharedCooler(_MemoryCooler):
+    def __reduce__(self):
+        # Cooler sends the chunk getter with each task. Send a reference to the
+        # read-only tables inherited by the forked worker, not the arrays.
+        return _get_worker_cooler, ()
+
+
+def balance_in_memory(clr, params, nproc):
     """Same Cooler algorithm, parameters and chunks; resident pixel source."""
-    resident = _MemoryCooler(clr, params['cis_only'])
-    with threadpool_limits(limits=1), ThreadPoolExecutor(max_workers=nproc) as pool:
-        weights, stats = cooler.balance_cooler(
-            resident, **{key: params[key] for key in BALANCE},
-            chunksize=params['chunksize'], map=pool.map)
+    kwargs = {key: params[key] for key in BALANCE}
+    kwargs['chunksize'] = params['chunksize']
+    with threadpool_limits(limits=1):
+        if nproc == 1:
+            resident = _MemoryCooler(clr, params['cis_only'])
+            weights, stats = cooler.balance_cooler(resident, **kwargs)
+        else:
+            # The constructor closes the HDF5 file before forking. The ordered
+            # map preserves Cooler's floating-point reduction order.
+            resident = _SharedCooler(clr, params['cis_only'])
+            with ProcessPoolExecutor(max_workers=nproc, mp_context=get_context('fork'),
+                                     initializer=_set_worker_cooler, initargs=(resident,)) as pool:
+                weights, stats = cooler.balance_cooler(resident, **kwargs, map=pool.map)
     # Identical dataset encoding and attributes to cooler.balance_cooler(store=True).
     with clr.open('r+') as group:
         name = params['weight']

@@ -105,6 +105,7 @@ delivers:
     the verdict across seeds. When the windows disagree the verdict is reported as window-dependent with each window's
     verdict.
 - quantity: Random baseline of retention per pair
+  when: random_baseline
   table: chance_baseline/boundary_retention.tsv
   columns:
   - branch
@@ -160,6 +161,8 @@ delivers:
     (same evaluable filter, same matching rule, main tolerance) for every ordered pair, so a reader sees whether
     the source changes the numbers. n_called_a is the number of evaluable registered calls of sample A. Not judged.
 limits:
+- text: The random retention baseline was skipped. Give random_baseline as [enabled] to run it.
+  when: {random_baseline: []}
 - text: 'A condition with a single sample has no replicate pair: its retention is given pair by pair and judged
     against the other side''s replicate pairs only (weak evidence); when no side has two samples there is no threshold
     at all, and the cross-sample number is read against its chance level at each tolerance (the random baseline),
@@ -182,10 +185,10 @@ limits:
     of 0-5 bins and count a boundary shared within 2 bins, and TADCompare calls a boundary within 5 bins of the
     other one shifted rather than changed. Chance retention rises with the tolerance too, so each tolerance is read
     against its own random baseline.'
-  card: true
+  when: {random_baseline: [enabled]}
 - text: The random baseline's denominator is the number of A's calls on bins evaluable in every track, the observed
     one all of A's evaluable calls; the two are fractions, so the effect is small.
-  when: {}
+  when: {random_baseline: [enabled]}
 plots:
 - operator: plot_pairs
 card_value:

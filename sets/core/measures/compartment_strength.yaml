@@ -136,6 +136,7 @@ fixed:
     both the grouping and the corner definition and is less common for saddle strength, so it is not given'
 delivers:
 - quantity: Compartment strength difference per pair
+  when: saddle_groupings has shared
   table: sample_pair_difference/pairs.tsv
   columns:
   - branch
@@ -152,6 +153,7 @@ delivers:
   note: value is each sample's compartment strength, difference = |log2(b / a)|. Read the primary number on the
     branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).
 - quantity: Whether compartment strength change exceeds replicate variation
+  when: saddle_groupings has shared
   table: pair_contrast/contrast.tsv
   columns:
   - branch
@@ -169,6 +171,7 @@ delivers:
   note: One verdict per depth branch; with several seeds the row with depth_seed empty is the verdict across seeds.
     Says only whether the difference exceeds variation; whether strength rose or fell is read from value_a and value_b.
 - quantity: Compartment strength per sample
+  when: saddle_groupings has shared
   table: saddle/strength.tsv
   columns:
   - branch
@@ -180,6 +183,7 @@ delivers:
   note: 'metric: compartment_strength, and AA, BB, AB corner sum, count and mean (AB is the highest-E1 groups x
     the lowest; BA is its mirror and has the same values in a cis saddle).'
 - quantity: Compartment strength per sample, each sample grouped by its own E1 (secondary reading)
+  when: saddle_groupings has own
   table: saddle_own_e1/strength.tsv
   columns:
   - branch
@@ -195,6 +199,7 @@ delivers:
     Judged by the same replicate rule as the primary (pair_contrast analysis=compartment_strength_own_e1); the card
     reads the primary verdict and says when the two readings are graded differently or move in opposite directions.
 - quantity: Pair differences of the secondary reading
+  when: saddle_groupings has own
   table: sample_pair_difference/pairs.tsv
   columns:
   - branch
@@ -209,6 +214,7 @@ delivers:
   where:
     metric: compartment_strength_own_e1
 - quantity: Verdict of the secondary reading (same replicate rule)
+  when: saddle_groupings has own
   table: pair_contrast/contrast.tsv
   columns:
   - branch
@@ -227,6 +233,7 @@ delivers:
     primary (analysis=compartment_strength): different grades are said on the card, the same grade with a different
     size is not.'
 - quantity: Compartment strength per chromosome
+  when: saddle_groupings has shared
   table: saddle/region_strength.tsv
   columns:
   - branch
@@ -243,6 +250,7 @@ delivers:
     by the pooled control E1, same group edges and expected, each chromosome summed separately; say so when a drop
     comes from only one or two chromosomes.'
 - quantity: Saddle matrix
+  when: plots,saddle_groupings has shared
   table: saddle/cells.tsv
   columns:
   - branch
@@ -273,8 +281,10 @@ limits:
   when: {}
 plots:
 - operator: plot_pairs
+  when: saddle_groupings has shared
   says: pair differences of the primary reading (bins grouped by the pooled control E1)
 - operator: plot_saddle
+  when: saddle_groupings has shared
   output: cells
   params:
     corner_bins: $corner_bins
@@ -444,6 +454,10 @@ parameters:
 id_parts:
   e1_recipe:
     cases:
+    - when: {saddle_groupings: [own], compartment_method: custardpy_juicer}
+      kind: juicer_pc1_own
+    - when: {saddle_groupings: [own]}
+      kind: cooltools_e1_own
     - when:
         compartment_method: custardpy_juicer
       kind: juicer_pc1

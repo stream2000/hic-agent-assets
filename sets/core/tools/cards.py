@@ -2405,12 +2405,25 @@ def card(m, entry, items, root, params, replicates, render, shared, depth=None, 
            (f" (switch {entry['when']})" if entry.get('when') else '')
     head = name + f" | {depth}"
     v = m.get('verdict')
+    grouping_note = ''
+    if m['measure'] == 'compartment_strength':
+        groupings = params.get('saddle_groupings', ['shared', 'own'])
+        if groupings == ['shared']:
+            grouping_note = 'Cis saddle used the shared pooled control E1 only.'
+            m = dict(m, readings=None, card_value=m['card_value'][:1])
+        elif groupings == ['own']:
+            grouping_note = 'Cis saddle used each sample’s own E1 only.'
+            own_value = dict(m['card_value'][1], label='Compartment strength grouped by each sample’s own E1')
+            m = dict(m, readings=None, card_value=[own_value], verdict=v['own_e1'], per_chromosome=[])
+            v = m['verdict']
     within_only = None   # a pair_contrast measure: True when no line of it reads a change (for the page's labels line)
     ruler_text = ''      # a pair_contrast measure: the control's replicate pairs, for the opening lines of the page
     brief_values = _brief_values(m, items, root, render, params, dataset)
     # whose E1 the measure reads (registry `e1_used`) and a measure read two ways (registry `readings`): both named,
     # and where they disagree, right under the verdict lines on both layers, before the numbers
     readings = _e1_line(m, items, root, params, samples) + _readings(m, items, root, render, params, samples or {})
+    if grouping_note:
+        readings = [grouping_note, *readings]
     verdict_lines = []   # the verdict lines of the first screen, for the page's index
     if isinstance(v, dict) and v.get('by') in JUDGED_BY:
         # the verdict step's own table (split_by_flags also writes a contrast.tsv); a combined verdict writes status.tsv
@@ -2597,6 +2610,8 @@ def card(m, entry, items, root, params, replicates, render, shared, depth=None, 
     # first 2,000 characters of a saved page then hold a number for every measure, not the first line of its card
     # (user 11-16: the first screen read "control row" as the reading; 11-17: six questions, one number)
     said = (headline['numbers'] + (f" [{headline['unit']}]" if headline['unit'] else '')) if headline else reading.removeprefix('- ')
+    if grouping_note:
+        said = f'{grouping_note} {said}'.rstrip()
     return {'brief': brief + tail, 'full': full, 'within_only': within_only, 'limits': len(own),
             'headline': headline,
             'index': (_verdict_words(verdict_lines) if verdict_lines else 'by rule' if is_judged else 'not judged', said)}
@@ -2941,26 +2956,40 @@ def _index(listed, path, total, reserve=0):
             f"{total:,} characters in all, the whole page is also saved as {path}):")
     # reserve: characters above the index (the labels in doubt) that the first 2,000 also show
     room = INDEX_LIMIT - reserve - len(head) - 1 - 40   # 40: the line that counts cards left out
-    room = max(room, min(sum(len(n) + 3 for n, _, _ in listed), 1000))   # the doubt above may take the 2,000: the names stay
-    # the cards that answer the request take the room for their verdicts and reading; the optional ones (marked in the
-    # name) keep a line of their name only when that is all that is left (11-16: 44 cards got a name each and no number)
+    # what the page gives up first, in this order (B21: the doubt above took the room and the one card that answers the
+    # request lost its verdict while the optional cards kept their names): the readings, then the optional cards' name
+    # lines (they collapse into "… and N more cards"), and only then the verdicts, cut inside the verdict
     optional = [i for i, (n, _, _) in enumerate(listed) if n.endswith(' (optional)')]
     direct = [i for i in range(len(listed)) if i not in optional]
-    names_only = sum(len(listed[i][0]) + 3 for i in optional)
-    budget = (room - names_only) // max(len(direct), 1) - 1 if optional and direct else room // max(len(listed), 1) - 1
-    lines = []
-    for i, (name, verdicts, reading) in enumerate(listed):
-        if i in optional and (direct and budget >= 30) or budget < 30:   # a line of the name: as many as fit
-            lines.append(f'- {name}')
-            continue
-        line = f'- {name}: {verdicts}'
-        if len(line) > budget:
-            line = line[:max(budget - 1, 0)].rstrip() + '…'
-        elif budget - len(line) >= 15 and reading:
-            left = budget - len(line) - 3
-            line += ' | ' + (reading if len(reading) <= left else reading[:left - 1].rstrip() + '…')
-        lines.append(line)
-    while lines and sum(len(x) + 1 for x in lines) > room:   # budget too small for even a short line: drop from the end
+    full = {i: f'- {listed[i][0]}: {listed[i][1]}' for i in direct}
+    room = max(room, min(sum(len(x) + 1 for x in full.values()), 1000))   # the doubt above may take the 2,000: the verdicts stay
+    shown = {}   # index in listed -> its line
+    # 1. the direct cards' lines: the verdict whole while the room allows, else cut inside it (its first word stays)
+    keep = {i: len(f'- {listed[i][0]}: ') + len((listed[i][1].split() or [''])[0]) for i in direct}
+    left, todo = room, sorted(direct, key=lambda i: len(full[i]))
+    for k, i in enumerate(todo):
+        fair = left // (len(todo) - k) - 1
+        width = len(full[i]) if len(full[i]) <= fair else max(fair, keep[i])
+        shown[i] = full[i] if len(full[i]) <= width else full[i][:width - 1].rstrip() + '…'
+        left -= len(shown[i]) + 1
+    # 2. the optional cards' name lines, as many as fit after the verdicts
+    for i in optional:
+        line = f'- {listed[i][0]}'
+        if left >= len(line) + 1:
+            shown[i] = line
+            left -= len(line) + 1
+        else:
+            break   # the rest collapse into the count line
+    # 3. the readings, from what is left once every optional name has its line
+    if len(shown) == len(listed) and direct and left >= 15 * len(direct):
+        extra = left // len(direct)
+        for i in direct:
+            reading = listed[i][2]
+            if reading and extra - 3 >= 15 and len(shown[i]) == len(full[i]):
+                room_for = extra - 3
+                shown[i] += ' | ' + (reading if len(reading) <= room_for else reading[:room_for - 1].rstrip() + '…')
+    lines = [shown[i] for i in range(len(listed)) if i in shown]
+    while lines and sum(len(x) + 1 for x in lines) > room:   # room too small for even a short line: drop from the end
         lines.pop()
     if len(lines) < len(listed):
         lines.append(f'… and {len(listed) - len(lines)} more cards')
@@ -3180,6 +3209,8 @@ def cards(receipt, query, conditions, root, dataset=None):
     from hicagent.asset_api import chrom_scope_lines, standard_default_lines
     scope = standard_default_lines((receipt.get('how') or {}).get('standard_defaults')) \
         + chrom_scope_lines((receipt.get('how') or {}).get('chroms_excluded'))
+    scope.extend(p['basis'] for p in (receipt.get('how') or {}).get('params', [])
+                 if p.get('basis') and not p.get('unused'))
     doubt = (scope + ['']) + doubt if scope else doubt
     if failed:
         doubt = ([f"PARTIAL RUN: {sum(len(f['steps']) for f in failed)} step(s) failed by an internal fault of the engine; "
