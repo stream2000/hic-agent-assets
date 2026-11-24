@@ -1,0 +1,11 @@
+name: transition_profiles
+type: list[string]
+unit: switch list
+means: 'Switch: given [enabled], compute sample PC1 tracks and aligned two-sided PC1 and DRF profiles
+  around selected segments (Nakato 2023, Fig. 7c/7d, Heatmap_of_Eigen_around_diffDRFregions.ipynb).
+  Reference transition proximity uses reference PC1 only. Giving pc1_samples or drf_tracks also enables the profiles.'
+defaults:
+  default: []
+choices: [[], [enabled]]
+enabled_by: [pc1_samples, drf_tracks]
+switch: true

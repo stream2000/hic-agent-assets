@@ -1,0 +1,7 @@
+name: enrichment_bin_size
+family: interval-enrichment-family
+says: 'Enrichment of labelled genomic intervals in annotation sets such as NADs and LADs.'
+type: int
+unit: bp
+means: ChromHMM segmentation grid size for interval class enrichment.
+basis: ' For interval class enrichment, ChromHMM uses the segmentation grid. Use 1 bp for arbitrary BED coordinates and the matching bin size for a binned segmentation.'

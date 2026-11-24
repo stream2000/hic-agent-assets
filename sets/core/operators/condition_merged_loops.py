@@ -3,10 +3,11 @@ map, and the strength at the fixed positions read on it (descriptive, beside the
 
 Usual practice calls loops on the replicates combined (Rao 2014 calls HiCCUPS on the combined maps; the old library
 merges the control replicates before calling, pooled-reference). Per condition: two or more replicates have their raw
-counts added and the sum rebalanced as the replicates' weight column records (merge_replicates with like bound, max_iters
-2000, as the pooled control map); a condition with one sample is its own map. On it: the distance expected (expected,
+counts added and the sum rebalanced on the analysis chromosomes as the replicates' weight column records
+(raw merge, then rebalance_matrix with like bound, max_iters 2000, as for the pooled control map).
+A condition with one sample is its own map. On it: the distance expected (expected,
 as loop-calls), cooltools dots (call_loops with its defaults), and the centre O/E, the loop over its HiCCUPS donut and
-the Juicer APA P2LL at the fixed positions (measure_loops, as loop-strength, no shifted controls). One merged map per
+the Juicer APA P2LL at the fixed positions (loop_pileup, as loop-strength, no shifted controls). One merged map per
 condition has no replicate to compare with, so nothing here is judged; a merged map is not a biological replicate, and
 its depth is the sum of its replicates' (a condition with more replicates calls more loops on it).
 
@@ -38,8 +39,8 @@ import yaml
 
 from hicagent.asset_api import StepInput
 
-from . import call_loops, downsample_matrix, expected, measure_loops, merge_replicates, rebalance_matrix
-from ._common import outputs, read_table, write_table
+from . import call_loops, downsample_matrix, expected, loop_pileup, merge_replicates, rebalance_matrix
+from ._common import one_spelling, outputs, read_table, write_table
 from .loop_detector import source_of
 from ._limits import DataUnavailable
 from .overview_science import BEDPE
@@ -59,7 +60,19 @@ def _defaults(file, name):
     return {k: v['default'] for k, v in spec.items() if 'default' in v}
 
 
-def _merged(ctx, members, condition, nproc_params, pooled=None):
+def equal_depth_params(chroms, target, seed, weight=None):
+    """(draw, rebalance) params of the equal-depth map: each chromosome drawn to its target cis contacts, then rebalanced
+    cis like the map it came from (max_iters 2000). Shared by every operator that counts at equal depth; weight names the
+    column the rebalance writes when the source's own is not the default."""
+    draw = dict(_defaults('downsample_matrix.yaml', 'downsample_matrix'), scope='chromosome_cis', seed=seed,
+                target_contacts=target, chroms=chroms)
+    balance = dict(_defaults('rebalance_matrix.yaml', 'rebalance_matrix'), cis_only=True, max_iters=2000, chroms=chroms)
+    if weight is not None:
+        balance['weight'] = weight
+    return draw, balance
+
+
+def _merged(ctx, members, condition, chroms, pooled=None):
     """The condition's map: the one matrix, the pooled map already made from exactly these replicates (the control map
     the fixed positions were called on), or its replicates' raw counts merged and rebalanced like them."""
     if len(members) == 1:
@@ -67,9 +80,13 @@ def _merged(ctx, members, condition, nproc_params, pooled=None):
     names = sorted(m.facts['sample'] for m in members)
     if pooled is not None and sorted(pooled.facts.get('members') or []) == names:
         return pooled, f"merged from {len(members)} replicates (the pooled map the fixed positions were called on)"
-    params = dict(_defaults('overview.yaml', 'merge_replicates'), sample=f'merged_{condition}', condition=condition,
-                  rebalance=True, max_iters=2000, **nproc_params)
-    result = merge_replicates.run(ctx, {'matrices': members, 'like': members}, params)
+    params = dict(_defaults('overview.yaml', 'merge_replicates'), sample=f'merged_{condition}', condition=condition)
+    raw = merge_replicates.run(ctx, {'matrices': members}, params)
+    raw_obj = StepInput(f'raw:{condition}', 'matrix', raw.files['matrix'], None, raw.facts['matrix'])
+    balance = dict(_defaults('rebalance_matrix.yaml', 'rebalance_matrix'), chroms=chroms,
+                   inherit_contacts=True, max_iters=2000)
+    result = rebalance_matrix.run(replace(ctx, staging=ctx.staging / 'balance'),
+                                  {'matrix': [raw_obj], 'like': members}, balance)
     facts = result.facts['matrix']
     return StepInput(f'merged:{condition}', 'matrix', result.files['matrix'], None, facts), \
         f"merged from {len(members)} replicates, rebalanced like them"
@@ -157,8 +174,8 @@ def _main(task):
     base = dict(branch='main', depth_seed=np.nan, sample=sample, condition=condition, n_replicates=len(members),
                 members=names, cis_contacts=np.nan)
     try:
-        obj, how = _merged(work, members, condition, {}, pooled)
-    except ValueError as exc:   # the merged map did not balance: said, the other conditions go on
+        obj, how = _merged(work, members, condition, params['chroms'], pooled)
+    except (ValueError, DataUnavailable) as exc:   # the merged map did not balance: said, the other conditions go on
         rows += [dict(base, map='not made', metric=m, value=np.nan, n_eligible=np.nan, not_evaluable=str(exc))
                  for m in (*COUNTS, *STRENGTH)]
         return rows, calls, None, reuse['counts']
@@ -168,7 +185,7 @@ def _main(task):
     rows += got
     if loops is not None:
         calls.append(loops)
-    m = measure_loops.run(replace(work, staging=work.staging / 'strength'),
+    m = loop_pileup.run(replace(work, staging=work.staging / 'strength'),
                           {'matrices': [obj], 'expecteds': [exp_obj], 'loops': [positions]}, ml_params)
     summary = read_table(m.files['summary'])[0]
     for metric in STRENGTH:
@@ -223,6 +240,8 @@ def _parallel(function, tasks, nproc):
 
 
 def run(ctx, inputs, params):
+    one_spelling(inputs['matrices'], 'condition_merged_loops', 'the merged maps of all conditions share one chromosome '
+                 'list, one loop position table and one per-chromosome equal-depth target')
     positions = inputs['positions'][0]
     pooled = (inputs.get('pooled') or [None])[0]
     by_condition = {}
@@ -232,7 +251,7 @@ def run(ctx, inputs, params):
                       exclude_all_n_arms=False)
     call_params = dict(_defaults('recovery_loops.yaml', 'call_loops'), view=params['view'], chroms=params['chroms'],
                        lambda_bin_fdr=params['lambda_bin_fdr'])
-    ml_params = dict(_defaults('measure_loops.yaml', 'measure_loops'), view=params['view'], chroms=params['chroms'],
+    ml_params = dict(_defaults('loop_pileup.yaml', 'loop_pileup'), view=params['view'], chroms=params['chroms'],
                      flank=params['flank'], center_window=params['center_window'], min_distance=params['min_distance'],
                      max_distance=params['max_distance'], common_support='center', shift_controls=0,
                      backgrounds=['donut', 'p2ll'], result_key='primary')
@@ -258,10 +277,7 @@ def run(ctx, inputs, params):
         # equal depth, as the count is defined: every map drawn per chromosome to the lowest cis contacts among the
         # maps there, rebalanced like the map it came from, and called again
         target = {c: min(cis[c] for _, _, cis, *_ in made) for c in made[0][2]}
-        draw_params = dict(_defaults('downsample_matrix.yaml', 'downsample_matrix'), scope='chromosome_cis',
-                           seed=DEPTH_SEED, target_contacts=target, chroms=params['chroms'])
-        bal_params = dict(_defaults('rebalance_matrix.yaml', 'rebalance_matrix'), cis_only=True, max_iters=2000,
-                          chroms=params['chroms'])
+        draw_params, bal_params = equal_depth_params(params['chroms'], target, DEPTH_SEED)
         tasks = [(item, target, draw_params, bal_params, exp_params, call_params, candidates) for item in made]
         for got, reused in _parallel(_depth, tasks, ctx.nproc):
             tally(reused)
@@ -275,10 +291,14 @@ def run(ctx, inputs, params):
     facts = dict(method='replicates merged per condition, then cooltools dots and the loop pileup on the merged map; '
                         'the count again on every map drawn to equal cis contacts per chromosome',
                  positions=positions.object_id)
+    loop_facts = dict(facts)
+    reference = inputs['matrices'][0].facts.get('reference')
+    if reference is not None:
+        loop_facts['reference'] = reference
     where = 'result/condition_merged_loops'
     (ctx.staging / where).mkdir(parents=True, exist_ok=True)
     s = write_table(ctx, f'{where}/summary.parquet', summary, facts, tsv=True)
-    l = write_table(ctx, f'{where}/loops.parquet', loops, facts, tsv=True)
-    return outputs({'summary': s, 'loops': l}, facts={'summary': facts, 'loops': facts},
+    l = write_table(ctx, f'{where}/loops.parquet', loops, loop_facts, tsv=True)
+    return outputs({'summary': s, 'loops': l}, facts={'summary': facts, 'loops': loop_facts},
                    stats={'nested_reused_jobs': saved, 'conditions': len(by_condition), 'merged': sum(len(v) > 1 for v in by_condition.values()),
                           'equal_depth_cis_contacts': int(sum(target.values())) if len(made) > 1 else None})

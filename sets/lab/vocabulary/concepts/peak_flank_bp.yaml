@@ -1,0 +1,4 @@
+name: peak_flank_bp
+type: int
+unit: bp
+means: "Extension around boundaries for peak overlap; 0 = the overlap of the authors' permute_boundary_peak.sh (compare_bs -and, no -l); the paper Methods state 50 kb for peaks, give 50000 for that."

@@ -1,0 +1,4 @@
+name: boundary_pileup_flank
+type: int
+unit: bp
+means: 'Half-window of the boundary pileup (bp), a multiple of the bin size: the on-diagonal pileup at a boundary covers the position +-boundary_pileup_flank (default 500 kb, the usual insulation-pileup window of boundary studies).'

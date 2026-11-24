@@ -47,8 +47,6 @@ operators:
       - condition
     checks: []
     report: []
-    sources:
-    - _plotting.py
     reference:
       source: cooltools 0.7.0
       script: cooltools/api/expected.py

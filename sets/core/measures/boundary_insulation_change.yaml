@@ -25,6 +25,11 @@ source:
 pair_value: absolute difference of the median insulation depth at boundaries between two samples
 fragment: boundary-insulation-change
 output: pairs
+secondary_outputs:
+- {fragment: boundary-held-out, output: summary}
+- {fragment: boundary-held-out, output: by_caller}
+- {fragment: boundary-held-out, output: pileup_self}
+- {fragment: boundary-held-out, output: pileup_held}
 depends:
 - insulation
 - call_boundaries
@@ -161,6 +166,64 @@ delivers:
   note: One row per control boundary and condition; class is weakened (difference below minus the noise cutoff,
     weaker boundary), within_noise or strengthened; positions that are not evaluable have evaluable=False. Read
     which boundaries changed directly from this table.
+- quantity: Insulation depth at held-out boundaries (companion to the pooled control map's boundaries)
+  table: held_out_boundary_depth/summary.tsv
+  columns:
+  - branch
+  - window_bp
+  - condition
+  - sample
+  - boundary_source
+  - n_callers
+  - calling_samples
+  - calling_rule
+  - n_positions
+  - median_depth
+  - depth_min
+  - depth_max
+  - reference_median_depth
+  - median_delta_depth
+  - flags
+  note: 'One row per sample, and one per condition with sample empty. The boundaries are called in another sample, so no sample is measured where it took part in calling them (the self-called number, compare_positions/summary.tsv, is read at the pooled control map''s boundaries, which the control samples were pooled to call). median_depth is the mean over calling_samples of the sample''s median depth at that sample''s evaluable calls (depth_min and depth_max span them); calling_rule says who called: replicate (another sample of the control condition) or same_time_other_series (a sample of another series at the same registered time, from the registry''s series fact). median_delta_depth is the change against the control condition at the same positions. boundary_source self_called with flags self_called_boundaries: the control sample has no other sample to call its boundaries, so its depth is read at its own calls and reads high.'
+- quantity: Insulation depth of each sample at the boundaries each calling sample called (held out)
+  table: held_out_boundary_depth/by_caller.tsv
+  columns:
+  - branch
+  - window_bp
+  - calling_sample
+  - calling_condition
+  - calling_rule
+  - sample
+  - condition
+  - n_positions
+  - n_calls
+  - median_depth
+  - reference_median_depth
+  - median_delta_depth
+  - flags
+  note: 'One row per calling sample and measured sample; the calling sample is not measured at its own calls (unless it has no other sample to call them, flags self_called_boundaries). n_calls is the calling sample''s evaluable calls and n_positions those evaluable in every measured sample, the set the median is taken over.'
+- quantity: Boundary pileup and its variance at the fixed boundary set
+  table: boundary_pileup_table/summary.tsv
+  beside: primary
+  columns:
+  - branch
+  - window_bp
+  - condition
+  - sample
+  - boundary_source
+  - n_sites
+  - n_eligible
+  - pileup_strength
+  - pileup_strength_over_control
+  - site_variance
+  - site_sd
+  - site_median
+  - reference_site_variance
+  - variance_ratio_to_reference
+  - strength_ratio_to_reference
+  - calling_samples
+  - flags
+  note: 'One row per sample and source, and one per condition and source with sample empty (boundary_source says whose boundaries: self_called = the pooled control map''s boundaries, held_out = boundaries called in another sample; both are read when boundary_sources holds both): the strength of the mean on-diagonal O/E pileup (+-500 kb unless boundary_pileup_flank says otherwise; coolpup.py insulation strength, > 1 = the boundary separates the contacts on its two sides) at the fixed boundaries, the variance across those boundaries of the per-site strength, and both against the reference condition. A sample whose own calls are in the set (the control samples pooled to call the self-called set, replicates calling for one another, a reference sample with no other caller) is flagged self_called_boundaries and its strength is biased high; held_out_boundary_depth/by_caller.tsv is the unbiased depth reading then.'
 limits:
 - text: 'With registered_sample_boundaries [enabled] and registered_boundary_source domain_ends the positions are the ends of the registered domain calls (files.features.tad, e.g. Juicer Arrowhead
     TADs that come with the data), not boundaries called here; the control boundaries of the main numbers
@@ -195,43 +258,23 @@ limits:
     replicates the calling replicate is not measured.
   when:
     replicates: 1
+- text: 'The depth of a control sample at the pooled control map''s boundaries (compare_positions/summary.tsv) is read where the boundaries were called, in a map that holds that sample, so it reads high; the held-out depth (held_out_boundary_depth/summary.tsv) calls the boundaries in another sample instead. A control sample with no other sample to call its boundaries (no replicate, and no sample of another series at the same time) keeps its own calls there, flagged self_called_boundaries.'
+  when: {}
 plots:
 - operator: plot_pairs
 card_position_source: true
-card_value:
-- table: compare_positions/summary.tsv
-  where:
-    sample:
-      not: ''
-  rows_by:
-  - window_bp
-  - condition
-  value: median_depth
-  label: Median insulation depth of each sample at the control boundaries (-log2 insulation score, higher = stronger)
-  mean: true
-- table: compare_positions/summary.tsv
-  where:
-    sample: ''
-  rows_by:
-  - window_bp
-  - condition
-  value: median_delta_depth
-  label: 'Median over the control boundaries of the condition mean minus the control mean (insulation depth; the
-    original median_delta_is with its sign turned: negative = weaker)'
-- table: compare_positions/positions.tsv
-  where:
-    evaluable: 'True'
-  rows_by:
-  - window_bp
-  - condition
-  value:
-    counts: class
-    names:
-      weakened: weakened
-      within_noise: within noise
-      strengthened: strengthened
-  label: Evaluable control boundaries by change relative to the control mean (noise cutoff from pairwise control
-    replicate differences)
+summary:
+  rows:
+  - {table: compare_positions/summary.tsv, where: {sample: {not: ''}}, value: median_depth, by: [window_bp, condition], label: 'Median insulation depth of each sample at the control boundaries (-log2 insulation score, higher = stronger)'}
+  - {table: held_out_boundary_depth/summary.tsv, where: {sample: {not: ''}}, value: median_depth, by: [window_bp, condition], reading: 'boundary_source:held_out', label: 'Median insulation depth of each sample at boundaries called in other samples (held out: the sample is not measured where it called)'}
+  - {table: boundary_pileup_table/summary.tsv, where: {sample: {not: ''}, boundary_source: self_called}, value: pileup_strength, by: [window_bp, condition], contrast: false, label: Insulation strength of the mean pileup at the self-called boundaries of each sample}
+  - {table: boundary_pileup_table/summary.tsv, where: {sample: {not: ''}, boundary_source: self_called}, value: site_variance, by: [window_bp, condition], contrast: false, label: Variance across the self-called boundaries of each sample of the per-site insulation strength}
+  - {table: boundary_pileup_table/summary.tsv, where: {sample: {not: ''}, boundary_source: self_called}, value: variance_ratio_to_reference, by: [window_bp, condition], contrast: false, label: That variance over the reference condition's}
+  - {table: boundary_pileup_table/summary.tsv, where: {sample: {not: ''}, boundary_source: held_out}, value: pileup_strength, by: [window_bp, condition], contrast: false, label: Insulation strength of the mean pileup at the held-out boundaries of each sample}
+  - {table: boundary_pileup_table/summary.tsv, where: {sample: {not: ''}, boundary_source: held_out}, value: site_variance, by: [window_bp, condition], contrast: false, label: Variance across the held-out boundaries of each sample of the per-site insulation strength}
+  - {table: boundary_pileup_table/summary.tsv, where: {sample: {not: ''}, boundary_source: held_out}, value: variance_ratio_to_reference, by: [window_bp, condition], contrast: false, label: That variance over the reference condition's}
+  - {reading: 'window:w500k', table: compare_positions/summary.tsv, where: {sample: {not: ''}, window_bp: 500000}, value: median_depth, by: [window_bp, condition], label: Median insulation depth of each sample at the control boundaries (500 kb window)}
+  effect: difference
 depth_sensitive:
   sensitive: false
   basis: insulation read at fixed boundary positions keeps its expected value under downsampling (genome mean log2
@@ -242,6 +285,70 @@ family: boundary_insulation_change
 golden:
 - boundary_family/
 - domain_end_positions/
+readings:
+  window:
+    kind: sensitivity
+    says: the insulation window
+    options:
+    - name: w200k
+      says: a 200 kb window
+      sets:
+        window: 200000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: none
+      default: true
+    - name: w500k
+      says: a 500 kb window
+      sets:
+        window: 500000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: moderate
+      computed: beside
+  boundary_source:
+    kind: sensitivity
+    says: whose boundaries the depth at a fixed boundary set is read at
+    options:
+    - name: self_called
+      says: the boundaries called on the pooled control map, measured in every sample including the control samples that were pooled to call them
+      sets:
+        boundary_sources: self_called
+      source:
+        library: the pooled control map's boundaries are the fixed set of the boundary family (the main library's number)
+      cost: none
+      default: true
+    - name: held_out
+      says: boundaries called in another sample of the control condition (a replicate, or a sample of another series at the same registered time) and measured in the rest, so no sample is measured where it took part in calling the boundaries
+      sets:
+        boundary_sources: held_out
+      source:
+        library: 'selection bias of measuring where a set was selected (double dipping): call in one sample, measure in another (the held-out half of a split)'
+      cost: moderate
+      computed: beside
+  threshold_rule:
+    kind: school
+    says: the rule that turns the insulation track into boundaries
+    options:
+    - name: li
+      says: the cooltools rule, a Li threshold set on each sample's own boundary strengths (the library's default)
+      sets:
+        threshold: Li
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Li' (skimage threshold_li)
+      cost: none
+      default: true
+    - name: crane_delta
+      says: the Crane 2015 rule, the zero crossings of the delta vector of the insulation score, strength below 0.1 removed
+      sets:
+        threshold: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis)'
+      cost: cheap
+      computed: listed
 parameters:
   window:
     level: runtime_slot
@@ -271,13 +378,17 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+      where: "insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries. Li applied; Crane's delta rule is the `crane_delta` option"
     alternatives:
     - value: Otsu
       source:
         tool: cooltools
         version: 0.7.0
         where: insulation threshold='Otsu'
+    - value: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector of the insulation score (100 kb to the left minus 100 kb to the right), boundaries at its positive-to-negative zero crossings, boundary strength below 0.1 removed'
   support_fraction:
     level: profile_overridable
     default: 0.66
@@ -291,6 +402,76 @@ parameters:
     source:
       library: 'which registered calls are read when the registered boundaries are used (files.boundaries, or domain_ends:
         the registered domain calls)'
+    alternatives:
+    - value: domain_ends
+      source:
+        paper: zufferey2018
+        where: 'Results, Comparison of TADs identified by different callers (Fig. 4): compares TAD endpoints including
+          those of Arrowhead. Here the input is the dataset’s registered domain calls.'
+  boundary_sources:
+    level: runtime_slot
+    default:
+    - self_called
+    - held_out
+    source:
+      library: 'the pooled control map''s boundaries stay the primary (first); the held-out reading is computed beside it because a depth measured where the boundaries were selected is biased high'
+    alternatives:
+    - value:
+      - self_called
+      source:
+        library: 'only the pooled control map''s boundaries (the held-out reading is left out)'
+    - value:
+      - held_out
+      source:
+        library: 'only boundaries called in another sample (a moved default: the self-called number then goes unread)'
+  held_out_callers:
+    level: runtime_slot
+    default_from: dataset.held_out_callers
+    source:
+      library: 'the other samples of the control condition are its replicates; with a registry series fact, the samples of other series at the same registered time are further samples of the same state'
+    alternatives:
+    - value: {}
+      source:
+        library: 'name no calling sample: every control sample keeps its own calls (flagged self_called_boundaries)'
+  held_out_samples:
+    level: runtime_slot
+    default_from: dataset.held_out_samples
+    source:
+      library: 'the calling samples that are not selected: their maps are read only to call boundaries on'
+  boundary_pileup:
+    level: runtime_slot
+    default:
+    - enabled
+    source:
+      library: 'the boundary-centred insulation pileup and its variance at the fixed boundary set are read beside the depth (a magnitude of insulation at the boundaries, not only a median depth)'
+    alternatives:
+    - value: []
+      source:
+        library: 'leave the pileup out (the depth tables stay)'
+  boundary_pileup_flank:
+    level: runtime_slot
+    default: 500000
+    source:
+      library: 'the usual window of an insulation pileup at TAD boundaries (+-500 kb, as the boundary-centred pileups of Gibcus 2018 and Schwarzer 2017); a library choice, not a tool default'
+    alternatives:
+    - value: 250000
+      source:
+        library: 'a narrower window, about the 200 kb insulation window each side'
+    - value: 1000000
+      source:
+        library: 'a wider window that shows the neighbouring domains'
+    multiple_of: bin_size
+  boundary_pileup_shift_controls:
+    level: runtime_slot
+    default: 0
+    source:
+      library: 'no shifted control by default (the variance and strength ratios against the reference condition are the comparison); the controls cost a second pileup'
+    alternatives:
+    - value: 10
+      source:
+        tool: coolpup.py
+        version: 1.1.0
+        where: '--nshifts default 10: strength over the shifted control'
   insulation.method:
     level: locked
     default: cooltools
@@ -312,6 +493,14 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+  call_boundaries.crane_flank_bp:
+    level: locked
+    default: 100000
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector is taken over 100 kb on each side of a bin; used only with threshold crane_delta'}
+  call_boundaries.crane_min_strength:
+    level: locked
+    default: 0.1
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): boundary strength < 0.1 were removed; used only with threshold crane_delta'}
 id_parts:
   boundary_source:
     cases:

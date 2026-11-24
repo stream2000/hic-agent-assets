@@ -1,4 +1,5 @@
 name: genes
+role: gene annotation   # the registry's declare.role of a set that is this kind of input: not offered for another gene_set input
 means: Gene annotation sets to annotate; first one supplies processed-DE coordinates.
 spec:
   type: gene_set

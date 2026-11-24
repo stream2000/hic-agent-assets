@@ -13,10 +13,12 @@ source:
   paper:
   - rao2014
   - open2c2024
-  tool: the dataset's registered loop calls (files.features.loop, e.g. Juicer HiCCUPS merged 5/10/25 kb) through
-    registered_loop_set by default (registered_sample_loops, on when every selected sample has them); cooltools.dots
-    through call_loops only when registered_sample_loops is [] or a selected sample has none; loop_pair_retention
-    (loop_count); sample_pair_difference (difference)
+  - rao2017
+  - haarhuis2017
+  - wutz2017
+  tool: registered_loop_set for dataset calls, otherwise Juicer HiCCUPS with merged 5/10/25 kb calls on native .hic
+    or on coolers prepared with Juicer pre. Single-resolution cooltools.dots is available as an
+    alternative. loop_pair_retention counts calls and sample_pair_difference compares counts.
 pair_value: absolute log2 ratio of the loop counts of two samples
 sample_quantity: the number of loops the sample calls on its own, after deduplication
 sample_unit: loops
@@ -54,10 +56,22 @@ qualifiers:
 fixed:
   count: intrachromosomal calls after deduplication
   calling parameters: the same for all samples
-  loop source: 'The dataset''s registered loop calls when every selected sample has them (default, registered_sample_loops);
-    otherwise Juicer HiCCUPS on each sample''s .hic when every selected sample registers one (hiccups_sample_loops;
-    juicer_tools 1.22.01 hiccups --cpu, 5/10/25 kb merged, as the lab pipeline calls it); cooltools dots only when
-    neither applies or the caller gives both switches [] (vocabulary registered_sample_loops, hiccups_sample_loops).'
+  loop source: 'When supplied for every sample, use registered calls. Otherwise use HiCCUPS on native .hic
+    when the selection supports it, or when each sample has the required multiresolution cooler layers. The cooler
+    path builds 5/10/25 kb matrices from the raw 5 kb cis counts with Juicer pre and computes KR.
+    Its count uses the merged Juicer calls with only exact anchor-start duplicates removed. With other inputs or
+    when all three switches are off, use single-resolution cooltools dots.'
+  resolution rule: 'Loops are called at resolutions the map supports (Rao et al. 2014: a map''s resolution is the smallest
+    bin size at which at least 80% of the bins hold 1,000 contacts; the map_resolution measure reads it on each sample).
+    The registered recipe is the merged 5/10/25 kb HiCCUPS calls of Rao et al. 2017 and Haarhuis et al. 2017, with
+    every layer required in the file. The single-resolution cooltools dots alternative calls at the analysis bin size
+    (5 kb by default), and the plan does not check it against the maps (no per-bin coverage is registered); on a
+    map that fails the criterion at that bin size its counts are far below the HiCCUPS counts.'
+  caller across samples: 'One caller and one normalization for every sample of a comparison: a sample in
+    rebalance_samples is called like the others (HiCCUPS reads raw counts and Juicer KR, not cooler weights), and a
+    panel whose files cannot all take the HiCCUPS route is called entirely with cooltools dots.'
+  depth: 'Use full depth by default, as in the documented count comparisons of Wutz et al. 2017 and Hsieh et al. 2020.
+    The matched-depth recipe is available with cooltools dots and loop_depth_seeds: [0, 1, 2].'
 resolution_mix:
   table: loop_pair_retention/resolution.tsv
 delivers:
@@ -72,11 +86,19 @@ delivers:
   - value
   - not_evaluable
   - loop_source
+  - matched_cis_contacts
+  - target_cis_contacts
   note: 'metric is loop_count or loop_length_median_bp; calls after deduplication. loop_source is the detector and
     resolution each sample''s loops come from (the registry''s, e.g. HiCCUPS 5/10/25 kb, or the engine''s own calls
     at the analysis bin size). A sample whose calling found no loop has loop_count 0; its length statistics are
     empty and not_evaluable says why (cannot be estimated: 0 loops). Read the primary number on the branch the card
     head names (chosen by the depth rule of the plan, receipt depth_reads).'
+- quantity: Pooled control loop counts by caller view
+  table: call_loops/summary.tsv
+  columns: [view, sample, condition, metric, value]
+  where: {metric: loop_count, view: [arms, chrom]}
+  when: not anchor_sets,not registered_positions
+  note: Raw loop-call totals by caller view before deduplication or matching to domain corners.
 - quantity: Loop count difference per pair of samples
   table: sample_pair_difference/pairs.tsv
   columns:
@@ -109,8 +131,7 @@ delivers:
     analysis: loop_count
   note: Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt
     depth_reads); branch=depth is equal depth, n_missing and missing say which pairs have no value and why.
-- quantity: Resolution mix of each sample's loop calls (loops, share and median length per call resolution, beside
-    the loop count)
+- quantity: Resolution mix of each sample's loop calls (loops, share and median length per call resolution)
   table: loop_pair_retention/resolution.tsv
   columns:
   - branch
@@ -127,6 +148,7 @@ delivers:
     of several resolutions (Juicer HiCCUPS 5/10/25 kb) has several rows per sample, and the shares differ between
     samples. Count and length of the merged list mix them: read a difference between samples within one resolution
     here, and the change of loops at fixed positions in loop_strength.'
+one_school: 'Loops are counted from the dataset''s registered calls, otherwise Juicer HiCCUPS (merged 5, 10 and 25 kb calls); single-resolution cooltools dots is the alternative, chosen by naming hiccups_cooler_loops. One caller per dataset: the caller is recorded in how.params, and the two callers find different loop sets, so the counts are not interchangeable.'
 limits:
 - text: 'Loop counts depend on the caller''s strictness (HiCCUPS is conservative; Mustache calls 2-3x more on the same
     map; cooltools dots is a HiCCUPS re-implementation): compare counts within one caller only. The card names the
@@ -138,7 +160,7 @@ limits:
     column of loop_pair_retention/summary.tsv. A sample whose calling did not run or failed has no count at all.'
   when: {}
 - text: At full depth the numbers each sample calls on its own (count, retention, gained, length) depend on sequencing
-    depth; when depths differ a lot, the equal-depth check decides whether they support a conclusion.
+    depth. Compare the observed cis depths when interpreting the full-depth counts.
   when:
     registered_sample_loops: []
 - text: Registered loop calls exist only at each sample's own sequencing depth, so the same-depth check of the quantities
@@ -147,12 +169,25 @@ limits:
   when:
     registered_sample_loops:
     - enabled
-- text: Calling uses the defaults of cooltools 0.7.0 dots, not adjusted for sequencing depth.
+- text: 'Calling uses the defaults of cooltools 0.7.0 dots at one bin size, not adjusted for sequencing depth, and
+    the plan does not check that bin size against the maps'' resolution (Rao et al. 2014: at least 80% of the bins
+    with 1,000 contacts): on maps that fail it the dots find far fewer loops than HiCCUPS on the same map. Request
+    the map_resolution measure to read each sample''s resolution.'
   when:
     registered_sample_loops: []
     hiccups_sample_loops: []
-- text: 'Each sample''s loops are called by Juicer HiCCUPS on its .hic (juicer_tools 1.22.01 hiccups --cpu, 5/10/25
-    kb merged, SCALE, as the lab pipeline calls it; the CPU path searches within 8 Mb of the diagonal), at full depth
+    hiccups_cooler_loops: []
+- text: 'Juicer HiCCUPS calls are merged at 5/10/25 kb with the caller defaults. Juicer pre builds these layers
+    from the 5 kb cis pixels and Juicer pre computes KR from the raw counts, for every sample alike: a sample named
+    in rebalance_samples is called the same way, because HiCCUPS reads no cooler weights (the rebalanced weights
+    serve the steps that read weights, such as strength). For a matched-depth reading choose the cooltools dots
+    alternative and set loop_depth_seeds: [0, 1, 2].'
+  when:
+    registered_sample_loops: []
+    hiccups_sample_loops: []
+    hiccups_cooler_loops: [enabled]
+- text: 'Each sample''s loops are called by Juicer HiCCUPS on its .hic (juicer_tools 1.22.01 hiccups, 5/10/25
+    kb merged, as the lab pipeline calls it, with -k hic_normalization: SCALE, or KR when a selected .hic holds no SCALE; without an assigned GPU, the CPU path searches within 8 Mb of the diagonal), at full depth
     only: the same-depth check of the quantities read from each sample''s loops is not run. Give hiccups_sample_loops:
     [] to call with cooltools dots instead.'
   when:
@@ -173,19 +208,13 @@ features:
     metric: loop_count
   value: value
   what: loops
-card_value:
-  table: loop_pair_retention/summary.tsv
-  where:
-    metric: loop_count
-    sample:
-      not: ''
-  rows_by:
-  - condition
-  value: value
-  label: Loops called in each sample
-  mean: true
+summary:
+  rows:
+  - {table: loop_pair_retention/summary.tsv, where: {metric: loop_count, sample: {not: ''}}, value: value, by: [condition], contrast: loop_count, reason: not_evaluable, label: Loops called in each sample}
+  effect: log2_ratio
 depth_sensitive:
   sensitive: true
+  default_draws: false
   basis: it counts the loops each sample calls on its own, and how many loops a caller finds follows sequencing
     depth
   source: Rao et al. 2014 (loop calls grow with map depth) and Forcato et al. 2017 (caller output depends on depth);
@@ -194,8 +223,23 @@ family: loop_count_per_sample
 golden:
 - loop_measures
 - loop_calls_hiccups
+- juicer_calls_kr_hg19
 - callers
 parameters:
+  hiccups_cooler_loops:
+    level: runtime_slot
+    default_from: loops.hiccups_cooler_calls
+    source:
+    - paper: rao2017
+      where: STAR Methods, Hi-C Data Processing. KR HiCCUPS merges 5, 10 and 25 kb calls.
+    - paper: haarhuis2017
+      where: STAR Methods, Hi-C. HiCCUPS at 5, 10 and 25 kb, with flanking calls merged.
+    alternatives:
+    - value: []
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: dots API defaults at a single resolution. With no registered or native HiCCUPS calls enabled, this is the previous recipe.
   view:
     level: runtime_slot
     default: chrom
@@ -204,11 +248,27 @@ parameters:
       version: 0.7.0
       where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
     - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
+    alternatives:
+    - value: arms
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Dot calling tutorial: expected_cis and dots use view_df from bioframe.make_chromarms.'
   bin_size:
     level: runtime_slot
-    default_from: dataset.finest_shared_resolution:mcool
+    default_from: dataset.finest_shared_resolution:mcool:5000
     source:
-      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+    - library: 'loop scale (vocabulary/scales/loop_bin_size): the finest resolution shared by the selected mcool data;
+        without a resolution every sample has as cooler/mcool (maps from a .hic or Juicer dense matrices), the finest
+        shared resolution at or above 5 kb'
+    - tool: Juicer Tools
+      version: 1.22.01
+      where: 'hiccups without -r runs its default configurations at 5, 10 and 25 kb (HiCCUPSConfiguration.getDefaultSetOfConfigsForUsers,
+        "Default settings for 5kb, 10kb, and 25kb being used"); CustardPy call_HiCCUPS.sh -r defaults to "5000,10000,25000"'
+    - paper: rao2014
+      where: 'HiCCUPS loop calls at 5 and 10 kb, the two lists merged (Extended Experimental Procedures)'
+    - paper: rao2014
+      where: 'Results, In situ Hi-C methodology and maps: the map resolution is the smallest bin size at which at least 80% of the bins have at least 1,000 contacts; calls are made at resolutions the map supports (map_resolution measures it)'
   lambda_bin_fdr:
     level: profile_overridable
     default: 0.1

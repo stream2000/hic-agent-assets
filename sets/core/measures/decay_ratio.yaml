@@ -1,9 +1,12 @@
 kind: measure
 measure: decay_ratio
 title: P(s) against control by distance
-computes: 'log2 of each treated sample''s P(s) over the control''s in log distance bins (10 per decade, fixed edges),
-  judged between 100 kb and 10 Mb: the default of ratio_range, a choice and not a limit of the data. Give ratio_range
-  for shorter or longer distances (e.g. [10000, 10000000] on a 5 kb map); the slope ranges are a separate setting'
+computes: Log2 of each treated sample's P(s) over the control's in log distance bins (10 per decade, fixed edges).
+card_parameter_line:
+  requires: [ratio_range]
+  text: The judged distance range is {range} (ratio_range). The decay slope uses a separate range.
+  parts:
+    range: {param: ratio_range, format: bp_range}
 says: 'At each log distance bin (10 per decade, fixed edges, kept within ratio_range: by default 100 kb-10 Mb),
   each sample''s P(s) (raw contacts at those distances / the chromosome''s raw cis total / pixels, chromosomes averaged)
   against the control: log2 of the treated over the control mean, and over the paired control when pairs are declared.
@@ -173,7 +176,7 @@ limits:
     it is weak; read runs of adjacent bins (the card''s ranges).'
   when: {}
   card: true
-- text: 'The distances judged are a choice, not the data''s limit: ratio_range (default 100 kb-10 Mb, set separately
+- text: 'The distances judged are a choice, not the data''s limit: ratio_range (set separately
     from the slope ranges). Give ratio_range for shorter or longer distances; the lower bound can go down to a few
     bins (e.g. [10000, 10000000] on a 5 kb map; every log bin above the main diagonal is computed the same way). Bins of few pixels (long distances on short chromosomes) are noisy.'
   when: {}
@@ -242,6 +245,9 @@ parameters:
       tool: cooltools
       version: 0.7.0
       where: 'expected_cis view_df=None: expected for whole chromosomes (one region per chromosome)'
+    alternatives:
+    - value: "arms"
+      source: {tool: cooltools, version: 0.7.0, where: "expected_cis with view_df set to arms in the Contacts versus Distance tutorial"}
   contact_decay.bins_per_decade:
     level: locked
     default: 10
@@ -249,3 +255,7 @@ parameters:
       tool: cooltools
       version: 0.7.0
       where: logbin_expected bins_per_order_magnitude=10 (the default), bin_layout fixed
+summary:
+  rows:
+  - {table: decay_bin_values/values.tsv, where: {sample: {not: ''}}, value: probability, by: [low_bp, high_bp, condition], contrast: decay_ratio, label: Contact probability P(s) of each sample in each log distance bin}
+  effect: log2_ratio

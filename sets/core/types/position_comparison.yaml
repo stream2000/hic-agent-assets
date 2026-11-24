@@ -27,6 +27,7 @@ label_columns:
 - condition
 - class
 storage: parquet (+ tsv)
+shape: table
 identity_fields:
 - reference_set
 - groups

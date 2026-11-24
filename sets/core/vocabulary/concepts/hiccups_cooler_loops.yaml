@@ -1,0 +1,8 @@
+name: hiccups_cooler_loops
+type: list[string]
+unit: switch
+means: >-
+  Calls each sample with Juicer HiCCUPS on raw layers from its multiresolution cooler (Juicer pre with KR, 5/10/25 kb merged). Defaults on for per-sample loop counts when every selected cooler holds these layers together and the analysis has not requested chromosome arms. Every sample is called from its raw counts with Juicer KR, so rebalance_samples (fresh cooler weights for the steps that read weights) does not change these calls or switch the panel to another caller. The Java heap is sized from each input (1000 bytes per cis pixel of its largest chromosome at the finest layer, at least 16 GB, at most the free memory the job can use). Juicer computes KR for a chromosome and resolution only when its pixels fit that heap, so one above it gets no KR, HiCCUPS skips it and calls no loops there, and the run states each such chromosome and resolution on the cards (so does a KR that does not converge); the plan cannot list them, because it does not read the coolers' per-chromosome pixel counts. Full depth only. Set [] for the single-layer cooltools dots alternative.
+defaults:
+  default_from: loops.hiccups_cooler_calls
+switch: true

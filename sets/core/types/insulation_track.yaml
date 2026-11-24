@@ -8,6 +8,7 @@ columns:
 - n_valid_pixels_<window>
 - boundary_strength_<window>
 storage: parquet
+shape: table
 prefix: ins
 identity_fields:
 - method

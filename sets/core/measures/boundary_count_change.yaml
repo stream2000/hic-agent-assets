@@ -125,24 +125,11 @@ limits:
   when: {}
 plots:
 - operator: plot_pairs
-card_value:
-  table: sample_pair_difference/pairs.tsv
-  unpair:
-    sample:
-    - sample_a
-    - sample_b
-    condition:
-    - condition_a
-    - condition_b
-    value:
-    - value_a
-    - value_b
-  rows_by:
-  - window_bp
-  - condition
-  value: value
-  label: Selected boundary count in each sample
-  mean: true
+summary:
+  rows:
+  - {table: sample_pair_difference/pairs.tsv, where: {analysis: boundary_count}, value: value, by: [window_bp, condition], unpair: {sample: [sample_a, sample_b], condition: [condition_a, condition_b], value: [value_a, value_b]}, label: Selected boundary count in each sample}
+  - {reading: 'window:w500k', table: sample_pair_difference/pairs.tsv, where: {analysis: boundary_count, window_bp: 500000}, value: value, by: [window_bp, condition], unpair: {sample: [sample_a, sample_b], condition: [condition_a, condition_b], value: [value_a, value_b]}, label: Selected boundary count in each sample (500 kb window)}
+  effect: log2_ratio
 depth_sensitive:
   sensitive: true
   basis: 'a count of called boundaries: how many a caller finds follows depth (245 -> 288 at 8-fold lower depth
@@ -154,6 +141,50 @@ family: boundary_count_change
 golden:
 - boundary_family/
 - boundary_count_change/
+readings:
+  window:
+    kind: sensitivity
+    says: the insulation window
+    options:
+    - name: w200k
+      says: a 200 kb window
+      sets:
+        window: 200000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: none
+      default: true
+    - name: w500k
+      says: a 500 kb window
+      sets:
+        window: 500000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: moderate
+      computed: beside
+  threshold_rule:
+    kind: school
+    says: the rule that turns the insulation track into boundaries
+    options:
+    - name: li
+      says: the cooltools rule, a Li threshold set on each sample's own boundary strengths (the library's default)
+      sets:
+        threshold: Li
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Li' (skimage threshold_li)
+      cost: none
+      default: true
+    - name: crane_delta
+      says: the Crane 2015 rule, the zero crossings of the delta vector of the insulation score, strength below 0.1 removed
+      sets:
+        threshold: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis)'
+      cost: cheap
+      computed: listed
 parameters:
   calls:
     level: runtime_slot
@@ -194,13 +225,17 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+      where: "insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries. Li applied; Crane's delta rule is the `crane_delta` option"
     alternatives:
     - value: Otsu
       source:
         tool: cooltools
         version: 0.7.0
         where: insulation threshold='Otsu'
+    - value: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector of the insulation score (100 kb to the left minus 100 kb to the right), boundaries at its positive-to-negative zero crossings, boundary strength below 0.1 removed'
   support_fraction:
     level: profile_overridable
     default: 0.66
@@ -214,6 +249,12 @@ parameters:
     source:
       library: 'which registered calls are read when the registered boundaries are used (files.boundaries, or domain_ends:
         the registered domain calls)'
+    alternatives:
+    - value: domain_ends
+      source:
+        paper: zufferey2018
+        where: 'Results, Comparison of TADs identified by different callers (Fig. 4): compares TAD endpoints including
+          those of Arrowhead. Here the input is the dataset’s registered domain calls.'
   insulation.method:
     level: locked
     default: cooltools
@@ -235,6 +276,14 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+  call_boundaries.crane_flank_bp:
+    level: locked
+    default: 100000
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector is taken over 100 kb on each side of a bin; used only with threshold crane_delta'}
+  call_boundaries.crane_min_strength:
+    level: locked
+    default: 0.1
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): boundary strength < 0.1 were removed; used only with threshold crane_delta'}
 id_parts:
   calls:
     cases:

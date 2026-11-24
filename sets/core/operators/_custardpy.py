@@ -4,31 +4,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from hicagent.asset_api import sha256_file
+from hicagent.asset_api import file_record
 
+from . import _chromnames
 from ._common import on_analysed
 
 
 def toolchain():
     return json.loads((Path(__file__).parents[1] / 'references/custardpy.json').read_text())
-
-
-def eigen_product(product, n_eigs):
-    path = Path(product['path'])
-    digest = sha256_file(path)  # Missing products fail even if a shell exited zero.
-    if digest.removeprefix('sha256:') != product['sha256'].removeprefix('sha256:'):
-        raise ValueError(f'CustardPy product differs from registered sha256: {path}')
-    frame = pd.read_csv(path, sep='\t')
-    columns = ['chrom', 'start', 'end', *[f'E{i+1}' for i in range(n_eigs)]]
-    missing = set(columns) - set(frame)
-    if missing:
-        raise ValueError(f'CustardPy eigenvector product lacks named columns {sorted(missing)}: {path}')
-    provenance = dict(product, sha256=digest, reference_implementation=toolchain())
-    # A current image hash cannot establish which image generated an old file.
-    provenance.setdefault('producer_image_sha256', None)
-    provenance.setdefault('command', 'unverified: historical command was not recorded')
-    provenance.setdefault('parameters', 'unverified: historical parameters were not recorded')
-    return frame[columns], provenance
 
 
 def bedpe_product(path):
@@ -55,12 +38,9 @@ def bedpe_product(path):
 def matrix_names(names, chroms):
     """Each chromosome name of a file as the matrix spells it ('chr' added or dropped when the file names it the
     other way); a name the matrix does not have stays as written."""
-    chroms = [str(c) for c in chroms]
-    out = {}
-    for name in dict.fromkeys(map(str, names)):
-        bare = name.removeprefix('chr')
-        out[name] = next((c for c in (name, bare, 'chr' + bare) if c in chroms), name)
-    return out
+    names = list(dict.fromkeys(map(str, names)))
+    renamed = _chromnames.rename(names, [str(c) for c in chroms])
+    return {name: renamed.get(name, name) for name in names}
 
 
 def registered_feature(obj, kind):

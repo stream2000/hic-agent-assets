@@ -21,12 +21,14 @@ source:
     random_positions
 fragment: boundary-peaks
 output: rates
+secondary_outputs: [{fragment: boundary-peaks, output: peak_null}]
 depends:
 - combine_peaks
 - overlap_intervals
 - set_retention
 - group_rates
 - random_positions
+- association_null
 bias: Retention status is set per treated replicate (per-replicate rows), not "called in any replicate" (the union
   enlarges the retained set and changes the denominator).
 baselines:
@@ -142,6 +144,7 @@ delivers:
   - fold_over_random
   - p_above_random
   - reading
+  - replicate_rule
   where:
     replicate_rule: this_replicate
   note: 'right_condition names whose peaks are read: the control condition''s (the reference peaks, the boundaries
@@ -199,6 +202,45 @@ delivers:
     analysis: peak_overlap
   note: Each sample's calls replaced by random evaluable bins on the same chromosome, as many, with the same extension
     and overlap rule.
+- quantity: Peak fraction of each sample's boundaries against a circular-shift null
+  table: association_null/boundary_peak_fraction.tsv
+  columns:
+  - branch
+  - analysis
+  - window_bp
+  - statistic
+  - method
+  - alternative
+  - sample
+  - condition
+  - against_sample
+  - against_condition
+  - against
+  - class
+  - partition
+  - tolerance_bins
+  - tolerance_bp
+  - observed
+  - null_mean
+  - null_low
+  - null_high
+  - fold
+  - difference
+  - effect
+  - effect_kind
+  - p
+  - p_above
+  - p_below
+  - p_floor
+  - B
+  - seed
+  - n_observed
+  - n_against
+  - n_dropped_outside_universe
+  - unit
+  - source
+  - not_evaluable
+  note: "Beside the peak fractions above, for each sample and each condition's combined peaks: observed is the fraction of the sample's evaluable boundaries whose start, widened by peak_flank_bins bins on each side, overlaps a peak (all evaluable boundaries of the sample, not the retained or lost groups, which have their own random expectation above); null_mean the same fraction when the boundaries are moved along each chromosome as a block by one random offset (circular shift, spacing kept; regioneR), B placements (1,000), with its 2.5-97.5 % range; fold the one over the other; p_above and p_below the empirical p of each side, (1 + b) / (1 + B), never below p_floor = 1 / (B + 1); p is the two-sided one. against names the peaks as condition:definition."
 limits:
 - text: 'The chromosome-length check (reference_consistent) cannot tell a peak set from another genome build: a
     peak file gives only lower bounds of the chromosome lengths (its last peak end), and builds such as mm9 and
@@ -215,6 +257,9 @@ limits:
 - text: Peak overlap is done at full depth only.
   when: {}
   card: true
+- text: "The null moves each sample's boundaries along the chromosome without regard to where boundaries can be called, and the peaks stay where they are: the fold says whether boundaries sit nearer peaks than their own spacing alone would give, not why. It reads all evaluable boundaries of a sample; the retained and lost groups keep their own random expectation (random bins in the evaluable universe)."
+  when: {}
+  card: true
 plots:
 - operator: plot_table
   output: rates
@@ -229,121 +274,68 @@ plots:
     filter:
       replicate_rule: this_replicate
     title: boundary groups with a peak (retained / lost), per treated replicate
-card_value:
-- table: group_rates/rates.tsv
-  where:
-    replicate_rule: this_replicate
-    reference_status: retained
-  reference:
-    condition: other
-    right_condition: same
-  rows_by:
-  - window_bp
-  - condition
-  value: frac_with_relation
-  of:
-  - n_with_relation
-  - n_reference
-  label: Retained group with a peak
-  baseline: random_mean
-  baseline_range:
-  - random_low
-  - random_high
-- table: group_rates/rates.tsv
-  where:
-    replicate_rule: this_replicate
-    reference_status: lost
-  reference:
-    condition: other
-    right_condition: same
-  rows_by:
-  - window_bp
-  - condition
-  value: frac_with_relation
-  of:
-  - n_with_relation
-  - n_reference
-  label: Lost group with a peak
-  baseline: random_mean
-  baseline_range:
-  - random_low
-  - random_high
-- table: group_rates/rates.tsv
-  where:
-    replicate_rule: this_replicate
-    reference_status: retained
-  reference:
-    condition: other
-    right_condition: other
-  rows_by:
-  - window_bp
-  - condition
-  each: right_condition
-  value: frac_without_relation
-  of:
-  - n_without_relation
-  - n_reference
-  label: Retained boundaries WITHOUT a peak of the treated condition (share of the retained group, n without / n
-    retained)
-  also:
-  - - share of the initial control boundaries
-    - frac_of_initial_without_relation
-  - - initial control boundaries
-    - n_initial
-- table: group_rates/rates.tsv
-  where:
-    replicate_rule: retained_in_any_replicate
-    reference_status: retained
-  reference:
-    condition: other
-  rows_by:
-  - window_bp
-  - condition
-  each: right_condition
-  value: frac_with_relation
-  of:
-  - n_with_relation
-  - n_reference
-  label: Boundaries retained in any replicate of the condition with a peak (by the condition of the peak set)
-- table: group_rates/rates.tsv
-  where:
-    replicate_rule: retained_in_any_replicate
-    reference_status: retained
-  reference:
-    condition: other
-  rows_by:
-  - window_bp
-  - condition
-  each: right_condition
-  value: frac_without_relation
-  of:
-  - n_without_relation
-  - n_reference
-  label: Boundaries retained in any replicate of the condition WITHOUT a peak (by the condition of the peak set;
-    share of the retained group)
-  also:
-  - - share of the initial control boundaries
-    - frac_of_initial_without_relation
-  - - initial control boundaries
-    - n_initial
-- table: group_rates/rates.tsv
-  where:
-    replicate_rule: retained_in_any_replicate
-    reference_status: lost
-  reference:
-    condition: other
-  rows_by:
-  - window_bp
-  - condition
-  each: right_condition
-  value: frac_with_relation
-  of:
-  - n_with_relation
-  - n_reference
-  label: Boundaries lost in every replicate of the condition with a peak (by the condition of the peak set)
+summary:
+  nulls:
+  - {table: association_null/boundary_peak_fraction.tsv, condition: sample, reference: against}
+  rows:
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained}, value: frac_with_relation, by: [window_bp, condition], label: Retained group with a peak}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained}, value: n_with_relation, by: [window_bp, condition], beside: true, label: Retained group with a peak (n_with_relation)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained}, value: n_reference, by: [window_bp, condition], beside: true, label: Retained group with a peak (n_reference)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained}, value: random_mean, by: [window_bp, condition], beside: true, label: 'Retained group with a peak: baseline (mean)'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained}, value: random_low, by: [window_bp, condition], beside: true, label: 'Retained group with a peak: baseline (random_low)'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained}, value: random_high, by: [window_bp, condition], beside: true, label: 'Retained group with a peak: baseline (random_high)'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: lost}, value: frac_with_relation, by: [window_bp, condition], label: Lost group with a peak}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: lost}, value: n_with_relation, by: [window_bp, condition], beside: true, label: Lost group with a peak (n_with_relation)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: lost}, value: n_reference, by: [window_bp, condition], beside: true, label: Lost group with a peak (n_reference)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: lost}, value: random_mean, by: [window_bp, condition], beside: true, label: 'Lost group with a peak: baseline (mean)'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: lost}, value: random_low, by: [window_bp, condition], beside: true, label: 'Lost group with a peak: baseline (random_low)'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: lost}, value: random_high, by: [window_bp, condition], beside: true, label: 'Lost group with a peak: baseline (random_high)'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained}, value: frac_without_relation, by: [window_bp, condition], label: 'Retained boundaries WITHOUT a peak of the treated condition (share of the retained group, n without / n retained)'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained}, value: frac_of_initial_without_relation, by: [window_bp, condition], beside: true, label: 'Retained boundaries WITHOUT a peak of the treated condition (share of the retained group, n without / n retained): share of the initial control boundaries'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained}, value: n_initial, by: [window_bp, condition], beside: true, label: 'Retained boundaries WITHOUT a peak of the treated condition (share of the retained group, n without / n retained): initial control boundaries'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained}, value: n_without_relation, by: [window_bp, condition], beside: true, label: 'Retained boundaries WITHOUT a peak of the treated condition (share of the retained group, n without / n retained) (n_without_relation)'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained}, value: n_reference, by: [window_bp, condition], beside: true, label: 'Retained boundaries WITHOUT a peak of the treated condition (share of the retained group, n without / n retained) (n_reference)'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: retained}, value: frac_with_relation, by: [window_bp, condition], label: Boundaries retained in any replicate of the condition with a peak (by the condition of the peak set)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: retained}, value: n_with_relation, by: [window_bp, condition], beside: true, label: Boundaries retained in any replicate of the condition with a peak (by the condition of the peak set) (n_with_relation)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: retained}, value: n_reference, by: [window_bp, condition], beside: true, label: Boundaries retained in any replicate of the condition with a peak (by the condition of the peak set) (n_reference)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: retained}, value: frac_without_relation, by: [window_bp, condition], label: Boundaries retained in any replicate of the condition WITHOUT a peak (by the condition of the peak set; share of the retained group)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: retained}, value: frac_of_initial_without_relation, by: [window_bp, condition], beside: true, label: 'Boundaries retained in any replicate of the condition WITHOUT a peak (by the condition of the peak set; share of the retained group): share of the initial control boundaries'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: retained}, value: n_initial, by: [window_bp, condition], beside: true, label: 'Boundaries retained in any replicate of the condition WITHOUT a peak (by the condition of the peak set; share of the retained group): initial control boundaries'}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: retained}, value: n_without_relation, by: [window_bp, condition], beside: true, label: Boundaries retained in any replicate of the condition WITHOUT a peak (by the condition of the peak set; share of the retained group) (n_without_relation)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: retained}, value: n_reference, by: [window_bp, condition], beside: true, label: Boundaries retained in any replicate of the condition WITHOUT a peak (by the condition of the peak set; share of the retained group) (n_reference)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: lost}, value: frac_with_relation, by: [window_bp, condition], label: Boundaries lost in every replicate of the condition with a peak (by the condition of the peak set)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: lost}, value: n_with_relation, by: [window_bp, condition], beside: true, label: Boundaries lost in every replicate of the condition with a peak (by the condition of the peak set) (n_with_relation)}
+  - {table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: lost}, value: n_reference, by: [window_bp, condition], beside: true, label: Boundaries lost in every replicate of the condition with a peak (by the condition of the peak set) (n_reference)}
+  - {reading: 'window:w500k', table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained, window_bp: 500000}, value: frac_with_relation, by: [window_bp, condition], label: Retained group with a peak (the w500k window)}
+  - {reading: 'window:w500k', table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: lost, window_bp: 500000}, value: frac_with_relation, by: [window_bp, condition], label: Lost group with a peak (the w500k window)}
+  - {reading: 'window:w500k', table: group_rates/rates.tsv, where: {replicate_rule: this_replicate, reference_status: retained, window_bp: 500000}, value: frac_without_relation, by: [window_bp, condition], label: 'Retained boundaries WITHOUT a peak of the treated condition (share of the retained group, n without / n retained) (the w500k window)'}
+  - {reading: 'window:w500k', table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: retained, window_bp: 500000}, value: frac_with_relation, by: [window_bp, condition], label: Boundaries retained in any replicate of the condition with a peak (by the condition of the peak set) (the w500k window)}
+  - {reading: 'window:w500k', table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: retained, window_bp: 500000}, value: frac_without_relation, by: [window_bp, condition], label: Boundaries retained in any replicate of the condition WITHOUT a peak (by the condition of the peak set; share of the retained group) (the w500k window)}
+  - {reading: 'window:w500k', table: group_rates/rates.tsv, where: {replicate_rule: retained_in_any_replicate, reference_status: lost, window_bp: 500000}, value: frac_with_relation, by: [window_bp, condition], label: Boundaries lost in every replicate of the condition with a peak (by the condition of the peak set) (the w500k window)}
 family: boundary_peak_fraction
 golden:
 - boundary_family/
+readings:
+  window:
+    kind: sensitivity
+    says: the insulation window
+    options:
+    - name: w200k
+      says: a 200 kb window
+      sets:
+        window: 200000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: none
+      default: true
+    - name: w500k
+      says: a 500 kb window
+      sets:
+        window: 500000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: moderate
+      computed: beside
 parameters:
   window:
     level: runtime_slot
@@ -373,13 +365,17 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+      where: "insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries. Li applied; Crane's delta rule is the `crane_delta` option"
     alternatives:
     - value: Otsu
       source:
         tool: cooltools
         version: 0.7.0
         where: insulation threshold='Otsu'
+    - value: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector of the insulation score (100 kb to the left minus 100 kb to the right), boundaries at its positive-to-negative zero crossings, boundary strength below 0.1 removed'
   support_fraction:
     level: profile_overridable
     default: 0.66
@@ -393,6 +389,12 @@ parameters:
     source:
       library: 'which registered calls are read when the registered boundaries are used (files.boundaries, or domain_ends:
         the registered domain calls)'
+    alternatives:
+    - value: domain_ends
+      source:
+        paper: zufferey2018
+        where: 'Results, Comparison of TADs identified by different callers (Fig. 4): compares TAD endpoints including
+          those of Arrowhead. Here the input is the dataset’s registered domain calls.'
   insulation.method:
     level: locked
     default: cooltools
@@ -439,6 +441,17 @@ parameters:
     default: []
     source:
       library: named sets of the control boundaries; the caller writes each rule
+  null_draws:
+    level: runtime_slot
+    default: 1000
+    source: {library: 'random placements of the spatial null; 1,000 is the count the sources use (Nakato 2023); the p cannot go below 1/(null_draws + 1)'}
+    alternatives:
+    - value: 100
+      source: {tool: regioneR, where: 'permTest ntimes defaults to 100; the p then moves in steps of about 0.01'}
+  null_seed:
+    level: runtime_slot
+    default: 0
+    source: {library: 'seed of the spatial null, for reproducibility'}
 id_parts:
   boundary_source:
     cases:

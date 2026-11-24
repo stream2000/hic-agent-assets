@@ -1,0 +1,4 @@
+name: delta_value
+type: string
+unit: value column or metric
+means: Wide value column or long-form metric in the sample tables.

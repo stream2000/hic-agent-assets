@@ -1,0 +1,9 @@
+name: orientation_gene_sets
+type: list[string]
+unit: external set names
+means: 'The registered gene annotation (external set of type gene_set: chrom, start, end, strand, one row per gene)
+  whose gene density orients E1 with orientation_track gene_density; one set. With orientation_track gc it is read beside, as
+  the second phasing track: the orientation_agreement table says whether gene density gives E1 the same sign as GC. The dataset''s
+  registered gene annotation fills it when exactly one gene_set is registered (none or several: no second track, said in the table).'
+defaults:
+  default_from: external_sets.gene_set

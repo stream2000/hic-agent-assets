@@ -63,23 +63,15 @@ delivers:
     contacts per 10 million on the chromosome; NaN where either map has a masked bin. branch=depth: the maps were drawn
     to equal cis contacts first; branch=main: full depth (equal_depth false, or the draw could not be made).'
 limits:
-- text: 'No ratio for .hic maps (hic_maps [enabled]): the equal-depth draw needs a cooler''s counts; use the cooler/mcool
-    of the same samples.'
+- text: Equal-depth ratios use cooler counts, converting .hic-only inputs when needed. A native Juicer-only plan (hic_maps enabled and map_equal_depth empty) has no ratio.
   when:
-    hic_maps:
-    - enabled
+    hic_maps: [enabled]
 - text: 'A ratio map is descriptive: it shows where contacts differ, not whether a difference exceeds replicate
     variation.'
   when: {}
-card_value:
-  table: condition_region_maps/ratios.tsv
-  where: {}
-  rows_by:
-  - branch
-  - condition
-  value: value
-  label: 'Mean log2 ratio of the region''s pixels, condition over control (pseudocount and scale in the card head)'
-  mean: true
+summary:
+  rows:
+  - {table: condition_region_maps/ratios.tsv, value: value, by: [branch, condition], label: 'Mean log2 ratio of the region''s pixels, condition over control (pseudocount and scale in the card head)'}
 family: contact_map_ratio
 golden:
 - contact_map
@@ -109,13 +101,20 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: balance (ICE) weight column; the researcher chooses (C-23)
+    alternatives:
+    - value: "NONE"
+      source: {tool: cooler, version: 0.9.3, where: "Cooler.matrix(balance=False) reads raw contacts, exposed here as NONE"}
   hic_normalization:
     level: runtime_slot
-    default: SCALE
+    default_from: dataset.hic_vector:SCALE,KR
     source:
-      tool: juicer_tools
+    - tool: juicer_tools
       version: 1.22.01
-      where: SCALE; open slot (DESIGN §10.3)
+      where: 'SCALE, its default normalization: taken when every selected .hic holds it'
+    - tool: juicer_tools
+      version: 1.9.9
+      where: 'KR, the default of earlier juicer_tools and the Juicer pipelines of that era: taken when every selected
+        .hic holds KR but not all hold SCALE'
   map_equal_depth:
     level: runtime_slot
     default: [enabled]

@@ -3,6 +3,7 @@ description: Loop matching by reference length class — per reference (left_sam
   distance) still matched in the query, and the query loops in the same length range that are new; plus an 'all'
   row.
 storage: parquet (+ tsv)
+shape: table
 prefix: llr
 columns:
 - left_sample

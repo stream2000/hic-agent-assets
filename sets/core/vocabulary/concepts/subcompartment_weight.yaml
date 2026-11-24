@@ -1,0 +1,4 @@
+name: subcompartment_weight
+type: string
+unit: bin column
+means: Multiplicative bin weight for the trans Gaussian HMM. Converted Juicer maps use juicer_gw_kr_mult and Cooler maps use genome-wide ICE weight.

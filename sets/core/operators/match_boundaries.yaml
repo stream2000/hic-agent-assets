@@ -1,7 +1,7 @@
 operators:
   match_boundaries:
     impl: match_boundaries.py
-    does: 'Pairs the control boundary set with each sample''s boundary set by start distance. Two boundaries on one chromosome whose starts differ by at most the tolerance (inclusive) are a pair; all pairs are kept, many-to-one allowed. Tolerance: tolerance_bp, or match_tolerance_bins × the width of the position intervals. relations: each pair, each unmatched control boundary, each new boundary of a sample, named by the sample compared. retained / lost / new / matches: the boundaries the sample matched, the control boundaries it lacks, its new boundaries, and the number of matches of each boundary on both sides. summary: per sample, the number of positions, retained (any boundary matched), fraction, lost and new; with support given (the readings of measure_boundaries) the positions counted are only those evaluable in every measured sample, and only evaluable calls count as retained, the same denominator and rule as set_retention. The summary also counts the query side (n_query; n_query_matched, the sample boundaries with a reference boundary within the tolerance; frac_query_matched); a query set with a draw column (random_positions) is summarised draw by draw (one row per draw, a draw column), as set_retention does, for chance_baseline. With near (a boundary set of the same sample, e.g. its A/B transitions) the near table (empty without near, a table of its own because the deliveries of one step merge only tables with the same columns) holds one row per sample with one 2 x 2 over the reference boundaries counted: retained or lost (as above) against near or far, a reference boundary being near when a boundary of the near set starts within near_tolerance_bins x the near set''s width of its start. Both directions are written out and they are different numbers: frac_near_given_retained = P(near | retained) = n_retained_near / (n_retained_near + n_retained_far), and frac_retained_given_near = P(retained | near) = n_retained_near / (n_retained_near + n_lost_near); likewise _given_lost and _given_far; odds_ratio and the two-sided Fisher exact p_association of the table do not depend on the direction.'
+    does: 'Pairs the control boundary set with each sample''s boundary set by start distance. Two boundaries on one chromosome whose starts differ by at most the tolerance (inclusive) are a pair; all pairs are kept, many-to-one allowed. Tolerance: tolerance_bp, or match_tolerance_bins × the width of the position intervals. relations: each pair, each unmatched control boundary, each new boundary of a sample, named by the sample compared. retained / lost / new / matches: the boundaries the sample matched, the control boundaries it lacks, its new boundaries, and the number of matches of each boundary on both sides. summary: per sample, the number of positions, retained (any boundary matched), fraction, lost and new; with support given (the readings of measure_boundaries) the positions counted are only those evaluable in every measured sample, and only evaluable calls count as retained, the same denominator and rule as set_retention. The summary also counts the query side (n_query; n_query_matched, the sample boundaries with a reference boundary within the tolerance; frac_query_matched); a query set with a draw column (random_positions) is summarised draw by draw (one row per draw, a draw column), as set_retention does, for chance_baseline. With query_universe, only query intervals on the supplied candidate bins are counted and delivered. With near (a boundary set of the same sample, e.g. its A/B transitions) the near table (empty without near, a table of its own because the deliveries of one step merge only tables with the same columns) holds one row per sample with one 2 x 2 over the reference boundaries counted: retained or lost (as above) against near or far, a reference boundary being near when a boundary of the near set starts within near_tolerance_bp of its start (near_tolerance_bins x the near set''s width when near_tolerance_bp is not given); the distance used is delivered in the near_tolerance_bp column of near and subset_near. Both directions are written out and they are different numbers: frac_near_given_retained = P(near | retained) = n_retained_near / (n_retained_near + n_retained_far), and frac_retained_given_near = P(retained | near) = n_retained_near / (n_retained_near + n_lost_near); likewise _given_lost and _given_far; odds_ratio and the two-sided Fisher exact p_association of the table do not depend on the direction.'
     inputs:
       reference:
         type: boundary_set
@@ -9,6 +9,10 @@ operators:
       query:
         type: boundary_set
         count: {min: 1}
+      # Optional candidate bins from random_positions. Restricts the observed query before counting and delivery.
+      query_universe:
+        type: boundary_set
+        count: {min: 0, max: 1}
       support:
         type: boundary_values
         count: {min: 0}
@@ -44,22 +48,23 @@ operators:
     params:
       tolerance_bp: {type: ['int', 'null'], default: null, unit: bp, basis: 'How many bp the starts may differ by to match; null uses match_tolerance_bins.'}
       match_tolerance_bins: {type: int, default: 1, unit: bins, basis: 'How many bins the starts may differ by to match (bin = the width of the position intervals); only used when tolerance_bp is null. The default 1 as in set_retention.'}
-      near_tolerance_bins: {type: int, default: 1, unit: bins, basis: 'Only with near: how many bins of the near set (its interval width) a reference boundary''s start may be from a near-set start to count as near (inclusive). The default 1 is the transition_tolerance_bins default of the boundary-transition-relation fragment.'}
+      near_tolerance_bp: {type: ['int', 'null'], default: null, unit: bp, basis: 'Only with near: how many bp a reference boundary''s start may be from a near-set start to count as near (inclusive); null uses near_tolerance_bins. Independent of the near set''s own bin width.'}
+      near_tolerance_bins: {type: int, default: 1, unit: bins, basis: 'Only with near, and only when near_tolerance_bp is null: how many bins of the near set (its interval width) a reference boundary''s start may be from a near-set start to count as near (inclusive).'}
       subset_name: {type: string, default: '', basis: 'Only with near and subset: the set of the members table (position_sets) read against near and far in subset_near; empty = none.'}
       window: {type: ['int', 'null'], default: null, unit: bp, basis: 'When the left set has no insulation window (e.g. A/B transitions), the window_bp column and subdirectory of the delivered tables use it, not used in the computation; when the left set has a window, the left set''s is used; null adds none.'}
       result_key: {type: string, default: '', basis: 'Analysis label (the analysis column) and subdirectory of the delivered tables; the results of several pairings in one template are kept apart by it; when given, the subdirectory is split further by the sample compared, so per-sample results do not overwrite each other at delivery; not used in the computation.'}
     reads_facts:
       reference: [sample, condition, reference, binning, called_on, derivation, source]
       query: [sample, condition, reference, binning, called_on, derivation, source]
-      support: []
-      near: [sample, condition]
-      subset: []
+      query_universe: [reference]
+      support: [reference]
+      near: [sample, condition, reference]
+      subset: [reference]
     # Reference and query may differ in resolution (e.g. compartment transitions against boundaries); the
     # tolerance is in reference widths, as interval_relations' match was, which also skipped bins_consistent.
     combine_checks: [reference_consistent]
     checks: []
     report: []
-    sources: [interval_relations.py, _custardpy.py]
     reference:
       source: none
       script: interval_relations.py

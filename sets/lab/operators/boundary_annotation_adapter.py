@@ -43,7 +43,8 @@ def run(ctx,inputs,params):
     params=dict(params,gene_id_namespace=namespace)
     for obj in (a,d):
         if obj.facts.get('gene_id_namespace') != namespace:
-            raise ValueError('gene_id_namespace must be declared and match on annotation and processed DE')
+            raise ValueError(f'gene_id_namespace must be declared and match on annotation and processed DE '
+                             f'({namespace}): {obj.object_id} declares {obj.facts.get("gene_id_namespace")}')
     if a.facts.get('coordinate_system') not in ('BED0','0-based half-open'):
         raise ValueError('annotation coordinate_system must declare BED0')
     frame,unmatched=adapt(annotation_frame(a),read_table(d.path)[0],params)

@@ -48,7 +48,7 @@ chromsizes:
     chrX: 156040895
     chrY: 57227415
     chrM: 16569
-  source_accession: Nakato et al. 2023 RPE Control_1 contact map
+  source_accession: Nakato et al. 2023 RPE contact map
   sha256: 5c9bd726e711beeb5375ac17e9d651b043643b3e0d16115b88c229e7eef12595
 chromosome_comparison:
   equal:

@@ -203,6 +203,6 @@ def _factor_lines(delivered, root, params):
     weak = [c for c in conditions if any(str(r.get('evidence', '')).startswith('weak') for r in effects if r['condition'] == c)]
     out.append("- Samples judged inadequate: " + (f"left out of every number above (exclude_samples): {', '.join(left)}" if left else
                                                   "none left out (exclude_samples is empty; to leave one out give it there, to read it apart give it a group of its own in groups)")
-               + ('; conditions with a single sample, weak evidence: ' + ', '.join(weak) if weak else ''))
+               + ('; conditions with a single sample [single sample side]: ' + ', '.join(weak) if weak else ''))
     out += [f"Tables: {tables}", '']
     return out

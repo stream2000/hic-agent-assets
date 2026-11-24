@@ -7,7 +7,9 @@ operators:
       median and mean differences class_a - class_b. Classes are the values of class_column, or with class_sign the
       sign of a numeric class_column ("<column> > 0" vs "<column> < 0" by default). An object of either class without
       a finite value is left out and counted (n_missing); objects in neither class (no class value, or a sign class
-      not compared, e.g. = 0) are counted (n_unclassified). The operator does not know what the objects or the value are.'
+      not compared, e.g. = 0) are counted (n_unclassified). In one-versus-rest mode it makes one row per class
+      against all other labeled objects, adds the Spearman correlation of binary membership with the value, and
+      divides the class median by the corresponding reference median.'
     inputs:
       table:
         type: metric_table
@@ -17,25 +19,31 @@ operators:
         type: metric_table
         files: [result/class_comparison]
     params:
-      value_column: {type: string, basis: 'Column holding the per-object value compared.'}
+      value_column: {type: string, basis: 'Column holding the per-object value compared. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
       value_name: {type: string, default: '', basis: 'Name of the value in the delivered table; empty = value_column.'}
-      class_column: {type: string, basis: 'Column whose values (or sign, with class_sign) give each object''s class.'}
+      class_column: {type: string, basis: 'Column whose values (or sign, with class_sign) give each object''s class. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
       class_sign: {type: bool, default: false, basis: 'Classes are the sign of the numeric class_column instead of its values.'}
       classes: {type: 'list[string]', default: [], basis: 'The two classes compared, class_a first; empty with class_sign = ["<column> > 0", "<column> < 0"].'}
       class_pairs: {type: 'list[list[string]]', default: [], basis: 'Several comparisons of the same table, one row each per by-group: a list of [class_a, class_b]; empty = the one pair in classes. n_unclassified of a row counts the objects in neither class of that row.'}
+      one_vs_rest: {type: bool, default: false, basis: 'Compare every observed class to the other observed classes in its group.'}
+      interval_profile: {type: bool, default: true, basis: 'Include membership Spearman and the reference median ratio in one-versus-rest mode.'}
+      reference_condition: {type: [string, 'null'], default: null, basis: 'Condition of the baseline groups in one-versus-rest mode; requires condition in by.'}
+      reference_strata: {type: 'list[string]', default: [], basis: 'Columns in by identifying comparable signals for the reference ratio.'}
+      reference_scope: {type: string, default: reference_class, choices: [reference_class, reference_all, own_all], basis: 'Reference median in the same class, or of every finite interval in a comparable reference track, or (own_all) of every finite interval of the same group itself: the genome-wide median, which needs no reference condition (Rao et al. 2014, Subcompartment Annotation).'}
       by: {type: 'list[string]', default: [], basis: 'Columns giving separate comparisons (e.g. sample, signal); empty = one.'}
       result_key: {type: string, default: comparison, basis: 'Name of the delivered table (result/class_comparison/<result_key>.tsv), one per use so the delivered path does not depend on what else a plan compares; takes no part in computation.'}
     reads_facts:
       table: []
+    min_n: {objects_per_class: 1}
     checks: []
     report: []
-    sources: [_common.py, feature_association.py]
     reference:
-      source: scipy.stats.mannwhitneyu (two-sided; Mann and Whitney 1947); auc = U / (n_a n_b)
+      source: scipy.stats.mannwhitneyu (two-sided; Mann and Whitney 1947), scipy.stats.spearmanr
       script: null
       lines: ''
       same:
       - 'U and p equal scipy.stats.mannwhitneyu(a, b, alternative=''two-sided'') with scipy''s default method on the
         same finite values; mean and median are numpy''s.'
+      - 'The one-versus-rest membership coefficient and p value are scipy.stats.spearmanr on a binary indicator and the finite labeled values.'
       differs:
       - 'Written here: the test is a library call; the class labels by sign follow feature_association.'

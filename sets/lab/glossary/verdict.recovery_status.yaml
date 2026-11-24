@@ -7,10 +7,10 @@ classes:
   partial: partial recovery
   none: no recovery
   not_separable: not separable (reference and treated alike on this quantity)
-legend: 'Recovery: back to the reference level / partial recovery / no recovery / not separable, each clear or marginal.'
+legend: 'Recovery: back to the reference level / partial recovery / no recovery / not separable, each with the margins against the reference and the treated side it rests on.'
 reads: judged as recovery against replicate variation
 judged: where the recovery ended up, against the replicate variation
 filter: recovery
 switch_words:
   recovery: for a recovery condition
-short_legend: 'Recovery classes carry clear or marginal the same way.'
+short_legend: 'Recovery classes are given with their margins against the reference and the treated side.'

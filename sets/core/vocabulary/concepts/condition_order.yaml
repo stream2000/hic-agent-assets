@@ -14,3 +14,5 @@ limits:
   when: {}
 in_question: conditions in order (time points, or treatment then washout); every measure marked with it also reports
   its trend along that order, each step against replicate variation
+takes:
+  series: conditions

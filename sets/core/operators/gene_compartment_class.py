@@ -12,6 +12,8 @@ import numpy as np
 import pandas as pd
 
 from ._common import COORDS, outputs, read_table, write_table
+from ._columns import column_of
+from ._interval_classes import class_intervals
 
 COLUMNS = ['sample', 'condition', 'reference_condition', 'gene_set', 'gene_set_condition', 'gene_id', 'chrom', 'tss',
            'bin_start', 'bin_end', 'e1', 'reference_e1', 'class', 'value']
@@ -26,6 +28,7 @@ def gene_table(obj, value_column):
         extra = read_table(side)[0]
         frame = pd.concat([frame.reset_index(drop=True), extra.drop(columns=[c for c in extra if c in frame]).reset_index(drop=True)], axis=1)
     name = obj.facts.get('sample') or obj.object_id
+    value_column = column_of(frame.columns, value_column)
     if value_column not in frame:
         raise ValueError(f"gene table {name} has no column {value_column!r} (columns: {', '.join(map(str, frame.columns))}); "
                          f"name the value column with gene_value_column")
@@ -65,6 +68,9 @@ def placed(genes, bins, where, e1, reference=None):
     hit = where >= 0
     take = lambda column: np.where(hit, bins[column].reindex(where).to_numpy(), np.nan) if column else np.full(len(genes), np.nan)
     frame = genes.assign(bin_start=take('start'), bin_end=take('end'), e1=take(e1), reference_e1=take(reference))
+    if e1 is None:
+        frame['class'] = bins.interval_class.reindex(where).to_numpy()
+        return frame
     now = sign(frame.e1)
     if reference is None:
         frame['class'] = now
@@ -95,27 +101,56 @@ def check_same_genome(comp, bins, obj, genes):
                          f"map's spelling or select chromosomes the table covers")
 
 
+def labelled_groups(comp, params):
+    table = class_intervals(comp, params['interval_class_column'])
+    chroms = params['chroms']
+    if chroms:
+        table = table.loc[table.chrom.isin(chroms)]
+    sample = comp.facts.get('sample') or comp.object_id
+    samples = table['sample'].fillna(sample) if 'sample' in table else pd.Series(sample, index=table.index)
+    for name, bins in table.groupby(samples, sort=False):
+        bins = bins.sort_values(COORDS).reset_index(drop=True)
+        prior_end = bins.groupby('chrom', sort=False).end.shift()
+        if (bins.start < prior_end).any():
+            raise ValueError(f'class intervals overlap within sample {name}: each TSS needs one class')
+        yield dict(sample=name, condition=comp.facts.get('condition'), reference_condition=None), bins, None, None
+
+
 def run(ctx, inputs, params):
     genes = [(obj, gene_table(obj, params['value_column'])) for obj in inputs['genes']]
+    names = {}
+    multiple_contrasts = sum(bool(obj.facts.get('reference_archive')) for obj, _ in genes) > 1
+    for obj, _ in genes:
+        name = obj.facts.get('sample') or obj.object_id
+        if multiple_contrasts and obj.facts.get('reference_archive'):
+            baseline = obj.facts['reference_condition']
+            name = f"{name} vs {baseline} ({obj.facts['reference_archive']})"
+        names[obj.object_id] = name
     rows = []
     for comp in inputs['compartments']:
-        table = read_table(comp.path)[0].assign(chrom=lambda f: f.chrom.astype(str)).reset_index(drop=True)
-        if comp.type == 'pc1_track':
+        if comp.type not in ('pc1_track', 'compartment_bins'):
+            groups = labelled_groups(comp, params)
+        elif comp.type == 'pc1_track':
+            table = read_table(comp.path)[0].assign(chrom=lambda f: f.chrom.astype(str)).reset_index(drop=True)
             groups = [(dict(sample=comp.facts['sample'], condition=comp.facts.get('condition'), reference_condition=None),
                        table[COORDS + ['E1']], 'E1', None)]
         else:
+            table = read_table(comp.path)[0].assign(chrom=lambda f: f.chrom.astype(str))
             groups = [(dict(sample=None, condition=c, reference_condition=r), part.reset_index(drop=True), 'pc1', 'reference_pc1')
                       for (r, c), part in table.groupby(['reference_condition', 'condition'], sort=False)]
         for key, bins, e1, reference in groups:
             for obj, frame in genes:
                 if params['match_condition'] and obj.facts.get('condition') != key['condition']:
                     continue
+                if (params['match_condition'] and obj.facts.get('reference_archive') and key['reference_condition']
+                        and obj.facts['reference_condition'] != key['reference_condition']):
+                    continue
                 check_same_genome(comp, bins, obj, frame)
                 where = at_bins(frame, bins)
                 rows.append(placed(frame, bins, where, e1, reference).assign(
-                    gene_set=obj.facts.get('sample') or obj.object_id, gene_set_condition=obj.facts.get('condition'), **key))
+                    gene_set=names[obj.object_id], gene_set_condition=obj.facts.get('condition'), **key))
     frame = pd.concat(rows, ignore_index=True)[COLUMNS] if rows else pd.DataFrame(columns=COLUMNS)
-    unpaired = sorted({(o.facts.get('sample') or o.object_id) for o, _ in genes} - set(frame.gene_set))
+    unpaired = sorted(set(names.values()) - set(frame.gene_set))
     if params['match_condition'] and unpaired:
         have = sorted({str(c) for c in frame.condition.dropna()} | {str(c) for comp in inputs['compartments'] for c in
                        ([comp.facts.get('condition')] if comp.type == 'pc1_track' else [])})
@@ -125,8 +160,8 @@ def run(ctx, inputs, params):
                          f"measures, and select that condition")
     meta = dict(position='TSS: start of a + gene, end - 1 of a - gene (0-based); the Hi-C bin containing it',
                 classes='pc1_track: A (E1 > 0), B (E1 < 0); compartment_bins: <reference>-to-<condition> of the '
-                        'condition-mean E1 signs; no E1, E1 = 0 or no bin = no class',
-                gene_sets={(o.facts.get('sample') or o.object_id): dict(condition=o.facts.get('condition'),
+                        'condition-mean E1 signs; supplied intervals: the named label at the TSS; no label = no class',
+                gene_sets={names[o.object_id]: dict(condition=o.facts.get('condition'),
                            source=o.facts.get('source'), object_id=o.object_id) for o, _ in genes},
                 compartments=[c.object_id for c in inputs['compartments']], value_column=params['value_column'])
     # one file per use (result_key), so the delivered path does not depend on what else a plan places

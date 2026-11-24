@@ -84,23 +84,10 @@ limits:
 - text: The matrix 20 kb split uses the coarsest available resolution of at most 10 kb. For coarser maps, including
     coarse .hic conversions, the matrix row gives an empty value and the reason.
   when: {}
-card_value:
-- table: contact_fractions/fractions.tsv
-  where:
-    metric: trans_fraction
-    source: matrix
-  rows_by:
-  - condition
-  value: value
-  of:
-  - numerator
-  - denominator
-  label: trans fraction (contacts between chromosomes over all contacts, from the matrix)
-- table: contact_fractions/fractions.tsv
-  where:
-    metric: cis_long_fraction
-  rows_by:
-  - condition
-  - source
-  value: value
-  label: share of cis contacts at least 20 kb apart ({source})
+
+summary:
+  rows:
+  - {table: contact_fractions/fractions.tsv, where: {metric: trans_fraction, source: matrix}, value: value, by: [condition], label: 'trans fraction (contacts between chromosomes over all contacts, from the matrix)'}
+  - {table: contact_fractions/fractions.tsv, where: {metric: trans_fraction, source: matrix}, value: numerator, by: [condition], beside: true, label: 'trans fraction (contacts between chromosomes over all contacts, from the matrix) (numerator)'}
+  - {table: contact_fractions/fractions.tsv, where: {metric: trans_fraction, source: matrix}, value: denominator, by: [condition], beside: true, label: 'trans fraction (contacts between chromosomes over all contacts, from the matrix) (denominator)'}
+  - {table: contact_fractions/fractions.tsv, where: {metric: cis_long_fraction}, value: value, by: [condition, source], label: 'share of cis contacts at least 20 kb apart ({source})'}

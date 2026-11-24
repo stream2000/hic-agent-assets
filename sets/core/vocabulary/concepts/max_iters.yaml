@@ -3,3 +3,7 @@ type: int
 unit: iterations
 means: Maximum number of balancing iterations (the limit measured in this project after small matrices did not
   converge in 200 iterations, not a field default).
+defaults:
+  default: 2000
+source:
+- library: 'Shared balancing iteration cap (2000) measured in this project after small chromosomes and pooled matrices failed to converge in cooler 0.9.3 balance_cooler''s default 200 iterations; declared once here and referenced by rebalance_matrix, pooled-reference, depth-draw, qc-family, qc-pool, qc-similarity and split_half.'

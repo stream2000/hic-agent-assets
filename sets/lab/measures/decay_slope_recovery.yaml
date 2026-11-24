@@ -140,31 +140,12 @@ limits:
     treated) are close, within the difference of two control replicates, it is unstable and fraction_status says
     unreliable: read the class, not the ratio.'
   when: {}
-card_value:
-- table: recovery_range/summary.tsv
-  where:
-    analysis: decay_slope_recovery_fraction
-  rows_by:
-  - - low_bp
-    - high_bp
-  value: recovery_fraction_of_means
-  label: Recovered fraction ((recovery - treated) / (control - treated); 1 = back to control, 0 = stays at treated)
-  also:
-  - - denominator (control - treated)
-    - denominator
-  - - difference of two control replicates
-    - ruler_max
-- table: recovery_range/summary.tsv
-  where:
-    analysis: decay_slope_recovery_fraction
-  rows_by:
-  - - low_bp
-    - high_bp
-  value:
-    share: fraction_status
-    equals: ok
-  label: 'Denominator larger than the difference of every two control replicates (ok: the fraction is to be read;
-    otherwise given but unreliable)'
+summary:
+  rows:
+  - {table: recovery_range/summary.tsv, where: {analysis: decay_slope_recovery_fraction}, value: recovery_fraction_of_means, by: [low_bp, high_bp], label: 'Recovered fraction ((recovery - treated) / (control - treated); 1 = back to control, 0 = stays at treated)'}
+  - {table: recovery_range/summary.tsv, where: {analysis: decay_slope_recovery_fraction}, value: denominator, by: [low_bp, high_bp], beside: true, label: 'Recovered fraction ((recovery - treated) / (control - treated); 1 = back to control, 0 = stays at treated): denominator (control - treated)'}
+  - {table: recovery_range/summary.tsv, where: {analysis: decay_slope_recovery_fraction}, value: ruler_max, by: [low_bp, high_bp], beside: true, label: 'Recovered fraction ((recovery - treated) / (control - treated); 1 = back to control, 0 = stays at treated): difference of two control replicates'}
+  - {table: recovery_range/summary.tsv, where: {analysis: decay_slope_recovery_fraction}, count: fraction_status, by: [low_bp, high_bp], label: 'Denominator larger than the difference of every two control replicates (ok: the fraction is to be read; otherwise given but unreliable) (rows per fraction_status; the share of ok is its count over the total)'}
 plots:
 - operator: plot_pairs
 depth_sensitive:
@@ -203,6 +184,9 @@ parameters:
       tool: cooltools
       version: 0.7.0
       where: 'expected_cis view_df=None: expected for whole chromosomes (one region per chromosome)'
+    alternatives:
+    - value: "arms"
+      source: {tool: cooltools, version: 0.7.0, where: "expected_cis with view_df set to arms in the Contacts versus Distance tutorial"}
   contact_decay.bins_per_decade:
     level: locked
     default: 10

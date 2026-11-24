@@ -92,6 +92,8 @@ REASON = {
     'single_sample': 'one sample: nothing to pool',
     'check_labels': 'a sample of the condition, or one named after it, may be mislabelled (labels table): check the '
                     'labels before pooling (an outlier under the given labels may be that sample)',
+    'no_scc': 'the SCC of this sample with its replicates was not computed (replicate_similarity says why: a chromosome '
+              'shorter than the SCC window leaves no value): there is nothing to compare, and nothing to pool on',
     'unlabelled': 'no condition label: its replicates are unknown, nothing to compare',
     'no_labels': 'no sample has a condition label: the replicates to compare are unknown, so pooling cannot be judged',
     'one_condition': 'every sample is in one condition: no other condition to compare the replicates against, so the '
@@ -169,7 +171,7 @@ def judge(total, condition_of):
             if len(m) < 2:
                 status = 'no_replicate'
             elif not np.isfinite(own):
-                status = 'no_replicate'
+                status = 'not_evaluable'
             elif not np.isfinite(other) or own >= other:
                 status = 'consistent'
             elif np.isfinite(usual) and own < usual:
@@ -181,12 +183,15 @@ def judge(total, condition_of):
                        f"(SCC {own:.3g})" + (f"; least alike replicate pair elsewhere SCC {usual:.3g}" if np.isfinite(usual) else '')
                        if status in ('outlier', 'closer_to_other') else None)
             rows.append(dict(level='sample', condition=c, sample=s, n_samples=len(m), own_scc=own, own_partner=own_p,
-                             other_scc=other, other_partner=other_p, usual_scc=usual, status=status, reason=REASON[status],
+                             other_scc=other, other_partner=other_p, usual_scc=usual, status=status,
+                             reason=REASON['no_scc' if status == 'not_evaluable' else status],
                              closest=closest))
     for c, m in members.items():
-        status = ('single_sample' if len(m) < 2 else 'review' if any(status_of[s] == 'outlier' for s in m)
+        status = ('single_sample' if len(m) < 2 else 'not_evaluable' if any(status_of[s] == 'not_evaluable' for s in m)
+                  else 'review' if any(status_of[s] == 'outlier' for s in m)
                   else 'not_distinct' if any(status_of[s] == 'closer_to_other' for s in m) else 'poolable')
-        rows.append(dict(level='condition', condition=c, sample=None, n_samples=len(m), status=status, reason=REASON[status]))
+        rows.append(dict(level='condition', condition=c, sample=None, n_samples=len(m), status=status,
+                         reason=REASON['no_scc' if status == 'not_evaluable' else status]))
     return rows
 
 

@@ -120,14 +120,9 @@ limits:
     background (a region holds no inter-chromosomal counts); a lower min_mean_count tests more bin pairs with less
     power each.
   when: {}
-card_value:
-  table: diffhic_bin_pairs/counts.tsv
-  where: {}
-  rows_by:
-  - condition
-  - direction
-  value: n_bin_pairs
-  label: bin pairs at FDR <= {fdr}
+summary:
+  rows:
+  - {table: diffhic_bin_pairs/counts.tsv, value: n_bin_pairs, by: [condition, direction], label: 'bin pairs at FDR <= {fdr}'}
 family: differential_contacts
 golden:
 - differential_contacts

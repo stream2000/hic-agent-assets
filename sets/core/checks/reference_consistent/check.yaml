@@ -6,6 +6,8 @@ requires: 'Lengths of shared chromosomes consistent'
 reads:
 - fact: reference
   of: '*'
+- fact: chrom_lengths
+  of: '*'
 unit: input × chromosome
 hint: 'Rerun with inputs of the same assembly'
 tests:

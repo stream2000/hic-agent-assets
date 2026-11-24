@@ -44,7 +44,14 @@ def source_of(facts):
     sizes = resolution_of(facts)
     kb = all(s % 1000 == 0 for s in sizes)
     size = '/'.join(str(s // 1000 if kb else s) for s in sizes) + (' kb' if kb else ' bp') if sizes else ''
-    return ', '.join(x for x in (detector_of(facts), size) if x)
+    detector = detector_of(facts)
+    derivation = (facts or {}).get('derivation') or {}
+    if derivation.get('method') == 'juicer_tools hiccups':
+        if derivation.get('cpu') is True:
+            detector += ' (CPU, experimental, searches within 8 Mb of the diagonal)'
+        elif derivation.get('cpu') is False:
+            detector += ' (GPU)'
+    return ', '.join(x for x in (detector, size) if x)
 
 
 def joined(names):

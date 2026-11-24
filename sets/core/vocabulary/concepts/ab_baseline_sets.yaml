@@ -1,0 +1,4 @@
+name: ab_baseline_sets
+type: list[string]
+unit: registered processed table names
+means: One caller-supplied baseline compartment table.

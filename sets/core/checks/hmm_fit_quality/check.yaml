@@ -1,0 +1,8 @@
+format: 1
+kind: check
+name: hmm_fit_quality
+title: HMM bin retention and selected restart convergence
+requires: The selected restart reaches the HMM log-likelihood tolerance
+reads:
+- {fact: fit_diagnostics, of: fits}
+unit: sample × fit

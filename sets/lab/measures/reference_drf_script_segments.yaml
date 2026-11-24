@@ -2,13 +2,14 @@ kind: measure
 measure: reference_drf_script_segments
 title: Differential DRF segments called by CustardPy's own script
 says: 'The segment table of Nakato 2023 Fig. 7 as CustardPy''s custardpy_differential_DRF writes it (run unchanged
-  in the CustardPy image, segment_calling=custardpy_script): bins whose treated-group 99% t interval is disjoint
+  in the CustardPy image): bins whose treated-group 99% t interval is disjoint
   from the control group''s and whose |group mean DRF| exceeds the threshold, touching bins joined, with the script''s
   own maxval (signed group mean at the bin of largest absolute value).'
 user_says:
 - Differential DRF segments as the CustardPy script calls them
 - Fig. 7 differential DRF regions
 unit: per genomic segment
+maps: replicates   # independent-unit statistics per bin: the replicates, not their registered merged map beside them
 sign:
   positive: greater relative downstream than upstream interaction enrichment of the treated group
   of:
@@ -56,8 +57,7 @@ delivers:
     DifferentialDRFregions.thre<threshold>.tsv beside it.
 limits:
 - text: The script's maxval is the mean DRF at the bin of largest absolute value over the pandas label slice start:end,
-    which includes the bin that starts at the segment end; it can differ from peak_value of reference_drf_segments,
-    which takes the bins inside the segment.
+    which includes the bin that starts at the segment end; it is not the peak of the bins inside the segment.
   when: {}
 - text: The script has one treated group and one control group with a 99% interval and a median filter of 3 written
     in its code; the group sizes count every sample given, merged maps and single libraries alike.
@@ -68,16 +68,9 @@ definition:
   support: all bins of the chromosomes of the genome table; the first and last 2 Mb have DRF 0
   summary: strict disjoint 99% t intervals AND abs(group mean)>effect_threshold; touching bins joined across signs
   comparison: descriptive per-bin 99% t CI screen, no multiple-testing adjustment
-card_value:
-- table: reference_drf_custardpy/segments.tsv
-  rows_by:
-  - condition
-  value:
-    counts: direction
-    names:
-      positive: positive DRF change
-      negative: negative DRF change
-  label: Script segments by direction
+summary:
+  rows:
+  - {table: reference_drf_custardpy/segments.tsv, count: direction, by: [condition], label: Script segments by direction}
 family: reference_drf_script_segments
 golden:
 - reference_drf
@@ -157,33 +150,14 @@ parameters:
     - tool: custardpy
       version: 3.6.1
       where: custardpy_differential_DRF --thre, default 0.7
-  independent_units:
-    level: runtime_slot
-    default: {}
-    source:
-      library: the caller's sample-to-independent-unit map; empty = the registry grouping or verified registry independence
-        decides
-  min_segment_bins:
-    level: runtime_slot
-    default: 1
-    source:
-      tool: custardpy
-      version: 3.6.1
-      where: 'custardpy_differential_DRF getBedfromList: no length filter, a segment of one bin is kept'
-  merge_direction:
-    level: profile_overridable
-    default: any
-    source:
-      tool: custardpy
-      version: 3.6.1
-      where: 'custardpy_differential_DRF getBedfromList: touching selected bins are joined whatever their sign; same additionally
-        requires one sign'
   profile_flank_bins:
     level: runtime_slot
-    default: 80
+    default: 20
     source:
-      library: bins on each side of a segment midpoint in the aligned profiles; 80 bins = 2 Mb at 25 kb, the extent of the
-        cosine window
+      paper: nakato2023
+      where: 'the authors'' notebook for the PC1 heatmaps around the differential DRF regions (Analysis/09_Interaction_between_two_genomic_regions/Heatmap_of_Eigen_around_diffDRFregions.ipynb,
+        cells 3 and 11: resolution = 25000, figstart = center - 500000, figend = center + 500000): 500 kb = 20 bins
+        on each side of the segment midpoint at 25 kb'
   transition_flank_bp:
     level: runtime_slot
     default: 0
@@ -196,13 +170,19 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: 'eigs_cis: E1, the first eigenvector, is the compartment axis column the transitions and profiles read'
+      where: 'eigs_cis: the E1 column holds the selected compartment axis that the transitions and profiles read'
   compartment_axis:
     level: runtime_slot
-    default: E1
+    default: e1_unless_off_axis
     source:
-      paper: lieberman_aiden2009
-      where: the first eigenvector as the compartment axis, oriented by GC
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
+    - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
+    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor'}
+    alternatives:
+    - value: E1
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
+    - value: gc
+      source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
   view:
     level: runtime_slot
     default: chrom
@@ -237,14 +217,3 @@ parameters:
     default: {}
     source:
       library: display labels (label -> sample) of the similarity table
-  segment_calling:
-    level: runtime_slot
-    default: custardpy_script
-    source:
-    - paper: nakato2023
-      where: 'Fig. 7: the differential DRF segment table is the output of custardpy_differential_DRF'
-    - library: this measure is the script's segment table, so it takes custardpy_script; the other DRF measures default
-        to native and the family default is native (fragment reference-drf-family); a composition naming this measure
-        with one of them on native is refused (D109)
-    - library: native = the engine chain (per-sample DRF, independent-unit intervals, screen, segments); custardpy_script
-        runs CustardPy's own script unchanged in its image

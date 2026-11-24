@@ -4,12 +4,12 @@ name: domain-strength
 does: 'Measures intra-domain contact O/E: each sample''s cis expected (parameters as tad_expected in the main set''s multi-condition-overview); over one set of fixed domains (between adjacent control boundaries of the pooled control map, chromosome ends excluded), the mean of the finite O/E values of the upper-triangle pixels inside each domain, averaged with equal weight over domains into one number per sample; arranged as |log2(Sa/Sb)| for every pair of samples, passed to the replicate-versus-replicate verdict.'
 inputs:
   matrices: {type: matrix}
-  domains: {type: [boundary_set, tad_set], count: {min: 1, max: 1}, basis: 'The fixed domains: the boundaries called on the pooled control map (domains between adjacent boundaries) or a domain set read as its intervals (the control''s pooled Arrowhead domains).'}
+  domains: {type: [boundary_set, tad_set, domain_set], count: {min: 1, max: 1}, basis: 'The fixed domains: the boundaries called on the pooled control map (domains between adjacent boundaries) or a domain set read as its intervals (the control''s pooled Arrowhead domains).'}
 parameters:
   view: {type: string, basis: 'Analysis view: arms (each chromosome arm) or chrom (whole chromosome).'}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity). Null where the window does not choose the pooled positions (the registered domain ends: window.applies_with of the measure): computed once, and its tables have no window_bp column.'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
 - {id: expected, operator: expected, in: {matrix: matrices}, for_each: matrices, params: {view: $view, chroms: $chroms, weight: weight, ignore_diags: 0, smooth: false, aggregate_smoothed: true, smooth_sigma: 0.1, intra_only: true, chunksize: 10000000}, why: 'Denominator of the intra-domain O/E (cis expected, balanced.avg), with the parameters of tad_expected in the main set''s multi-condition-overview.'}
 - {id: values, operator: measure_domains, in: {matrix: matrices, expected: {from: expected.expected, match: sample}, domains: domains}, for_each: matrices, params: {window: $window, depth_seed: $depth_seed, result_key: domain_strength}}

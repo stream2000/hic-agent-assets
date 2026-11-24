@@ -1,0 +1,171 @@
+kind: measure
+measure: feature_recovery
+family: feature_recovery
+title: Which features recover fastest after washout
+says: 'For each fixed feature (a domain) the reading after a recovery time is turned into a recovery fraction, (reading - depleted) / (baseline - depleted), where baseline is the reference (untreated) condition and depleted the fully treated one (Rao 2017). The fractions at the ranking times are summed as the feature''s difference from the median feature, a score, and the features above the 95th and below the 5th percentile of that score are the fast and slow recoverers (tail fraction, ranking times and recovery times are parameters). Each group is described by the median baseline and loss of its features, and by the statistic that selected it. With peak sets named, the share of each group that overlaps a peak is compared with the same share when the group is moved along the genome as a block (circular-shift null): a group chosen by its own score, with no null, is not evidence of enrichment. The depth ratio of the samples read is reported; a count reading is scaled to the shallowest sample (Rao 2017) and a ratio reading (O/E, a share) is not, because a depth factor cancels in it. It does not say whether a feature is weakened by the treatment (domain_per_domain_change) or how strong the domains are (domain_strength).'
+user_says:
+- which domains or features recover fastest after washout
+- rank features by how quickly they come back after the treatment is removed
+- do the fastest and slowest recovering domains differ in their peaks
+unit: recovery fraction (1 = back to the untreated level, 0 = still at the depleted level, not clipped); score = summed difference of recovery fractions from the median feature; share of a group (0 to 1) for the peak overlap
+sign:
+  positive: a higher score is a faster recovery than the median feature
+  of: [score, score_low, score_high, median_score]
+source:
+  paper: [rao2017, north2002]
+  tool: feature_recovery (written here for Rao 2017) on the per-domain readings of measure_domains; association_null (circular shift) for the peak overlap
+fragment: feature-recovery
+output: groups
+secondary_outputs:
+- {fragment: feature-recovery, output: scores}
+- {fragment: feature-recovery, output: medians}
+- {fragment: feature-recovery, output: recovery}
+- {fragment: feature-recovery, output: depth}
+- {fragment: feature-recovery, output: peak_null}
+beside:
+- family: domain-family
+  fragment: feature-recovery
+  bind:
+    values: strength_values
+    peaks: {input: peaks}
+    matrices: {input: matrices, full_only: true}
+  as:
+    recovery_groups: groups
+    recovery_scores: scores
+    recovery_medians: medians
+    recovery_curve: recovery
+    recovery_depth: depth
+    recovery_groups_set: groups_set
+    recovery_peak_null: peak_null
+depends: [feature_recovery, association_null, measure_domains]
+needs:
+  samples: 2
+primary: The features of each tail of the recovery score (fast, slow) and the median loss and baseline of each group
+secondary:
+- the recovery fraction of every feature at every recovery time and its score
+- the share of each group that overlaps a peak set beside its circular-shift null
+- the depth ratio of the samples read
+baselines:
+- the median feature (the score is the difference from it)
+- the circular-shift null of the peak overlap, when peak sets are named
+bias: The groups are cut by the statistic they are then described by, so a difference between the fast and the slow group in the same readings is partly the cut itself; only the peak overlap beside its null, and a mark that did not enter the score, can be read as an association. A feature with a small loss has a noisy recovery fraction (the loss is its denominator), and the loss median of each group is given to show it. Domains are taken as independent.
+verdict: none
+qualifiers: []
+fixed:
+  recovery: (reading - depleted) / (baseline - depleted) of the condition means, not clipped
+  score: sum over the ranking times of the recovery minus the median recovery of the ranked features
+  tails: the groups are cut at tail_fraction and 1 - tail_fraction of the score; a tie at a cut goes to neither tail
+  ranked features: finite baseline, depleted and ranking-time readings, and a positive loss
+  null: each group's intervals moved along their chromosome as one block (circular shift), the same widths and spacing
+depth_sensitive:
+  sensitive: false
+  basis: the readings that feed it are O/E ratios, in which a scalar depth factor cancels; count readings are scaled to the shallowest sample inside the measure
+  source: 'audit-4a OPEN-5 (no depth scaling): Rao 2017 scales observed and expected by contact count; a scalar scaling cancels in an O/E ratio'
+golden:
+- feature_recovery
+parameters:
+  treated_condition:
+    level: runtime_slot
+    default: null
+    source: {library: 'The fully treated condition (the 0 of the recovery fraction) is given by the caller, never guessed from condition names.'}
+  recovery_conditions:
+    level: runtime_slot
+    default: []
+    source:
+    - {paper: rao2017, where: 'The recovery is read at washout time points; which conditions they are depends on the experiment, so the caller names them in time order.'}
+  rank_conditions:
+    level: runtime_slot
+    default: []
+    source:
+    - {paper: rao2017, where: 'The score sums the difference from the median domain at the 40 and 60 min washout points (audit-4a OPEN-5).'}
+    - {library: 'Empty means every recovery condition, since the times of an experiment are not those of the paper.'}
+  recovery_tail_fraction:
+    level: runtime_slot
+    default: 0.05
+    source: {paper: rao2017, where: 'Domains above the 95th and below the 5th percentile of the score are the fast and slow recoverers (audit-4a OPEN-5).'}
+  recovery_metric:
+    level: runtime_slot
+    default: ''
+    source: {library: 'The metric of the per-feature readings; empty is allowed only when they hold one metric (domain_strength delivers one: intra_domain_oe).'}
+  recovery_value_kind:
+    level: runtime_slot
+    default: ratio
+    source:
+    - {library: 'The readings the library delivers per feature (O/E, a share) are depth-free ratios. A table of observed counts is read with counts.'}
+    alternatives:
+    - value: counts
+      source: {paper: rao2017, where: 'Observed contact counts per loop domain, scaled by contact count to the shallowest map (audit-4a OPEN-5).'}
+  recovery_depth_scaling:
+    level: runtime_slot
+    default: shallowest
+    source: {paper: rao2017, where: 'Observed and expected are scaled by contact count to the shallowest map (the 20 min washout), audit-4a OPEN-5; applies to count readings only.'}
+    alternatives:
+    - value: none
+      source: {library: 'The counts are used as they are.'}
+  peak_set:
+    level: runtime_slot
+    default_from: external_sets.peak_set
+    source: {library: 'The peak sets declared for the compared conditions (the rule external_sets.peak_set, the same as every measure that reads peak sets) are compared with the recovery groups against their null; with none registered, and none named, no peak overlap is computed.'}
+  peak_flank_bins:
+    level: runtime_slot
+    default: 0
+    source: {library: 'No widening: a domain overlaps a peak when they share a base. A domain is large against a peak, so a flank would not change the overlap.'}
+  null_draws:
+    level: runtime_slot
+    default: 1000
+    source: {library: 'random placements of the spatial null; 1,000 is the count the sources use (Nakato 2023); the p cannot go below 1/(null_draws + 1)'}
+    alternatives:
+    - value: 100
+      source: {tool: regioneR, where: 'permTest ntimes defaults to 100; the p then moves in steps of about 0.01'}
+  null_seed:
+    level: runtime_slot
+    default: 0
+    source: {library: 'seed of the spatial null, for reproducibility'}
+delivers:
+- quantity: The recovery groups (fast, slow, middle, all ranked features) with their selection statistic, cuts and medians
+  table: feature_recovery/groups.tsv
+  columns: [branch, depth_seed, group, n, n_ranked, n_no_loss, n_missing, tail_fraction, rank_conditions, selected_by, score_low, score_high, median_baseline, median_depleted, median_loss, median_score, n_min, min_n, not_evaluable]
+  note: 'selected_by names the statistic that cut the groups. n_no_loss counts features whose baseline is not above the depleted reading (no recovery fraction); n_missing those with a missing reading. All counts and medians are of the ranked features.'
+- quantity: Median baseline, depleted reading, loss, score and recovery at each time, per group
+  table: feature_recovery/medians.tsv
+  columns: [branch, depth_seed, group, quantity, condition, median, n]
+  note: quantity is baseline, depleted, loss, score or recovery; recovery rows name the recovery condition.
+- quantity: Score and group of every feature
+  table: feature_recovery/scores.tsv
+  columns: [branch, depth_seed, feature_id, chrom, start, end, baseline, depleted, loss, score, rank_fraction, group, n_times, not_evaluable]
+  note: group is empty for a feature that was not ranked, and not_evaluable says why. Coordinates are those of the fixed domains.
+- quantity: Recovery fraction of every feature at every recovery time
+  table: feature_recovery/recovery.tsv
+  columns: [branch, depth_seed, feature_id, condition, baseline, depleted, loss, value, recovery, median_recovery, difference, ranked]
+  note: difference is the recovery minus the median recovery of the ranked features at that time; the score is the sum of it over the ranking times.
+- quantity: Depth of the samples read
+  table: feature_recovery/depth.tsv
+  columns: [branch, depth_seed, sample, condition, contacts, scale_factor, depth_ratio, scaled, depth_note]
+  note: depth_ratio is the deepest over the shallowest contact total of the samples read; scaled says whether the readings were scaled (count readings only).
+- quantity: Peak overlap of each recovery group against a circular-shift null
+  table: association_null/feature_recovery.tsv
+  when: peak_sets
+  columns: [branch, analysis, statistic, method, alternative, sample, condition, against_sample, against_condition, against, class, partition, tolerance_bins, tolerance_bp, observed, null_mean, null_low, null_high, fold, difference, effect, effect_kind, p, p_above, p_below, p_floor, B, seed, n_observed, n_against, n_dropped_outside_universe, unit, source, not_evaluable]
+  note: 'class is the group (fast, slow, middle). observed is the share of the group''s features that overlap a peak of the set named in against; null_mean and its 2.5-97.5 % range are the same share with the group moved along the genome as one block. Read the fast and slow rows against it, not against each other: both were cut by the score.'
+limits:
+- text: 'The groups are cut by the recovery score and then described by readings of the same samples: a difference between them in those readings is partly the cut. Only the peak overlap beside its null, or a mark that did not enter the score, is evidence of an association.'
+  when: {}
+  card: true
+- text: 'No peak set is named, so no group is compared with a peak set and no null is computed: the groups are described by their recovery, loss and baseline only.'
+  when: {peak_sets: []}
+  card: true
+- text: 'The per-feature readings are O/E ratios, which a depth factor leaves unchanged, so no depth scaling is applied (Rao 2017 scales observed counts). The depth ratio of the samples is given in the depth table.'
+  when: {recovery_value_kind: ratio}
+- text: 'A feature with a small loss has a noisy recovery fraction, since the loss is its denominator; compare the median loss of the groups before reading their recovery.'
+  when: {}
+summary:
+  nulls:
+  - {table: association_null/feature_recovery.tsv, condition: sample, reference: against}
+  rows:
+  - {table: feature_recovery/groups.tsv, value: n, by: [group], reason: not_evaluable, label: 'Features in each recovery group (fast = score above the upper cut, slow = below the lower cut; score = summed difference from the median feature of the recovery fraction at the ranking times)'}
+  - {table: feature_recovery/groups.tsv, value: median_loss, by: [group], beside: true, reason: not_evaluable, label: 'Features in each recovery group: median loss (baseline - depleted)'}
+  - {table: feature_recovery/groups.tsv, value: median_baseline, by: [group], beside: true, reason: not_evaluable, label: 'Features in each recovery group: median baseline'}
+  - {table: feature_recovery/groups.tsv, value: score_high, by: [group], beside: true, reason: not_evaluable, label: 'Features in each recovery group: upper score cut'}
+  - {table: feature_recovery/groups.tsv, value: score_low, by: [group], beside: true, reason: not_evaluable, label: 'Features in each recovery group: lower score cut'}
+  - {table: feature_recovery/medians.tsv, where: {quantity: recovery}, value: median, by: [group, condition], label: 'Median recovery fraction of each recovery group at each recovery time (1 = back to the untreated level)'}
+  - {table: feature_recovery/depth.tsv, value: depth_ratio, by: [], label: 'Depth ratio of the samples read (deepest over shallowest contact total; the card names it when it is above 2)'}

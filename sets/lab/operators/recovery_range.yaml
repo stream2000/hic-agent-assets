@@ -21,7 +21,7 @@ operators:
           rows: {branch: main}
           note: 'One row per analysis'
     params:
-      metric: {type: string, basis: 'The per-sample number (a column name of a wide table or a value of metric in a long table), e.g. center_oe of the measure_loops summary.'}
+      metric: {type: string, basis: 'The per-sample number (a column name of a wide table or a value of metric in a long table), e.g. center_oe of the loop_pileup summary.'}
       reference_condition: {type: condition, basis: 'The 100% end of recovery (e.g. untreated).'}
       treated_condition: {type: condition, basis: 'The 0% end of recovery (e.g. degraded); given by the caller, not guessed from names.'}
       recovery_condition: {type: condition, basis: 'Recovery condition (e.g. after washout); given by the caller, not guessed from names.'}

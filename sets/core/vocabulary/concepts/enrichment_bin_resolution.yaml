@@ -1,0 +1,4 @@
+name: enrichment_bin_resolution
+type: "bool"
+unit: switch
+means: "For fold enrichment, count any annotation overlap with a bin as an overlap of the bin (ChromHMM -binres)."

@@ -37,17 +37,19 @@ def run(ctx, inputs, params):
     # chrom=ALL is the genome-wide value: SCC averaged over chromosomes weighted by chrom_length (full length, bp).
     # branch=main is SCC at each sample's own depth; branch=depth (with its seed) on the equal-depth draws.
     ident = dict(branch='depth', depth_seed=int(next(iter(draws.values()))['seed'])) if draws else dict(branch='main')
-    table = with_identity(frame[['sample_a', 'sample_b', 'chrom', 'scc', 'chrom_length']].assign(
+    table = with_identity(frame[['sample_a', 'sample_b', 'chrom', 'scc', 'chrom_length', 'n', 'n_unit', 'min_n', 'not_evaluable', 'left_out']].assign(
         aggregation=np.where(frame.chrom.eq('ALL'), 'genome: chromosome-length-weighted mean (weight chrom_length)',
                              'chromosome')), ident)
     out.files['scc'] = write_table(ctx, where + '/similarity.parquet', table, settings, tsv=True)
     aggregate = frame.loc[frame.chrom.eq('ALL')].set_index(['sample_a', 'sample_b']).scc
-    weighted = frame.loc[frame.chrom.ne('ALL')].groupby(['sample_a', 'sample_b']).apply(
+    # the chromosomes that were computed (a chromosome too short for the window has no value and is left out of ALL)
+    computed = frame.loc[frame.chrom.ne('ALL') & frame.scc.notna()]
+    weighted = computed.groupby(['sample_a', 'sample_b']).apply(
         lambda part: np.average(part.scc, weights=part.chrom_length), include_groups=False)
     write_json(ctx, where + '/validation.json', {
-        'chromosome_weighted_max_abs_error': float((aggregate - weighted).abs().max()),
+        'chromosome_weighted_max_abs_error': float((aggregate - weighted).abs().max()) if len(weighted) else None,
         'self_pair_max_abs_error': float((aggregate.loc[
-            aggregate.index.get_level_values(0) == aggregate.index.get_level_values(1)] - 1).abs().max())})
+            aggregate.index.get_level_values(0) == aggregate.index.get_level_values(1)] - 1).abs().max()) if len(weighted) else None})
     write_json(ctx, where + '/settings.json', settings)
     (root / 'README.md').write_text(
         'HiCRep SCC uses hicreppy smoothing; nonfinite balanced pixels become zero before smoothing. '

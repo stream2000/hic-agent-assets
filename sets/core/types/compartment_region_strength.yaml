@@ -5,6 +5,7 @@ description: Saddle compartment strength per region of one sample, with the geno
   pixel count inside the outer bins; cooltools adds a trans block's transpose, so in trans it counts each finite
   inter-chromosomal pixel twice.
 storage: parquet (+ tsv)
+shape: table
 prefix: crs
 identity_fields: []
 combine_checks: []

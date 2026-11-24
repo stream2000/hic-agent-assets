@@ -12,6 +12,7 @@ set_retention's reference_sample). The verb does not know which quantity it comp
 import pandas as pd
 
 from ._common import identity, outputs, read_table, with_identity, write_table
+from ._columns import column_of
 from .random_positions import BASELINE_COLUMNS, baseline_row, drawn_from
 
 # Identity columns a summary carries (COLUMNS.md); constant within a table, they name the analysis.
@@ -63,7 +64,7 @@ def run(ctx, inputs, params):
                 values = draws[random_metric].to_numpy(float) if draws is not None else []
                 rows.append(baseline_row(row[metric], values, metric=metric,
                                          against=params['against'].format(**row.to_dict()),
-                                         n=row[params['n_column']], universe=universe,
+                                         n=row[column_of(observed.columns, params['n_column'])], universe=universe,
                                          **{k: row[k] for k in used}))
     names = list(dict.fromkeys(k for k in keys if any(k in r for r in rows)))
     rows = [{**{k: '' for k in names}, **row} for row in rows]

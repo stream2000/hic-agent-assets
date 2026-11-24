@@ -1,0 +1,8 @@
+name: domains_from
+type: list[string]
+unit: domain source reading list
+means: 'Whose map the fixed domains between boundaries are called on, as a list of readings: control (the pooled control map, one set for every sample; the first reading) and each_condition (each condition''s own pooled map by the same recipe, each sample measured on its condition''s domains; Bonev 2017). [control] gives the control reading only; [control, each_condition] gives both, the control rows as the primary reading and the each_condition rows beside them under their own analysis names; [each_condition] alone makes each_condition the primary reading. Read for the called domains only (not with arrowhead_positions, tad_sets or the registered domain ends). An explicit value also sets the source for adjacent_domain_contacts unless adjacent_domains_from is given.'
+choices: [[control], [each_condition], [control, each_condition], [each_condition, control]]
+accepts_scalar: true
+defaults:
+  default: [control]

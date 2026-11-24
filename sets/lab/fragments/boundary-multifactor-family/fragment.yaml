@@ -1,6 +1,7 @@
 format: 1
 kind: fragment
 name: boundary-multifactor-family
+bin_size: follows
 does: CustardPy fixed-reference multifactor classification and downstream annotation/enrichment family.
 inputs:
   matrices:
@@ -46,9 +47,11 @@ parameters:
     type: list
     basis: 'Ordered rules {label, when}; all/any/not of {factor, op: gt/ge/lt/le, quantity: delta/value, threshold,
       negative}. All predicate evidence is exported. Used by classification_mode=replicate_vote; leave empty for paper.'
+    default: []
   classification_mode:
     type: string
     basis: "paper (default): Nakato 2023 / classify_boundaries.py, one comparison per factor (that factor's registered map, merged or single, against the reference; delta > delta_threshold), the authors' seven ordered classes, no vote; factor_groups must be exactly loader, cohesin and architectural, each naming one condition, class_rules empty. replicate_vote: your class_rules, with a majority vote over the samples (or condition means) of each factor."
+    default: paper
   delta_threshold:
     type: float
     basis: Nakato 2023 Methods threshold on CustardPy natural log1p scores; never cooltools log2.
@@ -61,12 +64,15 @@ parameters:
   majority_proportion:
     type: float
     basis: Required passing vote proportion; source intends half the comparison samples.
+    default: 0.5
   majority_inclusive:
     type: bool
     basis: False requires strictly more than proportion; True includes equality. Source floor(n/2) bug is not implicit.
+    default: false
   vote_unit:
     type: string
     basis: sample = biological samples vote individually; condition = equally weighted condition means vote.
+    default: sample
   nonboundary_priority:
     type: string
     basis: after_rules reproduces public classifier precedence; before_rules applies reference-score exclusion first.
@@ -92,13 +98,15 @@ parameters:
     type: list[int]
     basis: Extension around boundaries for gene/DE overlap; original permute_boundary_DEG.sh uses 50 kb; supply
       a distance sweep for S5b-style proximity curves.
-  annotation_flank_bp:
+  peak_flank_bp:
     type: int
-    basis: Extension around boundaries for peaks and loop anchors; original Fig5 scripts use overlap.
+    basis: "Extension around boundaries for peak overlap; 0 = the overlap of the authors' permute_boundary_peak.sh (compare_bs -and, no -l); the paper Methods state 50 kb for peaks, give 50000 for that."
+  loop_anchor_flank_bp:
+    type: int
+    basis: "Extension around boundaries for loop-anchor overlap; 0 = either anchor overlapping the boundary, as the authors' permute_boundary_loop.sh (bedtools pairtobed -type either); a loop is counted once."
   de_background_mode:
     type: string
-    basis: gene_subset draws equal-size gene-ID subsets of declared tested genes (original DEG script); boundary_subset
-      draws equal-size subsets of accepted reference boundaries.
+    basis: "gene_subset keeps the boundaries fixed and draws equal-size gene-ID subsets from the declared tested-gene pool (the authors' permute_boundary_DEG.sh; their pool is the union of the protein-coding DEGs of the compared conditions, so give that set as tested_gene_sets for their null); boundary_subset keeps the DE genes fixed and draws equal-size subsets of the accepted reference boundaries (a different null, the S5b-style proximity background). The two answer different questions and are not one quantity. DE rows always draw both: the main columns (random_mean, fold, p_two_sided, universe, n_background_pool) report the chosen mode, and fold_gene_subset, p_two_sided_gene_subset, fold_boundary_subset and p_two_sided_boundary_subset (with their q_bh) give both side by side (empty for a null that was not drawn: gene_subset needs tested_gene_sets); read both before concluding."
   fold_epsilon:
     type: float
     basis: Original BoundaryPeakPermute notebook adds 0.0001 after observed/random_mean before log2.
@@ -111,6 +119,10 @@ parameters:
   window:
     type: int
     basis: CustardPy calceach square side in bp; Nakato 2023 Methods single-window score is 500 kb.
+  scale_windows:
+    type: list[int]
+    basis: 'Multi-scale CustardPy insulation of every map beside the classifier (Nakato 2023 Methods, multi-scale insulation score: 100 kb to 1 Mb); one track per window in one table (window_bp). Empty computes none; the classes read window only.'
+    default: []
   chroms:
     type: list[string]
     basis: Caller-selected chromosomes; empty means every matrix chromosome.
@@ -178,6 +190,10 @@ outputs:
   values:
     type: custard_boundary_values
     from: chain.values
+  scales:
+    type: custard_insulation_track
+    from: chain.scales
+    when: $scale_windows
   deltas:
     type: metric_table
     from: chain.deltas

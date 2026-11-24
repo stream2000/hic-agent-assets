@@ -1,0 +1,32 @@
+operators:
+  subcompartment_mapping:
+    impl: subcompartment_mapping.py
+    does: 'Groups the classes of one subcompartment partition (the joint classes of the odd and even fits are one class each) into A-like and B-like, and names them when a reference partition is given. One row per class in mapping: its bins and bases, the mean E1 over its bins, the Spearman correlation of E1 with its membership across all bins of the sample, and the side (A when both are positive, B when both are negative, blank when they disagree or the sample has no E1 track, with the reason in side_status). With a reference partition (a domain set whose name column labels its intervals) each class also gets the reference name of the greatest Jaccard overlap of bases, with the score, the runner-up and its score; the reference bases are counted only inside the bins the partition covers. Without a reference no class is named. class_segments is the partition''s segments with the name column replaced by the mapped name where the class has one (the former label stays in the class column); with no reference it equals the segments.'
+    inputs:
+      segments: {type: domain_set, count: {min: 1, max: 1}}
+      bins: {type: metric_table, count: {min: 1, max: 1}}
+      e1: {type: pc1_track, count: {min: 0, max: 1}}
+      reference: {type: domain_set, count: {min: 0, max: 1}}
+    outputs:
+      mapping: {type: metric_table, files: [result/subcompartments/<sample>/mapping.parquet, result/subcompartments/<sample>/mapping.tsv]}
+      class_segments:
+        type: domain_set
+        files: [result/subcompartments/<sample>/class_segments.parquet, result/subcompartments/<sample>/class_segments.tsv]
+        identity: {reference: inherit}
+    params: {}
+    reads_facts:
+      segments: [sample, condition, reference]
+      bins: [sample, condition]
+      e1: [sample, condition]
+      reference: [external_set, role, reference]
+    checks: []
+    report: [n_classes, n_named]
+    reference:
+      source: Rao et al. 2014, Cell 159:1665, Results (the classes are grouped by their correlation with compartments A and B and named by their marks) and Extended Experimental Procedures V.a.2
+      script: null
+      lines: ''
+      same:
+      - 'Groups classes by their correlation with the A and B compartments: a class whose members lie on the E1 positive side is A-like, on the negative side B-like.'
+      differs:
+      - 'The Extended Experimental Procedures that give the grouping rule were not available to read, so the side is a library choice: the sign of the class''s mean E1 and of the Spearman correlation of E1 with its membership, which must agree. A class with no E1 track gets no side.'
+      - 'Rao named the classes against marks and his own list of domains. Here a name comes only from a registered reference partition: the greatest Jaccard overlap of bases over the bins the partition covers. No threshold is applied; the score and the runner-up are delivered, and a name two classes share is flagged shared_name.'

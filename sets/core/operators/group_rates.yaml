@@ -59,7 +59,7 @@ operators:
         basis: 'As retained_any of set_retention. Source CONDITION_RULE of group_rates.py (formerly boundary_peak_overlap.py of the main set).'
     checks: []
     report: []
-    sources: [random_positions.py, interval_peak_overlap.py, peak_consensus.py]
+    sources: [interval_peak_overlap.py, peak_consensus.py]
     reference:
       source: none
       script: assets/operators/boundary_peak_overlap.py

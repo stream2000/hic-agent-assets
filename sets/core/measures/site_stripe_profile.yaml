@@ -1,0 +1,179 @@
+kind: measure
+measure: site_stripe_profile
+title: Directional stripe profiles at 1D anchors
+says: >-
+  For each sample, average balanced O/E windows around the same 1D anchors after dividing each window by that
+  sample's chromosome-specific expected at each distance. Read the center row toward lower coordinates (5-prime)
+  and the center column toward higher coordinates (3-prime). With a motif strand column the directions are
+  relative to the motif. A reference condition adds each sample's pointwise difference from the reference
+  sample mean. The paper uses LOESS for display. This measure reports the underlying distance bins. Each profile
+  also gets a reach: the first distance beyond its peak where the running mean of O/E falls to a declared level.
+notes:
+- >-
+  For the van Ruiten et al. (2022) Fig. 4e recipe, supply WT CTCF peaks and set site_flank=3000000,
+  site_top_n=10000, site_rank_column=signalValue and site_summit_column=peak for narrowPeak input.
+  The paper compares the two directional traces by eye, displaying LOESS fits.
+card_parameter_line:
+  requires: [site_flank]
+  text: Stripe profiles use a ±{flank} flank and {anchors}, centered on {center}, {orientation}.{reach}
+  parts:
+    flank: {param: site_flank, format: bp}
+    anchors:
+      param: site_top_n
+      text: 'top {site_top_n:,} anchors ranked by {site_rank_column}'
+      empty: all anchors in input order
+    center:
+      param: site_summit_column
+      text: 'summits from {site_summit_column}'
+      empty: interval midpoints
+    orientation:
+      param: site_strand_column
+      text: 'oriented by {site_strand_column}'
+      empty: in genomic orientation
+    reach:
+      param: site_reach_level
+      text: ' The reach is the first distance past each profile''s peak where its {site_reach_window_bins}-bin running mean of O/E falls to {site_reach_level}.'
+      empty: ''
+user_says:
+- how far does contact enrichment extend upstream and downstream of CTCF peaks
+- compare the 5-prime and 3-prime stripe profiles around the same binding sites
+- average an O/E map around ranked peaks and read out the two stripe directions
+unit: observed over expected (O/E)
+sign: {positive: higher O/E in the sample than in the reference condition, of: [difference]}
+source:
+  paper: [vanruiten2022, flyamer2020, open2c2024]
+  tool: 'coolpup.py 1.1.0 --local --expected and cooltools 0.7.0 expected_cis'
+fragment: site-stripe-profile
+output: profiles
+secondary_outputs:
+- {fragment: site-stripe-profile, output: aggregate}
+- {fragment: site-stripe-profile, output: difference, needs_control: optional}
+depends: [expected, site_stripe_profile, site_stripe_difference]
+needs: {samples: 1}
+primary: Upstream and downstream O/E profiles per sample, with the reach of each direction.
+secondary: [Per-sample aggregate matrix, Pointwise difference against the reference condition]
+baselines: [O/E of one, Mean reference-condition profile when requested]
+verdict: none
+bias: >-
+  Each finite window pixel contributes equally to that sample's mean. Inspect the number of contributing windows
+  when comparing samples because valid bins can differ. Anchor selection and the optional strand orientation
+  determine the population and direction of the profiles.
+fixed:
+  pileup: One on-diagonal window per selected anchor with a complete window. Divide balanced contacts by expected before averaging.
+  expected: Unsmoothed cis balanced.avg per sample, chromosome and distance.
+  reach: 'Per sample and direction, the first distance after the highest point of the running mean (site_reach_window_bins bins, centered) where that mean is at or below site_reach_level. A profile that stays above the level up to its last supported distance gets that distance as a lower bound (reach_flag censored); a profile whose highest point is already at or below the level, or with no finite running mean, gets no distance (not_above_level, no_finite_profile).'
+  directions: Single-bin center row upstream and center column downstream, with offsets from the anchor bin.
+  difference: Non-reference sample O/E minus the equal-weight mean of finite reference-sample O/E at the same direction and distance.
+delivers:
+- quantity: Mean O/E stripe at each direction and distance per sample, with the reach of each direction (the same value on every row of the direction)
+  table: site_stripe_profile/profiles.tsv
+  columns: [sample, condition, direction, distance_bp, value, n_valid, reach_bp, reach_flag]
+- quantity: Aggregate on-diagonal O/E matrix per sample
+  table: site_stripe_profile/aggregate.tsv
+  columns: [sample, condition, offset_row_bp, offset_col_bp, value, n_valid]
+- quantity: Difference from the reference stripe profile
+  table: site_stripe_profile/difference.tsv
+  columns: [sample, condition, direction, distance_bp, value, n_valid, reference_condition, reference_value, n_reference, difference]
+  when: reference_condition
+summary:
+  rows:
+  - {table: site_stripe_profile/profiles.tsv, where: {direction: 5prime, reach_flag: reached}, value: reach_bp, by: [condition], label: 'Reach of the 5prime stripe: the distance where O/E falls to the declared level (bp)'}
+  - {table: site_stripe_profile/profiles.tsv, where: {direction: 5prime, reach_flag: censored}, value: reach_bp, by: [condition], beside: true, label: 'Reach of the 5prime stripe, censored (a lower bound: O/E stays above the level to the end of the profile)'}
+  - {table: site_stripe_profile/profiles.tsv, where: {direction: 3prime, reach_flag: reached}, value: reach_bp, by: [condition], label: 'Reach of the 3prime stripe: the distance where O/E falls to the declared level (bp)'}
+  - {table: site_stripe_profile/profiles.tsv, where: {direction: 3prime, reach_flag: censored}, value: reach_bp, by: [condition], beside: true, label: 'Reach of the 3prime stripe, censored (a lower bound: O/E stays above the level to the end of the profile)'}
+limits:
+- text: Each directional profile is descriptive. In Fig. 4e the LOESS fit and intervals are display choices.
+  when: {}
+- text: The reach is one reading per sample and direction at one declared level. A censored reach is a lower bound, not a distance where the profile ended.
+  when: {}
+family: site_stripe_profile
+golden: [site_stripe_profile, site_stripe_profile_long_flank]
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution
+    source: {tool: coolpuppy, version: 1.1.0, where: 'uses the input cooler resolution; the library selects the finest shared map resolution'}
+  site_flank:
+    level: runtime_slot
+    default: 100000
+    multiple_of: bin_size
+    source: {tool: coolpuppy, version: 1.1.0, where: 'CLI --flank default 100000; 2 * flank + bin_size is the actual side length'}
+    alternatives:
+    - value: 3000000
+      source: {paper: vanruiten2022, where: 'Fig. 4e and Hi-C Methods use a 6 Mb window centered on each peak.'}
+  site_top_n:
+    level: runtime_slot
+    default: null
+    source: {tool: coolpuppy, version: 1.1.0, where: 'CLI uses all features by default; Fig. 4e of vanruiten2022 uses 10000 as a caller setting'}
+    alternatives:
+    - value: 10000
+      source: {paper: vanruiten2022, where: 'Fig. 4e and Hi-C Methods select the top 10,000 WT CTCF peaks.'}
+  site_rank_column:
+    level: runtime_slot
+    default: null
+    source: {library: 'The caller provides the rank column for top N. coolpup.py uses the supplied BED order without ranking. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
+    alternatives:
+    - value: signalValue
+      source: {paper: vanruiten2022, where: 'Use narrowPeak signalValue to implement the top-peak selection in Fig. 4e.'}
+  site_summit_column:
+    level: runtime_slot
+    default: null
+    source: {tool: coolpuppy, version: 1.1.0, where: 'local features are centered on their midpoint; a caller may name a summit offset column. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
+    alternatives:
+    - value: peak
+      source: {paper: vanruiten2022, where: 'Use the narrowPeak summit offset to center the Fig. 4e windows on peaks.'}
+  site_strand_column:
+    level: runtime_slot
+    default: null
+    source: {tool: coolpuppy, version: 1.1.0, where: 'CLI --flip_negative_strand is off by default. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
+  site_ignore_diags:
+    level: runtime_slot
+    default: 2
+    source: {tool: coolpuppy, version: 1.1.0, where: '--ignore_diags default 2, or the map balance mask if larger'}
+  site_reach_level:
+    level: runtime_slot
+    default: 1.0
+    source: {library: 'O/E of one is the expectation itself, no enrichment over the distance expectation, and the baseline of this measure. Neither coolpup.py nor the paper reads a stripe reach (the paper compares the traces by eye), so no standard level exists; this is a library choice.'}
+    alternatives:
+    - value: 1.05
+      source: {library: 'A margin of 5 percent over the expectation; the reach is then read where the stripe is still clearly enriched and is less sensitive to a profile that drifts around one.'}
+  site_reach_window_bins:
+    level: runtime_slot
+    default: 5
+    source: {library: 'A single bin scatters by a few percent around the trend, so the first raw bin at or below the level would follow the scatter. Five bins is a short odd window that smooths it without moving a reach far. No standard window exists; this is a library choice.'}
+    alternatives:
+    - value: 1
+      source: {library: 'Raw bins, no smoothing.'}
+  expected.view:
+    level: locked
+    default: chrom
+    source: {tool: cooltools, version: 0.7.0, where: 'expected_cis view_df=None uses whole chromosomes'}
+    alternatives:
+    - value: arms
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Pileups and CTCF tutorial: expected_cis uses a chromosome-arm view from bioframe.make_chromarms.'
+  expected.smooth:
+    level: locked
+    default: false
+    source: {paper: vanruiten2022, where: 'Fig. 4e normalizes by distance-specific expected before aggregation'}
+  site_stripe_profile.expected_value_col:
+    level: locked
+    default: balanced.avg
+    source: {tool: coolpuppy, version: 1.1.0, where: '--expected selects balanced.avg; each window is divided before averaging'}
+    alternatives:
+    - value: balanced.avg.smoothed
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: pileup expected_value_col can select the region-wise log-smoothed expected_cis column when supplied
+    - value: balanced.avg.smoothed.agg
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: pileup expected_value_col can select the genome-wide log-smoothed expected_cis column when supplied
+  site_stripe_profile.weight:
+    level: locked
+    default: weight
+    source: {tool: coolpuppy, version: 1.1.0, where: '--clr_weight_name default weight'}

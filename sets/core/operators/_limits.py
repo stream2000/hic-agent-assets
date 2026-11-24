@@ -8,6 +8,13 @@ class DataUnavailable(Exception):
     data_unavailable = True
 
 
+class InputFileError(ValueError):
+    """A file this step was given cannot be read (damaged, not the format it claims, a member missing). The engine reads the
+    marker attribute, as it reads data_unavailable, and tells the caller the routes it has; the message states the facts
+    (which file, where, what is wrong) and does not ask for another file."""
+    input_file = True
+
+
 def nothing_to_draw(title, what):
     """The plot of an empty table: unavailable with the reason, not a figure with no panel (or a division by zero)."""
     return DataUnavailable(f'{title}: nothing to draw ({what}; the table it plots has no rows, so there is no figure)')

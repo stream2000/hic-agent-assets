@@ -1,5 +1,6 @@
 """insulation, method custardpy_image: the CustardPy image's own InsulationScore.py (calceach: log1p of the crossing
 rectangle mean over the chromosome mean), one chromosome at a time, on the Juicer dense matrix the lab pipeline reads.
+One window or a list (the multi-scale score): one track per window in one table, window_bp on every row.
 
 - Juicer dense matrices: the registered file of each chromosome.
 - .hic: dumped in the image with CustardPy's own two commands (makeMatrix_intra.sh :67 and :73).
@@ -8,10 +9,11 @@ rectangle mean over the chromosome mean), one chromosome at a time, on the Juice
   sums of the chromosome's intra matrix, their square roots v, and O_ij / (v_i v_j), 0.0 where v is 0 (Juicer leaves
   those pixels out of the dump and the dense step writes 0.0). The scale Juicer gives its vector is not reproduced:
   InsulationScore.py rescales the matrix to a fixed total and calceach divides by the chromosome mean, so the score
-  does not depend on it. On the lab's Control_1 chr21 at 25 kb this matrix equals the .hic's VC_SQRT dump up to that
-  scale (max relative 1.2e-7, the dump's float precision) and the score to 4.6e-9 (impl/graduation/measure-schema/
-  boundary/2b/cooler-vcsqrt). Another normalization from a cooler is refused: KR and SCALE are Juicer's iterative
+  does not depend on it. On a lab map's chr21 at 25 kb this matrix equals the .hic's VC_SQRT dump up to that
+  scale (max relative 1.2e-7, the dump's float precision) and the score to 4.6e-9. Another normalization from a cooler is refused: KR and SCALE are Juicer's iterative
   solvers, not a formula of the counts."""
+from pathlib import Path
+
 import cooler
 import numpy as np
 import pandas as pd
@@ -24,6 +26,7 @@ METHOD = 'CustardPy.calceach.log1p_cross_mean'
 IMAGE_STEP = 100000   # InsulationScore.py computes windows of 100 kb to 1 Mb in steps of 100 kb (MultiInsulationScore)
 FROM_COOLER = ('VC_SQRT',)
 ROWS = 512            # rows of the dense text matrix written at a time
+MULTI = Path(__file__).with_name('custard_multi_insulation.py')   # several windows from one pass of the program
 
 
 def bins_of(sizes, resolution, chrom):
@@ -71,8 +74,9 @@ def cooler_dense(obj, chrom, norm, path):
     return path
 
 
-def _chromosome(ctx, obj, chrom, res, window, norm, commands):
-    """InsulationScore.py of the image on one chromosome's dense matrix; returns the bedGraph as a table."""
+def _chromosome(ctx, obj, chrom, res, windows, norm, commands, several):
+    """InsulationScore.py of the image on one chromosome's dense matrix; returns {window: bedGraph table}. One window
+    runs the program itself; a list runs its own functions once (custard_multi_insulation.py), one bedGraph per window."""
     made = None
     fmt = _juicer.format_of(obj)
     if fmt == _juicer.DENSE:
@@ -85,15 +89,24 @@ def _chromosome(ctx, obj, chrom, res, window, norm, commands):
         matrix = made = cooler_dense(obj, chrom, norm, ctx.tmp / 'dense' / chrom / f'observed.{norm}.matrix')
     prefix = ctx.tmp / 'insulation' / chrom / 'Insulation'
     prefix.parent.mkdir(parents=True, exist_ok=True)
-    fields = dict(matrix=matrix, prefix=prefix, chrom=chrom, resolution=res, window=window)
-    log, command = ctx.container.run('insulation', fields, read=[matrix], log_name=f'insulation.{chrom}')
-    commands['insulation'] = command
-    out = prefix.with_name(prefix.name + f'.{res}.bedGraph')
-    if not out.exists():
-        raise ctx.container.error(f'InsulationScore.py wrote no {out.name} for {chrom}', log)
+    fields = dict(matrix=matrix, prefix=prefix, chrom=chrom, resolution=res)
+    if several:
+        fields.update(script=MULTI, windows=','.join(map(str, windows)))
+        log, command = ctx.container.run('multi_insulation', fields, read=[matrix, MULTI.parent],
+                                         log_name=f'insulation.{chrom}')
+        commands['multi_insulation'] = command
+        outs = {w: prefix.with_name(prefix.name + f'.w{w}.{res}.bedGraph') for w in windows}
+    else:
+        log, command = ctx.container.run('insulation', dict(fields, window=windows[0]), read=[matrix],
+                                         log_name=f'insulation.{chrom}')
+        commands['insulation'] = command
+        outs = {windows[0]: prefix.with_name(prefix.name + f'.{res}.bedGraph')}
+    missing = [p.name for p in outs.values() if not p.exists()]
+    if missing:
+        raise ctx.container.error(f'InsulationScore.py wrote no {", ".join(missing)} for {chrom}', log)
     if made is not None:
         made.unlink(missing_ok=True)
-    return pd.read_csv(out, sep='\t', header=None, names=['chrom', 'start', 'end', 'value'])
+    return {w: pd.read_csv(p, sep='\t', header=None, names=['chrom', 'start', 'end', 'value']) for w, p in outs.items()}
 
 
 def sizes_of(obj):
@@ -108,9 +121,14 @@ def run(ctx, inputs, params):
     fmt = _juicer.format_of(obj)
     sizes, res = sizes_of(obj)
     window = params['window']
-    if window % IMAGE_STEP or not IMAGE_STEP <= window <= 10 * IMAGE_STEP or window % res:
+    several = isinstance(window, list)
+    windows = sorted({int(w) for w in window}) if several else [int(window)]
+    if not windows:
+        raise ValueError('insulation needs at least one window')
+    wrong = [w for w in windows if w % IMAGE_STEP or not IMAGE_STEP <= w <= 10 * IMAGE_STEP or w % res]
+    if wrong:
         raise ValueError(f'InsulationScore.py computes windows that are multiples of {IMAGE_STEP} bp up to {10 * IMAGE_STEP} bp '
-                         f'and a whole number of bins; window={window}, bin {res}')
+                         f'and a whole number of bins; window={wrong[0] if len(wrong) == 1 else wrong}, bin {res}')
     norm = params['normalization'] if fmt == 'cooler' else _juicer.normalization_of(obj, params['normalization'])
     wanted = params['chroms'] or list(sizes)
     if set(wanted) - set(sizes):
@@ -118,14 +136,14 @@ def run(ctx, inputs, params):
     frames, commands = [], {}
     for chrom in wanted:
         bins = bins_of(sizes, res, chrom)
-        table = _chromosome(ctx, obj, chrom, res, window, norm, commands)
-        if len(table) != len(bins) or not (table.start.to_numpy() == bins.start.to_numpy()).all():
-            raise ValueError(f'InsulationScore.py gave {len(table)} bins for {chrom}, the map has {len(bins)}')
-        frames.append(track_rows(bins, table.value.to_numpy(float), window // res))
+        for w, table in _chromosome(ctx, obj, chrom, res, windows, norm, commands, several).items():
+            if len(table) != len(bins) or not (table.start.to_numpy() == bins.start.to_numpy()).all():
+                raise ValueError(f'InsulationScore.py gave {len(table)} bins for {chrom}, the map has {len(bins)}')
+            frames.append(track_rows(bins, table.value.to_numpy(float), w // res).assign(window_bp=w))
     frame = pd.concat(frames, ignore_index=True)
     dense_from = {'cooler': f'{norm} made from the cooler raw counts (juicer_tools VC_SQRT formula)',
                   _juicer.DENSE: 'registered Juicer dense matrices', _juicer.HIC: f'juicer_tools dump observed {norm}'}[fmt]
-    facts = dict(obj.facts, method=METHOD, window=window, weight=None, score_method='custardpy_image',
+    facts = dict(obj.facts, method=METHOD, window=windows if several else windows[0], weight=None, score_method='custardpy_image',
                  implementation='CustardPy image InsulationScore.py', matrix_normalization=norm, dense_from=dense_from,
                  image_commands=commands,
                  normalization='log1p(crossing rectangle mean / chromosome mean including zero edges)',

@@ -1,5 +1,6 @@
 description: per-sample cis expected (contact decay) of one matrix
 storage: parquet
+shape: table
 prefix: exp
 identity_fields:
 - source_matrix

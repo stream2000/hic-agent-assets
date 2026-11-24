@@ -8,12 +8,17 @@ Formats are recognised from the file's own keys, not from its name:
 - Juicer inter.txt / inter_30.txt: `Sequenced Read Pairs:  497,193,265` lines;
 - HiC-Pro .mpairstat (Total_pairs_processed, Reported_pairs) and .mergestat / allValidPairs.mergestat
   (valid_interaction, valid_interaction_rmdup, cis_interaction, trans_interaction, cis_longRange, cis_shortRange).
-Several reports of one sample are read in the registered order; a count the first one gives is not replaced."""
+Several reports of one sample are read in the registered order; a count the first one gives is not replaced.
+
+One number is read from the matrix itself, not from a report: bins_kept_fraction, the share of the matrix's bins that
+carry a finite value in its balancing weight column (the bins the balancing kept; the rest are masked). It is given
+for every sample whether or not a report is registered, and it is a level: no pass mark is set on it."""
 import itertools
 import os
 import re
 from pathlib import Path
 
+import cooler
 import numpy as np
 import pandas as pd
 
@@ -52,7 +57,12 @@ DEFINITIONS = {
     'long_range_fraction': f'cis pairs at least {LONG // 1000} kb apart over all cis pairs',
     'long_short_ratio': f'cis pairs at least {LONG // 1000} kb apart over cis pairs closer than {LONG // 1000} kb',
 }
-METRICS = list(DEFINITIONS)
+METRICS = list(DEFINITIONS)   # the metrics read from the statistics reports
+BINS_KEPT = 'bins_kept_fraction'
+DEFINITIONS[BINS_KEPT] = ('bins with a finite value in the matrix\'s balancing weight column over all bins of that matrix '
+                          '(the bins the balancing kept; the others are masked), at the one resolution the step was '
+                          'given and over every chromosome of the file; read from the matrix, not from a report; a level, '
+                          'with no pass mark')
 
 
 def _number(text):
@@ -123,6 +133,22 @@ def metrics(c, fmt):
     return [(m, *rows[m]) for m in METRICS if rows.get(m) is not None]
 
 
+def bins_kept(obj, weight):
+    """(value, kept bins, bins, note) of one matrix: the share of its bins with a finite value in the weight column.
+    The value is NaN, with the reason in the note, when the matrix cannot be opened or has no such column: a matrix whose
+    kept bins cannot be counted is never given a share."""
+    if not Path(obj.path).exists():
+        return np.nan, None, None, f'the matrix file is not at {obj.path}'
+    try:
+        bins = cooler.Cooler(obj.uri).bins()[:]
+    except (OSError, ValueError, KeyError) as error:
+        return np.nan, None, None, f'the matrix could not be opened ({error})'
+    if weight not in bins:
+        return np.nan, None, len(bins), f"the matrix has no weight column '{weight}'"
+    kept = int(np.isfinite(bins[weight]).sum())
+    return (kept / len(bins) if len(bins) else np.nan), kept, len(bins), ''
+
+
 def batches_of(value):
     """A registered batch as a set of labels (a sample sequenced on several runs lists them all)."""
     if value in (None, '', []):
@@ -175,7 +201,8 @@ DESIGN_COLUMNS = ['level', 'condition_a', 'condition_b', 'status', 'shared_batch
 
 
 def run(ctx, inputs, params):
-    rows, samples, formats, unreadable = [], {}, {}, []
+    rows, samples, formats, unreadable, report_rows, no_bins = [], {}, {}, [], 0, []
+    weight = params.get('weight', 'weight')
     for obj in inputs['matrices']:
         sample, condition = obj.facts['sample'], obj.facts.get('condition')
         batches = batches_of(obj.facts.get('batch'))
@@ -191,14 +218,21 @@ def run(ctx, inputs, params):
                 if name not in have:
                     have[name], origin[name] = value, (fmt, record['path'])
             formats.setdefault(sample, []).append(f"{fmt}: {record['path']}")
-        if not have:
-            continue
-        fmt = origin.get('total', next(iter(origin.values())))[0]
-        for metric, value, numerator, denominator in metrics(have, fmt):
-            rows.append(dict(sample=sample, condition=condition, batch=', '.join(sorted(batches)), metric=metric,
-                             value=float(value), numerator=numerator, denominator=denominator, format=fmt,
-                             source='; '.join(formats[sample]), definition=DEFINITIONS[metric]))
-    if unreadable and not rows and not any(b for _, b in samples.values()):
+        if have:
+            fmt = origin.get('total', next(iter(origin.values())))[0]
+            for metric, value, numerator, denominator in metrics(have, fmt):
+                report_rows += 1
+                rows.append(dict(sample=sample, condition=condition, batch=', '.join(sorted(batches)), metric=metric,
+                                 value=float(value), numerator=numerator, denominator=denominator, format=fmt,
+                                 source='; '.join(formats[sample]), definition=DEFINITIONS[metric]))
+        value, kept, total, note = bins_kept(obj, weight)
+        if note:
+            no_bins.append(f'{sample} ({note})')
+        rows.append(dict(sample=sample, condition=condition, batch=', '.join(sorted(batches)), metric=BINS_KEPT,
+                         value=float(value), numerator=kept, denominator=total, format='matrix',
+                         source=f"{obj.uri}, weight column '{weight}'" + (f': {note}' if note else ''),
+                         definition=DEFINITIONS[BINS_KEPT]))
+    if unreadable and not report_rows and not any(b for _, b in samples.values()):
         raise DataUnavailable(
             f'library QC: none of the {len(unreadable)} registered alignment / pair statistics reports is at its path '
             f'(e.g. {unreadable[0]}), and no batch is registered; correct the paths in the registry')
@@ -217,14 +251,21 @@ def run(ctx, inputs, params):
         'library.tsv: one row per sample and library metric, read from the alignment / pair statistics reports the '
         'dataset registers for the sample (alignment_stats; the format and file in format and source). These numbers '
         'describe the sequenced library before the matrix was built and are not recomputed from the matrix. '
+        'bins_kept_fraction is the one exception, read from the matrix itself (format matrix): the share of its bins '
+        'with a finite value in the balancing weight column (parameter weight), kept bins over all bins, for every '
+        'sample; it is a level, no pass mark is set on it, and a matrix that cannot be opened or has no such column has '
+        'value NaN with the reason in source. '
         'design.tsv: the registered sequencing or library batches (batch) against the conditions: level=dataset '
         'confounded / partial / crossed / not_evaluable, level=pair for each ordered pair of conditions whether they '
         'share a batch. Batches are taken as registered, never guessed from names or numbers.\n'
         + (f'Not read, these registered reports are missing (a sample none of whose '
-           f'reports can be read has no library.tsv rows): {", ".join(unreadable)}\n' if unreadable else ''))
+           f'reports can be read has no report rows in library.tsv): {", ".join(unreadable)}\n' if unreadable else '')
+        + (f'No bins_kept_fraction (value NaN): {"; ".join(no_bins)}\n' if no_bins else ''))
     out = output('library', library, facts={})
     out.files['design'] = layout_path
     out.stats['settings'] = {'long_range_cut': f'{LONG} bp'}
     if unreadable:
         out.stats['unreadable_reports'] = unreadable
+    if no_bins:
+        out.stats['no_bins_kept'] = no_bins
     return out

@@ -1,0 +1,4 @@
+name: expression_min_count
+type: [int, 'null']
+unit: counts
+means: 'Minimum total count in at least one RNA library. Empty keeps all assayed genes.'

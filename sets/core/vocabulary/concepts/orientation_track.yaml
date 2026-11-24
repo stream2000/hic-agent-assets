@@ -1,0 +1,16 @@
+name: orientation_track
+type: string
+unit: track name
+means: 'The track that sets the sign of E1 in each region (positive = A): gc (default), the GC content of each bin
+  from the assembly''s registered GC table, or gene_density, the number of genes of a registered gene annotation
+  (orientation_gene_sets) whose transcription start site falls in the bin (start of a + gene, end - 1 of a - gene),
+  which needs no assembly table and works on contigs without GC (Gu 2026 for the pig, Ensembl gene density per 40 kb
+  window; Gibcus 2018 c-world matrix2compartment). Every E1 of the run (each sample and the pooled control) is
+  oriented by the same track, so signs stay comparable.'
+defaults:
+  default: gc
+limits:
+- text: 'With orientation_track gene_density the sign of E1 follows the gene density of the named annotation, not GC:
+    the pc1_orientation check applies the same rule to gene density.'
+  when:
+    orientation_track: gene_density

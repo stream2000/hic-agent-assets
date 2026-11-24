@@ -35,10 +35,6 @@ operators:
       - reference_set
     checks: []
     report: []
-    sources:
-    - _common.py
-    - compartment_domain_coverage.py
-    - compartment_reference_classes.py
     reference:
       source: Original Analysis/06_TAD_annotation/compare_TAD_histone.sh bedtools
         map -c 4 -o mean

@@ -28,7 +28,6 @@ operators:
       - {objects: [matrices], at_least: 2, otherwise: skip, what: 'samples (it compares pairs of samples)', fix: 'select at least two samples'}
     checks: []
     report: []
-    sources: [_common.py]
     reference:
       source: none
       script: replicate_difference.py

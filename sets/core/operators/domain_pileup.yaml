@@ -1,8 +1,7 @@
 operators:
   domain_pileup:
     impl: domain_pileup.py
-    sources: [_common.py, coolpup_dump.py, overview_science.py, tad_strength.py]
-    does: 'Rescaled local pileup of a set of domains, per sample, by coolpuppy (coolpup.py --local --rescale, Flyamer 2020) in the CustardPy image: every domain of the set is rescaled with its flanks to one square of rescale_size bins (rescale_flank domain sizes on each side, so the domain is the central block) and the windows are averaged as observed over expected. The expected is coolpup.py''s own default, randomly shifted control windows (expected_model shifted_controls, nshifts per domain), or the cooltools cis expected (balanced.avg) given as input expected (expected_model cis_expected, coolpup.py --expected). The domains are a domain or TAD set as it is, or, for a boundary set, the intervals between adjacent boundary starts within each view region of the expected table (as measure_domains forms them). Reads a cooler or mcool; a Juicer .hic is converted to a cooler by the engine before this step. Delivers per sample the pileup matrix and two readouts of it, domain_oe (mean of the domain block of the rescaled matrix) and center_oe (mean of the central 3 x 3 pixels); the changes against the reference condition come from compare_to_reference.'
+    does: 'Rescaled local pileup of a set of domains, per sample, by coolpuppy (coolpup.py --local --rescale, Flyamer 2020) in the CustardPy image: every domain of the set is rescaled with its flanks to one square of rescale_size bins (rescale_flank domain sizes on each side, so the domain is the central block) and the windows are averaged as observed over expected. The expected is coolpup.py''s own default, randomly shifted control windows (expected_model shifted_controls, nshifts per domain), or the cooltools cis expected (balanced.avg) given as input expected (expected_model cis_expected, using the coolpuppy API with a typed chromosome view). The domains are a domain or TAD set as it is, or, for a boundary set, the intervals between adjacent boundary starts within each view region of the expected table (as measure_domains forms them). Reads a cooler or mcool; a Juicer .hic is converted to a cooler by the engine before this step. Delivers per sample the pileup matrix and two readouts of it, domain_oe (mean of the domain block of the rescaled matrix) and center_oe (mean of the central 3 x 3 pixels); the changes against the reference condition come from compare_to_reference.'
     inputs:
       matrix:
         type: matrix
@@ -10,7 +9,7 @@ operators:
       domains:
         type: [boundary_set, tad_set, domain_set]
         count: {min: 1, max: 1}
-        basis: 'The domains piled up: a domain or TAD set (called or imported), or a boundary set whose adjacent boundaries bound the domains.'
+        basis: 'The domains piled up: a domain or TAD set (called or imported), or a boundary set whose adjacent boundaries bound the domains. A per-condition boundary set (condition_boundaries) is read at the rows of the sample''s own condition and the step''s window.'
       expected:
         type: expected_table
         count: {min: 0, max: 1}
@@ -37,24 +36,25 @@ operators:
       seed: {type: int, default: 42, basis: 'Seed of the random control shifts, only for reproducibility (coolpup.py --seed; one coolpup.py process per domain set with -p 1, so the same inputs and seed give the same pileups whatever the cores of the run). 42 is arbitrary; not read with cis_expected.'}
     reads_facts:
       matrix: [sample, condition, replicate, resolutions, normalizations]
-      domains: [called_on]
+      domains: [called_on, per_condition]
       expected: [source_matrix, view, weight_column, ignore_diags]
     checks: []
     report: [windows_piled]
     container:
       image: custardpy-3.6.1
-      memory: {peak_gb: 6, basis: 'Measured with the RPE 25 kb Control_1 cooler, one class of about 1100 domains: well under 6 GB (the benchmark host 2026-11-16).'}
+      memory: {peak_gb: 6, basis: 'Measured with an RPE 25 kb control cooler, one class of about 1100 domains: well under 6 GB (the benchmark host 2026-11-16).'}
       commands:
         pileup: [coolpup.py, '{cool}', '{bed}', --features_format, bed, --local, --rescale, --rescale_size, '{rescale_size}', --rescale_flank, '{rescale_flank}', --nshifts, '{nshifts}', --minshift, '{minshift}', --maxshift, '{maxshift}', --ignore_diags, '{ignore_diags}', --clr_weight_name, '{weight}', --seed, '{seed}', -p, '1', --outname, '{out}']
-        pileup_expected: [coolpup.py, '{cool}', '{bed}', --features_format, bed, --local, --rescale, --rescale_size, '{rescale_size}', --rescale_flank, '{rescale_flank}', --expected, '{expected}', --view, '{view}', --ignore_diags, '{ignore_diags}', --clr_weight_name, '{weight}', -p, '1', --outname, '{out}']
+        pileup_expected: [python, '{script}', '{cool}', '{bed}', '{expected}', '{view}', '{weight}', '{rescale_size}', '{rescale_flank}', '{ignore_diags}', '{out}']
         dump: [python, '{script}', '{clpy}', '{matrix}', '{info}']
     reference:
       source: 'coolpup.py 1.1.0 --local --rescale (Flyamer 2020, Bioinformatics 36:2980; Flyamer 2017, Nature 544:110 for the average rescaled TAD); CustardPy image 3.6.1 (coolpuppy 1.1.0, cooltools 0.7.0)'
       script: 'the lab operator compartment_domain_pileup (Analysis/02_TAD_Average_plot/coolpup.sh of the authors'' analysis copy: coolpup.py <cool> <domain bed> --rescale --local), generalised: the same call on any set of domains'
       lines: coolpup.py ... --local --rescale [--expected]
       same:
-      - 'The same program and options: coolpup.py --local --rescale on a three-column domain bed, rescale_size 99, rescale_flank 1.0, nshifts 10, minshift 100 kb, maxshift 1 Mb, ignore_diags 2, balanced weights; with cis_expected the cooltools expected_cis table of the sample through --expected.'
+      - 'The same program and options: coolpup.py --local --rescale on a three-column domain bed, rescale_size 99, rescale_flank 1.0, nshifts 10, minshift 100 kb, maxshift 1 Mb, ignore_diags 2, balanced weights; with cis_expected the cooltools expected_cis table of the sample passed to the same coolpuppy pileup API the CLI uses.'
       differs:
+      - 'The cis expected route passes a bioframe view directly to coolpuppy so numeric chromosome names remain strings.'
       - 'The domains are read from a registered set (a boundary set is cut into the intervals between adjacent boundaries) instead of an annotation table of classes; one pileup per set, the label all.'
       - 'coolpup.py runs with -p 1 (a seeded pool draws shifted controls in a scheduling order, so -p 2 or more is not repeatable); see the lab operator compartment_domain_pileup.'
       - 'The readouts domain_oe and center_oe are summaries written here; coolpup.py writes the matrix (plotpup.py plots it, --enrichment 3 prints the central 3 x 3 mean). The masked near-diagonal band (0 in coolpuppy 1.1.0''s output) is NaN here and left out of both means.'

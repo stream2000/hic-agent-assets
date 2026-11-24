@@ -1,5 +1,6 @@
 description: compartment segments
 storage: parquet (+ tsv)
+shape: table
 prefix: csg
 identity_fields: []
 combine_checks: []

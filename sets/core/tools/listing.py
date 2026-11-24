@@ -7,6 +7,8 @@
   on the row ("missing: peak_sets"), the row is not hidden. Optional filters narrow the list (family, needs, verdict,
   keywords with the glossary's synonyms, each keyword its own group of hits). Over the page budget the list folds to
   one line per family, and family= opens one.
+- search(): the measures whose entries match the words of a phrase, ranked by how many of its words (and glossary
+  concepts) they match; the engine's coverage lists them as candidates for a part no measure answers.
 - compact(): the same two lists as find's first page shows them, one line per question and per measure, while both
   fit in COMPACT_BUDGET; above it one line per family.
 - same_measures(): the compose plan's check that a question computes the same measures (or these and more) and gives
@@ -24,37 +26,54 @@ SET = TOOLS.parent
 MARK = '# ---- generated below by'
 KINDS = ('measures', 'questions')
 
+# I-text (attitude, 2026-11-24): facts and routes, not orders. Three hard rules, each with its reason; the rest is
+# information. The library is the lab's standard prior, not the boundary of the analysis.
 USAGE = '\n'.join([
-    'How to choose what to compute (rules first).',
-    'Rules: pass the user\'s request to find(question=...) word for word, every time. Never guess a name: every measure '
-    'or question you use comes from a list or a describe page, and you confirm it by compiling (plan_only=true). '
-    '"Cannot be evaluated on this data" is a result: say it, with what would be needed. When the request is ambiguous '
-    '(which samples, what against what, which order), ask the user. Get the plan before running.',
-    'Flow (split the request into its concepts first: which quantities, what is compared with what, the conditions and '
-    'their order, the external sets or files the user brings):',
-    '1. find(question=...) lists every question and every measure, one line each, in a fixed order (nothing is '
-    'ranked; over 25,000 characters one line per family; a later find in the conversation says when they are '
-    'unchanged, describe(names=["lists"]) gives them again). Screen the questions there; the full row (what it delivers and how each is judged, what it gives beyond '
-    'composing its measures, which to take instead) is catalog(kind="questions").',
-    '2. A question matches: describe(names=[its name]) says how to use it (the calls that plan it, the values to give, '
-    'when it does not judge); then ask(question=..., request=the user\'s words, query=its name), explain(request_id=..., '
-    'query=its name, params=...) for its plan, then run(plan_id=...). Only some of its measures wanted: '
-    'params.measures=[those names].',
-    '3. It matches but lacks a measure or two: find those in the measures list (the first page, or catalog(kind="measures")), confirm '
-    'them with describe(names=[...]), then compose(base=its name, add=[those], plan_only=true): its measures and what '
-    'it gives beyond them are kept (drop=[...] leaves some out). Composing its measures plus the new ones by name '
-    'loses that; the plan says what.',
-    '4. No question matches: choose from the measures list (the first page; catalog(kind="measures") has the full '
-    'rows: inputs, verdict, the questions that use it), describe(names=[...]) the ones of interest, then compose(measures=[...], params=..., '
-    'plan_only=true), then the same call without plan_only. A concept with no measure: say the library has none.',
-    'Confirm names by compiling (plan_only=true); a name that does not compile is not a measure. Read the plan\'s units, '
-    'what it cannot judge on this data and its hints. Ambiguity left: ask the user.',
-    'Ways to fetch: catalog(kind=...) whole (folded to one line per family when longer than a page; family= opens '
-    'one), catalog(kind=..., keywords=[...]) one group of hits per keyword (glossary synonyms included; a keyword with no '
-    'hit says so, with the closest names), describe(names=[...]) any name in full (a question: how to use it; a measure; '
-    'an operator; "external_sets": how to declare the user\'s file; "usage": this text). Nothing is ranked. A reply '
-    'longer than 40,000 characters is kept whole in a file and the reply names it, with an index and the start. detail '
-    'reads results.'])
+    'How to use this library.',
+    'What it is: the lab\'s standard, defined way to compute these things. Each measure names its method and source, '
+    'its parameters with where each value comes from and the standard alternatives, and what it cannot judge on given '
+    'data. Use it where it fits; change it with params or the alternatives it offers; where it lacks something, compute '
+    'that part with your own method in the same workspace (a script step in a flow, or a workspace operator), so supplied '
+    'files, receipts and checks stay together. A part of the question the library does not cover is work to do, not a '
+    'result to report.',
+    'Hard rules (three, each for a reason):',
+    '- Pass the user\'s request to find(question=...) word for word, every time: the request is recorded as given and '
+    'the analysis is judged against it.',
+    '- Use only names that appear in a list or on a describe page, and report only numbers a run produced: a guessed '
+    'name or an invented number traces to no receipt. A compiled plan (plan_only=true) shows a name is real.',
+    '- Do not change a definition after seeing an asked result in order to move it toward a conclusion; if you change '
+    'one, report both.',
+    'No one will supply new or replacement files during this session; work with the files given (a damaged file can be read in part, or the part reported as not done with the reason).',
+    'Ways in (nothing is ranked; take any that fits):',
+    '- find(question=...) gives this dataset\'s facts and every question and measure, one line each, in a fixed order '
+    '(over 25,000 characters one line per family; a later find says when they are unchanged, describe(names=["lists"]) '
+    'gives them again). catalog(kind="questions") and catalog(kind="measures") give the full rows (what each delivers '
+    'and how it is judged, inputs, verdict, the questions that use a measure); catalog(kind=..., keywords=[...]) searches '
+    'them with the glossary\'s synonyms.',
+    '- A question that fits brings its defaults, endpoints and limits. describe(names=[its name]) shows the calls that '
+    'plan it, the values to give and when it does not judge; ask(question=..., request=the user\'s words, query=its '
+    'name) and explain(request_id=..., query=its name, params=...) give its plan, run(plan_id=...) runs it. '
+    'params.measures=[those names] keeps only some of its measures; compose(base=its name, add=[...], drop=[...]) adds '
+    'measures and keeps what it gives beyond them (composing its measures by name loses that; the plan says what).',
+    '- Measures without a question: compose(measures=[...], params=...). With plan_only=true it returns the plan '
+    'without running (measures, switches, each parameter\'s value and origin, the coverage of each part, cost); '
+    'run(plan_id=...) runs that plan.',
+    '- A part no measure answers, or a method the library does not have: a script step in a flow (describe(names='
+    '["script"]) has a template), or a workspace operator when it must compose with library operators '
+    '(register_operator; its tool text has a manifest example). It runs your Python in the worker image (numpy, pandas, '
+    'scipy, scikit-learn, cooler, cooltools); a method that needs another tool can add its image, pinned by digest, in '
+    'the same manifest (images:). It stays in this workspace, the run page names it as your step, and it is not added to '
+    'the library. In the answer say what it computes and how it differs from a published method where you know one.',
+    '- A file the user brings (a table, a count matrix, peaks, loops): describe(names=["external_sets"]) says how to '
+    'declare it; once declared it is an input like the dataset\'s own.',
+    'Facts to read as facts: "cannot be evaluated on this data" says that one measure, on these inputs, lacks what it '
+    'names; the part it was for may still be answered by another measure, a switch, or your own step. A plan states its '
+    'units, what it cannot judge on this data and its hints. When the request leaves open a scientific choice that the '
+    'question and the data do not settle (which samples, what against what, which order), ask the user where one is present; otherwise choose, and say which choice and why.',
+    'Ways to fetch: describe(names=[...]) any name in full (a question: how to use it; a measure; an operator; '
+    '"external_sets"; "script"; "usage": this text); catalog(kind=...) whole (folded to one line per family when longer '
+    'than a page; family= opens one). A reply longer than 40,000 characters is kept whole in a file and the reply names '
+    'it, with an index and the start. detail reads results.'])
 
 
 def usage():
@@ -115,9 +134,10 @@ COMPACT_HEAD = {'questions': 'name | what it answers | its measures (* = main) |
 
 
 def _render():
-    """The set's composer, the module the engine loaded (one registry cache: library.module_at keys by content)."""
-    from hicagent.library import module_at
-    return module_at(TOOLS / 'render.py')
+    """The engine's catalog of this set (hicagent.asset_api.measure_index): registry, families, user_says, settable, switches,
+    combined verdicts and comparisons, read from the set's files; made anew for each call, so a file changed on disk is read."""
+    from hicagent.asset_api import measure_index
+    return measure_index(SET)
 
 
 def _find_short():
@@ -376,7 +396,7 @@ def _refuses(lib, name, q, reg):
     out = []
     verdicts = {_verdict(reg.get(e['measure']) or {}) for e in _own(q)}
     if verdicts & JUDGED_BY:
-        out.append('a control with fewer than 2 samples: changes given, not judged; a condition with one sample: weak evidence')
+        out.append('a control with fewer than 2 samples: changes given, not judged; a condition with one sample: judged against the control\'s replicate pairs only ([single sample side])')
     counts = sorted({int(((reg.get(e['measure']) or {}).get('needs') or {}).get('samples') or 0) for e in _own(q)} - {0, 2})
     out += [f'needs {n} samples or more' for n in counts]
     others = [n for n in _listed(lib) if n != name]
@@ -611,6 +631,33 @@ def _matches(row, names):
     return any(_norm(name).strip() and _norm(name) in text for name in names)
 
 
+STOP_WORDS = {'the', 'and', 'for', 'with', 'from', 'into', 'over', 'between', 'among', 'per', 'its', 'their', 'than',
+              'that', 'this', 'are', 'was', 'were', 'has', 'have', 'not', 'any', 'all', 'how', 'what', 'which', 'does', 'each'}
+
+
+def search(lib, dataset, words):
+    """[(measure, missing_or_None)]: the implemented measures whose catalog entries match the words of one phrase, the
+    best match first. A unit of the phrase is one of its distinct words (3 letters or more, not a stop word) or one of the
+    glossary concepts found in it (any alias of the concept); a measure's rank is the number of units its search text
+    contains, ties in catalog order. A measure marked NOT IMPLEMENTED is left out (it cannot be composed). `missing` is
+    the list of what this dataset lacks for the measure (the catalog row's `missing:` part), None when it lacks nothing."""
+    text = str(words)
+    fs = _find_short()
+    glossary = fs._concepts(SET)
+    _, info = glossary
+    units = [{w} for w in dict.fromkeys(re.findall(r'[a-z][a-z0-9]{2,}', _norm(text))) if w not in STOP_WORDS]
+    units += [{alias for alias, (concept, _) in info.items() if concept == c} for c in sorted(fs.terms(text, glossary))]
+    scored = []
+    for order, row in enumerate(_rows(lib, dataset, 'measures')):
+        if 'NOT IMPLEMENTED' in row[6]:
+            continue
+        score = sum(1 for names in units if _matches(row, names))
+        if score:
+            missing = next((f[len('missing: '):].split(', ') for f in row[6].split(' | ') if f.startswith('missing: ')), None)
+            scored.append((-score, order, row[1], missing))
+    return [(name, missing) for _, _, name, missing in sorted(scored)]
+
+
 def _listed(lib):
     """The questions the lists show: the set's and this workspace's saved ones; not a composition made in memory
     by a compose call (it has no file and was not saved)."""
@@ -675,7 +722,10 @@ def listing(lib, dataset, kind, family=None, needs=None, verdict=None, keywords=
         raise ValueError(f'no {kind} family {family!r}; families: ' + ', '.join(families))
     if verdict is not None and (kind != 'measures' or verdict not in VERDICT_FILTER):
         raise ValueError('verdict= filters measures: ' + ', '.join(VERDICT_FILTER))
-    chosen = [r for r in rows if (family is None or r[0] == family) and (needs is None or needs in r[4])
+    takes = _set_params()      # needs= is a parameter name, or a set type: the rows with a parameter that takes sets of it
+    chosen = [r for r in rows if (family is None or r[0] == family)
+              and (needs is None or needs in r[4] or any(needs in (takes.get(p) if isinstance(takes.get(p), list) else [takes.get(p)])
+                                                         for p in r[4]))
               and (verdict is None or r[5] in VERDICT_FILTER[verdict])]
     filters = ', '.join(f'{k}={json.dumps(v, ensure_ascii=False)}' for k, v in
                         (('family', family), ('needs', needs), ('verdict', verdict)) if v is not None)

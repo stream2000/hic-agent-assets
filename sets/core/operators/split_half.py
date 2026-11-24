@@ -18,7 +18,7 @@ import numpy as np
 
 from ._common import HALF, one, output, write_json
 from ._limits import DataUnavailable
-from .merge_replicates import BALANCE, balance_in_memory, balance_like
+from ._balance import BALANCE, balance_chromosomes, balance_in_memory, balance_like
 
 
 def blank_creation_date(path):
@@ -37,6 +37,23 @@ def thinned(clr, half, seed, chunksize):
         yield pixels.loc[pixels['count'] > 0]
 
 
+def source_balance(obj, clr, params):
+    """Use the selected weight's recorded settings, including the Cooler file's bin-column attributes."""
+    balance, inherited = balance_like({k: params[k] for k in [*BALANCE, 'weight', 'chunksize']}, [obj], BALANCE)
+    with clr.open('r') as group:
+        column = group['bins'].get(params['weight'])
+        if column is not None:
+            for key in BALANCE:
+                if key not in inherited and key in column.attrs:
+                    inherited[key] = column.attrs[key].item()
+    if inherited.get('cis_only'):
+        inherited.setdefault('trans_only', False)
+    if inherited.get('trans_only'):
+        inherited.setdefault('cis_only', False)
+    balance.update(inherited)
+    return balance, inherited
+
+
 def run(ctx, inputs, params):
     obj = one(inputs, 'matrix')
     half, seed = int(params['half']), int(params['seed'])
@@ -50,17 +67,30 @@ def run(ctx, inputs, params):
                          dtypes={'count': 'int64'})
     blank_creation_date(path)
     out = cooler.Cooler(str(path))
-    # balanced like the source: the filter and convergence settings its weight column records
-    balance, inherited = balance_like({k: params[k] for k in [*BALANCE, 'weight', 'chunksize']}, [obj])
-    weights, stats = balance_in_memory(out, balance, ctx.nproc)
+    balance, inherited = source_balance(obj, clr, params)
+    scope = params.get('chroms')
+    weights, stats = balance_in_memory(out, balance, ctx.nproc, chroms=scope)
+    chroms = balance_chromosomes(out, scope)
     regions = list(out.chromnames) if balance['cis_only'] else ['ALL']
     converged = np.atleast_1d(stats['converged']).astype(bool)
-    failed = [r for r, ok in zip(regions, converged) if not ok]
+    failed = [r for r, ok in zip(regions, converged) if not ok and (r == 'ALL' or r in chroms)]
+    empty = []
+    if scope:
+        # A chromosome without usable full-map weights cannot contribute to its half-depth ruler.
+        source_weights = clr.bins()[:].get(balance['weight'])
+        empty = [c for c in chroms if not np.isfinite(weights[slice(*out.extent(c))]).any()
+                 and (source_weights is None or np.isfinite(source_weights.iloc[slice(*clr.extent(c))]).any())]
     name = f"{obj.facts['sample']}{HALF}{half}"
-    if failed or not np.isfinite(weights).any():
-        raise DataUnavailable(f"{name} ({int(out.info['sum'])} contacts, {int(out.binsize)} bp bins) cannot be "
-                              f"balanced: {', '.join(failed) or 'every bin'} did not converge in "
-                              f"{balance['max_iters']} iterations or was filtered out")
+    contacts = int(out.info['sum'])
+    bin_size = int(out.binsize)
+    resolution = f'{bin_size / 1000:g} kb' if bin_size >= 1000 else f'{bin_size} bp'
+    if empty or not np.isfinite(weights).any():
+        raise DataUnavailable(f"Split-half ruler not available: {name} has no usable weights at {resolution} on "
+                              f"{', '.join(empty) or 'any chromosome'} ({contacts:,} contacts per half).")
+    if failed:
+        where = 'the whole genome' if failed == ['ALL'] else ', '.join(failed)
+        raise DataUnavailable(f"Split-half ruler not available: halves did not converge at {resolution} "
+                              f"({name}: {contacts:,} contacts per half, after {balance['max_iters']:,} ICE iterations on {where}).")
     split = dict(source_sample=obj.facts['sample'], source_matrix=obj.object_id, half=half, seed=seed,
                  method='binomial thinning p=0.5 per pixel, numpy default_rng((seed, chunk start)); half 2 = n - half 1',
                  chunksize=params['chunksize'], source_contacts=int(clr.info['sum']), contacts=int(out.info['sum']))

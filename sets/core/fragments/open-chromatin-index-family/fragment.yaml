@@ -1,0 +1,35 @@
+format: 1
+kind: fragment
+name: open-chromatin-index-family
+bin_size: follows
+does: One raw-count open chromatin index (distal percentage) track per sample.
+inputs:
+  matrices: {type: matrix}
+  oci_association_signals: {type: signal_track, count: {min: 0, max: 1}}
+parameters:
+  reference_condition: {type: condition, template_measures: [oci_feature_association], basis: Condition on the subtracted side.}
+  signal_track: {type: string, default: registered, template_measures: [oci_feature_association]}
+  bootstrap_reps: {type: int, default: 1000, template_measures: [oci_feature_association]}
+  bootstrap_seed: {type: int, default: 714, template_measures: [oci_feature_association]}
+  null_draws: {type: int, default: 1000, template_measures: [oci_feature_association], basis: 'Random placements of the spatial null of the correlation (the feature track rotated along each chromosome); the p cannot go below 1/(null_draws + 1).'}
+  null_seed: {type: int, default: 0, template_measures: [oci_feature_association], basis: 'Seed of the spatial null of the correlation, only for reproducibility.'}
+  oci_association: {type: 'list[string]', default: []}
+  chroms: {type: 'list[string]', basis: Focal chromosomes.}
+  local_distance_bp: {type: [int, 'null'], default: null, basis: 'Use null for all cis in genome scope. Give a positive cutoff in cis scope.'}
+  oci_distal_scope: {type: string, basis: 'Distal partners, genome or cis.'}
+  oci_max_count: {type: [int, 'null'], basis: Optional upper limit on per-window raw counts.}
+  oci_center_chrom: {type: bool, basis: Subtract the per-chromosome median.}
+  oci_smoothing_bp: {type: int, basis: Smoothing subtraction width in bp.}
+steps:
+- {include: open-chromatin-index, as: ratio, bind: {matrices: matrices}}
+- include: oci-feature-association
+  as: association
+  when: $oci_association
+  bind:
+    tracks: ratio.track
+    oci_association_signals: [{from: oci_association_signals, when: {equals: [$signal_track, registered]}}]
+outputs:
+  associations: {type: metric_table, from: association.associations, when: $oci_association}
+  delta: {type: metric_table, from: association.delta, when: $oci_association}
+  correlation_null: {type: spatial_null, from: association.correlation_null, when: $oci_association}
+  track: {type: metric_table, from: ratio.track}

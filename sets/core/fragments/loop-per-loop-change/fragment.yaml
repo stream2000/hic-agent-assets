@@ -7,7 +7,7 @@ inputs:
 parameters:
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
   noise_quantile: {type: float, basis: 'Noise cutoff for classifying each position (each boundary, each loop): this quantile of the differences between control replicates.'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
 - {id: classes, operator: pair_classes, in: {values: values}, params: {reference_condition: $reference_condition, metric: center_oe, log2: true, noise_quantile: $noise_quantile, depth_seed: $depth_seed}}
 outputs:

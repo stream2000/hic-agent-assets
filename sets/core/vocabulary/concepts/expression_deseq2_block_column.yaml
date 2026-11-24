@@ -1,0 +1,5 @@
+name: expression_deseq2_block_column
+type: [string, 'null']
+unit: sample sheet column
+means: A categorical sample sheet column for the DESeq2 blocking factor. Empty gives ~ condition.
+defaults: {default: null}

@@ -4,3 +4,5 @@ unit: condition list
 means: The conditions compared with the control, the control itself excluded.
 defaults:
   default_from: dataset.other_conditions
+takes:
+  series: conditions

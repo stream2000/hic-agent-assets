@@ -1,0 +1,7 @@
+name: recovery_conditions
+type: list[condition]
+unit: condition list
+means: The recovery (washout) conditions in time order, the time points of a per-feature recovery curve; given by the caller, not guessed from names.
+defaults:
+  default: []
+in_question: the washout or recovery time points after the treated condition, in order (for example 20 min, 40 min, 60 min)

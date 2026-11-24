@@ -1,5 +1,6 @@
 description: raw TAD intervals (e.g. Arrowhead blocks) as intervals, not endpoints
 storage: parquet (+ bed)
+shape: table
 prefix: tad
 identity_fields:
 - called_on

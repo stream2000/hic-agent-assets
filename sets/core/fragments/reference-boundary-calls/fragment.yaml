@@ -16,8 +16,9 @@ parameters:
 steps:
 - {include: pooled-reference, as: pooled_reference}
 - {id: insulation, operator: insulation, in: {matrix: pooled_reference.matrix}, params: {window: $windows, chroms: $chroms}}
-- {id: boundaries, operator: call_boundaries, when: {not: [$registered_sample_boundaries, {equals: [$registered_boundary_source, domain_ends]}]}, in: {track: insulation}, params: {window: $window, threshold: $threshold, support_fraction: $support_fraction}}
-- {id: boundaries, operator: registered_boundary_set, when: [$registered_sample_boundaries, {equals: [$registered_boundary_source, domain_ends]}], in: {matrix: matrices, track: insulation}, params: {window: $window, chroms: $chroms, support_fraction: $support_fraction, source: domain_ends}, why: 'The control replicates come with domain calls (e.g. Arrowhead TADs) and the caller asked for their ends as the positions: the union of the replicates'' domain ends, evaluable on the pooled control map''s insulation track, in place of calling boundaries on it.'}
+- {id: boundaries, operator: call_boundaries, when: {not: [$registered_sample_boundaries, {equals: [$registered_boundary_source, domain_ends]}]}, in: {track: insulation.track}, params: {window: $window, threshold: $threshold, support_fraction: $support_fraction}}
+- {id: boundaries, operator: registered_boundary_set, when: [$registered_sample_boundaries, {equals: [$registered_boundary_source, domain_ends]}], in: {matrix: matrices, track: insulation.track}, params: {window: $window, chroms: $chroms, support_fraction: $support_fraction, source: domain_ends}, why: 'The control replicates come with domain calls (e.g. Arrowhead TADs) and the caller asked for their ends as the positions: the union of the replicates'' domain ends, evaluable on the pooled control map''s insulation track, in place of calling boundaries on it.'}
 outputs:
   boundaries: {type: boundary_set, from: boundaries}
-  insulation: {type: insulation_track, from: insulation}
+  insulation: {type: insulation_track, from: insulation.track}
+  pooled: {type: matrix, from: pooled_reference.matrix}

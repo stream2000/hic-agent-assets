@@ -7,6 +7,7 @@ columns:
 - strength
 - evaluable
 storage: parquet (+ bed)
+shape: table
 prefix: bnd
 identity_fields:
 - called_on

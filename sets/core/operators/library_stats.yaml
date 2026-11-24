@@ -1,7 +1,7 @@
 operators:
   library_stats:
     impl: library_stats.py
-    does: 'Library-level QC read from the alignment / pair statistics reports the dataset registers for each sample (alignment_stats), and the layout of the registered sequencing or library batches (batch) against the conditions. The report format is recognised from its own keys: pairtools stats (key<TAB>value; also distiller and CustardPy qc_report/pairtools*.stats.txt), the CustardPy get_qc.py summary (mapping_stats.txt), Juicer inter.txt / inter_30.txt, HiC-Pro .mpairstat and .mergestat. library: per sample total read pairs, mapped fraction, duplicate fraction, valid pairs, cis fraction, long-range (>= 20 kb) fraction of cis and long/short cis ratio, with numerator, denominator, format and source file. design: level=dataset confounded (no batch holds two conditions), crossed (every batch holds every condition), partial or not_evaluable; level=pair, for each ordered pair of conditions, no_shared_batch, some_shared_batch or shared_in_every_batch. Samples without a registered batch are listed, not guessed. Several reports of one sample are read in the registered order, a count the first gives is not replaced.'
+    does: 'Library-level QC read from the alignment / pair statistics reports the dataset registers for each sample (alignment_stats), and the layout of the registered sequencing or library batches (batch) against the conditions. The report format is recognised from its own keys: pairtools stats (key<TAB>value; also distiller and CustardPy qc_report/pairtools*.stats.txt), the CustardPy get_qc.py summary (mapping_stats.txt), Juicer inter.txt / inter_30.txt, HiC-Pro .mpairstat and .mergestat. library: per sample total read pairs, mapped fraction, duplicate fraction, valid pairs, cis fraction, long-range (>= 20 kb) fraction of cis and long/short cis ratio, with numerator, denominator, format and source file. design: level=dataset confounded (no batch holds two conditions), crossed (every batch holds every condition), partial or not_evaluable; level=pair, for each ordered pair of conditions, no_shared_batch, some_shared_batch or shared_in_every_batch. Samples without a registered batch are listed, not guessed. Several reports of one sample are read in the registered order, a count the first gives is not replaced. bins_kept_fraction (one row per sample, read from the matrix, not from a report): bins with a finite value in the balancing weight column over all bins, the bins the balancing kept; a level, with no pass mark, NaN with its reason in source when the matrix cannot be opened or has no such column.'
     inputs:
       matrices:
         type: matrix
@@ -13,7 +13,11 @@ operators:
       design:
         type: metric_table
         files: [result/library_stats/design.parquet]
-    params: {}
+    params:
+      weight:
+        type: string
+        default: weight
+        basis: 'The balancing column whose finite bins bins_kept_fraction counts; "weight" is the column cooler balance writes by default, and the default of matrix_qc (valid_fraction), which counts the same bins.'
     reads_facts:
       matrices: [sample, condition, alignment_stats, batch]
     checks: []
@@ -29,7 +33,6 @@ operators:
         fixed: true
         basis: 'Each tool removes duplicates from a different set: pairtools and Juicer deduplicate the mapped pairs, HiC-Pro the valid interaction pairs; numerator and denominator are both delivered.'
     report: []
-    sources: [_common.py, _limits.py]
     reference:
       source: pairtools stats format (Open2C 2024), Juicer statistics (inter.txt), HiC-Pro merged statistics, CustardPy 3.5.1 get_qc.py
       script: none

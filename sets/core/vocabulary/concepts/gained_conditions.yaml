@@ -1,0 +1,6 @@
+name: gained_conditions
+type: list[condition]
+unit: condition name
+means: 'Optional conditions whose loop calls form the gained loop set (called in these conditions, not in the control''s fixed positions) when gained_loops is enabled. Empty (default) uses every non-reference condition.'
+defaults:
+  default: []

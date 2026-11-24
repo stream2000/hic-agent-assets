@@ -1,5 +1,6 @@
 operators:
   viewpoint_profile:
+    conversion_weight_param: normalization
     impl: viewpoint_profile.py
     does: 'Virtual 4C: the contacts of one viewpoint bin with every bin of a window, one row per bin per sample, read from each sample''s region pixel table of the window (cooler_region_matrix or hic_region_matrix over region; cooler/mcool and .hic alike). The table holds the stored upper triangle, so the viewpoint''s row to the right and its column to the left are both read; a bin with no stored pixel has 0 contacts, a masked bin (NaN) stays NaN. A bin the balancing masked that has no raw contact has no stored pixel either, so with the sample''s cooler bound (matrix) its weight column is read and that bin is NaN too, as Cooler.matrix(balance=True) gives it, and is counted as not evaluable (stats n_not_evaluable_bins, facts not_evaluable_bins per sample); without the cooler (the .hic path) an empty bin and a masked bin with no raw contact cannot be told apart and both read 0. The value is what the table holds (balanced contacts, raw counts or O/E); nothing is rescaled.'
     inputs:
@@ -26,7 +27,6 @@ operators:
       matrix: [sample]
     checks: []
     report: [n_bins, n_not_evaluable_bins]
-    sources: [_common.py, _plotting.py, _chromnames.py]
     reference:
       source: 'CustardPy 0.9.2 plotHiCfeature_module.py plot_virtual_4c (CustardPy 3.6.1 image): the row of the region''s matrix at the anchor bin, sample.getmatrix().iloc[int(anchor / resolution)]; HiCExplorer hicPlotViewpoint plots the same matrix row'
       script: /opt/micromamba/lib/python3.10/site-packages/custardpy/plotHiCfeature_module.py

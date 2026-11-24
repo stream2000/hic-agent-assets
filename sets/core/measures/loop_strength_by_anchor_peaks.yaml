@@ -21,7 +21,7 @@ source:
   paper:
   - rao2014
   - open2c2024
-  tool: combine_peaks, overlap_intervals and split_by_flags (group, difference, shuffled_low, shuffled_high); measure_loops
+  tool: combine_peaks, overlap_intervals and split_by_flags (group, difference, shuffled_low, shuffled_high); loop_pileup
     (center_oe)
 pair_value: absolute log2 ratio of this group's loop strengths of two samples
 fragment: loop-anchor-peaks
@@ -32,7 +32,7 @@ depends:
 - combine_peaks
 - overlap_intervals
 - split_by_flags
-- measure_loops
+- loop_pileup
 - sample_pair_difference
 - pair_contrast
 bias: Peaks of the control condition are used (the factor may be degraded after treatment, and using the treated
@@ -177,21 +177,10 @@ peak_support:
     both: peaks at both ends
     one: peak at one end
     none: no peak at either end
-card_value:
-  table: split_by_flags/summary.tsv
-  where:
-    sample:
-      not: ''
-  rows_by:
-  - analysis
-  - condition
-  names:
-    analysis:
-      loop_strength_anchor_both: peaks at both ends
-      loop_strength_anchor_one: peak at one end
-      loop_strength_anchor_none: no peak at either end
-  value: value
-  label: Loop strength of this group in each sample
+summary:
+  rows:
+  - {table: split_by_flags/summary.tsv, where: {sample: {not: ''}}, value: value, by: [analysis, condition], label: Loop strength of this group in each sample}
+  effect: log2_ratio
 family: loop_strength_by_anchor_peaks
 golden:
 - loop_measures
@@ -204,11 +193,25 @@ parameters:
       version: 0.7.0
       where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
     - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
+    alternatives:
+    - value: arms
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Dot calling tutorial: expected_cis and dots use view_df from bioframe.make_chromarms.'
   bin_size:
     level: runtime_slot
-    default_from: dataset.finest_shared_resolution:mcool
+    default_from: dataset.finest_shared_resolution:mcool:5000
     source:
-      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+    - library: 'loop scale (vocabulary/scales/loop_bin_size): the finest resolution shared by the selected mcool data;
+        without a resolution every sample has as cooler/mcool (maps from a .hic or Juicer dense matrices), the finest
+        shared resolution at or above 5 kb'
+    - tool: Juicer Tools
+      version: 1.22.01
+      where: 'hiccups without -r runs its default configurations at 5, 10 and 25 kb (HiCCUPSConfiguration.getDefaultSetOfConfigsForUsers,
+        "Default settings for 5kb, 10kb, and 25kb being used"); CustardPy call_HiCCUPS.sh -r defaults to "5000,10000,25000"'
+    - paper: rao2014
+      where: 'HiCCUPS loop calls at 5 and 10 kb, the two lists merged (Extended Experimental Procedures)'
   peak_flank_bins:
     level: runtime_slot
     default: 1
@@ -231,7 +234,7 @@ parameters:
     default: 0
     source:
       library: seed of the shuffled-label baseline, only for reproducibility
-  measure_loops.common_support:
+  loop_pileup.common_support:
     level: locked
     default: center
     source:
@@ -240,3 +243,10 @@ parameters:
         when samples differ
     - library: 'a library choice, not a value from the paper (D98): a loop counts only where its centre pixel is finite
         in every sample, equal weight per loop; pinned by the golden reference loop_measures'
+    alternatives:
+    - value: independent
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Pileups and CTCF tutorial: aggregate each map’s pileup independently using numpy.nanmean over finite
+          snippets.'

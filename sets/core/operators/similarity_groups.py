@@ -47,12 +47,18 @@ def run(ctx, inputs, params):
         obj = StepInput('similarity', 'scc_matrix', obj.path, None, settings)
         grouped = scc_cluster.run(cluster_ctx, {'scc': [obj]},
                                   dict(k=k, linkage_method=params['linkage_method']))
-        for group, members in grouped.facts['grouping']['groups'].items():
+        record = grouped.facts['grouping']
+        for group, members in record['groups'].items():
             for sample in members:
                 clusters.append(dict(branch=branch, depth_seed=seed, sample=sample, k=k, cluster=group,
-                                     linkage_method=params['linkage_method'], status='proposal'))
+                                     linkage_method=params['linkage_method'], status='proposal', not_evaluable=''))
+        if record['status'] == 'not_evaluable':      # no clustering at this k: one row per sample, no cluster, the reason
+            clusters.extend(dict(branch=branch, depth_seed=seed, sample=sample, k=k, cluster=None,
+                                 linkage_method=params['linkage_method'], status='not_evaluable',
+                                 not_evaluable=record['not_evaluable']) for sample in sorted(matrices))
     out.files['clusters'] = write_table(ctx, 'result/similarity_groups/clusters.parquet',
-        pd.DataFrame(clusters, columns=['branch', 'depth_seed', 'sample', 'k', 'cluster', 'linkage_method', 'status']), tsv=True)
+        pd.DataFrame(clusters, columns=['branch', 'depth_seed', 'sample', 'k', 'cluster', 'linkage_method', 'status',
+                                        'not_evaluable']), tsv=True)
     out.facts['clusters'] = {'cluster_counts': params['cluster_counts']}
     proposal = params['proposal'] or {
         condition: dict(members=members, excluded=[],
@@ -84,7 +90,8 @@ def run(ctx, inputs, params):
         within = part.loc[part.condition_a.eq(part.condition_b), 'scc']
         others = part.loc[part.condition_a.ne(part.condition_b)]
         between = others.scc
-        closest = others.loc[between.idxmax()] if len(others) else None
+        # no finite SCC to another condition (none was computed: the replicate_similarity rows say why) has no closest
+        closest = others.loc[between.idxmax()] if between.notna().any() else None
         evidence.append(dict(branch=branch, depth_seed=seed, sample=sample, condition=matrices[sample].facts['condition'],
             within_score=within.mean(), between_score=between.mean(),
             n_within=len(within), n_between=len(between),

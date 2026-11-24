@@ -53,11 +53,6 @@ operators:
       - pooled
     checks: []
     report: []
-    sources:
-    - _common.py
-    - _sample_lineage.py
-    - reference_range.py
-    - _comparison.py
     reference:
       source: Existing measure_domains and compare_to_reference; fixed-coordinate
         reference comparisons

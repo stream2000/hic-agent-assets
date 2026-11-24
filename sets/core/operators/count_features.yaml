@@ -34,7 +34,7 @@ operators:
       - {objects: [sets, registered], at_least: 1, otherwise: skip, what: 'set or registered feature to count', fix: 'select samples the dataset registers these features for (files.features), give a set, or leave the switch that asks for them off'}
     checks: []
     report: []
-    sources: [feature_summary.py, _custardpy.py, ../references/custardpy.json]
+    sources: [../references/custardpy.json]
     reference:
       source: none
       script: feature_summary.py

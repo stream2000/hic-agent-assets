@@ -1,0 +1,4 @@
+name: enrichment_end_offset
+type: "int"
+unit: bp
+means: "Subtract this offset from staged annotation ends to make them inclusive (ChromHMM -e). Canonical BED uses 1 for exclusive ends."

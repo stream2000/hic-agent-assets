@@ -49,6 +49,7 @@ operators:
     # compares pairs of samples: with fewer than two the plan leaves it out, with what reads it (compiler.skip_reason)
     preconditions:
       - {objects: [matrices], at_least: 2, otherwise: skip, what: 'samples (it compares pairs of samples)', fix: 'select at least two samples'}
+    min_n: {samples: 2, bins: 'max_dist // bin_size + 1, per chromosome'}
     checks: []
     settings:
       hicreppy missing input pixels:
@@ -56,9 +57,6 @@ operators:
         default: 'hicreppy genome_scc reads raw counts and has no missing pixels'
         basis: 'Bins with missing weights in a balanced matrix have no value and enter smoothing as 0. Source replicate_concordance.py.'
     report: []
-    sources:
-    - replicate_concordance.py
-    - _common.py
     reference:
       source: hicreppy 0.1.0 and existing project operators
       script: assets/operators/replicate_concordance.py
@@ -114,11 +112,9 @@ operators:
       scc:
       - samples
       - sample_metadata
+    min_n: {samples: 'max(2, k) for a clustering at k clusters'}
     checks: []
     report: []
-    sources:
-    - scc_cluster.py
-    - _common.py
     reference:
       source: existing scc_cluster and registered input facts
       script: assets/operators/scc_cluster.py

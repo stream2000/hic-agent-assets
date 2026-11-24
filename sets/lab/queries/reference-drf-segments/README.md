@@ -13,11 +13,11 @@ A role the call sets itself replaces the standard, and the delivery lists what c
 Choose one reference matrix with `reference_samples` (default: see above). The two sides come from the registry's grouping when it has
 one (a column of the sample table, `samples.<name>.table.<column>`): name `treated_groups` and `comparison_groups`
 (values of `group_column`, default the only such column); the plan and the cards say which samples are on each side,
-and every registered sample on a side is one unit, a merged map registered as its own sample included. Or give caller
-groups (`groups`, with `reference_condition`, `selection_conditions`, `interval_samples` or `independent_units`); the
+and every registered sample on a side is one map of the script's group, a merged map registered as its own sample included. Or give caller
+groups (`groups`, with `reference_condition` and `selection_conditions`); the
 delivery then says where they differ from the registered grouping. `reference_condition` is the
 confidence-interval comparison group, which can differ from the matrix reference. Maps the engine pooled itself never
-increase n.
+increase the group.
 
 The graph measures each sample against that matrix, estimates independent-unit intervals, screens
 group means, merges touching selected bins, computes shared reference/sample PC1, relates segments

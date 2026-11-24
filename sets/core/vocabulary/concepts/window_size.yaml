@@ -1,0 +1,4 @@
+name: window_size
+type: int
+unit: value
+means: TADCompare sliding window in bins.

@@ -1,0 +1,121 @@
+species: Homo sapiens
+coordinate_system: 0-based half-open
+fasta:
+  path: hg18/genome.fa
+  external: true
+  size: 3142044949
+  mtime_ns: 1795195189424941984
+  sha256: 830737610fd789bedbaee4ad66d136c315167f93ea5d81cd2e2b56175eff1ad7
+fai:
+  path: hg18/genome.fa.fai
+  external: true
+  size: 788
+  mtime_ns: 1795195221306148740
+  sha256: d285e8d37f2bf31e365c455187448865cd66918300c201c77542c91694a21d96
+chromsizes:
+  path: hg18/genome_table
+  external: true
+  size: 376
+  mtime_ns: 1795195191289013207
+  sha256: e774ff022ca21ce548f9b65115b39eab57d6421117264f8919b109dce933f7ae
+  chromsizes:
+    chr1: 247249719
+    chr2: 242951149
+    chr3: 199501827
+    chr4: 191273063
+    chr5: 180857866
+    chr6: 170899992
+    chr7: 158821424
+    chr8: 146274826
+    chr9: 140273252
+    chr10: 135374737
+    chr11: 134452384
+    chr12: 132349534
+    chr13: 114142980
+    chr14: 106368585
+    chr15: 100338915
+    chr16: 88827254
+    chr17: 78774742
+    chr18: 76117153
+    chr19: 63811651
+    chr20: 62435964
+    chr21: 46944323
+    chr22: 49691432
+    chrX: 154913754
+    chrY: 57772954
+    chrM: 16571
+chrom:
+  path: hg18/chrom.tsv
+  external: true
+  size: 585
+  mtime_ns: 1795195221314149040
+  sha256: fd6d8ac666621b18aead03e9cc79aef8fd39fb55504820da2f21dcbb6e0045ab
+  columns:
+  - chrom
+  - start
+  - end
+  - name
+  rows: 25
+arms:
+  path: hg18/arms.tsv
+  external: true
+  size: 1363
+  mtime_ns: 1795195221370151138
+  sha256: 3ddb4dbb948fc4ad259b11b453632957fc78d740ba518a904885b84b75b8fb20
+  columns:
+  - chrom
+  - start
+  - end
+  - name
+  rows: 48
+default_view: chrom
+notes:
+- UCSC hg18 (NCBI36) primary chromosomes chr1-22, chrX, chrY, chrM from bigZips/hg18.fa.gz;
+  _random and _hap contigs left out.
+- arms.tsv from the centromere rows of the UCSC hg18 gap tables, as hg19; the centromere
+  is in neither arm; chrM has no arms; chrY has two centromere gap rows, its centromere
+  spans both.
+gc:
+  25000:
+    path: hg18/gc.25000.parquet
+    external: true
+    size: 772164
+    mtime_ns: 1795195248403156112
+    sha256: 52f279073155636f8c9f11f7d91b133c80e826ad2fa7e42e30adfd0f91462b0f
+    resolution: 25000
+    columns:
+    - chrom
+    - start
+    - end
+    - GC
+    rows: 123226
+    notes:
+    - bioframe.frac_gc(mapped_only=True); N excluded; all-N bins NaN
+  100000:
+    path: hg18/gc.100000.parquet
+    external: true
+    size: 230199
+    mtime_ns: 1795195273360069865
+    sha256: 1595d95a76deed5c5e1ba4974eb6eb19079e00bf2536c7f5e0c2bafcd099d1c4
+    resolution: 100000
+    columns:
+    - chrom
+    - start
+    - end
+    - GC
+    rows: 30817
+    notes:
+    - bioframe.frac_gc(mapped_only=True); N excluded; all-N bins NaN
+bins:
+  25000:
+    path: hg18/bins.25000.parquet
+    external: true
+    size: 525520
+    mtime_ns: 1795195221502156085
+    sha256: 3f731df144a62e7e35a2e6cd59bf05f7fe9ad201db243ae0c2dbb8b9332de4f8
+  100000:
+    path: hg18/bins.100000.parquet
+    external: true
+    size: 85567
+    mtime_ns: 1795195248451157882
+    sha256: b413a2ceb984602d0f60ab9d87e1045822fd0506648adddd7631f6d56ecf791c

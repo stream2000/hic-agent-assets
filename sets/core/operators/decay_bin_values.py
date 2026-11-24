@@ -24,10 +24,13 @@ CHROM_COLUMNS = ['sample', 'condition', 'chrom', 'logbin', 'low_bp', 'high_bp', 
 
 def chrom_bins(curve, density):
     """Per chromosome (curve region; view=chrom) the log-bin P(s) of contact_decay.decay_logbins before its mean over
-    chromosomes: raw contacts in the bin / the chromosome's raw cis total / pixels in the bin (distance 0 not binned)."""
+    chromosomes: raw contacts in the bin / the chromosome's raw cis total / pixels in the bin (distance 0 not binned).
+    A chromosome with no cis contact between weighted bins has no P(s) and no rows, as there."""
     rows = []
     for chrom, part in curve.groupby('region', sort=False):
         total = float(part.raw_sum.sum())
+        if total == 0:
+            continue
         part = part.loc[part.distance_bp.gt(0)]
         index = np.floor(density * np.log10(part.distance_bp.to_numpy())).astype(int)
         for i, bins in part.groupby(index):

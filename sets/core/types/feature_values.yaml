@@ -1,5 +1,6 @@
 description: feature values; fixed columns, standard loop verbs
 storage: parquet (+ tsv)
+shape: table
 prefix: fvl
 identity_fields:
 - reference_set

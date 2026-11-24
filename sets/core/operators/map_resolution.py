@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 from cooltools.api.coverage import coverage
 
+from ._chromnames import key as chrom_key
 from ._common import output, write_table
 
 COLUMNS = ['sample', 'condition', 'bin_size', 'n_bins', 'n_bins_enough', 'fraction_enough', 'passes', 'map_resolution',
@@ -69,8 +70,8 @@ def cooler_levels(path, uri, chroms):
         clr = cooler.Cooler(one)
         _, total = coverage(clr, ignore_diags=0, clr_weight_name=None)
         bins = clr.bins()[['chrom']][:]
-        bare = {c.removeprefix('chr') for c in chroms}   # the analysed chromosomes, with or without chr
-        keep = (bins.chrom.astype(str).str.removeprefix('chr').isin(bare).to_numpy() if chroms
+        bare = {chrom_key(c) for c in chroms}   # the analysed chromosomes, with or without chr
+        keep = (bins.chrom.astype(str).map(chrom_key).isin(bare).to_numpy() if chroms
                 else np.ones(len(bins), dtype=bool))
         n_chroms = int(bins.chrom[keep].nunique())
         levels.append((int(clr.binsize), np.asarray(total)[keep]))

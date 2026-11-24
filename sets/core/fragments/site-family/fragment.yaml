@@ -1,6 +1,7 @@
 format: 1
 kind: fragment
 name: site-family
+bin_size: follows
 does: 'Every on-diagonal pileup quantity at 1D sites for one depth branch: the mean O/E pileup around the sites of each sample and the insulation strength there, compared between samples (site-pileup-change). O/E cancels deterministic depth scaling, so the family has no same-depth block of its own.'
 inputs:
   matrices: {type: matrix}

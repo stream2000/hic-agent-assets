@@ -1,0 +1,21 @@
+# Measured wall times of the lab's own hosts and runs for trans_gaussian_hmm, added to the cost the core operator declares (its basis and its
+# when stay in core). The sources are the lab's run records; a core set names none of them.
+observations:
+- wall_s: [1535.31, 1535.31]
+  cores: 1
+  host: cornet
+  workload: two autosomal parity fits at 100 kb, five states, ten restarts per fit, no model sweep
+  source: /work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/questions/Q15/engine/r1/Q15/workspace/runs/run-20261121-192616-f85328/receipt.json
+  reference_only: true
+- wall_s: [1525.12, 1525.12]
+  cores: 1
+  host: cornet
+  workload: two autosomal parity fits at 100 kb, five states, ten restarts per fit, no model sweep
+  source: /work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/questions/Q15/engine/r2/Q15/workspace/runs/run-20261121-192617-66a45d/receipt.json
+  reference_only: true
+- wall_s: [2268, 2268]
+  cores: 1
+  host: bandoneon
+  workload: two autosomal parity fits at 100 kb, five states with ten restarts per fit, plus the model sweep (the 12 other k from 2 to 14, one restart each); the sum of the separately timed parts (914 s for read, preprocessing and the ten restarts; 1354 s for the sweep), not one job
+  source: /work3/Users/qijun/hicagent-runs/impl/post-release/dev-redesign/stage4b/b-work/TIMING.md
+  reference_only: true

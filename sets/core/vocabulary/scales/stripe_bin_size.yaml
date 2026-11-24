@@ -1,0 +1,8 @@
+name: stripe_bin_size
+family: stripe-family
+says: On-diagonal site pileup and the 5-prime and 3-prime stripe O/E as a function of distance.
+type: int
+unit: bp
+means: Bin size of the stripe pileup.
+default_from: dataset.finest_shared_resolution
+basis: The finest resolution shared by the selected maps. coolpup.py uses the resolution of its input cooler.

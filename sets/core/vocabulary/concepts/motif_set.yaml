@@ -3,6 +3,6 @@ list: motif_sets
 type: string
 unit: external set name
 means: Motif site sets used to read motif orientation at loop anchors (external sets, for example a genome-wide
-  CTCF motif scan); give with a peak set; an empty list = not looked at.
+  CTCF motif scan); give with a peak set and anchor_motif_orientation; an empty list = the sites are scanned with FIMO on the peaks (motif_matrix).
 defaults:
   default: []

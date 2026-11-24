@@ -125,6 +125,24 @@ delivers:
   note: The rescaled observed-over-expected matrix, one row per pixel (pileup_size x pileup_size); the domain is the central
     block, flanks around it.
 limits:
+- text: 'With dihmm_positions [enabled], the DI-HMM uses raw counts from the pooled control map for the fixed domain positions. States are ordered by mean observed DI of their assigned bins. Lowest is upstream, highest is downstream, and the middle is neutral. The insulation window is unused.'
+  when: {dihmm_positions: 'on'}
+- text: 'With loop_domain_positions the fixed domains are the loop domains (Rao 2014, Rao 2017): the domains of the set
+    named in loop_domain_sets (or the control''s Arrowhead domains) with a loop of the set named in loop_domain_loop_sets whose
+    anchor bins lie within min(loop_domain_max_offset, loop_domain_length_fraction x domain length) of the domain start
+    and end (distance to the bin, 0 inside it; the papers do not say which pixel edge is measured). They are a TAD set,
+    read as given, so they may nest. Without loop_domain_loop_sets the loops are the ones loop_apa and loop_strength call
+    by default (cooltools dots on the pooled control map, reference-loops), called here at the domain family''s bin size,
+    so they can differ from the loop family''s calls at a finer bin size; the plan names the step (corner_listed).'
+  when:
+    loop_domain_positions: 'on'
+- text: 'With domains_from holding each_condition every condition''s fixed domains are called on its own pooled map (full depth,
+    the same insulation recipe, window and threshold; condition_boundaries) and each sample is measured on the domains of
+    its condition (Bonev 2017): a cross-condition difference then mixes a change of contacts with a change of which
+    domains are read, and a deeper pooled map calls more boundaries; the control''s domains are those of the default.
+    Not used with arrowhead_positions, tad_sets or the registered domain ends.'
+  when:
+    domains_from: each_condition
 - text: With arrowhead_positions the fixed domains are Juicer Arrowhead domains called on each control replicate's .hic
     and pooled, exact duplicates read once (D104); the replicates pooled are named in the positions' facts (pooled.replicates,
     called_on). The lab pipeline and Rao 2014 call Arrowhead once on the merged control map instead, so this is a different
@@ -155,16 +173,14 @@ limits:
 - text: 'Not read: the corner or strength-over-flank score of an aggregate domain analysis (Rao 2017 ADA), pileups centred
     on domain centres without rescaling (fixed window of bins), and per-domain clustering scores.'
   when: {}
-card_value:
-  table: domain_pileup/summary.tsv
-  where:
-    metric: '["domain_oe","all"]'   # the cell as domain_pileup writes it (metric name, annotation), not a list of values
-  rows_by:
-  - window_bp
-  - condition
-  value: value
-  label: Mean O/E of the domain block of the rescaled pileup of each condition
-  mean: true
+plots:
+- operator: plot_domain_pileup
+  output: pileups
+  depth: false
+  says: one panel per sample and applicable window on a shared log2 O/E scale
+summary:
+  rows:
+  - {table: domain_pileup/summary.tsv, where: {metric: '["domain_oe","all"]'}, value: value, by: [window_bp, condition], label: Mean O/E of the domain block of the rescaled pileup of each condition}
 depth_sensitive:
   sensitive: false
   basis: not measured for this computation; computed at full depth only. Under the default each window is divided by its own
@@ -175,9 +191,87 @@ depth_sensitive:
   source: 'not measured (a binomial downsampling at 25 kb would settle it); neighbour: domain_strength depth_sensitive'
 family: domain_rescaled_pileup
 golden:
+- dihmm_domains
 - domain_rescaled_pileup/
+- domains_each_condition
 - domain_calls_arrowhead
 parameters:
+  dihmm_positions:
+    level: runtime_slot
+    default: []
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 6–9 for the optional DI-HMM caller.'}
+  dihmm_di_window:
+    level: runtime_slot
+    default: 2000000
+    multiple_of: bin_size
+    applies_with: {domain_source: [dihmm]}
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 6–7 sums contacts over 2 Mb on each side.'}
+  directionality_index.ends:
+    level: locked
+    default: cut_window
+    source: {paper: dixon2012, where: 'DI_from_matrix.pl:48–63 uses available contacts at both chromosome ends.'}
+  directionality_index.weight:
+    level: locked
+    default: NONE
+    source: {paper: dixon2012, where: 'Supplementary Information Eq. 1 defines DI on counts. The raw-count gap-fill reference uses NONE.'}
+  dihmm_domains.n_states:
+    level: locked
+    default: 3
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 7–8 and HMM_calls.m.'}
+  dihmm_domains.max_mixtures:
+    level: locked
+    default: 20
+    source: {paper: dixon2012, where: 'HMM_calls.m fits 1–20 mixtures per state.'}
+  dihmm_domains.hmm_iterations:
+    level: locked
+    default: 500
+    source: {paper: dixon2012, where: 'HMM_calls.m uses 500 iterations.'}
+  dihmm_domains.hmm_tolerance:
+    level: locked
+    default: 0.00001
+    source: {tool: HMMall, version: domaincall 2012-10-18, where: 'em_converged.m relative likelihood stopping rule.'}
+  dihmm_domains.relative_aic:
+    level: locked
+    default: 0.9
+    source: {paper: dixon2012, where: 'HMM_calls.m scaled relative AIC likelihood cutoff.'}
+  dihmm_domains.hmm_seed:
+    level: locked
+    default: 0
+    source:
+    - {paper: dixon2012, where: 'HMM_calls.m leaves the seed unspecified.'}
+    - {library: 'The gap-fill hmmlearn reference fixes seed 0 for repeatability.'}
+  dihmm_domains.min_run_bins:
+    level: locked
+    default: 2
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:60–68 and Domaincalling_README.pdf.'}
+  dihmm_domains.min_run_posterior:
+    level: locked
+    default: 0.99
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:60–68 and Domaincalling_README.pdf.'}
+  dihmm_domains.terminal_run_bins:
+    level: locked
+    default: 3
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:46–56.'}
+  domains_from:
+    level: runtime_slot
+    default: [control]
+    applies_with:
+      domain_source:
+      - called
+      - called_each_condition
+    source:
+      library: 'one set of fixed domains, called on the pooled control map, for every sample (the family''s design:
+        the same domains measured in every condition)'
+    alternatives:
+    - value: [each_condition]
+      source:
+        paper: bonev2017
+        where: 'Fig. 3A and S4A, STAR Methods: TADs called per stage and each stage''s intra- and inter-TAD contacts averaged
+          over its own TADs; here each condition''s pooled map by the family''s recipe (condition_boundaries)'
+    - value: [control, each_condition]
+      source:
+        paper: bonev2017
+        where: 'Fig. 3A and S4A, STAR Methods: the readings on the control''s domains (this library''s design) and on each condition''s own domains (Bonev) side by side; the rows on each condition''s domains carry their own analysis name'
   arrowhead_resolution:
     level: profile_overridable
     default: 25000
@@ -200,6 +294,7 @@ parameters:
     applies_with:
       domain_source:
       - called
+      - called_each_condition
     default:
     - 200000
     - 500000
@@ -240,16 +335,29 @@ parameters:
     default: boundaries
     source:
       library: which registered calls are read when the registered boundaries are used
+    alternatives:
+    - value: domain_ends
+      source:
+        paper: zufferey2018
+        where: 'Results, Comparison of TADs identified by different callers (Fig. 4): compares TAD endpoints including
+          those of Arrowhead. Here the input is the dataset’s registered domain calls.'
   view:
     level: runtime_slot
     default_from: assembly.view
     source:
       library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+    alternatives:
+    - value: chrom
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: expected_cis uses whole chromosomes with view_df=None
   bin_size:
     level: runtime_slot
-    default_from: dataset.shared_resolution_near:25000
+    default_from: dataset.shared_resolution_near:25000?dihmm_positions:40000
     source:
-      library: 'domain scale: nearest 25 kb, the resolution of the original boundary feature counts (vocabulary/scales/domain_bin_size)'
+    - {library: 'The domain scale follows the dataset convention or the shared resolution nearest 25 kb, as in the original boundary feature counts.'}
+    - {paper: dixon2012, where: 'With dihmm_positions enabled, use the shared resolution nearest the 40 kb bins in the Supplementary Information.'}
   pileup_expected:
     level: profile_overridable
     default: cis_expected
@@ -303,6 +411,10 @@ parameters:
 id_parts:
   domain_source:
     cases:
+    - {when: {dihmm_positions: 'on'}, kind: dihmm}
+    - when:
+        loop_domain_positions: 'on'
+      kind: loop_domains
     - when:
         arrowhead_positions: 'on'
       kind: arrowhead_pooled
@@ -313,6 +425,9 @@ id_parts:
         registered_sample_boundaries: 'on'
         registered_boundary_source: domain_ends
       kind: domain_ends
+    - when:
+        domains_from: each_condition
+      kind: called_each_condition
     - kind: called
     note: called = the fixed domains between adjacent boundaries called on the pooled control map, cut at each window; domain_ends
       = the fixed domains between adjacent ends of the control replicates' registered domain calls (files.features.tad),

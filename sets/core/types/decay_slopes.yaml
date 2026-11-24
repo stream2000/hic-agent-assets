@@ -19,5 +19,6 @@ label_columns:
 - condition
 - kind
 storage: parquet (+ tsv)
+shape: table
 identity_fields: []
 combine_checks: []

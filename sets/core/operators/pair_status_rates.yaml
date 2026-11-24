@@ -28,7 +28,6 @@ operators:
       flags: []
     checks: []
     report: []
-    sources: [group_rates.py, random_positions.py, right_choice.py]
     reference:
       source: none
       script: assets-layered/operators/group_rates.py

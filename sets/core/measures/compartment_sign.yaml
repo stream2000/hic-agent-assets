@@ -1,26 +1,23 @@
 kind: measure
 measure: compartment_sign
 title: A/B compartments (sign of E1)
-says: For each sample and region (whole chromosome or chromosome arm) the cis eigenvector E1 is taken and its sign
-  set so that it correlates positively with GC content, positive = A compartment; all samples are oriented with
-  the same GC table and the same view, so signs are comparable between samples. Each region also records the correlations
-  of E1 and E2 with GC; where E2 correlates more strongly with GC than E1 (or E1 does not correlate positively), E1 of
-  that region is withheld (NaN) and the region is named on top of the answer, the other regions carry on (coordinator
-  B5 2026-11-20; it used to stop the run); the caller can keep E1 there or choose the axis (user 2026-11-16).
+says: Each region (chromosome or arm) uses the cis eigenvector with the largest absolute Spearman correlation with
+  its orientation track by default. The vector is signed for positive correlation and written as E1. Positive E1
+  indicates A. The original eigenvector rank and orientation correlations are delivered per sample and region.
 user_says:
 - which regions of each sample are in the A compartment and which in the B compartment
 unit: one signed number per bin (E1), positive = A
 sign:
-  positive: A compartment (E1 oriented by GC)
+  positive: A compartment (E1 oriented by GC, or by gene density with orientation_track=gene_density)
   of:
   - E1
 source:
   paper:
   - lieberman_aiden2009
-  - imakaev2012
+  - open2c2024
   tool: cooltools.eigs_cis (E1, phasing_track=GC), or with compartment_method=custardpy_juicer CustardPy's Juicer
-    PC1 (h1d one PC1 on the .hic, in the CustardPy image); compartment_orientation (axis_index, r_e1_gc, r_e2_gc,
-    e2_stronger)
+    PC1 (h1d one PC1 on the .hic, in the CustardPy image); compartment_orientation (chosen_index, abs_rho_e1,
+    abs_rho_e2, abs_rho_e3, e2_stronger)
 fragment: compartment-calls
 output: orientation
 secondary_outputs:
@@ -29,11 +26,8 @@ secondary_outputs:
 depends:
 - compartment_call
 - compartment_orientation
-bias: 'E1 by default (user 2026-11-16). In regions where E2 correlates more strongly with GC, E1 may reflect a difference
-  between arms rather than A/B: E1 is withheld (NaN) there and the pc1_orientation check names the regions on top of
-  the answer (coordinator B5 2026-11-20); the caller can rerun with compartment_axis=gc (each region takes the
-  eigenvector most correlated with GC), with view=arms when the assembly has an arm table, or keep E1 with
-  accept=["pc1_orientation"], which also names the regions on top of the answer.'
+bias: The selected axis can differ between samples or regions. Weak Spearman correlation gives limited support
+  for interpreting the axis as A/B. The orientation check reports the weakest measured correlation.
 baselines: []
 primary: GC-oriented E1 (tracks/pc1.tsv), view by assembly (arms when an arm table exists)
 secondary:
@@ -43,9 +37,8 @@ not_primary: 'Orienting with another independent track when there is no GC table
 verdict: none
 qualifiers: []
 fixed:
-  orientation: in each region the sign of E1 is set so that its Pearson correlation with GC is positive (Lieberman-Aiden
-    2009; cooltools eigs_cis phasing_track)
-  axis: E1 by default; compartment_axis=gc takes the eigenvector most correlated with GC per region (axis_index)
+  orientation: Set the sign per region for positive Spearman correlation with the orientation track.
+  axis: e1_unless_off_axis by default, the first eigenvector in cooltools order unless its absolute Spearman rho with the orientation track is below the floor 0.1 and another vector beats it by 0.1 (cooltools 0.7.0 sort_metric=None keeps the eigenvalue order). gc (the largest absolute rho, as Open2C 2024 Fig. 3C shows it with GC content) and E1 (never switch) are named options.
   source of E1: cooltools eigs_cis on the cooler/mcool by default; compartment_method=custardpy_juicer takes CustardPy's
     Juicer PC1 (SCALE-normalized observed contacts of the .hic, h1d one PC1 per whole chromosome) instead, the sign
     set by the same GC rule
@@ -62,7 +55,7 @@ delivers:
   - E1
   note: Full depth; the equal-depth tracks are in depth_tracks (used only for the A/B switching fraction; orientation
     reads full depth). E1 is the compartment axis oriented by GC (positive = A); E2 and E3 are in the same table,
-    for reference only (with compartment_axis gc, the first eigenvector of a region whose axis_index is k sits in
+    for reference only (the first eigenvector of a region whose chosen_index is k sits in
     column Ek).
 - quantity: Basis of the GC orientation of E1
   table: compartment_orientation/orientation.tsv
@@ -72,16 +65,54 @@ delivers:
   - sample
   - condition
   - region
-  - axis_index
-  - r_e1_gc
-  - r_e2_gc
+  - chosen_index
+  - orientation_track
+  - abs_rho_e1
+  - abs_rho_e2
+  - abs_rho_e3
+  - abs_rho_chosen
+  - strongest_index
   - sign_set
   - e2_stronger
-  note: Read the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads), one row
-    per sample and region. axis_index is the eigenvector taken as E1 (1 with the default compartment_axis E1). Regions
-    with sign_set false could not be oriented; in regions with e2_stronger true E1 may be a difference between arms
-    (their E1 is withheld, NaN, unless pc1_orientation is accepted), check these before reading A/B.
+  - axis_reason
+  - axis_note
+  note: One row per sample and region. chosen_index is the eigenvalue rank of the vector stored as E1 (1 = the first computed). abs_rho_e1, abs_rho_e2 and abs_rho_e3 are the absolute Spearman correlations of the vectors of eigenvalue rank 1, 2 and 3 with the orienting track (orientation_track, GC or gene density); abs_rho_chosen is that of the stored E1; strongest_index is the rank the strongest-|rho| rule (compartment_axis gc) would take. axis_reason and axis_note say why, and print a region whose axis is not plain E1 (for example "axis E2 taken, E1 |rho| 0.021 < floor 0.1"). sign_set indicates a positive E1 correlation.
+- quantity: Agreement of the two phasing tracks (GC and gene density) per sample and region
+  table: compartment_orientation/orientation_agreement.tsv
+  columns:
+  - sample
+  - condition
+  - region
+  - orienting_track
+  - n_bins
+  - min_n
+  - rho_gc
+  - rho_gene_density
+  - agree
+  - not_evaluable
+  - note
+  note: 'One row per sample and region. rho_gc and rho_gene_density are the Spearman correlations of E1 with each track
+    (the gene density is read when a gene annotation is registered: the one gene_set of the dataset, or orientation_gene_sets);
+    agree says whether the two give E1 the same sign, empty when one track is missing or the region is too short
+    (not_evaluable says why, min_n is the bins an eigenvector needs). The orienting track sets the sign; the other
+    track changes no number.'
+one_school: 'One E1 recipe for every input format: compartment_method is cooltools eigs_cis, and a .hic is converted to a cooler first with its stored vector, so a .hic sample and a cooler sample are called alike. CustardPy''s Juicer PC1 (h1d, PC1 only) is the second school, chosen by naming compartment_method=custardpy_juicer; it reads only the .hic, and its equal-depth draws are coolers (the equal-depth limit of compartment_strength). The recipe is recorded in how.params.'
 limits:
+- text: 'With compartment_method=custardpy_juicer named (it is not the default), the draws at equal depth are coolers, so each sample''s E1 on a
+    draw is cooltools'' (axis e1_unless_off_axis: the first eigenvector, unless it is off-axis), while at full depth
+    it is CustardPy''s PC1 on the .hic (the first PC as it is). CustardPy cannot read a cooler, so the recipe cannot be kept. The two E1
+    are different recipes and can differ strongly on the same data (a first PC that follows the chromosome''s arms or one domain rather
+    than the compartments, where the best of three does not), so a difference between the full-depth and the equal-depth reading of a
+    per-sample E1 is a difference of method as much as of depth.'
+  when:
+    compartment_method: custardpy_juicer
+- text: 'orientation_track=gene_density: every E1 here is oriented by the gene density of the named annotation
+    (orientation_gene_sets; genes whose TSS falls in the bin), not by GC: positive = the gene-dense side, read as
+    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. compartment_orientation gives
+    abs_rho_e1, abs_rho_e2 and abs_rho_e3 per sample and region (orientation_track names the track) and the
+    pc1_orientation check applies its rule to gene density.'
+  when:
+    orientation_track: gene_density
 - text: compartment_method=custardpy_juicer reads the sample's .hic (a sample registered with only a cooler/mcool
     has none and is reported unavailable, never computed another way), per whole chromosome (view=chrom) and PC1
     only (compartment_axis=E1); equal-depth draws, split halves and the pooled control map are made here from a
@@ -89,15 +120,12 @@ limits:
     groups by stays the cooltools one.
   when:
     compartment_method: custardpy_juicer
-- text: Without a GC table for the assembly A/B cannot be set; this library does not fall back to orienting with
-    another track.
-  when: {}
-- text: The compartment axis is E1 by default (user 2026-11-16). Where E2 correlates more strongly with GC than
-    E1, or E1 does not correlate positively with GC, E1 of that region is withheld (NaN; the region, r(E1, GC), r(E2, GC)
-    and the reason are named on top of the answer) and the other regions carry on; accept=["pc1_orientation"] keeps E1
-    there (named on top as accepted), compartment_axis=gc takes the eigenvector most correlated with GC per region,
-    or another view (coordinator B5 2026-11-20; it used to stop the run). Assemblies without an arm table are computed per whole chromosome, and E1 may reflect
-    a difference between arms rather than A/B.
+- text: Without a GC table for the assembly A/B cannot be set by GC; orientation_track=gene_density with a registered
+    gene annotation (orientation_gene_sets) orients E1 without one.
+  when:
+    orientation_track: gc
+- text: The check reports measured Spearman correlations, including the weakest region, and the original rank
+    of each selected higher eigenvector. Assemblies without an arm table use whole chromosomes.
   when: {}
 plots:
 - operator: plot_compartment_genome
@@ -109,60 +137,119 @@ depth_sensitive:
     yet)
   source: 'the orientation rule of this measure (fixed: GC track); expert review queue'
 e1_used:
-  says: 'each sample''s own map: one GC-oriented E1 per sample (tracks/pc1.tsv); the saddle''s grouping track is
+  says: 'each sample''s own map: one E1{phasing} per sample (tracks/pc1.tsv); the saddle''s grouping track is
     another measure, reference_pc1'
+summary:
+  rows:
+  - {table: compartment_orientation/orientation.tsv, where: {sample: {not: ''}}, value: abs_rho_chosen, by: [condition], contrast: false, label: 'Absolute Spearman rho of E1 with its orienting track (GC or gene density) of each sample (mean over chromosomes)'}
 family: compartment_sign
 golden:
+- compartment_axis_spearman
 - compartment_measures
 - e1_gc_correlation
 - compartment_pc1_custardpy
+- compartment_gene_density
+readings:
+  orientation_track:
+    kind: scenario
+    says: the track that sets the sign of E1 in each region (positive = A)
+    options:
+    - name: gc
+      says: the GC content of each bin from the assembly's registered GC table
+      sets:
+        orientation_track: gc
+      source:
+      - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
+      - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
+      cost: none
+      default: true
+    - name: gene_density
+      says: the number of genes of a registered gene annotation whose transcription start site falls in the bin
+      sets:
+        orientation_track: gene_density
+      source:
+        paper: gu2026
+        where: PC1 oriented by correlation with gene density (Methods); needs no assembly table
+      cost: cheap
 parameters:
   bin_size:
     level: runtime_slot
     default_from: dataset.shared_resolution_near:100000
     source:
-      library: 'compartment scale: the resolution the data hold nearest 100 kb, the example resolution of the cooltools
-        compartment and saddle tutorials (vocabulary/scales/compartment_bin_size)'
+    - {tool: cooltools, version: 0.7.0, where: 'Compartments and Saddles tutorial uses 100 kb'}
+    - {tool: CustardPy, version: 3.6.1, where: 'custardpy_process_hic -r includes 100 kb for per-sample PC1'}
+    alternatives:
+    - value: 25000
+      source: {paper: nakato2023, where: 'Methods, Hi-C data processing with Juicer and HiC1Dmetrics PC1'}
+    - value: 50000
+      source: {tool: CustardPy, version: 3.6.1, where: 'custardpy_process_hic -r includes 50 kb'}
+    - value: 100000
+      source: {tool: CustardPy, version: 3.6.1, where: 'custardpy_process_hic -r includes 100 kb'}
   view:
     level: runtime_slot
     default_from: assembly.view:compartment_method:custardpy_juicer=chrom
     source:
     - {library: 'arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)'}
     - {tool: CustardPy, version: 3.5.1, where: 'makeEigen.sh computes PC1 per whole chromosome: with compartment_method custardpy_juicer the view is chrom'}
+    alternatives:
+    - value: "chrom"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df=None uses whole chromosomes"}
+    - value: "arms"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df with a chromosome-arm view in the Compartments and Saddles tutorial, for the cooltools recipe"}
   compartment_axis:
     level: runtime_slot
-    default: E1
+    default: e1_unless_off_axis
     source:
-      paper: lieberman_aiden2009
-      where: the first eigenvector as the compartment axis, oriented by GC
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
+    - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
+    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor'}
     alternatives:
+    - value: E1
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
+      already_computed:
+        table: compartment_orientation/orientation.tsv
+        rows: region
+        by: [sample]
+        differs: {column: chosen_index, not: 1}
     - value: gc
+      source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
+      already_computed:
+        table: compartment_orientation/orientation.tsv
+        rows: region
+        by: [sample]
+        differs: {columns: [chosen_index, strongest_index]}
+  orientation_track:
+    level: runtime_slot
+    default: gc
+    source:
+    - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
+    - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
+    alternatives:
+    - value: gene_density
       source:
-        paper: imakaev2012
-        where: the eigenvector most correlated with GC
+        paper: gu2026
+        where: 'Gene density as the orientation track follows Gu 2026, who used PC1 and Pearson correlation with gene density (Ensembl 105 genes per 40 kb window of Sscrofa11.1),
+          (Methods). This measure uses Spearman and bins genes by transcription start site'
   compartment_method:
     level: runtime_slot
-    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer,mixed=cooltools
+    default: cooltools
     source:
     - tool: cooltools
       version: 0.7.0
-      where: 'eigs_cis on the cooler/mcool matrices: the recipe when every selected sample has a cooler/mcool at the bin
-        size (id part e1_recipe=cooltools_e1)'
-    - tool: CustardPy
-      version: 3.6.1
-      where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image: the recipe when
-        the selected samples are Juicer maps only (.hic-only, DESIGN 10.2 route 1; id part e1_recipe=juicer_pc1)'
+      where: 'eigs_cis on the cooler/mcool matrices, whatever format the sample was registered in: a .hic is converted to a
+        cooler first (hic_to_cooler, carrying the file''s stored vector), so one E1 recipe serves every input format (id part
+        e1_recipe=cooltools_e1)'
     alternatives:
     - value: custardpy_juicer
       source:
         tool: CustardPy
         version: 3.6.1
-        where: Juicer PC1 (h1d) on the .hic
+        where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image; chosen by naming it (id part e1_recipe=juicer_pc1)'
     - value: cooltools
       source:
         tool: cooltools
         version: 0.7.0
-        where: eigs_cis; a .hic-only sample is converted to a cooler first (route 2)
+        where: eigs_cis; a .hic is converted to a cooler first (hic_to_cooler, the file's stored vector)
 id_parts:
   e1_recipe:
     cases:
@@ -171,4 +258,4 @@ id_parts:
       kind: juicer_pc1
     - kind: cooltools_e1
     note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
-      eigs_cis on the cooler); compartment_method follows the selected samples'' matrix format unless the call gives it'
+      eigs_cis on the cooler); compartment_method is cooltools for every input format unless the call names custardpy_juicer'

@@ -23,5 +23,6 @@ label_columns:
 - condition
 - metric
 storage: parquet (+ tsv)
+shape: table
 identity_fields: []
 combine_checks: []

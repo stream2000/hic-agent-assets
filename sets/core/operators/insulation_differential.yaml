@@ -1,0 +1,51 @@
+operators:
+  insulation_differential:
+    impl: insulation_differential.py
+    does: 'Per-position differential insulation between conditions with replicates: where along the genome did insulation change. Every bin of the insulation tracks (one window, all analysed chromosomes) is tested for each non-control condition against the control, on the replicates'' own scores, in the insulation depth scale of boundary_classes (-log2 insulation score, positive = a stronger boundary): one t-test per bin, then the Benjamini-Hochberg correction over all tested bins of the comparison (genome-wide, not per chromosome). The form is written in the test column: welch_t (unpaired Welch t-test, the default) or paired_t (a paired t-test on each treated sample against its declared control(s), when every sample of the condition has one and no control is shared; pairs is the registry''s paired_control or batch, or the caller''s). A bin is tested when it is evaluable (the call_boundaries rule at support_fraction) in at least two samples of each side (two pairs, when paired); a bin that is not tested keeps its row with the reason in not_evaluable. With fewer than two replicates on a side the summary row carries n, min_n and not_evaluable (short_of) and there are no position rows. The join with the control boundaries of boundary_classes / per_boundary is in_control_boundary and control_boundary_id (chrom:start-end, their feature_id). Gives the count at q below fdr, no verdict. Insulation scores of neighbouring bins share their windows, so the tests are positively correlated: q is a per-position false discovery rate, not a count of independent boundaries.'
+    inputs:
+      tracks:
+        type: insulation_track
+        count: {min: 1}
+        basis: 'The insulation track of every compared sample (the control condition''s replicates and the other conditions'' samples), all of one window column.'
+      values:
+        type: boundary_values
+        count: {min: 1}
+        basis: 'Each sample''s insulation at the control boundaries (boundary-strength values): only the positions are read, to say which tested bins are a control boundary.'
+    outputs:
+      positions:
+        type: metric_table
+        files: [result/insulation_differential/window*/positions.parquet, result/insulation_differential/window*/positions.tsv]
+        headline:
+          columns: [chrom, start, end, condition, test, n_ref, n_cond, delta, t, p, q, direction, in_control_boundary]
+          rows: {direction: stronger}
+          note: 'The positions whose insulation became stronger at q < fdr (the whole table, tested and not tested, is delivered)'
+      summary:
+        type: metric_table
+        files: [result/insulation_differential/window*/summary.parquet, result/insulation_differential/window*/summary.tsv]
+        headline:
+          columns: [condition, test, n_tested, n_significant, n_stronger, n_weaker, n_significant_in_control_boundary, not_evaluable]
+          rows: {}
+          note: 'One row per compared condition: the count of positions at q < fdr, and why a condition could not be tested'
+    params:
+      window: {type: int, unit: bp, basis: 'Window of the insulation score read (bp); the tracks must hold log2_insulation_score_<window>.'}
+      reference_condition: {type: condition, basis: 'The control condition: every other condition is tested against it.'}
+      fdr: {type: float, default: 0.05, basis: 'The Benjamini-Hochberg q-value below which a position is counted as changed (summary counts and the direction column); the library''s one FDR level (diffHic User''s Guide 7.2: 0.05). Not a verdict.'}
+      support_fraction: {type: float, default: 0.66, basis: 'Share of valid pixels for an evaluable bin, the call_boundaries rule (cooltools min_frac_valid_pixels=0.66); None = a finite score.'}
+      pairs: {type: mapping, default: {}, basis: 'Declared pairs {sample: its paired control sample or list of samples} (registry paired_control or shared batch, or the caller''s). A condition whose every sample has a control among the control samples, with no control shared, is tested paired; otherwise unpaired. Empty: unpaired.'}
+      pair_by: {type: string, default: registry, enum: [registry, replicate], basis: 'How the declared pairs were made (registry, or replicate number, an assumption the registry does not state); written to the summary row of a paired comparison.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and its subdirectory, not used in the computation.'}
+    reads_facts:
+      tracks: [sample, condition, replicate, window, reference]
+    min_n: {replicates: 2}
+    checks: []
+    report: [n_conditions, n_tested]
+    sources: []
+    reference:
+      source: 'Written here: scipy.stats.t (the t distribution) on per-bin Welch / paired t statistics, and the Benjamini-Hochberg step-up procedure, over cooltools 0.7.0 insulation tracks. No published method states this test for insulation scores (stage4b/j-work/SOURCES.md).'
+      script: none
+      basis: 'The per-feature test is the limma model without variance moderation (Ritchie et al. 2015 NAR: "the same linear model is fitted to each gene"; the established practice for a track of many features measured in few replicates), with the feature a genomic bin and the value its insulation score. Differential insulation as a regression on one map per condition is TADreg''s differential insulation model (no replicate variance); fixed-threshold classes of the insulation difference are the lab''s CustardPy practice (T_ins = 0.13, Nakato 2023 Methods).'
+      same:
+      - 'One test per position, the effect size delta (condition minus control, insulation depth), the t statistic, its degrees of freedom, the two-sided p, and the Benjamini-Hochberg q.'
+      differs:
+      - 'No empirical-Bayes moderation of the variances (limma eBayes): with two or three replicates the per-bin variance is noisy and the moderated t has more power. Listed as the second reading in the measure, not computed.'
+      - 'No model of the matrices (TADreg): the test uses each replicate''s insulation track, so a condition with a single sample cannot be tested.'

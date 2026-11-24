@@ -147,7 +147,7 @@ OWN_VALUES = (('value_a', 'value_b'), ('median_a', 'median_b'))
 # How the declared pairs were made (pair_by): stated by the registry or the caller, or by replicate number (assumed)
 PAIR_BY = ('registry', 'replicate')
 # Identity columns that name one analysis (COLUMNS.md); depth_seed is handled by the seed rule.
-GROUPS = ('branch', 'analysis', 'window_bp', 'tolerance_bp', 'flank_bp', 'low_bp', 'high_bp')
+GROUPS = ('branch', 'analysis', 'window_bp', 'tolerance_bp', 'flank_bp', 'low_bp', 'high_bp', 'motif_class')
 SEED_COLUMNS = ['n_seeds', 'margin_max']
 # Columns that make two rows of the same sample pair different measurements of one analysis (crossed_insulation_pairs
 # measures each pair once on the positions of each reference replicate); a pair repeated with these equal is a mix.

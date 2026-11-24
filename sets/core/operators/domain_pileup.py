@@ -2,7 +2,7 @@
 
 Every domain is rescaled with its flanks to one square (rescale_size bins, rescale_flank domain sizes on each side) and
 the windows are averaged; the expected is coolpup.py's own default (randomly shifted control windows, nshifts per
-domain) or, with expected_model cis_expected, the cooltools cis expected (balanced.avg) handed to coolpup.py --expected.
+domain) or, with expected_model cis_expected, the cooltools cis expected (balanced.avg) passed to the same coolpuppy pileup API used by the CLI.
 The domains are a domain/TAD set, or the intervals between adjacent boundaries of a boundary set within the expected
 table's view regions (as measure_domains forms them). `pile_up` is the shared part; the lab operator
 compartment_domain_pileup calls it with the domains of a table, one group per annotation class."""
@@ -14,10 +14,13 @@ import cooler
 import numpy as np
 import pandas as pd
 
+from . import _chromnames
+from ._condition_rows import own_rows
 from ._common import COORDS, identity, one, outputs, read_table, with_identity, write_table
 from .tad_strength import reference_domains
 
 DUMP = Path(__file__).with_name('coolpup_dump.py')
+PILEUP_EXPECTED = Path(__file__).with_name('coolpup_expected.py')
 METRICS = ('domain_oe', 'center_oe')
 MODELS = ('shifted_controls', 'cis_expected')
 COOLPUP_KEYS = ('rescale_size', 'rescale_flank', 'minshift', 'maxshift', 'ignore_diags')
@@ -26,10 +29,7 @@ COOLPUP_KEYS = ('rescale_size', 'rescale_flank', 'minshift', 'maxshift', 'ignore
 def cooler_chrom(chrom, names):
     """The spelling of a chromosome in the cooler: as given, else without or with the `chr` prefix (a Juicer .hic names
     its chromosomes 1..22, X, the registered domains chr1..; coolpup.py needs the cooler's own names)."""
-    for candidate in (chrom, chrom.removeprefix('chr'), 'chr' + chrom):
-        if candidate in names:
-            return candidate
-    return chrom
+    return _chromnames.rename([chrom], list(names)).get(chrom, chrom)
 
 
 def block(size, flank):
@@ -85,7 +85,7 @@ def pile_up(ctx, cool, weight, obj, groups, params, how, directory, read, expect
             ctx.container.run('pileup', dict(fields, nshifts=params['nshifts'], seed=params['seed']), read=read,
                               log_name=f'pileup-{label}')
         else:
-            ctx.container.run('pileup_expected', dict(fields, expected=extra[0], view=extra[1]), read=read,
+            ctx.container.run('pileup_expected', dict(fields, script=PILEUP_EXPECTED, expected=extra[0], view=extra[1]), read=read,
                               log_name=f'pileup-{label}')
         ctx.container.run('dump', dict(script=DUMP, clpy=work / 'pileup.clpy', matrix=work / 'matrix.txt', info=work / 'info.json'),
                           read=read, log_name=f'dump-{label}')
@@ -106,7 +106,7 @@ def pile_up(ctx, cool, weight, obj, groups, params, how, directory, read, expect
         matrices.append(long.assign(sample=obj.facts['sample'], condition=obj.facts['condition'], annotation=label))
     summary = pd.DataFrame(rows)
     pileups = pd.concat(matrices, ignore_index=True)[['sample', 'condition', 'annotation', 'row', 'col', 'value']]
-    control = 'random shifted controls' if expected is None else 'the cooltools cis expected (balanced.avg), coolpup.py --expected'
+    control = 'random shifted controls' if expected is None else 'the cooltools cis expected (balanced.avg), coolpuppy with a typed view'
     meta = dict(sample=obj.facts['sample'], condition=obj.facts['condition'], parameters=params,
                 matrix_source=how, weight=weight, windows_piled=counts,
                 rule=f'coolpup.py (coolpuppy 1.1.0, CustardPy image) --local --rescale on the fixed domains {scope}; O/E by {control}; '
@@ -141,6 +141,8 @@ def domains_of(obj, view, chroms):
 
 
 def run(ctx, inputs, params):
+    # a per-condition domain set (condition_boundaries): this sample's condition and window only
+    inputs = own_rows(ctx, inputs, params)
     obj, domains = one(inputs, 'matrix'), one(inputs, 'domains')
     if params['expected_model'] not in MODELS:
         raise ValueError(f"expected_model is {' or '.join(MODELS)}; got {params['expected_model']!r}")

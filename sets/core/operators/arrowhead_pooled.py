@@ -9,11 +9,10 @@ pipeline and Rao et al. 2014 call Arrowhead once on the merged control map inste
 condition registered only as replicates. Standard library only."""
 import json
 from pathlib import Path
-import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from arrowhead_domains import HEAP, JAR, fail  # noqa: E402  (the same jar, heap and refusal as method each)
+from arrowhead_domains import HEAP, JAR, empty_note, fail, run_arrowhead  # noqa: E402  (the same jar, heap, call and refusal as method each)
 
 COLUMNS = ['chrom', 'start', 'end', 'corner_score', 'uvar', 'lvar', 'usign', 'lsign']
 
@@ -37,13 +36,13 @@ def call(hic, params, tmp, nproc):
                '-m', str(size), '-r', str(resolution), '--threads', str(nproc), '-k', norm, '--ignore-sparsity',
                hic['path'], str(calls)]
     print(' '.join(command), flush=True)
-    code = subprocess.run(command, stdout=sys.stdout, stderr=subprocess.STDOUT).returncode
     blocks = calls / f'{resolution}_blocks.bedpe'
-    if code or not blocks.is_file():
+    code, _, lines = run_arrowhead(command, blocks)
+    if code or lines is None:
         fail(f"juicer_tools arrowhead exited with code {code} on {facts['sample']}"
              + ('' if blocks.is_file() else f' and wrote no {blocks.name}'))
     rows = []
-    for line in blocks.read_text().splitlines()[1:]:
+    for line in lines[1:]:
         if line.startswith('#') or not line.strip():
             continue
         f = line.split('\t')
@@ -58,17 +57,27 @@ def main(job_path):
     if len(conditions) != 1:
         fail(f'method pooled pools the replicates of one condition; the .hic given are of {", ".join(conditions)}')
     tmp, out = Path(job['tmp']), Path(job['output_dir'])
-    pooled, called_in, per_sample, command = {}, {}, {}, None
+    pooled, called_in, per_sample, command, empty = {}, {}, {}, None, []
     for hic in hics:
         sample = str(hic['facts']['sample'])
         rows, command = call(hic, params, tmp, job['nproc'])
         per_sample[sample] = len(rows)
+        if not rows:
+            empty.append(sample)
         for row in rows:
             key = row[:3]
             pooled.setdefault(key, row)
             called_in.setdefault(key, [])
             if sample not in called_in[key]:
                 called_in[key].append(sample)
+    resolution = int(params['resolution'])
+    if len(empty) == len(hics):
+        fail(f"Arrowhead gave 0 domains for every replicate at {resolution / 1000:g} kb, so there is no domain set: "
+             + '; '.join(f"{sample}: 0 domains, Arrowhead exit 0" for sample in empty))
+    notes = [f"{empty_note(sample, resolution)[:-1]} and the pool goes on without it." for sample in empty]
+    if len(empty) * 2 > len(hics):
+        notes.append(f"Arrowhead pooled domains rest on {len(hics) - len(empty)} of {len(hics)} replicates "
+                     f"({', '.join(empty)} gave 0 domains): a thin basis for a fixed domain set.")
     condition = conditions[0]
     name = f'pooled_{condition}'
     where = f'result/arrowhead_domains/{name}/'
@@ -80,13 +89,13 @@ def main(job_path):
             sink.write('\t'.join([*pooled[key], ','.join(called_in[key]), str(len(called_in[key]))]) + '\n')
             bed.write('\t'.join(key) + '\n')
     samples = [str(h['facts']['sample']) for h in hics]
-    resolution = int(params['resolution'])
     domain_facts = {'sample': name, 'condition': condition, 'caller': 'Arrowhead', 'binning': {'bin_size': resolution},
                     'members': samples,
                     'called_on': [{'sample': str(h['facts']['sample']), 'condition': h['facts'].get('condition'),
                                    'hic': h['object_id'], 'members': h['facts'].get('members', [h['facts']['sample']])}
                                   for h in hics],
                     'pooled': {'replicates': samples, 'calls_per_replicate': per_sample, 'n_pooled': len(keys),
+                               **({'empty_replicates': empty} if empty else {}),
                                'rule': 'union of the replicates\' Arrowhead calls; a domain with the same chrom, start and '
                                        'end in several replicates is read once (D104). The lab pipeline and Rao 2014 '
                                        'call Arrowhead once on the merged control map instead.'},
@@ -96,7 +105,8 @@ def main(job_path):
     Path(job['result']).write_text(json.dumps({
         'files': {'domains': where + 'domains.tsv'}, 'facts': {'domains': domain_facts},
         'stats': {'n_domains': len(keys), 'calls_per_replicate': per_sample,
-                  'command': ' '.join(command[:-2]) + ' <hic> <dir> (once per replicate)', 'settings': {'java_heap': HEAP}}}))
+                  'command': ' '.join(command[:-2]) + ' <hic> <dir> (once per replicate)', 'settings': {'java_heap': HEAP},
+                  **({'data_notes': notes} if notes else {})}}))
 
 
 if __name__ == '__main__':

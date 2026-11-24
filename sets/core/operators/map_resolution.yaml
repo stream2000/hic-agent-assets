@@ -1,5 +1,6 @@
 operators:
   map_resolution:
+    conversion_normalization: raw
     impl: map_resolution.py
     does: 'The map resolution of each sample (Rao et al. 2014): for every bin size its cooler/mcool stores, coarse to
       fine, the share of the bins of the analysed chromosomes holding at least min_contacts contacts (read ends:

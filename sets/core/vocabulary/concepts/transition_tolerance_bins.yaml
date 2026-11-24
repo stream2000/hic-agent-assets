@@ -1,7 +1,0 @@
-name: transition_tolerance_bins
-type: int
-unit: compartment bins
-means: A boundary whose start is within this many compartment bins of an A/B transition (ends included) counts
-  as at the transition.
-defaults:
-  default: 1

@@ -19,7 +19,7 @@ parameters:
   proposal: {type: mapping, basis: 'Grouping proposal filled in by the caller after seeing the results; empty = the dataset''s conditions, no sample excluded. Changes only the proposal table and does not recompute SCC.'}
   cis_only: {type: bool, default: false, basis: Rebalancing uses cis contacts only.}
   trans_only: {type: bool, default: false, basis: Rebalancing uses trans contacts only.}
-  max_iters: {type: int, default: 2000, basis: 'Maximum number of balancing iterations (the limit measured in this project after small matrices did not converge in 200 iterations, not a field default).'}
+  max_iters: {type: int, default_from: 'concept:max_iters', basis: 'Maximum number of balancing iterations (the limit measured in this project after small matrices did not converge in 200 iterations, not a field default).'}
   rescale_marginals: {type: bool, default: true, basis: Weights are rescaled after balancing so that the marginals sum to 1.}
 steps:
 # the measures defined at equal depth (registry equal_depth_definition: replicate_scc, and on its draw

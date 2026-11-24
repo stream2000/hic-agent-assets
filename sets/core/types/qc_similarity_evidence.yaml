@@ -1,5 +1,6 @@
 description: Mean similarity to same-condition and other-condition partners; no exclusion or merge threshold.
 storage: parquet (+ tsv)
+shape: table
 prefix: qce
 identity_fields: []
 combine_checks: []

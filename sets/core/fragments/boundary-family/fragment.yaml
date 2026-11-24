@@ -1,6 +1,7 @@
 format: 1
 kind: fragment
 name: boundary-family
+bin_size: follows
 does: 'Every boundary-family quantity for one window and one depth branch: each sample''s insulation and boundary calls, then the fragment of each quantity (boundary-retention, boundary-count-change, boundary-insulation-change, boundary-peaks; boundary-per-boundary-change with the switch per_boundary; boundary-gene-fraction when deg_sets is given; insulation-profile under the switch insulation_profile: the mean insulation-score profile around the control boundaries or one site set; insulation-track-correlation under the switch insulation_track_correlation: the correlation between the insulation tracks of the samples). Full depth includes it directly; equal depth includes same-depth first, then it, inside the depth block. The verdict (pair_contrast) is not here: it combines the pair tables of all branches and seeds, so it sits at the top level of the query template.'
 inputs:
   matrices: {type: matrix}
@@ -9,6 +10,7 @@ inputs:
   degs: {type: gene_set, count: {min: 0}}
   tested_genes: {type: gene_set, count: {min: 0, max: 1}}
   profile_sites: {type: peak_set, count: {min: 0, max: 1}, basis: 'The one site set named in profile_site_sets.'}
+  caller_matrices: {type: matrix, count: {min: 0}, basis: 'Maps of the samples that call held-out boundaries without being selected (held_out_samples); read only to call boundaries on.'}
 parameters:
   calls: {type: string, basis: 'Which boundary calls enter the count comparison: all or evaluable.'}
   window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
@@ -23,6 +25,8 @@ parameters:
   random_baseline: {type: 'list[string]', basis: 'Switch: given [enabled], run the random-position chance baseline for boundary retention. Off by default.'}
   random_draws: {type: int, basis: Number of draws of the random baseline (also the number of label shuffles).}
   random_seed: {type: int, basis: 'Seed of the random baseline, only for reproducibility.'}
+  null_draws: {type: int, default: 1000, basis: Number of random placements of a spatial null (the observed set moved along the genome); the p cannot go below 1/(null_draws + 1).}
+  null_seed: {type: int, default: 0, basis: 'Seed of the random placements of a spatial null, only for reproducibility.'}
   peak_sets: {type: 'list[string]', basis: 'Peak sets used to see whether positions (boundaries, loop anchors) have a peak nearby; an empty list = peaks not looked at.'}
   position_sets: {type: 'list[string]', basis: 'Switch: named sets of the control boundaries, each "name = atom & atom" (atoms: retained_any:<condition or sample>, retained_all:<condition or sample>, flag:<right condition>[/<right definition>], strength_retained(target=<condition or sample>, against=<control condition>, measure=insulation_depth, min_ratio=<ratio>) with no default, all; ! or ~ negates an atom); the peak-bearing share of each set and of the rest of its parent, each with its own random expectation, and the set against the rest with shuffled membership. The caller names every set and writes its rule; an empty list = none.'}
   peak_replicates: {type: string, basis: 'How peak replicates of one condition are combined (reproducible, union, each).'}
@@ -33,6 +37,12 @@ parameters:
   per_boundary: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], classes each boundary as weakened, within noise or strengthened (one replicate against one replicate, cutoff from the differences between control replicates).'}
   treated_condition: {type: [condition, 'null'], default: null, basis: 'The treated condition (for example degradation); given by the caller, not guessed from names.'}
   insulation_baseline: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], compares the median insulation at the boundaries of the pooled control map, and its change relative to the control, with the same quantity at random evaluable bins on the same chromosome, as many (random_draws times); an empty list does not.'}
+  boundary_sources: {type: 'list[string]', basis: 'Whose boundaries the depth at a fixed boundary set is read at. Give [self_called] for the boundaries called on the pooled control map (the control samples are measured in the map that selected them), [held_out] for boundaries called in another sample of the control condition and measured in the rest, or [self_called, held_out] for both. The default is [self_called, held_out]: the self-called reading stays the primary (it is first) and the held-out reading is computed beside it as a sensitivity reading (readings axis boundary_source). Give [self_called] to leave the held-out reading out.'}
+  held_out_callers: {type: mapping, basis: 'Which samples call the boundaries each sample of the reference condition is measured at, when the boundaries are held out: the other samples of the reference condition (its replicates) and, when the registry declares a series fact, the samples of the other series at the same registered time. A reference sample with no calling sample is mapped to [] and keeps its self-called boundaries, flagged self_called_boundaries. Give {} to name none.'}
+  held_out_samples: {type: 'list[string]', basis: 'The calling samples of held-out boundaries that are not among the selected samples: their maps are read only to call boundaries on, and they are measured nowhere. Empty when every calling sample is selected.'}
+  boundary_pileup: {type: 'list[string]', basis: 'Switch: given [enabled], reads the on-diagonal Hi-C pileup of every sample at the fixed boundary set (insulation strength of the mean pileup and the variance of the per-site strength across the boundaries, per sample and per condition), at the boundaries of the sources named in boundary_sources; on by default, give [] to leave it out.'}
+  boundary_pileup_flank: {type: int, basis: 'Half-window of the boundary pileup (bp), a multiple of the bin size: the on-diagonal pileup at a boundary covers the position +-boundary_pileup_flank (default 500 kb, the usual insulation-pileup window of boundary studies).'}
+  boundary_pileup_shift_controls: {type: int, basis: 'Number of shifted control positions per boundary for the boundary pileup (each boundary moved along the genome by one random distance; 0 = none): with controls the table also gives the strength over the shifted control.'}
   registered_sample_boundaries: {type: 'list[string]', default_from: dataset.registered_boundaries, basis: 'Switch: [enabled] takes each sample''s registered boundary calls at this bin size and window (the dataset''s files.boundaries, e.g. CustardPy insulation strong boundaries) as its boundaries at full depth instead of calling them on its insulation track; on by default when every selected sample has them at this bin size for every window; give [] to call boundaries on every sample. Equal-depth draws are always called (the registered calls exist only at each sample''s own depth).'}
   registered_boundary_source: {type: string, basis: 'Which registered calls registered_sample_boundaries reads as each sample''s boundaries: boundaries (the dataset''s files.boundaries, e.g. CustardPy insulation strong boundaries at the window; the default) or domain_ends (the ends of its registered domain calls, files.features.tad, e.g. Juicer Arrowhead TADs: every domain start and end as a boundary bin). Read only with registered_sample_boundaries [enabled].'}
   insulation_profile: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], gives the mean insulation-score profile of each sample around the control boundaries (and around the site set named in profile_site_sets): the 1D track profile at -profile_flank to +profile_flank, not the on-diagonal Hi-C pileup; on when insulation_profile is named, otherwise off.'}
@@ -41,14 +51,21 @@ parameters:
   insulation_track_correlation: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], gives the Pearson correlation between the insulation tracks of every pair of samples; on when insulation_track_correlation is named, otherwise off.'}
   depth_branch: {type: 'list[string]', default: [], basis: 'Set to [enabled] by the generated wiring on a family''s same-depth include; the family''s steps not redone at same depth read it. Not a caller''s parameter.'}
   same_depth_seeds: {type: 'list[int]', default: [], basis: 'Set by the generated wiring on a family''s full-depth include to the family''s same-depth seeds ([] in its depth and halves blocks): the family''s full-depth steps that change when same depth runs read it (boundary family: full depth is called like the draws, registered calls read beside). Not a caller''s parameter.'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
+  boundary_consensus_retention: {type: 'list[string]', default: [], basis: 'Switch for comparing replicate-consensus boundary sets. Turned on when boundary_consensus_retention is named.'}
+  min_replicates: {type: [int, string], basis: 'The number of selected replicate call sets a consensus boundary must appear in. Use all, majority, or a positive count.'}
+  boundary_callers: {type: 'list[string]', default: [insulation], basis: 'Which boundary callers the consensus retention is read with. Give [insulation] for the boundary family''s insulation calls (the first reading), [dihmm] for Dixon''s DI-HMM boundaries (one for each gap between domains), or [insulation, dihmm] for both. The first one is the primary reading; the DI-HMM reading is computed beside it as a school reading (readings axis boundary_caller).'}
+  dihmm_di_window: {type: int, default: 2000000, basis: Half-window upstream and downstream in the directionality index used to call Dixon DI-HMM domains.}
+  bin_size: {type: int, basis: Analysis resolution.}
 steps:
 - {include: boundary-strength, as: strength, bind: {matrices: matrices, reference: reference}}
 - {include: boundary-calls, as: calls, bind: {tracks: strength.tracks, matrices: matrices}, params: {chroms: $chroms, registered_sample_boundaries: $registered_sample_boundaries, registered_boundary_source: $registered_boundary_source, depth_branch: $depth_branch, same_depth_seeds: $same_depth_seeds}}
 - {id: registered_pairs, operator: replicate_retention, when: [$registered_sample_boundaries, $same_depth_seeds], in: {calls: calls.registered}, params: {pairs: all, match_tolerance_bins: $match_tolerance_bins, tolerance_sweep_bins: [], window: $window, result_key: registered_calls}, why: 'Same depth runs, so full depth is called here like the draws; the registered boundary calls (same evaluable filter) are read beside with the same rule: retention of each pair, both counts.'}
 - {include: boundary-retention, as: retention, bind: {calls: calls.calls, tracks: strength.tracks, reference: reference, support: strength.values}}
+- {include: boundary-consensus, as: consensus, when: $boundary_consensus_retention, bind: {calls: calls.calls, tracks: strength.tracks, matrices: matrices}}
 - {include: boundary-count-change, as: count, bind: {summary: retention.pooled_summary}}
 - {include: boundary-insulation-change, as: insulation, bind: {calls: calls.calls, tracks: strength.tracks}}
+- {include: boundary-held-out, as: held_out, bind: {selected_calls: calls.calls, selected_tracks: strength.tracks, caller_matrices: caller_matrices, matrices: matrices, reference: reference}}
 - {include: boundary-insulation-baseline, as: baseline, when: $insulation_baseline, bind: {reference: reference, tracks: strength.tracks, values: strength.values, matrices: matrices}}
 - {include: insulation-profile, as: profile, when: $insulation_profile, bind: {tracks: strength.tracks, reference: reference, sites: profile_sites}}
 - {include: insulation-track-correlation, as: track_correlation, when: $insulation_track_correlation, bind: {tracks: strength.tracks}}
@@ -59,15 +76,29 @@ outputs:
   # export: false: a family output only a derived measure reads (inside the window block); the generator does not export it
   calls: {type: boundary_set, from: calls.calls, export: false}
   tracks: {type: insulation_track, from: strength.tracks, export: false}
+  reference_values: {type: boundary_values, from: strength.values, export: false}
   retention_pairs: {type: metric_table, from: retention.pairs}
   registered_boundary_pairs: {type: metric_table, from: registered_pairs, when: [$registered_sample_boundaries, $same_depth_seeds]}
   retention_random: {type: random_baseline, from: retention.random_baseline, when: $random_baseline}
+  retention_null: {type: spatial_null, from: retention.retention_null}
   pooled_retention: {type: metric_table, from: retention.pooled_summary}
+  consensus_pairs: {type: metric_table, from: consensus.pairs, when: $boundary_consensus_retention}
+  consensus_boundaries: {type: metric_table, from: consensus.boundaries, when: $boundary_consensus_retention}
+  consensus_random: {type: random_baseline, from: consensus.random, when: [$boundary_consensus_retention, $random_baseline]}
+  consensus_null: {type: spatial_null, from: consensus.consensus_null, when: $boundary_consensus_retention}
+  consensus_dihmm_pairs: {type: metric_table, from: consensus.dihmm_pairs, when: [$boundary_consensus_retention, {contains: [$boundary_callers, dihmm]}]}
+  consensus_dihmm_boundaries: {type: metric_table, from: consensus.dihmm_boundaries, when: [$boundary_consensus_retention, {contains: [$boundary_callers, dihmm]}]}
+  consensus_dihmm_random: {type: random_baseline, from: consensus.dihmm_random, when: [$boundary_consensus_retention, {contains: [$boundary_callers, dihmm]}, $random_baseline]}
+  consensus_dihmm_null: {type: spatial_null, from: consensus.dihmm_null, when: [$boundary_consensus_retention, {contains: [$boundary_callers, dihmm]}]}
   count_pairs: {type: metric_table, from: count.pairs}
   insulation_pairs: {type: metric_table, from: insulation.pairs}
   insulation_values: {type: metric_table, from: insulation.values}
   insulation_sample_medians: {type: metric_table, from: insulation.sample_medians, export: false}
   pooled_insulation: {type: metric_table, from: strength.summary}
+  held_out_by_caller: {type: metric_table, from: held_out.by_caller, when: [{contains: [$boundary_sources, held_out]}, {not: $depth_branch}]}
+  held_out_summary: {type: metric_table, from: held_out.summary, when: [{contains: [$boundary_sources, held_out]}, {not: $depth_branch}]}
+  held_out_pileup_self: {type: metric_table, from: held_out.pileup_self, when: [$boundary_pileup, {contains: [$boundary_sources, self_called]}, {not: $depth_branch}]}
+  held_out_pileup_held: {type: metric_table, from: held_out.pileup_held, when: [$boundary_pileup, {contains: [$boundary_sources, held_out]}, {not: $depth_branch}]}
   insulation_baseline: {type: random_baseline, from: baseline.baseline, when: $insulation_baseline}
   insulation_observed: {type: sample_metric_table, from: baseline.observed, when: $insulation_baseline}
   insulation_boundary_profile: {type: metric_table, from: profile.boundary_profile, when: $insulation_profile}
@@ -83,6 +114,7 @@ outputs:
   peak_retained_vs_lost: {type: metric_table, from: peaks.retained_vs_lost, when: $peak_sets}
   peak_per_sample: {type: overlap_table, from: peaks.per_sample, when: $peak_sets}
   peak_per_sample_random: {type: random_baseline, from: peaks.per_sample_random, when: $peak_sets}
+  peak_null: {type: spatial_null, from: peaks.peak_null, when: $peak_sets}
   position_set_members: {type: metric_table, from: peaks.set_members, when: [$peak_sets, $position_sets]}
   position_set_registry: {type: metric_table, from: peaks.set_registry, when: [$peak_sets, $position_sets]}
   position_set_rates: {type: metric_table, from: peaks.set_rates, when: [$peak_sets, $position_sets]}

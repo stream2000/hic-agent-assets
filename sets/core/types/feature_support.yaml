@@ -1,5 +1,6 @@
 description: feature support; fixed columns, standard loop verbs
 storage: parquet (+ tsv)
+shape: table
 prefix: fsp
 identity_fields:
 - reference_set

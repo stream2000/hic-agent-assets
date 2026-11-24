@@ -114,36 +114,11 @@ limits:
     this library yet).
   when: {}
 card_position_source: true
-card_value:
-- table: set_retention/summary.tsv
-  where:
-    sample: ''
-  reference:
-    condition: same
-  rows_by:
-  - window_bp
-  value: n_reference
-  label: Control boundaries (called on {reference_sample})
-  words:
-    reference_sample:
-      pooled_reference: the pooled control map
-- table: set_retention/summary.tsv
-  where:
-    sample: ''
-  reference:
-    condition: same
-  rows_by:
-  - window_bp
-  value: n_evaluable
-  label: of them evaluable in every sample
-- table: set_retention/summary.tsv
-  where:
-    sample:
-      not: ''
-  rows_by:
-  - window_bp
-  value: n_called_evaluable
-  label: Evaluable boundaries called in each sample
+summary:
+  rows:
+  - {table: set_retention/summary.tsv, where: {analysis: [null, ''], sample: ''}, value: n_reference, by: [window_bp], label: 'Control boundaries (called on {reference_sample})'}
+  - {table: set_retention/summary.tsv, where: {analysis: [null, ''], sample: ''}, value: n_evaluable, by: [window_bp], label: of them evaluable in every sample}
+  - {table: set_retention/summary.tsv, where: {analysis: [null, ''], sample: {not: ''}}, value: n_called_evaluable, by: [window_bp], label: Evaluable boundaries called in each sample}
 depth_sensitive:
   sensitive: false
   basis: 'descriptive (no verdict between conditions), so not in the comparison rule of the plan: the card reads
@@ -156,6 +131,30 @@ golden:
 - callers/
 - domain_end_positions/
 - boundary_family/
+readings:
+  threshold_rule:
+    kind: school
+    says: the rule that turns the insulation track into boundaries
+    options:
+    - name: li
+      says: the cooltools rule, a Li threshold set on each sample's own boundary strengths (the library's default)
+      sets:
+        threshold: Li
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Li' (skimage threshold_li)
+      cost: none
+      default: true
+    - name: crane_delta
+      says: the Crane 2015 rule, the zero crossings of the delta vector of the insulation score, strength below 0.1 removed
+      sets:
+        threshold: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis)'
+      cost: cheap
+      computed: listed
 parameters:
   window:
     level: runtime_slot
@@ -185,13 +184,17 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+      where: "insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries. Li applied; Crane's delta rule is the `crane_delta` option"
     alternatives:
     - value: Otsu
       source:
         tool: cooltools
         version: 0.7.0
         where: insulation threshold='Otsu'
+    - value: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector of the insulation score (100 kb to the left minus 100 kb to the right), boundaries at its positive-to-negative zero crossings, boundary strength below 0.1 removed'
   support_fraction:
     level: profile_overridable
     default: 0.66
@@ -226,6 +229,14 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+  call_boundaries.crane_flank_bp:
+    level: locked
+    default: 100000
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector is taken over 100 kb on each side of a bin; used only with threshold crane_delta'}
+  call_boundaries.crane_min_strength:
+    level: locked
+    default: 0.1
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): boundary strength < 0.1 were removed; used only with threshold crane_delta'}
 id_parts:
   boundary_source:
     cases:

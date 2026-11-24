@@ -1,0 +1,4 @@
+name: bins_per_decade
+type: int
+unit: bins per decade
+means: Number of fixed log-distance bins per factor of ten in genomic separation.

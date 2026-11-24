@@ -111,8 +111,7 @@ delivers:
     the source changes the numbers. n_called_a is the number of evaluable registered calls of sample A. Rows with
     A treated and B in the control: gained fraction = 1 - frac_retained_in_b. Not judged.'
 limits:
-- text: 'A condition with a single sample has no replicate pair: its gained fraction is given pair by pair and judged
-    against the other side''s replicate pairs only (weak evidence); with no side having two samples there is no
+- text: 'A condition with a single sample has no replicate pair: its gained fraction is given pair by pair and judged against the other side''s replicate pairs only ([single sample side]); with no side having two samples there is no
     threshold, only the numbers.'
   when:
     replicates: 1
@@ -145,6 +144,30 @@ depth_sensitive:
 family: new_boundaries
 golden:
 - boundary_family/
+readings:
+  threshold_rule:
+    kind: school
+    says: the rule that turns the insulation track into boundaries
+    options:
+    - name: li
+      says: the cooltools rule, a Li threshold set on each sample's own boundary strengths (the library's default)
+      sets:
+        threshold: Li
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Li' (skimage threshold_li)
+      cost: none
+      default: true
+    - name: crane_delta
+      says: the Crane 2015 rule, the zero crossings of the delta vector of the insulation score, strength below 0.1 removed
+      sets:
+        threshold: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis)'
+      cost: cheap
+      computed: listed
 parameters:
   window:
     level: runtime_slot
@@ -174,13 +197,17 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+      where: "insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries. Li applied; Crane's delta rule is the `crane_delta` option"
     alternatives:
     - value: Otsu
       source:
         tool: cooltools
         version: 0.7.0
         where: insulation threshold='Otsu'
+    - value: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector of the insulation score (100 kb to the left minus 100 kb to the right), boundaries at its positive-to-negative zero crossings, boundary strength below 0.1 removed'
   support_fraction:
     level: profile_overridable
     default: 0.66
@@ -215,6 +242,14 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+  call_boundaries.crane_flank_bp:
+    level: locked
+    default: 100000
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector is taken over 100 kb on each side of a bin; used only with threshold crane_delta'}
+  call_boundaries.crane_min_strength:
+    level: locked
+    default: 0.1
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): boundary strength < 0.1 were removed; used only with threshold crane_delta'}
   match_tolerance_bins:
     level: runtime_slot
     default: 1
@@ -237,6 +272,16 @@ parameters:
     default: 0
     source:
       library: seed of the random baseline, for reproducibility
+  null_draws:
+    level: runtime_slot
+    default: 1000
+    source:
+      library: random placements of the spatial null of retention (not delivered by this measure); 1,000 is the count the sources use (Nakato 2023)
+  null_seed:
+    level: runtime_slot
+    default: 0
+    source:
+      library: seed of the spatial null of retention, for reproducibility
 id_parts:
   boundary_source:
     cases:
@@ -248,3 +293,8 @@ id_parts:
       kind: called
       why: registered calls were present; same depth called boundaries at full depth
     - kind: called
+summary:
+  rows:
+  - {table: replicate_retention/pairs.tsv, where: {analysis: {not: registered_calls}}, value: frac_retained_in_b, by: [window_bp, tolerance_bp], label: Fraction of a condition sample's boundaries also present in a control sample (gained = 1 - this)}
+  direction: similarity
+  orientation: condition_to_reference

@@ -1,6 +1,7 @@
 format: 1
 kind: fragment
 name: viewpoint-family
+bin_size: follows
 does: 'Every viewpoint quantity of one window: the virtual 4C of a viewpoint per sample, balanced and O/E, from cooler/mcool or .hic, with the figure (viewpoint-profile). Nothing is judged and nothing is downsampled: a profile is looked at, so the family has no same-depth block.'
 inputs:
   matrices: {type: matrix}
@@ -11,7 +12,7 @@ parameters:
   bin_size: {type: int, basis: Analysis resolution.}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   hic_maps: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the steps that take contact maps read the samples'' .hic (Juicer dump), one per sample, instead of the cooler/mcool matrices; an empty list does not.'}
-  hic_normalization: {type: string, default: SCALE, basis: 'Normalization of .hic contact maps: NONE or a Juicer normalization the file holds (VC, VC_SQRT, KR, SCALE).'}
+  hic_normalization: {type: string, basis: 'Normalization of .hic contact maps: NONE or a Juicer normalization the file holds (VC, VC_SQRT, KR, SCALE).'}
 steps:
 - {include: viewpoint-profile, as: profile, bind: {matrices: matrices, hics: hics}}
 outputs:

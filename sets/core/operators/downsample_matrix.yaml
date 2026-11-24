@@ -1,5 +1,6 @@
 operators:
   downsample_matrix:
+    conversion_normalization: raw
     impl: downsample_matrix.py
     does: 'Downsamples raw contacts with a seed. Also delivers the draw record draws (one row per region: source, target, effective target, actual contacts, scope, seed). Draws to the target depth, by default with per-chromosome cis quotas and trans dropped, scope=genome draws over the whole map; one job per sample and seed. Uses cooltools sampling; a target above the source depth is capped, chromosomes with zero contacts keep an empty block. The actual depth of binomial sampling varies around the target; the output is unbalanced and carries no old weights.'
     inputs:
@@ -15,6 +16,7 @@ operators:
     outputs:
       matrix:
         type: matrix
+        matrix_format: cooler
         files:
         - sampled.cool
         - sampling.json
@@ -33,7 +35,7 @@ operators:
         - mapping
         - 'null'
         default: null
-        basis: 'Target number of contacts, or else a reference matrix; an integer for the whole map, a complete mapping from chromosome to non-negative integer for per-chromosome cis. With several reference matrices bound, the target is the smallest of their depths (per chromosome for per-chromosome cis).'
+        basis: 'Target number of contacts, or else a reference matrix; an integer for the whole map, a complete mapping from chromosome to non-negative integer for per-chromosome cis. With several reference matrices bound, the target is the smallest of their depths (per chromosome for per-chromosome cis). A reference is matched by chromosome name, not by position: another chromosome order or extra contigs do not matter; each drawn chromosome must be in it with the same bins, and with scope=genome it must hold the same chromosomes; otherwise the draw is refused with the chromosome and the first differing bin named.'
       scope:
         type: string
         default: chromosome_cis
@@ -73,8 +75,6 @@ operators:
         default: 'cooler Cooler.info only reads the metadata and fails without a sum key'
         basis: 'Some .cool files are written without a sum (e.g. some genome-wide files from public repositories); the sum of the count column is the same number as the metadata sum. Source _common.contact_sum.'
     report: []
-    sources:
-    - _common.py
     reference:
       source: cooltools 0.7.0 public sample API
       script: cooltools/api/sample.py

@@ -116,13 +116,9 @@ delivers:
 limits:
 - text: Two conditions that do not separate are either alike on this map or mislabelled; the SCC cannot tell which.
   when: {}
-card_value:
-- table: replicate_merge_check/separation.tsv
-  rows_by:
-  - - condition_a
-    - condition_b
-  value: margin
-  label: margin (lowest replicate SCC - highest SCC across)
+summary:
+  rows:
+  - {table: replicate_merge_check/separation.tsv, value: margin, by: [condition_a, condition_b], reason: evidence, left_out: {table: replicate_similarity/similarity.tsv, where: {chrom: ALL}, column: left_out}, label: margin (lowest replicate SCC - highest SCC across)}
 equal_depth_definition:
   scope: genome
   seeds: 1
@@ -212,6 +208,11 @@ parameters:
     source:
       library: average linkage of the descriptive hierarchical clustering of 1 - SCC; a library choice, scipy linkage has
         no default
+    alternatives:
+    - value: "single"
+      source: {tool: SciPy, version: 1.17.1, where: "cluster.hierarchy.linkage method=single is the default minimum-distance linkage"}
+    - value: "complete"
+      source: {tool: SciPy, version: 1.17.1, where: "cluster.hierarchy.linkage method=complete uses maximum-distance linkage"}
   proposal:
     level: runtime_slot
     default: {}

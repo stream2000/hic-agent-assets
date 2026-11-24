@@ -29,7 +29,6 @@ operators:
     settings:
       effect_vector: {value: 'mean over the samples of the condition minus (or over) the mean over the control samples, per object', default: —, fixed: true, basis: 'The same effect definition as against the control in the rest of the library (the control is the reference condition of the template).'}
     report: []
-    sources: [_common.py]
     reference:
       source: none
       script: none

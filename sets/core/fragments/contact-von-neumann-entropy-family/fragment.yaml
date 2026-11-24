@@ -1,0 +1,13 @@
+format: 1
+kind: fragment
+name: contact-von-neumann-entropy-family
+bin_size: follows
+does: Per-sample von Neumann entropy of chromosome contact maps.
+inputs:
+  matrices: {type: matrix}
+parameters:
+  chroms: {type: 'list[string]', default: [], basis: Chromosomes to analyse.}
+steps:
+- {include: contact-von-neumann-entropy, as: entropy, bind: {matrices: matrices}}
+outputs:
+  entropy: {type: metric_table, from: entropy.entropy}

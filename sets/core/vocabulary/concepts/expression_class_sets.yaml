@@ -1,0 +1,5 @@
+name: expression_class_sets
+type: list[string]
+means: One registered or declared interval set containing class labels. Binding expression_intervals supplies the set directly. With neither input, use the Hi-C A/B bins.
+unit: external set names
+defaults: {default: []}

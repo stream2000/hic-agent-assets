@@ -6,7 +6,7 @@ import bioframe
 import numpy as np
 import pandas as pd
 
-from ._common import (COORDS, chrom_lengths, describe, identity, on_analysed, outputs, read_table, require_shared_chroms,
+from ._common import (COORDS, chrom_lengths, describe, identity, match_chromosomes, on_analysed, outputs, read_table, require_shared_chroms,
                       sorted_table, with_identity, write_table)
 from ._custardpy import registered_features
 
@@ -90,24 +90,25 @@ def named(frame, obj):
     return frame.assign(sample=obj.facts.get('sample'), condition=obj.facts.get('condition'))
 
 
-def boundary_outputs(ctx, lefts, rights, operation, tolerance, facts, key, flank_bp=0, ident=None):
+def boundary_outputs(ctx, lefts, rights, operation, tolerance, facts, key, flank_bp=0, ident=None, *, query_frames=None):
     """Directional boundary sets and counts; coordinates always come from the input."""
     tables = {name: [] for name in ('retained', 'lost', 'new', 'matches')}
     identities = {name: facts for name in tables}
     stats = {}
     if operation == 'match':
         for ref in lefts:
-            for query in rights:
-                reference, queried = (read_table(obj.path)[0][COORDS].reset_index(drop=True)
-                                      for obj in (ref, query))
+            reference = read_table(ref.path)[0][COORDS].reset_index(drop=True)
+            for i, query in enumerate(rights):
+                queried = (query_frames[i] if query_frames is not None
+                           else read_table(query.path)[0][COORDS].reset_index(drop=True))
                 geometry = reference.copy()
                 if flank_bp:
                     geometry = bioframe.expand(geometry, pad=flank_bp)
                     geometry.start = geometry.start.clip(lower=0)
                     geometry.end = np.minimum(geometry.end, chrom_lengths(ctx, ref, geometry))
-                require_shared_chroms(reference, queried, describe(ref), describe(query))
-                q_counts = match_counts(queried, geometry, tolerance)
-                r_counts = match_counts(geometry, queried, tolerance)
+                aligned = match_chromosomes(reference, queried, ref, query, require_shared=True)
+                q_counts = match_counts(aligned, geometry, tolerance)
+                r_counts = match_counts(geometry, aligned, tolerance)
                 for name, frame, counts, source, selected in [
                     ('retained', queried, q_counts, query, q_counts > 0),
                     ('lost', reference, r_counts, ref, r_counts == 0),
@@ -134,13 +135,53 @@ def boundary_outputs(ctx, lefts, rights, operation, tolerance, facts, key, flank
     return files, identities, stats
 
 
+# Candidate pairs held in memory at once by loop_pairs (reference rows are taken in blocks of about this many pairs).
+PAIR_BLOCK = 4_000_000
+
+
 def loop_pairs(reference, query, tolerance_bp):
-    """Loop index pairs: same chrom1 and chrom2, both anchor starts within tolerance (inclusive), all matches."""
-    pairs = reference[BEDPE[:2] + BEDPE[3:5]].assign(i=np.arange(len(reference))).merge(
-        query[BEDPE[:2] + BEDPE[3:5]].assign(j=np.arange(len(query))), on=['chrom1', 'chrom2'])
-    distance = np.maximum((pairs.start1_x - pairs.start1_y).abs(), (pairs.start2_x - pairs.start2_y).abs())
-    pairs = pairs.assign(distance=distance).loc[distance <= tolerance_bp]
-    return pairs.sort_values(['i', 'j'])[['i', 'j', 'distance']]
+    """Loop index pairs: same chrom1 and chrom2, both anchor starts within tolerance (inclusive), all matches.
+
+    Rows (i, j, distance) sorted by (i, j), the Chebyshev distance of the two start pairs, on a RangeIndex. Per
+    (chrom1, chrom2) the query loops are sorted by start1 and each reference loop is compared only with those whose
+    start1 lies within the tolerance (a searchsorted window), then the start2 condition is applied: memory follows
+    the pairs that are near on start1, not the square of the loops on a chromosome pair (the join on the chromosomes
+    alone held 16-37k x 16-37k candidates per chromosome and was killed by the memory watchdog)."""
+    codes = [pd.factorize(pd.concat([reference[column], query[column]], ignore_index=True), use_na_sentinel=False)[0]
+             for column in ('chrom1', 'chrom2')]
+    group = codes[0] * (codes[1].max() + 1 if len(codes[1]) else 1) + codes[1]
+    r_group, q_group = group[:len(reference)], group[len(reference):]
+    r_start1, r_start2, q_start1, q_start2 = (frame[column].to_numpy() for frame, column in
+                                              [(reference, 'start1'), (reference, 'start2'),
+                                               (query, 'start1'), (query, 'start2')])
+    found = []
+    for g in np.intersect1d(np.unique(r_group), np.unique(q_group)):
+        r_ids, q_ids = np.flatnonzero(r_group == g), np.flatnonzero(q_group == g)
+        q_ids = q_ids[np.argsort(q_start1[q_ids], kind='stable')]
+        sorted_start1 = q_start1[q_ids]
+        low = np.searchsorted(sorted_start1, r_start1[r_ids] - tolerance_bp, side='left')
+        high = np.searchsorted(sorted_start1, r_start1[r_ids] + tolerance_bp, side='right')
+        width = high - low
+        edge = np.r_[0, np.cumsum(width)]
+        cut = np.unique(np.r_[0, np.searchsorted(edge, np.arange(PAIR_BLOCK, edge[-1], PAIR_BLOCK), side='left'),
+                              len(r_ids)])
+        for a, b in zip(cut[:-1], cut[1:]):
+            n = width[a:b]
+            if not n.sum():
+                continue
+            i = np.repeat(r_ids[a:b], n)
+            offset = np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n) + np.repeat(low[a:b], n)
+            j = q_ids[offset]
+            distance = np.maximum(np.abs(r_start1[i] - q_start1[j]), np.abs(r_start2[i] - q_start2[j]))
+            near = distance <= tolerance_bp
+            found.append((i[near], j[near], distance[near]))
+    if not found:
+        i = j = np.zeros(0, dtype=np.int64)
+        distance = np.maximum(np.abs(r_start1[:0] - q_start1[:0]), np.abs(r_start2[:0] - q_start2[:0]))
+    else:
+        i, j, distance = (np.concatenate(part) for part in zip(*found))
+    order = np.lexsort((j, i))
+    return pd.DataFrame({'i': i[order].astype(np.int64), 'j': j[order].astype(np.int64), 'distance': distance[order]})
 
 
 def loop_outputs(ctx, lefts, rights, tolerance, facts, key, chroms=(), n_classes=0, ident=None):
@@ -331,8 +372,8 @@ def run(ctx, inputs, params):
                             for j in sorted(set(range(len(queried))) - set(pairs.j)))
                 continue
             matched_right = set()
-            require_shared_chroms(frame, other, describe(left), describe(right))
-            for i, j, overlap, distance in relation_pairs(frame, other, operation,
+            aligned = match_chromosomes(frame, other, left, right, require_shared=True)
+            for i, j, overlap, distance in relation_pairs(frame, aligned, operation,
                     tolerance, params['min_overlap_bp']):
                 rows.append((left_name, left_ids[i], right_name,
                              right_ids[int(j)] if j is not None else None,

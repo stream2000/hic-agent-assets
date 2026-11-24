@@ -52,14 +52,17 @@ operators:
           a distance sweep for S5b-style proximity curves.
         default:
         - 50000
-      annotation_flank_bp:
+      peak_flank_bp:
         type: int
-        basis: Extension around boundaries for peaks and loop anchors; original Fig5 scripts use overlap.
+        basis: "Extension around boundaries for peak overlap; 0 = the overlap of the authors' permute_boundary_peak.sh (compare_bs -and, no -l); the paper Methods state 50 kb for peaks, give 50000 for that."
+        default: 0
+      loop_anchor_flank_bp:
+        type: int
+        basis: "Extension around boundaries for loop-anchor overlap; 0 = either anchor overlapping the boundary, as the authors' permute_boundary_loop.sh (bedtools pairtobed -type either); a loop is counted once."
         default: 0
       de_background_mode:
         type: string
-        basis: gene_subset draws equal-size gene-ID subsets of declared tested genes (original DEG script); boundary_subset
-          draws equal-size subsets of accepted reference boundaries.
+        basis: "gene_subset keeps the boundaries fixed and draws equal-size gene-ID subsets from the declared tested-gene pool (the authors' permute_boundary_DEG.sh; their pool is the union of the protein-coding DEGs of the compared conditions, so give that set as tested_gene_sets for their null); boundary_subset keeps the DE genes fixed and draws equal-size subsets of the accepted reference boundaries (a different null, the S5b-style proximity background). The two answer different questions and are not one quantity. DE rows always draw both: the main columns (random_mean, fold, p_two_sided, universe, n_background_pool) report the chosen mode, and fold_gene_subset, p_two_sided_gene_subset, fold_boundary_subset and p_two_sided_boundary_subset (with their q_bh) give both side by side (empty for a null that was not drawn: gene_subset needs tested_gene_sets); read both before concluding."
         default: gene_subset
       de_gene_geometry:
         type: string
@@ -121,17 +124,13 @@ operators:
       - reference
       - coordinate_system
       - gene_id_namespace
-    sources:
-    - interval_relations.py
-    - _custardpy.py
-    - random_positions.py
-    - boundary_annotation_adapter.py
     reference:
       source: CustardPy 32ec0351dcce0dd92c1c38da42970bea58958040; Nakato 2023 doi:10.1038/s41467-023-41316-4
       script: docs/queries/custardpy-boundary-multifactor.md
       basis: Annotate each class against peaks, distinct loops (either anchor), gene IDs and processed DEs; nearest
         distances; class-specific permutation summaries and corrected and original notebook enrichment statistics.
     preconditions:
+      - gene_id_namespace: {genes: all, degs: all, tested: all}
       - {objects: [peaks, loops, genes, degs], at_least: 1, otherwise: skip, what: 'annotation set (peaks, loops, genes or DE genes)', fix: 'give at least one annotation set: peak_sets, loop_sets, gene_sets, deg_sets or processed_de_sets'}
     checks: []
     report: []

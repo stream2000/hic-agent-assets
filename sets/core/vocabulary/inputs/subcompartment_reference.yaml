@@ -1,0 +1,13 @@
+name: subcompartment_reference
+means: 'The registered reference partition the subcompartment classes are named against: an external set of type domain_set whose name column labels its intervals, declared with the role subcompartment_reference for this assembly. Optional: without one the classes get no names.'
+spec:
+  type: domain_set
+  select:
+    external_sets: $subcompartment_reference_sets
+  count:
+    min: 0
+    max: 1
+applies:
+  when: 'a registered reference partition (a domain_set whose name column labels its intervals) on the maps'' assembly, used only to name the subcompartment classes'
+  not_needed:
+  - 'the reference partition is registered for the assembly and is read by position only; it need not come from the same samples, cells or cultures as the maps'

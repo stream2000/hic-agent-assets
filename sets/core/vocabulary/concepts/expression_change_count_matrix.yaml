@@ -1,0 +1,8 @@
+name: expression_change_count_matrix
+type: list[string]
+unit: external set names
+means: 'Switch on DESeq2 with one registered RNA sample sheet. It names sample and condition columns and declares the compared condition and count_matrix by its path (the engine computes the file''s digest). Give expression_annotation_sets and, for a paired design, expression_deseq2_block_column. Empty leaves DESeq2 off. When given, DESeq2 takes priority over the single-nucleus log-CPM source.'
+defaults: {default: []}
+switch: true
+takes:
+  features: sets

@@ -31,8 +31,6 @@ operators:
       - derivation
     checks: []
     report: []
-    sources:
-    - _common.py
     reference:
       source: Original Analysis/05_Eigen/annotateTAD.py and classifyTAD.sh; oldscripts/TADannotation.ipynb
         cell 2

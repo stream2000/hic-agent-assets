@@ -1,0 +1,4 @@
+name: local_distance_bp
+type: [int, 'null']
+unit: bp
+means: Cis contacts below this cutoff are local in cis scope. In genome scope the cutoff is null and all cis contacts are local.

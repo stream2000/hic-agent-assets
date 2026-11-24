@@ -34,10 +34,9 @@ operators:
       result_key: {type: string, default: '', basis: 'Analysis label and subdirectory of the delivered tables, not used in the computation.'}
     reads_facts:
       left: [sample, condition, derivation, reference]
-      right: [sample, condition, replicate, role]
+      right: [sample, condition, replicate, role, reference]
     checks: []
     report: []
-    sources: [interval_relations.py, _custardpy.py]
     reference:
       source: bioframe 0.8.0 expand/trim/overlap/closest (bedtools slop + intersect / closest)
       script: bioframe/ops.py

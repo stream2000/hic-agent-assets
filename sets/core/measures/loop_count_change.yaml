@@ -171,15 +171,14 @@ delivers:
   - evidence
   where:
     analysis: loop_count_merged
-  note: 'One merged map per condition: no replicate pair, so the verdict is no_replicates with the numbers given
-    (weak evidence); loop_count_per_sample is the replicate verdict beside it.'
+  note: 'One merged map per condition: no replicate pair, so the verdict is no_replicates with the numbers given ([single sample side]); loop_count_per_sample is the replicate verdict beside it.'
 limits:
 - text: 'Loop counts depend on the caller''s strictness (HiCCUPS is conservative; Mustache calls 2-3x more on the same
     map; cooltools dots is a HiCCUPS re-implementation): compare counts within one caller only. The card names the
     caller used.'
   when: {}
 - text: 'Each condition is one merged map: there is no replicate pair to judge the count against, so the verdict
-    gives the numbers with weak evidence; the count each sample calls on its own (loop_count_per_sample) is the
+    gives the numbers flagged [single sample side]; the count each sample calls on its own (loop_count_per_sample) is the
     reading judged against replicate variation.'
   when: {}
 - text: A merged map sums its replicates' depth, and at full depth a condition with more or deeper replicates calls
@@ -196,25 +195,10 @@ limits:
   when: {}
 plots:
 - operator: plot_pairs
-card_value:
-  table: condition_merged_loops/summary.tsv
-  where:
-    metric: loop_count
-  rows_by:
-  - condition
-  value: value
-  label: Loops on each condition's merged map
-  source: loop_source
-  against:
-    measure: loop_count_per_sample
-    table: loop_pair_retention/summary.tsv
-    where:
-      metric: loop_count
-    value: value
-    source: loop_source
-    label: each replicate on its own (loop_count_per_sample, full depth)
-    difference: merged map minus the replicates' mean
-    spread: the replicates apart
+summary:
+  rows:
+  - {table: condition_merged_loops/summary.tsv, where: {metric: loop_count}, value: value, by: [condition], contrast: loop_count_merged, reason: not_evaluable, label: Loops on each condition's merged map}
+  effect: log2_ratio
 family: loop_count_change
 golden:
 - loop_measures
@@ -227,11 +211,25 @@ parameters:
       version: 0.7.0
       where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
     - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
+    alternatives:
+    - value: arms
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Dot calling tutorial: expected_cis and dots use view_df from bioframe.make_chromarms.'
   bin_size:
     level: runtime_slot
-    default_from: dataset.finest_shared_resolution:mcool
+    default_from: dataset.finest_shared_resolution:mcool:5000
     source:
-      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+    - library: 'loop scale (vocabulary/scales/loop_bin_size): the finest resolution shared by the selected mcool data;
+        without a resolution every sample has as cooler/mcool (maps from a .hic or Juicer dense matrices), the finest
+        shared resolution at or above 5 kb'
+    - tool: Juicer Tools
+      version: 1.22.01
+      where: 'hiccups without -r runs its default configurations at 5, 10 and 25 kb (HiCCUPSConfiguration.getDefaultSetOfConfigsForUsers,
+        "Default settings for 5kb, 10kb, and 25kb being used"); CustardPy call_HiCCUPS.sh -r defaults to "5000,10000,25000"'
+    - paper: rao2014
+      where: 'HiCCUPS loop calls at 5 and 10 kb, the two lists merged (Extended Experimental Procedures)'
   anchor_set:
     level: runtime_slot
     default_from: external_sets.loop_set
@@ -255,6 +253,13 @@ parameters:
     default: 3
     source:
       library: side of the centre readout, bins, odd
+    alternatives:
+    - value: 1
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: APA reads the single central pixel before dividing by the relevant background. Here this sets the
+          centre footprint.
   min_distance:
     level: runtime_slot
     default: 100000

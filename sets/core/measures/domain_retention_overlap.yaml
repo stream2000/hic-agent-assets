@@ -138,6 +138,8 @@ delivers:
     kept (reciprocal rule), else among all that overlap it (empty when none overlaps);
     best_overlap_a and best_overlap_b are the shares of the two lengths the overlap covers.
 limits:
+- text: 'With dihmm_positions [enabled], the DI-HMM is fitted separately to each sample’s raw-count DI. States are ordered by mean observed DI of their assigned bins. Lowest is upstream, highest is downstream, and the middle is neutral. The insulation window is unused.'
+  when: {dihmm_positions: 'on'}
 - text: When a sample with no domain is A, retention has no denominator and is empty, with the reason in the
     not_evaluable column of domain_pair_retention/pairs.tsv; when it is B, retention is 0.
   when: {}
@@ -154,25 +156,11 @@ limits:
   when: {}
 plots:
 - operator: plot_pairs
-card_value:
-  table: domain_pair_retention/pairs.tsv
-  reference:
-    condition_a: same
-  pairs:
-  - sample_a
-  - sample_b
-  rows_by:
-  - window_bp
-  - overlap_fraction
-  - condition_b
-  value: frac_retained_in_b
-  each:
-  - sample_a
-  - sample_b
-  of:
-  - n_retained_in_b
-  - n_called_a
-  label: Fraction of the control samples' domains kept (reciprocal overlap) in each sample of this condition
+summary:
+  rows:
+  - {table: domain_pair_retention/pairs.tsv, value: frac_retained_in_b, by: [window_bp, overlap_fraction], reason: not_evaluable, label: Fraction of one sample's domains kept (reciprocal overlap) in another (a table of sample pairs)}
+  direction: similarity
+  orientation: reference_to_condition
 depth_sensitive:
   sensitive: true
   basis: it counts the domains each sample calls on its own, and how many domains a caller finds follows sequencing
@@ -180,9 +168,67 @@ depth_sensitive:
   source: Forcato et al. 2017 (caller output depends on depth); this measure's registry bias and limits
 family: domain_retention_overlap
 golden:
+- dihmm_domains
 - domain_retention_overlap/
 parameters:
+  dihmm_positions:
+    level: runtime_slot
+    default: []
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 6–9 for the optional DI-HMM caller.'}
+  dihmm_di_window:
+    level: runtime_slot
+    default: 2000000
+    multiple_of: bin_size
+    applies_with: {domain_source: [dihmm]}
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 6–7 sums contacts over 2 Mb on each side.'}
+  directionality_index.ends:
+    level: locked
+    default: cut_window
+    source: {paper: dixon2012, where: 'DI_from_matrix.pl:48–63 uses available contacts at both chromosome ends.'}
+  directionality_index.weight:
+    level: locked
+    default: NONE
+    source: {paper: dixon2012, where: 'Supplementary Information Eq. 1 defines DI on counts. The raw-count gap-fill reference uses NONE.'}
+  dihmm_domains.n_states:
+    level: locked
+    default: 3
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 7–8 and HMM_calls.m.'}
+  dihmm_domains.max_mixtures:
+    level: locked
+    default: 20
+    source: {paper: dixon2012, where: 'HMM_calls.m fits 1–20 mixtures per state.'}
+  dihmm_domains.hmm_iterations:
+    level: locked
+    default: 500
+    source: {paper: dixon2012, where: 'HMM_calls.m uses 500 iterations.'}
+  dihmm_domains.hmm_tolerance:
+    level: locked
+    default: 0.00001
+    source: {tool: HMMall, version: domaincall 2012-10-18, where: 'em_converged.m relative likelihood stopping rule.'}
+  dihmm_domains.relative_aic:
+    level: locked
+    default: 0.9
+    source: {paper: dixon2012, where: 'HMM_calls.m scaled relative AIC likelihood cutoff.'}
+  dihmm_domains.hmm_seed:
+    level: locked
+    default: 0
+    source:
+    - {paper: dixon2012, where: 'HMM_calls.m leaves the seed unspecified.'}
+    - {library: 'The gap-fill hmmlearn reference fixes seed 0 for repeatability.'}
+  dihmm_domains.min_run_bins:
+    level: locked
+    default: 2
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:60–68 and Domaincalling_README.pdf.'}
+  dihmm_domains.min_run_posterior:
+    level: locked
+    default: 0.99
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:60–68 and Domaincalling_README.pdf.'}
+  dihmm_domains.terminal_run_bins:
+    level: locked
+    default: 3
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:46–56.'}
   window:
+    applies_with: {domain_source: [null]}
     level: runtime_slot
     multiple_of: bin_size
     default:
@@ -225,9 +271,10 @@ parameters:
       library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
   bin_size:
     level: runtime_slot
-    default_from: dataset.shared_resolution_near:25000
+    default_from: dataset.shared_resolution_near:25000?dihmm_positions:40000
     source:
-      library: 'domain scale: nearest 25 kb, the resolution of the original boundary feature counts (vocabulary/scales/domain_bin_size)'
+    - {library: 'The domain scale follows the dataset convention or the shared resolution nearest 25 kb, as in the original boundary feature counts.'}
+    - {paper: dixon2012, where: 'With dihmm_positions enabled, use the shared resolution nearest the 40 kb bins in the Supplementary Information.'}
   insulation.method:
     level: locked
     default: cooltools
@@ -270,3 +317,8 @@ parameters:
       - tool: bedtools
         version: 2.31.0
         where: 'intersect -f 0.8 -r -u; 0.8 with the reciprocal rule is the library analogue of those two readings, not a value either paper computed'
+id_parts:
+  domain_source:
+    cases:
+    - {when: {dihmm_positions: 'on'}, kind: dihmm}
+    - {kind: null}

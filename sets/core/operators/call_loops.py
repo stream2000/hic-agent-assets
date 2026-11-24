@@ -8,6 +8,7 @@ import pandas as pd
 from scipy.stats import poisson
 
 from ._common import COORDS, identity, one, outputs, read_table, with_identity, write_table
+from ._columns import column_of
 from .measure_features import feature_ids
 from .overview_science import BEDPE, view_for
 
@@ -59,7 +60,9 @@ def run(ctx, inputs, params):
     regions = expected.facts.get("view_regions") if params["view"] == "arms" else None
     view = (pd.DataFrame(regions, columns=COORDS + ["name"]) if regions is not None
             else view_for(clr, ctx, obj, params, exclude_all_n_arms=False))
-    raw = caller(clr, read_table(expected.path)[0], view_df=view,
+    table = read_table(expected.path)[0]
+    params = {**params, "expected_value_col": column_of(table.columns, params["expected_value_col"])}
+    raw = caller(clr, table, view_df=view,
                  clr_weight_name=params["weight"], nproc=ctx.nproc, **{k: params[k] for k in keys})
     loops = raw.loc[raw.chrom1.eq(raw.chrom2) & raw.chrom1.isin(params["chroms"] or clr.chromnames), BEDPE].copy()
     loops["feature_id"] = feature_ids(loops)
@@ -68,6 +71,11 @@ def run(ctx, inputs, params):
                                  members=obj.facts.get("members", [obj.facts["sample"]]))],
                  derivation=dict(method="cooltools.dots", bin_size=int(clr.binsize), coordinate_system="0-based half-open",
                                  parameters=params, compatibility=compatibility))
+    sampling = obj.facts.get("sampling") or {}
+    if sampling.get("scope") == "chromosome_cis":
+        counts = sampling["counts"].values()
+        facts["matched_cis_contacts"] = sum(chrom["realized"] for chrom in counts)
+        facts["target_cis_contacts"] = sum(chrom["effective_target"] for chrom in counts)
     path = write_table(ctx, "loops.parquet", loops, facts)
     loops[BEDPE].to_csv(ctx.staging / "loops.bedpe", sep="\t", index=False, header=False)
     write_table(ctx, "loop_tests.parquet", raw, facts)
@@ -77,6 +85,8 @@ def run(ctx, inputs, params):
                                                   ("loop_length_median_bp", float(distances.median()) if len(loops) else np.nan)]])
     # A depth draw gets its own subdirectory and the branch / depth_seed columns; the main result keeps its own.
     seed, key = params.get("depth_seed"), params.get("result_key") or ""
+    if key == "fixed_reference":
+        summary["view"] = params["view"]
     if seed is not None or key:
         summary = with_identity(summary, identity(params))
     where = (ctx.staging / "result" / "call_loops" / (f"depth_seed{seed}" if seed is not None else key)

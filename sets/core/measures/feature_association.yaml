@@ -31,6 +31,10 @@ bias: Objects are taken as independent for p and for the bootstrap; correlation 
 baselines: []
 qualifiers: []
 parameters:
+  quantile_contrast_cut:
+    level: runtime_slot
+    default: null
+    source: {library: 'The caller sets the tail fraction. A null cut leaves the quantile contrast without a tail definition.'}
   bootstrap_reps:
     level: runtime_slot
     default: 1000
@@ -43,7 +47,10 @@ parameters:
     - {library: 'seed of the bootstrap, only for reproducibility (the library''s bootstrap seed)'}
 golden:
 - feature_association/
+- feature_association_quantile_contrast
 limits:
+- text: 'The top versus bottom quantile contrast is off by default. Enable quantile_contrast and give quantile_contrast_cut. For example, 0.05 selects the extreme tails at the 5th and 95th percentiles shown in Rao 2017 Fig. 2C.'
+  when: {quantile_contrast: 'off'}
 - text: 'Objects are not independent replicates: neighbouring objects share their surroundings and are measured
     on the same samples, so the p values (which take the objects as independent) are optimistic, and the object
     bootstrap, which resamples them independently, gives an interval that is too narrow when they are correlated.
@@ -66,6 +73,8 @@ limits:
   when: {}
 fragment: table-association
 output: associations
+secondary_outputs:
+- {fragment: table-association, output: contrast, when: $quantile_contrast}
 primary: Spearman rho between the two per-object quantities over all objects
 secondary:
 - Pearson r, n and the objects left out
@@ -114,28 +123,21 @@ delivers:
     category means were removed) or residual_covariate (stratum names the covariate). spearman_low/high, pearson_low/high:
     bootstrap interval; n_missing: objects of that line left out for a missing value; not_evaluable says why a line
     has no coefficient. Descriptive; p takes objects as independent.'
-card_value:
-- table: feature_association/associations.tsv
-  rows_by:
-  - - x
-    - y
-  - condition
-  - scope
-  - stratum
-  names:
-    scope:
-      all: all objects
-      stratum: ''
-      residual_strata: after removing the mean of each
-      residual_covariate: after removing a line on
-  value: spearman
-  label: Spearman rho
-  interval:
-  - spearman_low
-  - spearman_high
-  interval_label: bootstrap
-  also:
-  - - Pearson r
-    - pearson
-  - - n
-    - n
+- quantity: Feature contrast across the extreme quantiles of x
+  table: feature_association/quantile_contrast.tsv
+  when: quantile_contrast
+  columns: [condition, x, x_column, y, y_column, response, quantile, top_cut, bottom_cut, n_top, n_bottom, n_missing, n_middle, fraction_top, fraction_bottom, odds_ratio, mean_top, mean_bottom, median_top, median_bottom, U, auc, p, not_evaluable]
+  note: 'The cut is computed on finite pairs per group. Ties at either cut go to neither tail. Binary y uses feature fractions, the odds ratio (top versus bottom) and two-sided Fisher exact p. Numeric y uses mean and median, two-sided Mann–Whitney U and AUC (probability of a larger value in the top group, ties count half).'
+
+summary:
+  rows:
+  - {table: feature_association/associations.tsv, value: spearman, by: [x, y, condition, scope, stratum], reason: not_evaluable, label: Spearman rho}
+  - {table: feature_association/associations.tsv, value: pearson, by: [x, y, condition, scope, stratum], beside: true, reason: not_evaluable, label: 'Spearman rho: Pearson r'}
+  - {table: feature_association/associations.tsv, value: n, by: [x, y, condition, scope, stratum], beside: true, reason: not_evaluable, label: 'Spearman rho: n'}
+  - {table: feature_association/associations.tsv, value: spearman_low, by: [x, y, condition, scope, stratum], beside: true, reason: not_evaluable, label: 'Spearman rho: bootstrap (spearman_low)'}
+  - {table: feature_association/associations.tsv, value: spearman_high, by: [x, y, condition, scope, stratum], beside: true, reason: not_evaluable, label: 'Spearman rho: bootstrap (spearman_high)'}
+applies:
+  when: 'two per-object tables on the same objects, one row per object, sharing the object key (and the condition label, where the wiring separates analyses)'
+  not_needed:
+  - 'the two tables need not come from Hi-C or from the same experiment: they are joined by the object key only'
+  - 'this measure reads no Hi-C map itself; its tables may be outputs of other measures or supplied files'

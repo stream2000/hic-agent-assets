@@ -17,7 +17,7 @@ Moved from boundary_change.run (retention part, unchanged)."""
 import numpy as np
 import pandas as pd
 
-from ._common import COORDS, identity, one, outputs, read_table, with_identity, write_table
+from ._common import COORDS, identity, match_chromosomes, one, outputs, read_table, with_identity, write_table
 from .interval_relations import match_counts
 
 FEATURE_COLUMNS = COORDS + ['condition', 'sample', 'level', 'n_replicates', 'evaluable', 'n_replicates_called',
@@ -81,9 +81,9 @@ def run(ctx, inputs, params):
         derivation = obj.facts.get('derivation', {})
         thresholds[sample] = (derivation.get('threshold'), derivation.get('cutoff'))
         raw_counts[sample] = len(calls)
-        evaluable_calls[sample] = calls.loc[calls.evaluable]
+        evaluable_calls[sample] = match_chromosomes(reference, calls.loc[calls.evaluable], ref_obj, obj)
     base = params['reference_condition']
-    support = (pd.concat([read_table(obj.path)[0] for obj in inputs['support']], ignore_index=True)
+    support = (pd.concat([match_chromosomes(reference, read_table(obj.path)[0], ref_obj, obj) for obj in inputs['support']], ignore_index=True)
                if inputs['support'] else None)
 
     def joint_of(part):
@@ -128,6 +128,9 @@ def run(ctx, inputs, params):
              'reference_condition': base, 'groups': groups,
              'window': params['window'], 'tolerance_bp': tolerance, 'tolerance_sweep_bins': sweep,
              'positions_derivation': ref_obj.facts.get('derivation')}
+    feature_facts = dict(facts)
+    if 'reference' in ref_obj.facts:
+        feature_facts['reference'] = ref_obj.facts['reference']
     key = (f"depth_seed{params['depth_seed']}/" if params['depth_seed'] is not None else
            params['result_key'] + '/' if params['result_key'] else '')
     where = f"result/set_retention/w{params['window']}/" + key
@@ -135,8 +138,8 @@ def run(ctx, inputs, params):
     # Drawn positions (random_positions) give one row per drawn position, sample and draw: hundreds of MB as text,
     # read by nothing but the summary, so that table is kept as parquet only (the summary stays readable as TSV).
     drawn = 'draw' in reference
-    files = {'features': write_table(ctx, where + 'features.parquet', with_identity(features, ident), facts,
+    files = {'features': write_table(ctx, where + 'features.parquet', with_identity(features, ident), feature_facts,
                                      tsv=not drawn),
              'summary': write_table(ctx, where + 'summary.parquet', with_identity(summary, ident), facts, tsv=True)}
-    return outputs(files, facts={'features': facts, 'summary': facts},
+    return outputs(files, facts={'features': feature_facts, 'summary': facts},
                    stats={'n_reference': len(reference), 'tolerance_bp': tolerance})

@@ -1,0 +1,8 @@
+name: condition_delta_bin_size
+family: condition-delta-family
+says: Condition contrast of supplied objects
+type: int
+unit: bp
+means: The selected input tables define the object keys and any bin size.
+basis: Use the objects of the supplied tables.
+default_from: dataset.finest_shared_resolution:mcool

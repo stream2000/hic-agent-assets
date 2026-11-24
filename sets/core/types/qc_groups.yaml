@@ -1,5 +1,6 @@
 description: Proposed membership alongside registered experimental condition; never confirmation.
 storage: parquet (+ tsv)
+shape: table
 prefix: qcg
 identity_fields:
 - status

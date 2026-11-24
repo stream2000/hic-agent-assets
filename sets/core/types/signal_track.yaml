@@ -1,6 +1,7 @@
 description: Processed continuous signal intervals from bedGraph or TSV, one independently identified sample
   and signal per object; explicit unit and coordinate system, NaN means missing.
 storage: parquet coordinates and annotations
+shape: table
 prefix: sig
 columns:
 - chrom

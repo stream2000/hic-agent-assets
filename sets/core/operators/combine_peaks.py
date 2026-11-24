@@ -7,7 +7,7 @@ intersect (geometric intersection fragments of the replicates; interval_relation
 condition x definition, labelled by the `condition` and `definition` columns, rows in condition order."""
 import pandas as pd
 
-from ._common import COORDS, outputs, read_table, write_table
+from ._common import COORDS, match_chromosomes, outputs, read_table, write_table
 from .interval_relations import consensus, content_name
 from .peak_consensus import reproducible
 
@@ -17,7 +17,8 @@ def peak_definitions(objects, how, min_overlap_fraction):
     ordered = sorted(objects, key=lambda o: o.facts.get("replicate", 0))
     reps = [read_table(o.path)[0][COORDS] for o in ordered]
     if how == "reproducible":
-        return {"reproducible": reproducible(reps, min_overlap_fraction)}
+        aligned = [match_chromosomes(reps[0], frame, ordered[0], obj) for frame, obj in zip(reps[1:], ordered[1:])]
+        return {"reproducible": reproducible([reps[0], *aligned], min_overlap_fraction)}
     if how == "union":
         return {"union": pd.concat(reps, ignore_index=True).drop_duplicates()}
     return {f"replicate{o.facts.get('replicate', i + 1)}": r for i, (o, r) in enumerate(zip(ordered, reps))}
@@ -29,7 +30,8 @@ def definitions(objects, rule, fraction):
     ordered = sorted(objects, key=lambda o: o.facts.get('replicate', 0))
     frame = read_table(ordered[0].path)[0][COORDS]
     for other in ordered[1:]:
-        frame = consensus(frame, read_table(other.path)[0][COORDS])
+        aligned = match_chromosomes(frame, read_table(other.path)[0][COORDS], ordered[0], other)
+        frame = consensus(frame, aligned)
     return {'intersect': frame}
 
 
@@ -75,6 +77,20 @@ def label_of(objs, taken):
 
 
 def run(ctx, inputs, params):
+    references = [obj.facts['reference'] for obj in inputs['peaks'] if obj.facts.get('reference')]
+    assemblies = dict.fromkeys(ref['assembly'] for ref in references if ref.get('assembly'))
+    if len(assemblies) > 1:
+        raise ValueError(f"combine_peaks: conflicting assemblies: {', '.join(assemblies)}")
+    reference = None
+    if assemblies:
+        assembly = next(iter(assemblies))
+        sizes = ctx.references.get(assembly, {}).get('chromsizes_lengths')
+        if sizes:
+            reference = {'assembly': assembly, 'chroms': sorted(sizes.items()),
+                         'lengths': 'exact', 'lengths_source': 'registered assembly'}
+        else:
+            known = [ref for ref in references if ref.get('assembly') == assembly]
+            reference = known[0] if all(ref == known[0] for ref in known) else {'assembly': assembly}
     by_condition = {}
     for obj in inputs['peaks']:
         by_condition.setdefault(obj.facts['condition'], []).append(obj)
@@ -99,6 +115,8 @@ def run(ctx, inputs, params):
              'consensus_method': 'ENCODE naive overlap (>= min_peak_overlap_fraction of either peak) in every other '
                                  'replicate; supported peaks merged (bioframe.merge)' if params['rule'] == 'reproducible' else None,
              'coordinate_system': '0-based half-open'}
+    if reference:
+        facts['reference'] = reference
     return outputs({'combined': write_table(ctx, 'peaks.parquet', frame, facts)}, facts={'combined': facts},
                    stats={'n_peaks': len(frame), 'n_definitions': len(parts),
                           **({'separate_peak_sets': {c: f'{n} peak sets that are not replicates of one another, each kept as its own set'

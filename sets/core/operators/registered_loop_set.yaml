@@ -21,7 +21,6 @@ operators:
       matrix: [sample, condition, features, reference]
     checks: []
     report: []
-    sources: [_custardpy.py, measure_features.py, loop_backgrounds.py, overview_science.py, tad_strength.py]
     reference:
       source: lab pipeline output
       script: CustardPy 3.5.1 scripts_juicer (call_HiCCUPS.sh, merged_loops.bedpe)

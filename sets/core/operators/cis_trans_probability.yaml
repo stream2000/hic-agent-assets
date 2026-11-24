@@ -1,0 +1,41 @@
+operators:
+  cis_trans_probability:
+    conversion_normalization: raw
+    impl: cis_trans_probability.py
+    does: Raw contact counts per bp² for linear cis distance bands and trans chromosome pairs on the selected layer.
+    outputs:
+      probabilities: {type: metric_table, files: [result/cis_trans_probability/probabilities.parquet]}
+      trans_pairs: {type: metric_table, files: [result/cis_trans_probability/trans_pairs.parquet]}
+      trans_baselines: {type: metric_table, files: [result/cis_trans_probability/trans_baselines.parquet]}
+    params:
+      chroms:
+        type: list[string]
+        default: []
+        basis: 'Chromosomes whose pairs contribute to the trans baselines (chr9 and 9 are one chromosome); empty = every chromosome of the file. At least two.'
+      cis_chroms:
+        type: list[string]
+        default: []
+        basis: Focal chromosomes for the cis curves. Empty uses every chromosome in chroms.
+      cis_distance_bin_width:
+        type: int
+        default: 1000000
+        unit: bp
+        basis: Linear cis distance bin width from Lieberman-Aiden et al. 2009.
+    inputs:
+      matrices:
+        type: matrix
+        count: {min: 1}
+    reads_facts:
+      matrices: [sample, condition, reference, binning]
+    checks: []
+    report: []
+    settings: {}
+    reference:
+      source: Lieberman-Aiden et al. 2009 Fig. 2A and Supporting Online Material
+      script: cooler 0.9.3 raw matrix pixels and chromosome lengths
+      same:
+      - Cis counts divided by (chromosome length − distance-bin midpoint) × linear bin width.
+      - Trans counts divided by the product of the chromosome lengths in bp.
+      differs:
+      - Cooler pixel offsets approximate the original read-end separations. The main diagonal is dropped.
+      - A trans aggregate pools raw counts over summed areas. The overall trans mean weights each unordered pair equally.

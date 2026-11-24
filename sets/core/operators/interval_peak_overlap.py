@@ -3,7 +3,7 @@ import bioframe
 import numpy as np
 import pandas as pd
 
-from ._common import COORDS, _chromnames, chromsizes, describe, one, output, read_table, require_shared_chroms, write_table
+from ._common import COORDS, _chromnames, chromsizes, describe, match_chromosomes, one, output, read_table, require_shared_chroms, write_table
 
 
 def overlap_flags(boundaries, peaks, chromsizes, flank_bins, bin_size, what=("the boundaries", "the peaks")):
@@ -27,6 +27,7 @@ def run(ctx, inputs, params):
     intervals, peaks = one(inputs, "intervals"), one(inputs, "peaks")
     bounds, peak_table = (read_table(obj.path)[0][COORDS].reset_index(drop=True)
                           for obj in (intervals, peaks))
+    peak_table = match_chromosomes(bounds, peak_table, intervals, peaks)
     sizes = chromsizes(ctx, intervals, frame=bounds)
     windows, flags = overlap_flags(bounds, peak_table, sizes, params["flank_bins"], params["bin_size"],
                                    (describe(intervals), describe(peaks)))

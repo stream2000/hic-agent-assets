@@ -1,0 +1,7 @@
+name: tadcompare_treatment_matrices
+means: Matrices of each compared condition for TADCompare.
+spec:
+  type: matrix
+  select:
+    conditions: $conditions
+    bin_size: $bin_size

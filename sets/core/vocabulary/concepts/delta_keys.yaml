@@ -1,0 +1,5 @@
+name: delta_keys
+type: list[string]
+unit: key columns
+means: Columns identifying the same object across sample tables.
+defaults: {default: [chrom, start, end]}

@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 
 from ._common import COORDS, one, outputs, read_table, write_table
+from . import _chromnames
 
 PROFILE_COLUMNS = ['segment_id', 'selection_condition', 'chrom', 'anchor', 'offset_bp', 'start', 'end', 'sample', 'condition', 'metric', 'value', 'evaluable', 'selection_sample_overlap']
 
@@ -11,6 +12,11 @@ def local_profiles(segments, readings, flank_bins, bin_size, selection_samples):
     if flank_bins < 1:
         raise ValueError('profile_flank_bins must include both sides (>=1)')
     rows = []
+    # each track as the segments spell their chromosomes (a sample's PC1 may spell chr1 where the reference spells 1)
+    seg_names = list(segments.chrom.astype(str).unique())
+    readings = [(sample, condition, metric, frame.assign(chrom=frame.chrom.astype(str).replace(
+                    _chromnames.rename(list(frame.chrom.astype(str).unique()), seg_names))), value_column, valid_column)
+                for sample, condition, metric, frame, value_column, valid_column in readings]
     for segment in segments.itertuples():
         anchor = ((segment.start+segment.end)//(2*bin_size))*bin_size
         for sample, condition, metric, frame, value_column, valid_column in readings:
@@ -51,6 +57,7 @@ def run(ctx, inputs, params):
                          read_table(value.path)[0], 'value', 'evaluable'))
     facts = {**meta, **obj.facts, 'track_sources': [o.object_id for o in inputs['tracks']],
         'anchor_rule': 'segment midpoint snapped down to declared bin grid; genomic orientation',
+        'chrom_spelling': 'as the segments spell them',
         'profile_flank_bins': params['profile_flank_bins']}
     overlapping=set(facts['selection_samples'])
     for source in inputs['tracks']+inputs['values']:

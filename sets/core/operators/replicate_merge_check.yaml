@@ -30,6 +30,7 @@ operators:
     params: {}
     reads_facts:
       scc: [sample_metadata]
+    min_n: {samples_per_condition: 2}
     checks: []
     report: []
     sources: [similarity_groups.py]

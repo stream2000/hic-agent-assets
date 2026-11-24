@@ -1,0 +1,50 @@
+assembly: hg38
+gc:
+  path: hg38/neoloopfinder/hg38_1kb_GC.bw
+  external: true
+  size: 22191433
+  sha256: e5b2aba29238f494df93f4e972f92731099b6faa66d00ec22bb601251d665f1f
+  source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/hg38_1kb_GC.bw
+mappability:
+  path: hg38/neoloopfinder/hg38_mappability_100mer.1kb.bw
+  external: true
+  size: 16326733
+  sha256: 1efc28b86840060a29eae7ec49bda27fb4bda821e6e5748f23f0a8fcca350e07
+  source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/hg38_mappability_100mer.1kb.bw
+restriction_sites:
+  MboI:
+    path: hg38/neoloopfinder/hg38.MboI.npz
+    external: true
+    size: 57601472
+    sha256: de43e0abe6784b7c614906cd2a1b38b284ae111604e74a73a4b0d3a288221aa7
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/hg38.MboI.npz
+  DpnII:
+    path: hg38/neoloopfinder/hg38.DpnII.npz
+    external: true
+    size: 57601472
+    sha256: de43e0abe6784b7c614906cd2a1b38b284ae111604e74a73a4b0d3a288221aa7
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/hg38.MboI.npz
+  HindIII:
+    path: hg38/neoloopfinder/hg38.HindIII.npz
+    external: true
+    size: 6888920
+    sha256: f1e7beaa49d2afbd6a62592b53cde3b89df7820fa4d32ca462a5a3a7a1f79568
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/hg38.HindIII.npz
+  BglII:
+    path: hg38/neoloopfinder/hg38.BglII.npz
+    external: true
+    size: 6203856
+    sha256: e369973a7dcf40d5bb912c71f859f1ebda1f1bf9be5a1b06e737ee34cfef679d
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/hg38.BglII.npz
+  Arima:
+    path: hg38/neoloopfinder/hg38.Arima.npz
+    external: true
+    size: 128929912
+    sha256: 9f63a2b102f998efdb597f9eb8d4baa19111402195969ee48a7c2a30afc97d29
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/hg38.Arima.npz
+  uniform:
+    path: hg38/neoloopfinder/hg38.uniform.npz
+    external: true
+    size: 122922104
+    sha256: b24877810697fc9c84beb1adc1f229fe16821d0f5de1d3aa5d2d0cad1d7a5c23
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/hg38.uniform.npz

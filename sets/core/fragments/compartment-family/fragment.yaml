@@ -1,29 +1,44 @@
 format: 1
 kind: fragment
 name: compartment-family
-does: 'Every compartment-family quantity for one depth branch: each sample''s A/B compartments (sign of E1) (compartment-calls), then the A/B switching fraction and PC1 correlation (compartment-switching) and compartment strength (compartment-strength); with the switch contact_classes on, the AA, BB and AB corner blocks of the same saddle as pair tables (compartment-contact-classes); with the switch trans on, interchromosomal compartment strength as well (compartment-strength-trans, reading trans_matrices); with the switch boundary_sharpness on, compartment-boundary sharpness at boundaries that loops span (compartment-boundary-sharpness, Rao 2017: a different quantity from the genome-wide saddle strength). Full depth includes it directly; equal depth includes same-depth first, then it, inside the depth block. The E1 used for saddle binning is computed once by the template on the full-depth pooled control map and passed in, so both branches bin by the same track. The verdict (pair_contrast) is not here: it combines the pair tables of all branches and seeds, so it sits at the top level of the query template.'
+bin_size: {own: compartments choose their resolution independently}
+unless_alone: true
+does: 'Every compartment-family quantity for one depth branch: each sample''s A/B compartments (sign of E1) (compartment-calls), then the A/B switching fraction and PC1 correlation (compartment-switching) and compartment strength (compartment-strength); with the switch contact_classes on, the AA, BB and AB corner blocks of the same saddle as pair tables, and per cis distance band (compartment-contact-classes); with the switch strength_product on, compartment strength as AA x BB / AB^2 from the same corners, genome-wide and per chromosome (compartment-strength-product); with the switch trans on, interchromosomal compartment strength as well (compartment-strength-trans, reading trans_matrices); with the switch boundary_sharpness on, compartment-boundary sharpness at boundaries that loops span (compartment-boundary-sharpness, Rao 2017: a different quantity from the genome-wide saddle strength). Full depth includes it directly; equal depth includes same-depth first, then it, inside the depth block. The E1 used for saddle binning is computed once by the template on the full-depth pooled control map and passed in, so both branches bin by the same track. The verdict (pair_contrast) is not here: it combines the pair tables of all branches and seeds, so it sits at the top level of the query template.'
 inputs:
   matrices: {type: matrix}
   hics: {type: hic_file, count: {min: 0}, basis: 'The Juicer .hic of the same samples, read only with compartment_method=custardpy_juicer (a sample without one is reported unavailable, not computed another way).'}
-  reference_track: {type: pc1_track, count: {min: 0, max: 1}}
+  reference_track:
+    type: pc1_track
+    count: {min: 0, max: 1}
+    omit_for: [{measure: subcompartment_states, alongside: [compartment_sign]}]
   reference_matrices: {type: matrix, count: {min: 0}, basis: 'The control''s matrices, pooled to call the loops that class compartment boundaries when no external loop set is given (boundary_sharpness only).'}
+  reference_loop_matrices: {type: matrix, count: {min: 0}, basis: 'The 5 kb raw maps of the reference condition for HiCCUPS.'}
+  reference_hics: {type: hic_file, count: {min: 0}}
   sharpness_loops: {type: loop_set, count: {min: 0, max: 1}, basis: 'The external loop set that classes compartment boundaries (sharpness_loop_sets; boundary_sharpness only).'}
   trans_matrices: {type: matrix, count: {min: 0}, basis: 'Matrices that keep trans contacts, only for interchromosomal compartment strength: at full depth these are matrices; at equal depth, genome-wide downsampling (same-depth with scope=genome); per-chromosome cis downsampling drops trans.'}
+  orientation_genes: {type: gene_set, count: {min: 0, max: 1}, basis: 'The registered gene annotation whose gene density orients E1 with orientation_track gene_density, and is read beside GC as the second phasing track (orientation_agreement) when one is registered.'}
+  subcompartment_reference: {type: domain_set, count: {min: 0, max: 1}, basis: 'The registered reference partition the subcompartment classes are named against (an external set declared with the role subcompartment_reference); none = the classes get no names.'}
 parameters:
   view: {type: string, basis: 'Analysis view: arms (each chromosome arm) or chrom (whole chromosome).'}
-  compartment_method: {type: string, basis: 'Where each sample''s compartment E1 comes from: cooltools (cooltools eigs_cis on the cooler/mcool matrices) or custardpy_juicer (CustardPy''s own Juicer PC1 run in its image on the sample''s .hic: juicer_tools dump of the observed map with the operator''s normalization (default SCALE, CustardPy''s own; the 2023 paper''s merged control used VC_SQRT), then h1d PC1, per whole chromosome, so view must be chrom; h1d is slow: chr1 takes about 1.5 min at 100 kb, 11 min at 50 kb and over 65 min at 25 kb). The sign is set by the same GC rule either way. A sample without a .hic, and every map made here from a cooler (equal-depth draw, half, pooled control), is reported unavailable under custardpy_juicer, not computed another way. By default it follows the data (the measures'' default_from dataset.matrix_format_choice): cooltools when every selected sample has a cooler/mcool at the bin size, custardpy_juicer when the selected samples are Juicer maps only (.hic), and cooltools on a selection that mixes the two, its .hic-only samples converted to a cooler first (mixed=cooltools; the plan''s rule and the receipt''s conversions say so). The two recipes are two ids (id part e1_recipe: cooltools_e1, juicer_pc1). Given cooltools, a .hic-only sample is converted to a cooler first (DESIGN 10.2 route 2). The former value auto is retired.'}
-  compartment_axis: {type: string, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1, E1 of that region is withheld (NaN; coordinator B5 2026-11-20, it used to stop the run), and gc is the way to a compartment track there.'}
+  compartment_method: {type: string, basis: 'Where each sample''s compartment E1 comes from: cooltools (cooltools eigs_cis on the cooler/mcool matrices) or custardpy_juicer (CustardPy''s own Juicer PC1 run in its image on the sample''s .hic: juicer_tools dump of the observed map with the operator''s normalization (default SCALE, CustardPy''s own; the 2023 paper''s merged control used VC_SQRT), then h1d PC1, per whole chromosome, so view must be chrom; h1d is slow, and its time grows with the square of the bin count: with the matrix mean computed once, as this call does, chr1 takes about 2.5 min at 25 kb and the 22 autosomes about 18 core-minutes; plain h1d 0.2.10 took over 65 min for chr1 at 25 kb). The sign is set by the same GC rule either way. The default is cooltools for every input format: a .hic-only sample is converted to a cooler first (hic_to_cooler, carrying the file''s stored vector), so one recipe serves cooler and .hic samples. custardpy_juicer runs only where the call names it.'}
+  compartment_axis: {type: string, default: e1_unless_off_axis, basis: 'e1_unless_off_axis (default) keeps the first eigenvector of cooltools 0.7.0 eigs_cis in eigenvalue order unless its absolute Spearman ρ with the orientation track is below axis_floor (0.1, the library PC1 floor) and another vector beats it by axis_margin (0.1); the switch is named. gc chooses the eigenvector with the largest absolute Spearman ρ whatever its size (Open2C 2024 Fig. 3C shows it with GC content). E1 never switches. The chosen axis is stored as E1.'}
+  orientation_track: {type: string, basis: 'The track that sets the sign of E1 in each region (positive = A): gc (default), the GC content of each bin from the assembly''s registered GC table, or gene_density, the number of genes of a registered gene annotation (orientation_gene_sets) whose transcription start site falls in the bin (start of a + gene, end - 1 of a - gene), which needs no assembly table and works on contigs without GC (Gu 2026 for the pig, Ensembl gene density per 40 kb window; Gibcus 2018 c-world matrix2compartment). Every E1 of the run (each sample and the pooled control) is oriented by the same track, so signs stay comparable.'}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
   saddle_groupings: {type: 'list[string]', basis: 'Cis saddle groupings to compute. Give [shared] for the pooled control E1, [own] for each sample’s E1, or [shared, own] for both. The default is [shared]. When only own runs, it supplies the main verdict.'}
   saddle_groups: {type: int, basis: 'Number of equal-size E1 quantile groups of the saddle (cooltools digitize n_bins, qrange (0, 1)); no domain standard, the strength changes with it.'}
   corner_bins: {type: int, basis: 'How many of the most extreme E1 groups on each side form the AA, BB and AB corners of the compartment strength (cooltools saddle_strength index k).'}
   plots: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], draws the registered default plot of every named measure (png and the plotted data tables under result/plots/); an empty list does not.'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).'}
+  condition_order: {type: 'list[condition]', default: [], basis: 'Order of the conditions (a time course), given by the caller, not guessed from names; empty = no trend. When given, every measure with one number per sample (count, length, strength, P(s) slope) also gives its trend in this order (trajectory_steps, each step against replicate variation).', template_measures: [compartment_switching]}
+  switch_adjacent: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], and with condition_order given, compartment_switching also gives the switching between each two adjacent conditions of condition_order (earlier to later) on the same bins and sample pairs as the verdict against the control, each step judged against replicate variation (adjacent_switching); the default [] does not. A second reading beside the verdict, never in its place (the readings axis switch_reference).', template_measures: [compartment_switching]}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
+  strength_product: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also gives compartment strength as AA x BB / AB^2 (the product of the AA and BB corner means of the cis saddle over the square of the AB corner mean), genome-wide per sample, judged against replicate variation, and per chromosome; the default [] does not. Reads the corner sums the saddle of compartment strength already computes, so it adds only the pair table.'}
+  distance_bands: {type: list, basis: 'Cis distance bands [[low_bp, high_bp], ...] of the contacts between classes of bins (interval classes, compartment corner classes): a bin pair enters a band when low_bp <= its separation (diagonal x bin size) < high_bp; high_bp -1 = no upper end. One reading per band.'}
   contact_classes: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also gives the contacts within A, within B and between A and B (the AA, BB and AB corner blocks of the cis saddle) per sample, each judged against replicate variation; the default [] does not. Reads the saddle compartment strength already computes, so it adds only the pair tables.'}
   trans: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also computes trans (between-chromosome) compartment strength to check the cis conclusion; the default [] does not (on a full 19-chromosome data set it adds about 85% wall clock, see QC-RETIRE.md). Needs at least two chromosomes.'}
   boundary_sharpness: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], also measures compartment-boundary sharpness at boundaries that loops span (Rao 2017 STAR Methods: edge score and sliding derivative correlation at 25 kb, the dip at boundaries inside loops and at loop anchors); the default [] does not. Needs the analysis bin size 25 kb.'}
-  sharpness_loop_sets: {type: 'list[string]', basis: 'External loop set the compartment boundaries are classed against for compartment-boundary sharpness (inside a loop, at a loop anchor); empty = loops called with cooltools dots on the pooled control map.'}
+  sharpness_loop_sets: {type: 'list[string]', basis: 'External loop set the compartment boundaries are classed against for compartment-boundary sharpness (inside a loop, at a loop anchor); empty = loops called on the pooled control map.'}
+  reference_loop_caller: {type: string, default_from: loops.reference_caller, basis: 'HiCCUPS at 5/10/25 kb on the control map where available, or cooltools dots at the analysis resolution.'}
   hic_maps: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], the steps that take contact maps read the samples'' .hic (Juicer dump), one per sample, instead of the cooler/mcool matrices; an empty list does not. In this family only the compartment-boundary-sharpness steps read it; the E1 and the saddle read the .hic through compartment_method: custardpy_juicer.'}
   hic_normalization: {type: string, basis: 'Normalization of .hic contact maps: NONE or a Juicer normalization the file holds (VC, VC_SQRT, KR, SCALE). KR as in Rao 2017 STAR Methods (the source of this measure); the other families default to SCALE.'}
   edge_peak_prominence: {type: float, basis: Prominence (scipy.signal.find_peaks) a peak of the compartment edge-score track needs to count as a candidate compartment transition.}
@@ -31,29 +46,64 @@ parameters:
   boundary_merge_bins: {type: int, basis: 'Compartment-boundary calls (edge-score peaks, SDC valleys, and the calls of two samples of one condition) at most this many bins apart are one boundary.'}
   sdc_min_pairs: {type: int, basis: 'Fewest boundaries within 15 Mb, with both gradients present, for a locus to get a sliding derivative correlation.'}
   dip_flank_fraction: {type: float, basis: 'The flank of a boundary-sharpness dip, the outer fraction of each half of the 1 Mb interval around the boundaries; dip = flank mean of the averaged profile minus its centre.'}
+  compartment_eigenvalues: {type: 'list[string]', default: [], basis: 'Given [enabled], delivers the cooltools cis eigenvalues.'}
+  measures: {type: 'list[string]', default: [], basis: 'The measures asked for, by their registry names: only what they are read from is computed (their tables, the steps those need, their judgment against replicate variation); the other measures of the template are left out and the plan lists them with their time. Empty = every measure of the template.', template_measures: [subcompartment_states]}
+  call_subcompartments: {type: 'list[string]', default: [], basis: Fit the trans Gaussian HMM when subcompartment_states is requested., template_measures: [subcompartment_states]}
+  row_scope: {type: string, basis: 'For the trans Gaussian HMM, odd_even fits odd against even autosomes and even against odd. The rao_focal_subcompartments preset uses single_chromosome to fit one focal chromosome against the other selected autosomes.', template_measures: [subcompartment_states]}
+  focal_chromosome: {type: [string, 'null'], default: null, basis: The row chromosome when the focal subcompartment recipe is selected. Choose an autosome from chroms., template_measures: [subcompartment_states]}
+  matching_statistic: {type: string, basis: Contact statistic for pairing odd and even subcompartment states. Use the mean odd-row z-scored log contact between bins of each state pair., template_measures: [subcompartment_states]}
+  missing_cutoff: {type: float, basis: Largest fraction of undefined or zero contacts allowed in each original row and column before fitting subcompartments., template_measures: [subcompartment_states]}
+  subcompartment_weight: {type: string, basis: Multiplicative bin weight for the trans Gaussian HMM. Converted Juicer maps use juicer_gw_kr_mult and Cooler maps use genome-wide ICE weight., template_measures: [subcompartment_states]}
+  subcompartment_n_states: {type: int, basis: Number of states fitted by the trans Gaussian HMM., template_measures: [subcompartment_states]}
+  subcompartment_seeds: {type: 'list[int]', basis: 'Random seeds for independent Gaussian HMM fits. The largest final log likelihood wins, with ties going to the smallest seed.', template_measures: [subcompartment_states]}
+  subcompartment_model_sweep: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], fit the other state counts from 2 through 14 with the smallest supplied seed and add their AIC and BIC to the fits table; on by default (Rao 2014 fits two to fourteen states and chooses by the criteria; the requested count stays the primary), give [] to leave it out. Measured on one 100 kb genome-wide map (two parity fits, 8,000 rows by 8,000 features), the sweep adds about 1.5 times the wall time of the five-state step.', template_measures: [subcompartment_states]}
 steps:
-- {include: compartment-calls, as: calls, bind: {matrices: matrices, hics: hics}}
-- {include: compartment-switching, as: switching, bind: {tracks: calls.tracks, reference_track: reference_track}}
-- {include: compartment-strength, as: strength, bind: {matrices: matrices, hics: hics, reference_track: reference_track}}
-- {include: compartment-contact-classes, as: classes, when: $contact_classes, bind: {strength: strength.strength}}
+- {include: compartment-calls, as: calls, bind: {matrices: matrices, hics: hics, orientation_genes: orientation_genes}}
+- {include: compartment-switching, as: switching, bind: {tracks: calls.tracks, reference_track: reference_track, contrast_genes: []}}
+- {include: compartment-strength, as: strength, bind: {matrices: matrices, hics: hics, reference_track: reference_track, orientation_genes: orientation_genes}}
+- {include: compartment-contact-classes, as: classes, when: $contact_classes, bind: {strength: strength.strength, matrices: matrices, expected: strength.expected, reference_track: reference_track}}
+- {include: compartment-strength-product, as: product, when: $strength_product, bind: {classes: strength.classes}}
 - {include: compartment-strength-trans, as: strength_trans, when: $trans, bind: {matrices: trans_matrices, reference_track: reference_track}}
-- {include: compartment-boundary-sharpness, as: sharpness, when: $boundary_sharpness, bind: {matrices: matrices, hics: hics, reference_matrices: reference_matrices, sharpness_loops: sharpness_loops}}
+- {include: compartment-boundary-sharpness, as: sharpness, when: $boundary_sharpness, bind: {matrices: matrices, hics: hics, reference_matrices: reference_matrices, reference_loop_matrices: reference_loop_matrices, reference_hics: reference_hics, sharpness_loops: sharpness_loops}}
+- {include: compartment-eigenvalues, as: eigvals, when: $compartment_eigenvalues, bind: {matrices: matrices}}
+- include: subcompartment-states
+  as: subcompartments
+  when: $call_subcompartments
+  bind:
+    matrices: matrices
+    e1: [{from: calls.tracks, when: {contains: [$measures, compartment_sign]}}]
+    subcompartment_reference: subcompartment_reference
 outputs:
+  subcompartment_bins: {type: metric_table, from: subcompartments.subcompartment_bins, when: $call_subcompartments}
+  subcompartment_states: {type: metric_table, from: subcompartments.subcompartment_states, when: $call_subcompartments}
+  subcompartment_fits: {type: metric_table, from: subcompartments.subcompartment_fits, when: $call_subcompartments}
+  subcompartment_model_choice: {type: metric_table, from: subcompartments.model_choice, when: $call_subcompartments}
+  matching: {type: metric_table, from: subcompartments.matching, when: $call_subcompartments}
+  subcompartment_segments: {type: domain_set, from: subcompartments.segments, when: $call_subcompartments}
+  subcompartment_mapping: {type: metric_table, from: subcompartments.subcompartment_mapping, when: $call_subcompartments}
+  subcompartment_class_segments: {type: domain_set, from: subcompartments.class_segments, when: $call_subcompartments}
+  eigvals: {type: metric_table, from: eigvals.eigvals, when: $compartment_eigenvalues}
   tracks: {type: pc1_track, from: calls.tracks}
   orientation: {type: metric_table, from: calls.orientation}
   pairs: {type: compartment_pairs, from: switching.pairs}
   bins: {type: compartment_bins, from: switching.bins}
   segments: {type: compartment_segments, from: switching.segments}
   sign_agreement: {type: compartment_sign_agreement, from: switching.sign_agreement}
+  class_switches: {type: metric_table, from: switching.class_switches}
+  adjacent_steps: {type: metric_table, from: switching.adjacent_steps, when: [$condition_order, $switch_adjacent]}
   strength: {type: compartment_metrics, from: strength.strength, when: {contains: [$saddle_groupings, shared]}}
   chrom_strength: {type: compartment_region_strength, from: strength.chrom_strength, when: {contains: [$saddle_groupings, shared]}}
   strength_pairs: {type: metric_table, from: strength.pairs, when: {contains: [$saddle_groupings, shared]}}
   own_strength: {type: compartment_metrics, from: strength.own_strength, when: {contains: [$saddle_groupings, own]}}
+  own_chrom_strength: {type: compartment_region_strength, from: strength.own_chrom_strength, when: {contains: [$saddle_groupings, own]}}
   own_strength_pairs: {type: metric_table, from: strength.own_strength_pairs, when: {contains: [$saddle_groupings, own]}}
   strength_agreement: {type: metric_table, from: strength.agreement}
   class_aa_pairs: {type: metric_table, from: classes.aa_pairs, when: $contact_classes}
   class_bb_pairs: {type: metric_table, from: classes.bb_pairs, when: $contact_classes}
   class_ab_pairs: {type: metric_table, from: classes.ab_pairs, when: $contact_classes}
+  class_bands: {type: metric_table, from: classes.bands, when: [$contact_classes, $distance_bands]}
+  strength_classes: {type: metric_table, from: strength.classes, when: {contains: [$saddle_groupings, shared]}}
+  product_pairs: {type: metric_table, from: product.pairs, when: $strength_product}
   trans_strength: {type: compartment_metrics, from: strength_trans.strength, when: $trans}
   trans_pair_strength: {type: compartment_region_strength, from: strength_trans.pair_strength, when: $trans}
   trans_strength_pairs: {type: metric_table, from: strength_trans.pairs, when: $trans}
@@ -61,3 +111,4 @@ outputs:
   sharpness_dips: {type: metric_table, from: sharpness.dips, when: $boundary_sharpness}
   sharpness_profiles: {type: metric_table, from: sharpness.profiles, when: $boundary_sharpness}
   sharpness_boundaries: {type: metric_table, from: sharpness.boundaries, when: $boundary_sharpness}
+  sharpness_tracks: {type: metric_table, from: sharpness.tracks, when: $boundary_sharpness}

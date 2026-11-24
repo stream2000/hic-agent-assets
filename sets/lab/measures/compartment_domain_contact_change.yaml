@@ -151,6 +151,12 @@ parameters:
     source:
       library: 'whole chromosomes: no dependence on an arm table, and the view of the authors'' Fig. 6 products (25000_blocks.annotated2.tsv
         per chromosome); arms is the other'
+    alternatives:
+    - value: arms
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: Compartmentalization and saddle tutorial, eigs_cis with a bioframe chromosome-arm view.
   weight:
     level: runtime_slot
     default: weight
@@ -160,15 +166,16 @@ parameters:
       where: 'balance --name default: the weight column the maps carry; false reads raw counts'
   compartment_axis:
     level: runtime_slot
-    default: E1
+    default: e1_unless_off_axis
     source:
-      paper: lieberman_aiden2009
-      where: the first eigenvector as the compartment axis, oriented by GC
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
+    - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
+    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor'}
     alternatives:
+    - value: E1
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
     - value: gc
-      source:
-        paper: imakaev2012
-        where: the eigenvector most correlated with GC
+      source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
   class_method:
     level: runtime_slot
     default: quartile

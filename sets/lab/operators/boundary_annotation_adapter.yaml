@@ -64,5 +64,7 @@ operators:
       script: docs/queries/custardpy-boundary-multifactor.md
       basis: Stable-ID join of processed DE to declared BED0 gene loci; configurable DE filters; no RNA-seq alignment
         or DE inference.
+    preconditions:
+      - gene_id_namespace: {annotation: first, processed: all}
     checks: []
     report: []

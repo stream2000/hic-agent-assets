@@ -5,9 +5,9 @@ does: 'Measures domain retention by overlap (one pair table read in two directio
 inputs:
   domains: {type: domain_set}
 parameters:
-  window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
   overlap_fraction: {type: float, basis: 'Smallest overlap, as a fraction of the length of both domains (reciprocal), for a domain of another sample to keep a domain: bedtools intersect -f <fraction> -r.'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
 - {id: pairs, operator: domain_pair_retention, in: {calls: domains}, params: {overlap_fraction: $overlap_fraction, window: $window, depth_seed: $depth_seed}}
 outputs:

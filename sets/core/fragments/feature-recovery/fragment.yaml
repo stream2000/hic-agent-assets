@@ -1,0 +1,33 @@
+format: 1
+kind: fragment
+name: feature-recovery
+does: 'Per-feature recovery after a treatment (Rao 2017): for each fixed feature, (reading at a recovery time - depleted reading) / (baseline - depleted reading), the score that sums its difference from the median feature over the ranking times, and the fast and slow tails of that score (feature_recovery). The groups are described by their loss and baseline medians and the statistic that selected them. With peak sets named, the share of each group that overlaps a peak is compared with the same share when the group is moved along the genome as a block (association_null, circular shift): without that null a group chosen by its recovery score cannot be read as enriched for anything. The including family names the readings; this fragment knows nothing of what the features are.'
+inputs:
+  values: {type: feature_values}
+  peaks: {type: peak_set, count: {min: 0}}
+  matrices: {type: matrix, count: {min: 0}}
+parameters:
+  reference_condition: {type: condition, basis: The control condition (the baseline of the recovery fraction).}
+  treated_condition: {type: [condition, 'null'], default: null, basis: 'The treated condition (for example degradation); given by the caller, not guessed from names.'}
+  recovery_conditions: {type: 'list[condition]', default: [], basis: 'The recovery (washout) conditions in time order; given by the caller, not guessed from names.'}
+  rank_conditions: {type: 'list[condition]', default: [], basis: 'The recovery conditions the score sums over; empty means every recovery condition.'}
+  recovery_tail_fraction: {type: float, default: 0.05, basis: 'Fraction of the ranked features in each tail of the recovery score (Rao 2017: the 95th and 5th percentile).'}
+  recovery_metric: {type: string, default: '', basis: 'The metric of the readings the recovery is computed on; empty is allowed when the readings hold one metric.'}
+  recovery_value_kind: {type: string, default: ratio, basis: 'Whether the readings are depth-free ratios or contact counts.'}
+  recovery_depth_scaling: {type: string, default: shallowest, basis: 'For count readings: scale each sample to the shallowest sample (Rao 2017) or use the counts as given.'}
+  peak_sets: {type: 'list[string]', default: [], basis: 'Peak sets whose overlap with the recovery groups is compared with its spatial null (they are the peaks input). An empty list = no peak overlap is looked at.'}
+  peak_flank_bins: {type: int, default: 0, basis: 'Bins added on each side of a feature (of its own width) before looking for a peak.'}
+  null_draws: {type: int, default: 1000, basis: Number of random placements of a spatial null (the observed set moved along the genome); the p cannot go below 1/(null_draws + 1).}
+  null_seed: {type: int, default: 0, basis: 'Seed of the random placements of a spatial null, only for reproducibility.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed. Not biological replicates. The plan applies the default in measures/same_depth.yaml.'}
+steps:
+- {id: recovery, operator: feature_recovery, in: {values: values, matrices: matrices}, params: {reference_condition: $reference_condition, treated_condition: $treated_condition, recovery_conditions: $recovery_conditions, rank_conditions: $rank_conditions, tail_fraction: $recovery_tail_fraction, metric: $recovery_metric, value_kind: $recovery_value_kind, depth_scaling: $recovery_depth_scaling, depth_seed: $depth_seed, result_key: feature_recovery}}
+- {id: peak_null, operator: association_null, when: $peak_sets, in: {observed: recovery.groups_set, against: peaks}, params: {statistic: match_fraction, match: overlap, tolerance_bins: $peak_flank_bins, class_column: group, B: $null_draws, seed: $null_seed, depth_seed: $depth_seed, result_key: feature_recovery}, why: 'The share of each recovery group (fast, slow, the middle) that overlaps a peak, beside the same share when the group is moved along each chromosome as a block (circular shift, spacing kept). A group chosen by its own recovery score has no chance level without it.'}
+outputs:
+  scores: {type: metric_table, from: recovery.scores}
+  recovery: {type: metric_table, from: recovery.recovery}
+  groups: {type: metric_table, from: recovery.groups}
+  medians: {type: metric_table, from: recovery.medians}
+  depth: {type: metric_table, from: recovery.depth}
+  groups_set: {type: metric_table, from: recovery.groups_set}
+  peak_null: {type: spatial_null, from: peak_null.association, when: $peak_sets}

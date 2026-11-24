@@ -1,7 +1,6 @@
 operators:
   compartment_domain_pileup:
     impl: compartment_domain_pileup.py
-    sources: [_common.py, coolpup_dump.py, domain_pileup.py, overview_science.py, tad_strength.py]
     does: 'Domain-rescaled local pileup of each sample''s intra-domain O/E over the fixed domains of each annotation class, by coolpuppy (coolpup.py --local --rescale) in the lab CustardPy image: every domain is rescaled to the same size with its flanks, and the pileups average observed over expected (expected from randomly shifted controls). Reads a cooler or mcool, or a Juicer .hic (converted to a cooler at the given resolution by hictk in the same image, with the .hic normalization as the weight). Delivers per sample and class the pileup matrix and its readouts: domain_oe (mean of the domain block of the rescaled matrix) and center_oe (mean of the central 3 x 3 pixels); the changes against the reference condition come from compare_to_reference.'
     inputs:
       matrix:
@@ -22,7 +21,7 @@ operators:
       chroms: {type: list, default: [], basis: 'Chromosomes whose domains are piled up; an empty list means all domains of the table (the template gives the analysed chromosomes).'}
       weight: {type: string, default: weight, basis: 'Balancing weight column of a cooler (coolpup.py --clr_weight_name; its default weight). A .hic uses hic_normalization instead.'}
       resolution: {type: ['int', 'null'], default: null, unit: bp, basis: 'Resolution a .hic is converted at; not used for a cooler (its own resolution is the bin size).'}
-      hic_normalization: {type: string, default: SCALE, basis: 'Normalization vector of the .hic copied as the weight column when converting (hictk convert --normalization-methods); not used for a cooler. SCALE as the lab''s custardpy_process_hic.'}
+      hic_normalization: {type: string, default: SCALE, stored_in: [matrix], basis: 'Normalization vector of the .hic copied as the weight column when converting (hictk convert --normalization-methods); not used for a cooler. SCALE as the lab''s custardpy_process_hic.'}
       rescale_size: {type: int, default: 99, unit: bins, basis: 'Side of the rescaled pileup (coolpup.py --rescale_size); the default 99 of coolpuppy 1.1.0 and of the authors'' run (0.9.x header: rescale_size 99).'}
       rescale_flank: {type: float, default: 1.0, basis: 'Flank on each side as a fraction of the domain size (coolpup.py --rescale_flank); the default 1.0 of coolpuppy 1.1.0 and the authors'' rescale_pad 1.0, so the domain is the central third of the pileup.'}
       nshifts: {type: int, default: 10, basis: 'Random shifted control windows per domain for the expected (coolpup.py --nshifts), default 10 as the authors'' run.'}

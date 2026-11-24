@@ -8,7 +8,7 @@ import bioframe
 import numpy as np
 import pandas as pd
 
-from ._common import COORDS, one, output, read_table, sorted_table, write_table
+from ._common import COORDS, match_chromosomes, one, output, read_table, sorted_table, write_table
 
 
 def supported(peaks, other, min_overlap_fraction):
@@ -39,8 +39,9 @@ def reproducible(replicates, min_overlap_fraction=0.5):
 
 def run(ctx, inputs, params):
     first, second = one(inputs, "first"), one(inputs, "second")
-    frame = reproducible([read_table(first.path)[0], read_table(second.path)[0]],
-                         params["min_overlap_fraction"])
+    left = read_table(first.path)[0]
+    right = match_chromosomes(left, read_table(second.path)[0], first, second)
+    frame = reproducible([left, right], params["min_overlap_fraction"])
     facts = {**first.facts, "source": [first.object_id, second.object_id],
              "consensus_method": "ENCODE naive overlap (>= min_overlap_fraction of either peak) "
                                  "in every other replicate; supported peaks merged (bioframe.merge)",

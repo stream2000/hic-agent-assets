@@ -1,6 +1,7 @@
 description: a set of genes (intervals, e.g. differentially expressed genes of one comparison or the genes tested)
   with declared condition/assembly/source
 storage: parquet (+ bed)
+shape: table
 prefix: gn
 identity_fields:
 - condition

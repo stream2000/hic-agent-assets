@@ -40,7 +40,6 @@ operators:
         default: 'cooler Cooler.info only reads the metadata and fails without a sum key'
         basis: 'Some .cool files are written without a sum (e.g. some genome-wide files from public repositories); the sum of the count column is the same number as the metadata sum. Source _common.contact_sum.'
     report: []
-    sources: [_common.py]
     reference:
       source: cooler 0.9.3 public API and existing matrix_qc
       script: assets/operators/matrix_qc.py
@@ -57,73 +56,65 @@ operators:
       basis: 'From matrix_qc.py:8; cooler.Cooler / list_coolers / isfinite.'
   merge_replicates:
     impl: merge_replicates.py
-    does: 'Merges the raw counts of several replicates into one matrix, optionally rebalancing it. Keeps every chromosome and cis/trans; with rebalance=true it rebalances at the same time, and with like bound it balances as the original matrices'' weight columns record. With rebalance=false it only merges and leaves balancing to rebalance_matrix (calls with rebalance=true of the old pipeline keep working). Balancing uses cooler.balance_cooler; with like bound (usually the replicates being merged), cis_only, trans_only, mad_max, ignore_diags, min_nnz, min_count and tol are taken from their weight column metadata (those a replicate records must agree; one it does not record keeps the explicit parameter), otherwise the explicit parameters (default ignore_diags=2, mad_max=5, cis_only=false).'
+    conversion_normalization: raw
+    does: 'Merges the raw counts of several replicates into one matrix: the count columns are added pixel by pixel on one bin table. Keeps every chromosome and cis/trans. It does not balance (the balance parameters of the old pipeline are gone); the rebalancing step that follows is rebalance_matrix, which balances the pool as the replicates'' weight columns record.'
     inputs:
       matrices:
         type: matrix
         count: {min: 1}
-      like:
-        type: matrix
-        count: {min: 0}
-    outputs:
+    outputs: &merged_matrix
       matrix:
         type: matrix
+        matrix_format: cooler
         files: [merged.cool, merge.json]
     params:
+      method: {type: string, default: merge, basis: Merge all bound maps or merge the members of one named condition.}
       sample: {type: [string, "null"], default: null, basis: 'Sample name of the merged matrix; empty generates one from the inputs'' actual condition.'}
       condition: {type: [condition, "null"], default: null, basis: 'Condition of the merged matrix; empty keeps the condition fact of the inputs'' members of one condition.'}
-      rebalance: {type: bool, default: true, basis: 'Whether to rebalance right after merging; false only merges, and rebalance_matrix follows.'}
-      mad_max: {type: float, default: 5.0, basis: 'MAD filter multiple of marginal coverage: bins this many MADs below the median are masked; with like bound, the value recorded in the original matrices'' weight column is used instead. Default as cooler 0.9.3 balance_cooler.'}
-      ignore_diags: {type: int, default: 2, unit: bins, basis: 'Number of near-diagonal lines ignored in balancing; with like bound, the value recorded in the original matrices'' weight column is used instead. Default as cooler 0.9.3 balance_cooler.'}
-      cis_only: {type: bool, default: false, basis: 'Balance with cis contacts only (converging per chromosome). Default as cooler 0.9.3 balance_cooler. With like bound, the value recorded in the original matrices'' weight column is used instead, so the merged map is normalised on the same contacts as its replicates.'}
-      trans_only: {type: bool, default: false, basis: 'Balance with trans contacts only. Default as cooler 0.9.3 balance_cooler. With like bound, the value recorded in the original matrices'' weight column is used instead.'}
-      min_nnz: {type: int, default: 10, basis: 'Bins with fewer non-zero pixels than this are masked; with like bound, the value recorded in the original matrix''s weight column is used instead. Default as cooler 0.9.3 balance_cooler.'}
-      min_count: {type: int, default: 0, basis: 'Bins with a total count below this are masked; with like bound, the value recorded in the original matrix''s weight column is used instead. Default as cooler 0.9.3 balance_cooler.'}
-      tol: {type: float, default: 1.0e-05, basis: 'Convergence tolerance of balancing; with like bound, the value recorded in the original matrix''s weight column is used instead. Default as cooler 0.9.3 balance_cooler.'}
-      max_iters: {type: int, default: 2000, basis: 'Maximum number of balancing iterations. Merging two independent sets of small chromosomes did not converge in 200 iterations in a test , so only the iteration limit is raised and tol=1e-5 is unchanged; for a matrix that converges within 200, the weights are identical bit for bit under limits of 200 and 2000.'}
-      rescale_marginals: {type: bool, default: true, basis: 'After balancing, scale the weights so the marginals sum to 1. Default as cooler 0.9.3 balance_cooler.'}
       chunksize: {type: int, default: 1000000, basis: 'Chunk size for reading and writing cooler; only affects memory and speed. 1000000 is this step''s choice, not the library default.'}
-      weight: {type: string, default: weight, basis: 'Name of the balancing column written. The default weight is as cooler 0.9.3 balance_cooler.'}
     reads_facts:
-      like: [weights]
       matrices: [sample, condition, reference, binning, members]
     checks: []
     settings:
       replicate_combination:
-        value: 'The raw contacts (count column) of the replicates are added pixel by pixel into one matrix, which is then rebalanced; the balanced values of the replicates are not averaged'
+        value: 'The raw contacts (count column) of the replicates are added pixel by pixel into one matrix; the balanced values of the replicates are not averaged'
         default: —
         fixed: true
-        basis: 'cooler.merge_coolers merges only the count column, so replicates are weighted by raw contacts. With rebalance=true balancing is done in this step, with rebalance=false in the rebalance_matrix step right after; the parameters actually used are in the cooler.balance_cooler parameters used setting of the step that balances. Source merge_replicates.py.'
-      cooler.balance_cooler parameters used:
-        value: 'The cis_only, trans_only, ignore_diags, mad_max, min_nnz, min_count, tol, max_iters and rescale_marginals actually passed to cooler.balance_cooler in this step (including values inherited from like); not recorded when this step does not balance'
-        default: —
-        basis: 'With like bound, inherited values override the parameters of the same name, so the value on a parameter row is not necessarily the one used; the actual values are written here. Source merge_replicates.py balance_in_memory.'
-      cooler.balance_cooler parameters inherited:
-        value: 'With like bound, cis_only, trans_only, mad_max, ignore_diags, min_nnz, min_count and tol are taken from its weight column metadata and override the parameters of the same name; the sources must agree on each, and a setting no source records keeps the explicit parameter'
-        default: 'cis_only=false, trans_only=false, mad_max=5, ignore_diags=2, min_nnz=10, min_count=0, tol=1e-05 (cooler 0.9.3)'
-        basis: 'The derived matrix is balanced the same way as the original matrix, overriding this step''s parameters of the same name. Source merge_replicates.py balance_like; in the templates every rebalancing of the pooled control map binds like.'
+        basis: 'cooler.merge_coolers merges only the count column, so replicates are weighted by raw contacts. The balancing is the rebalance_matrix step right after; the parameters it used are in the cooler.balance_cooler parameters used setting of that step. Source merge_replicates.py.'
       cooler.merge_coolers dtypes:
         value: 'count stored as int64'
         default: 'The input type'
         basis: 'Adding replicates does not overflow; count values are unchanged. Source merge_replicates.py.'
+      Chromosomes renamed before pooling:
+        value: 'For each renamed sample, a mapping from its chromosome names to the first matrix’s names'
+        default: 'No chromosome renaming'
+        basis: 'Cooler merges maps on one bin table, so equivalent names are aligned to the first map when the ordered chromosomes and lengths agree.'
     report: []
-    sources: [_common.py]
     reference:
       source: none
       script: null
       lines: ''
       same:
-      - 'cooler merging and balancing; algorithm, parameters and chunk/reduction order unchanged.'
+      - 'cooler merging; algorithm, parameters and chunk order unchanged.'
       differs:
       - 'Pixels are held in memory, with an order-preserving thread map; the selected pixels must fit in memory.'
-      - 'No equivalent CustardPy script was found this round for merging the counts of several controls and rebalancing genome-wide; the related run-cool2multirescool.sh is a single-input zoomify and cannot replace this step.'
-      basis: 'cooler.merge_coolers(columns=[count], dtype=int64) + cooler.balance_cooler; keeps all chromosomes and cis/trans; explicit params set the balancing parameters; the defaults and the test behind the raised iteration limit are in each parameter''s basis.'
+      - 'Maps with equivalent chromosome spellings are renamed to the first map’s spelling before merging.'
+      - 'No equivalent CustardPy script was found this round for merging the counts of several controls; the related run-cool2multirescool.sh is a single-input zoomify and cannot replace this step.'
+      basis: 'cooler.merge_coolers(columns=[count], dtype=int64); keeps all chromosomes and cis/trans. Balancing is rebalance_matrix (cooler.balance_cooler, the parameters and the defaults behind them are in its parameters'' basis).'
       related:
       - script: /opt/scripts_custardPy/run-cool2multirescool.sh
         lines: 6-7; 50-53
         cli: run-cool2multirescool.sh -i input.cool -o out -u 10000,25000,100000 -p N
         product: out.mcool
         sha256: 92938b9b1946d63833f5d7d18d19eed6cbcd9f47868020ce6880df311dca8bad
+    methods:
+      merge: {impl: merge_replicates.py, outputs: *merged_matrix}
+      condition:
+        impl: merge_condition.py
+        outputs: *merged_matrix
+        does: Add raw cooler counts from only the maps in the named condition.
+        params:
+          condition: {type: condition, basis: Select maps belonging to this condition and use it as the merged condition label.}
   insulation:
     does: 'The insulation score of each bin of a contact map, by one of two methods that are different quantities (each measure locks the one it reads): cooltools (default; log2 diamond insulation score, cooler) or custardpy_image (the CustardPy image''s InsulationScore.py: natural log1p of the crossing rectangle mean over the chromosome mean, on the Juicer dense matrix of a .hic, of registered Juicer dense matrices, or made from a cooler''s raw counts with VC_SQRT). Does not call boundaries.'
     inputs:
@@ -151,12 +142,18 @@ operators:
     methods:
       cooltools:
         impl: insulation.py
-        does: 'Computes the log2 insulation score of each bin; does not call boundaries. Uses cooltools to compute log2 IS, and also stores the number of valid pixels and the boundary strength; boundary calling is left to call_boundaries. window is one window or a list of windows: with a list cooltools computes all at once, one set of columns per window (log2_insulation_score_<window>, n_valid_pixels_<window>, boundary_strength_<window>), and steps that read the track take the column of their own window parameter. Default 500 kb, ignore_diags=2, NaN kept.'
+        does: 'Computes the log2 insulation score of each bin; does not call boundaries. Uses cooltools to compute log2 IS, and also stores the number of valid pixels and the boundary strength; boundary calling is left to call_boundaries. window is one window or a list of windows: with a list cooltools computes all at once, one set of columns per window (log2_insulation_score_<window>, n_valid_pixels_<window>, boundary_strength_<window>), and steps that read the track take the column of their own window parameter. Default 500 kb, ignore_diags=2, NaN kept. The variance table pools all finite log2 scores across the analysed chromosomes for each window (population variance).'
         outputs:
           track:
             type: insulation_track
             files:
             - insulation.parquet
+            identity:
+              reference: inherit
+              binning: inherit
+          variance:
+            type: metric_table
+            files: [insulation_variance.parquet]
             identity:
               reference: inherit
               binning: inherit
@@ -192,11 +189,10 @@ operators:
             basis: 'The pooled control map is rebalanced on this matrix''s chromosomes, while samples use the weights provided with the file; on small data with only some chromosomes, the two can differ by nearly twofold in bad bins (pitfalls science 3.11), so each step states it; on full data both are genome-wide balancing.'
           cooltools.insulation threshold:
             value: 'When threshold is empty or Otsu, 0.0 is passed, after which the is_boundary column is dropped or Otsu is computed separately on finite strengths'
-            default: Li
-            basis: 'The score and boundary strength do not depend on the threshold; boundary calling is left to call_boundaries. cooltools 0.7.0 errors when NaN strengths are given to Otsu; see implementation.patch.'
+            default: '—'
+            basis: 'Track-only calls discard the internal flags from threshold=0.0. The call_boundaries step applies the per-track Li cutoff by default. cooltools 0.7.0 errors when NaN strengths are given to Otsu; see implementation.patch.'
         sources:
         - overview_science.py
-        - _common.py
         reference:
           source: CustardPy 3.5.1
           script: /opt/scripts_custardPy/cooltools_insulation.py
@@ -216,6 +212,8 @@ operators:
           threadpoolctl: 3.8.0
           patch: 'cooltools 0.7.0 Otsu: the threshold is taken only on finite boundary_strength; missing values are not filled with zero.'
       custardpy_image:
+        cost:
+          basis: 'CustardPy InsulationScore.py runs one chromosome at a time per job: per chromosome a .hic dump, a dense text matrix and the score, so a 25 kb map over 22 autosomes takes about 15-30 minutes per job; jobs run side by side up to the scheduler''s job limit.'
         impl: custard_insulation.py
         does: 'CustardPy InsulationScore.py in its image: natural log1p of the crossing rectangle mean over the chromosome mean (original zero edges take part in the mean), one chromosome at a time, on the Juicer dense matrix the lab pipeline reads: registered Juicer dense matrices, the dense dump of a .hic in normalization, or for a cooler a dense matrix made from its raw counts with juicer_tools'' VC_SQRT formula (no other normalization from a cooler). Edge bins are kept as the program writes them (source_value) and marked not evaluable.'
         matrix_formats: [cooler, juicer_dense, juicer_hic]
@@ -225,12 +223,13 @@ operators:
             files: []
         params:
           window:
-            type: int
+            type: [int, 'list[int]']
             default: 500000
-            basis: CustardPy calceach square side in bp; Nakato 2023 Methods single-window score is 500 kb. InsulationScore.py computes windows that are multiples of 100 kb up to 1 Mb.
+            basis: 'CustardPy calceach square side in bp, one or a list; Nakato 2023 Methods single-window score is 500 kb. InsulationScore.py computes windows that are multiples of 100 kb up to 1 Mb. A list (the multi-scale insulation score of Nakato 2023 Methods, 100 kb to 1 Mb) gives one track per window in one table, the window_bp column naming each; one window runs InsulationScore.py itself, a list runs the program''s own functions once (custard_multi_insulation.py), the same numbers per window.'
           normalization:
             type: string
             default: VC_SQRT
+            stored_in: [matrix]
             basis: 'Juicer normalization of the matrix the score is read from (Nakato 2023 Methods: VC_SQRT). A .hic is dumped with it (it must be in the .hic); registered Juicer dense matrices must be registered with it; a cooler gives only VC_SQRT, made from its raw counts as juicer_tools computes it (row sums of the chromosome''s intra matrix, their square roots v, O_ij / (v_i v_j)).'
         reads_facts:
           matrix:
@@ -246,19 +245,23 @@ operators:
           - members
           - source_samples
           - pooled
-        sources:
-        - _juicer.py
         container:
           image: custardpy-3.6.1
           memory:
             java_heap_gb: 4
+            gb: 0.6
+            dense_copies: 4.5
+            matrices_at_once: 1
             basis: >-
               InsulationScore.py reads the whole dense text matrix of one chromosome with pandas, so its memory follows
-              the largest chromosome at the resolution (measured 2026-11-16 on the benchmark host: chr1 at 25 kb, 9959 bins,
-              peak 3.6 GB resident, 26 s). The .hic dump of one chromosome is streamed (4G heap is the lab''s measured size
+              the largest chromosome at the resolution, as 4.5 dense float64 copies of it (9959^2 x 8 bytes = 0.74 GB at
+              chr1 25 kb) beside a 0.6 GB worker: 3.9 GB at 25 kb, 21 GB at 10 kb (measured 2026-11-16 on the benchmark
+              host: chr1 at 25 kb, 9959 bins, peak 3.6 GB resident, 26 s; a memory sweep 2026-11-21 on
+              32 RPE .hic at 25 kb: the dump, dense and InsulationScore commands of a job 1.6-3.2 GB, the worker 0.35 GB). The .hic dump of one chromosome is streamed (4G heap is the lab''s measured size
               for the dump on the PC1 path). One job runs one chromosome at a time.
           commands:
             insulation: [/opt/micromamba/bin/InsulationScore.py, '{matrix}', '{prefix}', '{chrom}', '{resolution}', --distance, '{window}']
+            multi_insulation: [/opt/micromamba/bin/python, '{script}', '{matrix}', '{prefix}', '{chrom}', '{resolution}', '{windows}']
             dump: [java, -Xms512m, '-Xmx{java_heap_mb}m', -jar, /opt/juicer/juicer_tools.1.22.01.jar, dump, observed, '{normalization}', '{hic}',
                    '{chrom}', '{chrom}', BP, '{resolution}', '{dump}']
             dense: [/opt/micromamba/bin/convert_JuicerDump_to_dense.py, '{dump}', '{matrix}', '{genometable}', '{dense_chrom}', '{dense_chrom}', -r, '{resolution}']
@@ -271,13 +274,13 @@ operators:
           - 'The same program in the same image: InsulationScore.py <dense matrix> <prefix> <chr> <resolution> --distance <window> (num4norm default; the score is scale-invariant), the bedGraph column is the value; the .hic path dumps with makeMatrix_intra.sh:67 and :73 (juicer_tools dump observed <norm> <hic> chr chr BP <res>; convert_JuicerDump_to_dense.py). On the authors'' VC_SQRT 25 kb Control chr21 the output equals the authors'' saved Insulationscore.chr21.500k.25000.bedGraph to 4e-16 (and 3.5.1 and 3.6.1 write the same bytes).'
           - Dense-source crossing means and chromosome nanmean, including edge zeros.
           differs:
-          - 'A cooler has no Juicer vector, and CustardPy reads InsulationScore.py input only from a dense text matrix (its own cooler pipeline, custardpy_process_cool, scores a cooler with cooltools insulation instead, and custardpy.loadData reads a cooler raw or ICE-balanced). For a cooler this operator writes the dense VC_SQRT matrix itself, with juicer_tools'' formula on the raw counts: on the Nakato 2023 RPE Control_1 map, chr21 at 25 kb that matrix equals the .hic''s own VC_SQRT dump up to one scale factor (max relative 1.2e-7, the dump''s float precision) and the score to 4.6e-9 (impl/graduation/measure-schema/boundary/2b/cooler-vcsqrt). KR and SCALE are juicer_tools'' iterative solvers and are refused for a cooler.'
-          - 'The image program computes ten windows (100 kb to 1 Mb) and returns one, so the window is a multiple of 100 kb up to 1 Mb. The dense-text matrix cannot say which bins were excluded by the normalization (they are 0.0), so a Juicer map has no weight-based support mask; evaluable is only "inside the chromosome edges and finite".'
+          - 'A cooler has no Juicer vector, and CustardPy reads InsulationScore.py input only from a dense text matrix (its own cooler pipeline, custardpy_process_cool, scores a cooler with cooltools insulation instead, and custardpy.loadData reads a cooler raw or ICE-balanced). For a cooler this operator writes the dense VC_SQRT matrix itself, with juicer_tools'' formula on the raw counts: on the Nakato 2023 RPE control map, chr21 at 25 kb that matrix equals the .hic''s own VC_SQRT dump up to one scale factor (max relative 1.2e-7, the dump''s float precision) and the score to 4.6e-9 (impl/graduation/measure-schema/boundary/2b/cooler-vcsqrt). KR and SCALE are juicer_tools'' iterative solvers and are refused for a cooler.'
+          - 'The image program computes ten windows (100 kb to 1 Mb) and returns one, so the window is a multiple of 100 kb up to 1 Mb. For a list of windows the program''s own functions run once in the image (custard_multi_insulation.py: loadDenseMatrix, the num4norm rescale, MultiInsulationScore, getInsulationScore per window, inf to 0, the lines of its __main__) and each window''s bedGraph is what --distance <window> writes; the rows carry window_bp. The dense-text matrix cannot say which bins were excluded by the normalization (they are 0.0), so a Juicer map has no weight-based support mask; evaluable is only "inside the chromosome edges and finite".'
           - The image program writes 0 for the edge bins and unsupported bins (np.nan_to_num); the engine keeps that number as source_value and sets value to NaN with the reason chromosome_edge.
           - Output support is marked unavailable instead of treating the source zero fill as observed signal.
   call_boundaries:
     impl: call_boundaries.py
-    does: 'Calls boundaries on an insulation track by a threshold. Outputs chrom, start, end, strength, evaluable. This is the only place in the insulation chain that uses a threshold; the rule is as cooltools: boundary_strength >= Li, Otsu or a number. By default the threshold is set on this track''s own strengths; when cutoff is connected (one shared value set by boundary_cutoff), that is used, the same threshold for every sample.'
+    does: 'Calls boundaries on an insulation track by a threshold. Outputs chrom, start, end, strength, evaluable. This is the only place in the insulation chain that uses a threshold; the rule is as cooltools: boundary_strength >= Li, Otsu or a number. By default the Li cutoff is set on this track''s own strengths; when cutoff is connected (one shared value set by boundary_cutoff), that is used, the same threshold for every sample.'
     inputs:
       track:
         type: insulation_track
@@ -310,16 +313,25 @@ operators:
         - float
         default: Li
         tunable: true
-        basis: 'Boundary strength threshold: Li, Otsu or a number. The default Li is the default of cooltools 0.7.0 insulation. Not used when cutoff is connected (the threshold is already set by boundary_cutoff with the same rule).'
+        basis: 'Boundary strength threshold: Li, Otsu, a number, or crane_delta. The default Li is the default of cooltools 0.7.0 insulation. crane_delta is Crane et al. 2015 (Methods, TAD Calling (Insulation Square Analysis)): boundaries at the positive-to-negative zero crossings of the delta vector of the insulation score, strength below crane_min_strength removed; it takes no shared cutoff. Not used when cutoff is connected (the threshold is already set by boundary_cutoff with the same rule).'
+      crane_flank_bp:
+        type: float
+        default: 100000
+        unit: bp
+        basis: 'Used only with threshold crane_delta: the stretch to each side of a bin whose mean insulation score gives the delta vector (Crane et al. 2015 Methods: delta over 100 kb each side); whole bins, at least one.'
+      crane_min_strength:
+        type: float
+        default: 0.1
+        basis: 'Used only with threshold crane_delta: boundaries whose strength (the delta at the local maximum to the left minus the delta at the local minimum to the right) is below this are removed (Crane et al. 2015 Methods: boundary strength < 0.1 were removed).'
       support_fraction:
         type: [float, 'null']
         default: null
         basis: >-
           With null, every call is evaluable. With a fraction, require a finite log2_insulation_score_<window>,
           is_bad_bin false (cooltools marks a bin bad when its balancing weight is NaN), and
-          n_valid_pixels_<window> at least support_fraction times ((window // bin_size)^2 - 1).
-          Here // is integer division and bin_size is the full bin width in bp. The denominator is a fixed
-          diamond pixel count with one pixel subtracted for the default two ignored diagonals.
+          n_valid_pixels_<window> at least support_fraction times the largest n_valid_pixels_<window> of the
+          track (the full diamond), the rule of cooltools 0.7.0 find_boundaries (min_frac_valid_pixels). With
+          ignore_diags 2 the full diamond is (window // bin_size)^2 - 3 pixels (1 pixel at a 2-bin window).
           Also require start >= window and end + window <= the chromosome length. Templates use 0.66.
     reads_facts:
       track:
@@ -334,8 +346,6 @@ operators:
     checks:
     - {check: shared_cutoff_used, 'on': [cutoff, boundaries], after: true}
     report: []
-    sources:
-    - _common.py
     reference:
       source: CustardPy 3.5.1
       script: /opt/scripts_custardPy/cooltools_insulation.py

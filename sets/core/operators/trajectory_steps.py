@@ -20,11 +20,11 @@ with the control's replicates as the only ruler there is (their own replicate va
 
 Each step carries pair_contrast's noise and strength (clear / marginal / not_clear). The summary adds the course's
 shape, one of three classes plus two for no reading: `monotonic` (every step moves, all one way), `plateau` (the
-moving steps all one way, at least one step flat: the change levels off, or starts late), `non_monotonic` (steps
-move both ways), `no_change` (every step flat), `not_evaluable` (a step not judged or seeds disagree); and its
+moving steps all one way, at least one step within variation), `non_monotonic` (steps move both ways),
+`no_clear_change` (every step within variation), `not_evaluable` (a step not judged or seeds disagree); and its
 strength: `marginal` when a step that decides the shape is marginal (a marginal move could be flat, a marginal flat
-step could be a move, so the class could change), `not_clear` for not_evaluable, `weak` when a step is weak (a condition with a single sample),
-else `clear` (for no_change: clearly no step beyond replicate variation)."""
+step could be a move, so the class could change), `not_clear` for not_evaluable or an all-within course without marginal
+steps, `weak` when a step is weak (a condition with a single sample), else `clear`."""
 from itertools import product
 
 import numpy as np
@@ -58,7 +58,7 @@ def shape_of(calls, strengths):
     if not calls or any(c not in ('up', 'down', 'flat') for c in calls):
         return 'not_evaluable', 'not_clear'
     if not moving:
-        shape = 'no_change'
+        return 'no_clear_change', 'marginal' if 'marginal' in strengths else 'not_clear'
     elif len(moving) == 2:
         shape = 'non_monotonic'
     else:

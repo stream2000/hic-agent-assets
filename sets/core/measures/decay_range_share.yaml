@@ -129,18 +129,10 @@ limits:
   when: {}
 plots:
 - operator: plot_pairs
-card_value:
-- table: decay_band_fraction/fractions.tsv
-  where:
-    sample:
-      not: ''
-  rows_by:
-  - - low_bp
-    - high_bp
-  - condition
-  value: fraction
-  label: Share of cis contacts in each range
-  mean: true
+summary:
+  rows:
+  - {table: decay_band_fraction/fractions.tsv, where: {sample: {not: ''}}, value: fraction, by: [low_bp, high_bp, condition], contrast: decay_range_share, label: Share of cis contacts in each range}
+  effect: log2_ratio
 per_chromosome:
 - table: decay_band_fraction/chroms.tsv
   value: fraction
@@ -195,6 +187,9 @@ parameters:
       tool: cooltools
       version: 0.7.0
       where: 'expected_cis view_df=None: expected for whole chromosomes (one region per chromosome)'
+    alternatives:
+    - value: "arms"
+      source: {tool: cooltools, version: 0.7.0, where: "expected_cis with view_df set to arms in the Contacts versus Distance tutorial"}
   contact_decay.bins_per_decade:
     level: locked
     default: 10

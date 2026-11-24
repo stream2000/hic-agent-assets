@@ -2,3 +2,7 @@ name: viewpoint_region
 type: string
 unit: chrom:start-end
 means: The window of a virtual 4C, chrom:start-end in bp around the viewpoint (e.g. the viewpoint +-2 Mb).
+takes:
+  element:
+    span:
+      flank: 2000000

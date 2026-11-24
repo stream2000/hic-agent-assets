@@ -1,0 +1,4 @@
+name: peak_range
+type: list
+unit: bp
+means: Inclusive distance window for the interior maximum in the P(s) derivative. Null searches the full supported derivative.

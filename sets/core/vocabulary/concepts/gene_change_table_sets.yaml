@@ -1,4 +1,5 @@
 name: gene_change_table_sets
 type: list[string]
-means: 'Caller gene tables of changes (gene_set: BED chrom start end gene_id score strand and a value column, e.g. a DESeq2 log2FoldChange of a condition against the reference condition), each declared with the condition whose change it holds.'
+means: 'Caller gene tables of changes (gene_set: BED or GTF/GFF3 imported with gene_gtf, with strand and a value column, e.g. a DESeq2 log2FoldChange of a condition against the reference condition), each declared with the condition whose change it holds.'
 unit: external set names
+defaults: {default: []}

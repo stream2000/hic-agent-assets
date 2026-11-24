@@ -1,0 +1,7 @@
+path: hmmlearn-0.2.2.sif
+sha256: c39af74fa96153ae26cd1082bfd90c3f097fab57f84f1f20df7aa7f5635ea413
+size: 1421426688
+python: /opt/micromamba/envs/python_base/bin/python3.10
+base: docker://ubuntu@sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8
+source: 'Built from the registered hicagent-assets SIF and the python_base environment of the gap-fill oneforall.0.5.4 SIF (SHA-256 773e45eadae57e358d47a109f1a0a39feca5e2c50994abc456493f3e2d971256).'
+checked: 'hmmlearn 0.2.2 files match the gap-fill checksums. Python 3.10.13, NumPy 2.2.6, SciPy 1.15.2, scikit-learn 1.7.2, pandas 2.3.3, cooler 0.10.4, h5py 3.16.0, PyArrow 19.0.1. The SIF SHA-256 pins the local image.'

@@ -1,0 +1,12 @@
+name: loop_domain_positions
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], the loop domains (Rao 2014, Rao 2017: a domain and a loop whose peak lies within
+  min(loop_domain_max_offset, loop_domain_length_fraction x domain length) of the domain corner) are the fixed
+  positions. Loop measures: of the loops measured otherwise (anchor_sets, the registered positions or the pooled
+  calls), those at a domain corner. Domain measures (domain_strength, domain_score, domain_rescaled_pileup): the domains
+  with a loop of the set named in loop_domain_loop_sets at their corner. The domains are the set named in loop_domain_sets or the
+  control''s Arrowhead domains. An empty list (default) does not.'
+defaults:
+  default: []
+switch: true

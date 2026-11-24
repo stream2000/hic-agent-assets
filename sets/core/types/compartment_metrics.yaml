@@ -1,5 +1,6 @@
 description: compartment metrics
 storage: parquet (+ tsv)
+shape: table
 prefix: cmt
 identity_fields: []
 combine_checks: []

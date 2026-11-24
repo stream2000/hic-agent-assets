@@ -1,0 +1,7 @@
+name: dihmm_bin_size
+family: dihmm-family
+says: Dixon directionality-index HMM domains, counts and boundary positions
+type: int
+unit: bp
+means: Resolution for the DI-HMM caller.
+basis: Defaults to the shared resolution nearest 40 kb, the grid Dixon et al. 2012 used.

@@ -9,7 +9,7 @@ parameters:
   bin_size: {type: int, basis: Analysis resolution.}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   match_tolerance_bins: {type: int, basis: 'Tolerance for two positions to count as one: starts at most this many bins apart (ends included); boundaries compare starts, loops compare each end separately.'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
 - {id: match, operator: match_loops, in: {reference: positions, query: calls}, params: {match_tolerance_bins: $match_tolerance_bins, bin_size: $bin_size, chroms: $chroms, length_classes: 4, depth_seed: $depth_seed, result_key: loop_length_classes}}
 outputs:

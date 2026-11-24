@@ -1,0 +1,10 @@
+name: domain_windows
+type: list[string]
+unit: region
+means: 'Windows (chrom:start-end in bp, 0-based half-open) in which the domains called on the control condition are counted: each domain that lies at least half inside a window gets its own rows beside the window row.'
+defaults:
+  default: []
+takes:
+  domain:
+    regions:
+      needs: control

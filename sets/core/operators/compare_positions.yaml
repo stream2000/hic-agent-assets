@@ -39,7 +39,6 @@ operators:
     # bound (replicate_noise.describe); the precondition above names it when the plan compiles
     checks: []
     report: []
-    sources: [replicate_noise.py]
     reference:
       source: none
       script: assets/operators/boundary_change.py

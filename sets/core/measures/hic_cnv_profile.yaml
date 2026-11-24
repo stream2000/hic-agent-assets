@@ -1,0 +1,92 @@
+kind: measure
+measure: hic_cnv_profile
+family: hic_cnv
+title: Hi-C copy-number profile (NeoLoopFinder)
+computes: NeoLoopFinder's native per-bin CNV shifted working residual from raw Hi-C counts.
+says: >-
+  Fit a genome-wide Poisson additive model of raw Hi-C coverage against GC content, mappability and restriction-site density.
+  CNV is the package's working residual shifted by its minimum fitted residual. The package writes zero for bins it filters
+  and for the fitted minimum. Chromosome selection limits the reported rows after the whole-map fit.
+user_says:
+- infer a copy-number profile from Hi-C coverage
+- calculate NeoLoopFinder CNV per bin from the raw contact map
+unit: NeoLoopFinder shifted working residual
+sign: none
+source: {paper: [wang2021neoloop], tool: NeoLoopFinder 0.4.3.post2 calculate-cnv}
+fragment: hic-cnv-profile
+output: profile
+secondary_outputs:
+- {fragment: hic-cnv-profile, output: summary}
+- {fragment: hic-cnv-profile, output: segments, when: cnv_segments}
+- {fragment: hic-cnv-profile, output: segment_states, when: cnv_segments}
+- {fragment: hic-cnv-profile, output: segment_summary, when: cnv_segments}
+depends: [neoloopfinder_cnv, neoloopfinder_cnv_segments]
+needs: {samples: 1}
+primary: Native CNV shifted working residual for each reported bin and sample.
+secondary:
+- Counts of bins with profile rows by chromosome and sample.
+- Optional seeded segments, their counts by state and the non-neutral span.
+baselines: []
+verdict: none
+fixed:
+  normalization: Raw contact counts at full depth.
+  model_scope: The fit always uses the full map with the package's chromosome and bin filters.
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000:mcool,hic
+    source:
+    - {tool: NeoLoopFinder, version: 0.4.3.post2, where: README copy-number example uses 25 kb.}
+    - {library: Use the shared layer nearest 25 kb.}
+  cnv_enzyme:
+    level: runtime_slot
+    default: MboI
+    source: {tool: NeoLoopFinder, version: 0.4.3.post2, where: calculate-cnv CLI default for --enzyme.}
+  neoloopfinder_cnv.normalization:
+    level: locked
+    default: raw
+    source: {tool: NeoLoopFinder, version: 0.4.3.post2, where: runcnv.get_marginals sums raw pixels.}
+  neoloopfinder_cnv.depth:
+    level: locked
+    default: full
+    source: {tool: NeoLoopFinder, version: 0.4.3.post2, where: runcnv.get_marginals visits the map's stored pixel table.}
+  cnv_seed:
+    level: runtime_slot
+    default: 42
+    source: {library: Reproducibility seed for the seeded segment-cnv direct reference.}
+  cnv_ploidy:
+    level: runtime_slot
+    default: 2
+    source: {tool: NeoLoopFinder, version: 0.4.3.post2, where: segment-cnv CLI default for --ploidy.}
+golden: [neoloopfinder-cnv-hg38, neoloopfinder-cnv-hg38-seeded-segments]
+delivers:
+- quantity: Native CNV shifted working residual per sample and bin
+  table: hic_cnv_profile/profile.tsv
+  columns: [sample, chrom, start, end, CNV]
+- quantity: Profile bins per sample and chromosome
+  table: hic_cnv_profile/summary.tsv
+  columns: [sample, chrom, n_profile_bins]
+  card: true
+- quantity: Seeded NeoLoopFinder segments
+  table: hic_cnv_profile/segments.tsv
+  columns: [sample, chrom, start, end, copy_number_state]
+  when: cnv_segments
+- quantity: Segments and span per copy-number state
+  table: hic_cnv_profile/segment_states.tsv
+  columns: [sample, copy_number_state, n_segments, span_bp]
+  when: cnv_segments
+- quantity: Non-neutral span and state-0 span across reported chromosomes
+  table: hic_cnv_profile/segment_summary.tsv
+  columns: [sample, neutral_state, state_zero_bp, non_neutral_bp, nonzero_state_bp, fraction_non_neutral]
+  when: cnv_segments
+summary:
+  rows:
+  - {table: hic_cnv_profile/summary.tsv, value: n_profile_bins, by: [sample, chrom], label: Bins with profile rows}
+  - {table: hic_cnv_profile/segment_states.tsv, value: n_segments, by: [sample, copy_number_state], optional: true, label: Segments for this state}
+  - {table: hic_cnv_profile/segment_summary.tsv, value: non_neutral_bp, by: [sample], optional: true, label: Non-neutral span (bp)}
+  - {table: hic_cnv_profile/segment_summary.tsv, value: state_zero_bp, by: [sample], optional: true, label: State-0 span (bp)}
+limits:
+- text: NeoLoopFinder supports hg19, hg38, mm9 and mm10. Each assembly and enzyme requires registered tracks. The tool has no custom-assembly track generator.
+  when: {}
+- text: Segmentation is off by default. Enable cnv_segments to report states fitted on the whole-map profile. The non-neutral fraction divides by the reported span with nonzero states. State 0 is reported separately.
+  when: {}

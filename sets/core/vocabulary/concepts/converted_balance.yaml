@@ -1,0 +1,38 @@
+name: converted_balance
+type: string
+unit: balancing mode
+means: 'How a .hic contact map converted to a cooler for cooler-based operators is balanced. stored (the default): when the
+  .hic holds a stored normalization vector in the native route''s order (SCALE, then KR) at the step''s resolution that is
+  finite on the used bins, consumers read that stored vector''s carried multiplicative reciprocal (juicer_scale_mult or juicer_kr_mult)
+  without running cooler ICE; when no stored vector is held or finite on the used bins, cooler ICE (weight) runs with a note.
+  ice: run cooler balance (ICE, genome-wide defaults) into weight even when the .hic holds a stored vector. A call''s selection
+  (level runtime_slot: the caller''s explicit choice); plan how.params, vector_choices and the receipt name the vector used.
+  A condition map merged from several replicates, and an equal-depth draw, are rebalanced with ICE into weight (the stored
+  vector does not survive merging or drawing), so condition_region_maps reads those as weight and says so.'
+choices: [stored, ice]
+defaults: {default: stored}
+alternatives:
+- value: ice
+  source:
+  - {tool: cooler, version: 0.9.3, where: 'cooler balance defaults (genome-wide, mad-max 5, min-nnz 10, ignore-diags 2, tol
+      1e-5)'}
+  - {paper: imakaev2012}
+source:
+- {library: 'The native .hic routes already read a stored vector by default, in the order SCALE, then KR (src/hicagent/formats/hic.py
+    VECTOR_ORDER); converted_balance=stored gives the converted route the same normalization for the same file instead of
+    a second, re-derived one (ICE). Not a published recommendation.'}
+- {tool: juicer_tools, version: 1.14.07+, where: 'juicer wiki AddNorm.md line 1: "Juicer automatically calls addNorm as a
+    part of" Pre; line 16: "Full list of built-in normalizations is `VC, VC_SQRT, KR,SCALE, GW_KR, GW_SCALE, GW_VC, INTER_KR,
+    INTER_SCALE, INTER_VC` [default: `VC,VC_SQRT,KR,SCALE`]" (the .hic stores these vectors with the map)'}
+- {tool: juicer_tools, version: 1.14.07+, where: 'juicer wiki Juicer-Tools-Quick-Start.md line 31: "java -jar juicer_tools.jar
+    dump observed KR data/test.hic 1 1 BP 2500000 chr1.txt" and line 33: "KR (Balanced) normalization at 2.5Mb resolution."'}
+- {paper: rao2014, where: 'the pipeline Darrow et al. 2016 name for their Hi-C reads: SI Appendix line 209, "Read files were
+    processed as described (7).", with reference 7 at line 437, "Rao SS, et al. (2014) A 3D map of the human genome at kilobase
+    resolution reveals" (the Rao 2014 text was not fetched, so no vector is quoted from it)'}
+- {library: 'Darrow et al. 2016 (PNAS 113:E4504, PMC4978254; not a registered paper). Main text, Materials and Methods (pmc4978254.html
+    line 1649): "Detailed descriptions of all procedures, including" ... "the in situ Hi-C procedure and analysis pipeline"
+    ... "can be found in SI Appendix, Supplementary Materials and Methods". SI Appendix (pnas.1609643113.sapp.pdf, as text
+    darrow2016_si.txt) lines 321 and 330: "normalized contact maps were first" transformed and "To assign loci to compartments,
+    normalized contact maps were transformed into" observed/expected matrices. SI says "normalized contact maps"; the vector
+    is not named: neither the SI nor the main text names KR, SCALE, VC or ICE. The Darrow .hic files list KR, VC and VC_SQRT
+    and no SCALE (registry), so the stored-vector rule uses KR for them; that choice is the library''s.'}

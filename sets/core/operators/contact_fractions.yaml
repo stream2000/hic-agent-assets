@@ -24,7 +24,6 @@ operators:
         fixed: true
         basis: 'The cut every supported tool reports (pairtools cis_20kb+, Juicer Long Range (>20Kb), HiC-Pro cis_longRange, CustardPy get_qc.py >= 20kb) and the first edge of matrix_qc''s distance bands.'
     report: []
-    sources: [_common.py]
     reference:
       source: 'pairtools stats (Open2C 2024: cis, trans, cis_20kb+), CustardPy 3.5.1 get_qc.py, Juicer inter.txt, HiC-Pro mergestat; the matrix numbers through matrix_qc'
       script: none

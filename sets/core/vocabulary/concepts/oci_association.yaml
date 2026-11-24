@@ -1,0 +1,6 @@
+name: oci_association
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], correlate corrected OCI change with a per-window feature.'
+defaults: {default: []}
+switch: true

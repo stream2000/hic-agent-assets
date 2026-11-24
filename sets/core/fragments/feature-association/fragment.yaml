@@ -6,8 +6,8 @@ inputs:
   x: {type: metric_table, count: {min: 1, max: 1}}
   y: {type: metric_table, count: {min: 1, max: 1}}
 parameters:
-  x_column: {type: string, basis: Column of table x holding the first per-object quantity.}
-  y_column: {type: string, basis: Column of table y holding the second per-object quantity.}
+  x_column: {type: string, basis: 'Column of table x holding the first per-object quantity. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
+  y_column: {type: string, basis: 'Column of table y holding the second per-object quantity. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
   x_name: {type: string, default: '', basis: 'Name of the first quantity in the delivered table; empty = x_column.'}
   y_name: {type: string, default: '', basis: 'Name of the second quantity in the delivered table; empty = y_column.'}
   keys: {type: 'list[string]', default: [feature_id], basis: Columns naming one object in both tables.}

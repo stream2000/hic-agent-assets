@@ -1,5 +1,0 @@
-name: merge_direction
-type: string
-unit: policy
-means: any joins touching selected bins even with opposite signs (CustardPy); same additionally requires same
-  sign.

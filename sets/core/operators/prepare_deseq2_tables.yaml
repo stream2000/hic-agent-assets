@@ -1,0 +1,19 @@
+operators:
+  prepare_deseq2_tables:
+    impl: prepare_deseq2_tables.py
+    does: Export the registered RNA sample sheet and its assembly's gene intervals as TSV for DESeq2.
+    execution: {cores: 1}
+    inputs:
+      samples: {type: metric_table, count: 1}
+      annotation: {type: gene_set, count: 1}
+    outputs:
+      samples: {type: metric_table, files: [deseq2_inputs/samples.tsv]}
+      annotation: {type: gene_set, files: [deseq2_inputs/genes.tsv]}
+    params: {}
+    reads_facts:
+      samples: [count_matrix, condition]
+      annotation: [assembly, reference]
+    checks: []
+    reference:
+      source: none
+      basis: Format conversion of the registered inputs for the DESeq2 image.

@@ -8,10 +8,11 @@ their own window's."""
 import cooler
 import cooltools
 import numpy as np
+import pandas as pd
 from skimage.filters import threshold_otsu
 from threadpoolctl import threadpool_limits
 
-from ._common import balance_scope, chrom_view, one, output, sorted_table, write_table
+from ._common import balance_scope, chrom_view, one, outputs, sorted_table, write_table
 
 
 def run(ctx, inputs, params):
@@ -51,6 +52,22 @@ def run(ctx, inputs, params):
     settings = {"cooltools.insulation threshold": 0.0} if threshold in ("Otsu", None) else {}
     settings["balance_scope"] = balance_scope(clr, obj, params.get("weight", "weight"))
     # the matrix id is the record's (call_boundaries names it in called_on); the file leaves it out (content_facts)
-    return output("track", write_table(ctx, "insulation.parquet", sorted_table(frame), meta),
-                  facts=dict(facts, matrix=obj.object_id),
-                  stats={"settings": settings})
+    variance_rows = []
+    for win in windows:
+        scores = frame[f"log2_insulation_score_{win}"].to_numpy()
+        finite = scores[np.isfinite(scores)]
+        variance_rows.append({
+            "window": win,
+            "n_finite": finite.size,
+            "variance": finite.var() if finite.size else np.nan,
+        })
+    variance = pd.DataFrame(variance_rows)
+    variance_facts = {"sample": obj.facts["sample"], "source_matrix": obj.object_id}
+    return outputs(
+        {
+            "track": write_table(ctx, "track/insulation.parquet", sorted_table(frame), meta),
+            "variance": write_table(ctx, "variance/insulation_variance.parquet", variance, variance_facts),
+        },
+        facts={"track": dict(facts, matrix=obj.object_id), "variance": variance_facts},
+        stats={"settings": settings},
+    )

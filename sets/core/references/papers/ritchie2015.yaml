@@ -1,0 +1,5 @@
+cite: 'Ritchie ME, Phipson B, Wu D, Hu Y, Law CW, Shi W, Smyth GK. limma powers differential expression analyses for
+  RNA-sequencing and microarray studies. Nucleic Acids Res 43:e47 (2015)'
+doi: 10.1093/nar/gkv007
+pmid: '25605792'
+defines: the per-feature linear model with a test per feature, many features in few replicates (empirical-Bayes moderated t-statistics and their P-values, then a multiple-testing correction over the features)

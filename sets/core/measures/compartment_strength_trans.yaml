@@ -133,17 +133,10 @@ limits:
 - text: On the equal-depth branch trans uses whole-map downsampling and cis per-chromosome cis downsampling, so
     they are not the same downsampled map; compare only the verdicts of cis and trans, not their values.
   when: {}
-card_value:
-  table: saddle_trans/strength.tsv
-  where:
-    metric: compartment_strength_trans
-    sample:
-      not: ''
-  rows_by:
-  - condition
-  value: value
-  label: Trans compartment strength of each sample, bins grouped by the pooled control E1
-  mean: true
+summary:
+  rows:
+  - {table: saddle_trans/strength.tsv, where: {metric: compartment_strength_trans, sample: {not: ''}}, value: value, by: [condition], contrast: compartment_strength_trans, label: 'Trans compartment strength of each sample, bins grouped by the pooled control E1'}
+  effect: log2_ratio
 e1_used:
   says: every sample's bins grouped by the E1 of {pooled}, the same track and quantile edges as the primary reading
     of compartment_strength (trans has no own-E1 reading)
@@ -175,6 +168,11 @@ parameters:
     source:
     - {library: 'arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views); in a compartment-family run the one view of the family, chrom when its compartment_method is custardpy_juicer'}
     - {tool: CustardPy, version: 3.5.1, where: 'makeEigen.sh computes PC1 per whole chromosome: with compartment_method custardpy_juicer the view is chrom'}
+    alternatives:
+    - value: "chrom"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df=None uses whole chromosomes"}
+    - value: "arms"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df with a chromosome-arm view in the Compartments and Saddles tutorial, for the cooltools recipe"}
   saddle_groups:
     level: runtime_slot
     default: 50

@@ -32,7 +32,6 @@ operators:
       track: [sample, condition, window, reference]
     checks: []
     report: []
-    sources: [_common.py]
     reference:
       source: none
       script: random_positions.py

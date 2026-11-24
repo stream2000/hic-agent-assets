@@ -1,5 +1,6 @@
 description: pileup cells; fixed columns, standard loop verbs
 storage: parquet (+ tsv)
+shape: table
 prefix: pcl
 identity_fields:
 - reference_set

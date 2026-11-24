@@ -1,0 +1,17 @@
+# Measured wall times of the lab's own hosts and runs for insulation, added to the cost the core operator declares (its basis and its
+# when stay in core). The sources are the lab's run records; a core set names none of them.
+methods:
+  custardpy_image:
+    observations:
+      - wall_s: [849, 1540]
+        cores: null
+        host: bagpipe
+        workload: 12 jobs, one 25 kb RPE .hic each (22 autosomes, 500 kb window, VC_SQRT), 8 at once; median 1103 s
+        source: coverage wave Q07 r1 receipt run-20261122-161648-4e88f1 (core f3f84a2b)
+        reference_only: true
+      - wall_s: [989, 1749]
+        cores: null
+        host: bandoneon
+        workload: 12 jobs, one 25 kb RPE .hic each (22 autosomes, 500 kb window, VC_SQRT), 8 at once; median 1245 s
+        source: coverage wave Q07 r2 receipt run-20261122-161631-f657ba (core f3f84a2b)
+        reference_only: true

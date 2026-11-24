@@ -8,6 +8,7 @@ columns:
 - n_tracks
 - n_scored_bins
 storage: parquet (+ tsv)
+shape: table
 prefix: bct
 identity_fields:
 - window

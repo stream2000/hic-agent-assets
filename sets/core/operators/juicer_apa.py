@@ -1,7 +1,7 @@
-"""measure_loops, method juicer_apa: Juicer APA (juicer_tools 1.22.01 apa) on one sample's .hic at fixed loops, in the
+"""loop_pileup, method juicer_apa: Juicer APA (juicer_tools 1.22.01 apa) on one sample's .hic at fixed loops, in the
 CustardPy image.
 
-The quantity is the one measure_loops' cooltools method reads as apa_p2ll (the balanced observed windows of +-window
+The quantity is the one loop_pileup's cooltools method reads as apa_p2ll (the balanced observed windows of +-window
 bins summed over the loops at least min_peak_distance bins apart, the central pixel over the mean of the lower-left
 corner box): on the same loops, raw counts give Juicer's -k NONE number exactly and Juicer's own KR vector gives its
 -k KR number to 7e-9 (references/loop_apa_juicer/comparison.tsv). What differs between the two methods is the

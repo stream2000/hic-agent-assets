@@ -16,14 +16,66 @@ A position counts at an offset only where the DI is finite in EVERY compared sam
 the same positions (the common-support rule of insulation_profile); mean_own / n_own use each sample's own finite DI.
 The control level is the mean, over the samples of reference_condition, of that common-support mean (of mean_di, and
 of mean_z); difference is the sample's mean minus it (a control sample is compared with a mean that contains itself)."""
+from itertools import combinations
+
 import numpy as np
 import pandas as pd
+from scipy.stats import rankdata
 
 from ._common import COORDS, identity, one, outputs, read_table, reference_spelling, with_identity, write_table
 from .insulation_profile import position_rows, window_values
 
 COLUMNS = ['positions', 'sample', 'condition', 'replicate', 'offset_bins', 'offset_bp', 'n_positions', 'mean_di',
            'mean_abs_di', 'border_abs_di', 'mean_z', 'n_own', 'mean_own', 'control_mean', 'difference', 'control_mean_z', 'difference_z']
+
+
+def rank_correlation(a, b):
+    """Spearman correlation for paired rows, including average ranks for tied bins."""
+    rank_a, rank_b = rankdata(a, axis=-1), rankdata(b, axis=-1)
+    rank_a -= rank_a.mean(axis=-1, keepdims=True)
+    rank_b -= rank_b.mean(axis=-1, keepdims=True)
+    squared = (rank_a * rank_a).sum(axis=-1) * (rank_b * rank_b).sum(axis=-1)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        return (rank_a * rank_b).sum(axis=-1) / np.sqrt(squared)
+
+
+def boundary_correlations(tracks, positions, mid, condition, draws, seed):
+    """Observed DI profiles and independent random-bin Spearman null for each pair."""
+    if draws < 1:
+        raise ValueError('di_boundary_null_draws must be positive')
+    samples = sorted(tracks)
+    profiles = {s: window_values(tracks[s], position_rows(tracks[s], mid), 'di', 10) for s in samples}
+    values = {s: tracks[s].di.to_numpy(float) for s in samples}
+    pools = {s: v[np.isfinite(v)] for s, v in values.items()}
+    boundaries, nulls = [], []
+    for a, b in combinations(samples, 2):
+        rng = np.random.default_rng(seed)
+        if min(len(pools[a]), len(pools[b])) >= 20:
+            random_a = np.empty((draws, 20))
+            random_b = np.empty_like(random_a)
+            for i in range(draws):
+                random_a[i] = rng.choice(pools[a], 20, replace=False)
+                random_b[i] = rng.choice(pools[b], 20, replace=False)
+            null = rank_correlation(random_a, random_b)
+        else:
+            null = np.full(draws, np.nan)
+        ordered_null = np.sort(null[np.isfinite(null)])
+        rho = rank_correlation(profiles[a], profiles[b])
+        p = np.full(len(rho), np.nan)
+        finite = np.isfinite(rho)
+        if len(ordered_null):
+            # Evaluate the fraction directly to preserve the exact Monte Carlo estimate.
+            p[finite] = (len(ordered_null) - np.searchsorted(ordered_null, rho[finite], side='left')) / len(ordered_null)
+        pair = dict(sample_a=a, sample_b=b, condition_a=condition[a], condition_b=condition[b])
+        nulls.append(pd.DataFrame(dict(pair, draw=np.arange(1, draws + 1), spearman=null)))
+        boundaries.append(positions.assign(**pair, spearman=rho, empirical_p=p, n_null=len(ordered_null)))
+    pair_columns = ['sample_a', 'sample_b', 'condition_a', 'condition_b']
+    return (
+        pd.concat(boundaries, ignore_index=True) if boundaries else
+        pd.DataFrame(columns=[*COORDS, *pair_columns, 'spearman', 'empirical_p', 'n_null']),
+        pd.concat(nulls, ignore_index=True) if nulls else
+        pd.DataFrame(columns=[*pair_columns, 'draw', 'spearman']),
+    )
 
 
 def run(ctx, inputs, params):
@@ -109,6 +161,18 @@ def run(ctx, inputs, params):
                  standard_score='(DI - mean) / sd over the sample\'s finite DI bins, population sd (ddof 0)')
     (ctx.staging / 'result/directionality_index_profile').mkdir(parents=True, exist_ok=True)
     path = write_table(ctx, f"result/directionality_index_profile/{params['positions_name']}.parquet", table, facts, tsv=True)
-    return outputs({'profile': path}, facts={'profile': facts},
+    files, output_facts = {'profile': path}, {'profile': facts}
+    if params.get('di_boundary_profile_correlation'):
+        draws, seed = params['di_boundary_null_draws'], params['di_boundary_null_seed']
+        boundaries, null = boundary_correlations(tracks, positions, mid, condition, draws, seed)
+        correlation_facts = dict(positions=positions_obj.object_id, tracks=[o.object_id for o in objs],
+                                 window=window, bin_size=bin_size, flank_bins=10, null_draws=draws,
+                                 null_seed=seed, null_bins_per_sample=20,
+                                 tail='fraction of finite null coefficients greater than or equal to the observed Spearman rho')
+        for name, frame in [('boundary_correlation', boundaries), ('boundary_null', null)]:
+            files[name] = write_table(ctx, f'result/directionality_index_profile/{name}.parquet',
+                                      frame, correlation_facts, tsv=True)
+            output_facts[name] = correlation_facts
+    return outputs(files, facts=output_facts,
                    stats={'n_positions': n_input, 'n_positions_on_tracks': facts['n_positions_on_tracks'],
                           'n_samples': len(tracks)})

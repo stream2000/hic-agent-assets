@@ -1,0 +1,9 @@
+name: union_strength
+type: list[string]
+unit: switch
+means: "Switch: given [enabled] with sample_loop_calls, measure the same loop strength on the union of the samples' own calls as a secondary reading."
+defaults:
+  default: []
+  dataset_default: false
+report_off: loop_strength_union
+switch: true

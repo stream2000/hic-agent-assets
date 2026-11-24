@@ -1,7 +1,7 @@
 operators:
   loop_anchor_motifs:
     impl: loop_anchor_motifs.py
-    does: 'Orientation of the motifs (e.g. CTCF) at the two anchors of each loop, and whether loops with convergent anchors are many (Rao 2014; the lab''s Juicer MotifFinder). Each anchor is extended by flank_bins bins on both sides; the control condition''s peaks overlapping it are taken, then the motif sites overlapping those peaks: with rule unanimous, all on the + strand is +, all on the − strand is −, both strands is both, none is none; with rule best_score, the strand of the highest-scoring site (a tie between strands is both). A cis loop with + or − at both ends has an orientation: left + right − convergent, left − right + divergent, both + or both − tandem (left = the anchor with the smaller coordinate). Random baseline: the strands of all oriented anchors of the loop set are pooled and dealt randomly to left and right ends, random_draws times, giving the convergent share when a motif''s strand has nothing to do with which end of the loop it is at (about 1/4 when both strands are equally many). One row per loop set: loops, oriented loops, the count of each of the four classes, the convergent share, the random mean and 97.5% quantile, the empirical p, and the reading.'
+    does: 'Orientation of the motifs (e.g. CTCF) at the two anchors of each loop or site pair, and the shares of convergent, tandem and divergent pairs (Rao 2014; Wutz 2017; the lab''s Juicer MotifFinder). Each anchor is extended by flank_bins bins on both sides; the peaks overlapping it are taken (peaks_from reference: the control condition''s; own: a sample''s own calls read its own condition''s peaks; union: overlapping peaks merged across all conditions per factor, Wutz 2017 MULTOVL), then the motif sites overlapping those peaks. peak_rule / peak_rules: any = an anchor with any peak is eligible; all = it needs a peak of every peak definition read (for example CTCF and SMC3 both). With peak_rules listing both rules, the first is written to summary/loops (primary) and the other to summary_by_rule (beside). With rule unanimous, all sites on the + strand is +, all on the − strand is −, both strands is both, none is none; with rule best_score, the strand of the highest-scoring site (a tie between strands is both); with rule single, the strand of the one site, several sites is several. A cis loop with + or − at both ends has an orientation: left + right − convergent, left − right + divergent, both + or both − tandem (left = the anchor with the smaller coordinate). The shares of the oriented loops are set beside 25/50/25 (the four orientations equally likely), with a one-sided binomial p of the convergent count against 1/4 (Rao 2014) and its exact p_floor (0.25^n_oriented). Random baseline beside it: the strands of all oriented anchors of the set are pooled and dealt randomly to left and right ends, random_draws times. When an input loop set carries a distance_class column, per-class summary rows are reported beside the whole set.'
     inputs:
       loops:
         type: loop_set
@@ -20,31 +20,41 @@ operators:
         type: metric_table
         files: [result/loop_anchor_motifs]
         headline:
-          columns: [loop_set, condition, n_loops, n_oriented, n_convergent, frac_convergent, random_mean, random_high, reading]
+          columns: [positions, loop_set, condition, peak_rule, n_loops, n_peak_eligible, n_oriented, n_convergent, n_tandem, n_divergent, frac_convergent, frac_tandem, frac_divergent, p_convergent_binomial, p_floor, random_mean, random_high, reading]
           rows: {branch: main}
-          note: 'One row per loop set (fixed = the fixed loop positions; the others are each sample''s own calls)'
+          note: 'One row per loop set (fixed = the fixed loop positions; gained = condition-specific gained loops when enabled; the others are each sample''s own calls; plus per-distance-class rows when the loop set carries distance_class)'
+      summary_by_rule:
+        type: metric_table
+        files: [result/loop_anchor_motifs]
     params:
+      summarize: {type: list, default: [enabled], basis: 'Give [] when only class labels are needed. This skips the orientation summary and random baseline.'}
       reference_condition: {type: condition, basis: 'Whose peaks to use (the control; after treatment the factor may be degraded).'}
       flank_bins: {type: int, basis: 'How many bins each anchor is extended by on both sides before looking for peaks.'}
-      rule: {type: string, default: unanimous, enum: [unanimous, best_score], basis: 'How an anchor with several motif sites gets an orientation: unanimous requires all on one strand (conservative, default); best_score takes the highest-scoring site.'}
-      score_column: {type: string, default: score, basis: 'Which column of the annotation table is the site score; in FIMO output the column is named score.'}
-      strand_column: {type: string, default: strand, basis: 'Which column of the annotation table kept when the motif set was imported is the strand; in FIMO output the column is named strand.'}
+      rule: {type: string, default: unanimous, enum: [unanimous, best_score, single], basis: 'How an anchor with several motif sites gets an orientation: unanimous requires all on one strand (conservative, default); best_score takes the highest-scoring site; single takes an anchor only when its peaks hold exactly one site (Rao 2014).'}
+      peak_rule: {type: string, default: any, enum: [any, all], basis: 'Which anchors are eligible when peak_rules is empty: any = an anchor overlapping a peak of any definition read; all = an anchor overlapping a peak of every definition read (CTCF and SMC3 peaks both, Wutz 2017). The motif sites are those in any of the anchor''s peaks either way.'}
+      peak_rules: {type: list, default: [], basis: 'Ordered list of peak rules to evaluate (elements: any, all). The first is the primary written to summary and loops; any remaining rule is written to summary_by_rule beside it. Empty falls back to [peak_rule].'}
+      peaks_from: {type: string, default: reference, enum: [reference, own, union], basis: 'Whose peaks: reference = the reference condition''s for every loop set (the factor may be degraded after treatment); own = a sample''s own calls read the peaks of its own condition (a set with no condition, the fixed positions, reads the reference''s); union = overlapping peaks merged across all conditions per factor definition (Wutz 2017 MULTOVL merge).'}
+      distance_classes: {type: list, default: [], basis: 'Optional loop length classes (anchor-midpoint span, bp): scalar target lengths such as [300000, 600000] (within +-distance_class_tolerance_bp) or [[low_bp, high_bp], ...] (-1 = no upper bound; Wutz 2017 Fig. 9D-E 300 kb and 600 kb loops). Given, each loop set is also summarised per class beside the whole set (loop_set label "<set> [<class>]"); loops outside every class stay in the whole-set row. Empty = no per-class rows.'}
+      distance_class_tolerance_bp: {type: int, default: 50000, unit: bp, basis: 'Half-width (bp) around each scalar target length of distance_classes. Ignored for explicit [low, high] pairs.'}
+      score_column: {type: string, default: score, basis: 'Which column of the annotation table is the site score; in FIMO output the column is named score. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
+      strand_column: {type: string, default: strand, basis: 'Which column of the annotation table kept when the motif set was imported is the strand; in FIMO output the column is named strand. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
       random_draws: {type: int, basis: 'Number of random strand deals.'}
       random_seed: {type: int, basis: 'Random seed, only for reproducibility.'}
       depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and its subdirectory, not used in the computation.'}
     reads_facts:
-      loops: [sample, condition]
+      loops: [sample, condition, source_set, detector, derivation, source, set_kind]
     checks: []
     report: []
-    sources: []
     reference:
-      source: 'Rao SSP et al. 2014, Cell 159:1665 (convergent orientation); the lab pipeline CustardPy 3.5.1 scripts_juicer/call_MotifFinder.sh (Juicer MotifFinder)'
+      source: 'Rao SSP et al. 2014, Cell 159:1665 (convergent orientation); Wutz G et al. 2017, EMBO J 36:3573 (Fig. 9F SMC3+CTCF peak rule and Methods MULTOVL union merge); the lab pipeline CustardPy 3.5.1 scripts_juicer/call_MotifFinder.sh (Juicer MotifFinder)'
       script: '/opt/scripts_juicer/call_MotifFinder.sh:19-25 (java -jar juicer_tools motifs <build> <motifdir> <loops.bedpe> /opt/motiffiles/<build>.motifs.txt)'
       basis: 'Juicer MotifFinder reads a loop BEDPE, a directory of CTCF (and cohesin) peaks and the genome-wide CTCF motif table, marks the strand and position of each anchor''s motif, and outputs a BEDPE with motif columns; the user counts the convergent share. Here the layered set computes the anchor orientation and the counts of the four loop classes directly, with the same motif table as the image (/opt/motiffiles/<build>.motifs.txt, a copy in the original comparison).'
       same: ['The same genome-wide CTCF motif table (FIMO, p < 0.001)', 'Only motifs inside CTCF peaks count', 'Convergent = left + right − (JASPAR MA0139.1 orientation)']
       differs:
-      - 'Juicer wants the peak directory split into unique (the intersection of CTCF, RAD21 and SMC3 peaks) and inferred, and picks the unique or most likely motif per anchor; here only one condition''s CTCF peaks are used (the reproducible peaks combined by combine_peaks), an anchor gets an orientation only when the motifs in its peaks are all on one strand, and both strands are both, nothing picked'
+      - 'Juicer wants the peak directory split into unique (the intersection of CTCF, RAD21 and SMC3 peaks) and inferred, and picks the unique or most likely motif per anchor; here only one condition''s peaks (reference), each condition''s own peaks (own), or the cross-condition union per factor (union, Wutz 2017 MULTOVL merge) are used, an anchor gets an orientation only when the motifs in its peaks are all on one strand, and both strands are both, nothing picked'
       - 'An anchor is the loop table''s bin extended by flank_bins bins on both sides; Juicer uses HiCCUPS''s anchors (possibly wider)'
       - 'Also gives a random baseline (anchor strands dealt randomly to left and right ends) and a reading; Juicer only annotates'
-      - 'With several sites at an anchor: unanimous requires all on one strand, best_score takes the highest-scoring one; Juicer''s choice is described above'
+      - 'With several sites at an anchor: unanimous requires all on one strand, best_score takes the highest-scoring one, single only takes anchors with one site (Rao 2014 main text: the loci that each contain a single CTCF motif); Juicer''s choice is described above'
+      - 'Several peak definitions (CTCF and SMC3): peak_rule all asks a peak of each at the anchor (Wutz 2017, Fig. 9F: both anchors overlapping SMC3 and CTCF peaks and unambiguous CTCF directions), computed beside any when peak_rules lists both; Juicer asks the intersection of CTCF, RAD21 and SMC3 peaks for its unique motifs'
+      - 'The motif sites may come from motif_scan (FIMO on the peaks, the stored direct run is its golden reference) instead of a precomputed genome-wide table'
       - 'The jar path in the lab script (/opt/juicer_tools.1.9.9_jcuda.0.8.jar, :25) does not exist in the 3.5.1 image (the jar is under /opt/juicer/), so the script does not run as written'

@@ -1,0 +1,7 @@
+name: contact_regions
+type: list[string]
+unit: region
+means: One or more regions to count independently, each chrom:start-end in bp (0-based, half-open).
+takes:
+  region: regions
+  domain: regions

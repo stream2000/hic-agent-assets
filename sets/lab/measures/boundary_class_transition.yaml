@@ -1,0 +1,176 @@
+kind: measure
+measure: boundary_class_transition
+family: boundary_class_transition
+title: Boundary classes and A/B compartment transitions
+says: For each boundary class of custard_boundary_multifactor_classes (or the replicate vote), the share of the class's accepted
+  reference boundaries within transition_tolerance_bp of an A/B transition of the same sample's PC1 (the right bin of two
+  adjacent finite bins of opposite sign), against the other accepted boundaries (odds ratio and two-sided Fisher exact p)
+  and against random subsets of the accepted boundaries of the same size (random mean, central 95% range, fold and one-sided
+  empirical p on each side, as the random baseline of boundary_transition_relation). Descriptive only, no verdict.
+user_says:
+- are the boundaries of each class close to A/B compartment transitions
+- which boundary class lies at A/B transitions more than the others
+unit: fraction (accepted boundaries of the class at a transition / accepted boundaries of the class)
+sign: none
+source:
+  paper:
+  - nakato2023
+  - lieberman_aiden2009
+  tool: cooltools.eigs_cis E1 sign changes through compartment_transitions; match_boundaries near rule
+  library: the class-level counterpart of boundary_transition_relation; the paper reports no class x transition statistic
+derived:
+  runs_in: boundary-multifactor-family
+  reads:
+    positions: boundary-multifactor-family.positions
+    tracks: compartment-family.tracks
+  alignment:
+    samples: Each class is read against the A/B transitions of each compartment sample separately; the classes themselves
+      are the one set of accepted reference boundaries.
+    depth: 'Full depth only: the boundary and compartment families draw their depths on their own scales.'
+    resolution: 'Each family''s own resolution: classes on the multifactor family''s bins, transitions on the compartment
+      family''s (compartment_bin_size); no resampling.'
+    positions: A transition is where two adjacent finite bins have opposite PC1 signs; its interval is the right bin; a boundary
+      whose start lies within transition_tolerance_bp of its start (inclusive) is at the transition, 100 kb by default.
+    random positions: Random subsets of the accepted reference boundaries, as many as the class, drawn without replacement;
+      one generator per class from random_seed.
+fragment: boundary-class-transition
+output: class_transition
+depends:
+- boundary_multifactor_classify
+- compartment_call
+- compartment_transitions
+- boundary_class_transition
+bias: The accepted boundaries are the reference boundaries chosen on the pooled control, and a class is defined by the caller's
+  or the paper's rule on the scores; a class with few boundaries has a wide random range. Boundaries are taken as independent.
+baselines:
+- random subsets of the accepted reference boundaries, as many as the class
+primary: Share of the boundaries of each class within transition_tolerance_bp of an A/B transition, per sample
+secondary:
+- the same share for the other classes
+- odds ratio and Fisher exact p of the class against the rest
+- the share against random subsets
+verdict: none
+qualifiers: []
+fixed:
+  transitions: sign changes of each sample's PC1
+  depth: full depth only
+  random positions: subsets of the accepted reference boundaries
+  empirical p: 'one-sided on each side, (1 + #draws beyond) / (1 + n_draws), North et al. 2002'
+delivers:
+- quantity: Share of each boundary class at A/B transitions
+  table: boundary_class_transition/enrichment.tsv
+  columns:
+  - sample
+  - condition
+  - classification
+  - n_accepted
+  - n_class
+  - n_near
+  - frac_near
+  - n_rest
+  - n_rest_near
+  - frac_rest_near
+  - fold_over_rest
+  - odds_ratio
+  - p_association
+  - tolerance_bp
+  - min_n
+  - not_evaluable
+  note: 'One row per sample and class. frac_near = n_near / n_class; frac_rest_near is the same share over the accepted boundaries
+    outside the class; p_association is the two-sided Fisher exact p of the 2 x 2, boundaries taken as independent. A class
+    with no accepted boundary has no share: its row keeps n_class 0, min_n 1 and the reason in not_evaluable.'
+- quantity: Share of each boundary class at A/B transitions against random subsets
+  table: boundary_class_transition/baseline.tsv
+  columns:
+  - classification
+  - condition
+  - sample
+  - metric
+  - against
+  - observed
+  - n
+  - random_mean
+  - random_low
+  - random_high
+  - n_draws
+  - observed_quantile
+  - fold_over_random
+  - p_above_random
+  - p_below_random
+  - universe
+  note: 'One row per sample and class: observed is frac_near; random_mean, random_low and random_high are the mean and central
+    95% range of the share over random_draws random subsets of the accepted boundaries of the same size; p_above_random small
+    = more of the class at transitions than random boundaries.'
+limits:
+- text: 'Compared with random subsets of the accepted boundaries and with the other classes, not with replicate variation;
+    boundaries are taken as independent. A class with few boundaries has a wide random range: read n_class.'
+  when: {}
+  card: true
+- text: 'Full depth only: the boundary and compartment families downsample each on its own scale.'
+  when: {}
+  card: true
+summary:
+  rows:
+  - table: boundary_class_transition/enrichment.tsv
+    value: frac_near
+    by:
+    - classification
+    label: Share of the class at an A/B transition
+    reason: not_evaluable
+  - table: boundary_class_transition/enrichment.tsv
+    value: frac_rest_near
+    by:
+    - classification
+    beside: true
+    label: Share of the other accepted boundaries at an A/B transition
+    reason: not_evaluable
+  - table: boundary_class_transition/enrichment.tsv
+    value: n_class
+    by:
+    - classification
+    beside: true
+    label: Boundaries in the class
+    reason: not_evaluable
+  - table: boundary_class_transition/baseline.tsv
+    value: random_mean
+    by:
+    - classification
+    beside: true
+    label: 'Share of the class at an A/B transition: random subsets: mean'
+  - table: boundary_class_transition/baseline.tsv
+    value: random_low
+    by:
+    - classification
+    beside: true
+    label: 'Share of the class at an A/B transition: random subsets: 2.5%'
+  - table: boundary_class_transition/baseline.tsv
+    value: random_high
+    by:
+    - classification
+    beside: true
+    label: 'Share of the class at an A/B transition: random subsets: 97.5%'
+golden:
+- custard_insulation/
+parameters:
+  transition_tolerance_bp:
+    level: runtime_slot
+    default: 100000
+    source:
+      library: bp from a boundary start to an A/B transition that still count as at the transition; 100 kb as boundary_transition_relation
+        (Nakato 2023, 07_Boundary_annotation/compare_boundary_Eigen.sh line 8 pads each compartment edge by 100 kb)
+  random_draws:
+    level: runtime_slot
+    default: 1000
+    source:
+      paper: nakato2023
+      where: 'BoundaryPeakPermute: 1000 permutations'
+  random_seed:
+    level: runtime_slot
+    default: 0
+    source:
+      library: seed of the random subsets, for reproducibility
+  class_labels:
+    level: runtime_slot
+    default: []
+    source:
+      library: classes read; empty = every accepted observed class

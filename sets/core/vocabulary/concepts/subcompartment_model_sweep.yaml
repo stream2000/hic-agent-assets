@@ -1,0 +1,8 @@
+name: subcompartment_model_sweep
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], fit the other state counts from 2 through 14 with the smallest supplied seed and add their AIC and BIC to the fits table; on by default (Rao 2014 fits two to fourteen states and chooses by the criteria; the requested count stays the primary), give [] to leave it out. Measured on one 100 kb genome-wide map (two parity fits, 8,000 rows by 8,000 features), the sweep adds about 1.5 times the wall time of the five-state step.'
+choices: [[enabled], []]
+defaults: {default: [enabled]}
+switch: true
+find_note: The subcompartment model-selection sweep is on by default (AIC and BIC at k from 2 through 14, one restart each, beside the requested k). Give subcompartment_model_sweep=[] to leave it out.

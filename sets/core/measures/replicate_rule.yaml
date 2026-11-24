@@ -11,7 +11,7 @@ outcomes:
   beyond_replicate_variation: beyond replicate variation
   within_replicate_variation: within replicate variation
   beyond_split_half_noise: 'beyond split-half noise only (no side has replicates, the ruler is two random halves
-    of a sample''s reads: counting noise, weak evidence at most)'
+    of a sample''s reads: counting noise, not replicate variation)'
   within_split_half_noise: within split-half noise (counting noise only)
   uncertain: seeds disagree, uncertain
   not_evaluable: within-condition or cross-condition pairs missing

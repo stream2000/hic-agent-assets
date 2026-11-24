@@ -15,7 +15,7 @@ import pandas as pd
 from ._common import identity, outputs, read_table, with_identity, write_table
 from ._filters import same_value
 
-GROUPS = ('branch', 'depth_seed', 'analysis', 'window_bp', 'tolerance_bp', 'flank_bp', 'low_bp', 'high_bp')
+GROUPS = ('branch', 'depth_seed', 'analysis', 'window_bp', 'tolerance_bp', 'flank_bp', 'low_bp', 'high_bp', 'motif_class')
 COLUMNS = ['metric', 'sample_a', 'condition_a', 'sample_b', 'condition_b', 'value_a', 'value_b', 'difference',
            'not_evaluable']
 

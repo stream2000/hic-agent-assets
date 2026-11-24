@@ -24,7 +24,6 @@ operators:
       values: [sample, condition]
     checks: []
     report: []
-    sources: [_filters.py]
     reference:
       source: none
       script: none

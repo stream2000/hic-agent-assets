@@ -66,6 +66,9 @@ fixed:
     leave open: with f_i f_j N read as T_i T_j / 4N every O/E doubles, the order of the pairs unchanged). The balanced block mean over the genome-wide trans mean (cooltools expected_trans) is another
     quantity: on the five lab RPE maps its log2 ranks the pairs with Spearman 0.20-0.24 against this O/E (core-set D
     references trans_contacts), so it is not an option of this measure.'
+  chromosomes: 'every chromosome the registered matrices cover except chrY and chrM (pair_chroms; Lieberman-Aiden et
+    al. 2009 Fig. 2B shows chromosomes 1-22 and X of a female line; Wang et al. 2013 use 23 chromosomes). A selection,
+    not a parameter: another set changes every O/E a little through the marginals and N.'
   counts: 'raw counts summed over every pixel of the coarsest resolution the file stores (the same at every
     resolution); a .hic through its cooler conversion gives the juicer_tools dump sums exactly'
 parameters: {}
@@ -102,6 +105,7 @@ delivers:
     chromosomes.'
 - quantity: Chromosome pair O/E against the control
   table: chromosome_pairs/change.tsv
+  when: reference_condition
   columns:
   - condition
   - reference_condition
@@ -112,20 +116,21 @@ delivers:
   - oe_reference
   - log2_ratio
   note: 'Raw counts are summed within each condition before calculating O/E, so each replicate is weighted by its
-    sequencing depth. The control is pooled the same way. The table is empty without a control condition.'
+    sequencing depth. The control is pooled the same way. Not written without a control condition (on a dataset of
+    one condition it does not apply).'
 limits:
-- text: 'At least two analysed chromosomes. The default analysis chromosomes are the autosomes (the qc family''s
-    chroms); give chroms with chrX to include it.'
+- text: 'At least two analysed chromosomes. The default analysis chromosomes are every chromosome the matrices cover
+    except chrY and chrM (Lieberman-Aiden et al. 2009 Fig. 2B: 1-22 and X), not the autosomes the other quality
+    checks read; pair_chroms (or chroms) changes them.'
   when: {}
 - text: 'One number per chromosome pair: it says nothing about which regions of the two chromosomes contact each other
     (use a contact map of the two chromosomes for that).'
   when: {}
 - text: For trans contact enrichment between interval classes, use interval_class_contacts.
   when: {}
-card_value:
-- table: chromosome_pairs/pairs.tsv
-  rows_by:
-  - sample
-  value:
-    count: rows
-  label: chromosome pairs with an O/E (Lieberman-Aiden 2009; each pair's O/E in pairs.tsv)
+
+summary:
+  rows:
+  - {table: chromosome_pairs/pairs.tsv, value: oe, by: [chrom1, chrom2, condition], label: Chromosome-pair O/E (observed over expected contacts)}
+  - {table: chromosome_pairs/chromosomes.tsv, value: trans_fraction, by: [chrom, condition], label: Trans fraction of each chromosome}
+  headline: {extremes: [max, min]}

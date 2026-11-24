@@ -1,0 +1,5 @@
+name: row_scope
+type: string
+choices: [odd_even, single_chromosome]
+unit: recipe
+means: For the trans Gaussian HMM, odd_even fits odd against even autosomes and even against odd. The rao_focal_subcompartments preset uses single_chromosome to fit one focal chromosome against the other selected autosomes.

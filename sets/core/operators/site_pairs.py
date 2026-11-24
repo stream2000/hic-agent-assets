@@ -12,13 +12,18 @@ its explicit pairs are a bedpe (kind "bedpe": rows with both ends, filtered on |
 maxdist), so the A x B pairs are that bedpe written out. The upstream site is anchor 1 of each row, as in the one-set
 case (measure_loops reads the upper triangle); the 3x3 centre of a snippet is the same either way, only the cells map of
 a pair with its A site downstream is transposed. A pair that two sites in both sets form twice is kept once, and a
-site in both sets is never paired with itself."""
+site in both sets is never paired with itself.
+
+With primary loops, each upstream anchor is paired with other downstream loop anchors on the same chromosome.
+The measured BEDPE contains each pair once. The parquet keeps every link from a primary loop to a measured pair.
+"""
+from bisect import bisect_left, bisect_right
 import cooler
 import numpy as np
 import pandas as pd
 
 from ._common import COORDS, one, outputs, read_table, reference_spelling, write_table
-from .measure_features import feature_ids
+from .measure_features import LOOP_PAIR_LINEAGE, feature_ids
 from .overview_science import BEDPE
 
 
@@ -61,6 +66,32 @@ def cross_pairs_of(sites, partners, min_distance, max_distance):
     return frame.drop_duplicates().sort_values(['chrom1', 'start1', 'end1', 'start2', 'end2']).reset_index(drop=True)
 
 
+def loop_anchor_pairs(loops, min_distance, max_distance, direction):
+    """Find distal targets in midpoint order and keep their links to primary loops."""
+    pairs = []
+    for chrom, group in loops.groupby('chrom1', sort=False):
+        # Use twice the midpoint so half-base distances are exact.
+        called = set()
+        for start1, end1, start2, end2 in group[['start1', 'end1', 'start2', 'end2']].itertuples(index=False, name=None):
+            left, right = sorted(((start1, end1), (start2, end2)), key=lambda anchor: (sum(anchor), anchor))
+            called.add((left, right))
+        targets = sorted({right for _, right in called}, key=lambda anchor: (sum(anchor), anchor))
+        mids = [sum(anchor) for anchor in targets]
+        primaries = sorted(called)
+        primary_ids = feature_ids(pd.DataFrame(
+            [(chrom, *left, chrom, *right) for left, right in primaries], columns=BEDPE))
+        for (left, partner), primary_id in zip(primaries, primary_ids):
+            midpoint = sum(left)
+            downstream_of = sum(partner) if direction == 'beyond_partner' else midpoint
+            first = max(bisect_right(mids, downstream_of), bisect_left(mids, midpoint + 2 * min_distance))
+            last = bisect_right(mids, midpoint + 2 * max_distance)
+            hits = (target for target in targets[first:last] if (left, target) not in called)
+            for rank, target in enumerate(hits, 1):
+                distance = (sum(target) - midpoint) / 2
+                pairs.append((chrom, *left, chrom, *target, primary_id, *partner, distance, rank))
+    return pd.DataFrame(pairs, columns=BEDPE + LOOP_PAIR_LINEAGE)
+
+
 def read_sites(ctx, obj, matrix, data, chroms, what):
     """A site set as the matrix spells its chromosomes, on the analysed chromosomes, identical intervals once."""
     sites = read_table(obj.path)[0][COORDS].copy()
@@ -76,13 +107,16 @@ def read_sites(ctx, obj, matrix, data, chroms, what):
 
 
 def run(ctx, inputs, params):
-    sites_obj, matrix = one(inputs, 'sites'), inputs['matrix'][0]   # any analysed matrix: its chromosome names
+    matrix = inputs['matrix'][0]   # any analysed matrix: its chromosome names
     data = {str(c): int(n) for c, n in cooler.Cooler(matrix.uri).chromsizes.items()}
     chroms = [str(c) for c in params['chroms']] or list(data)
-    sites, n_input = read_sites(ctx, sites_obj, matrix, data, chroms, 'site set')
-    partner_obj = (inputs.get('partner_sites') or [None])[0]
     if params['min_distance'] > params['max_distance']:
         raise ValueError('min_distance must not exceed max_distance')
+    if params.get('pairing_mode') == 'loop_anchors':
+        return run_loop_anchors(ctx, one(inputs, 'primary_loops'), matrix, data, chroms, params)
+    sites_obj = one(inputs, 'sites')
+    sites, n_input = read_sites(ctx, sites_obj, matrix, data, chroms, 'site set')
+    partner_obj = (inputs.get('partner_sites') or [None])[0]
     if partner_obj is None:
         loops = pairs_of(sites, int(params['min_distance']), int(params['max_distance']))
     else:
@@ -106,3 +140,24 @@ def run(ctx, inputs, params):
     path = write_table(ctx, 'loops.parquet', loops, facts)
     loops[BEDPE].to_csv(ctx.staging / 'loops.bedpe', sep='\t', index=False, header=False)
     return outputs({'loops': path}, facts={'loops': facts}, stats=stats)
+
+
+def run_loop_anchors(ctx, primary, matrix, data, chroms, params):
+    loops = read_table(primary.path)[0][BEDPE].copy()
+    names = pd.unique(loops[['chrom1', 'chrom2']].astype(str).to_numpy().ravel())
+    mapping = reference_spelling(ctx, matrix, names, 'primary loop set', names=data)
+    for column in ('chrom1', 'chrom2'):
+        loops[column] = loops[column].astype(str).map(lambda chrom: mapping.get(chrom, chrom))
+    selected = loops.loc[loops.chrom1.eq(loops.chrom2) & loops.chrom1.isin(chroms)]
+    pairs = loop_anchor_pairs(selected, params['min_distance'], params['max_distance'], params['direction'])
+    pairs['feature_id'] = feature_ids(pairs)
+    coords = pairs[BEDPE].drop_duplicates().sort_values(BEDPE)
+    facts = dict(source_set=primary.object_id, source_matrix=matrix.object_id,
+                 called_on=[dict(set=primary.object_id, source=primary.facts.get('source'))],
+                 derivation=dict(method='loop_anchors', direction=params['direction'], exclude_partner=True,
+                                 min_distance=params['min_distance'], max_distance=params['max_distance'],
+                                 distance='anchor midpoints, closed interval', coordinate_system='0-based half-open'))
+    path = write_table(ctx, 'loops.parquet', pairs, facts)
+    coords.to_csv(ctx.staging / 'loops.bedpe', sep='\t', index=False, header=False)
+    return outputs({'loops': path}, facts={'loops': facts}, stats={
+        'n_loops_input': len(loops), 'n_pairs': len(coords), 'n_primary_target_links': len(pairs)})

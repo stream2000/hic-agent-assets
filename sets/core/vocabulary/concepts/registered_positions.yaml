@@ -2,8 +2,7 @@ name: registered_positions
 type: list[string]
 unit: switch
 means: 'Switch: given [enabled] and no anchor_sets, the fixed positions are the union of the reference replicates''
-  registered loop calls (the dataset''s files.features.loop) instead of the loops cooltools dots calls on the
-  pooled control map; an empty list (default) calls them on the pooled map, as the old library and Rao 2014 call
+  registered loop calls (the dataset''s files.features.loop) instead of calling loops on the pooled control map; an empty list (default) calls them on the pooled map, as the old library and Rao 2014 call
   loops on one combined map.'
 defaults:
   default: []

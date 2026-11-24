@@ -1,0 +1,6 @@
+name: loop_anchor_networks
+switch: true
+type: list[string]
+unit: switch
+means: 'Given [enabled], report anchor degree and network sizes for each selected loop list. Naming loop_anchor_networks turns it on.'
+defaults: {default: []}

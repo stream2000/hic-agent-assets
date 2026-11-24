@@ -1,0 +1,21 @@
+format: 1
+kind: fragment
+name: ab-interaction-ratio
+does: One A/B ratio track and one summary by focal baseline class for each sample.
+inputs:
+  matrices: {type: matrix}
+  ab_baseline: {type: [metric_table, pc1_track], count: {min: 1, max: 1}}
+parameters:
+  chroms: {type: 'list[string]', basis: Focal chromosomes.}
+  ab_label_column: {type: string, basis: 'Baseline label or oriented score column. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
+  ab_min_distance_bp: {type: int, basis: Inclusive minimum cis separation in bp.}
+steps:
+- id: ratios
+  operator: contact_ratio_track
+  for_each: matrices
+  in: {matrix: matrices, baseline: ab_baseline}
+  params: {method: ab, chroms: $chroms, weight: weight, ab_label_column: $ab_label_column, ab_min_distance_bp: $ab_min_distance_bp}
+  why: Compute each sample's cis A/B contact bias using the same labels.
+outputs:
+  track: {type: metric_table, from: ratios.track}
+  summary: {type: metric_table, from: ratios.summary}

@@ -53,7 +53,7 @@ operators:
       expected_value_col:
         type: string
         default: balanced.avg
-        basis: 'Column of the expected table used as the O/E denominator. Default as cooltools 0.7.0 dots.'
+        basis: 'Column of the expected table used as the O/E denominator. Default as cooltools 0.7.0 dots. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'
       max_loci_separation:
         type: int
         default: 10000000
@@ -91,6 +91,7 @@ operators:
       - reference
       - binning
       - members
+      - sampling
       expected: [view_regions]
     checks:
     - check: loop_expected_matches
@@ -100,11 +101,7 @@ operators:
       after: false
     report: []
     sources:
-    - measure_features.py
-    - loop_backgrounds.py
-    - overview_science.py
     - _sample_inputs.py
-    - tad_strength.py
     reference:
       source: CustardPy 3.5.1
       script: /opt/scripts_custardPy/cooltools_dots.py

@@ -1,0 +1,4 @@
+name: min_replicates
+type: [int, string]
+unit: replicate count
+means: The number of selected replicate call sets a consensus boundary must appear in. Use all, majority, or a positive count.

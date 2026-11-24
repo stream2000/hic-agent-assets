@@ -34,6 +34,7 @@ from scipy.signal import fftconvolve
 
 from ._common import COORDS, describe, identity, outputs, read_table, reference_spelling, with_identity, write_table
 from .overview_science import diagonal_mask
+from . import _chromnames
 
 PAIRS = {'XX': ('X', 'X'), 'XY': ('X', 'Y'), 'YY': ('Y', 'Y')}
 CHUNK = 5_000_000
@@ -284,7 +285,10 @@ def run(ctx, inputs, params):
     clrs = [cooler.Cooler(o.uri) for o in matrices]
     first = clrs[0]
     sizes = {str(c): int(n) for c, n in first.chromsizes.items()}
-    chroms = [c for c in first.chromnames if not params['chroms'] or c in [str(x) for x in params['chroms']]]
+    # the chromosomes as the first matrix spells them (the others are read by bin index on the same bin table, and their
+    # expected tables are renamed to this spelling: a map spelling 1 and one spelling chr1 are one chromosome)
+    asked = [_chromnames.rename([str(x)], sizes).get(str(x), str(x)) for x in params['chroms']]
+    chroms = [c for c in first.chromnames if not asked or c in asked]
     if not chroms:
         raise ValueError(f"none of the chroms {params['chroms']} is in the matrix ({first.chromnames})")
     if trans and len(chroms) < 2:
@@ -316,14 +320,16 @@ def run(ctx, inputs, params):
         if obj.object_id not in expected:
             raise ValueError(f'no cis expected for {describe(obj)}')
         table = read_table(expected[obj.object_id].path)[0]
-        exp_cis = {str(r): g.sort_values('dist')['balanced.avg'].to_numpy(dtype=float)
+        own = _chromnames.rename([str(c) for c in clr.chromnames], sizes)
+        spelled = lambda name: own.get(str(name), str(name))
+        exp_cis = {spelled(r): g.sort_values('dist')['balanced.avg'].to_numpy(dtype=float)
                    for r, g in table.loc[table.region1.astype(str) == table.region2.astype(str)].groupby('region1')}
         exp_trans = {}
         if trans:
             if obj.object_id not in trans_expected:
                 raise ValueError(f'no trans expected for {describe(obj)} (class_trans needs the trans expected of each sample)')
             tt = read_table(trans_expected[obj.object_id].path)[0]
-            exp_trans = {(str(a), str(b)): float(v) for a, b, v in zip(tt.region1, tt.region2, tt['balanced.avg'])}
+            exp_trans = {(spelled(a), spelled(b)): float(v) for a, b, v in zip(tt.region1, tt.region2, tt['balanced.avg'])}
         left_out = []
         acc, regions = sample_values(clr, params['weight'], exp_cis, exp_trans, xs, ys, chrom_ranges, gbin, bands, mask, trans, left_out)
         sample, condition = obj.facts['sample'], obj.facts['condition']
@@ -372,7 +378,8 @@ def run(ctx, inputs, params):
              'bins_x': int(X.sum()), 'bins_y': int(Y.sum()), 'bins_both': int((X & Y).sum()),
              'distance_bands': [list(b) for b in bands], 'trans': trans, 'random_draws': n_draws,
              'random_seed': int(params['random_seed']), 'bin_size': first.binsize, 'chroms': chroms,
-             'membership': 'bins overlapping an interval (half-open, >= 1 bp)'}
+             'membership': 'bins overlapping an interval (half-open, >= 1 bp)',
+             'chrom_spelling': 'as the first matrix spells them; each map is read on the same bin table by bin index'}
     if trans:
         # chromosome pairs without a finite positive trans expected, per sample: not in the trans sums or their counts
         facts['trans_pairs_skipped'] = trans_skipped

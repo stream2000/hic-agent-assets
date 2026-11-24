@@ -1,0 +1,8 @@
+name: region_contact_counts_bin_size
+family: region-contact-counts-family
+says: Raw contacts within a region and across its boundaries, scaled by the full map's total.
+type: int
+unit: bp
+means: Bin size for reading raw contacts of a region.
+default_from: dataset.finest_shared_resolution:mcool,hic:selected
+basis: The finest shared map grid is closest to the unbinned read-end calculation.

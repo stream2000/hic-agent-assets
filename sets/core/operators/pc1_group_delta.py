@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from ._common import (COORDS, coordinates, finite, output, read_table,
+from ._common import (COORDS, align_chromosomes, coordinates, data_chroms, finite, output, read_table,
                                       sorted_table, two_conditions, write_table, write_json)
 
 
@@ -10,10 +10,15 @@ def run(ctx, inputs, params):
     tracks = inputs["tracks"]
     a, b = two_conditions([t.facts["condition"] for t in tracks], params["reference_condition"])
     tables, groups = [], {a: [], b: []}
+    grid = None
     for index, obj in enumerate(tracks):
         frame, _ = read_table(obj.path)
         frame = coordinates(frame)[COORDS + ["E1"]]
         frame = frame.loc[~frame.chrom.isin(params.get("exclude_chroms", []))]
+        if grid is None:
+            grid = frame[COORDS]
+        else:
+            frame = align_chromosomes(grid, frame, data_chroms(tracks[0]), data_chroms(obj))
         col = f"replicate_{index}"
         frame[col] = finite(frame.pop("E1"))
         tables.append(frame.set_index(COORDS))

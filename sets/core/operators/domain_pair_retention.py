@@ -23,7 +23,7 @@ from itertools import permutations
 import numpy as np
 import pandas as pd
 
-from ._common import identity, outputs, read_table, with_identity, write_table
+from ._common import identity, match_chromosomes, outputs, read_table, with_identity, write_table
 
 PAIR_COLUMNS = ['condition_a', 'sample_a', 'condition_b', 'sample_b', 'n_called_a', 'n_called_b', 'n_retained_in_b',
                 'frac_retained_in_b', 'n_a_fraction', 'frac_a_fraction', 'n_jaccard', 'frac_jaccard', 'not_evaluable']
@@ -77,10 +77,11 @@ def run(ctx, inputs, params):
         frame['chrom'] = frame.chrom.astype(str)
         calls[obj.facts['sample']] = frame.reset_index(drop=True)
         condition_of[obj.facts['sample']] = obj.facts['condition']
+    objects = {obj.facts['sample']: obj for obj in inputs['calls']}
     rows, status = [], []
     for a, b in permutations(calls, 2):
         own, other = calls[a], calls[b]
-        pairs = overlaps(own, other)
+        pairs = overlaps(own, match_chromosomes(own, other, objects[a], objects[b]))
         flags = kept(pairs, len(own), fraction)
         reason = f'{a}: cannot be estimated: 0 domains' if own.empty else ''
         n = {k: int(v.sum()) for k, v in flags.items()}
@@ -108,7 +109,8 @@ def run(ctx, inputs, params):
     facts = {'overlap_fraction': fraction, 'window': params['window'], 'samples': {s: condition_of[s] for s in calls}}
     key = (f"depth_seed{params['depth_seed']}/" if params['depth_seed'] is not None else
            params['result_key'] + '/' if params['result_key'] else '')
-    where = f"result/domain_pair_retention/w{params['window']}/" + key
+    window = f"w{params['window']}/" if params['window'] is not None else ""
+    where = "result/domain_pair_retention/" + window + key
     (ctx.staging / where).mkdir(parents=True, exist_ok=True)
     frames = {'pairs': pd.DataFrame(rows, columns=PAIR_COLUMNS),
               'status': pd.concat(status, ignore_index=True)[STATUS_COLUMNS] if status else

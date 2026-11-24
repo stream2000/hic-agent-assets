@@ -1,13 +1,14 @@
 format: 1
 kind: fragment
 name: arrowhead-positions
-does: 'One fixed domain set from the control condition''s .hic: Juicer Arrowhead on each control replicate (arrowhead_domains method pooled: juicer_tools 1.22.01 arrowhead -m 2000 -k SCALE --ignore-sparsity at arrowhead_resolution, as the lab pipeline calls it), the calls pooled and exact duplicates read once (D104). The lab pipeline and Rao 2014 call Arrowhead once on the merged control map; with replicates only, this pooled set is the reading.'
+does: 'One fixed domain set from the control condition''s .hic: Juicer Arrowhead on each control replicate (arrowhead_domains method pooled: juicer_tools 1.22.01 arrowhead -m 2000 --ignore-sparsity at, with -k hic_normalization (SCALE, or KR when a selected .hic holds no SCALE), arrowhead_resolution, as the lab pipeline calls it), the calls pooled and exact duplicates read once (D104). The lab pipeline and Rao 2014 call Arrowhead once on the merged control map; with replicates only, this pooled set is the reading.'
 inputs:
   reference_hics: {type: hic_file, count: {min: 1}, basis: 'The control condition''s .hic files (one per replicate).'}
 parameters:
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  hic_normalization: {type: string, basis: 'Normalization of .hic contact maps: NONE or a Juicer normalization the file holds (VC, VC_SQRT, KR, SCALE).'}
   arrowhead_resolution: {type: int, basis: 'Bin size Arrowhead runs at (bp). The Juicer wiki default is 10 kb for medium-depth and 5 kb for high-depth maps; 25 kb is the lab pipeline''s middle call (juicer_callTAD.sh 10/25/50 kb), the resolution of the lab''s registered domains.'}
 steps:
-- {id: calls, operator: arrowhead_domains, in: {hics: reference_hics}, params: {method: pooled, chroms: $chroms, resolution: $arrowhead_resolution, matrix_size: 2000, normalization: SCALE}, why: 'Arrowhead as the lab pipeline calls it (CustardPy juicer_callTAD.sh), on each control replicate; pooled (D104).'}
+- {id: calls, operator: arrowhead_domains, in: {hics: reference_hics}, params: {method: pooled, chroms: $chroms, resolution: $arrowhead_resolution, matrix_size: 2000, normalization: $hic_normalization}, why: 'Arrowhead as the lab pipeline calls it (CustardPy juicer_callTAD.sh), on each control replicate; pooled (D104).'}
 outputs:
   positions: {type: tad_set, from: calls.domains}

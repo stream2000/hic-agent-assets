@@ -15,11 +15,15 @@ says: 'How strongly A contacts A, B contacts B and A contacts B, per sample, as 
   direction (more or fewer contacts than the control) is read from the per-sample means. Their ratio (AA + BB) / (AB
   + BA) is approximately compartment_strength, which is the pixel-weighted (sum AA + sum BB) / (n AA + n BB)
   over (sum AB + sum BA) / (n AB + n BA) and equals the ratio of the corner means only when the pixel counts are equal; A and B by the sign of E1 (every bin), split by distance (< 2 Mb / > 2 Mb) or in
-  trans are not this measure.'
+  trans are not this measure. Beside the all-distance numbers: the same corner means per chromosome with AA/AB and
+  BB/AB (from the same saddle), and, when a call gives distance_bands (off by default), per cis distance band (a
+  second saddle pass reading only the band''s diagonals), as readouts, not judged.'
 user_says:
 - do contacts within A, within B or between A and B compartments change after treatment
 - which compartment contacts gain or lose, A-A, B-B or A-B, observed over expected
 - is the change in compartment strength from more A-A and B-B contacts or from fewer A-B contacts
+- does the interaction between A and A, B and B or A and B compartments change with genomic distance (for example B-B contacts above 30 Mb) between two stages or conditions
+- compartment interaction change by distance band
 unit: O/E ratio (mean cis observed / expected of the corner block), higher = more contacts than expected at that
   distance; the pair difference is the absolute log2 ratio
 pair_value: absolute log2 ratio of the corner-block O/E of two samples
@@ -46,6 +50,10 @@ secondary_outputs:
   output: ab_pairs
 - fragment: compartment-strength
   output: strength
+- fragment: compartment-strength
+  output: classes
+- fragment: compartment-contact-classes
+  output: bands
 depends:
 - expected
 - compartment_call
@@ -55,9 +63,8 @@ depends:
 - pair_contrast
 needs:
   samples: 2
-bias: 'All samples are grouped by the same pooled control E1, so the corner blocks are the same genomic bins in every
-  sample: a change is a change of contacts between the control''s most A and most B bins, not of which bins are A or
-  B. The control is in the pooled map, so the extreme bins are chosen on it; a mild advantage of the control in AA
+bias: 'The pooled control E1 over the whole view defines the corner bins for every sample. Each sample excludes its
+  bad bins after grouping. The control is in the pooled map, so the extreme bins are chosen on it; a mild advantage of the control in AA
   and BB is possible. Mean O/E over all cis distances is dominated by the many long-distance pixels, while short
   distances carry most contacts.'
 baselines:
@@ -68,6 +75,7 @@ secondary:
 - the same numbers on the other depth branch (when both ran)
 - the per-sample AA, BB and AB means, sums and pixel counts (saddle/strength.tsv)
 - compartment_strength, their ratio (the measure compartment_strength)
+- AA, BB and AB per chromosome with AA/AB and BB/AB (saddle/classes.tsv), and, when distance_bands is given, per cis distance band (saddle_bands/classes.tsv)
 verdict:
   by: pair_contrast
   value: difference
@@ -169,49 +177,73 @@ delivers:
     - AB_count
   note: _mean is the class's mean cis O/E, _sum the summed O/E, _count the pixel count; AB is the highest-E1 groups
     x the lowest (BA is its mirror).
+- quantity: AA, BB and AB per sample and chromosome, with AA/AB and BB/AB
+  table: saddle/classes.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - region
+  - low_bp
+  - high_bp
+  - AA_mean
+  - BB_mean
+  - AB_mean
+  - AA_count
+  - BB_count
+  - AB_count
+  - AA_over_AB
+  - BB_over_AB
+  note: 'region genome = the corner sums of all chromosomes, otherwise one chromosome (or arm); low_bp 0 and high_bp -1
+    = every cis distance (the numbers of saddle/strength.tsv for the genome rows). AA_over_AB = AA_mean / AB_mean,
+    BB_over_AB = BB_mean / AB_mean.'
+- quantity: AA, BB and AB per cis distance band
+  table: saddle_bands/classes.tsv
+  when: distance_bands
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - region
+  - low_bp
+  - high_bp
+  - AA_mean
+  - BB_mean
+  - AB_mean
+  - AA_count
+  - BB_count
+  - AB_count
+  - AA_over_AB
+  - BB_over_AB
+  note: 'One row per sample, region (genome and each chromosome) and band: the corner means over the pixels with low_bp
+    <= diagonal x bin size < high_bp (high_bp -1: no end), the diagonals below the balancing mask always left out; the
+    same grouping, groups and corners as the all-distance numbers (the rows with low_bp 0, high_bp -1 repeat them). A
+    band no pixel of a corner falls in has an empty mean. A readout, not judged.'
 limits:
+- text: 'orientation_track=gene_density: every E1 here is oriented by the gene density of the named annotation
+    (orientation_gene_sets; genes whose TSS falls in the bin), not by GC: positive = the gene-dense side, read as
+    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The pc1_orientation check applies its rule to gene density.'
+  when:
+    orientation_track: gene_density
 - text: 'cooler/mcool only: saddle reads the cooler (no Juicer path); a .hic dataset needs its .mcool.'
   when: {}
 - text: A and B are only the most extreme corner_bins of saddle_groups E1 quantile groups (default the top and bottom
     20% of bins), not every bin with positive or negative E1; contacts of the middle 60% are not in any class.
   when: {}
-- text: All cis distances are pooled, there is no split by distance (for example < 2 Mb against > 2 Mb) and no
-    trans reading; a change at short range and an opposite one at long range can cancel.
+- text: The judged numbers pool all cis distances (a change at short range and an opposite one at long range can
+    cancel); the distance bands are read beside them, not judged, and there is no trans reading.
   when: {}
 - text: The number of groups and the corner size have no field standard; values compare only within one parameter
     set.
   when: {}
-card_value:
-- table: saddle/strength.tsv
-  where:
-    metric: AA_mean
-    sample:
-      not: ''
-  rows_by:
-  - condition
-  value: value
-  label: AA, mean cis O/E between the most-A bins (pooled control E1, top corner_bins groups)
-  mean: true
-- table: saddle/strength.tsv
-  where:
-    metric: BB_mean
-    sample:
-      not: ''
-  rows_by:
-  - condition
-  value: value
-  label: BB, mean cis O/E between the most-B bins
-  mean: true
-- table: saddle/strength.tsv
-  where:
-    metric: AB_mean
-    sample:
-      not: ''
-  rows_by:
-  - condition
-  value: value
-  label: AB, mean cis O/E between the most-A and most-B bins
-  mean: true
+summary:
+  rows:
+  - {table: saddle/strength.tsv, where: {metric: AA_mean, sample: {not: ''}}, value: value, by: [condition], contrast: compartment_contacts_aa, label: 'AA, mean cis O/E between the most-A bins (pooled control E1, top corner_bins groups)'}
+  - {table: saddle/strength.tsv, where: {metric: BB_mean, sample: {not: ''}}, value: value, by: [condition], contrast: compartment_contacts_bb, label: 'BB, mean cis O/E between the most-B bins'}
+  - {table: saddle/strength.tsv, where: {metric: AB_mean, sample: {not: ''}}, value: value, by: [condition], contrast: compartment_contacts_ab, label: 'AB, mean cis O/E between the most-A and most-B bins'}
+  effect: log2_ratio
 depth_sensitive:
   sensitive: true
   basis: read from the same saddle as compartment_strength, which drifts a little with depth (+0.9% at 8-fold lower
@@ -221,6 +253,29 @@ depth_sensitive:
 family: compartment_contact_classes
 golden:
 - compartment_contact_classes
+- compartment_strength_product
+readings:
+  orientation_track:
+    kind: scenario
+    says: the track that sets the sign of E1 in each region (positive = A)
+    options:
+    - name: gc
+      says: the GC content of each bin from the assembly's registered GC table
+      sets:
+        orientation_track: gc
+      source:
+      - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
+      - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
+      cost: none
+      default: true
+    - name: gene_density
+      says: the number of genes of a registered gene annotation whose transcription start site falls in the bin
+      sets:
+        orientation_track: gene_density
+      source:
+        paper: gu2026
+        where: PC1 oriented by correlation with gene density (Methods); needs no assembly table
+      cost: cheap
 parameters:
   saddle_groups:
     level: runtime_slot
@@ -241,38 +296,67 @@ parameters:
       where: 'methods: AA and BB from the top and bottom 20% of E1 (10 of 50 groups)'
   compartment_method:
     level: runtime_slot
-    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer,mixed=cooltools
+    default: cooltools
     source:
     - tool: cooltools
       version: 0.7.0
-      where: 'eigs_cis on the cooler/mcool matrices: the recipe when every selected sample has a cooler/mcool at the bin size
-        (id part e1_recipe=cooltools_e1)'
-    - tool: CustardPy
-      version: 3.6.1
-      where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image: the recipe when
-        the selected samples are Juicer maps only (.hic-only, DESIGN 10.2 route 1; id part e1_recipe=juicer_pc1)'
+      where: 'eigs_cis on the cooler/mcool matrices, whatever format the sample was registered in: a .hic is converted to a
+        cooler first (hic_to_cooler, carrying the file''s stored vector), so one E1 recipe serves every input format (id part
+        e1_recipe=cooltools_e1)'
     alternatives:
     - value: custardpy_juicer
       source:
         tool: CustardPy
         version: 3.6.1
-        where: Juicer PC1 (h1d) on the .hic
+        where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image; chosen by naming it (id part e1_recipe=juicer_pc1)'
     - value: cooltools
       source:
         tool: cooltools
         version: 0.7.0
-        where: eigs_cis; a .hic-only sample is converted to a cooler first (route 2)
+        where: eigs_cis; a .hic is converted to a cooler first (hic_to_cooler, the file's stored vector)
   compartment_axis:
     level: runtime_slot
-    default: E1
+    default: e1_unless_off_axis
     source:
-      paper: lieberman_aiden2009
-      where: the first eigenvector as the compartment axis, oriented by GC
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
+    - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
+    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor'}
     alternatives:
+    - value: E1
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
     - value: gc
+      source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
+  orientation_track:
+    level: runtime_slot
+    default: gc
+    source:
+    - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
+    - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
+    alternatives:
+    - value: gene_density
       source:
-        paper: imakaev2012
-        where: the eigenvector most correlated with GC
+        paper: gu2026
+        where: 'PC1 oriented by Pearson correlation with the gene density (Ensembl 105 genes per 40 kb window of Sscrofa11.1),
+          positive = A (Methods); genes per bin of a registered annotation by transcription start site, no assembly
+          table needed'
+  distance_bands:
+    level: runtime_slot
+    default: []
+    source:
+    - {library: 'off by default: no published compartment analysis fixes cis distance bands for the AA, BB and AB corner
+        classes, and the banded reading is a second saddle pass per sample, so it runs only when a call gives the band
+        edges [[low_bp, high_bp], ...] (high_bp -1 = no end), with the band rule of interval_class_contacts
+        (low_bp <= diagonal x bin size < high_bp)'}
+    alternatives:
+    - value: [[30000000, -1]]
+      source:
+        paper: gu2026
+        where: 'Results and Fig. 2F: the stronger B-B interactions of aging "mainly resulted from stronger B-B interactions
+          at long distances (> 30 Mb)" (full text checked 2026-11-21, PMC12869926)'
+    - value: [[0, 2000000], [2000000, -1]]
+      source:
+        library: 'the near/far split of interval_class_contacts (local < 2 Mb, distal > 2 Mb, the split of the
+          class-contact studies it cites, PMC11319441)'
   saddle.qrange:
     level: locked
     default:
@@ -282,6 +366,9 @@ parameters:
       tool: cooltools
       version: 0.7.0
       where: 'saddle digitize qrange (0, 1): every finite E1 value'
+    alternatives:
+    - value: [0.025, 0.975]
+      source: {tool: CustardPy, version: 3.5.1, where: "scripts_custardPy/cooltools_eigs.py Q_LO and Q_HI, trim 2.5% at each end"}
   saddle.expected_value_col:
     level: locked
     default: balanced.avg
@@ -289,12 +376,22 @@ parameters:
       tool: cooltools
       version: 0.7.0
       where: expected_cis balanced.avg
+    alternatives:
+    - value: "balanced.avg.smoothed"
+      source: {tool: cooltools, version: 0.7.0, where: "expected_cis with smooth=True yields its per-region log-smoothed expected for saddle expected_value_col"}
+    - value: "balanced.avg.smoothed.agg"
+      source: {tool: cooltools, version: 0.7.0, where: "expected_cis with smooth=True and aggregate_smoothed=True yields its shared log-smoothed expected for saddle expected_value_col"}
   view:
     level: runtime_slot
     default_from: assembly.view:compartment_method:custardpy_juicer=chrom
     source:
     - {library: 'arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)'}
     - {tool: CustardPy, version: 3.5.1, where: 'makeEigen.sh computes PC1 per whole chromosome: with compartment_method custardpy_juicer the view is chrom'}
+    alternatives:
+    - value: "chrom"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df=None uses whole chromosomes"}
+    - value: "arms"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df with a chromosome-arm view in the Compartments and Saddles tutorial, for the cooltools recipe"}
   bin_size:
     level: runtime_slot
     default_from: dataset.shared_resolution_near:100000
@@ -309,4 +406,4 @@ id_parts:
       kind: juicer_pc1
     - kind: cooltools_e1
     note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
-      eigs_cis on the cooler); compartment_method follows the selected samples'' matrix format unless the call gives it'
+      eigs_cis on the cooler); compartment_method is cooltools for every input format unless the call names custardpy_juicer'

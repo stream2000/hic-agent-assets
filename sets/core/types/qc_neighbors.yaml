@@ -2,6 +2,7 @@ description: Per sample, the other samples ranked by genome-wide SCC (nearest, s
   first over the second) and the SCC to the registered paired control against the other samples of that control
   condition.
 storage: parquet (+ tsv)
+shape: table
 prefix: qcn
 identity_fields: []
 combine_checks: []

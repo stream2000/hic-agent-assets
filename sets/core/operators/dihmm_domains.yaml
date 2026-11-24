@@ -1,0 +1,49 @@
+operators:
+  dihmm_domains:
+    cost:
+      basis: 'One three-state Gaussian-mixture HMM is fitted per chromosome to the directionality index of one map, in a single core and in the hmmlearn image (a producer image of its own), so a replicate map takes about a quarter of an hour on a 19-chromosome mouse genome at 40 kb and the run waits for the slowest map. The steps of different maps run side by side. The cost grows with the number of chromosomes and bins, not with the sequencing depth.'
+    impl: dihmm_domains.py
+    interpreter: [/opt/micromamba/envs/python_base/bin/python3.10]
+    environment: hmmlearn-0.2.2
+    execution: {cores: 1}
+    does: Fit Dixon's three-state Gaussian-mixture HMM to each chromosome's directionality index and return completed domains and their unique boundary positions.
+    inputs:
+      track: {type: di_track, count: 1}
+    outputs:
+      domains:
+        type: domain_set
+        files: [result/dihmm_domains]
+        identity: {reference: inherit}
+      boundaries:
+        type: boundary_set
+        files: [result/dihmm_domains]
+        identity: {reference: inherit}
+    params:
+      n_states: {type: int, default: 3, basis: 'Dixon et al. 2012 Supplementary Methods and HMM_calls.m.'}
+      max_mixtures: {type: int, default: 20, basis: 'HMM_calls.m fits 1 to 20 Gaussian mixtures per state. Initialization needs at least three observed bins per mixture count.'}
+      hmm_iterations: {type: int, default: 500, basis: 'HMM_calls.m passes 500 iterations to the MAP initializer and the HMM fit.'}
+      hmm_tolerance: {type: float, default: 0.00001, basis: 'HMMall em_converged.m, relative log-likelihood convergence.'}
+      relative_aic: {type: float, default: 0.9, basis: 'HMM_calls.m selects the smallest mixture count that meets this scaled relative AIC likelihood.'}
+      hmm_seed: {type: int, default: 0, basis: 'Fixed seed used by the hmmlearn 0.2.2 gap-fill reference.'}
+      min_run_bins: {type: int, default: 2, basis: 'Domaincalling_README.pdf and hmm_probablity_correcter.pl:60–68.'}
+      min_run_posterior: {type: float, default: 0.99, basis: 'Domaincalling_README.pdf and hmm_probablity_correcter.pl:60–68.'}
+      terminal_run_bins: {type: int, default: 3, basis: 'hmm_probablity_correcter.pl:46–56 uses the adjacent state for terminal runs of at most three bins.'}
+      boundaries_as: {type: string, default: domain_edges, enum: [domain_edges, gap_regions], basis: 'How the boundary positions are made from the domains. domain_edges: every distinct start or end coordinate of a completed domain (two positions for each gap between consecutive domains; the delivered positions of the dihmm_domains measure). gap_regions: one position for each gap between consecutive domains of a chromosome, the midpoint of the gap, kept when the gap is not longer than max_gap_bp (Dixon 2012 Supplementary Information, Directionality Index, Domain and Boundary Calling: the regions between the domains are topological boundaries when shorter than 400 kb and unorganized chromatin when longer; the mid-point of each boundary region is the position of a boundary in their enrichment analyses).'}
+      max_gap_bp: {type: int, default: 400000, basis: 'Longest gap between two consecutive domains that is a boundary under gap_regions; a longer gap is unorganized chromatin and gives none (Dixon 2012 Supplementary Information, p. 9: regions of more than 400 kb are unorganized chromatin, boundaries are less than 400 kb; a gap of exactly 400 kb is not named and is kept here). Read only with gap_regions.'}
+    reads_facts:
+      track: [sample, condition, bin_size, reference, matrix]
+    min_n: {bins: 'n_states, per chromosome'}
+    checks: []
+    report: [n_domains, n_boundaries, mixtures_by_chrom, chroms_not_called]
+    reference:
+      source: 'Dixon et al. 2012 Supplementary Methods and Ren lab domaincall 2012-10-18, doi:10.1038/nature11082.'
+      script: 'HMM_calls.m, converter_7col.pl, hmm_probablity_correcter.pl, hmm-state_caller.pl, hmm-state_domains.pl and the gap-fill reference reimplement_hmm.py.'
+      same:
+      - Fits univariate Gaussian mixtures to a chromosome DI sequence, selects by the published relative AIC rule and decodes by posterior argmax.
+      - Orders occupied states by their observed mean DI and applies the Perl short-run correction before extracting completed downstream-to-upstream intervals.
+      differs:
+      - The PMTK3 mixture initializer failed under Octave. This uses the gap-fill MAP initializer and hmmlearn 0.2.2 log-space training with HMMall covariance and convergence updates.
+      - Uses the first bin with an evaluable DI to start the sequence and fills later undefined bins with zero. The original dense DI script locates the first positive row sum.
+      - Gives no domains on a chromosome with fewer than three occupied states or with too few or constant observations to fit. Caps candidate mixtures by the number of available bins.
+      - Delivers unique endpoints as exact base-pair positions and keeps completed half-open domain intervals.
+      - 'boundaries_as domain_edges (the default) counts both ends of every gap between domains as boundaries; Dixon et al. define a boundary as the region between two domains, so boundaries_as gap_regions gives one position for each such gap shorter than max_gap_bp.'

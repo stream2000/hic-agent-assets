@@ -1,0 +1,357 @@
+kind: measure
+measure: anchor_motif_orientation
+title: CTCF motif orientation at loop anchors and site pairs (convergent, tandem, divergent)
+says: 'For a set of loops (the fixed loop positions, each sample''s own calls, or loops the caller registers as an
+  anchor set) and, with site_pair_sets, for the cis pairs of a site set: the share of evaluable pairs whose two
+  anchors carry the motif (for example CTCF, JASPAR MA0139.1) in convergent, tandem and divergent orientation, set
+  beside 25 / 50 / 25, the shares when the four orientations are equally likely, with the counts. An anchor is
+  evaluable when it overlaps a peak of the registered peak sets (anchor_peak_rule any: of any of them; all: of every
+  peak definition, for example both CTCF and SMC3) and the motif sites in its peaks give one strand (motif_rule
+  unanimous: all on one strand; best_score: the strand of the highest-scoring site; single: exactly one site). Left
+  is the anchor with the smaller coordinate; + left and - right is convergent. The motif sites are an imported motif
+  table (motif_sets) or, by default, FIMO''s sites of the registered matrix in and around the peaks. Beside the
+  shares, a one-sided binomial p of the convergent count against 1/4 and a baseline that deals the set''s own anchor
+  strands randomly to left and right ends (it allows for unequal strand counts). One row per loop set; the class of
+  every loop in the loops table. It says how the motifs at the anchors are oriented, not whether a loop is strong or
+  changed (loop_strength), nor whether the anchors have a peak at all (loop_anchor_peak_fraction).'
+user_says:
+- are the CTCF motifs at loop anchors in convergent orientation, what fraction of loops have convergent CTCF sites
+- share of convergent, tandem and divergent CTCF motif pairs at loop anchors against the random 25/50/25
+- do the loops gained after depletion violate the CTCF convergence rule, motif orientation of condition-specific loops
+- orientation of CTCF motifs for pairs of CTCF sites, convergent versus tandem site pairs
+unit: share of evaluable (oriented) loops; 0.25 / 0.5 / 0.25 expected for convergent / tandem / divergent
+sign: none
+source:
+  paper:
+  - rao2014
+  - wutz2017
+  - grant2011
+  tool: 'FIMO 5.5.1 (MEME suite image) on the peaks with JASPAR MA0139.1 (motif_scan); combine_peaks; loop_anchor_motifs
+    (frac_convergent, frac_tandem, frac_divergent, p_convergent_binomial)'
+fragment: loop-anchor-motifs
+output: summary
+secondary_outputs:
+- fragment: loop-anchor-motifs
+  output: loops
+- fragment: loop-anchor-motifs
+  output: summary_by_rule
+depends:
+- combine_peaks
+- motif_scan
+- loop_anchor_motifs
+bias: 'The share is over the evaluable loops only: loops whose anchors lack a peak or carry motifs on both strands
+  are left out, and how many are left out moves with the peak sets, the motif threshold, the anchor width
+  (peak_flank_bins, the bin size of the calls) and motif_rule. A wide anchor (a 25 kb call) holds more motif sites
+  and is more often ambiguous. Read n_oriented and n_peak_eligible beside each share.'
+baselines:
+- 25 % convergent, 50 % tandem, 25 % divergent (the four orientations equally likely; Rao 2014, Wutz 2017)
+- the convergent share when the set's own anchor strands are dealt randomly to left and right ends (random_draws)
+primary: 'Per loop set: frac_convergent, frac_tandem and frac_divergent of the oriented loops, with their counts, beside
+  expected_convergent, expected_tandem and expected_divergent'
+secondary:
+- one-sided binomial p of the convergent count against 1/4 (Rao 2014)
+- random-deal baseline of the convergent share (random_mean, random_high, p_above_random) and its reading
+- the class of every loop (loops table)
+not_primary: Counting by anchor (how many anchors carry a motif) instead of by loop
+verdict: none
+fixed:
+  classes: 'left + right - convergent, left - right + divergent, + + and - - tandem (the two tandem directions
+    counted apart and together); left = the anchor with the smaller coordinate; the strand is the motif matrix''s
+    (MA0139.1 + is 5''-CCACNAGGTGGCAG-3'', the forward orientation of Rao 2014)'
+  expectation: 25 / 50 / 25, the four orientations equally likely (Rao 2014; Wutz 2017), stated beside every share
+  motif sites: 'only sites overlapping a peak the anchor overlaps count; a FIMO scan is run on the peaks widened by
+    the motif width minus one, which gives the same sites as a genome-wide scan intersected with the peaks'
+  site pairs: 'each anchor is a site itself, without flank'
+qualifiers:
+- peak_flank_bins
+delivers:
+- quantity: Shares of convergent, tandem and divergent loops per loop set, against 25/50/25
+  table: loop_anchor_motifs/summary.tsv
+  columns:
+  - positions
+  - loop_set
+  - sample
+  - condition
+  - peaks_condition
+  - peak_rule
+  - distance_class
+  - n_loops
+  - n_peak_eligible
+  - n_oriented
+  - n_convergent
+  - n_tandem
+  - n_tandem_forward
+  - n_tandem_reverse
+  - n_divergent
+  - frac_convergent
+  - frac_tandem
+  - frac_divergent
+  - expected_convergent
+  - expected_tandem
+  - expected_divergent
+  - p_convergent_binomial
+  - p_floor
+  - not_evaluable
+  - random_mean
+  - random_high
+  - p_above_random
+  - reading
+  note: 'positions is loops or site_pairs; loop_set is fixed (the fixed positions or the site pairs), the sample whose
+    own calls these are, or the gained loops (gained_loops); peaks_condition is whose peaks the anchors were read against
+    (union = merged across conditions); peak_rule is the anchor_peak_rule of the row; distance_class is empty for a whole
+    loop set and the class (loop_distance_classes) for the per-class rows, whose loop_set reads "<set> [<class>]". The
+    shares are over n_oriented; p_floor is the smallest p the n_oriented loops can give (0.25^n) and not_evaluable says
+    why a row has no shares.'
+- quantity: The same shares with the anchor_peak_rule computed beside the primary one (any beside all, or all beside any)
+  table: loop_anchor_motifs/by_rule/summary.tsv
+  when: anchor_peak_rules has any,anchor_peak_rules has all
+  columns:
+  - positions
+  - loop_set
+  - sample
+  - condition
+  - peaks_condition
+  - peak_rule
+  - distance_class
+  - n_loops
+  - n_peak_eligible
+  - n_oriented
+  - n_convergent
+  - n_tandem
+  - n_divergent
+  - frac_convergent
+  - frac_tandem
+  - frac_divergent
+  - p_convergent_binomial
+  - p_floor
+  - not_evaluable
+  - random_mean
+  - random_high
+  - reading
+  note: 'Rows of the rules after the first of anchor_peak_rule; the same columns as the primary table. Written only when
+    anchor_peak_rule lists more than one rule.'
+- quantity: Orientation class of every loop or site pair
+  table: loop_anchor_motifs/loops.tsv
+  columns:
+  - positions
+  - loop_set
+  - chrom1
+  - start1
+  - end1
+  - chrom2
+  - start2
+  - end2
+  - left_peaks
+  - right_peaks
+  - left_orientation
+  - right_orientation
+  - motif_class
+  note: 'left_peaks and right_peaks say whether the anchor met anchor_peak_rule; an orientation is +, -, both (sites on
+    both strands), several (rule single, more than one site) or none (no peak or no site); motif_class is convergent,
+    divergent, tandem_forward, tandem_reverse or not_oriented.'
+limits:
+- text: 'A motif in a peak is not proof that the factor binds that site, and an anchor without a peak or with sites on
+    both strands is left out, not counted as random; condition-specific loop sets (gained after a depletion) are built
+    only when gained_loops is given (loops called in the other conditions with no loop of the fixed positions within the
+    tolerance); otherwise give them as an anchor set or read each sample''s own calls.'
+  when: {}
+  card: true
+- text: 'Site pairs are not split by distance band or by whether both sites lie in one domain (Bonev 2017); restrict
+    the pairs with min_distance and max_distance.'
+  when: {}
+summary:
+  rows:
+  - {table: loop_anchor_motifs/summary.tsv, value: frac_convergent, by: [positions, loop_set], reason: not_evaluable, label: Share of oriented loops with convergent motifs (0.25 if random)}
+  - {table: loop_anchor_motifs/summary.tsv, value: frac_tandem, by: [positions, loop_set], reason: not_evaluable, label: Share of oriented loops with tandem motifs (0.5 if random)}
+  - {table: loop_anchor_motifs/summary.tsv, value: frac_divergent, by: [positions, loop_set], reason: not_evaluable, label: Share of oriented loops with divergent motifs (0.25 if random)}
+  - {table: loop_anchor_motifs/summary.tsv, value: n_oriented, by: [positions, loop_set], reason: not_evaluable, beside: true, label: Oriented loops}
+  - {table: loop_anchor_motifs/summary.tsv, value: n_peak_eligible, by: [positions, loop_set], reason: not_evaluable, beside: true, label: Loops with a peak at both anchors}
+  - {table: loop_anchor_motifs/summary.tsv, value: n_loops, by: [positions, loop_set], reason: not_evaluable, beside: true, label: Loops given}
+  - {table: loop_anchor_motifs/summary.tsv, value: random_mean, by: [positions, loop_set], reason: not_evaluable, beside: true, label: 'Convergent share when the anchor strands are dealt at random: mean'}
+  - {table: loop_anchor_motifs/summary.tsv, value: random_high, by: [positions, loop_set], reason: not_evaluable, beside: true, label: 'Convergent share when the anchor strands are dealt at random: upper end'}
+  - {reading: 'anchor_peak_rule:all', table: loop_anchor_motifs/by_rule/summary.tsv, where: {peak_rule: all}, value: frac_convergent, by: [positions, loop_set], reason: not_evaluable, optional: true, label: Share of oriented loops with convergent motifs (0.25 if random)}
+  - {reading: 'anchor_peak_rule:all', table: loop_anchor_motifs/by_rule/summary.tsv, where: {peak_rule: all}, value: frac_tandem, by: [positions, loop_set], reason: not_evaluable, optional: true, label: Share of oriented loops with tandem motifs (0.5 if random)}
+  - {reading: 'anchor_peak_rule:all', table: loop_anchor_motifs/by_rule/summary.tsv, where: {peak_rule: all}, value: frac_divergent, by: [positions, loop_set], reason: not_evaluable, optional: true, label: Share of oriented loops with divergent motifs (0.25 if random)}
+  - {reading: 'anchor_peak_rule:all', table: loop_anchor_motifs/by_rule/summary.tsv, where: {peak_rule: all}, value: n_oriented, by: [positions, loop_set], reason: not_evaluable, optional: true, beside: true, label: Oriented loops}
+  - {reading: 'anchor_peak_rule:all', table: loop_anchor_motifs/by_rule/summary.tsv, where: {peak_rule: all}, value: n_peak_eligible, by: [positions, loop_set], reason: not_evaluable, optional: true, beside: true, label: Loops with a peak at both anchors}
+  - {reading: 'anchor_peak_rule:all', table: loop_anchor_motifs/by_rule/summary.tsv, where: {peak_rule: all}, value: n_loops, by: [positions, loop_set], reason: not_evaluable, optional: true, beside: true, label: Loops given}
+  - {reading: 'anchor_peak_rule:all', table: loop_anchor_motifs/by_rule/summary.tsv, where: {peak_rule: all}, value: random_mean, by: [positions, loop_set], reason: not_evaluable, optional: true, beside: true, label: 'Convergent share when the anchor strands are dealt at random: mean'}
+  - {reading: 'anchor_peak_rule:all', table: loop_anchor_motifs/by_rule/summary.tsv, where: {peak_rule: all}, value: random_high, by: [positions, loop_set], reason: not_evaluable, optional: true, beside: true, label: 'Convergent share when the anchor strands are dealt at random: upper end'}
+  from: {table: loop_anchor_motifs/summary.tsv, columns: {p: p_convergent_binomial}, unit: oriented loops (or site pairs) of one set, test: one-sided binomial test of the convergent count against 1/4 (loop_anchor_motifs; Rao 2014)}
+family: anchor_motif_orientation
+golden:
+- anchor_motif_orientation
+switches:
+- motif_orientation
+readings:
+  anchor_peak_rule:
+    kind: scenario
+    says: which loop anchors are eligible for a motif orientation
+    options:
+    - name: any
+      says: an anchor that overlaps a peak of any registered peak set
+      sets:
+        anchor_peak_rule: any
+      source:
+        library: the existing loop_anchor_motifs behaviour; with one peak set, any and all are the same
+      cost: none
+      default: true
+    - name: all
+      says: an anchor that overlaps a peak of every peak definition read (for example both CTCF and SMC3)
+      sets:
+        anchor_peak_rule: all
+      source:
+        paper: wutz2017
+        where: 'Results and Fig. 9F: contacts that overlapped with both cohesin (SMC3) and CTCF ChIP-seq peaks'
+      cost: cheap
+      computed: beside
+parameters:
+  view:
+    level: runtime_slot
+    default: chrom
+    source:
+    - tool: cooltools
+      version: 0.7.0
+      where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
+    - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
+    alternatives:
+    - value: arms
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Dot calling tutorial: expected_cis and dots use view_df from bioframe.make_chromarms.'
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution:mcool:5000
+    source:
+    - library: 'loop scale (vocabulary/scales/loop_bin_size): the finest resolution shared by the selected mcool data;
+        without a resolution every sample has as cooler/mcool (maps from a .hic or Juicer dense matrices), the finest
+        shared resolution at or above 5 kb'
+    - tool: Juicer Tools
+      version: 1.22.01
+      where: 'hiccups without -r runs its default configurations at 5, 10 and 25 kb (HiCCUPSConfiguration.getDefaultSetOfConfigsForUsers,
+        "Default settings for 5kb, 10kb, and 25kb being used"); CustardPy call_HiCCUPS.sh -r defaults to "5000,10000,25000"'
+    - paper: rao2014
+      where: 'HiCCUPS loop calls at 5 and 10 kb, the two lists merged (Extended Experimental Procedures)'
+  peak_flank_bins:
+    level: runtime_slot
+    default: 1
+    source:
+      library: 'bins added on each side of an anchor before looking for a peak: a call is good to about one bin; part of
+        the id'
+  peak_replicates:
+    level: runtime_slot
+    default: reproducible
+    source:
+      library: peaks of the replicates of one factor combined by naive overlap (ENCODE reproducible peaks); union or each
+        are the other ways
+  motif_sets:
+    level: runtime_slot
+    default: []
+    source:
+      library: 'no imported motif table: the sites are scanned with FIMO on the peaks (motif_matrix, motif_p_threshold); a
+        registered motif set (a genome-wide scan with strand and score) is read instead when named'
+  motif_matrix:
+    level: runtime_slot
+    default: MA0139.1
+    source:
+      tool: JASPAR
+      version: MA0139.1
+      where: 'CTCF count matrix, https://jaspar.elixir.no/api/v1/matrix/MA0139.1.jaspar (references/motifs/MA0139.1.jaspar,
+        sha256 620a615d...); the orientation Rao 2014 calls forward'
+  motif_p_threshold:
+    level: runtime_slot
+    default: 0.0001
+    source:
+      tool: FIMO
+      version: 5.5.1
+      where: 'fimo --thresh default 1e-4 (fimo usage text in the MEME suite 5.5.1 image; Grant 2011)'
+    alternatives:
+    - value: 0.001
+      source: 'the genome-wide CTCF motif tables of the Juicer MotifFinder image files (/opt/motiffiles/<build>.motifs.txt,
+        FIMO p < 1e-3 per the loop_anchor_motifs registration)'
+  motif_rule:
+    level: runtime_slot
+    default: unanimous
+    source:
+    - paper: wutz2017
+      where: 'Fig. 9F legend: loops with both anchors overlapping SMC3 and CTCF peaks "as well as unambiguous CTCF
+        binding directions"'
+    - library: 'unambiguous read as: all sites in the anchor''s peaks on one strand (the existing loop_anchor_motifs default)'
+    alternatives:
+    - value: single
+      source: 'rao2014, Results: the peaks whose two loci "each contained a single CTCF-binding motif"'
+    - value: best_score
+      source: 'library: the strand of the highest-scoring FIMO site'
+  anchor_peak_rule:
+    level: runtime_slot
+    default_from: peaks.anchor_rules:CTCF:SMC3,RAD21,SMC1A,STAG1,STAG2
+    source:
+    - paper: wutz2017
+      where: 'Results and Fig. 9F: contacts that overlapped with both cohesin (SMC3) and CTCF ChIP-seq peaks; all is the
+        primary when the reference condition has a CTCF and a cohesin peak set among the peak sets read, and any is
+        computed beside it'
+    - library: 'the cohesin subunits that count as the second factor are SMC3 (Wutz 2017), its partners SMC1A and RAD21, and
+        the STAG1/STAG2 subunits; a peak set counts only by its declared factor. With any other peak sets (one set, or no
+        CTCF with cohesin) any is the primary (an anchor with a peak of any registered set), as before'
+    alternatives:
+    - value:
+      - any
+      source: 'library: an anchor with a peak of any registered peak set is eligible (the loop_anchor_motifs behaviour before
+        the rule; with one peak set, any and all are the same)'
+    - value:
+      - all
+      - any
+      source: 'wutz2017, Results and Fig. 9F: contacts that overlapped with both cohesin (SMC3) and CTCF ChIP-seq peaks;
+        the first rule is the primary (summary, loops), the others are computed beside it (by_rule/summary)'
+  anchor_peaks_from:
+    level: runtime_slot
+    default: reference
+    source:
+      library: 'the control condition''s peaks for every loop set: the factor may be degraded after treatment, and
+        treated-condition peaks would mix a lost loop with a lost peak (as loop_strength_by_anchor_peaks)'
+    alternatives:
+    - value: union
+      source: 'wutz2017, Methods (read in full text, OPEN-5 11-22): overlapping ChIP-seq peaks of the conditions are merged
+        into one union (MULTOVL); library: merged per factor (the part of the peak definition before ": "), so CTCF and SMC3
+        peaks are not collapsed together'
+    - value: own
+      source: 'library: each sample''s own calls against the peaks of its own condition, for ChIP-seq done in every
+        condition (Wutz 2017 did ChIP-seq in control, WAPL, PDS5A/B and triple depletion; which peaks the orientation
+        used is not stated)'
+  random_draws:
+    level: runtime_slot
+    default: 100
+    source:
+      library: draws of the shuffled-label baseline
+  random_seed:
+    level: runtime_slot
+    default: 0
+    source:
+      library: seed of the shuffled-label baseline, only for reproducibility
+  gained_loops:
+    level: runtime_slot
+    default: []
+    source:
+      library: 'off: the orientation is read at the fixed positions and each sample''s own calls. [enabled] adds the gained
+        loop set (called in the other conditions, or in gained_conditions, with no loop of the fixed positions within
+        match_tolerance_bins); asked for, not a default'
+    alternatives:
+    - value:
+      - enabled
+      source: 'wutz2017, Fig. 9D-F: "loops identified in WAPL-depleted cells but not in G1 control" read beside the control loops (OPEN-5 11-22 full-text check)'
+  loop_distance_classes:
+    level: runtime_slot
+    default: []
+    source:
+      library: 'no classes: every loop set is summarised as a whole; classes are a value the caller gives, never a default'
+    alternatives:
+    - value:
+      - 300000
+      - 600000
+      source: 'wutz2017, Fig. 9D-E: the 300 kb and 600 kb long loops (OPEN-5 11-22 full-text check); each loop set is also summarised per class'
+  loop_distance_class_tolerance_bp:
+    level: runtime_slot
+    default: 50000
+    source:
+      library: 'half-width around each scalar class length (50 kb: 250-350 kb for 300 kb, 550-650 kb for 600 kb), read only when loop_distance_classes names scalar lengths; part of the id'

@@ -20,7 +20,6 @@ operators:
       pairs: [value]
     checks: []
     report: []
-    sources: [replicate_merge_check.py]
     reference:
       source: none
       script: none

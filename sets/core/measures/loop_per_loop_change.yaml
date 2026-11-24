@@ -16,7 +16,7 @@ source:
   paper:
   - rao2014
   - open2c2024
-  tool: measure_loops (center_oe per loop); pair_classes (delta, class)
+  tool: loop_pileup (center_oe per loop); pair_classes (delta, class)
 fragment: loop-per-loop-change
 output: pairs
 needs:
@@ -24,7 +24,7 @@ needs:
 side_evidence:
 - decay_ratio
 depends:
-- measure_loops
+- loop_pileup
 - pair_classes
 bias: The cutoff and the compared difference are both one sample against one sample, so the scales match (the main
   library's compare_loops compares a difference of condition means with a single-replicate difference, which is
@@ -149,30 +149,15 @@ plots:
     - pair
     kind: bar
     title: fraction of loops weaker than the replicate bound
-card_value:
-- table: pair_classes/pairs.tsv
-  where:
-    pair: across
-  rows_by:
-  - condition_b
-  value: frac_weakened
-  each:
-  - sample_a
-  - sample_b
-  of:
-  - n_weakened
-  - n_evaluable
-  label: Fraction of loops weakened in cross-condition pairs
-- table: pair_classes/consistent.tsv
-  rows_by:
-  - condition
-  value:
-    counts:
-      n_weakened_every_pair: weakened in every pair
-      n_strengthened_every_pair: strengthened in every pair
-      n_other: other
-    total: n_evaluable
-  label: Loops evaluable in every pair of samples of this condition by class
+summary:
+  rows:
+  - {table: pair_classes/pairs.tsv, where: {pair: across}, value: frac_weakened, by: [condition_b], label: Fraction of loops weakened in cross-condition pairs}
+  - {table: pair_classes/pairs.tsv, where: {pair: across}, value: n_weakened, by: [condition_b], beside: true, label: Fraction of loops weakened in cross-condition pairs (n_weakened)}
+  - {table: pair_classes/pairs.tsv, where: {pair: across}, value: n_evaluable, by: [condition_b], beside: true, label: Fraction of loops weakened in cross-condition pairs (n_evaluable)}
+  - {table: pair_classes/consistent.tsv, value: n_weakened_every_pair, by: [condition], label: 'Loops evaluable in every pair of samples of this condition by class: weakened in every pair'}
+  - {table: pair_classes/consistent.tsv, value: n_strengthened_every_pair, by: [condition], label: 'Loops evaluable in every pair of samples of this condition by class: strengthened in every pair'}
+  - {table: pair_classes/consistent.tsv, value: n_other, by: [condition], label: 'Loops evaluable in every pair of samples of this condition by class: other'}
+  - {table: pair_classes/consistent.tsv, value: n_evaluable, by: [condition], beside: true, label: 'Loops evaluable in every pair of samples of this condition by class: total'}
 depth_sensitive:
   sensitive: true
   basis: 'the per-pair class fractions are read against a cutoff from the control replicates, so a shallower treated
@@ -195,18 +180,32 @@ parameters:
       version: 0.7.0
       where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
     - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
+    alternatives:
+    - value: arms
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Dot calling tutorial: expected_cis and dots use view_df from bioframe.make_chromarms.'
   bin_size:
     level: runtime_slot
-    default_from: dataset.finest_shared_resolution:mcool
+    default_from: dataset.finest_shared_resolution:mcool:5000
     source:
-      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+    - library: 'loop scale (vocabulary/scales/loop_bin_size): the finest resolution shared by the selected mcool data;
+        without a resolution every sample has as cooler/mcool (maps from a .hic or Juicer dense matrices), the finest
+        shared resolution at or above 5 kb'
+    - tool: Juicer Tools
+      version: 1.22.01
+      where: 'hiccups without -r runs its default configurations at 5, 10 and 25 kb (HiCCUPSConfiguration.getDefaultSetOfConfigsForUsers,
+        "Default settings for 5kb, 10kb, and 25kb being used"); CustardPy call_HiCCUPS.sh -r defaults to "5000,10000,25000"'
+    - paper: rao2014
+      where: 'HiCCUPS loop calls at 5 and 10 kb, the two lists merged (Extended Experimental Procedures)'
   noise_quantile:
     level: runtime_slot
     default: 0.95
     source:
       library: the quantile of the differences between control replicates above which a change is called real; no field
         standard
-  measure_loops.common_support:
+  loop_pileup.common_support:
     level: locked
     default: center
     source:
@@ -215,3 +214,10 @@ parameters:
         when samples differ
     - library: 'a library choice, not a value from the paper (D98): a loop counts only where its centre pixel is finite
         in every sample, equal weight per loop; pinned by the golden reference loop_measures'
+    alternatives:
+    - value: independent
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Pileups and CTCF tutorial: aggregate each map’s pileup independently using numpy.nanmean over finite
+          snippets.'

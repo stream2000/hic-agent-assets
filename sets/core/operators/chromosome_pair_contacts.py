@@ -87,7 +87,7 @@ def enrichment(matrix, scope):
 
 def run(ctx, inputs, params):
     asked = list(params.get('chroms') or [])
-    pairs, chroms, read = [], [], {}
+    pairs, chroms, read, read_sizes = [], [], {}, {}
     scope0 = None
     for obj in inputs['matrices']:
         require_cooler(obj, 'chromosome_pair_contacts')
@@ -101,6 +101,8 @@ def run(ctx, inputs, params):
         scope0 = scope0 or scope
         idx = [names.index(c) for c in scope]
         matrix = full[np.ix_(idx, idx)]
+        if clr.binsize is not None:
+            read_sizes.setdefault(sample, set()).add(int(clr.binsize))
         read[sample] = f'{clr.filename}::{clr.root} ({clr.binsize} bp)'
         for row in enrichment(matrix, scope0):
             pairs.append(dict(sample=sample, condition=condition, **row))
@@ -124,5 +126,11 @@ def run(ctx, inputs, params):
     out = output('pairs', pair_path, facts={'chromosomes': scope0})
     out.files['chromosomes'] = chrom_path
     out.stats['read'] = read
+    sizes = set().union(*read_sizes.values())
+    if len(sizes) == 1:
+        out.stats['read_bin_size'] = sizes.pop()
+    elif sizes:
+        out.stats['read_bin_size'] = {sample: next(iter(bins)) if len(bins) == 1 else sorted(bins)
+                                      for sample, bins in read_sizes.items()}
     out.stats['chromosomes'] = len(scope0 or [])
     return out

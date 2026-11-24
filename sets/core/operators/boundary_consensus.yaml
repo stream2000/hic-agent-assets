@@ -1,0 +1,38 @@
+operators:
+  boundary_consensus:
+    impl: boundary_consensus.py
+    does: Form one consensus boundary set for each condition from evaluable replicate calls. Compare each pair of conditions in both directions.
+    inputs:
+      calls: {type: boundary_set, count: {min: 1}}
+      tracks: {type: insulation_track, count: {min: 1}}
+    outputs:
+      boundaries: {type: metric_table, files: [result/boundary_consensus]}
+      pairs: {type: metric_table, files: [result/boundary_consensus]}
+      random: {type: random_baseline, files: [result/boundary_consensus]}
+    params:
+      bin_size: {type: int, unit: bp, basis: Resolution of the input calls.}
+      window: {type: int, unit: bp, basis: The insulation window that produced these calls.}
+      reference_condition: {type: [condition, 'null'], default: null, basis: Position the control first in each pair that includes it.}
+      match_tolerance_bins: {type: int, basis: Inclusive bin distance for clustering and matching.}
+      min_replicates: {type: [int, string], basis: A positive count, all, or majority of the selected replicates in a condition.}
+      boundary_caller: {type: string, default: insulation, enum: [insulation, dihmm], basis: 'Names the caller of the input calls (insulation: the boundary family''s calls; dihmm: the Dixon DI-HMM boundaries, one for each gap between consecutive domains). It does not change the computation. A caller other than insulation writes its tables beside the insulation ones under its own file names (dihmm_pairs, dihmm_boundaries, dihmm_random) with a boundary_caller column.'}
+      consensus_position: {type: string, default: median_floor, enum: [median_floor], basis: Median call start rounded down to the bin grid.}
+      random_baseline: {type: 'list[string]', default: [], basis: Enable the random-position baseline.}
+      random_draws: {type: int, default: 100, basis: Number of draws when random positions are requested.}
+      random_seed: {type: int, default: 0, basis: Seed when random positions are requested.}
+      support_fraction: {type: float, default: 0.66, basis: Evaluable-bin support rule for classifying unmatched calls and for the optional random draws.}
+    reads_facts:
+      calls: [reference, sample, condition]
+      tracks: [sample, condition, window, reference]
+    checks: []
+    report: []
+    reference:
+      source: Dixon et al. 2012 Figure 3a and Zufferey et al. 2018 Figure 4a
+      script: boundary_consensus.py
+      same:
+      - Require support from both replicates as in Dixon et al. when a condition has two replicates.
+      - Compare boundary starts on the same chromosome with an inclusive tolerance. Zufferey et al. tested tolerances from zero to five bins.
+      differs:
+      - Extend the two-replicate rule to all selected replicates by default. Starting at the leftmost unused call, a cluster spans at most the tolerance.
+      - Place each consensus boundary at the median start rounded down to the analysis bin grid.
+      - Count an unmatched call as specific to one condition when enough replicates of the other condition can evaluate the call's bin under the same consensus requirement.

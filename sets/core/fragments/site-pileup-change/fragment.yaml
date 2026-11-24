@@ -1,7 +1,7 @@
 format: 1
 kind: fragment
 name: site-pileup-change
-does: 'On-diagonal pileups at 1D sites and the insulation strength there, compared between samples: each sample''s own distance expected; measure_loops with the sites (cooltools.pileup on the 1D features, +-site_flank, O/E; a pixel counts where it is finite in every sample; minus-strand sites turned with flip_negative_strand; shifted controls optional); the insulation strength of each sample''s mean pileup (coolpup.py get_insulation_strength); |log2(insulation_b / insulation_a)| for every pair of samples; the figure of the pileups.'
+does: 'On-diagonal pileups at 1D sites and the insulation strength there, compared between samples: each sample''s own distance expected; site_pileup with the sites (cooltools.pileup on the 1D features, +-site_flank, O/E; a pixel counts where it is finite in every sample; minus-strand sites turned with flip_negative_strand; shifted controls optional); the insulation strength of each sample''s mean pileup (coolpup.py get_insulation_strength); |log2(insulation_b / insulation_a)| for every pair of samples; the figure of the pileups.'
 inputs:
   matrices: {type: matrix}
   sites: {type: peak_set, count: {min: 1}}
@@ -13,7 +13,7 @@ parameters:
   site_figure: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], draws the on-diagonal pileup of each sample (png and the drawn table under result/plots/); an empty list does not.'}
 steps:
 - {id: expected, operator: expected, in: {matrix: matrices}, for_each: matrices, params: {view: chrom, chroms: $chroms, weight: weight, aggregate_smoothed: false, ignore_diags: 0, smooth: false, smooth_sigma: 0.1, intra_only: true, chunksize: 10000000}}
-- {id: measure, operator: measure_loops, in: {matrices: matrices, expecteds: expected.expected, sites: sites}, params: {view: chrom, chroms: $chroms, weight: weight, flank: $site_flank, min_diag: null, common_support: pixel, shift_controls: $site_shift_controls, flip_negative_strand: $flip_negative_strand, result_key: sites, depth_seed: null}}
+- {id: measure, operator: site_pileup, in: {matrices: matrices, expecteds: expected.expected, sites: sites}, params: {view: chrom, chroms: $chroms, weight: weight, flank: $site_flank, min_diag: null, common_support: pixel, shift_controls: $site_shift_controls, flip_negative_strand: $flip_negative_strand, result_key: sites, depth_seed: null}}
 - {id: pairs, operator: sample_pair_difference, in: {values: measure.summary}, params: {value: site_insulation, difference: abs_log2_ratio, result_key: site_insulation}}
 - {id: figure, operator: plot_site_pileup, when: $site_figure, in: {cells: measure.cells}, params: {name: site_pileup}}
 outputs:

@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from ._common import identity, outputs, read_table, with_identity, write_table
+from ._common import align_chromosomes, identity, outputs, read_table, with_identity, write_table
 
 CLASSES = ('weakened', 'strengthened')
 QUANTILES = {'random_low': 0.025, 'random_q05': 0.05, 'random_q25': 0.25, 'random_q75': 0.75, 'random_q95': 0.95,
@@ -58,7 +58,9 @@ def run(ctx, inputs, params):
         evaluable = cls.ne('not_evaluable').all(axis=1)
         background = intervals(pd.Series(cls.index[evaluable], dtype=str)).reset_index(drop=True)
         genes = read_table(obj.path)[0][['chrom', 'start', 'end']].reset_index(drop=True)
-        matrices = {d: (incidence(background, genes, d), incidence(background, tested, d)) for d in flanks}
+        genes_aligned = align_chromosomes(background, genes)
+        tested_aligned = align_chromosomes(background, tested)
+        matrices = {d: (incidence(background, genes_aligned, d), incidence(background, tested_aligned, d)) for d in flanks}
         for k in CLASSES:
             test = np.flatnonzero(cls.loc[evaluable].eq(k).all(axis=1).to_numpy())
             draws = [rng.choice(len(background), len(test), replace=False) for _ in range(int(params['random_draws']))]

@@ -1,0 +1,8 @@
+name: hic_cnv_bin_size
+family: hic-cnv-family
+says: Copy-number profile from raw Hi-C coverage using NeoLoopFinder.
+type: int
+unit: bp
+means: Map bin size for the NeoLoopFinder copy-number profile.
+default_from: dataset.shared_resolution_near:25000:mcool,hic
+basis: The shared map layer nearest the 25 kb example in the NeoLoopFinder README.

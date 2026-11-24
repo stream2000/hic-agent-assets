@@ -1,0 +1,163 @@
+format: 1
+kind: query
+name: boundary-replicate-vote-enrichment
+title: Replicate-vote boundary classes and peak loop gene DE enrichment
+question: Under my own ordered rules and a majority vote over replicates, which fixed boundaries change under multiple perturbations, and which classes overlap peaks, loops and
+  differential genes beyond random backgrounds?
+questions:
+- Classify boundaries by caller rules and a replicate vote, then annotate loops and differentially expressed genes.
+use_when:
+- Full pooled-reference CustardPy boundary classification with downstream biological annotation.
+avoid_when:
+- RNA-seq alignment or fitting differential-expression models is required.
+measures:
+- measure: boundary_replicate_vote_classes
+  primary: true
+- measure: custard_boundary_class_annotation_enrichment
+template_limits: []
+parameter_overrides:
+  peak_sets:
+    default: []
+  chroms:
+    default_from: dataset.matrix_chroms_except:chrX,chrY,chrM
+    basis: 'Chromosomes analysed. Default (lab standard, the authors'' boundary classification): the autosomes the
+      registered matrices cover (the assembly''s primary chromosomes except chrX, chrY and chrM); a dataset''s own
+      defaults.chroms or the call''s chroms replaces it, and the results then speak only for those chromosomes.'
+standard_defaults:
+  chroms:
+    name: "Published CustardPy standard (Nakato et al. 2023): boundary classification"
+    rule: the autosomes the registered matrices cover (the assembly's primary chromosomes except chrX, chrY and
+      chrM)
+    source: 'Nakato et al. 2023 boundary classes as the authors computed them: classify_boundaries.py skips chrX,
+      chrY and chrM (Hi-C/Manuscript_data/Analysis/07_Boundary_annotation/classify_boundaries.py:153; get_interTADboundary.py:24
+      skips chrX and chrY)'
+# ---- generated below by tools/render.py from measures/ and vocabulary/; not written by hand ----
+parameters:
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  conditions: {type: 'list[condition]', default_from: dataset.other_conditions, basis: 'The conditions compared with the control, the control itself excluded.'}
+  groups: {type: mapping, default: {}, dataset_default: false, basis: 'Groups given by the caller, group names used as condition names; empty = group by the dataset''s conditions.'}
+  exclude_samples: {type: 'list[sample]', default: [], basis: Samples left out of the analysis.}
+  rebalance_samples: {type: 'list[sample]', default: [], basis: 'Samples whose registered weights are stored as NaN (cooler balance --convergence-policy store_nan: converged false, every weight NaN) at a bin size the plan reads, which the engine balances in this run instead of refusing: one rebalance_matrix step per sample and bin size, cooler balance defaults, keeping the final weights as --convergence-policy store_final does, and every step that reads that layer reads the rebalanced weights. The plan page and the run''s Data: lines say which layer was rebalanced and whether its balance converged. Such a layer is rebalanced by the engine without this parameter, and the plan page says so (exclude_samples or another bin_size avoids it); naming a sample here makes the engine rebalance it at every bin size the plan reads, whether or not its stored weights are usable (the way to replace a usable stored balance); a named sample the plan does not read is said and not rebalanced. The registered file is never changed. A call''s selection (level runtime_slot: the caller''s explicit choice).'}
+  converted_balance: {type: string, default: stored, choices: [stored, ice], basis: 'How a .hic contact map converted to a cooler for cooler-based operators is balanced. stored (the default): when the .hic holds a stored normalization vector in the native route''s order (SCALE, then KR) at the step''s resolution that is finite on the used bins, consumers read that stored vector''s carried multiplicative reciprocal (juicer_scale_mult or juicer_kr_mult) without running cooler ICE; when no stored vector is held or finite on the used bins, cooler ICE (weight) runs with a note. ice: run cooler balance (ICE, genome-wide defaults) into weight even when the .hic holds a stored vector. A call''s selection (level runtime_slot: the caller''s explicit choice); plan how.params, vector_choices and the receipt name the vector used. A condition map merged from several replicates, and an equal-depth draw, are rebalanced with ICE into weight (the stored vector does not survive merging or drawing), so condition_region_maps reads those as weight and says so.'}
+  bin_size: {type: int, default_from: 'dataset.shared_resolution_near:25000', dataset_default: false, basis: Analysis resolution. CustardPy and Nakato 2023 Methods use 25 kb; the caller may select another shared resolution.}
+  chroms: {type: 'list[string]', basis: 'Chromosomes analysed. Default (lab standard, the authors'' boundary classification): the autosomes the registered matrices cover (the assembly''s primary chromosomes except chrX, chrY and chrM); a dataset''s own defaults.chroms or the call''s chroms replaces it, and the results then speak only for those chromosomes.', default_from: 'dataset.matrix_chroms_except:chrX,chrY,chrM'}
+  factor_groups: {type: mapping, basis: Arbitrary factor names to lists of measured conditions; never inferred.}
+  class_rules: {type: list, default: [], basis: 'Ordered rules {label, when}; all/any/not of {factor, op: gt/ge/lt/le, quantity: delta/value, threshold, negative}. All predicate evidence is exported. Used by classification_mode=replicate_vote; leave empty for paper.'}
+  classification_mode: {type: string, default: paper, basis: 'paper (default): Nakato 2023 / classify_boundaries.py, one comparison per factor (that factor''s registered map, merged or single, against the reference; delta > delta_threshold), the authors'' seven ordered classes, no vote; factor_groups must be exactly loader, cohesin and architectural, each naming one condition, class_rules empty. replicate_vote: your class_rules, with a majority vote over the samples (or condition means) of each factor.'}
+  delta_threshold: {type: float, default: 0.13, basis: Nakato 2023 Methods threshold on CustardPy natural log1p scores; never cooltools log2.}
+  mean_score_min: {type: float, default: 0.3, basis: Original get_averagedIS_for_boundaries filters average score across all samples > 0.3.}
+  nonboundary_threshold: {type: float, default: 0.8, basis: Public CustardPy annotate_boundary control score >= 0.8; distinct from the biological six/seven classes.}
+  majority_proportion: {type: float, default: 0.5, basis: Required passing vote proportion; source intends half the comparison samples.}
+  majority_inclusive: {type: bool, default: false, basis: False requires strictly more than proportion; True includes equality. Source floor(n/2) bug is not implicit.}
+  vote_unit: {type: string, default: sample, basis: sample = biological samples vote individually; condition = equally weighted condition means vote.}
+  nonboundary_priority: {type: string, default: after_rules, basis: after_rules reproduces public classifier precedence; before_rules applies reference-score exclusion first.}
+  nonboundary_label: {type: string, default: non_boundary, basis: Caller-visible label for reference-score exclusion.}
+  filtered_label: {type: string, default: filtered, basis: Caller-visible label for failed evaluability or mean-score filter.}
+  unmatched_label: {type: string, default: unclassified, basis: Caller-visible label for an accepted boundary matching none of the supplied rules (no rule hit at these thresholds; not a test of independence from the factors).}
+  class_labels: {type: 'list[string]', default: [], basis: Classes annotated and summarized; empty = every accepted observed class.}
+  random_draws: {type: int, default: 1000, basis: Number of draws of the random baseline (also the number of label shuffles).}
+  random_seed: {type: int, default: 0, basis: 'Seed of the random baseline, only for reproducibility.'}
+  gene_flanks_bp: {type: 'list[int]', default: [50000], basis: Extension around boundaries for gene/DE overlap; original permute_boundary_DEG.sh uses 50 kb; supply a distance sweep for S5b-style proximity curves.}
+  peak_flank_bp: {type: int, default: 0, basis: 'Extension around boundaries for peak overlap; 0 = the overlap of the authors'' permute_boundary_peak.sh (compare_bs -and, no -l); the paper Methods state 50 kb for peaks, give 50000 for that.'}
+  loop_anchor_flank_bp: {type: int, default: 0, basis: 'Extension around boundaries for loop-anchor overlap; 0 = either anchor overlapping the boundary, as the authors'' permute_boundary_loop.sh (bedtools pairtobed -type either); a loop is counted once.'}
+  de_background_mode: {type: string, default: gene_subset, basis: 'gene_subset keeps the boundaries fixed and draws equal-size gene-ID subsets from the declared tested-gene pool (the authors'' permute_boundary_DEG.sh; their pool is the union of the protein-coding DEGs of the compared conditions, so give that set as tested_gene_sets for their null); boundary_subset keeps the DE genes fixed and draws equal-size subsets of the accepted reference boundaries (a different null, the S5b-style proximity background). The two answer different questions and are not one quantity. DE rows always draw both: the main columns (random_mean, fold, p_two_sided, universe, n_background_pool) report the chosen mode, and fold_gene_subset, p_two_sided_gene_subset, fold_boundary_subset and p_two_sided_boundary_subset (with their q_bh) give both side by side (empty for a null that was not drawn: gene_subset needs tested_gene_sets); read both before concluding.'}
+  fold_epsilon: {type: float, default: 0.0001, basis: Original BoundaryPeakPermute notebook adds 0.0001 after observed/random_mean before log2.}
+  gene_id_namespace: {type: [string, 'null'], default: null, basis: 'Stable gene-ID namespace; required only when gene, tested-gene or processed-DE inputs are used.'}
+  window: {type: int, default: 500000, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  scale_windows: {type: 'list[int]', default: [], basis: 'Windows of the multi-scale CustardPy insulation score computed beside the boundary classes (Nakato 2023: 100 kb to 1 Mb); one track per window. The classes read the single window.'}
+  threshold: {type: [string, float], default: Li, basis: 'Threshold rule for calling boundaries (Li, Otsu or a number), used only in the step that calls boundaries.'}
+  support_fraction: {type: float, default: 0.66, basis: 'Lower limit of the share of valid pixels for an evaluable bin (one rule shared by boundary calling, random positions and measurement).'}
+  tad_sets: {type: 'list[string]', default: [], basis: Optional TAD interval set from a pooled caller reference; empty calls reference boundaries on the pooled matrix.}
+  processed_de_sets: {type: 'list[string]', default: [], basis: Already-computed DE tables to adapt; empty uses registered DE gene sets.}
+  de_columns: {type: mapping, default: {gene_id: gene_id, effect: log2FoldChange, adjusted_p: padj}, basis: Mapping canonical gene_id/effect/adjusted_p to columns in processed DE input.}
+  de_strip_id_version: {type: bool, default: false, basis: Remove a final dot plus numeric version from IDs on both tables.}
+  de_unmatched_ids: {type: string, default: error, basis: 'error or drop: how to handle processed IDs absent from the annotation.'}
+  de_gene_geometry: {type: string, default: interval, basis: 'Geometry of DE genes and of the tested-gene universe they are drawn against (one switch for both): interval uses the annotation coordinates; tss makes both strand-aware one-base BED0 TSS (needs a +/- strand column). Full gene annotation sets stay intervals.'}
+  de_adjusted_p_max: {type: float, default: 0.01, basis: Caller threshold applied to already-computed adjusted DE p-values; no new DE fit.}
+  de_effect_min: {type: float, default: 0.0, basis: Caller minimum absolute processed DE effect.}
+  de_direction: {type: string, default: both, basis: 'both, up, or down from already-computed effect.'}
+  boundary_background_sets: {type: 'list[string]', default: [], basis: Optional boundary universe; empty uses all accepted reference boundaries.}
+  deg_sets: {type: 'list[string]', default: [], basis: Differentially expressed gene sets (external gene sets declaring their condition); an empty list = genes not looked at.}
+  gene_sets: {type: 'list[string]', default: [], basis: Gene annotation sets to annotate; first one supplies processed-DE coordinates.}
+  loop_sets: {type: 'list[string]', default: [], basis: Loop sets to annotate.}
+  peak_sets: {type: 'list[string]', default_from: external_sets.peak_set, basis: 'Peak sets used to see whether positions (boundaries, loop anchors) have a peak nearby; an empty list = peaks not looked at.', default: []}
+  tested_gene_sets: {type: 'list[string]', default: [], basis: 'All genes tested in the differential analysis (an external gene set, the denominator of the fraction); give one.'}
+  part_scopes: {type: list, default: [], basis: 'The scoped targets of the call''s parts, for the measures'' summaries: [{part, type, measure, intervals: [[chrom, start, end]]}], one row for each asked measure that delivers a positional table (chrom, start, end) and a region, element or domain target of its part. The summary writes level and contrast rows (target = the part) over exactly the delivered rows that overlap the interval. The planner fills it from the resolved targets (how.targets rows with scoped tables); a caller does not give it. Empty: no scoped target.'}
+  measures: {type: 'list[string]', default: [], basis: 'The measures asked for, by their registry names: only what they are read from is computed (their tables, the steps those need, their judgment against replicate variation); the other measures of the template are left out and the plan lists them with their time. Empty = every measure of the template.'}
+parameter_aliases: {boundary-multifactor_bin_size: bin_size, boundary-multifactor_chroms: chroms, boundary-multifactor_factor_groups: factor_groups, boundary-multifactor_class_rules: class_rules, boundary-multifactor_classification_mode: classification_mode, boundary-multifactor_delta_threshold: delta_threshold, boundary-multifactor_mean_score_min: mean_score_min, boundary-multifactor_nonboundary_threshold: nonboundary_threshold, boundary-multifactor_majority_proportion: majority_proportion, boundary-multifactor_majority_inclusive: majority_inclusive, boundary-multifactor_vote_unit: vote_unit, boundary-multifactor_nonboundary_priority: nonboundary_priority, boundary-multifactor_nonboundary_label: nonboundary_label, boundary-multifactor_filtered_label: filtered_label, boundary-multifactor_unmatched_label: unmatched_label, boundary-multifactor_class_labels: class_labels, boundary-multifactor_random_draws: random_draws, boundary-multifactor_random_seed: random_seed, boundary-multifactor_gene_flanks_bp: gene_flanks_bp, boundary-multifactor_peak_flank_bp: peak_flank_bp, boundary-multifactor_loop_anchor_flank_bp: loop_anchor_flank_bp, boundary-multifactor_de_background_mode: de_background_mode, boundary-multifactor_fold_epsilon: fold_epsilon, boundary-multifactor_gene_id_namespace: gene_id_namespace, boundary-multifactor_window: window, boundary-multifactor_scale_windows: scale_windows, boundary-multifactor_threshold: threshold, boundary-multifactor_support_fraction: support_fraction, boundary-multifactor_tad_sets: tad_sets, boundary-multifactor_processed_de_sets: processed_de_sets, boundary-multifactor_de_columns: de_columns, boundary-multifactor_de_strip_id_version: de_strip_id_version, boundary-multifactor_de_unmatched_ids: de_unmatched_ids, boundary-multifactor_de_gene_geometry: de_gene_geometry, boundary-multifactor_de_adjusted_p_max: de_adjusted_p_max, boundary-multifactor_de_effect_min: de_effect_min, boundary-multifactor_de_direction: de_direction, boundary-multifactor_boundary_background_sets: boundary_background_sets, boundary-multifactor_deg_sets: deg_sets, boundary-multifactor_gene_sets: gene_sets, boundary-multifactor_loop_sets: loop_sets, boundary-multifactor_peak_sets: peak_sets, boundary-multifactor_tested_gene_sets: tested_gene_sets, boundary-multifactor_part_scopes: part_scopes, boundary-multifactor_measures: measures}
+inputs:
+  boundary_background: {type: boundary_set, count: {min: 0, max: 1}, select: {external_sets: $boundary_background_sets}}
+  degs: {type: gene_set, select: {external_sets: $deg_sets}, count: {min: 0}}
+  genes: {type: gene_set, count: {min: 0}, select: {external_sets: $gene_sets}}
+  loops: {type: loop_set, count: {min: 0}, select: {external_sets: $loop_sets}}
+  matrices: {type: matrix, select: {conditions: [$reference_condition, $conditions], bin_size: $bin_size, maps: {by: $classification_mode, paper: merged, replicate_vote: replicates}}}
+  peaks: {type: peak_set, select: {external_sets: $peak_sets}, count: {min: 0}}
+  processed_de: {type: metric_table, count: {min: 0}, select: {external_sets: $processed_de_sets}}
+  reference_matrices: {type: matrix, select: {conditions: [$reference_condition], bin_size: $bin_size, maps: merged}}
+  tads: {type: tad_set, count: {min: 0, max: 1}, select: {external_sets: $tad_sets}}
+  tested_genes: {type: gene_set, select: {external_sets: $tested_gene_sets}, count: {min: 0, max: 1}}
+steps:
+- {include: boundary-multifactor-family, as: full, bind: {matrices: matrices, reference_matrices: reference_matrices, tads: tads, peaks: peaks, loops: loops, genes: genes, degs: degs, tested_genes: tested_genes, processed_de: processed_de, boundary_background: boundary_background}}
+- {id: boundary_replicate_vote_classes_summary, operator: measure_summary, in: {tables: [full.positions, full.reference, full.values, {from: full.scales, when: $scale_windows}, full.deltas, full.evidence, full.summary, full.scores]}, params: {measure: boundary_replicate_vote_classes, summary: {rows: [{table: boundary_multifactor_classify/summary.tsv, value: n_boundaries, by: [classification, assigned_by]}]}, scopes: $part_scopes, reading_values: {de_background_mode: $de_background_mode}}, why: 'The numbers of Boundary classes by a majority vote over replicates as two long tables: each condition''s level and each condition against the reference, with the test, its unit, p and its floor.'}
+- {id: custard_boundary_class_annotation_enrichment_summary, operator: measure_summary, in: {tables: [full.enrichment, full.annotations, full.annotation_summary, full.random]}, params: {measure: custard_boundary_class_annotation_enrichment, summary: {rows: [{table: boundary_multifactor_enrichment/enrichment.tsv, value: observed, by: [classification, feature_kind, feature_set, condition, flank_bp]}, {table: boundary_multifactor_enrichment/enrichment.tsv, value: fold_gene_subset, by: [classification, feature_kind, feature_set, condition, flank_bp], beside: true, optional: true}, {table: boundary_multifactor_enrichment/enrichment.tsv, value: p_two_sided_gene_subset, by: [classification, feature_kind, feature_set, condition, flank_bp], beside: true, optional: true}, {table: boundary_multifactor_enrichment/enrichment.tsv, value: fold_boundary_subset, by: [classification, feature_kind, feature_set, condition, flank_bp], beside: true, optional: true}, {table: boundary_multifactor_enrichment/enrichment.tsv, value: p_two_sided_boundary_subset, by: [classification, feature_kind, feature_set, condition, flank_bp], beside: true, optional: true}], from: {table: boundary_multifactor_enrichment/enrichment.tsv, columns: {p: p_two_sided, q: q_bh, p_floor: p_floor, effect: source_log2_fold}, unit: random draws of equal-size sets against the declared null (B draws; the floor is 1 over B plus 1), test: 'empirical two-sided permutation p of boundary_multifactor_enrichment (CustardPy), BH over the classes of one feature kind'}}, scopes: $part_scopes, reading_values: {de_background_mode: $de_background_mode}}, why: 'The numbers of Class-specific peak loop gene and DE enrichment as two long tables: each condition''s level and each condition against the reference, with the test, its unit, p and its floor.'}
+outputs:
+  reference: {type: boundary_set, from: full.reference}
+  values: {type: custard_boundary_values, from: full.values}
+  scales: {type: custard_insulation_track, from: full.scales, when: $scale_windows}
+  deltas: {type: metric_table, from: full.deltas}
+  positions: {type: metric_table, from: full.positions}
+  evidence: {type: metric_table, from: full.evidence}
+  summary: {type: metric_table, from: full.summary}
+  scores: {type: metric_table, from: full.scores}
+  annotations: {type: metric_table, from: full.annotations}
+  random: {type: metric_table, from: full.random}
+  enrichment: {type: metric_table, from: full.enrichment}
+  annotation_summary: {type: metric_table, from: full.annotation_summary}
+  boundary_replicate_vote_classes_summary_levels: {type: metric_table, from: boundary_replicate_vote_classes_summary.levels, summary_of: boundary_replicate_vote_classes}
+  boundary_replicate_vote_classes_summary_contrasts: {type: metric_table, from: boundary_replicate_vote_classes_summary.contrasts, summary_of: boundary_replicate_vote_classes}
+  custard_boundary_class_annotation_enrichment_summary_levels: {type: metric_table, from: custard_boundary_class_annotation_enrichment_summary.levels, summary_of: custard_boundary_class_annotation_enrichment}
+  custard_boundary_class_annotation_enrichment_summary_contrasts: {type: metric_table, from: custard_boundary_class_annotation_enrichment_summary.contrasts, summary_of: custard_boundary_class_annotation_enrichment}
+measure_outputs:
+  boundary_replicate_vote_classes: [reference, values, scales, deltas, positions, evidence, summary, scores]
+  custard_boundary_class_annotation_enrichment: [annotations, random, enrichment, annotation_summary]
+delivers:
+- quantity: Replicate-vote boundary classes — positions
+  table: boundary_multifactor_classify/positions.tsv
+  columns: [classification, selected_rule]
+  note: 'Primary quantity. '
+  measure: boundary_replicate_vote_classes
+- quantity: Replicate-vote boundary classes — evidence
+  table: boundary_multifactor_classify/evidence.tsv
+  columns: [n_votes, n_passed, passed_fraction]
+  measure: boundary_replicate_vote_classes
+- quantity: Replicate-vote boundary classes — deltas
+  table: boundary_multifactor_delta/deltas.tsv
+  columns: [delta]
+  measure: boundary_replicate_vote_classes
+- quantity: 'Replicate-vote boundary classes — scores (one row per boundary, one column per map; natural log1p CustardPy insulation score, window_bp and score_unit on every row; <map>_delta from the reference)'
+  table: boundary_multifactor_classify/scores.tsv
+  columns: [mean_score, accepted, classification, window_bp, score_unit]
+  measure: boundary_replicate_vote_classes
+- quantity: Replicate-vote boundary classes — summary
+  table: boundary_multifactor_classify/summary.tsv
+  columns: [classification, accepted, assigned_by, n_boundaries, fraction_all]
+  measure: boundary_replicate_vote_classes
+- quantity: Class-specific peak loop gene and DE enrichment — enrichment
+  table: boundary_multifactor_enrichment/enrichment.tsv
+  columns: [classification, feature_kind, feature_set, condition, flank_bp, observed, random_mean, p_two_sided, p_floor, q_bh, source_log2_fold, background_mode, universe, n_background_pool, fold_gene_subset, p_two_sided_gene_subset, fold_boundary_subset, p_two_sided_boundary_subset]
+  measure: custard_boundary_class_annotation_enrichment
+- quantity: Class-specific peak loop gene and DE enrichment — annotations
+  table: boundary_multifactor_annotation/annotations.tsv
+  columns: [classification, feature_kind, feature_id, distance_bp]
+  measure: custard_boundary_class_annotation_enrichment
+- quantity: Class-specific peak loop gene and DE enrichment — summary
+  table: boundary_multifactor_annotation/summary.tsv
+  columns: [classification, feature_kind, feature_set, condition, flank_bp, n_features, n_with_overlap, fraction]
+  measure: custard_boundary_class_annotation_enrichment
+limits:
+- 'Descriptive configurable class rules; random enrichment is conditional on the declared universe, not evidence of causality.'
+- 'The unmatched label (unmatched_label, assigned_by no_rule_matched) marks accepted boundaries that matched none of the class rules at these thresholds and majority; it is not a test that they are independent of the factors.'
+- 'A vote over replicates is descriptive: it fixes no significance level, and the classes depend on class_rules, majority_proportion, majority_inclusive and vote_unit, which the caller sets.'
+- '(when de_background_mode is gene_subset) The DE rows were compared with random gene sets: the boundaries stay fixed and equal-size gene sets are drawn from the declared tested-gene pool (de_background_mode=gene_subset, the authors'' permute_boundary_DEG.sh); the pool size is n_background_pool and the universe column names it. The DE rows also carry the boundary_subset fold and p (fold_boundary_subset, p_two_sided_boundary_subset), which answer a different question; read both. p_floor is the smallest two-sided p the number of draws can give (2 / (draws + 1)), and q_bh is the Benjamini-Hochberg adjusted p over each class and feature kind.'
+- '(when de_background_mode is boundary_subset) The DE rows were compared with random boundary sets: the DE genes stay fixed and equal-size boundary sets are drawn from the declared boundary universe (de_background_mode=boundary_subset, the S5b-style proximity background; not the authors'' permute_boundary_DEG.sh); the pool size is n_background_pool and the universe column names it. These rows are not comparable with gene_subset rows; when tested_gene_sets are given the DE rows also carry the gene_subset fold and p (fold_gene_subset, p_two_sided_gene_subset). Read both. p_floor is the smallest two-sided p the number of draws can give (2 / (draws + 1)), and q_bh is the Benjamini-Hochberg adjusted p over each class and feature kind.'
+- 'When chroms takes only some chromosomes, the results speak only for those chromosomes.'

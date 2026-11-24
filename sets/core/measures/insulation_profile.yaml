@@ -80,6 +80,7 @@ delivers:
     = mean_log2_insulation - control_mean (positive = a higher score = weaker insulation than the control).'
 - quantity: Mean insulation-score profile around the external site set, each sample
   table: insulation_profile/site_set.tsv
+  when: profile_site_sets
   columns:
   - window_bp
   - positions
@@ -104,16 +105,9 @@ limits:
   when: {}
 - text: One site set per analysis (the one named in profile_site_sets).
   when: {}
-card_value:
-  table: insulation_profile/boundaries.tsv
-  where:
-    offset_bp: 0
-  rows_by:
-  - window_bp
-  - condition
-  value: mean_log2_insulation
-  label: Mean log2 insulation score at the control boundaries (offset 0) of each condition (the profile around them is in the table)
-  mean: true
+summary:
+  rows:
+  - {table: insulation_profile/boundaries.tsv, where: {offset_bp: 0}, value: mean_log2_insulation, by: [window_bp, condition], label: Mean log2 insulation score at the control boundaries (offset 0) of each condition (the profile around them is in the table)}
 depth_sensitive:
   sensitive: false
   basis: insulation read at fixed positions keeps its expected value under downsampling (genome mean log2 insulation unchanged within seed spread at 8-fold), only its noise grows

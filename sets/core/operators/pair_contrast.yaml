@@ -31,7 +31,7 @@ operators:
       filter: {type: mapping, default: {}, basis: 'Use only rows where these columns equal the given values, e.g. {branch: main}; by default all rows.'}
       window: {type: int, default: 0, unit: bp, basis: 'Window label and subdirectory of the delivery (bp); 0 means this column is not output; not used in the computation.'}
       depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and the subdirectory, not used in the computation.'}
-      sample_depths: {type: mapping, default: {}, basis: 'Cis contacts of each sample ({sample: contacts}); when given, every row says the depth ratio (larger over smaller) of the pairs in the ruler and of the step pairs (ruler_depth_ratio_min/max, across_depth_ratio_min/max, ruler_depth_ratios). A reading only: the verdict rule does not use it. The plan fills it from the depth rule''s depth read; full-depth rows only (the maps of a depth seed are at equal depth).'}
+      sample_depths: {type: mapping, default: {}, default_from: depth.sample_depths, basis: 'Cis contacts of each sample ({sample: contacts}); when given, every row says the depth ratio (larger over smaller) of the pairs in the ruler and of the step pairs (ruler_depth_ratio_min/max, across_depth_ratio_min/max, ruler_depth_ratios). A reading only: the verdict rule does not use it. The plan fills it from the depth rule''s depth read; full-depth rows only (the maps of a depth seed are at equal depth).'}
       result_key: {type: string, default: '', basis: 'Delivery subdirectory and analysis label; not used in the computation.'}
     reads_facts:
       pairs: []
@@ -44,7 +44,6 @@ operators:
       - {replicates: compared, at_least: 2, when: {within: [both, condition]}, otherwise: weak_evidence}
     checks: []
     report: []
-    sources: [replicate_noise.py, _filters.py]
     reference:
       source: none
       script: none
@@ -55,4 +54,4 @@ operators:
       - 'New layered set: adds orientation; every table carries the n_seeds and margin_max columns (empty when not summarized across seeds), and the tables of several analyses are combined into one on delivery.'
       - 'noise and strength columns: noise is the range of the within-condition replicate pairs (over seeds, the larger of that and the spread of the seed margins), strength is clear / marginal (|margin| < noise) / not_clear; rule and basis in measures/replicate_rule.yaml strength (the range as the small-sample measure of spread, Tippett 1925). The verdict itself is unchanged.'
       - 'declared pairs: pairs restricts the across set to the declared treated/control pairs (registry paired_control or batch, or the caller), the within sets and the rule unchanged; unpaired_verdict keeps the all-pairs verdict; paired_change gives each pair''s signed change and paired_log2_ratio its log2 ratio when the table has each sample''s own value.'
-      - 'single-sample sides: a condition with one sample no longer withholds the verdict when the other side has replicate pairs; it is judged against those and the evidence column says it is weak. no_replicates only when no side the judgment uses has a within pair. Before, any single side gave no_replicates, and the replicate requirement pushed agents to pool samples of unknown origin. With within=reference a single-sample condition is weak evidence as well (it was given clear with no word of it).'
+      - 'single-sample sides: a condition with one sample no longer withholds the verdict when the other side has replicate pairs; it is judged against those and the evidence column says it is weak. no_replicates only when no side the judgment uses has a within pair. Before, any single side gave no_replicates, and the replicate requirement pushed agents to pool samples of unknown origin. With within=reference a single-sample condition is flagged [single sample side] as well (it was given clear with no word of it).'

@@ -8,41 +8,77 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from ._class_comparison import compare
 from ._common import outputs, read_table, write_table
+from ._columns import column_of
 from .feature_association import sign_labels
 
 STATS = ['class_a', 'class_b', 'n_a', 'n_b', 'n_missing', 'n_unclassified', 'mean_a', 'mean_b', 'median_a', 'median_b',
          'median_difference', 'mean_difference', 'U', 'p', 'auc', 'not_evaluable']
+MULTICLASS_STATS = ['spearman_rho', 'spearman_p', 'reference_condition', 'reference_median', 'median_ratio']
 
 
-def compare(a, b):
-    """The statistics of two arrays of finite values."""
-    row = dict(n_a=len(a), n_b=len(b), mean_a=np.nan, mean_b=np.nan, median_a=np.nan, median_b=np.nan,
-               median_difference=np.nan, mean_difference=np.nan, U=np.nan, p=np.nan, auc=np.nan, not_evaluable='')
-    if len(a):
-        row.update(mean_a=float(a.mean()), median_a=float(np.median(a)))
-    if len(b):
-        row.update(mean_b=float(b.mean()), median_b=float(np.median(b)))
-    if not len(a) or not len(b):
-        row['not_evaluable'] = 'a class has no object with a value'
-        return row
-    u = stats.mannwhitneyu(a, b, alternative='two-sided')
-    row.update(median_difference=row['median_a'] - row['median_b'], mean_difference=row['mean_a'] - row['mean_b'],
-               U=float(u.statistic), p=float(u.pvalue), auc=float(u.statistic) / (len(a) * len(b)))
-    return row
+def compare_rest(frame, params):
+    """One row per observed class and by-group, plus a denominator from comparable reference tracks."""
+    by, strata = list(params['by']), list(params['reference_strata'])
+    profile = params.get('interval_profile', True)
+    reference = params['reference_condition']
+    background = params['reference_scope']
+    own = background == 'own_all'
+    if own:        # the genome-wide median of each group's own measured intervals (no reference condition needed)
+        strata = list(by)
+    if reference is not None and not own and ('condition' not in by or not set(strata) <= set(by)):
+        raise ValueError('the reference condition and reference strata must be columns in by')
+    records, baselines = [], []
+    groups = frame.groupby(by, sort=False, dropna=False) if by else [((), frame)]
+    for key, part in groups:
+        scope = dict(zip(by, key))
+        values = part._value.to_numpy(float)
+        labelled = part._class.notna().to_numpy()
+        finite = np.isfinite(values)
+        valid = labelled & finite
+        if own or (background == 'reference_all' and reference is not None and scope['condition'] == reference):
+            baselines.append({**scope, 'reference_median': part._value[finite].median()})
+        for label in sorted(part._class.dropna().unique(), key=str):
+            member = part._class.eq(label).fillna(False).to_numpy(dtype=bool)
+            focal, rest = values[valid & member], values[valid & ~member]
+            readout = compare(focal, rest)
+            if profile:
+                rho, p = np.nan, np.nan
+                if len(focal) and len(rest) and np.ptp(values[valid]):
+                    rho, p = stats.spearmanr(member[valid].astype(int), values[valid])
+                readout.update(spearman_rho=rho, spearman_p=p)
+            records.append(dict(scope, value=params['value_name'] or params['value_column'], class_a=label,
+                                class_b='all other classes', n_missing=int((labelled & ~finite).sum()),
+                                n_unclassified=int((~labelled).sum()), **readout))
+    columns = [*by, 'value', *STATS]
+    if not profile:
+        return pd.DataFrame(records, columns=columns)
+    table = pd.DataFrame(records, columns=[*columns, 'spearman_rho', 'spearman_p'])
+    table['reference_condition'] = None if own else reference      # own_all reads no reference condition
+    if reference is not None and background == 'reference_class':
+        strata.append('class_a')
+        baselines = table.loc[table.condition.eq(reference), strata + ['median_a']].rename(
+            columns={'median_a': 'reference_median'})
+    else:
+        baselines = pd.DataFrame(baselines, columns=[*by, 'reference_median'])
+    if baselines.empty:
+        table['reference_median'] = np.nan
+    elif strata:
+        medians = baselines.groupby(strata, sort=False, dropna=False, as_index=False).reference_median.median()
+        table = table.merge(medians, on=strata, how='left', sort=False)
+    else:
+        table['reference_median'] = baselines.reference_median.median()
+    table['median_ratio'] = table.median_a / table.reference_median.replace(0, np.nan)
+    return table[[*by, 'value', *STATS, *MULTICLASS_STATS]]
 
 
-def run(ctx, inputs, params):
-    obj = inputs['table'][0]
-    frame = read_table(obj.path)[0]
+def compare_pairs(frame, params):
     column, by = params['class_column'], list(params['by'])
-    labels = sign_labels(frame[column], column) if params['class_sign'] else \
-        frame[column].astype(object).where(frame[column].notna(), None)
     classes = list(params['classes']) or ([f'{column} > 0', f'{column} < 0'] if params['class_sign'] else [])
     pairs = [list(p) for p in params.get('class_pairs') or []] or [classes]
     if any(len(p) != 2 for p in pairs):
         raise ValueError(f'classes (or each of class_pairs) names the two classes compared (class_a, class_b); got {pairs}')
-    frame = frame.assign(_class=labels, _value=pd.to_numeric(frame[params['value_column']], errors='coerce'))
     rows = []
     for key, part in (frame.groupby(by, sort=False, dropna=False) if by else [((), frame)]):
         key = key if isinstance(key, tuple) else (key,)
@@ -54,10 +90,24 @@ def run(ctx, inputs, params):
             rows.append(dict(zip(by, key), value=params['value_name'] or params['value_column'], class_a=first,
                              class_b=second, n_missing=int((in_classes & ~ok).sum()),
                              n_unclassified=int((~in_classes).sum()), **compare(a, b)))
-    table = pd.DataFrame(rows, columns=[*by, 'value', *STATS])
+    return pd.DataFrame(rows, columns=[*by, 'value', *STATS])
+
+
+def run(ctx, inputs, params):
+    obj = inputs['table'][0]
+    frame = read_table(obj.path)[0]
+    column = column_of(frame.columns, params['class_column'])
+    labels = sign_labels(frame[column], column) if params['class_sign'] else \
+        frame[column].astype(object).where(frame[column].notna(), None)
+    frame = frame.assign(_class=labels, _value=pd.to_numeric(frame[column_of(frame.columns, params['value_column'])], errors='coerce'))
+    multiclass = params.get('one_vs_rest', False)
+    table = compare_rest(frame, params) if multiclass else compare_pairs(frame, params)
     meta = dict(parameters=params, source=obj.object_id,
                 test='scipy.stats.mannwhitneyu, alternative two-sided (exact for small samples without ties, else '
                      'normal approximation with tie and continuity correction, scipy defaults); objects taken as independent')
+    if multiclass and params.get('interval_profile', True):
+        meta.update(membership='scipy.stats.spearmanr with binary class membership on finite labelled intervals',
+                    baseline='median of comparable reference tracks\' medians, with the selected reference scope')
     # one file per use (result_key), so the delivered path does not depend on what else a plan compares
     where = 'result/class_comparison/' + params['result_key'] + '.parquet'
     return outputs({'comparison': write_table(ctx, where, table, meta, tsv=True)},

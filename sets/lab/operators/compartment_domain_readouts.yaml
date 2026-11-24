@@ -43,9 +43,6 @@ operators:
       - signal_normalizations
     checks: []
     report: []
-    sources:
-    - _common.py
-    - compartment_reference_classes.py
     reference:
       source: Existing measure_domains and compare_to_reference; fixed-coordinate
         reference comparisons

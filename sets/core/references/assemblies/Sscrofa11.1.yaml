@@ -1,0 +1,196 @@
+species: Sus scrofa
+coordinate_system: 0-based half-open
+source:
+  provider: Ensembl
+  release: 105
+  url: https://ftp.ensembl.org/pub/release-105/fasta/sus_scrofa/dna/Sus_scrofa.Sscrofa11.1.dna.toplevel.fa.gz
+  sha256: f385b472908f8622dbb4e0ba40261b5627fafef0839ff179a83ae02080728995
+  downloaded_utc: '2026-11-21'
+  ensembl_bsd_checksum: 4086
+  ensembl_blocks_1024: 735228
+  build_command: python build_pig_reference.py --root "$PIG_REFERENCE_ROOT" --registry "$PIG_REGISTRATION" --image "$CUSTARDPY_IMAGE"
+fasta:
+  path: Sscrofa11.1/genome.fa
+  external: true
+  size: 2543659422
+  mtime_ns: 1795272130202096312
+  sha256: 5ce7015af21e14fa463f251713644d486e62c166c0ce4eaf9de625bc468b4e84
+fai:
+  path: Sscrofa11.1/genome.fa.fai
+  external: true
+  size: 23225
+  mtime_ns: 1795272153010326997
+  sha256: c9cbf28ad75a981b951a85a7b5c7ed8d6bc5be403e0fca89e111ccdf9291391c
+chromsizes:
+  path: Sscrofa11.1/genome_table
+  external: true
+  size: 251
+  mtime_ns: 1795272153014327037
+  sha256: 446decd667ffc6ff17c5dcc307148cb0d0f314dd66bd7c732ad89e729d78ce3d
+  chromsizes:
+    '1': 274330532
+    '2': 151935994
+    '3': 132848913
+    '4': 130910915
+    '5': 104526007
+    '6': 170843587
+    '7': 121844099
+    '8': 138966237
+    '9': 139512083
+    '10': 69359453
+    '11': 79169978
+    '12': 61602749
+    '13': 208334590
+    '14': 141755446
+    '15': 140412725
+    '16': 79944280
+    '17': 63494081
+    '18': 55982971
+    X: 125939595
+    Y: 43547828
+    MT: 16613
+chrom:
+  path: Sscrofa11.1/chrom.tsv
+  external: true
+  size: 366
+  mtime_ns: 1795272153018327077
+  sha256: d7e8e065d873ac22a55b30c5457d726d59d649d7b58c0a19bee731a904e33d18
+  columns:
+  - chrom
+  - start
+  - end
+  - name
+  rows: 21
+default_view: chrom
+notes:
+- The full Ensembl toplevel FASTA is indexed. Tables cover the primary chromosomes 1 through 18, X, Y and MT, using their
+  Ensembl and Juicer spellings.
+- Whole-chromosome regions.
+gc:
+  5000:
+    path: Sscrofa11.1/gc.5000.parquet
+    external: true
+    size: 3246210
+    mtime_ns: 1795272187862668726
+    sha256: 04a122b8338be739b944363b745c23d05aa47986a7bb9678aafbea4f790e13b0
+    resolution: 5000
+    columns:
+    - chrom
+    - start
+    - end
+    - GC
+    rows: 487065
+    notes:
+    - bioframe.frac_gc(mapped_only=True); N excluded; all-N bins NaN
+  10000:
+    path: Sscrofa11.1/gc.10000.parquet
+    external: true
+    size: 1587043
+    mtime_ns: 1795272215390929937
+    sha256: 50f89ec389841391c60af28483a628836a62ef25ee37c48d1d1788ee665a7d54
+    resolution: 10000
+    columns:
+    - chrom
+    - start
+    - end
+    - GC
+    rows: 243538
+    notes:
+    - bioframe.frac_gc(mapped_only=True); N excluded; all-N bins NaN
+  20000:
+    path: Sscrofa11.1/gc.20000.parquet
+    external: true
+    size: 803595
+    mtime_ns: 1795272239767155178
+    sha256: 045774e428d1e49918c1f90143d2718986e496a5fad258288bb149668c8cf0ee
+    resolution: 20000
+    columns:
+    - chrom
+    - start
+    - end
+    - GC
+    rows: 121774
+    notes:
+    - bioframe.frac_gc(mapped_only=True); N excluded; all-N bins NaN
+  40000:
+    path: Sscrofa11.1/gc.40000.parquet
+    external: true
+    size: 431512
+    mtime_ns: 1795272262523360554
+    sha256: 49fb05ce12868bef39db8b327a52a8b08d6786c15185411cff65981ec1449757
+    resolution: 40000
+    columns:
+    - chrom
+    - start
+    - end
+    - GC
+    rows: 60894
+    notes:
+    - bioframe.frac_gc(mapped_only=True); N excluded; all-N bins NaN
+  100000:
+    path: Sscrofa11.1/gc.100000.parquet
+    external: true
+    size: 197926
+    mtime_ns: 1795272284191551913
+    sha256: 51daae1db79f4be5eed27f88802f996353ba18c993d9c65d7a1e89c1eece45f8
+    resolution: 100000
+    columns:
+    - chrom
+    - start
+    - end
+    - GC
+    rows: 24365
+    notes:
+    - bioframe.frac_gc(mapped_only=True); N excluded; all-N bins NaN
+  500000:
+    path: Sscrofa11.1/gc.500000.parquet
+    external: true
+    size: 60135
+    mtime_ns: 1795272305607737189
+    sha256: a30daee0a2ca4c6e5fca5298eb167e44cd4540b2cbc47096d9c1773a731eb10c
+    resolution: 500000
+    columns:
+    - chrom
+    - start
+    - end
+    - GC
+    rows: 4879
+    notes:
+    - bioframe.frac_gc(mapped_only=True); N excluded; all-N bins NaN
+bins:
+  5000:
+    path: Sscrofa11.1/bins.5000.parquet
+    external: true
+    size: 2510070
+    mtime_ns: 1795272187758667725
+    sha256: 27d9ce0185f7eb8184a590815acf6e78998d334f7d8d24196b31fb1d1ed45130
+  10000:
+    path: Sscrofa11.1/bins.10000.parquet
+    external: true
+    size: 1196731
+    mtime_ns: 1795272215338929450
+    sha256: 4b892e4ca5b9f38f007c4d08ba3a331bbe4055d1616ba17908aa7f692c57685b
+  20000:
+    path: Sscrofa11.1/bins.20000.parquet
+    external: true
+    size: 571285
+    mtime_ns: 1795272239735154885
+    sha256: 3ed7dff3cd1fd8aed442d6b67c5a05f6a0b445b128b5747c871afa54accfc449
+  40000:
+    path: Sscrofa11.1/bins.40000.parquet
+    external: true
+    size: 272214
+    mtime_ns: 1795272262491360269
+    sha256: aa07147e584f27fd0e8408844dae679c61c8ced00df28239cd736831039480a7
+  100000:
+    path: Sscrofa11.1/bins.100000.parquet
+    external: true
+    size: 61701
+    mtime_ns: 1795272284179551809
+    sha256: 38f4b2edb93cd2e523fc48f0a585c4b96f34e8ce523116e21692dc90745c7fcb
+  500000:
+    path: Sscrofa11.1/bins.500000.parquet
+    external: true
+    size: 14062
+    mtime_ns: 1795272305603737155
+    sha256: 03dd2378226a384e61a5f2ddf7b107ac1e4cd710ca213072ae56ff6746fd4423

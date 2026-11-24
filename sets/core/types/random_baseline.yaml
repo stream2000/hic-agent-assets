@@ -25,5 +25,6 @@ label_columns:
 - metric
 - against
 storage: parquet (+ tsv)
+shape: table
 identity_fields: []
 combine_checks: []

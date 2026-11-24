@@ -1,0 +1,18 @@
+format: 1
+kind: fragment
+name: domain-strength-each
+does: 'The same readout as domain-strength, on the fixed domains of each condition''s own pooled map (domains_from each_condition), under its own analysis name (domain_strength_each_condition), beside the readout on the control''s domains (domain-strength). Measures intra-domain contact O/E: each sample''s cis expected (parameters as tad_expected in the main set''s multi-condition-overview); over one set of fixed domains (between adjacent control boundaries of the pooled control map, chromosome ends excluded), the mean of the finite O/E values of the upper-triangle pixels inside each domain, averaged with equal weight over domains into one number per sample; arranged as |log2(Sa/Sb)| for every pair of samples, passed to the replicate-versus-replicate verdict.'
+inputs:
+  matrices: {type: matrix}
+  expected: {type: expected_table, basis: 'The cis expected of domain-strength on the control domains: the same denominator, computed once.'}
+  domains: {type: [boundary_set, tad_set, domain_set], count: {min: 1, max: 1}, basis: 'The fixed domains: the boundaries called on the pooled control map (domains between adjacent boundaries) or a domain set read as its intervals (the control''s pooled Arrowhead domains).'}
+parameters:
+  window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity). Null where the window does not choose the pooled positions (the registered domain ends: window.applies_with of the measure): computed once, and its tables have no window_bp column.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
+steps:
+- {id: values, operator: measure_domains, in: {matrix: matrices, expected: {from: expected, match: sample}, domains: domains}, for_each: matrices, params: {window: $window, depth_seed: $depth_seed, result_key: domain_strength_each_condition}}
+- {id: pairs, operator: sample_pair_difference, in: {values: values.summary}, params: {value: intra_domain_oe, difference: abs_log2_ratio, result_key: domain_strength_each_condition}}
+outputs:
+  summary: {type: metric_table, from: values.summary}
+  values: {type: feature_values, from: values.values}
+  pairs: {type: metric_table, from: pairs}

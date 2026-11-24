@@ -20,12 +20,14 @@ source:
 pair_value: fraction of sample a's boundaries retained in sample b
 fragment: boundary-retention
 output: pairs
+secondary_outputs: [{fragment: boundary-retention, output: retention_null}]
 depends:
 - call_boundaries
 - replicate_retention
 - random_positions
 - set_retention
 - chance_baseline
+- association_null
 - pair_contrast
 needs:
   samples: 2
@@ -124,6 +126,51 @@ delivers:
     analysis: boundary_retention
   note: Retention in B of as many random evaluable bins as A has calls, at each tolerance; whether retention is
     above random is p_above_random.
+- quantity: Retention against a circular-shift null per pair
+  table: association_null/boundary_retention.tsv
+  columns:
+  - branch
+  - depth_seed
+  - analysis
+  - window_bp
+  - statistic
+  - method
+  - alternative
+  - sample
+  - condition
+  - against_sample
+  - against_condition
+  - against
+  - class
+  - tolerance_bins
+  - tolerance_bp
+  - observed
+  - null_mean
+  - null_low
+  - null_high
+  - fold
+  - difference
+  - effect
+  - effect_kind
+  - p
+  - p_above
+  - p_below
+  - p_floor
+  - B
+  - seed
+  - n_observed
+  - n_against
+  - n_dropped_outside_universe
+  - unit
+  - source
+  - not_evaluable
+  note: 'Beside the observed retention, for every ordered pair at the main tolerance: sample A''s evaluable calls moved along each
+    chromosome as a block by one random offset (circular shift, spacing and counts kept; regioneR), B placements (1,000), and
+    the retention of each placement in B counted with the rule of replicate_retention. observed is the retention of the pair,
+    null_mean the mean over the placements with its 2.5-97.5 % range, fold the one over the other, p_above and p_below the
+    empirical p of each side, (1 + b) / (1 + B) and never below p_floor = 1 / (B + 1); p is the two-sided one. A pair
+    whose retention is above chance has fold above 1 and a small p_above. Rows with A and B in the same condition are
+    the replicate pairs. observed is the value of replicate_retention for the same pair and tolerance.'
 - quantity: Retention of the pooled control map's boundaries (secondary)
   table: set_retention/summary.tsv
   columns:
@@ -161,10 +208,15 @@ delivers:
     (same evaluable filter, same matching rule, main tolerance) for every ordered pair, so a reader sees whether
     the source changes the numbers. n_called_a is the number of evaluable registered calls of sample A. Not judged.
 limits:
+- text: 'The null moves A''s calls along the chromosome without regard to where boundaries can be measured: a placement can land in a
+    gap or a low-coverage region, where B has no call. The null mean is then somewhat low, the fold somewhat high and the p
+    somewhat small. The random baseline (random_baseline) draws only evaluable bins and avoids this, at the cost of the
+    spacing. The null reads the main tolerance only.'
+  when: {}
+  card: true
 - text: The random retention baseline was skipped. Give random_baseline as [enabled] to run it.
   when: {random_baseline: []}
-- text: 'A condition with a single sample has no replicate pair: its retention is given pair by pair and judged
-    against the other side''s replicate pairs only (weak evidence); when no side has two samples there is no threshold
+- text: 'A condition with a single sample has no replicate pair: its retention is given pair by pair and judged against the other side''s replicate pairs only ([single sample side]); when no side has two samples there is no threshold
     at all, and the cross-sample number is read against its chance level at each tolerance (the random baseline),
     which says whether boundaries are retained above chance, not whether the change exceeds replicate variation.'
   when:
@@ -191,41 +243,15 @@ limits:
   when: {random_baseline: [enabled]}
 plots:
 - operator: plot_pairs
-card_value:
-- table: set_retention/summary.tsv
-  where:
-    sample:
-      not: ''
-  rows_by:
-  - window_bp
-  - condition
-  value: frac_retained_any
-  of:
-  - n_retained_any
-  - n_evaluable
-  label: Control boundaries retained in each sample (retained / evaluable)
-- table: set_retention/summary.tsv
-  where:
-    sample: ''
-  rows_by:
-  - window_bp
-  - condition
-  value: frac_retained_any
-  of:
-  - n_retained_any
-  - n_evaluable
-  label: Retained in any replicate of the condition
-- table: set_retention/summary.tsv
-  where:
-    sample: ''
-  rows_by:
-  - window_bp
-  - condition
-  value: frac_retained_all
-  of:
-  - n_retained_all
-  - n_evaluable
-  label: Retained in every replicate of the condition
+summary:
+  rows:
+  - {table: replicate_retention/pairs.tsv, where: {analysis: {not: registered_calls}}, value: frac_retained_in_b, by: [window_bp, tolerance_bp], label: 'Fraction of one sample''s boundaries retained in another (a table of sample pairs, the control''s read towards the condition)'}
+  - {table: set_retention/summary.tsv, where: {analysis: [null, ''], sample: {not: ''}}, value: frac_retained_any, by: [window_bp, condition], contrast: false, label: Control boundaries retained in each sample (retained / evaluable)}
+  - {reading: 'window:w500k', table: replicate_retention/pairs.tsv, where: {analysis: {not: registered_calls}, window_bp: 500000}, value: frac_retained_in_b, by: [window_bp, tolerance_bp], label: Fraction of one sample's boundaries retained in another (500 kb window)}
+  direction: similarity
+  orientation: reference_to_condition
+  nulls:
+  - {table: association_null/boundary_retention.tsv, condition: sample, reference: against_sample, label: "Boundary retention against a random placement of the same boundaries (circular shift)"}
 depth_sensitive:
   sensitive: true
   basis: made of called boundaries, whose number follows depth (245 -> 288 at 8-fold lower depth in a small-data
@@ -235,6 +261,50 @@ depth_sensitive:
 family: boundary_retention
 golden:
 - boundary_family/
+readings:
+  window:
+    kind: sensitivity
+    says: the insulation window
+    options:
+    - name: w200k
+      says: a 200 kb window
+      sets:
+        window: 200000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: none
+      default: true
+    - name: w500k
+      says: a 500 kb window
+      sets:
+        window: 500000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: moderate
+      computed: beside
+  threshold_rule:
+    kind: school
+    says: the rule that turns the insulation track into boundaries
+    options:
+    - name: li
+      says: the cooltools rule, a Li threshold set on each sample's own boundary strengths (the library's default)
+      sets:
+        threshold: Li
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Li' (skimage threshold_li)
+      cost: none
+      default: true
+    - name: crane_delta
+      says: the Crane 2015 rule, the zero crossings of the delta vector of the insulation score, strength below 0.1 removed
+      sets:
+        threshold: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis)'
+      cost: cheap
+      computed: listed
 parameters:
   window:
     level: runtime_slot
@@ -264,13 +334,17 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+      where: "insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries. Li applied; Crane's delta rule is the `crane_delta` option"
     alternatives:
     - value: Otsu
       source:
         tool: cooltools
         version: 0.7.0
         where: insulation threshold='Otsu'
+    - value: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector of the insulation score (100 kb to the left minus 100 kb to the right), boundaries at its positive-to-negative zero crossings, boundary strength below 0.1 removed'
   support_fraction:
     level: profile_overridable
     default: 0.66
@@ -284,6 +358,12 @@ parameters:
     source:
       library: 'which registered calls are read when the registered boundaries are used (files.boundaries, or domain_ends:
         the registered domain calls)'
+    alternatives:
+    - value: domain_ends
+      source:
+        paper: zufferey2018
+        where: 'Results, Comparison of TADs identified by different callers (Fig. 4): compares TAD endpoints including
+          those of Arrowhead. Here the input is the dataset’s registered domain calls.'
   insulation.method:
     level: locked
     default: cooltools
@@ -305,6 +385,14 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+  call_boundaries.crane_flank_bp:
+    level: locked
+    default: 100000
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector is taken over 100 kb on each side of a bin; used only with threshold crane_delta'}
+  call_boundaries.crane_min_strength:
+    level: locked
+    default: 0.1
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): boundary strength < 0.1 were removed; used only with threshold crane_delta'}
   match_tolerance_bins:
     level: runtime_slot
     default: 1
@@ -327,6 +415,21 @@ parameters:
     default: 0
     source:
       library: seed of the random baseline, for reproducibility
+  null_draws:
+    level: runtime_slot
+    default: 1000
+    source:
+      library: random placements of the spatial null of retention; 1,000 is the count the sources use (Nakato 2023) and the default of the summary step; the p cannot go below 1/(null_draws + 1)
+    alternatives:
+    - value: 100
+      source:
+        tool: regioneR
+        where: permTest ntimes defaults to 100; the p then moves in steps of about 0.01
+  null_seed:
+    level: runtime_slot
+    default: 0
+    source:
+      library: seed of the spatial null of retention, for reproducibility
 id_parts:
   boundary_source:
     cases:

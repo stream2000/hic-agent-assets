@@ -1,6 +1,18 @@
 operators:
   set_retention:
     impl: set_retention.py
+    memory:
+      gb: 0.5
+      per_matrix_gb: 1.0
+      basis: >-
+        The per-position table is built in memory: one row per reference position, draw, sample or condition and
+        tolerance (about 0.6 GB a million rows in pandas). Its units are the binned tables it binds (the reference set
+        and each sample's calls), each held. Measured (memory sweep 2026-11-21, the
+        calls of one run with 100 random draws of its 4425 reference positions, tolerances 1, 2 and 5 bins): 13.05 GB with
+        14 samples (15 tables), 7.52 GB with 7 (8 tables), 1.7-6.6 GB with 10-50 draws; 0.5 GB plus 1.0 GB a table is
+        15.5 and 8.5 GB, 19 % and 13 % above. Another run started 15 such jobs at once, counted 3.0 GB each by the undeclared
+        default, and was killed at 48 GiB. The count follows the binned tables, not the draws or tolerances, so a job on
+        the fixed positions themselves (0.3-0.44 GB measured) is counted as a 100-draw one.
     does: 'Whether fixed positions are still called in each condition and sample. A sample retains a fixed position when the start of one of its evaluable calls is within match_tolerance_bins bins of it (inclusive; a bin = the width of the fixed position). Per position: how many replicates of each condition retain it, all retain, any retains, plus one row for each sample. The summary gives per condition and sample: number of positions, number evaluable, the count and fraction retained by all and by any, and the change in the number of evaluable boundaries each sample calls relative to the control condition''s replicate mean. With support (the measure_boundaries readings), the denominator counts only positions evaluable in every measured sample, the same denominator as compare_positions; without it all positions count. When the position set has a draw column (random_positions), each draw is computed separately; its per-position table is then written as parquet only (no TSV copy: one row per position, sample and draw, hundreds of MB as text, read only through the summary). Both tables have a reference_sample column giving the sample the fixed position set comes from (its sample fact: A for random positions drawn for sample A, the pooled map''s name for boundaries on the pooled control map; empty when there is no such fact); when run per A, it separates which rows belong to which A. The control condition need not have replicates. With tolerance_sweep_bins the positions are also matched at each of those tolerances, one block of rows per tolerance (tolerance_bp, tolerance_bins), the main tolerance first.'
     inputs:
       reference:
@@ -35,11 +47,11 @@ operators:
       result_key: {type: string, default: '', basis: 'Branch or analysis label and subdirectory of the delivered table; not used in the computation.'}
     reads_facts:
       reference: [sample, derivation, reference, binning]
-      calls: [sample, condition, derivation]
-      support: []
+      calls: [sample, condition, derivation, reference]
+      support: [reference]
     checks: []
     report: []
-    sources: [random_positions.py, _custardpy.py, interval_relations.py]
+    sources: [random_positions.py]
     reference:
       source: none
       script: assets/operators/boundary_change.py

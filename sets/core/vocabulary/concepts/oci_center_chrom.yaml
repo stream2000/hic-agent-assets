@@ -1,0 +1,4 @@
+name: oci_center_chrom
+type: bool
+unit: switch
+means: Subtract the chromosome median from the local/distal ratio.

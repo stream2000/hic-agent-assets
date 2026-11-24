@@ -1,0 +1,10 @@
+name: site_pair_motif_class
+list: site_pair_motif_classes
+type: string
+unit: orientation class
+item_choices: [convergent, divergent, tandem, tandem_forward, tandem_reverse, not_oriented]
+means: 'Motif orientation classes to pile up separately. Choose convergent, divergent, tandem, tandem_forward,
+  tandem_reverse or not_oriented. Give peak_sets and optionally motif_sets. An empty list measures all candidate
+  pairs together.'
+defaults:
+  default: []

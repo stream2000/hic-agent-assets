@@ -5,10 +5,9 @@ upstream of it (bins i-d .. i-1), B the sum to the d bins downstream (i+1 .. i+d
 
     DI = ((B - A) / |B - A|) * ((A - E)^2 / E + (B - E)^2 / E)
 
-(a positive DI = a downstream contact bias). The window rule is h1d 0.2.10's (calculateMetrics.py DirectionalityIndex.getDI):
-no value for a bin within d bins of a chromosome end, whose window would be cut. The statistic is Dixon's raw one: h1d
-returns sign * log1p of it, and leaves a bin with an empty side (min(A, B) == 0) without a value; here that bin has its
-value (the formula is defined whenever A + B > 0), and A == B gives 0.
+(a positive DI = a downstream contact bias). With ends='none', h1d 0.2.10's rule leaves bins within d bins of either
+chromosome end empty. With ends='cut_window', each flank uses the bins available at the end, as in Dixon's
+DI_from_matrix.pl:48–63. Either setting leaves DI empty when A + B = 0 and gives 0 when A = B > 0.
 
 A and B are formed from the pixel table, not a dense matrix (O(nnz) in memory). With weight NONE the values are the raw
 counts; with a balancing column the balanced values, where the contacts of a masked bin (weight NaN) are absent and the
@@ -32,12 +31,13 @@ def window_sums(bin1, bin2, value, n, d):
     return (np.bincount(j, weights=v, minlength=n), np.bincount(i, weights=v, minlength=n))   # j has i upstream of it; i has j downstream
 
 
-def directionality_index(upstream, downstream, d, valid=None):
-    """The DI of every bin from its A and B (see the module text); NaN within d bins of the ends and where A + B == 0."""
+def directionality_index(upstream, downstream, d, valid=None, *, ends='none'):
+    """Compute DI from A and B, leaving bins with no in-window contacts empty."""
     n = len(upstream)
     a, b = upstream.astype(float).copy(), downstream.astype(float).copy()
-    edge = np.arange(n)
-    cut = (edge - d < 0) | (edge + d >= n)
+    cut = np.zeros(n, dtype=bool)
+    if ends == 'none':
+        cut[:d] = cut[n - d:] = True
     if valid is not None:
         cut |= ~valid
     a[cut], b[cut] = np.nan, np.nan
@@ -59,6 +59,9 @@ def run(ctx, inputs, params):
     if window < bin_size or window % bin_size:
         raise ValueError(f'di_window {window} is not a multiple of the bin size {bin_size}: the window is whole bins')
     d = window // bin_size
+    ends = params.get('ends', 'none')
+    if ends not in ('none', 'cut_window'):
+        raise ValueError(f"ends must be 'none' or 'cut_window', got {ends!r}")
     weight = params.get('weight') or RAW
     if weight != RAW and weight not in clr.bins().columns:
         raise ValueError(f"the matrix of {obj.facts.get('sample')} has no balancing column {weight!r} "
@@ -84,14 +87,14 @@ def run(ctx, inputs, params):
         up, down = window_sums(px['bin1_id'].to_numpy('int64') - offset, px['bin2_id'].to_numpy('int64') - offset,
                                px[column].to_numpy(float), n, d)
         valid = None if weight == RAW else np.isfinite(bins[weight].to_numpy(float))
-        a, b, di = directionality_index(up, down, d, valid)
+        a, b, di = directionality_index(up, down, d, valid, ends=ends)
         frame = bins[['chrom', 'start', 'end']].copy()
         frame['chrom'] = frame.chrom.astype(str)
         frame['upstream'], frame['downstream'], frame['di'] = a, b, di
         frames.append(frame)
     table = pd.concat(frames, ignore_index=True)
     facts = dict(method='Dixon 2012 directionality index (sum form)', window=window, bin_size=bin_size, weight=weight,
-                 matrix=obj.object_id, chroms=scope)
+                 matrix=obj.object_id, chroms=scope, ends=ends)
     if 'sampling' in obj.facts:
         facts['depth_seed'] = obj.facts['sampling']['seed']
     settings = {'balance_scope': balance_scope(clr, obj, weight)} if weight != RAW else {'values': 'raw counts'}

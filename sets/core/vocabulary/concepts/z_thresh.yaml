@@ -1,0 +1,4 @@
+name: z_thresh
+type: float
+unit: value
+means: TADCompare differential boundary score threshold.

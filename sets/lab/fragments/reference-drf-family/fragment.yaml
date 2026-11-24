@@ -1,11 +1,13 @@
 format: 1
 kind: fragment
 name: reference-drf-family
+bin_size: follows
 does: 'Family for reference-relative DRF: measurement, independent-unit interval/effect selection, contiguous segments,
   reference transition relationships, aligned profiles and descriptive selected-window cosine.'
 inputs:
   matrices:
     type: matrix
+  tads: {type: tad_set, count: {min: 0, max: 1}}
   reference_matrix:
     type: matrix
     count:
@@ -58,17 +60,6 @@ parameters:
   effect_threshold:
     type: float
     basis: Strict abs(group mean DRF)>threshold combined with disjoint intervals; 0.7 in CustardPy and paper Methods.
-  interval_samples:
-    type: list[sample]
-    basis: Samples declared independent and counted in n. [] takes every registered sample on a side when the sides
-      come from the registry grouping (treated_groups, comparison_groups), else requires independent_units or verified
-      registry independence. A merged map registered as its own sample counts as that sample; maps the engine pooled
-      itself (pooled, members, source_samples facts) never count.
-    default: []
-  independent_units:
-    type: mapping
-    basis: Caller declaration mapping each independent sample to its independent unit. Duplicate units are rejected;
-      unnamed samples require interval_samples or verified registry independence.
   group_column:
     type: string
     basis: Column of the registry sample table whose values name the groups the two sides are taken from.
@@ -86,16 +77,9 @@ parameters:
     basis: Which groups select segments; [] screens all groups except reference_condition. Selection and similarity
       share samples and are descriptive, not independent validation.
     default: []
-  min_segment_bins:
-    type: int
-    basis: Minimum selected-bin count after joining touching bins, default 1 as CustardPy getBedfromList.
-  merge_direction:
-    type: string
-    basis: any joins touching selected bins even with opposite signs (CustardPy); same additionally requires same
-      sign.
   profile_flank_bins:
     type: int
-    basis: Number of bins on each side of segment midpoint, default 80 = 2 Mb at the paper 25 kb resolution; override
+    basis: Number of bins on each side of segment midpoint, default 20 = 500 kb at the paper 25 kb resolution (the authors' PC1 heatmap notebook); override
       with resolution.
   transition_flank_bp:
     type: int
@@ -103,7 +87,7 @@ parameters:
       zero uses exact half-open overlap.
   value_column:
     type: string
-    basis: Named GC-oriented reference/sample eigenvector column, default E1 as compartment_call and pc1_transitions.
+    basis: Column of the oriented reference or sample eigenvector. By default reads the E1 column, which holds the selected compartment axis.
   cosine_flank_bp:
     type: int
     basis: Distance on each side of selected segment midpoint for local relative-contact matrix cosine. Fig.7e uses
@@ -115,28 +99,28 @@ parameters:
     type: list[int]
     basis: Optional cluster counts on 1-median segment cosine using average linkage; [] gives pair distributions
       without clustering. This is descriptive grouping, not a significance test.
-  segment_calling:
-    type: string
-    default: native
-    basis: placeholder
   drf_similarity:
     type: string
-    basis: placeholder
+    basis: 'Headline similarity metric of the selected-region similarity table: cosine_then_pearson (Nakato 2023 Fig. 7e notebook csim.corr()) or cosine (plain pairwise cosine).'
   similarity_samples:
     type: list[sample]
-    basis: placeholder
+    basis: 'Samples included in selected-region similarity, in order; empty uses the compared conditions'' samples.'
     default: []
+  transition_profiles:
+    type: list[string]
+    default: []
+    basis: Give [enabled] for aligned PC1 and DRF profiles and sample PC1 tracks.
   pc1_samples:
     type: list[sample]
-    basis: placeholder
+    basis: 'Samples whose PC1 is computed for optional transition profiles besides the reference map; empty uses compared conditions or the standard treated representatives.'
     default: []
   similarity_labels:
     type: mapping
-    basis: placeholder
+    basis: 'Display labels (label -> sample) for the selected-region similarity table.'
   view:
     type: string
     basis: PC1 region view; chrom by default (no chromosome-arm dependency); existing compartment_call GC orientation.
-  compartment_axis: {type: string, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1, E1 of that region is withheld (NaN; coordinator B5 2026-11-20, it used to stop the run), and gc is the way to a compartment track there.'}
+  compartment_axis: {type: string, basis: 'Axis per region. e1_unless_off_axis (default) keeps the first vector in cooltools order (cooltools 0.7.0 eigs_cis sort_metric=None) unless its absolute Spearman ρ with the orientation track is below axis_floor (0.1, the library PC1 floor) and another vector beats it by axis_margin (0.1); a switch is named on the card. gc selects the largest absolute Spearman ρ whatever its size (Open2C 2024 Fig. 3C shows it with GC content). E1 never switches. CustardPy Juicer and imported CustardPy products use PC1.'}
   chroms:
     type: list[string]
     basis: Chromosomes selected by caller; [] reads all chromosomes of each matrix.
@@ -162,25 +146,16 @@ outputs:
   values:
     type: feature_values
     from: chain.values
-  bins:
-    type: metric_table
-    from: chain.bins
-  membership:
-    type: metric_table
-    from: chain.membership
   segments:
     type: metric_table
     from: chain.segments
-  script_segments:
-    type: metric_table
-    from: chain.script_segments
-    when: {equals: [$segment_calling, custardpy_script]}
   reference_pc1:
     type: pc1_track
     from: chain.reference_pc1
   tracks:
     type: pc1_track
     from: chain.tracks
+    when: {contains: [$transition_profiles, enabled]}
   transitions:
     type: boundary_set
     from: chain.transitions
@@ -190,6 +165,7 @@ outputs:
   profiles:
     type: metric_table
     from: chain.profiles
+    when: {contains: [$transition_profiles, enabled]}
   cosine_pairs:
     type: metric_table
     from: chain.cosine_pairs

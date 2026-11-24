@@ -4,8 +4,9 @@ unit: switch
 means: 'Switch: given [enabled], a plan that compares conditions also groups the samples by how their libraries
   are composed (cis fraction and distance-band shares of each matrix, library_batch_check) and compares those
   groups with the conditions: the card says on its first screen that batch structure may be present only when
-  the two groupings disagree. On by default; the engine turns it off when fewer than three samples are selected;
-  [] leaves it out.'
+  the two groupings disagree. On by default; the engine turns it off when fewer than three samples are selected,
+  and when its QC layer at qc_bin_size would need .hic conversions that no other step of the plan reads (the plan
+  page names it; an explicit batch_check or qc_bin_size keeps it on); [] leaves it out.'
 defaults:
   default:
   - enabled

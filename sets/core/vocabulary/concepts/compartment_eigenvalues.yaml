@@ -1,0 +1,6 @@
+name: compartment_eigenvalues
+type: list[string]
+unit: switch
+means: 'Given [enabled], delivers the cooltools cis eigenvalues.'
+defaults: {default: []}
+switch: true

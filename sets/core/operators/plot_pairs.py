@@ -23,7 +23,7 @@ from ._plotting import COLOURS, caption, figure, plt, show, wrap
 from .pair_contrast import GROUPS, judge
 
 WORDS = {'beyond_replicate_variation': 'beyond replicate variation', 'within_replicate_variation': 'within replicate variation',
-         'beyond_split_half_noise': 'beyond split-half noise only (weak evidence)', 'within_split_half_noise': 'within split-half noise',
+         'beyond_split_half_noise': 'beyond split-half noise only', 'within_split_half_noise': 'within split-half noise',
          'uncertain': 'seeds disagree', 'not_evaluable': 'not evaluable'}
 BRANCH = {'main': 'full depth', 'depth': 'same depth (every sample downsampled to one depth)'}
 SPAN = {'window_bp': 'window', 'tolerance_bp': 'tolerance', 'flank_bp': 'flank'}

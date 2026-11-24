@@ -1,0 +1,4 @@
+name: anchor_pair_min_distance
+type: int
+unit: bp
+means: Minimum midpoint separation of an alternate loop anchor pair.

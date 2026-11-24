@@ -67,7 +67,7 @@ def region(text):
     return chrom, start, end
 
 
-def figure(ctx, name, fig, data, formats, facts=None, stats=None):
+def figure(ctx, name, fig, data, formats, facts=None, stats=None, *, batches=None):
     """Save the figure (one file per format) and the data drawn; the registered file is the data table."""
     note = getattr(fig, 'caption', None)   # a caption under the panels (caption() below): its own band
     note = note and wrap(note, fig.get_figwidth() - 0.3)
@@ -80,7 +80,7 @@ def figure(ctx, name, fig, data, formats, facts=None, stats=None):
         if note:
             fig.text(0.01, 0.05 / fig.get_figheight(), note, ha='left', va='bottom', fontsize=9)
     dest = replace(ctx, staging=ctx.staging / 'result/plots')
-    path = write_table(dest, f'{name}.parquet', data.reset_index(drop=True), facts or {}, tsv=True)
+    path = write_table(dest, f'{name}.parquet', data, facts or {}, tsv=True, batches=batches)
     for fmt in formats:
         # no creation date or software stamp: the same data give the same file
         fig.savefig(dest.staging / f'{name}.{fmt}', dpi=150, bbox_inches='tight',

@@ -36,26 +36,28 @@ from .overview_science import BEDPE
 
 PAIR_COLUMNS = ['condition_a', 'sample_a', 'condition_b', 'sample_b', 'n_called_a', 'n_called_b', 'n_retained_in_b',
                 'frac_retained_in_b', 'not_evaluable']
-SUMMARY_COLUMNS = ['sample', 'condition', 'metric', 'value', 'not_evaluable', 'loop_source']
+DEPTH_COLUMNS = ["matched_cis_contacts", "target_cis_contacts"]
+SUMMARY_COLUMNS = ['sample', 'condition', 'metric', 'value', 'not_evaluable', 'loop_source', *DEPTH_COLUMNS]
 RESOLUTION_COLUMNS = ['sample', 'condition', 'resolution_bp', 'n_loops', 'share', 'loop_length_median_bp', 'n_total', 'loop_source']
 STATUS_COLUMNS = ['sample_a', 'condition_a', 'sample_b', 'condition_b', 'loop_index', 'feature_id'] + BEDPE + ['retained']
 
 
 def run(ctx, inputs, params):
     tolerance = params['match_tolerance_bins'] * params['bin_size']
-    calls, condition_of, source = {}, {}, {}
+    calls, condition_of, source, depths = {}, {}, {}, {}
     for obj in inputs['calls']:
         frame = read_table(obj.path)[0][BEDPE].copy()
         frame[['chrom1', 'chrom2']] = frame[['chrom1', 'chrom2']].astype(str)
         calls[obj.facts['sample']] = frame.reset_index(drop=True)
         condition_of[obj.facts['sample']] = obj.facts['condition']
         source[obj.facts['sample']] = obj.facts.get('loop_source', '')
+        depths[obj.facts['sample']] = {key: obj.facts.get(key) for key in DEPTH_COLUMNS}
     empty = 'cannot be estimated: 0 loops'
     summary = []
     for sample, frame in calls.items():
         reason = empty if frame.empty else ''
         summary += [dict(sample=sample, condition=condition_of[sample], metric='loop_count',
-                         value=float(len(frame)), not_evaluable='', loop_source=source[sample]),
+                         value=float(len(frame)), not_evaluable='', loop_source=source[sample], **depths[sample]),
                     dict(sample=sample, condition=condition_of[sample], metric='loop_length_median_bp',
                          value=float(np.median(loop_length(frame))) if len(frame) else np.nan, not_evaluable=reason,
                          loop_source=source[sample])]

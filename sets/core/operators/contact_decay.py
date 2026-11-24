@@ -17,12 +17,17 @@ def decay_logbins(frame, settings, density):
     """P(s) per sample in log-distance bins: within each chromosome (view regions of one chromosome
     together), raw contacts at the distances of a bin over the chromosome's raw cis total and over the
     bin's pixel count; then the equal-weight mean over chromosomes. Bin index floor(density * log10(distance));
-    distance 0 is not binned (it is in the total)."""
+    distance 0 is not binned (it is in the total). The raw sums leave out bins without a weight, so a chromosome
+    whose every bin is masked (a one-bin chromosome, chrM, a small one the balancing dropped) has no P(s): 0 / 0. It
+    is left out of the mean, as the slopes leave it out, and returned by name: (curve, {sample: [chromosomes]})."""
     chroms = {r[3]:r[0] for r in settings['view_regions']}
     frame = frame.assign(chrom=frame.region.map(chroms))
-    curves = []
+    curves, without = [], {}
     for (sample, chrom), part in frame.groupby(['sample','chrom'], sort=False):
         total = float(part.raw_sum.sum())
+        if total == 0:
+            without.setdefault(sample, []).append(chrom)
+            continue
         part = part.loc[part.distance_bp.gt(0)].copy()
         part['logbin'] = np.floor(density*np.log10(part.distance_bp.to_numpy())).astype(int)
         for index, bins in part.groupby('logbin'):
@@ -31,7 +36,7 @@ def decay_logbins(frame, settings, density):
     curve = pd.DataFrame(curves, columns=DECAY_SAMPLE_COLUMNS)
     if len(curve):
         curve = curve.groupby(['sample','logbin','low_bp','high_bp'], as_index=False).probability.mean()
-    return curve
+    return curve, without
 
 
 def slopes(table, meta, sample, condition, chroms, bins_per_decade, slope_ranges):
@@ -117,10 +122,15 @@ def run(ctx, inputs, params):
     branch = {'branch': 'depth', 'depth_seed': int(obj.facts['sampling']['seed'])} if 'sampling' in obj.facts else {}
     readouts = read_table(measured.files['metrics'])[0]
     write_table(metric_ctx, 'metrics.parquet', with_identity(readouts, branch) if branch else readouts, facts, tsv=True)
-    logbins = decay_logbins(curve, meta, params['bins_per_decade'])
+    logbins, without = decay_logbins(curve, meta, params['bins_per_decade'])
+    without = without.get(obj.facts['sample'], [])
     logbin_facts = dict(sample=obj.facts['sample'], bins_per_decade=params['bins_per_decade'],
                         quantity='per chromosome raw count.sum / raw cis total / n_total summed over each log bin; '
-                                 'equal-weight mean over chromosomes; distance 0 not binned')
+                                 'equal-weight mean over chromosomes; distance 0 not binned',
+                        chroms_without_valid_contacts=without)
+    if without:
+        logbin_facts['left_out'] = (f"{', '.join(without)}: no cis contact between bins with a weight (every bin "
+                                    'masked by the balancing), so no P(s); left out of the mean over chromosomes')
     logbin_path = write_table(metric_ctx, 'logbins.parquet', logbins, logbin_facts, tsv=True)
     slope_table = slopes(table, meta, obj.facts['sample'], obj.facts['condition'], params['chroms'],
                          params['bins_per_decade'], params['slope_ranges'])
@@ -134,5 +144,9 @@ def run(ctx, inputs, params):
                     'slopes': slope_path, 'logbins': logbin_path},
         {'expected': result.facts['expected'], 'curve': {'sample': obj.facts['sample']},
          'metrics': facts, 'slopes': slope_facts, 'logbins': logbin_facts},
-        {'n_distances': len(curve), 'settings': result.stats['settings'],
+        {'n_distances': len(curve), 'settings': result.stats['settings'], 'chroms_without_valid_contacts': without,
+         # the reply's Data: lines (one line for the samples that lack the same chromosomes)
+         'data_notes': [f"P(s) (contact_decay) leaves {', '.join(without)} out of its mean over chromosomes where no "
+                        'bin of them has a weight (no weighted cis contact, so no P(s)); which samples: the step\'s '
+                        'chroms_without_valid_contacts'] if without else [],
          **{k: result.stats[k] for k in ('unused_params', 'effective_params') if k in result.stats}})

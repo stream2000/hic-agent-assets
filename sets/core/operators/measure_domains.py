@@ -8,7 +8,6 @@ same ObsExpSnipper, expected and diagonal mask as the intra-domain mean. readout
 domain score of Krijger 2016: the balanced contacts with both ends in the domain over all balanced cis contacts
 with at least one end in it (the whole chromosome), each pixel once, diagonals below ignore_diags left out."""
 from pathlib import Path
-from types import SimpleNamespace
 
 import cooler
 import numpy as np
@@ -16,10 +15,10 @@ import pandas as pd
 from cooltools.api.snipping import ObsExpSnipper
 
 from . import measure_features
+from ._condition_rows import own_rows
 from ._common import COORDS, identity, one, outputs, read_table, with_identity, write_table
 from ._relocate import drop, relocate
 from .overview_science import BEDPE, safe
-from .tad_strength import reference_domains
 
 READOUTS = ('intra', 'adjacent', 'domain_score')
 
@@ -28,15 +27,15 @@ def run(ctx, inputs, params):
     readout = params.get('readout', 'intra')
     if readout not in READOUTS:
         raise ValueError(f"readout is one of {', '.join(READOUTS)}; got {readout!r}")
+    # a per-condition domain set (condition_boundaries): this sample's condition and window only
+    inputs = own_rows(ctx, inputs, params)
     if readout != 'intra':
         result = (block_readout if readout == 'adjacent' else score_readout)(ctx, inputs, params)
         if params.get('window') is not None:
             _label_window(ctx, result, int(params['window']))
         return result
     domains = inputs['domains'][0]
-    if domains.type == 'tad_set':
-        domains = staged_intervals(ctx, inputs, domains)
-    slots = {'domains': [domains], 'boundaries': []} if domains.type == 'domain_set' else {'domains': [], 'boundaries': [domains]}
+    slots = {'domains': [], 'boundaries': [domains]} if domains.type == 'boundary_set' else {'domains': [domains], 'boundaries': []}
     result = measure_features.run(ctx, {'matrices': inputs['matrix'], 'expecteds': inputs['expected'], **slots},
                                   dict({k: v for k, v in params.items() if k != 'readout'}, feature_kind='domain',
                                        window=None, support_fraction=None))
@@ -80,12 +79,14 @@ def block_readout(ctx, inputs, params):
     obj, expected = one(inputs, 'matrix'), one(inputs, 'expected')
     table, settings = read_table(expected.path)
     view = pd.DataFrame(settings['view_regions'], columns=COORDS + ['name'])
-    reference, domains = fixed_domains(inputs, view)
+    reference = one(inputs, 'domains')
     if reference.type == 'tad_set':
         raise ValueError('readout=adjacent reads the block between two neighbouring domains of a tiling; a TAD set '
                          '(Arrowhead domains, an imported TAD list) can nest and leave gaps, so its intervals have no '
                          'defined neighbours: give a domain set or a boundary set, or use readout intra or domain_score')
-    snipper = ObsExpSnipper(cooler.Cooler(obj.uri), table, view_df=view,
+    clr = cooler.Cooler(obj.uri)
+    domains = measure_features.fixed_domains(ctx, reference, view, clr.chromsizes.to_dict())
+    snipper = ObsExpSnipper(clr, table, view_df=view,
                             cooler_opts={'balance': settings['weight_column']},
                             min_diag=settings['ignore_diags'], expected_value_col='balanced.avg')
     size = int(settings['bin_size'])
@@ -111,37 +112,7 @@ def block_readout(ctx, inputs, params):
     return write_readout(ctx, obj, reference, params, pairs[BEDPE], pairs.region.to_numpy(), 'adjacent_domain_oe',
                          pairs.value.to_numpy(), pairs.n_valid.to_numpy(), pairs.n_total.to_numpy(), definition,
                          {'ObsExpSnipper min_diag': settings['ignore_diags'],
-                          'diagonal mask source': settings.get('diagonal_mask_source', 'expected table ignore_diags')})
-
-def interval_domains(frame, view):
-    """A TAD set's intervals (Arrowhead domains, an imported TAD list) as fixed domains, as given: each interval that lies
-    inside one view region takes that region's name; an interval crossing a region edge (a centromere with arms) cannot
-    be read with one region's expected and is left out. Exact duplicates are read once."""
-    frame = frame[COORDS].astype({'chrom': str}).drop_duplicates().reset_index(drop=True)
-    region = np.full(len(frame), None, dtype=object)
-    for r in view.itertuples(index=False):
-        inside = frame.chrom.eq(str(r.chrom)) & frame.start.ge(r.start) & frame.end.le(r.end)
-        region[(inside & pd.isna(pd.Series(region))).to_numpy()] = r.name
-    out = frame.assign(region=region)
-    return out.loc[out.region.notna()].sort_values(['chrom', 'start', 'end'], kind='stable').reset_index(drop=True)
-
-
-def staged_intervals(ctx, inputs, reference):
-    """The intra readout reads a domain set from a file: the TAD set's intervals written as one, with its object id."""
-    _, settings = read_table(one(inputs, 'expected').path)
-    view = pd.DataFrame(settings['view_regions'], columns=COORDS + ['name'])
-    path = Path(ctx.tmp) / 'tad_intervals.parquet'
-    interval_domains(read_table(reference.path)[0], view).to_parquet(path, index=False)
-    return SimpleNamespace(type='domain_set', path=path, object_id=reference.object_id, facts=reference.facts)
-
-
-def fixed_domains(inputs, view):
-    reference = one(inputs, 'domains')
-    if reference.type == 'tad_set':
-        return reference, interval_domains(read_table(reference.path)[0], view)
-    if reference.type == 'domain_set':
-        return reference, read_table(reference.path)[0][COORDS + ['region']].copy()
-    return reference, reference_domains(read_table(reference.path)[0], view)
+                          'diagonal mask source': settings.get('diagonal_mask_source', 'expected table ignore_diags')}, view)
 
 
 def score_readout(ctx, inputs, params):
@@ -151,9 +122,9 @@ def score_readout(ctx, inputs, params):
     obj, expected = one(inputs, 'matrix'), one(inputs, 'expected')
     _, settings = read_table(expected.path)
     view = pd.DataFrame(settings['view_regions'], columns=COORDS + ['name'])
-    reference, domains = fixed_domains(inputs, view)
-    domains = domains.reset_index(drop=True)
+    reference = one(inputs, 'domains')
     clr = cooler.Cooler(obj.uri)
+    domains = measure_features.fixed_domains(ctx, reference, view, clr.chromsizes.to_dict())
     weight, min_diag = settings['weight_column'], int(settings['ignore_diags'])
     intra = np.zeros(len(domains))
     total = np.zeros(len(domains))
@@ -189,10 +160,10 @@ def score_readout(ctx, inputs, params):
                       score='balanced contacts with both bins in the domain / balanced cis contacts with at least one bin in it, whole chromosome, upper triangle, each pixel once',
                       aggregation='mean of finite per-domain scores; equal domain weight')
     return write_readout(ctx, obj, reference, params, anchors, domains.region.to_numpy(), 'domain_score',
-                         score, valid, potential, definition, {'domain score diagonal mask': min_diag})
+                         score, valid, potential, definition, {'domain score diagonal mask': min_diag}, view)
 
 
-def write_readout(ctx, obj, reference, params, anchors, regions, metric, measured, valid, totals, definition, settings):
+def write_readout(ctx, obj, reference, params, anchors, regions, metric, measured, valid, totals, definition, settings, view):
     anchors = anchors.copy()
     anchors['feature_id'] = measure_features.feature_ids(anchors)
     sample = obj.facts['sample']
@@ -216,5 +187,7 @@ def write_readout(ctx, obj, reference, params, anchors, regions, metric, measure
              for name, frame in (('values', values[measure_features.VALUE_COLUMNS]),
                                  ('summary', summary.reindex(columns=measure_features.SUMMARY_COLUMNS)))}
     write_table(ctx, where + 'anchors.parquet', with_identity(anchors, ident), facts, tsv=True)
-    return outputs(files, facts={name: facts for name in files},
-                   stats={'n_features': len(anchors), 'n_samples': 1, 'settings': safe(settings)})
+    stats = {'n_features': len(anchors), 'n_samples': 1, 'settings': safe(settings)}
+    if notes := measure_features.interval_notes(obj, anchors, view):
+        stats['data_notes'] = notes
+    return outputs(files, facts={name: facts for name in files}, stats=stats)

@@ -1,11 +1,18 @@
 operators:
   fixed_loops:
     impl: fixed_loops.py
-    does: 'Each loop appears only once in a loop set (loop deduplication); given several sets, their union with each loop kept once. Reads in input order and concatenates; a loop is not kept again when it is on the same chromosome pair as an already kept loop and both start positions differ by at most match_tolerance_bins × bin_size (inclusive; the same pairing rule as match_loops and union_loops). Only intra-chromosomal loops are kept. Each kept loop records how many input sets have it within the tolerance (n_sets) and which samples (samples). Used to deduplicate fixed positions and each sample''s own calls (an external loop table may list the same loop several times). Kept loops stay in input order (not sorted): the shifted controls of measure_loops are drawn one by one in table row order, so a different order gives different controls.'
+    memory:
+      peak_gb: 1.0
+      basis: 'Reads loop tables only (no matrix), and its pairing (interval_relations.loop_pairs) is a windowed join on start1, so the peak follows the loops, not their square. Measured: 0.32 GB (the worker and its imports) for 116 loops, 0.36 GB for a 10,960-loop cooltools-dots list, 0.36-0.39 GB for per-sample lists of 16,000-37,000 loops (stand-ins built from a 26,236-loop HiCCUPS list), 0.47 GB for the union of seven such lists (190,000 loops in, 121,478 kept). The cartesian merge it replaced needed 4.1-20.7 GB for the same 16,000-37,000 loop lists (7 at once: about 84 GB, which the memory watchdog killed). The 1.0 GB covers the largest measured job twice over; no declared unit (matrices, bins, pixels) follows the number of loops.'
+    does: 'Each loop appears only once in a loop set (loop deduplication); given several sets, their union with each loop kept once. Reads in input order and concatenates; a loop is not kept again when it is on the same chromosome pair as an already kept loop and both start positions differ by at most match_tolerance_bins × bin_size (inclusive; the same pairing rule as match_loops and union_loops). Only intra-chromosomal loops are kept. Each kept loop records how many input sets have it within the tolerance (n_sets) and which samples (samples). Optionally filters input sets by condition (include_conditions, leave_out_condition), subtracts any loop matching an optional exclude loop set within the same tolerance (gained / condition-specific sets: called in B, not in A; Wutz 2017 Fig. 9D-F), and classifies/filters loops by anchor-midpoint span into declared distance_classes (for example 300 kb and 600 kb). Kept loops stay in input order (not sorted): the shifted controls of loop_pileup are drawn one by one in table row order, so a different order gives different controls.'
     inputs:
       sets:
         type: loop_set
         count: {min: 1}
+      exclude:
+        type: loop_set
+        count: {min: 0}
+        basis: 'Optional loop set(s) subtracted from the deduplicated sets: a loop matching any loop in exclude within match_tolerance_bins x bin_size at both ends is removed (called in sets, not in exclude — a gained / condition-specific loop set).'
     outputs:
       loops:
         type: loop_set
@@ -13,19 +20,24 @@ operators:
     params:
       match_tolerance_bins: {type: int, default: 1, unit: bins, basis: 'How many bins each start position may differ for two loops to count as the same loop (inclusive); as in match_loops.'}
       bin_size: {type: int, unit: bp, basis: 'Distance unit of match_tolerance_bins, usually the resolution at which the loops were called.'}
+      include_conditions: {type: list, default: [], basis: 'Optional condition names to keep from sets before deduplication (for example a treated condition for gained loops). Empty keeps every input set (default).'}
+      leave_out_condition: {type: string, default: '', basis: 'Optional condition whose sets are left out of sets before deduplication (the control, when building gained loops from the per-sample calls of every other condition). Empty leaves none out (default).'}
+      distance_classes: {type: list, default: [], basis: 'Optional loop length classes (anchor-midpoint span in bp) to label and keep loops by: scalar target lengths (for example [300000, 600000], within +-distance_class_tolerance_bp) or explicit closed intervals [[low_bp, high_bp], ...] (-1 = no upper bound). Empty keeps every loop without distance-class filtering (default).'}
+      distance_class_tolerance_bp: {type: int, default: 50000, unit: bp, basis: 'Half-width (bp) around each scalar target length in distance_classes (50 kb gives 250-350 kb for 300 kb and 550-650 kb for 600 kb). Ignored for explicit [low, high] pairs or when distance_classes is empty.'}
       depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and the subdirectory, not used in the computation.'}
-      result_key: {type: string, default: '', basis: 'Delivery subdirectory and analysis label; not used in the computation. With only one set, subdirectories are also split by its sample.'}
+      result_key: {type: string, default: '', basis: 'Delivery subdirectory and analysis label; not used in the computation. With only one set and no subtraction/condition filter, subdirectories are also split by its sample.'}
     reads_facts:
-      sets: [sample, called_on, reference, binning, derivation, detector, source]
+      sets: [sample, condition, called_on, reference, binning, derivation, detector, source, matched_cis_contacts, target_cis_contacts]
+      exclude: [sample, condition, detector, derivation, source]
     checks: []
     report: []
-    sources: [interval_relations.py, measure_features.py, loop_backgrounds.py, overview_science.py, _custardpy.py, tad_strength.py, loop_detector.py]
     reference:
       source: none
       script: assets/operators/interval_relations.py
       lines: 108-114
-      basis: 'Two loops are the same by the rule of match_loops and union_loops (the both-ends criterion of bedtools pairtopair -type both, with the distance between start positions in place of interval overlap after slop); greedy deduplication in input order. Written here. Fixed positions must be deduplicated.'
+      basis: 'Two loops are the same by the rule of match_loops and union_loops (the both-ends criterion of bedtools pairtopair -type both, with the distance between start positions in place of interval overlap after slop); greedy deduplication in input order. Written here. Fixed positions must be deduplicated; set subtraction (exclude) and distance classes use the same loop_pairs and loop_length helpers.'
       same:
       - 'Pairing calls interval_relations.loop_pairs directly; the n_sets and samples columns as in union_loops.'
       differs:
       - 'union_loops only deduplicates between different sets and keeps duplicate loops within one set; here those within one set are removed too.'
+      - 'Optional exclude input subtracts loops matching another set within tolerance (called in B, not in A); optional distance_classes classifies and filters loops by anchor-midpoint distance.'

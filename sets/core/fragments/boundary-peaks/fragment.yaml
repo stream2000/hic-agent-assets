@@ -18,14 +18,18 @@ parameters:
   random_seed: {type: int, basis: 'Seed of the random baseline, only for reproducibility.'}
   peak_replicates: {type: string, basis: 'How peak replicates of one condition are combined (reproducible, union, each).'}
   peak_flank_bins: {type: int, basis: 'Bins added on each side of a position (boundary, loop anchor) before looking for a peak.'}
+  null_draws: {type: int, default: 1000, basis: Number of random placements of a spatial null (the observed set moved along the genome); the p cannot go below 1/(null_draws + 1).}
+  null_seed: {type: int, default: 0, basis: 'Seed of the random placements of a spatial null, only for reproducibility.'}
 steps:
 - {id: universe, operator: random_positions, in: {intervals: reference, track: tracks}, params: {n_draws: $random_draws, seed: $random_seed, window: $window, support_fraction: $support_fraction}, why: 'Candidate bins for the random expectation: bins evaluable on every track.'}
 - {include: peak-overlap, as: overlap, bind: {sets: sets, peaks: peaks, tracks: tracks, reference: reference, status: status, universe: universe.universe, values: values}, params: {status_groups: [enabled], random_baseline: [enabled]}}
+- {id: peak_null, operator: association_null, in: {observed: sets, against: overlap.combined}, params: {statistic: match_fraction, match: overlap, tolerance_bins: $peak_flank_bins, B: $null_draws, seed: $null_seed, window: $window, result_key: boundary_peak_fraction}, why: 'Chance peak overlap beside the observed fraction: each sample''s evaluable boundaries moved along the chromosomes as a block (circular shift, spacing kept), widened by the same flank and overlapped with each condition''s combined peaks; the observed fraction, the null mean, the fold and the empirical p.'}
 outputs:
   rates: {type: overlap_table, from: overlap.by_reference_status}
   retained_vs_lost: {type: metric_table, from: overlap.retained_vs_lost}
   per_sample: {type: overlap_table, from: overlap.summary}
   per_sample_random: {type: random_baseline, from: overlap.random_baseline}
+  peak_null: {type: spatial_null, from: peak_null.association}
   set_members: {type: metric_table, from: overlap.set_members, when: $position_sets}
   set_registry: {type: metric_table, from: overlap.set_registry, when: $position_sets}
   set_rates: {type: metric_table, from: overlap.set_rates, when: $position_sets}

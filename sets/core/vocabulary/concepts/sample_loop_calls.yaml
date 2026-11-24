@@ -3,7 +3,7 @@ type: list[string]
 unit: switch
 means: 'Switch: given [enabled], each sample''s own loops are taken (called with cooltools dots, or its registered
   calls) for the quantities read from them: loop count, retained and gained loops, loop length, the anchor peak
-  fraction of retained and lost loops, length classes, and the union of the samples'' calls as secondary positions.
+  fraction of retained and lost loops, and length classes.
   With fixed positions (anchor_sets) and no registered sample loops it is off by default: strength and per-loop change are measured at the given positions and no sample is called; on by default otherwise. Give [enabled]
   when the question is about the called loops themselves (how many, which are new).'
 defaults:

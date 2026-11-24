@@ -1,5 +1,6 @@
 description: compartment bins
 storage: parquet (+ tsv)
+shape: table
 prefix: cbi
 identity_fields: []
 combine_checks: []

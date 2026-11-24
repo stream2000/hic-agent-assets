@@ -13,7 +13,7 @@ import bioframe
 import numpy as np
 import pandas as pd
 
-from ._common import (COORDS, chromsizes, describe, identity, outputs, read_table, require_shared_chroms,
+from ._common import (COORDS, chromsizes, describe, identity, match_chromosomes, outputs, read_table, require_shared_chroms,
                       with_identity, write_table)
 from .interval_relations import COLUMNS as RELATION_COLUMNS, features, loop_table, relation_pairs
 
@@ -106,7 +106,7 @@ def run(ctx, inputs, params):
             sizes_of = dict(n_right=len(other), n_right_input=right_input(right, condition, definition, len(other)))
             has, distance = np.zeros(len(frame), bool), np.full(len(frame), np.nan)
             count = np.zeros(len(frame), int)
-            require_shared_chroms(frame, other, describe(left), describe(right))
+            other = match_chromosomes(frame, other, left, right, require_shared=True)
             if params.get('right_midpoint', False):   # an annotation counts by its midpoint: the one base at (start + end) // 2
                 middle = (other.start + other.end) // 2
                 other = other.assign(start=middle, end=middle + 1)

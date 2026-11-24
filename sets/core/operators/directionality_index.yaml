@@ -1,7 +1,8 @@
 operators:
   directionality_index:
+    conversion_weight_param: weight
     impl: directionality_index.py
-    does: 'The directionality index (DI) of every bin of a contact map, per sample (Dixon et al. 2012, Nature 485:376): for a bin, A is the sum of the map''s values from the bin to the di_window bp upstream of it and B the sum to the di_window bp downstream (the bin itself left out), E = (A + B) / 2, and DI = ((B - A) / |B - A|) * ((A - E)^2 / E + (B - E)^2 / E); a positive DI = a downstream contact bias, near zero inside a domain''s middle, a sign change from negative to positive at a border. The window is whole bins; a bin within one window of a chromosome end has no value (its window would be cut), and neither does a bin with A + B = 0 or, with a balancing column, a masked bin. weight NONE reads the raw counts (the default: A and B are numbers of reads and the statistic is a chi-square form, so it scales with depth); a balancing column reads the balanced values, with the contacts of masked bins absent. One row per bin (chrom, start, end, upstream, downstream, di); no domain or border is called here.'
+    does: 'The directionality index (DI) of every bin of a contact map, per sample (Dixon et al. 2012, Nature 485:376). A and B sum contacts to the di_window bp upstream and downstream, excluding the bin itself. With E = (A + B) / 2, DI = sign(B - A) * ((A - E)^2 / E + (B - E)^2 / E). Positive DI indicates downstream bias. The window is whole bins. At chromosome ends, ends=none requires a full window on both sides, following h1d. ends=cut_window uses the available bins, following Dixon''s DI_from_matrix.pl. Both settings leave DI empty if A + B = 0 or a balancing weight masks the bin. Raw counts are the default and DI scales with their depth. The operator gives one row per bin with chrom, start, end, upstream, downstream and di.'
     inputs:
       matrix:
         type: matrix
@@ -22,6 +23,11 @@ operators:
         default: 2000000
         unit: bp
         basis: 'Half-width of the upstream and the downstream region of a bin (bp), whole bins. 2 Mb is Dixon et al. 2012''s window (the DI is roughly independent of the window above it, per the studies that use it: PMC4704492); h1d and HOMER default to 1 Mb.'
+      ends:
+        type: string
+        default: none
+        choices: [none, cut_window]
+        basis: 'none requires both full windows (h1d 0.2.10, calculateMetrics.py:236–250). cut_window sums the available bins at each end (Dixon et al. 2012, DI_from_matrix.pl:48–63).'
       weight:
         type: string
         default: NONE
@@ -34,19 +40,19 @@ operators:
       matrix: [sample, condition, replicate, reference, binning, members, sampling]
     checks: []
     report: [n_bins, n_defined]
-    sources: [_common.py, _chromnames.py, _juicer.py]
     reference:
-      source: 'Dixon et al. 2012 (the DI definition); CustardPy 3.6.1 image, h1d 0.2.10 `h1d one DI` (calculateMetrics.py DirectionalityIndex.getDI, lines 236-250; also used by HOMER''s window convention)'
-      script: /opt/micromamba/lib/python3.10/site-packages/h1d/calculateMetrics.py (image; function DirectionalityIndex.getDI)
-      lines: 236-250
-      basis: 'h1d is CustardPy''s DI program and is registered as the reference, but it cannot be called for this quantity: it returns sign * log1p of the Dixon statistic (line 246), where this measure is Dixon''s raw statistic (the form the study''s papers cite as "as described by Dixon 2012"; absolute and standard-score readouts of the DI depend on the form), and it leaves a bin with an empty side without a value. The reference run (core-set D references directionality_index) computes the DI with h1d in the image on the same maps and with a standalone numpy implementation of the formula and shows h1d = sign * log1p(this operator''s DI) to 5e-7 (its 6-decimal rounding) wherever h1d has a value.'
+      source: 'Dixon et al. 2012 (DI and cut_window) and h1d 0.2.10 in CustardPy 3.6.1 (none).'
+      script: 'DI_from_matrix.pl and h1d/calculateMetrics.py (DirectionalityIndex.getDI)'
+      lines: 'DI_from_matrix.pl:32–44, 48–76. calculateMetrics.py:236–250.'
+      basis: 'h1d writes log-transformed DI and omits bins with an empty flank. Dixon''s Perl script requires a dense text matrix, writes zero for empty bins after its starting row, and returns DI without the flank sums. This operator reads sparse cooler pixels and reports both sums and DI in one row per input bin. Golden references: core-set D directionality_index (h1d in the image on the same maps: h1d = sign * log1p(this operator''s DI) to 5e-7, its 6-decimal rounding, wherever h1d has a value; ends none) and core-set C directionality_index_cut_window (DI_from_matrix.pl run itself on mESC rep1 chr19, 40 kb raw, 2 Mb: equal to 1.1e-13 on every bin both define; ends cut_window).'
       same:
       - 'A, B, E, the sign and the statistic are h1d''s and Dixon''s: A = the d bins upstream, B = the d bins downstream of the bin, the bin itself left out, d = di_window / bin size.'
-      - 'No value within d bins of a chromosome end, and none where A or B is missing.'
+      - 'With none, bins within d bins of either chromosome end are empty, as in h1d.'
+      - 'With cut_window, each flank ends at the available chromosome bins, as in Dixon''s script.'
       - 'On raw counts, h1d''s cooler route (cooler dump --join, convert_JuicerDump_to_dense.py) and its Juicer route (juicer_tools dump observed NONE, convert_JuicerDump_to_dense.py) read the same counts as this operator''s raw route.'
       differs:
-      - 'The statistic is not log-transformed: h1d returns sign * log1p(statistic); this operator returns sign * statistic. The two orders are identical and the signs agree.'
+      - 'h1d returns sign * log1p(statistic). This operator returns sign * statistic.'
       - 'A bin with one side empty (min(A, B) = 0) has its value (the formula is defined when A + B > 0); h1d leaves it empty. A = B > 0 gives 0 (h1d: empty).'
       - 'h1d''s default window is 1 Mb; this operator''s is 2 Mb (Dixon).'
-      - 'The sums are formed from the pixel table, not a dense matrix; the numbers are the same.'
+      - 'Dixon''s Perl script skips rows before the first positive row sum (lines 32–48) and writes zero when A + B = 0 on a row it emits (lines 64–73). This operator retains every input bin and leaves DI empty when A + B = 0.'
       - 'h1d writes its value to 6 decimals; this operator keeps the double.'

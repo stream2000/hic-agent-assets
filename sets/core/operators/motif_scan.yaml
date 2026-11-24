@@ -1,0 +1,44 @@
+operators:
+  motif_scan:
+    impl: motif_scan.py
+    does: 'Sites of one motif (for example CTCF, JASPAR MA0139.1) in and around a set of peaks, scanned with FIMO (MEME suite 5.5.1) in its registered image. The peaks of every given peak set are pooled, widened by the motif width minus one on each side and merged, so every site that overlaps a peak lies wholly inside a scanned region: the sites are those of a genome-wide FIMO scan that overlap a peak. The sequences are read from the assembly''s registered genome FASTA (.fai index). The motif''s JASPAR count matrix is a file of the asset set (references/motifs/<motif>.jaspar), converted with jaspar2meme and scanned with fimo --text --thresh <p_threshold> on both strands, other FIMO options at their defaults (pseudocount 0.1, FIMO''s built-in DNA background, not the motif file''s uniform one). One motif_set: coordinates in the peaks'' chromosome spelling, strand, score, p_value and the matched sequence in its annotation table.'
+    inputs:
+      peaks:
+        type: peak_set
+        count: {min: 1}
+    outputs:
+      motifs:
+        type: motif_set
+        files: [motifs/coordinates.parquet, motifs/annotations.parquet]
+        identity:
+          reference: inherit
+    params:
+      motif: {type: string, default: MA0139.1, basis: 'Which registered motif matrix (references/motifs/<id>.jaspar) is scanned.'}
+      p_threshold: {type: float, default: 0.0001, basis: 'FIMO --thresh: a site is reported when its p-value is below this; 1e-4 is FIMO''s default.'}
+    reads_facts:
+      peaks: [condition, reference]
+    checks: []
+    report: [n_sites, n_regions, scanned_bp]
+    sources:
+    - ../references/motifs/MA0139.1.jaspar
+    container:
+      image: memesuite-5.5.1
+      memory:
+        peak_gb: 1
+        basis: 'Headroom, not the largest case: fimo --text streams its hits and holds one motif; the measured peak on the HeLa G1 CTCF and SMC3 peaks of chr21-22 (motif-orientation reference) was well under 1 GB.'
+      commands:
+        convert: [sh, -c, '/opt/meme/libexec/meme-5.5.1/jaspar2meme -bundle "$0" > "$1"', '{jaspar}', '{out}']
+        scan: [sh, -c, '/opt/meme/bin/fimo --text --thresh "$0" "$1" "$2" > "$3"', '{threshold}', '{meme}', '{fasta}', '{out}']
+        version: [/opt/meme/bin/fimo, --version]
+    reference:
+      source: 'FIMO (Grant, Bailey and Noble 2011, Bioinformatics 27:1017), MEME suite 5.5.1 image memesuite/memesuite:5.5.1; JASPAR MA0139.1 (CTCF)'
+      script: 'jaspar2meme -bundle MA0139.1.jaspar > MA0139.1.meme; fimo --text --thresh 1e-4 MA0139.1.meme <sequences>'
+      lines: the tools' command lines
+      same:
+      - 'The same programs and options as a direct scan: jaspar2meme -bundle on the JASPAR count file, fimo --text with the p-value threshold, both strands, FIMO''s default pseudocount (0.1) and its default background (the built-in NRDB DNA frequencies; checked: the hits differ from --bfile --motif--).'
+      - 'The stored direct run (FIMO on whole chr21 and chr22 of hg38, intersected with the peaks) is the golden reference: the sites overlapping a peak are the same, base for base, with the same strand and score.'
+      differs:
+      - 'Only the peaks widened by the motif width minus one are scanned, not the genome: the sites overlapping a peak are the same, the other sites are not looked for. FIMO''s q-values are not computed (--text), so nothing depends on the size of the scanned sequence.'
+      - 'Juicer MotifFinder (call_MotifFinder.sh) reads a precomputed genome-wide table (/opt/motiffiles/<build>.motifs.txt, FIMO p < 1e-3 per the loop_anchor_motifs registration); here the scan is run on the data''s assembly and threshold.'
+      dependencies:
+        fimo: 5.5.1

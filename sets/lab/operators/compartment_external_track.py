@@ -57,10 +57,10 @@ def run(ctx, inputs, params):
     frame, withheld = withhold_e1(frame, view, correlations, params.get('e1_on_mismatch', 'withhold'))
     declared = {k: obj.facts.get(k) for k in ('signal_name', 'signal_unit', 'signal_normalization', 'source', 'cell')}
     facts = dict(sample=obj.facts.get('sample'), condition=obj.facts.get('condition'), source_matrix=None,
-                 members=[obj.facts.get('sample')], orientation_basis='GC',
-                 orientation=dict(rule='the external PC1 is used as given; its sign is not changed. The Pearson r of '
+                 members=[obj.facts.get('sample')], orientation_basis='GC', correlation_metric='spearman', axis_candidates=1,
+                 orientation=dict(rule='the external PC1 is used as given; its sign is not changed. The Spearman ρ of '
                                        'the PC1 with GC is recorded per region and the PC1 counts as oriented in a '
-                                       'region where r > 0',
+                                       'region where ρ > 0',
                                   reason='A compartments are GC- and gene-rich',
                                   aligned='as supplied; checked against the same GC track as computed tracks',
                                   oriented_regions={n: (v['E1'] is not None and v['E1'] > 0)

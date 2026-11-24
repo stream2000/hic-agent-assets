@@ -1,0 +1,15 @@
+kind: variant
+name: rao_focal_subcompartments
+title: Rao focal chromosome subcompartment fit
+means: Fit one named autosome against the other selected autosomes, allowing up to 50 percent missing contacts in each row and column.
+extends:
+- group: compartment-family
+  measures: [subcompartment_states]
+  overrides:
+    row_scope:
+      default: single_chromosome
+      source: {paper: rao2014, where: 'Extended Procedures V.a.4'}
+    missing_cutoff:
+      default: 0.50
+      source: {paper: rao2014, where: 'Extended Procedures V.a.4'}
+golden: [subcompartment_states]

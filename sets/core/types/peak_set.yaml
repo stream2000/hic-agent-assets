@@ -1,5 +1,6 @@
 description: a set of ChIP-seq peaks (intervals) with declared condition/replicate/assembly/source
 storage: parquet (+ bed)
+shape: table
 prefix: pk
 identity_fields:
 - condition

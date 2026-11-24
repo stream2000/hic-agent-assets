@@ -1,6 +1,7 @@
 operators:
   tad_endpoints:
     impl: tad_endpoints.py
+    matrix_formats: [cooler, juicer_dense, juicer_hic]
     does: First and last bin of each caller-supplied reference TAD; duplicate and bookended intervals merged as
       classify_boundaries.sh.
     inputs:
@@ -11,7 +12,7 @@ operators:
           max: 1
       reference_matrix:
         type: matrix
-        count: *id001
+        count: {min: 1}
     outputs:
       boundaries:
         type: boundary_set
@@ -22,7 +23,7 @@ operators:
         basis: Width of each endpoint in bp; same as reference TAD resolution.
       chroms:
         type: list[string]
-        basis: Caller-selected chromosomes; empty means every matrix chromosome.
+        basis: Caller-selected chromosomes; empty means every TAD chromosome.
         default: []
     reads_facts:
       tads:

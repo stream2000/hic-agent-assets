@@ -1,0 +1,7 @@
+name: subcompartment_reference_set
+list: subcompartment_reference_sets
+type: string
+unit: external set name
+means: 'The registered reference partition the subcompartment classes are named against (an external set of type domain_set whose name column labels its intervals, declared with the role subcompartment_reference and the dataset''s assembly). The default is the set registered with that role; none registered = no class is named.'
+defaults:
+  default_from: external_sets.role:subcompartment_reference

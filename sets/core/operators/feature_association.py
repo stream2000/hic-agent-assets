@@ -5,7 +5,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from ._common import outputs, read_table, write_table
+from ._class_comparison import compare
+from ._common import align_chromosomes, data_chroms, outputs, read_table, require_bin_matches, write_table
+from ._columns import column_of
 
 STATS = ['n', 'n_missing', 'n_controls', 'spearman', 'spearman_low', 'spearman_high', 'spearman_p',
          'pearson', 'pearson_low', 'pearson_high', 'pearson_p', 'bootstrap_valid', 'not_evaluable']
@@ -33,7 +35,11 @@ def joined(x, y, keys, by, x_column, y_column, extra, same):
     if same:
         return left.assign(_y=x[y_column].to_numpy())
     right = y[on].assign(_y=y[y_column].to_numpy())
-    return left.merge(right, on=on, how='outer', validate='one_to_one')
+    return left.merge(right, on=on, how='outer', validate='one_to_one', indicator=coordinate_keys(on))
+
+
+def coordinate_keys(keys):
+    return {'chrom', 'start'} <= set(keys)
 
 
 def _ranks(a):
@@ -163,15 +169,78 @@ def associate(frame, by, x_name, y_name, x_column, y_column, strata=None, residu
     return pd.DataFrame(rows, columns=cols)
 
 
+def quantile_contrast(frame, by, params):
+    """One top-versus-bottom comparison per group, on complete pairs."""
+    q = params.get('quantile_contrast_cut')
+    if q is None or not 0 < q < 0.5:
+        raise ValueError('quantile_contrast_cut must be between 0 and 0.5 when quantile_contrast is enabled')
+    rows = []
+    groups = frame.groupby(by, sort=False, dropna=False) if by else [((), frame)]
+    for key, part in groups:
+        key = key if isinstance(key, tuple) else (key,)
+        x, y = part._x.to_numpy(float), part._y.to_numpy(float)
+        finite = np.isfinite(x) & np.isfinite(y)
+        x, y = x[finite], y[finite]
+        lower, upper = np.quantile(x, [q, 1 - q]) if len(x) else (np.nan, np.nan)
+        top, bottom = y[x > upper], y[x < lower]
+        binary = len(y) > 0 and np.isin(y, [0, 1]).all()
+        row = dict(zip(by, key), x=params['x_name'] or params['x_column'], x_column=params['x_column'],
+                   y=params['y_name'] or params['y_column'], y_column=params['y_column'],
+                   response='binary' if binary else 'numeric', quantile=q, top_cut=upper, bottom_cut=lower,
+                   n_top=len(top), n_bottom=len(bottom), n_missing=len(part)-len(x),
+                   n_middle=len(x)-len(top)-len(bottom), not_evaluable='')
+        if binary:
+            top_yes, bottom_yes = int(top.sum()), int(bottom.sum())
+            row.update(fraction_top=top_yes / len(top) if len(top) else np.nan,
+                       fraction_bottom=bottom_yes / len(bottom) if len(bottom) else np.nan)
+            if len(top) and len(bottom):
+                fisher = stats.fisher_exact([[top_yes, len(top) - top_yes],
+                                             [bottom_yes, len(bottom) - bottom_yes]], alternative='two-sided')
+                row.update(odds_ratio=fisher.statistic, p=fisher.pvalue)
+        else:
+            rank = compare(top, bottom)
+            row.update(mean_top=rank['mean_a'], mean_bottom=rank['mean_b'],
+                       median_top=rank['median_a'], median_bottom=rank['median_b'],
+                       U=rank['U'], auc=rank['auc'], p=rank['p'])
+        if not len(top) or not len(bottom):
+            row['not_evaluable'] = 'one or both quantile tails have no objects'
+        rows.append(row)
+    return pd.DataFrame(rows, columns=contrast_columns(by))
+
+
+def contrast_columns(by):
+    return [*by, 'x', 'x_column', 'y', 'y_column', 'response', 'quantile', 'top_cut', 'bottom_cut',
+            'n_top', 'n_bottom', 'n_missing', 'n_middle', 'fraction_top', 'fraction_bottom', 'odds_ratio',
+            'mean_top', 'mean_bottom', 'median_top', 'median_bottom', 'U', 'auc', 'p', 'not_evaluable']
+
+
 def run(ctx, inputs, params):
     x_obj, y_obj = inputs['x'][0], inputs['y'][0]
     x = read_table(x_obj.path)[0]
     same = y_obj.path == x_obj.path
     y = x if same else read_table(y_obj.path)[0]
     keys, by = list(params['keys']), list(params['by'])
+    params = {**params, 'x_column': column_of(x.columns, params['x_column']), 'y_column': column_of(y.columns, params['y_column'])}
     strata, residual, covariate = params['strata'], params['residual_strata'], params['residual_covariate']
     extra = [c for c in (strata, residual, covariate) if c]
+    genomic = not same and coordinate_keys([*keys, *by])
+    if genomic:
+        x_ref, y_ref = (obj.facts.get('reference') or {} for obj in (x_obj, y_obj))
+        x_assembly, y_assembly = (obj.facts.get('assembly') or ref.get('assembly')
+                                  for obj, ref in ((x_obj, x_ref), (y_obj, y_ref)))
+        if x_assembly and y_assembly and x_assembly != y_assembly:
+            raise ValueError(f"Coordinate keys need one assembly. {x_obj.object_id} uses {x_assembly} and "
+                             f"{y_obj.object_id} uses {y_assembly}. Supply both tables on the same assembly.")
+        x = x.assign(chrom=x.chrom.astype(str)) if 'chrom' in x else x
+        original_y = y
+        if 'chrom' in x and 'chrom' in y:
+            y = align_chromosomes(x, y, data_chroms(x_obj), data_chroms(y_obj))
     frame = joined(x, y, keys, by, params['x_column'], params['y_column'], extra, same)
+    coverage = {}
+    if genomic:
+        matches = int(frame.pop('_merge').eq('both').sum())
+        require_bin_matches(x, original_y, matches, f"track {y_obj.object_id}")
+        coverage['fraction_covered'] = matches / len(x) if len(x) else None
     reference = params['reference_condition']
     if reference is not None and 'condition' in by:
         frame = frame[frame.condition.ne(reference)]
@@ -193,5 +262,19 @@ def run(ctx, inputs, params):
     (ctx.staging / where).mkdir(parents=True, exist_ok=True)
     unused = {**({'reference_condition': 'by has no condition column'} if reference is not None and 'condition' not in by else {}),
               **({'strata_sign': 'no strata column given'} if params['strata_sign'] and not strata else {})}
-    return outputs({'associations': write_table(ctx, where + '/associations.parquet', table, meta, tsv=True)},
-                   {'associations': meta}, {'unused_params': unused} if unused else {})
+    files = {'associations': write_table(ctx, where + '/associations.parquet', table, meta, tsv=True)}
+    facts = {'associations': meta}
+    # Every declared output is written (the engine collects each one); off, the contrast table has no rows and the
+    # fragment does not deliver it (when: $quantile_contrast).
+    if params.get('quantile_contrast'):
+        contrast = quantile_contrast(frame, by, params)
+        contrast_meta = dict(parameters=params, x_source=x_obj.object_id, y_source=y_obj.object_id,
+                             cut='linear quantile on complete pairs; objects tied at either cut excluded',
+                             tests='two-sided Fisher exact for binary values, Mann–Whitney U for numeric values')
+    else:
+        contrast = pd.DataFrame(columns=contrast_columns(by))
+        contrast_meta = dict(parameters=params, x_source=x_obj.object_id, y_source=y_obj.object_id,
+                             computed=False, why='quantile_contrast is off')
+    files['contrast'] = write_table(ctx, where + '/quantile_contrast.parquet', contrast, contrast_meta, tsv=True)
+    facts['contrast'] = contrast_meta
+    return outputs(files, facts, {**coverage, **({'unused_params': unused} if unused else {})})

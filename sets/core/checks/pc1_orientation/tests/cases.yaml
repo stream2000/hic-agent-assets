@@ -1,30 +1,29 @@
 objects:
-  tracks:
-  - track
+  tracks: [track]
 params: {}
-# twin: E1 is the GC axis; replay: the same region after compartment_axis="gc" (E2 swapped into E1)
 facts:
   track:
+    correlation_metric: spearman
+    axis_candidates: 3
+    eigvec_index: {chrToy: 2}
     gc_correlation:
-      chrToy:
-        E1: 0.9
-        E2: 0.4
+      chrToy: {E1: 0.42, E2: 0.1}
 trap:
   track:
+    correlation_metric: spearman
+    axis: external
     gc_correlation:
-      chrToy:
-        E1: 0.02
-        E2: 0.96
+      chrToy: {E1: -0.4}
 negative:
   track:
+    correlation_metric: spearman
+    axis: external
     gc_correlation:
-      chrToy:
-        E1: -0.4
-        E2: 0.1
+      chrToy: {E1: 0.0}
 replay:
   track:
+    correlation_metric: spearman
+    axis: external
     gc_correlation:
-      chrToy:
-        E1: 0.96
-        E2: 0.02
-hint: 'In these regions E1 is not the GC (A/B) axis. (A computed track withholds E1 there and the run goes on; this stop is for a track used as supplied.) Rerun with one of: compartment_axis="gc" (each region takes the eigenvector most correlated with GC as its compartment track); view="arms" when the assembly has an arm table (an arm-to-arm difference can take E1); or keep E1 (the default) with accept=["pc1_orientation"] and say in the answer that these regions'' E1 may not be A/B. PC1 tracks you provided: remove them so they are computed with these settings.'
+      chrToy: {E1: 0.4}
+hint: Use a supplied PC1 track positively oriented to GC, or remove it to compute a compartment track from the map.

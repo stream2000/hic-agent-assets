@@ -42,9 +42,7 @@ operators:
     checks: []
     report: []
     sources:
-    - _common.py
     - measure_features.py
-    - compartment_reference_classes.py
     reference:
       source: Original Analysis/05_Eigen/annotateTAD.py and classifyTAD.sh; oldscripts/TADannotation.ipynb
         cell 2

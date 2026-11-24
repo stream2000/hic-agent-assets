@@ -1,0 +1,127 @@
+# What the composer (the engine's planner/compose/) needs to know of this set that is not in its measures, vocabulary,
+# fragments, variants or comparisons: the names of the matrix slots, the families whose verdicts read the split halves,
+# the label and batch checks, the columns of the time-course tables, the plot verbs' slots and columns. The engine
+# names none of them; it reads them here. Declared in assetset.yaml (composition:). Part of no operator's version.
+
+# The template inputs a family's matrix slots are bound to (maps: the sample maps; reference: the reference maps; halves: the
+# maps of the split halves; trans: a family input of maps that keep their trans contacts; native: the family input of .hic files).
+matrix_slots:
+  maps: matrices
+  reference: reference_matrices
+  halves: split_half_matrices
+  trans: trans_matrices
+  native: hics
+trans_draw:
+  scope: genome
+  cis_only: false
+sample_scope: [reference_condition, conditions, groups, exclude_samples, rebalance_samples, converted_balance]
+split_halves:
+  switch: split_half_samples
+  families: [boundary-family, decay-family, compartment-family]
+  # The operator that makes the two halves of one sample's map, and its own names: the input that takes the map, the parameters
+  # that name the half and the chromosomes.
+  operator: split_half
+  input_port: matrix
+  half_param: half
+  chroms_param: chroms
+# The same-depth block: the include that draws maps down to one depth (fragments/<include>), the names of its target input and its
+# two outputs, the template input that carries the target sample's map and the template parameter that names the target samples.
+same_depth:
+  seeds_param: same_depth_seeds
+  include: same-depth
+  target_port: target
+  target_slot: depth_reference_matrix
+  target_samples: depth_reference
+  maps_output: matrices
+  draws_output: draws
+# The comparison a call gets when it names none (comparisons/<name>.yaml).
+comparisons:
+  default: ordered_series
+checks:
+  label:
+    switch: label_check
+    measures: [sample_grouping, condition_separation]
+  batch:
+    switch: batch_check
+    measures: [library_batches]
+  side_evidence: side_evidence
+course:
+  order_param: condition_order
+  suffix: _course
+  step_columns: [branch, depth_seed, step, from_condition, to_condition, mean_from, mean_to, change, change_log2, verdict,
+    margin, noise, strength, call, difference_unit, step_difference, step_difference_min, step_difference_max, n_step_pairs,
+    ruler_condition, ruler_min, ruler_max, n_ruler_pairs, step_vs_ruler]
+  summary_columns: [branch, order, n_steps, calls, course, shape, strength]
+  sample_columns: [sample, condition, position, value, quantity, value_unit, sample_set]
+endpoint:
+  columns: [time_point, n_samples, reference_condition, scale, scale_unit, mean_value, reference_mean, effect, effect_pairs,
+    ruler_min, ruler_max, n_ruler_pairs, effect_vs_ruler, fraction_of_endpoint, fraction_min, fraction_max, fraction_status,
+    evidence]
+  summary_columns: [reference_condition, endpoint, n_points, scale, scale_unit, onset, onset_threshold, onset_evidence,
+    endpoint_effect, endpoint_vs_ruler, fractions, fraction_status, last_step, last_step_difference, ruler_max, last_step_vs_ruler,
+    onset_agreement, fraction_agreement, last_step_agreement, evidence]
+verdicts:
+  by: pair_contrast
+  # How a verdict step says whose split halves it reads (the planner narrows the split-half switch to those samples): the input
+  # slot that holds the halves; the parameter naming the control condition, whose halves it always reads; and the parameter
+  # value with which it reads the halves of every compared condition too.
+  reads_halves: {slot: halves, reference: reference_condition, both_sides: {param: within, value: both}}
+  keys: [value, direction, directional, within, orientation, filter]
+  between_switch: between_conditions
+# A measure's `summary:` (stage 3): the operator that writes it, the suffix of its step id (<measure>_summary), its output ports (each a
+# template output `<step>_<port>` marked summary_of), its input slots (tables: the measure's served outputs of the slot's types;
+# contrast: its verdict steps; judged: bound by the planner for the quality requirements), its parameter names, and the template
+# parameters it reads (the design rule's value, the test).
+summaries:
+  by: measure_summary
+  suffix: _summary
+  outputs: [levels, contrasts]
+  inputs: {tables: tables, contrast: contrast, nulls: nulls, judged: judged}
+  params: {measure: measure, summary: summary, reference: reference_condition, design: design, test: test, unit: unit,
+    readings: reading_values, requirements: requirements, scopes: scopes}
+  reads: {reference: reference_condition, design: comparison_design, test: comparison_test, scopes: part_scopes}
+plots:
+  pairs_verb: plot_pairs
+  slots:
+    plot_pairs: pairs
+    plot_table: tables
+    plot_apa: cells
+    plot_saddle: cells
+    plot_domain_pileup: cells
+    plot_decay: curves
+    plot_decay_ratio: ratios
+    plot_decay_slope_curve: slopes
+    plot_compartment_genome: tracks
+    plot_virtual4c: profiles
+    plot_gene_fraction: fractions
+    plot_motif_orientation: summary
+  columns:
+    plot_pairs: [pair_class, sample_a, sample_b, value]
+    plot_apa: [sample, offset_x, offset_y, value_mean]
+    plot_domain_pileup: [window_bp, sample, condition, annotation, row, col, value]
+    plot_saddle: [sample, group_i, group_j, log2_obs_over_exp]
+    plot_decay: [sample, condition, distance_bp, probability]
+    plot_decay_ratio: [condition, sample, distance_bp, log2_ratio]
+    plot_decay_slope_curve: [sample, condition, distance_bp, slope]
+    plot_compartment_genome: [sample, chrom, start, end, E1]
+    plot_virtual4c: [sample, condition, chrom, start, end, contact]
+    plot_boundary_classes: [feature_id, sample_a, sample_b, delta, class]
+    plot_direction_tracks: [track, chrom, start, end, sample_a, sample_b, sample, delta, value]
+    plot_gene_fraction: [condition, boundary_class, flank_bp, observed, random_q05, random_q95]
+    plot_motif_orientation: [loop_set, n_oriented, n_convergent, frac_convergent, random_mean, random_high]
+  kinds:
+    plot_pairs: per-pair plot (one point per pair of samples, verdict and margin in the title)
+    plot_table: plot
+    plot_apa: APA plot
+    plot_saddle: saddle plot
+    plot_decay: P(s) curve plot
+    plot_decay_ratio: P(s) ratio to control plot
+    plot_decay_slope_curve: local slope curve plot
+    plot_compartment_genome: genome-wide E1 plot
+    plot_virtual4c: virtual 4C plot
+    plot_domain_pileup: rescaled domain pileup heatmaps
+    plot_boundary_classes: per-boundary change heatmap and class fraction plot
+    plot_direction_tracks: track plot along the chromosome (with differential segments)
+    plot_gene_fraction: fraction-by-distance plot (with random quantile band)
+    plot_motif_orientation: orientation class bar plot (with random baseline)
+

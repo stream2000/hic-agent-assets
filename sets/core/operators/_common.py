@@ -25,8 +25,15 @@ def one(inputs, slot):
     return items[0]
 
 
+BIGWIG_SUFFIXES = (".bw", ".bigwig")
+
+
 def read_table(path):
     path = Path(path)
+    if path.suffix.lower() in BIGWIG_SUFFIXES:
+        raise ValueError(f"{path.name} is a bigWig signal track (adapter signal_bigwig): it is read per interval by "
+                         "bin_signal, with pyBigWig in its image; this step reads interval tables, so declare a bedGraph "
+                         "of the track (UCSC bigWigToBedGraph) with adapter signal_bedgraph for it")
     if path.suffix == ".parquet":
         table = pq.read_table(path)
         meta = json.loads((table.schema.metadata or {}).get(_META, b"{}"))
@@ -143,16 +150,32 @@ def _staged(ctx, name):
     return path
 
 
-def write_table(ctx, name, frame, meta=None, tsv=False):
+def write_table(ctx, name, frame, meta=None, tsv=False, *, batches=None):
+    """Write a frame, or use it to establish the schema for an iterable of row batches."""
     path = _staged(ctx, name)
     table = pa.Table.from_pandas(frame.reset_index(drop=True), preserve_index=False)
     metadata = dict(table.schema.metadata or {})
     metadata[_META] = json.dumps(content_facts(meta or {}), sort_keys=True, allow_nan=False).encode()
-    pq.write_table(table.replace_schema_metadata(metadata), path)
-    if tsv:
-        frame.drop(columns=[c for c in OBJECT_ID_COLUMNS if c in frame]).to_csv(
-            path.with_suffix(".tsv"), sep="\t", index=False, na_rep="NaN", float_format="%.17g")
+    table = table.replace_schema_metadata(metadata)
+    tsv_path = path.with_suffix(".tsv")
+    if batches is None:
+        pq.write_table(table, path)
+        if tsv:
+            _write_table_tsv(frame, tsv_path)
+    else:
+        with pq.ParquetWriter(path, table.schema) as writer:
+            if tsv:
+                _write_table_tsv(frame.iloc[:0], tsv_path)
+            for batch in batches:
+                writer.write_table(pa.Table.from_pandas(batch, schema=table.schema, preserve_index=False))
+                if tsv:
+                    _write_table_tsv(batch, tsv_path, mode="a", header=False)
     return path
+
+
+def _write_table_tsv(frame, path, **kwargs):
+    frame.drop(columns=[c for c in OBJECT_ID_COLUMNS if c in frame]).to_csv(
+        path, sep="\t", index=False, na_rep="NaN", float_format="%.17g", **kwargs)
 
 
 def write_json(ctx, name, value):
@@ -182,12 +205,12 @@ def reference(ctx, obj):
     return ctx.references[assembly]
 
 
-def gc_track(ctx, obj):
+def gc_track(ctx, obj, grid=None):
     size = obj.facts["binning"]["bin_size"]
     paths = reference(ctx, obj)["gc"]
     path = paths[size] if size in paths else paths[str(size)]
     frame, _ = read_table(path)
-    return in_data_spelling(ctx, obj, coordinates(frame), "GC table")[COORDS + ["GC"]]
+    return assembly_table(ctx, obj, coordinates(frame), "GC table", frame=grid)[COORDS + ["GC"]]
 
 
 def chrom_view(clr):
@@ -258,12 +281,13 @@ def describe(obj):
     return f"the {obj.type} of {sample}" if sample else f"the {obj.type} {str(obj.object_id)[:12]}"
 
 
-def reference_spelling(ctx, obj, table_names, what, names=None, frame=None):
+def reference_spelling(ctx, obj, table_names, what, names=None, frame=None, contigs=False):
     """{reference-table name: the data's spelling} for the chromosome names of one of the assembly's reference tables
     (what: e.g. 'GC table'). The data's names are names ({name: length} or a list), else data_chroms(obj, frame).
     chr9 / 9, chrM / MT meet when the lengths agree (_chromnames; the table's lengths are the assembly's). Raises when
     the data and the table share no name after that, instead of every lookup silently missing ({} when the data's
-    names are unknown)."""
+    names are unknown). contigs: the table is one of the assembly's own (GC, arms, sizes), so a contig the dataset
+    declares in contig_base counts as present when its base is (assembly_table adds its rows)."""
     data = (dict(names) if isinstance(names, dict) else {str(c): None for c in names}) if names is not None \
         else data_chroms(obj, frame)
     if not data:
@@ -271,9 +295,89 @@ def reference_spelling(ctx, obj, table_names, what, names=None, frame=None):
     table_names = [c for c in dict.fromkeys(map(str, table_names)) if c != "chrom"]
     sizes = _reference_sizes(ctx, obj)
     mapping = _chromnames.rename(table_names, data, sizes.to_dict() if sizes is not None else None)
-    _chromnames.require_shared(list(data), [mapping.get(c, c) for c in table_names], describe(obj),
-                               f"the {obj.facts['reference']['assembly']} {what}", twins=False)
+    spelled = [mapping.get(c, c) for c in table_names]
+    if contigs:
+        spelled += list(_contigs_on(obj, table_names))
+    try:
+        _chromnames.require_shared(list(data), spelled, describe(obj),
+                                   f"the {obj.facts['reference']['assembly']} {what}", twins=False)
+    except ValueError as error:
+        if not contigs:
+            raise
+        raise ValueError(f"{error}. A haplotype or other contig that lies on an assembly chromosome's coordinates "
+                         "(phased chrXmat / chrXpat on chrX) reads that chromosome's tracks when the dataset declares "
+                         "it: contig_base: {<contig>: <chromosome>} in its registration (data/registry/FIELDS.md)") from None
     return mapping
+
+
+def contig_base(obj):
+    """{contig: assembly chromosome} the dataset declares for obj's matrix (registry contig_base, carried in the
+    matrix's reference fact): a haplotype contig (chrXmat, chrXpat) lies on its base chromosome's coordinates, so it
+    reads the base's assembly tracks (GC, arms, sizes). {} when none is declared. The compile has checked that each
+    contig's length equals its base's in the assembly table."""
+    return dict((obj.facts.get("reference") or {}).get("contig_base") or {})
+
+
+def _contigs_on(obj, table_names):
+    """{contig: the table's name of its base} for the declared contigs whose base the table has (chromnames.key:
+    chrX and X are one)."""
+    by_key = {_chromnames.key(c): c for c in table_names}
+    return {c: by_key[_chromnames.key(b)] for c, b in contig_base(obj).items() if _chromnames.key(b) in by_key}
+
+
+def with_contigs(obj, table):
+    """An assembly table (chrom column) with each declared contig's rows added: its base chromosome's rows, on the
+    same coordinates, relabelled to the contig (a `name` that starts with the base's name, an arm X_p, takes the
+    contig's: chrXmat_p). The table unchanged when the dataset declares no contig_base."""
+    found = _contigs_on(obj, table.chrom.astype(str).unique())
+    parts = [table]
+    for contig, base in found.items():
+        if contig in set(table.chrom.astype(str)):
+            continue
+        rows = table.loc[table.chrom.astype(str).eq(base)].assign(chrom=contig)
+        if "name" in rows:
+            rows["name"] = [contig + n[len(base):] if str(n).startswith(base) else f"{contig}:{n}" for n in rows["name"]]
+        parts.append(rows)
+    return pd.concat(parts, ignore_index=True) if len(parts) > 1 else table
+
+
+def assembly_table(ctx, obj, table, what, names=None, frame=None):
+    """An assembly reference table (GC, arms) in obj's data spelling, with the dataset's declared contigs reading
+    their base chromosome's rows (with_contigs)."""
+    if frame is not None:
+        lengths = data_chroms(obj) or {}
+        names = {c: lengths.get(c) for c in frame.chrom.astype(str).unique()}
+    mapping = reference_spelling(ctx, obj, table.chrom.astype(str).unique(), what, names, contigs=True)
+    table = table.assign(chrom=table.chrom.astype(str).map(lambda c: mapping.get(c, c))) if mapping else table
+    return with_contigs(obj, table)
+
+
+def align_chromosomes(grid, track, grid_lengths=None, track_lengths=None):
+    """Use the grid's names for a track on the same assembly, preserving the track's coordinates."""
+    names = {c: (grid_lengths or {}).get(c) for c in grid.chrom.astype(str).unique()}
+    source = track.chrom.astype(str)
+    rename = _chromnames.rename(source.unique(), names, track_lengths)
+    return track.assign(chrom=source.replace(rename))
+
+
+def match_chromosomes(left, right, left_obj, right_obj, *, require_shared=False):
+    """Align right-hand geometry for matching while keeping the original rows available for delivery."""
+    def lengths(obj):
+        ref = obj.facts.get("reference") or {}
+        return None if ref.get("lengths") == "lower_bound" else data_chroms(obj)
+
+    aligned = align_chromosomes(left, right, lengths(left_obj), lengths(right_obj))
+    if require_shared:
+        require_shared_chroms(left, aligned, describe(left_obj), describe(right_obj))
+    return aligned
+
+
+def require_bin_matches(grid, track, matched, track_name):
+    """Require support for an exact coordinate lookup between nonempty inputs."""
+    if len(grid) and len(track) and not matched:
+        raise ValueError(f"No bin coordinates matched. Grid chromosomes: {_chromnames.show(grid.chrom)}. "
+                         f"{track_name} chromosomes: {_chromnames.show(track.chrom)}. "
+                         "Check chromosome spelling, assembly, bin size and bin endpoints.")
 
 
 def in_data_spelling(ctx, obj, table, what, names=None):
@@ -287,7 +391,10 @@ def chromsizes(ctx, obj, names=None, frame=None):
     sizes = _reference_sizes(ctx, obj)
     if sizes is None:
         raise KeyError(f"{obj.facts['reference']['assembly']} has no registered chromosome sizes")
-    return sizes.rename(index=reference_spelling(ctx, obj, sizes.index, "chromosome sizes table", names, frame))
+    sizes = sizes.rename(index=reference_spelling(ctx, obj, sizes.index, "chromosome sizes table", names, frame,
+                                                  contigs=True))
+    extra = {c: sizes[b] for c, b in _contigs_on(obj, sizes.index).items() if c not in sizes.index}
+    return pd.concat([sizes, pd.Series(extra, dtype="int64")]) if extra else sizes
 
 
 def chrom_lengths(ctx, obj, frame):
@@ -328,14 +435,17 @@ def on_analysed(frame, chroms, what, columns=('chrom',)):
 
 
 def evaluable_bins(ctx, obj, frame, window, support_fraction):
-    """Insulation bins whose score can be compared: finite, centre not bad, enough valid
-    pixels (support_fraction of the (window//bin)^2-1 possible) and window inside the chromosome."""
-    bin_size = int((frame.end - frame.start).iloc[0])
+    """Insulation bins whose score can be compared: finite, centre not bad, enough valid pixels and window inside the
+    chromosome. Enough valid pixels is cooltools 0.7.0 find_boundaries' rule: n_valid_pixels at least support_fraction
+    (its min_frac_valid_pixels) times the track's largest n_valid_pixels, the full diamond. That diamond has
+    (window//bin)^2 pixels less the ignored diagonals' corner (3 at ignore_diags 2: 1 pixel at a 2-bin window), so a
+    count fixed at (window//bin)^2 - 1 made every bin of a 2-bin window unevaluable."""
     support = frame[f"n_valid_pixels_{window}"].to_numpy(float)
+    full = np.nanmax(support) if len(support) else 0.0
     ends = chrom_lengths(ctx, obj, frame).to_numpy(float)
     return (np.isfinite(frame[f"log2_insulation_score_{window}"].to_numpy(float))
             & ~frame.is_bad_bin.to_numpy(bool)
-            & (support >= support_fraction * ((window // bin_size) ** 2 - 1))
+            & (support >= support_fraction * full)
             & (frame.start.to_numpy() >= window)
             & (frame.end.to_numpy() + window <= ends))
 
@@ -345,12 +455,56 @@ def gene_id_namespace(objs, given):
     (each set must then declare the same), else the one value every set declares in the registry. Undeclared or
     differing namespaces stop here, naming each set's declaration (custard pilot 11-16: every set declared the same
     namespace, yet the run stopped asking the caller for it)."""
+    declared = [(str(o.facts.get('source') or o.object_id), o.facts.get('gene_id_namespace')) for o in objs]
+    values = {value for _, value in declared}
     if given:
-        return given, False
-    declared = {str(o.facts.get('source') or o.object_id): o.facts.get('gene_id_namespace') for o in objs}
-    values = set(declared.values())
+        if not values or values == {given}:
+            return given, False
+        if len(values) == 1 and (value := next(iter(values))):
+            raise ValueError(f'gene_id_namespace={given} was given; the registry declares {value} on every gene set: '
+                             f'give gene_id_namespace={value} or leave it empty')
+        raise ValueError(f'gene_id_namespace={given} was given; gene sets must declare one shared namespace: '
+                         + ', '.join(f'{name}={value}' for name, value in declared))
     if len(values) == 1 and None not in values:
         return values.pop(), True
     raise ValueError('gene annotations, tested genes and processed DE need one gene ID namespace: declare the same '
                      'gene_id_namespace on each set in the registry, or give gene_id_namespace; declared: '
-                     + ', '.join(f'{k}={v}' for k, v in declared.items()))
+                     + ', '.join(f'{name}={value}' for name, value in declared))
+
+
+def one_spelling(objects, operator, why):
+    """Refuse maps that name the same chromosomes differently (chr1 / 1: _chromnames) where `operator` hands them to a
+    tool that reads every map under one set of names (`why`), instead of failing later on a missing chromosome."""
+    import cooler
+    spelled = {}
+    for obj in objects:
+        try:
+            names = tuple(str(c) for c in cooler.Cooler(obj.uri).chromnames)
+        except Exception:   # not a cooler: the tool's own reader says what it cannot read
+            continue
+        spelled.setdefault(names, []).append(obj.facts.get('sample') or obj.object_id)
+    if len(spelled) > 1 and len({tuple(map(_chromnames.key, n)) for n in spelled}) < len(spelled):
+        shown = '; '.join(f"{', '.join(samples)}: {_chromnames.show(names)}" for names, samples in spelled.items())
+        raise ValueError(f"{operator}: the maps spell their chromosomes differently ({shown}), and {why}. Register "
+                         "the maps with one spelling, or compare them through an operator that reads each map under its "
+                         "own names")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Fewer than an operator needs (the `min_n` class). An operator that needs n >= k samples, pairs, bins or points for a
+# value, and is handed fewer, writes its normal row with no value and these columns; it does not stop the step. The
+# engine gives data and the flag; the reader concludes (nothing here says "bad" or "fail"). `min_n` in the operator's
+# YAML names the minimum and its unit; the code states it again where it decides, through short_of().
+MIN_N_COLUMNS = ("n", "min_n", "not_evaluable")
+
+
+def short_of(n, minimum, unit, needed_for):
+    """None when n >= minimum; else the row columns of a value that cannot be computed: n seen, the minimum, and the
+    reason in words (`not_evaluable`, the column the summary reads): "2 samples needed for a correlation, 1 given".
+    `unit` is the plural noun (samples, bins, points); `needed_for` says what the minimum is for."""
+    n = int(n)
+    if n >= minimum:
+        return None
+    given = f"{n} given" if n else "none given"
+    return dict(n=n, min_n=int(minimum), not_evaluable=f"{minimum} {unit} needed for {needed_for}, {given}")
+

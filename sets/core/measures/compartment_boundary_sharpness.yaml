@@ -161,6 +161,7 @@ delivers:
   - sdc
   - edge_peak
   - sdc_valley
+one_school: 'The loop positions it reads come from the reference loop caller the data''s format chooses (reference_loop_caller: HiCCUPS on a .hic, cooltools dots on a cooler), and the sharpness is computed one way on the cooler map or the .hic''s Juicer dump; the other caller is chosen by naming reference_loop_caller, and the caller used is recorded in how.params.'
 limits:
 - text: 'Descriptive: no replicate rule is applied, so a difference in the dip is not said to exceed replicate variation.'
   when: {}
@@ -180,42 +181,32 @@ limits:
 - text: The peak and valley rule, the merge distance and how the dip is read are this library's choices (the source
     does not state them); changing them changes the values, compare within one parameter set.
   when: {}
-card_value:
-- table: boundary_sharpness/dips.tsv
-  where:
-    boundary_class: spanned_by_loop
-    reading: primary
-    sample_role: [boundary condition, control]
-  rows_by:
-  - boundary_condition
-  - sample_role
-  value: dip
-  label: 'Dip at boundaries spanned by loops (primary: each compared condition''s boundaries, read in its own samples and in the control''s)'
-  mean: true
-- table: boundary_sharpness/dips.tsv
-  where:
-    boundary_class: at_loop_anchor
-    reading: primary
-    sample_role: [boundary condition, control]
-  rows_by:
-  - boundary_condition
-  - sample_role
-  value: dip
-  label: Dip at boundaries at loop anchors (the contrast class, same boundaries)
-  mean: true
-- table: boundary_sharpness/dips.tsv
-  where:
-    boundary_class: spanned_by_loop
-    reading: reverse
-  rows_by:
-  - condition
-  value: dip
-  label: 'Dip at boundaries spanned by loops, reverse reading (the control''s own boundaries, read in every condition)'
-  mean: true
+summary:
+  rows:
+  - {table: boundary_sharpness/dips.tsv, where: {boundary_class: spanned_by_loop, reading: primary, sample_role: [boundary condition, control]}, value: dip, by: [boundary_condition, sample_role], label: 'Dip at boundaries spanned by loops (primary: each compared condition''s boundaries, read in its own samples and in the control''s)'}
+  - {table: boundary_sharpness/dips.tsv, where: {boundary_class: at_loop_anchor, reading: primary, sample_role: [boundary condition, control]}, value: dip, by: [boundary_condition, sample_role], label: 'Dip at boundaries at loop anchors (the contrast class, same boundaries)'}
+  - {table: boundary_sharpness/dips.tsv, where: {boundary_class: spanned_by_loop, reading: reverse}, value: dip, by: [condition], label: 'Dip at boundaries spanned by loops, reverse reading (the control''s own boundaries, read in every condition)'}
 family: compartment_boundary_sharpness
 golden:
 - compartment_boundary_sharpness
 parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:100000
+    source:
+      library: Existing compartment family map selection. The native sharpness tracks use 25 kb as in Rao et al. 2017.
+  reference_loop_caller:
+    level: runtime_slot
+    default_from: loops.reference_caller
+    source:
+      paper: rao2017
+      where: STAR Methods, Hi-C Data Processing and Evaluation of genome compartmentalization. Loops called by HiCCUPS.
+    alternatives:
+    - value: cooltools
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: dots API on the pooled control matrix at the analysis resolution.
   edge_peak_prominence:
     level: locked
     default: 50

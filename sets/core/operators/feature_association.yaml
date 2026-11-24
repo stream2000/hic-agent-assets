@@ -22,9 +22,12 @@ operators:
         type: metric_table
         files:
         - result/feature_association
+      contrast: {type: metric_table, files: [result/feature_association]}
     params:
-      x_column: {type: string, basis: 'Column of table x holding the first per-object quantity.'}
-      y_column: {type: string, basis: 'Column of table y holding the second per-object quantity.'}
+      quantile_contrast: {type: 'list[string]', default: [], basis: 'Compare y across the top and bottom quantiles of x.'}
+      quantile_contrast_cut: {type: [float, 'null'], default: null, basis: 'Fraction in each tail before ties are excluded. Required with quantile_contrast.'}
+      x_column: {type: string, basis: 'Column of table x holding the first per-object quantity. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
+      y_column: {type: string, basis: 'Column of table y holding the second per-object quantity. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
       x_name: {type: string, default: '', basis: 'Name of the first quantity in the x column of the table; empty = x_column.'}
       y_name: {type: string, default: '', basis: 'Name of the second quantity in the y column of the table; empty = y_column.'}
       keys: {type: 'list[string]', default: [feature_id], basis: 'Columns naming one object in both tables; feature_id is the library''s per-object key.'}
@@ -39,10 +42,11 @@ operators:
       interval_tail: {type: float, default: 0.025, basis: 'Quantile at each end of the bootstrap interval; 0.025 is the central 95% interval.'}
       result_key: {type: string, default: association, basis: 'Delivery subdirectory and analysis label; takes no part in computation.'}
     reads_facts:
-      x: []
-      y: []
+      x: [reference, assembly]
+      y: [reference, assembly]
+    min_n: {objects: 3}
     checks: []
-    report: []
+    report: [fraction_covered]
     reference:
       source: scipy.stats.spearmanr / pearsonr; percentile bootstrap (Efron 1979); partial correlation by residuals
       script: null
@@ -53,6 +57,7 @@ operators:
       - 'Residual lines: x and y each minus their category mean (or least-squares line on the covariate), then the
         same correlations; the p uses n - 2 - (categories - 1) or n - 3 degrees of freedom, as for a partial correlation.'
       differs:
+      - 'The optional quantile contrast uses NumPy linear quantiles and SciPy fisher_exact or the same mannwhitneyu computation as class_comparison. Rao 2017 Fig. 2D compares feature enrichment by recovery quantiles against all objects.'
       - 'Written here: no lab script computes it. The bootstrap resamples objects independently (no block structure)
         and recomputes residuals in every resample; a resample with a constant quantity is dropped and counted out
         of bootstrap_valid.'

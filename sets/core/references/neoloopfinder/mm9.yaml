@@ -1,0 +1,50 @@
+assembly: mm9
+gc:
+  path: mm9/neoloopfinder/mm9_1kb_GC.bw
+  external: true
+  size: 19336049
+  sha256: 9718f54c2e3af1004d72e9d66fe56b5946896d0470283dcc7f066d88f4af285f
+  source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/mm9_1kb_GC.bw
+mappability:
+  path: mm9/neoloopfinder/mm9_mappability_100mer.1kb.bw
+  external: true
+  size: 15435764
+  sha256: fe384125c3796fc1412a92ab3d0229cf87edef418af3180241b783869a15e024
+  source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/mm9_mappability_100mer.1kb.bw
+restriction_sites:
+  MboI:
+    path: mm9/neoloopfinder/mm9.MboI.npz
+    external: true
+    size: 51326570
+    sha256: 3d6a284cc4732f5302afe2d28964b92f9bb630fd08bf2ef0ae4bdfb0d15ef0d4
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/mm9.MboI.npz
+  DpnII:
+    path: mm9/neoloopfinder/mm9.DpnII.npz
+    external: true
+    size: 51326570
+    sha256: 3d6a284cc4732f5302afe2d28964b92f9bb630fd08bf2ef0ae4bdfb0d15ef0d4
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/mm9.DpnII.npz
+  HindIII:
+    path: mm9/neoloopfinder/mm9.HindIII.npz
+    external: true
+    size: 6592066
+    sha256: 47fba46b3c15d278d6b579b9aa64af45da202592bb92981b7eedb97fb9aaced0
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/mm9.HindIII.npz
+  BglII:
+    path: mm9/neoloopfinder/mm9.BglII.npz
+    external: true
+    size: 7285242
+    sha256: 0ab546c80bd8b505e782ad30aad5eb6c8c09ab4127381a6000abfc4bf2604440
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/mm9.BglII.npz
+  Arima:
+    path: mm9/neoloopfinder/mm9.Arima.npz
+    external: true
+    size: 112713114
+    sha256: 9fb399cb0cae9e7660aba7825ce2a77223cc195945f4f60d3b79d288c5357919
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/mm9.Arima.npz
+  uniform:
+    path: mm9/neoloopfinder/mm9.uniform.npz
+    external: true
+    size: 106200978
+    sha256: 0f8aa75dcb03620830fd6e3302b922c6bb717043e35554b054ddd1e0f36419a0
+    source: https://3dgenome.fsm.northwestern.edu/neoLoopFinder/mm9.uniform.npz

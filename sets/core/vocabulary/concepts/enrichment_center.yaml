@@ -1,0 +1,4 @@
+name: enrichment_center
+type: "bool"
+unit: switch
+means: "Compute fold enrichment using the center base of each interval (ChromHMM -center)."

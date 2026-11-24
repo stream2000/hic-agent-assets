@@ -1,0 +1,74 @@
+kind: measure
+measure: local_distal_ratio
+family: local_distal_ratio
+title: Local/distal contact quotient per window
+says: 'For each fixed map bin, divide the total raw cis contacts by the total raw trans contacts, so a high value means more local contacts. The cis-only option uses a caller-supplied cutoff to divide near cis by far cis. The corrected ratio applies chromosome median subtraction and smoothing subtraction when enabled. This is not the Chandra 2015 open chromatin index, which is the distal percentage (high means more distal): that is the sibling measure open_chromatin_index.'
+user_says:
+- compare local over distal contacts across genomic windows
+- divide each window's cis contacts by its trans contacts
+unit: Dimensionless quotient with optional chromosome and local offsets
+sign: none
+source: {paper: [chandra2015], tool: 'cooler raw counts and NumPy contact sums'}
+fragment: local-distal-ratio
+output: track
+depends: [contact_ratio_track]
+needs: {samples: 1}
+primary: Per-window local/distal ratio after the selected corrections.
+secondary: [Raw ratio before corrections, Raw local and distal counts, Total raw count used for filtering]
+baselines: []
+verdict: none
+fixed:
+  counts: 'Raw ditag counts with one contribution per partner bin at each focal window. A diagonal contact is counted once.'
+  bins: 'Fixed non-overlapping map bins, separation measured by bin starts. The focal chromosome selection does not limit its trans partners.'
+  missing: 'Zero total counts, zero distal counts and total raw counts above a supplied cap give missing ratios and are excluded from correction baselines.'
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:200000
+    source:
+    - {paper: chandra2015, where: 'Supplemental Experimental Procedures, Calculation of OCI, 200 kb windows.'}
+    - {library: 'Use the shared layer nearest 200 kb so callers can use other fixed-bin layers without resampling.'}
+  local_distance_bp:
+    level: runtime_slot
+    default: null
+    source:
+    - {paper: chandra2015, where: 'Supplemental Experimental Procedures, Calculation of OCI, main cis/trans quantitation.'}
+    - {tool: SeqMonk, version: 11e720b9194740d5ad52e80048fb30c910726988, where: 'HiCCisTransQuantitation.java, Include far-cis in trans count defaults to off.'}
+    alternatives:
+    - value: 20000000
+      source: {paper: chandra2015, where: 'Fig. S1E–F, set oci_distal_scope=cis and count cis distances at least 20 Mb as distal.'}
+  oci_distal_scope:
+    level: runtime_slot
+    default: genome
+    source:
+    - {paper: chandra2015, where: 'Main result Fig. 1E–G, comparison of local and genome-wide interactions.'}
+    - {tool: SeqMonk, version: 11e720b9194740d5ad52e80048fb30c910726988, where: 'HiCCisTransQuantitation.java, classify all same-chromosome pairs as cis when far-cis reclassification is off.'}
+    alternatives:
+    - value: cis
+      source: {paper: chandra2015, where: 'Fig. S1E–F, cis-only OCI discards trans and treats cis contacts at least 20 Mb away as distal.'}
+  oci_max_count:
+    level: runtime_slot
+    default: null
+    source:
+    - {paper: chandra2015, where: 'Calculation of OCI excludes extremely high ditag counts. No numerical cutoff is published.'}
+    - {library: 'Set a per-window total count cap when warranted by the input. The default leaves the high cutoff unset.'}
+  oci_center_chrom:
+    level: runtime_slot
+    default: true
+    source: {paper: chandra2015, where: 'Calculation of OCI subtracts each chromosome’s median.'}
+  oci_smoothing_bp:
+    level: runtime_slot
+    default: 20000000
+    source:
+    - {paper: chandra2015, where: 'Calculation of OCI uses smoothing subtraction with a 20 Mb window.'}
+    - {library: 'Subtract the mean of finite values within half the width in either direction on the same chromosome. Use available neighbors at edges. Zero disables it.'}
+golden: [local_distal_ratio/]
+delivers:
+- quantity: Raw and corrected local/distal ratio per bin
+  table: local_distal_ratio/track.tsv
+  columns: [sample, condition, feature_id, chrom, start, end, local_count, distal_count, total_count, raw_ratio, ratio]
+limits:
+- text: Genome scope needs a map with trans contacts and a null cutoff. Cis scope requires a positive local_distance_bp. Juicer-only maps use the engine's .hic to cooler conversion with raw counts.
+  when: {}
+- text: The quotient scale uses local divided by distal, so it runs opposite to the Chandra 2015 OCI (SeqMonk HiCCisTransQuantitation reports distal as a percentage of local plus distal, on individual reads); for that index use open_chromatin_index.
+  when: {}

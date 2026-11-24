@@ -1,0 +1,76 @@
+kind: measure
+measure: cis_trans_probability
+title: Cis contact probability by distance and trans chromosome baselines
+family: cis_trans_probability
+says: 'For each sample, compare the cis distance curve of each focal chromosome with contact probabilities between
+  chromosomes on the same scale. Following Lieberman-Aiden et al. 2009 Fig. 2A, divide the raw cis count in each
+  linear 1 Mb distance band by (chromosome length − band midpoint) × 1 Mb. Divide each unordered raw trans
+  chromosome-pair count by the product of its chromosome lengths in bp. All curves and baselines are raw contact
+  counts per bp². The trans aggregate pools partner counts over their summed opportunities. The overall trans
+  mean gives equal weight to each unordered pair in scope. Each sample is descriptive.'
+user_says:
+- compare long-distance cis contact probability with trans contacts to assess chromosome territories
+- plot intrachromosomal contact probability against distance with the maximum, aggregate and minimum trans baselines
+- reproduce the contact probability normalization in Lieberman-Aiden 2009 Figure 2A
+unit: raw contacts per bp²
+sign: none
+source:
+  paper: [lieberman_aiden2009]
+  tool: cooler 0.9.3 raw pixel counts and chromosome lengths
+fragment: cis-trans-probability
+output: probabilities
+secondary_outputs:
+- {fragment: cis-trans-probability, output: trans_pairs}
+- {fragment: cis-trans-probability, output: trans_baselines}
+depends: [cis_trans_probability]
+baselines:
+- Per focal chromosome, maximum, pooled aggregate and minimum over its trans partners.
+- Mean across unordered trans chromosome pairs in scope.
+primary: Per-sample linear cis distance curve with trans baselines in counts per bp².
+secondary:
+- Raw numerator and length-product denominator for every trans pair.
+- Trans baselines per chromosome across the full scope.
+verdict: none
+fixed:
+  cis denominator: (chromosome length − midpoint of the 1 Mb distance band) × 1 Mb
+  trans denominator: product of the chromosome lengths in bp
+  grid convention: 'Use the separation of matrix bin starts and half-open bands [low, high). Omit the main diagonal.
+    The first band [0, 1 Mb) is omitted on a 1 Mb grid and uses positive offsets only on a finer grid.
+    Bands whose midpoint reaches or exceeds the chromosome end are omitted.'
+delivers:
+- quantity: Cis contact probability and trans baselines on the same scale
+  table: cis_trans_probability/probabilities.tsv
+  columns: [sample, condition, chrom, chrom_length_bp, distance_low_bp, distance_high_bp, distance_mid_bp,
+            cis_contacts, cis_possible_bp2, cis_probability, trans_max, trans_aggregate, trans_min, trans_mean]
+  note: 'One row per supported band of each focal chromosome. The counts approximate the original read-pair separations using matrix diagonals.'
+- quantity: Trans contact probability of each unordered chromosome pair
+  table: cis_trans_probability/trans_pairs.tsv
+  columns: [sample, condition, chrom1, chrom2, observed, possible_bp2, trans_probability]
+- quantity: Trans baselines by chromosome and mean from all pairs
+  table: cis_trans_probability/trans_baselines.tsv
+  columns: [sample, condition, chrom, trans_max, trans_aggregate, trans_min, trans_mean]
+  note: 'Each chromosome in scope gets its partner baselines, including chromosomes without supported cis distance bands.'
+limits:
+- text: 'Requires two or more chromosomes in scope and a fixed matrix grid of 1 Mb or finer. Juicer maps use the engine’s cooler conversion.'
+  when: {}
+- text: 'Raw counts retain differences in sequencing depth. The three baselines compare cis and trans within the same sample.'
+  when: {}
+summary:
+  rows:
+  - {table: cis_trans_probability/probabilities.tsv, value: cis_probability, by: [chrom, distance_mid_bp, condition], label: Cis contact probability by distance band (raw contacts per bp squared)}
+  - {table: cis_trans_probability/trans_baselines.tsv, value: trans_aggregate, by: [chrom, condition], label: Pooled trans probability of each chromosome (raw contacts per bp squared)}
+  - {table: cis_trans_probability/trans_baselines.tsv, value: trans_max, by: [chrom, condition], beside: true, label: Highest trans probability of any partner}
+golden: [cis_trans_probability]
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution
+    source: {library: 'Use the finest shared layer, as in decay_curve. The caller can pin the grid for the 1 Mb distance bands.'}
+  cis_chroms:
+    level: runtime_slot
+    default: []
+    source: {library: 'Keep the same trans scope while choosing focal cis curves. The paper illustrates this readout on chr1.'}
+  cis_trans_probability.cis_distance_bin_width:
+    level: locked
+    default: 1000000
+    source: {paper: lieberman_aiden2009, where: 'Supporting Online Material, linear 1 Mb distance bins for Figure 2A.'}

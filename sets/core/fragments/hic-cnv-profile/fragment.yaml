@@ -1,0 +1,32 @@
+format: 1
+kind: fragment
+name: hic-cnv-profile
+does: One NeoLoopFinder copy-number profile per sample at full raw depth.
+inputs:
+  matrices: {type: matrix, require_balance: false}
+parameters:
+  chroms: {type: 'list[string]', basis: Chromosomes to report after the genome-wide fit.}
+  cnv_enzyme: {type: string, choices: [MboI, DpnII, HindIII, BglII, Arima, uniform], basis: Restriction enzyme used to make the map.}
+  cnv_segments: {type: 'list[string]', default: [], basis: Enable the secondary HMM segmentation.}
+  cnv_seed: {type: int, basis: Random seed for the optional segmentation.}
+  cnv_ploidy: {type: int, basis: Ploidy and neutral copy-number state for segmentation.}
+steps:
+- id: infer
+  operator: neoloopfinder_cnv
+  for_each: matrices
+  in: {matrix: matrices}
+  params: {chroms: $chroms, cnv_enzyme: $cnv_enzyme}
+  why: Fit the package's genome-wide coverage model on raw contacts against GC, mappability and restriction-site density.
+- id: segment
+  operator: neoloopfinder_cnv_segments
+  when: $cnv_segments
+  for_each: infer.native
+  in: {profile: infer.native}
+  params: {chroms: $chroms, cnv_seed: $cnv_seed, cnv_ploidy: $cnv_ploidy}
+  why: Train on the whole-map profile before reporting segments from the requested chromosomes.
+outputs:
+  profile: {type: metric_table, from: infer.profile}
+  summary: {type: metric_table, from: infer.summary}
+  segments: {type: metric_table, from: segment.segments, when: $cnv_segments}
+  segment_states: {type: metric_table, from: segment.segment_states, when: $cnv_segments}
+  segment_summary: {type: metric_table, from: segment.segment_summary, when: $cnv_segments}

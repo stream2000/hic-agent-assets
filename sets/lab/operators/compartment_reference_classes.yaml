@@ -44,8 +44,6 @@ operators:
       - reference
     checks: []
     report: []
-    sources:
-    - _common.py
     container:
       image: custardpy-3.6.1
       commands:

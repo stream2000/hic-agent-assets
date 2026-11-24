@@ -2,8 +2,8 @@ kind: measure
 measure: boundary_transition_relation
 title: Boundaries and A/B compartment transitions
 says: 'Each sample''s own boundary calls are matched to the control boundaries of the pooled control map and classed
-  as retained, lost or gained; then the share of retained and gained boundaries that lie at an A/B transition of
-  the same sample''s PC1 is reported (boundary start within transition_tolerance_bins compartment bins of the transition).
+  as retained, lost or gained; then the share of retained and gained boundaries on jointly evaluable insulation bins that lie at an A/B transition of
+  the same sample''s PC1 is reported (boundary start within transition_tolerance_bp of the transition, 100 kb by default: a distance in bp, not a number of compartment bins).
   Same definition as boundary_relations in the main library''s multi-condition-overview (residual, transitions,
   retained_near_transitions, new_near_transitions); descriptive only, no verdict. Each share comes with a random
   baseline drawn as the insulation random baseline is: per draw, on each chromosome as many bins as the sample''s
@@ -12,7 +12,7 @@ says: 'Each sample''s own boundary calls are matched to the control boundaries o
   95% range, fold over random and one-sided empirical p on each side. Not judged against replicate variation.'
 user_says:
 - are the retained and gained boundaries close to A/B compartment transitions
-unit: fraction (boundaries at a transition / all boundaries of that class)
+unit: fraction (eligible boundaries at a transition / eligible boundaries of that class)
 sign: none
 source:
   paper:
@@ -37,14 +37,16 @@ derived:
     resolution: 'Each family''s own resolution: boundaries on the boundary family''s bins (bin_size), transitions
       on the compartment family''s bins (compartment_bin_size); no resampling.'
     positions: A transition is where two adjacent finite bins have opposite PC1 signs, and its interval is the right-hand
-      bin; a boundary whose start lies within transition_tolerance_bins compartment bins of the transition interval
-      (ends included) counts as at the transition, tolerance_bp = compartment bin x transition_tolerance_bins.
+      bin; a boundary whose start lies within transition_tolerance_bp of the transition interval's start
+      (inclusive) counts as at the transition, 100 kb by default whatever the compartment bin size is (the source
+      pads each compartment edge by 100 kb on 25 kb compartments); tolerance_bp of the delivered tables is that distance.
     windows: Matched once per insulation window of the boundary family (the derived step is in the boundary family's
       window block); the E1 track has no window, and every window reads the same one.
     random positions: 'Drawn on the boundary family''s bins: only bins evaluable in every sample''s insulation track
       at that window (support_fraction, the rule call_boundaries uses), so the random positions avoid the regions
-      no boundary can be called in; same chromosomes and counts as the boundaries; each draw scored against the
-      same sample''s transitions with transition_tolerance_bins.'
+      no boundary can be called in. The observed retained and gained boundaries use those same bins and each draw
+      preserves their chromosome counts. Each draw is scored against the
+      same sample''s transitions with transition_tolerance_bp.'
 fragment: boundary-transition-relation
 output: retained_near_transitions
 depends:
@@ -93,10 +95,10 @@ delivers:
     analysis:
     - retained_near_transitions
     - new_near_transitions
-  note: 'Read only the rows with side=query: one row per retained (analysis=retained_near_transitions) or gained
+  note: 'Read only the rows with side=query: one row per jointly evaluable retained (analysis=retained_near_transitions) or gained
     (new_near_transitions) boundary; classification=retained means at an A/B transition of the same sample (n_matches
     is the number of transitions matched). Fraction = retained rows / all query rows per sample and window. tolerance_bp
-    is compartment bin x transition_tolerance_bins.'
+    is transition_tolerance_bp.'
 - quantity: Each sample's retained, lost and gained boundaries against the control boundaries
   table: match_boundaries/summary.tsv
   columns:
@@ -122,6 +124,7 @@ delivers:
   - sample
   - condition
   - near_set
+  - near_tolerance_bp
   - n_reference
   - n_near
   - n_retained_near
@@ -136,9 +139,9 @@ delivers:
   - p_association
   where:
     analysis: retention
-  note: 'One row per sample and window, over the control boundaries counted (evaluable in every measured sample),
-    a boundary being near when a transition of the same sample starts within transition_tolerance_bins compartment
-    bins of its start. The two directions are different numbers with different denominators: frac_near_given_retained
+  note: 'One row per sample and window, over all called control boundaries,
+    a boundary being near when a transition of the same sample starts within transition_tolerance_bp of its start
+    (near_tolerance_bp, in bp). The two directions are different numbers with different denominators: frac_near_given_retained
     = P(near | retained) = n_retained_near / (n_retained_near + n_retained_far), the share of the retained control
     boundaries at a transition; frac_retained_given_near = P(retained | near) = n_retained_near / (n_retained_near
     + n_lost_near), the share of the control boundaries at a transition that are retained. The odds ratio and the
@@ -156,6 +159,7 @@ delivers:
   - condition
   - set
   - near_set
+  - near_tolerance_bp
   - n_counted
   - n_set
   - n_set_near
@@ -172,9 +176,8 @@ delivers:
   where:
     analysis: retention
   when: subset_name,peak_sets,position_sets
-  note: 'Only with subset_name (a set of position_sets). One row per sample and window, over the control boundaries
-    counted (evaluable in every measured sample): frac_set_near is the share of the named subset within transition_tolerance_bins
-    compartment bins of an A/B transition of the same sample, frac_rest_near that of the rest of the counted boundaries,
+  note: 'Only with subset_name (a set of position_sets). One row per sample and window, over all called control boundaries: frac_set_near is the share of the named subset within transition_tolerance_bp
+    (near_tolerance_bp) of an A/B transition of the same sample, frac_rest_near that of the rest of the counted boundaries,
     frac_all_near that of all of them (the background); fold_over_all = frac_set_near / frac_all_near, fold_over_rest
     = frac_set_near / frac_rest_near; odds_ratio and the two-sided Fisher exact p are subset against rest. The subset
     is the caller''s own named rule (the registry of position_sets says which); a small subset has a wide range,
@@ -206,11 +209,12 @@ delivers:
   - p_above_random
   - p_below_random
   - universe
+  - tolerance_bp
   note: One row per sample and window. observed is the share of the sample's retained boundaries at an A/B transition
     (frac_query_matched of match_boundaries/summary.tsv, analysis retained_near_transitions); random_mean, random_low,
     random_high are the mean and central 95% range of the same share over random_draws draws of random evaluable
     bins; p_above_random small = more boundaries at transitions than random positions. n is the number of retained
-    boundaries.
+    boundaries on bins evaluable in every insulation track.
 - quantity: Share of gained boundaries at A/B transitions against random positions
   table: chance_baseline/new_near_transitions_baseline.tsv
   columns:
@@ -230,6 +234,7 @@ delivers:
   - p_above_random
   - p_below_random
   - universe
+  - tolerance_bp
   note: The same for the sample's gained boundaries (analysis new_near_transitions).
 limits:
 - text: 'Full depth only: the two families downsample each on its own scale, the same seed is not the same draw,
@@ -241,69 +246,82 @@ limits:
     against its random range.'
   when: {}
   card: true
-- text: 'Two directions of one association: the shares above are P(near a transition | retained) (of the sample''s
-    retained boundaries, how many sit at a transition); the table crossing retained and lost control boundaries
-    with near and far also gives P(retained | near a transition) (of the control boundaries at a transition, how
-    many are retained). They have different denominators and are not interchangeable: when most boundaries are retained
-    P(near | retained) can be close to the base rate of boundaries at transitions while P(retained | near) is close
-    to the overall retained share. Say which one a sentence is about, with its n.'
+- text: 'The sample-coordinate P(near | retained) and gained share count sample boundaries on bins evaluable in
+    every insulation track. Each random draw uses those same eligible bins and the observed counts per chromosome.
+    The control-coordinate P(near | retained) counts retained control boundaries at their control positions across
+    all called control boundaries. P(retained | near) counts how many of the control boundaries near a transition
+    are retained.'
   when: {}
   card: true
-card_value:
-- table: chance_baseline/retained_near_transitions_baseline.tsv
-  rows_by:
-  - window_bp
-  value: observed
-  label: Share of retained boundaries at an A/B transition
-  baseline: random_mean
-  baseline_range:
-  - random_low
-  - random_high
-  baseline_label: 'random positions: mean, 95% range'
-- table: chance_baseline/new_near_transitions_baseline.tsv
-  rows_by:
-  - window_bp
-  value: observed
-  label: Share of gained boundaries at an A/B transition
-  baseline: random_mean
-  baseline_range:
-  - random_low
-  - random_high
-  baseline_label: 'random positions: mean, 95% range'
-- table: match_boundaries/near.tsv
-  rows_by:
-  - window_bp
-  value: frac_retained_given_near
-  label: 'P(retained | near an A/B transition): share of the control boundaries at a transition that are retained'
-  also:
-  - - P(near | retained)
-    - frac_near_given_retained
-  - - P(retained | far)
-    - frac_retained_given_far
-- table: match_boundaries/subset_near.tsv
-  where:
-    analysis: retention
-  rows_by:
-  - window_bp
-  value: frac_set_near
-  of:
-  - n_set_near
-  - n_set
-  label: Share of the named subset at an A/B transition (n near / n in the subset)
-  also:
-  - - all control boundaries (background)
-    - frac_all_near
-  - - fold over all
-    - fold_over_all
-  - - rest of the control boundaries
-    - frac_rest_near
-  - - fold over the rest
-    - fold_over_rest
-  - - Fisher exact p (subset against rest)
-    - p_association
+summary:
+  rows:
+  - {table: chance_baseline/retained_near_transitions_baseline.tsv, value: observed, by: [window_bp, tolerance_bp], label: P(near | retained) at sample coordinates}
+  - {table: chance_baseline/retained_near_transitions_baseline.tsv, value: random_mean, by: [window_bp, tolerance_bp], beside: true, label: 'P(near | retained) at sample coordinates: random positions: mean, 95% range (mean)'}
+  - {table: chance_baseline/retained_near_transitions_baseline.tsv, value: random_low, by: [window_bp, tolerance_bp], beside: true, label: 'P(near | retained) at sample coordinates: random positions: mean, 95% range (random_low)'}
+  - {table: chance_baseline/retained_near_transitions_baseline.tsv, value: random_high, by: [window_bp, tolerance_bp], beside: true, label: 'P(near | retained) at sample coordinates: random positions: mean, 95% range (random_high)'}
+  - {table: chance_baseline/new_near_transitions_baseline.tsv, value: observed, by: [window_bp, tolerance_bp], label: Share of gained boundaries at an A/B transition}
+  - {table: chance_baseline/new_near_transitions_baseline.tsv, value: random_mean, by: [window_bp, tolerance_bp], beside: true, label: 'Share of gained boundaries at an A/B transition: random positions: mean, 95% range (mean)'}
+  - {table: chance_baseline/new_near_transitions_baseline.tsv, value: random_low, by: [window_bp, tolerance_bp], beside: true, label: 'Share of gained boundaries at an A/B transition: random positions: mean, 95% range (random_low)'}
+  - {table: chance_baseline/new_near_transitions_baseline.tsv, value: random_high, by: [window_bp, tolerance_bp], beside: true, label: 'Share of gained boundaries at an A/B transition: random positions: mean, 95% range (random_high)'}
+  - {table: match_boundaries/near.tsv, value: frac_retained_given_near, by: [window_bp, near_tolerance_bp], label: 'P(retained | near an A/B transition): share of the control boundaries at a transition that are retained'}
+  - {table: match_boundaries/near.tsv, value: frac_near_given_retained, by: [window_bp, near_tolerance_bp], beside: true, label: 'P(retained | near an A/B transition): share of the control boundaries at a transition that are retained: P(near | retained) at control coordinates'}
+  - {table: match_boundaries/near.tsv, value: frac_retained_given_far, by: [window_bp, near_tolerance_bp], beside: true, label: 'P(retained | near an A/B transition): share of the control boundaries at a transition that are retained: P(retained | far)'}
+  - {table: match_boundaries/subset_near.tsv, where: {analysis: retention}, value: frac_set_near, by: [window_bp, near_tolerance_bp], label: Share of the named subset at an A/B transition (n near / n in the subset)}
+  - {table: match_boundaries/subset_near.tsv, where: {analysis: retention}, value: frac_all_near, by: [window_bp, near_tolerance_bp], beside: true, label: 'Share of the named subset at an A/B transition (n near / n in the subset): all control boundaries (background)'}
+  - {table: match_boundaries/subset_near.tsv, where: {analysis: retention}, value: fold_over_all, by: [window_bp, near_tolerance_bp], beside: true, label: 'Share of the named subset at an A/B transition (n near / n in the subset): fold over all'}
+  - {table: match_boundaries/subset_near.tsv, where: {analysis: retention}, value: frac_rest_near, by: [window_bp, near_tolerance_bp], beside: true, label: 'Share of the named subset at an A/B transition (n near / n in the subset): rest of the control boundaries'}
+  - {table: match_boundaries/subset_near.tsv, where: {analysis: retention}, value: fold_over_rest, by: [window_bp, near_tolerance_bp], beside: true, label: 'Share of the named subset at an A/B transition (n near / n in the subset): fold over the rest'}
+  - {table: match_boundaries/subset_near.tsv, where: {analysis: retention}, value: p_association, by: [window_bp, near_tolerance_bp], beside: true, label: 'Share of the named subset at an A/B transition (n near / n in the subset): Fisher exact p (subset against rest)'}
+  - {table: match_boundaries/subset_near.tsv, where: {analysis: retention}, value: n_set_near, by: [window_bp, near_tolerance_bp], beside: true, label: Share of the named subset at an A/B transition (n near / n in the subset) (n_set_near)}
+  - {table: match_boundaries/subset_near.tsv, where: {analysis: retention}, value: n_set, by: [window_bp, near_tolerance_bp], beside: true, label: Share of the named subset at an A/B transition (n near / n in the subset) (n_set)}
+  - {reading: 'window:w500k', table: chance_baseline/retained_near_transitions_baseline.tsv, value: observed, by: [window_bp, tolerance_bp], label: P(near | retained) at sample coordinates (the w500k window), where: {window_bp: 500000}}
 family: boundary_transition_relation
 golden:
 - boundary_family/
+readings:
+  window:
+    kind: sensitivity
+    says: the insulation window
+    options:
+    - name: w200k
+      says: a 200 kb window
+      sets:
+        window: 200000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: none
+      default: true
+    - name: w500k
+      says: a 500 kb window
+      sets:
+        window: 500000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: moderate
+      computed: beside
+  threshold_rule:
+    kind: school
+    says: the rule that turns the insulation track into boundaries
+    options:
+    - name: li
+      says: the cooltools rule, a Li threshold set on each sample's own boundary strengths (the library's default)
+      sets:
+        threshold: Li
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Li' (skimage threshold_li)
+      cost: none
+      default: true
+    - name: crane_delta
+      says: the Crane 2015 rule, the zero crossings of the delta vector of the insulation score, strength below 0.1 removed
+      sets:
+        threshold: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis)'
+      cost: cheap
+      computed: listed
 parameters:
   window:
     level: runtime_slot
@@ -327,13 +345,17 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+      where: "insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries. Li applied; Crane's delta rule is the `crane_delta` option"
     alternatives:
     - value: Otsu
       source:
         tool: cooltools
         version: 0.7.0
         where: insulation threshold='Otsu'
+    - value: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector of the insulation score (100 kb to the left minus 100 kb to the right), boundaries at its positive-to-negative zero crossings, boundary strength below 0.1 removed'
   support_fraction:
     level: profile_overridable
     default: 0.66
@@ -362,6 +384,14 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+  call_boundaries.crane_flank_bp:
+    level: locked
+    default: 100000
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector is taken over 100 kb on each side of a bin; used only with threshold crane_delta'}
+  call_boundaries.crane_min_strength:
+    level: locked
+    default: 0.1
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): boundary strength < 0.1 were removed; used only with threshold crane_delta'}
   random_draws:
     level: runtime_slot
     default: 100
@@ -377,11 +407,11 @@ parameters:
     default: 1
     source:
       library: two boundaries are one when their starts are at most this many bins apart; part of the id
-  transition_tolerance_bins:
+  transition_tolerance_bp:
     level: runtime_slot
-    default: 1
+    default: 100000
     source:
-      library: compartment bins between a boundary start and an A/B transition that still count as at the transition
+      library: 'bp from a boundary start to an A/B transition that still count as at the transition; 100 kb is what the source analysis of the lab''s RPE cohesin paper (Nakato 2023, Hi-C/Manuscript_data/Analysis/07_Boundary_annotation/compare_boundary_Eigen.sh line 8) pads each compartment edge by (res=100000) on its 25 kb compartments, whatever the compartment bin size'
   peak_sets:
     level: runtime_slot
     default_from: external_sets.peak_set

@@ -1,22 +1,33 @@
 format: 1
 kind: check
 name: pc1_orientation
-title: 'E1 is the GC axis in every region: positively correlated with GC, and not less GC-correlated than E2'
-requires: 'E1 correlates positively with GC in every region, and |r(E2, GC)| is not larger than |r(E1, GC)|'
+title: Positive Spearman correlation of the compartment axis with its orientation track
+requires: Positive Spearman ρ of at least the declared minimum size with GC or gene density in each oriented region
 reads:
-- fact: gc_correlation
-  of: tracks
-- fact: sample
-  of: tracks
+- {fact: gc_correlation, of: tracks}
+- {fact: gene_density_correlation, of: tracks}
+- {fact: correlation_metric, of: tracks}
+- {fact: axis_candidates, of: tracks}
+- {fact: eigvec_index, of: tracks}
+- {fact: axis_choice, of: tracks}
+- {fact: sample, of: tracks}
+- {fact: axis, of: tracks}
+- {fact: e1_withheld, of: tracks}
+- {fact: e1_not_computed, of: tracks}
 unit: track × region
-# No placeholders: the check is placed after compartment_call (slot `track`) and before consumers (slot `tracks`), and
-# the compiler formats the hint with the names bound at that step only.
-hint: 'In these regions E1 is not the GC (A/B) axis. (A computed track withholds E1 there and the run goes on; this stop is for a track used as supplied.) Rerun with one of: compartment_axis="gc" (each region takes the eigenvector most correlated with GC as its compartment track); view="arms" when the assembly has an arm table (an arm-to-arm difference can take E1); or keep E1 (the default) with accept=["pc1_orientation"] and say in the answer that these regions'' E1 may not be A/B. PC1 tracks you provided: remove them so they are computed with these settings.'
-# accepting the check keeps E1 where it is not the GC axis: the steps that place it get e1_on_mismatch=keep (without
-# accept they withhold E1 there and the units are said as withheld; coordinator B5 11-20)
+thresholds:
+  min_abs_rho:
+    value: 0.1
+    source:
+      library: 'No source found gives a number: cooltools eigs_cis (0.7.0) takes the sign of the correlation whatever its size, and a search
+        of the work that orients PC1 by GC or gene density (Lieberman-Aiden 2009, Imakaev 2012, Rao 2014, the cooltools compartments
+        tutorial) found no minimum. A library choice: 0.1 is the conventional lower edge of a small correlation (Cohen 1988). It is a
+        floor against a sign set by noise, not a quality bar: a null Spearman ρ over n bins has a standard deviation of about
+        1/sqrt(n-1), so 0.1 is about 3 of them on a chromosome of 1,000 bins and less than one on an arm of 50.'
+hint: 'Use a supplied PC1 track positively oriented to GC, or remove it to compute a compartment track from the map.'
 if_accepted_params:
   e1_on_mismatch: keep
-if_accepted: 'In these regions E1 may not be the A/B axis: before reading any compartment tier, A/B class or A/B conclusion, read the correlations named here and, where this run delivers it, the compartment_orientation table (axis_index, r_e1_gc, r_e2_gc); what rests on E1 there (tiers, A/B switching, saddle groups, reference classes) may follow another axis than A/B.'
+if_accepted: 'The supplied E1 has nonpositive Spearman correlation with GC in these regions. Its sign may give the opposite A/B labels.'
 tests:
   trap: tests/cases.yaml
   twins:

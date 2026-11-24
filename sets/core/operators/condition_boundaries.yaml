@@ -1,0 +1,44 @@
+operators:
+  condition_boundaries:
+    impl: condition_boundaries.py
+    named_in_text: [each condition's pooled map, per-condition domains]
+    does: 'Boundaries called on each condition''s own pooled map, so that every condition has the domains of its own map (Bonev et al. 2017 average each stage over its own TADs). Per condition: two or more replicates have their raw counts added and the sum rebalanced on the same contacts and settings as the replicates (merge_replicates with rebalance false, then rebalance_matrix with like bound, inherit_contacts true, max_iters 2000: the pooled-reference steps); a condition with one sample is its own map; the control condition''s map is the given pooled control map (not merged again). For each map use cooltools insulation at every window and call_boundaries at each window. When supplied, reuse the pooled control map’s insulation track, so the control''s rows are the boundaries of the default fixed domains. One boundary set: chrom, start, end, strength, evaluable, condition, window_bp, every condition and window in one table (fact per_condition); measure_domains and domain_pileup read the rows of the sample''s own condition and window. result/condition_boundaries/conditions.tsv: per condition and window the replicates pooled, how the map was made, the threshold cutoff and the number of boundaries. The merged maps and tracks are not kept.'
+    inputs:
+      matrices:
+        type: matrix
+        count: {min: 1}
+        basis: 'Every sample measured, at full depth (the conditions are read from their condition facts).'
+      pooled:
+        type: matrix
+        count: {min: 0, max: 1}
+        basis: 'The pooled control map of the family (pooled-reference); used for the condition whose replicates it merged.'
+      pooled_track:
+        type: insulation_track
+        count: {min: 0, max: 1}
+        basis: The full-depth pooled control’s insulation track at these windows and chromosomes.
+    outputs:
+      boundaries:
+        type: boundary_set
+        files: [boundaries.parquet, result/condition_boundaries]
+        headline:
+          columns: [condition, window_bp, members, map, cutoff, n_boundaries]
+          rows: {}
+          note: 'One row per condition and window: the replicates pooled, how the map was made, the cutoff and the number of boundaries called on it.'
+    params:
+      windows: {type: 'list[int]', basis: 'Every insulation window (bp) at which boundaries are called; one insulation pass per condition computes all of them (cooltools insulation), the rows carry window_bp.'}
+      chroms: {type: 'list[string]', default: [], basis: 'Chromosomes for insulation; an empty list means all.'}
+      threshold: {type: [string, float], default: Li, basis: 'Boundary strength threshold of call_boundaries (Li, Otsu or a number); the default Li is the cooltools 0.7.0 default.'}
+      support_fraction: {type: [float, 'null'], default: null, basis: 'Evaluable rule of call_boundaries; null marks every call evaluable.'}
+      reference_condition: {type: [condition, 'null'], default: null, basis: 'The control condition; it must have a matrix among the inputs. Recorded only; every condition is called alike.'}
+    reads_facts:
+      matrices: [sample, condition, members, weights, reference, binning]
+      pooled: [members, reference]
+      pooled_track: [sample, condition, reference, matrix]
+    checks: []
+    report: []
+    reference:
+      source: paper
+      paper: bonev2017
+      basis: 'Bonev et al. 2017 (Cell 171:557, Fig. 3A, S4A; STAR Methods): TADs are called on each stage''s pooled map and the intra- and inter-TAD contacts of each stage are averaged over that stage''s own TADs. The calling recipe here is the domain family''s (cooltools insulation and its Li threshold on a pooled map), not the Bonev caller; only the choice of map per condition follows the paper.'
+      same: ['Merging and rebalancing: merge_replicates rebalance false and rebalance_matrix like bound, inherit_contacts true, max_iters 2000, the pooled-reference steps.', 'Insulation and calling: insulation.run and call_boundaries.run with the family''s windows, chromosomes, threshold and support_fraction.']
+      differs: ['The Bonev caller (sign/scaling, local peaks above the 90th percentile, 10 kb merge, calls in at least 3 replicates) is not this one; the domains here are the intervals between insulation boundaries of each condition''s pooled map.']

@@ -22,10 +22,9 @@ operators:
       depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and the subdirectory, not used in the computation.'}
       result_key: {type: string, default: '', basis: 'Branch or analysis label and subdirectory of the delivered table; not used in the computation.'}
     reads_facts:
-      calls: [sample, condition, derivation]
+      calls: [sample, condition, derivation, reference]
     checks: []
     report: []
-    sources: [_custardpy.py, interval_relations.py]
     reference:
       source: none
       script: assets/operators/boundary_change.py

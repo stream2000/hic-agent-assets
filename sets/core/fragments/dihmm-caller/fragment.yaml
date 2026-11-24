@@ -1,0 +1,16 @@
+format: 1
+kind: fragment
+name: dihmm-caller
+does: Calls Dixon DI-HMM domains on each supplied matrix.
+inputs:
+  matrices: {type: matrix}
+parameters:
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  dihmm_di_window: {type: int, basis: Half-window upstream and downstream in the directionality index used to call Dixon DI-HMM domains.}
+  dihmm_boundaries_as: {type: string, default: domain_edges, basis: 'How the boundary positions are made from the domains (dihmm_domains boundaries_as): domain_edges, every start and end of a domain, or gap_regions, one position at the midpoint of each gap between consecutive domains that is shorter than 400 kb (Dixon 2012).'}
+steps:
+- {id: di, operator: directionality_index, in: {matrix: matrices}, for_each: matrices, params: {di_window: $dihmm_di_window, chroms: $chroms, ends: cut_window, weight: NONE}}
+- {id: fit, operator: dihmm_domains, in: {track: di}, for_each: di, params: {boundaries_as: $dihmm_boundaries_as}}
+outputs:
+  domains: {type: domain_set, from: fit.domains}
+  boundaries: {type: boundary_set, from: fit.boundaries}

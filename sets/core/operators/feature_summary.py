@@ -45,6 +45,8 @@ def run(ctx, inputs, params):
         provenance = ({} if record is None else dict(
             annotation_caller=record.get('algorithm'), annotation_resolution_bp=resolutions(record.get('resolution')),
             annotation_file=record.get('path')))
+        # a text table read back parses chromosome names without a prefix (1, 21, X) as numbers: names stay text
+        frame = frame.astype({c: str for c in ('chrom', 'chrom1', 'chrom2') if c in frame})
         paired = kind == 'loop' or 'chrom1' in frame
         if paired:
             frame = frame.loc[frame.chrom1.eq(frame.chrom2)].copy()

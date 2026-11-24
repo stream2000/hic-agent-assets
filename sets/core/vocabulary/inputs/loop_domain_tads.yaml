@@ -1,0 +1,9 @@
+name: loop_domain_tads
+means: The domain set named in loop_domain_sets (a TAD set), optional; read only with loop_domain_positions [enabled].
+spec:
+  type: tad_set
+  select:
+    external_sets: $loop_domain_sets
+  count:
+    min: 0
+    max: 1

@@ -29,13 +29,12 @@ operators:
       depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and its subdirectory, not used in the computation.'}
       result_key: {type: string, default: '', basis: 'Delivery subdirectory and analysis label, not used in the computation.'}
     reads_facts:
-      calls: [sample, condition, loop_source]
+      calls: [sample, condition, loop_source, matched_cis_contacts, target_cis_contacts]
     # compares pairs of samples: with fewer than two the plan leaves it out, with what reads it (compiler.skip_reason)
     preconditions:
       - {objects: [calls], at_least: 2, otherwise: skip, what: 'samples (it compares pairs of samples)', fix: 'select at least two samples'}
     checks: []
     report: []
-    sources: [interval_relations.py, measure_features.py, loop_backgrounds.py, overview_science.py, _custardpy.py, tad_strength.py]
     reference:
       source: none
       script: assets-layered/operators/replicate_retention.py

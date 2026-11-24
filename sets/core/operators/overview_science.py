@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from ._common import COORDS, chrom_view, in_data_spelling, output, read_table, reference, write_table
+from ._common import COORDS, assembly_table, chrom_view, output, read_table, reference, write_table
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
 
@@ -24,7 +24,7 @@ def gc(ctx, obj, size):
     E1 would otherwise be oriented against no GC values)."""
     paths = reference(ctx, obj)['gc']
     table = read_table(paths[size] if size in paths else paths[str(size)])[0]
-    return in_data_spelling(ctx, obj, table, f'{size} bp GC table')
+    return assembly_table(ctx, obj, table, f'{size} bp GC table')
 
 
 def view_for(clr, ctx, obj, params, *, exclude_all_n_arms=True):
@@ -37,7 +37,7 @@ def view_for(clr, ctx, obj, params, *, exclude_all_n_arms=True):
             raise ValueError(f"view=arms requires a registered arm table for assembly {assembly}")
         view = pd.read_csv(arms, sep='\t', header=None,
                            names=COORDS + ['name'], dtype={'chrom': str})
-        view = in_data_spelling(ctx, obj, view, 'arm table', names=dict(clr.chromsizes.astype('int64')))
+        view = assembly_table(ctx, obj, view, 'arm table', names=dict(clr.chromsizes.astype('int64')))
         view = view.loc[view.chrom.isin(clr.chromnames)].copy()
         view[['start', 'end']] = view[['start', 'end']].astype('int64')
     else:

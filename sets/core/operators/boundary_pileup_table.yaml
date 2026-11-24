@@ -1,0 +1,46 @@
+operators:
+  boundary_pileup_table:
+    impl: boundary_pileup_table.py
+    does: 'The boundary-centred insulation pileup and its variance per sample and per condition, read from site_pileup at a fixed boundary set. Per sample: the pileup strength (coolpup.py insulation strength of the mean O/E on-diagonal pileup at the boundaries; > 1 = the boundary separates the contacts on its two sides; with shifted controls also its ratio to the shifted control), the variance across the sites of the per-site strength (with the standard deviation and median), and the change against the reference condition (strength ratio and variance ratio to the reference level, the mean of the reference samples that did not take part in calling the positions). The condition rows (sample empty) are the mean over their samples. A sample measured at positions it took part in calling is flagged self_called_boundaries (its strength is biased high).'
+    inputs:
+      values:
+        type: feature_values
+        count: {min: 1, max: 1}
+      summary:
+        type: metric_table
+        count: {min: 1, max: 1}
+      sites:
+        type: peak_set
+        count: {min: 1, max: 1}
+    outputs:
+      summary:
+        type: metric_table
+        files: [result/boundary_pileup_table]
+        headline:
+          columns: [condition, sample, boundary_source, pileup_strength, site_variance, variance_ratio_to_reference, flags]
+          rows: {branch: main, window_bp: first}
+          note: 'One row per sample and one per condition with sample empty: the strength of the mean boundary pileup, the variance of the per-site strength across the fixed boundaries, and both against the reference condition'
+    params:
+      reference_condition: {type: condition, basis: 'Control condition: the reference level of the ratios is the mean over its samples that did not take part in calling the positions.'}
+      boundary_source: {type: string, enum: [self_called, held_out], basis: 'Whose boundaries the fixed set is (set by the family; the table says it in a column).'}
+      flank: {type: int, unit: bp, basis: 'Half-window of the pileup, named in the facts of the table (the pileup itself is site_pileup''s).'}
+      window: {type: int, unit: bp, basis: 'Insulation window the boundaries were called at, part of the table''s identity.'}
+      depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and its subdirectory, not used in the computation.'}
+      result_key: {type: string, default: '', basis: 'Delivery subdirectory and analysis label, not used in the computation.'}
+    reads_facts:
+      values: [sample, condition]
+      summary: [sample, condition]
+      sites: [boundary_source, calling_samples, self_called, n_sites]
+    cost:
+      basis: 'Reads the two small tables site_pileup wrote (one row per sample, and one per site and sample) and takes a variance per sample: seconds; the pileup itself is the cost of site_pileup.'
+    checks: []
+    report: []
+    sources: []
+    reference:
+      source: none
+      script: none
+      basis: 'Written here; the strength is coolpup.py 1.1.0 get_insulation_strength as site_pileup reads it, the variance is the sample variance (ddof 1) of the per-site strength over the sites evaluable in the sample.'
+      same:
+      - 'The strength and the per-site values of site_pileup, unchanged.'
+      differs:
+      - 'The variance across sites, the ratios to the reference condition and the calling-sample flag are added here; coolpup.py reports a mean pileup, not its spread over the sites.'

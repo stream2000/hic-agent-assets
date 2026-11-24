@@ -1,0 +1,5 @@
+cite: 'Wutz G, et al. Topologically associating domains and chromatin loops depend on cohesin and are regulated by CTCF, WAPL, and PDS5 proteins. EMBO J 36:3573-3599 (2017)'
+doi: 10.15252/embj.201798004
+pmid: '29217591'
+defines: CTCF orientation of loops whose both anchors overlap SMC3 and CTCF peaks and carry unambiguous CTCF binding
+  directions, against the random 25 % convergent, 50 % tandem, 25 % divergent (Fig. 9F)

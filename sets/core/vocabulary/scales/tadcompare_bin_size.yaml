@@ -1,0 +1,7 @@
+name: tadcompare_bin_size
+family: tadcompare-family
+says: Resolution for TADCompare spectral boundary classes.
+type: int
+unit: bp
+means: Bin size of the raw cis contact maps.
+basis: ' The shared resolution nearest 50 kb follows the TADCompare 1.20.0 vignette example.'

@@ -1,0 +1,26 @@
+format: 1
+kind: fragment
+name: interval-enrichment-family
+bin_size: follows
+does: Enrichment of labelled genomic intervals in one or more annotation sets.
+inputs:
+  enrichment_segments: {type: domain_set, count: {min: 1}}
+  enrichment_annotations: {type: [boundary_set, domain_set, gene_set, motif_set, peak_set, tad_set], count: {min: 1}}
+parameters:
+  bin_size: {type: int, default: 1}
+  enrichment_bin_resolution: {type: bool, default: false}
+  enrichment_center: {type: bool, default: false}
+  enrichment_multicount: {type: bool, default: false}
+  enrichment_start_offset: {type: int, default: 0}
+  enrichment_end_offset: {type: int, default: 1}
+  enrichment_low_memory: {type: bool, default: true}
+  enrichment_uniform_scale: {type: bool, default: false}
+  null_draws: {type: int, default: 1000}
+  null_seed: {type: int, default: 0}
+steps:
+- include: interval-class-enrichment
+  as: overlap
+  bind: {segments: enrichment_segments, annotations: enrichment_annotations}
+outputs:
+  enrichment: {type: metric_table, from: overlap.enrichment}
+  class_null: {type: spatial_null, from: overlap.class_null}

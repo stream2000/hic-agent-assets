@@ -84,12 +84,6 @@ operators:
         basis: 'Here any means any call within this set, not any replicate. Source feature_summary.py.'
     checks: []
     report: []
-    sources:
-    - interval_relations.py
-    - feature_summary.py
-    - _custardpy.py
-    - _relocate.py
-    - loop_detector.py
     reference:
       source: 'The criterion of bedtools pairtopair -type both (both ends must match), with the distance between start positions in place of interval overlap after slop'
       script: assets/operators/interval_relations.py

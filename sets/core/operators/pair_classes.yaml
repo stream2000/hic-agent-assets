@@ -25,10 +25,11 @@ operators:
         files: [result/pair_classes]
     params:
       reference_condition: {type: condition, basis: 'Control condition, at least two replicates (the bound comes from its replicate pairs).'}
-      metric: {type: string, default: center_oe, basis: 'Which metric of the readings; default center_oe (the center O/E of measure_loops).'}
+      metric: {type: string, default: center_oe, basis: 'Which metric of the readings; default center_oe (the center O/E of loop_pileup).'}
       log2: {type: bool, default: true, basis: 'Take log2 before comparing (true for ratios such as O/E; false for readings already on a log scale such as log2 insulation).'}
       noise_quantile: {type: float, default: 0.95, basis: 'Which quantile of |difference| over control replicate pairs is the bound; 0.95 as compare_loops and compare_positions; descriptive, no direct source.'}
       depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and the subdirectory, not used in the computation.'}
+      window: {type: ['int', 'null'], default: null, unit: bp, basis: 'Insulation window that selected the positions. Adds the window_bp column and labels the delivery.'}
       result_key: {type: string, default: '', basis: 'Delivery subdirectory and analysis label; not used in the computation.'}
     reads_facts:
       values: []
@@ -38,7 +39,6 @@ operators:
       - {replicates: compared, at_least: 2, otherwise: no_variation}
     checks: []
     report: []
-    sources: [replicate_noise.py]
     reference:
       source: none
       script: assets-layered/operators/compare_loops.py

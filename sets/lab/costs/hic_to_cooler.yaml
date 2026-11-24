@@ -1,0 +1,51 @@
+# Measured wall times of the lab's own hosts and runs for hic_to_cooler, added to the cost the core operator declares (its basis and its
+# when stay in core). The sources are the lab's run records; a core set names none of them.
+observations:
+  - wall_s: [1470,18442]
+    cores: 1
+    host: "cornet"
+    workload: "one 1.7–10.3 GB .hic at 25 kb with ICE"
+    source: "/work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/questions/Q02/engine/r1/live-receipts/Q02/workspace/runs/run-20261121-094240-9fb030/receipt.json"
+    input: {"slot":"matrix","bin_size":25000,"bytes":[1694626688,10325020450]}
+  - wall_s: [690,8605]
+    cores: 1
+    host: "cornet"
+    workload: "one 1.7–10.3 GB .hic at 100 kb with ICE"
+    source: "/work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/questions/Q02/engine/r1/live-receipts/Q02/workspace/runs/run-20261121-094240-9fb030/receipt.json"
+    input: {"slot":"matrix","bin_size":100000,"bytes":[1694626688,10325020450]}
+  - wall_s: [2724,16317]
+    cores: 1
+    host: "cornet"
+    workload: "one 1.7–7.3 GB .hic at 25 kb with ICE"
+    source: "/work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/questions/Q02/engine/r2/live-receipts/Q02/workspace/runs/run-20261121-094254-993361/receipt.json"
+    input: {"slot":"matrix","bin_size":25000,"bytes":[1694626688,7325415203]}
+  - wall_s: [1876,16224]
+    cores: 1
+    host: "cornet"
+    workload: "one 1.7–6.3 GB .hic at 5 kb with ICE"
+    source: "/work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/questions/Q02/engine/r2/live-receipts/Q02/workspace/runs/run-20261121-094254-993361/receipt.json"
+    input: {"slot":"matrix","bin_size":5000,"bytes":[1694626688,6270667035]}
+  - wall_s: [3215,12228]
+    cores: 1
+    host: "euphonium"
+    workload: "one 10.4–33.6 GB .hic at 5 kb with ICE"
+    source: "/work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/questions/Q03/engine/superseded-6703a54f/r1/live-receipts/Q03/workspace/runs/run-20261121-094827-00f010/receipt.json"
+    input: {"slot":"matrix","bin_size":5000,"bytes":[10372056241,33588986430]}
+  - wall_s: [3308,10813]
+    cores: 1
+    host: "cornet"
+    workload: "one 11.4–33.6 GB .hic at 5 kb with ICE"
+    source: "/work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/questions/Q03/engine/superseded-6703a54f/r2/live-receipts/Q03/workspace/runs/run-20261121-094316-682638/receipt.json"
+    input: {"slot":"matrix","bin_size":5000,"bytes":[11365276065,33588986430]}
+  - wall_s: [1606,8015]
+    cores: 2
+    host: "cornet"
+    workload: "one 10.6–30.8 GB .hic at 5 kb with ICE"
+    source: "/work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/questions/Q03/engine/superseded-6703a54f/r2/live-receipts/Q03/workspace/runs/run-20261121-094316-682638/receipt.json"
+    input: {"slot":"matrix","bin_size":5000,"bytes":[10646171367,30772663707]}
+  - wall_s: [1447,1448]
+    cores: 3
+    host: "cornet"
+    workload: "one 10.4–10.4 GB .hic at 5 kb with ICE"
+    source: "/work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/questions/Q03/engine/superseded-6703a54f/r2/live-receipts/Q03/workspace/runs/run-20261121-094316-682638/receipt.json"
+    input: {"slot":"matrix","bin_size":5000,"bytes":[10372056241,10372056241]}

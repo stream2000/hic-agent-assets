@@ -1,5 +1,6 @@
 operators:
   cooler_region_matrix:
+    conversion_weight_param: normalization
     impl: cooler_region_matrix.py
     does: 'The contacts of one region pair of a sample''s cooler/mcool matrix (one resolution), as cooler reads them: Cooler.matrix(balance=<normalization or False>, as_pixels=True, join=True).fetch(region, region2). One row per non-empty pixel of the stored upper triangle (bin starts and ends of both regions, the value). The cooler counterpart of hic_region_matrix: the same columns, params and facts, so a step reading the pixel table cannot tell the format. normalization NONE gives the raw counts, a weight column (default weight) the balanced values count x weight1 x weight2 (NaN where a bin is masked); values=oe divides by the cis expected of the same matrix bound to expected (cooltools expected_cis from the expected operator: count.avg for NONE, balanced.avg for a weight) at the pixel''s view region and diagonal, as Juicer''s oe divides by its own expected; a pixel outside one view region (across arms) or on a diagonal the expected masks is NaN. values=pearson is the Pearson correlation map of Lieberman-Aiden et al. 2009 (Fig. 3): the O/E above for the whole view region that holds the region (the expected bound to expected is computed with view=chrom for a whole chromosome), the Pearson correlation between rows i and j of it, written for the entries of region x region2 (the stored upper triangle, finite entries only). Bins the balancing masked have no row; the near-diagonal entries the expected masks are missing and two rows are correlated over the columns where both are present.'
     inputs:
@@ -42,7 +43,6 @@ operators:
       expected: [source_matrix, weight_column, contact_type, view_regions]
     checks: []
     report: [n_pixels]
-    sources: [_common.py, _chromnames.py]
     reference:
       source: cooler 0.10 (Abdennur & Mirny 2020, doi:10.1093/bioinformatics/btz540) and cooltools 0.7.0 expected_cis, in the hicagent-assets image
       script: cooler.Cooler.matrix(balance, as_pixels=True, join=True).fetch; cooltools.api.expected.expected_cis (through the expected operator)

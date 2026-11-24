@@ -4,21 +4,18 @@ unit: method name
 means: 'Where each sample''s compartment E1 comes from: cooltools (cooltools eigs_cis on the cooler/mcool
   matrices) or custardpy_juicer (CustardPy''s own Juicer PC1 run in its image on the sample''s .hic: juicer_tools
   dump of the observed map with the operator''s normalization (default SCALE, CustardPy''s own; the 2023 paper''s
-  merged control used VC_SQRT), then h1d PC1, per whole chromosome, so view must be chrom; h1d is slow: chr1 takes
-  about 1.5 min at 100 kb, 11 min at 50 kb and over 65 min at 25 kb). The sign is set by the same GC rule either
-  way. A sample without a .hic, and every map made here from a cooler (equal-depth draw, half, pooled control),
-  is reported unavailable under custardpy_juicer, not computed another way.'
+  merged control used VC_SQRT), then h1d PC1, per whole chromosome, so view must be chrom; h1d is slow, and its time grows with the
+  square of the bin count: with the matrix mean computed once, as this call does, chr1 takes about 2.5 min at 25 kb and the 22
+  autosomes about 18 core-minutes; plain h1d 0.2.10 took over 65 min for chr1 at 25 kb). The sign is set by the same GC rule either
+  way. The default is cooltools for every input format: a .hic-only sample is converted to a cooler first (hic_to_cooler, carrying the file''s stored vector), so one recipe serves cooler and .hic samples. custardpy_juicer runs only where the call names it.'
 limits:
-- text: With compartment_method custardpy_juicer the compartment E1 of a sample is CustardPy's Juicer PC1 (juicer_tools
-    dump, SCALE by default, h1d PC1; PC1 only, so no second eigenvector and compartment_axis must be E1) on the
-    sample's .hic, per whole chromosome; samples without a .hic, equal-depth draws, split halves and the pooled
-    control map have none, and the measures that need them are reported unavailable. The reference E1 the saddle
-    and the pooled-control comparison read stays the cooltools one.
+- text: The shared saddle groups every map by one full-depth control track, the pooled reference E1 (reference_e1_method, cooltools
+    by default, also when compartment_method is custardpy_juicer). Naming compartment_method=custardpy_juicer does not change it; give
+    reference_e1_method too to read the control map by CustardPy.
   when:
     compartment_method: custardpy_juicer
 retired_values:
   auto: 'compartment_method auto is retired: it ran cooltools eigs_cis on a cooler and CustardPy''s Juicer PC1 (h1d) on
     a .hic under one measure id, two recipes whose E1 differ (another tool and another view). Leave compartment_method out:
-    the default now follows the selected samples'' matrix format (cooltools when every sample has a cooler/mcool at the
-    bin size, custardpy_juicer when they are .hic-only, cooltools with the .hic-only samples converted on a selection that mixes the two), and each recipe has
-    its own id ([e1_recipe=cooltools_e1] or [e1_recipe=juicer_pc1]). Or give cooltools or custardpy_juicer.'
+    the default is cooltools for every input format (a .hic-only sample is converted to a cooler first, with the file''s stored
+    vector), and each recipe has its own id ([e1_recipe=cooltools_e1] or [e1_recipe=juicer_pc1]). Or give cooltools or custardpy_juicer.'

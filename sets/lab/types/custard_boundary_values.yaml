@@ -16,6 +16,7 @@ coordinate_columns:
 - start
 - end
 storage: parquet (+ tsv)
+shape: table
 identity_fields:
 - method
 - window

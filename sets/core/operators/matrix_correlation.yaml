@@ -1,6 +1,7 @@
 operators:
   matrix_correlation:
     impl: matrix_correlation.py
+    conversion_normalization: raw
     interpreter: [python3]
     environment: hicexplorer-3.7.2
     does: 'Pearson or Spearman correlation between the contact matrices of every pair of samples, by HiCExplorer 3.7.2 hicCorrelate run unchanged in the HiCExplorer image (Ramirez et al. 2018; the tool''s help text): each cooler/mcool matrix at bin_size is written as raw counts in HiCExplorer h5 by the tool''s own converter (hicConvertFormat --load_raw_values), then hicCorrelate compares all samples in one call: intra-chromosomal pixels only, upper triangle, the main diagonal set to 0, bins without any contact in a compared sample removed (the union over the samples), log1p of the values when log1p is true, distances in [lo, hi) when distance_range is given, and for each pair the pixels whose two values sum to more than 1, then scipy pearsonr or spearmanr. One row per ordered pair of different samples (sample_a, sample_b, their conditions, method, r). It is not HiCRep SCC (replicate_similarity): no smoothing and no stratification by distance, so the value is dominated by the distance decay that every Hi-C map shares (Yang et al. 2017).'

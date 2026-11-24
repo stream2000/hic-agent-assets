@@ -156,26 +156,14 @@ plots:
     pairs: pairs
     positions: positions
   depth: false
-card_value:
-- table: boundary_classes/pairs.tsv
-  where:
-    pair: across
-  rows_by:
-  - window_bp
-  - condition_b
-  value: frac_weakened
-  label: Fraction of boundaries weakened in cross-condition pairs
-- table: boundary_classes/consistent.tsv
-  rows_by:
-  - window_bp
-  - condition
-  value:
-    counts:
-      n_weakened_every_pair: weakened in every pair
-      n_strengthened_every_pair: strengthened in every pair
-      n_other: other
-    total: n_evaluable
-  label: Boundaries evaluable in every pair of samples of this condition by class
+summary:
+  rows:
+  - {table: boundary_classes/pairs.tsv, where: {pair: across}, value: frac_weakened, by: [window_bp, condition_b], label: Fraction of boundaries weakened in cross-condition pairs}
+  - {table: boundary_classes/consistent.tsv, value: n_weakened_every_pair, by: [window_bp, condition], label: 'Boundaries evaluable in every pair of samples of this condition by class: weakened in every pair'}
+  - {table: boundary_classes/consistent.tsv, value: n_strengthened_every_pair, by: [window_bp, condition], label: 'Boundaries evaluable in every pair of samples of this condition by class: strengthened in every pair'}
+  - {table: boundary_classes/consistent.tsv, value: n_other, by: [window_bp, condition], label: 'Boundaries evaluable in every pair of samples of this condition by class: other'}
+  - {table: boundary_classes/consistent.tsv, value: n_evaluable, by: [window_bp, condition], beside: true, label: 'Boundaries evaluable in every pair of samples of this condition by class: total'}
+  - {reading: 'window:w500k', table: boundary_classes/pairs.tsv, where: {pair: across, window_bp: 500000}, value: frac_weakened, by: [window_bp, condition_b], label: Fraction of boundaries weakened in cross-condition pairs (the w500k window)}
 depth_sensitive:
   sensitive: true
   basis: 'the per-pair class fractions are read against a cutoff from the control replicates, so a shallower treated
@@ -189,6 +177,50 @@ depth_sensitive:
 family: boundary_per_boundary_change
 golden:
 - boundary_family/
+readings:
+  window:
+    kind: sensitivity
+    says: the insulation window
+    options:
+    - name: w200k
+      says: a 200 kb window
+      sets:
+        window: 200000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: none
+      default: true
+    - name: w500k
+      says: a 500 kb window
+      sets:
+        window: 500000
+      source:
+        library: insulation windows of the boundary family (cooltools insulation window)
+      cost: moderate
+      computed: beside
+  threshold_rule:
+    kind: school
+    says: the rule that turns the insulation track into boundaries
+    options:
+    - name: li
+      says: the cooltools rule, a Li threshold set on each sample's own boundary strengths (the library's default)
+      sets:
+        threshold: Li
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold='Li' (skimage threshold_li)
+      cost: none
+      default: true
+    - name: crane_delta
+      says: the Crane 2015 rule, the zero crossings of the delta vector of the insulation score, strength below 0.1 removed
+      sets:
+        threshold: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis)'
+      cost: cheap
+      computed: listed
 parameters:
   window:
     level: runtime_slot
@@ -218,13 +250,17 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+      where: "insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries. Li applied; Crane's delta rule is the `crane_delta` option"
     alternatives:
     - value: Otsu
       source:
         tool: cooltools
         version: 0.7.0
         where: insulation threshold='Otsu'
+    - value: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector of the insulation score (100 kb to the left minus 100 kb to the right), boundaries at its positive-to-negative zero crossings, boundary strength below 0.1 removed'
   support_fraction:
     level: profile_overridable
     default: 0.66
@@ -238,6 +274,12 @@ parameters:
     source:
       library: 'which registered calls are read when the registered boundaries are used (files.boundaries, or domain_ends:
         the registered domain calls)'
+    alternatives:
+    - value: domain_ends
+      source:
+        paper: zufferey2018
+        where: 'Results, Comparison of TADs identified by different callers (Fig. 4): compares TAD endpoints including
+          those of Arrowhead. Here the input is the dataset’s registered domain calls.'
   insulation.method:
     level: locked
     default: cooltools
@@ -259,6 +301,14 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+  call_boundaries.crane_flank_bp:
+    level: locked
+    default: 100000
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector is taken over 100 kb on each side of a bin; used only with threshold crane_delta'}
+  call_boundaries.crane_min_strength:
+    level: locked
+    default: 0.1
+    source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): boundary strength < 0.1 were removed; used only with threshold crane_delta'}
   noise_quantile:
     level: runtime_slot
     default: 0.95

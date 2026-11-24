@@ -26,8 +26,7 @@ def require_cooler(obj, operator, also=()):
         raise ValueError(f"{operator} reads cooler/mcool matrices; the matrix of {obj.facts.get('sample')} is "
                          f"{format_of(obj)} (a Juicer map). Juicer dense matrices and .hic are supported by "
                          "insulation (method=custardpy_image), compartment_call (method=custardpy_juicer), and "
-                         "reference_drf_custardpy. reference_drf and reference_drf_cosine also support Juicer dense "
-                         "matrices. Register a cooler/mcool for other operators that require it.")
+                         "reference_drf_custardpy, reference_drf and reference_drf_cosine. Register a cooler/mcool for other operators that require it.")
 
 
 def chrom_sizes(obj):
@@ -98,18 +97,39 @@ def make_dense(ctx, obj, chrom, norm, base):
 
 
 class DenseMap:
-    """A `juicer_dense` map read through the few calls the cooler-based operators make on a cooler: binsize, chromnames,
-    bin_table(chrom) and cis(chrom, target). The matrix is Juicer's own normalization as registered (a dense text matrix
-    cannot be renormalized); empty and unmeasurable bins are 0.0 in the file, so there is no weight-based support mask."""
+    """A `juicer_dense` map, or a `.hic` dumped one chromosome at a time in the image (make_dense: CustardPy's own two
+    commands, so the operator reads the same dense matrix CustardPy's scripts read), through the few calls the
+    cooler-based operators make on a cooler: binsize, chromnames, bin_table(chrom) and cis(chrom, target). The matrix
+    is Juicer's own normalization (registered for dense matrices, which cannot be renormalized; `normalization` of a
+    .hic, which must hold it); empty and unmeasurable bins are 0.0 in the file, so there is no weight-based support
+    mask. A .hic needs `ctx` (the image step and its scratch directory)."""
 
-    def __init__(self, obj):
-        if format_of(obj) != DENSE:
-            raise ValueError(f"{obj.facts.get('sample')} is not a Juicer dense matrix")
-        self.obj = obj
+    def __init__(self, obj, ctx=None, normalization=None):
+        fmt = format_of(obj)
+        if fmt == DENSE:
+            self.normalization = obj.facts['matrix_normalization']
+        elif fmt == HIC and ctx is not None:
+            self.normalization = normalization_of(obj, normalization)
+        else:
+            raise ValueError(f"{obj.facts.get('sample')} is not a Juicer dense matrix"
+                             + (' (a .hic is read with the operator context)' if fmt == HIC else ''))
+        self.obj, self.ctx, self.format = obj, ctx, fmt
         self.sizes = chrom_sizes(obj)
         self.chromnames = list(self.sizes)
         self.binsize = resolution(obj)
-        self.normalization = obj.facts['matrix_normalization']
+        self.commands, self._dumped = {}, {}
+
+    def dense_path(self, chrom):
+        """The dense text matrix of a chromosome: the registered file, or the .hic's dump (made once per chromosome)."""
+        if self.format == DENSE:
+            return dense_file(self.obj, chrom)
+        if chrom not in self._dumped:
+            if chrom not in self.sizes:
+                raise ValueError(f"the .hic of {self.obj.facts.get('sample')} has no {chrom}; it has {self.chromnames}")
+            base = self.ctx.tmp / 'dense' / str(self.obj.facts.get('sample')) / chrom
+            self._dumped[chrom], made = make_dense(self.ctx, self.obj, chrom, self.normalization, base)
+            self.commands.update(made)
+        return self._dumped[chrom]
 
     def n_bins(self, chrom):
         return -(-self.sizes[chrom] // self.binsize)
@@ -122,10 +142,11 @@ class DenseMap:
         """(sparse symmetric matrix scaled so its total is `target`, all-True support mask, total before scaling): the sum
         is over the whole symmetric matrix including the diagonal, as CustardPy's JuicerMatrix RPM
         (raw * 10000000 / nansum(raw))."""
-        dense, starts = read_dense(dense_file(self.obj, chrom))
+        path = self.dense_path(chrom)
+        dense, starts = read_dense(path)
         n = self.n_bins(chrom)
         if dense.shape != (n, n) or starts[0] != 0 or starts[1] != self.binsize:
-            raise ValueError(f"{dense_file(self.obj, chrom)} is {dense.shape} with first bins {starts[:2].tolist()}, "
+            raise ValueError(f"{path} is {dense.shape} with first bins {starts[:2].tolist()}, "
                              f"not the {n} x {n} matrix of {chrom} at {self.binsize} bp starting at 0")
         if np.any(np.isinf(dense)) or np.any(dense[np.isfinite(dense)] < 0):
             raise ValueError('DRF requires nonnegative finite contacts (NaN pixels are handled explicitly)')

@@ -1,13 +1,18 @@
 format: 1
 kind: fragment
 name: directionality-family
+bin_size: follows
 does: 'Every directionality-index quantity at full depth: each sample''s DI track (directionality-index) and, under the switch directionality_index_profile, the mean DI profile around one external position set (directionality-index-profile). The DI is Dixon''s raw statistic, which scales with depth; the profile gives the depth-free standard score beside it. The verdicts (pair_contrast) are not here.'
 inputs:
   matrices: {type: matrix}
   di_sites: {type: peak_set, count: {min: 0, max: 1}, basis: 'The one position set named in di_site_sets.'}
 parameters:
+  di_boundary_profile_correlation: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], correlate the directionality-index profiles around each supplied boundary between samples, with the Dixon 2012 random-bin null.'}
+  di_boundary_null_draws: {type: int, default: 10000, basis: Number of random-bin Spearman correlations for each sample pair.}
+  di_boundary_null_seed: {type: int, default: 714, basis: Seed for the random directionality-index bins.}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   di_window: {type: int, default: 2000000, basis: 'Half-width of the upstream and the downstream region of a bin in the directionality index (bp), whole bins; A is the contacts to the window upstream, B to the window downstream.'}
+  ends: {type: string, default: none, choices: [none, cut_window], basis: 'Use full windows on both sides (none) or use the available bins at chromosome ends (cut_window).'}
   di_border_range: {type: int, default: 200000, basis: 'Range beside a position over which the directionality-index profile reads the mean absolute DI (offsets 1 <= |offset| <= range, the position bin left out), a multiple of the bin size.'}
   di_profile_flank: {type: int, default: 500000, basis: 'Half-width of the directionality-index profile on each side of a position (bp), a multiple of the bin size.'}
   directionality_index_profile: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], gives the mean directionality-index profile of each sample around the position set named in di_site_sets (the 1D track profile at -di_profile_flank to +di_profile_flank); on when directionality_index_profile is named, otherwise off.'}
@@ -18,3 +23,5 @@ steps:
 outputs:
   tracks: {type: di_track, from: di.tracks}
   profile: {type: metric_table, from: profile.profile, when: $directionality_index_profile}
+  boundary_correlation: {type: metric_table, from: profile.boundary_correlation, when: [$directionality_index_profile, $di_boundary_profile_correlation]}
+  boundary_null: {type: metric_table, from: profile.boundary_null, when: [$directionality_index_profile, $di_boundary_profile_correlation]}

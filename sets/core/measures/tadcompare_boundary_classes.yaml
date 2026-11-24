@@ -1,0 +1,70 @@
+kind: measure
+measure: tadcompare_boundary_classes
+title: TADCompare differential boundary classes
+family: boundary_change
+says: 'TADCompare 1.20.0 compares two raw cis contact matrices, one pooled map per condition, independently for each
+  chromosome. The package calculates spectral boundary scores and returns one row per detected boundary with
+  Gap_Score, TAD_Score1, TAD_Score2, Type, Differential and Enriched_In.'
+user_says:
+- Classify TAD boundaries that shift, split, merge, change strength, or remain the same between conditions.
+- Use TADCompare to find differential boundaries.
+unit: fraction and number of returned boundary rows per package Type
+sign: none
+source:
+  paper: [cresswell2020]
+  tool: Bioconductor TADCompare 1.20.0, TADCompare() and its TAD_Frame
+fragment: tadcompare
+output: boundaries
+secondary_outputs:
+- {fragment: tadcompare, output: counts}
+depends: [merge_replicates, tadcompare_boundaries]
+needs: {samples: 2}
+bias: Each condition is represented by the sum of its selected replicate counts.
+primary: Package boundary positions, classes, labels and spectral scores, with counts and fractions by Type.
+verdict: none
+fixed:
+  depth: Full depth, sum of the selected replicates' raw counts per condition.
+  orientation: Matrix 1 is the control (A) and Matrix 2 is the compared condition (B).
+delivers:
+- quantity: TADCompare boundary classes and scores
+  table: tadcompare/boundaries.tsv
+  columns: [condition_a, condition_b, chrom, Boundary, Type, Differential, Enriched_In, Gap_Score, TAD_Score1, TAD_Score2]
+  note: Matrix 1 is condition A. Matrix 2 is condition B. Empty labels retain package missing values.
+- quantity: TADCompare boundary rows by Type
+  table: tadcompare/type_counts.tsv
+  columns: [condition_a, condition_b, Type, Count, share, n_boundaries]
+  note: Each boundary row counts once, including an unclassified row if the package returns one.
+limits:
+- text: TADCompare 1.20.0 classifies boundaries for condition B versus condition A on raw counts pooled within each condition.
+  when: {}
+summary:
+  rows:
+  - {table: tadcompare/type_counts.tsv, value: share, by: [condition_b, condition_a, Type], label: TADCompare 1.20.0 class share}
+  - {table: tadcompare/type_counts.tsv, value: Count, by: [condition_b, condition_a, Type], beside: true, label: TADCompare 1.20.0 class share (Count)}
+  - {table: tadcompare/type_counts.tsv, value: n_boundaries, by: [condition_b, condition_a, Type], beside: true, label: TADCompare 1.20.0 class share (n_boundaries)}
+golden: [tadcompare_boundaries/]
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:50000
+    source: {tool: TADCompare, version: 1.20.0, where: 'TADCompare vignette, Running TADCompare, GM12878 chr22 worked example at 50 kb.'}
+  tadcompare_boundaries.normalization:
+    level: locked
+    default: NONE
+    source: {tool: TADCompare, version: 1.20.0, where: 'Input_Data vignette, straw NONE and the cooler dump count column.'}
+  z_thresh:
+    level: profile_overridable
+    default: 2
+    source: {tool: TADCompare, version: 1.20.0, where: 'TADCompare() z_thresh argument.'}
+  window_size:
+    level: profile_overridable
+    default: 15
+    source: {tool: TADCompare, version: 1.20.0, where: 'TADCompare() window_size argument (bins).'}
+  gap_thresh:
+    level: profile_overridable
+    default: 0.2
+    source: {tool: TADCompare, version: 1.20.0, where: 'TADCompare() gap_thresh argument.'}
+  pre_tads:
+    level: profile_overridable
+    default: null
+    source: {tool: TADCompare, version: 1.20.0, where: 'TADCompare() pre_tads argument. Null uses the package boundary caller.'}

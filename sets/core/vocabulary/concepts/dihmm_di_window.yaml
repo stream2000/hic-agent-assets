@@ -1,0 +1,4 @@
+name: dihmm_di_window
+type: int
+unit: bp
+means: Half-window upstream and downstream in the directionality index used to call Dixon DI-HMM domains.

@@ -46,6 +46,8 @@ delivers:
   - annotation_caller
   - annotation_resolution_bp
   - annotation_file
+  - feature_kind
+  - region_id
   where:
     feature_kind: tad
     region_id: all
@@ -56,17 +58,9 @@ limits:
 - text: Counts the annotations that come with the dataset, not new calls; without annotations in the dataset this
     measure is empty.
   when: {}
-card_value:
-  table: count_features/summary.tsv
-  where:
-    feature_kind: tad
-    region_id: all
-    metric: tad_count
-  rows_by:
-  - annotation_caller
-  - annotation_resolution_bp
-  value: value
-  label: TAD annotations that come with the dataset (files.features.tad), beside the domains called here
+summary:
+  rows:
+  - {table: count_features/summary.tsv, where: {analysis: [null, ''], feature_kind: tad, region_id: all, metric: tad_count}, value: value, by: [annotation_caller, annotation_resolution_bp], label: 'TAD annotations that come with the dataset (files.features.tad), beside the domains called here'}
 family: registered_tad_count
 golden:
 - registered_tad_count

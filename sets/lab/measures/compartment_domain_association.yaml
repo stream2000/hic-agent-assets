@@ -118,28 +118,11 @@ delivers:
     category means were removed) or residual_covariate (stratum names the covariate). spearman_low/high, pearson_low/high:
     bootstrap interval; n_missing: objects of that line left out for a missing value; not_evaluable says why a line
     has no coefficient. Descriptive; p takes objects as independent.'
-card_value:
-- table: feature_association/associations.tsv
-  rows_by:
-  - - x
-    - y
-  - condition
-  - scope
-  - stratum
-  names:
-    scope:
-      all: all objects
-      stratum: ''
-      residual_strata: after removing the mean of each
-      residual_covariate: after removing a line on
-  value: spearman
-  label: Spearman rho
-  interval:
-  - spearman_low
-  - spearman_high
-  interval_label: bootstrap
-  also:
-  - - Pearson r
-    - pearson
-  - - n
-    - n
+
+summary:
+  rows:
+  - {table: feature_association/associations.tsv, value: spearman, by: [x, y, condition, scope, stratum], reason: not_evaluable, label: Spearman rho}
+  - {table: feature_association/associations.tsv, value: pearson, by: [x, y, condition, scope, stratum], beside: true, reason: not_evaluable, label: 'Spearman rho: Pearson r'}
+  - {table: feature_association/associations.tsv, value: n, by: [x, y, condition, scope, stratum], beside: true, reason: not_evaluable, label: 'Spearman rho: n'}
+  - {table: feature_association/associations.tsv, value: spearman_low, by: [x, y, condition, scope, stratum], beside: true, reason: not_evaluable, label: 'Spearman rho: bootstrap (spearman_low)'}
+  - {table: feature_association/associations.tsv, value: spearman_high, by: [x, y, condition, scope, stratum], beside: true, reason: not_evaluable, label: 'Spearman rho: bootstrap (spearman_high)'}

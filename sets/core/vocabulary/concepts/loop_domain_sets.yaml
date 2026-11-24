@@ -1,0 +1,8 @@
+name: loop_domain_sets
+type: list[string]
+unit: external set names
+means: 'The one registered or declared domain set (a TAD set, e.g. Arrowhead calls) whose corners the loop domains are
+  looked for at; empty = the control condition''s Arrowhead domains called on its .hic.'
+defaults:
+  default: []
+switch: true

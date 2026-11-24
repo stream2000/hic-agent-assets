@@ -1,5 +1,6 @@
 description: Finite named-weight coverage and cooler metadata, one sample/resolution/region/metric per row.
 storage: parquet (+ tsv)
+shape: table
 prefix: qcm
 identity_fields: []
 combine_checks: []

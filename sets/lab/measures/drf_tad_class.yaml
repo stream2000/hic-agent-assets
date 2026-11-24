@@ -1,0 +1,93 @@
+kind: measure
+measure: drf_tad_class
+family: reference_relative_drf
+title: Directional TAD class from reference-relative DRF
+says: Each supplied TAD gets a class for each sample. Over the 500 kb to 2 Mb DRF track, all evaluable values
+  must be strictly negative for a 5′-dTAD or strictly positive for a 3′-dTAD. Mixed signs, zero, or no evaluable
+  values give non-dTAD. The table includes the evaluable bin count.
+user_says:
+- class TADs as directional toward the 5′ or 3′ side from the DRF signs
+- which TADs are directional TADs
+unit: One class per TAD per sample
+sample_unit: upstream dTADs
+sign: none
+source:
+  paper: [wang_nakato2022, nakato2023]
+  tool: HiC1Dmetrics 0.2.10 DirectionalTAD.extractRegion in CustardPy 3.6.1
+derived:
+  runs_in: reference-drf-family
+  reads:
+    values: reference-drf-family.values
+    tads: reference-drf-family.tads
+  alignment:
+    samples: Each selected sample's DRF is computed against the specified reference map.
+    positions: The caller supplies one set of TAD intervals via tad_sets. The same intervals are compared in every sample.
+    resolution: Each interval is sliced from floor(start / bin_size) through floor(end / bin_size) exclusive, as in HiC1Dmetrics.
+fragment: drf-tad-class
+output: drf_tad_classes
+depends: [reference_drf, drf_tad_class]
+needs: {samples: 1}
+primary: Directional class for every supplied TAD in every selected sample
+verdict: none
+fixed:
+  sign: Every evaluable value must have the same strict sign relative to zero.
+  support: The DRF track's unevaluable bins are skipped, as the classifier skips NaN. An empty slice has no direction.
+delivers:
+- quantity: Directional TAD classes
+  table: drf_tad_class/classes.tsv
+  columns: [sample, condition, chrom, start, end, n_bins, n_evaluable, class]
+  note: 5prime_dTAD is negative throughout, 3prime_dTAD is positive throughout, and non-dTAD covers the other intervals.
+summary:
+  rows:
+  - {table: drf_tad_class/classes.tsv, count: class, by: [sample], label: TADs by direction}
+golden: [drf_tad_class]
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: custardpy_differential_DRF -r defaults to 25000 and reference_relative_drf uses the nearest shared resolution
+  reference_drf_range:
+    level: locked
+    default: [500000, 2000000]
+    source: {paper: wang_nakato2022, where: 'Methods, Directional relative frequency and directional TADs.'}
+    alternatives:
+    - value:
+      - 0
+      - 2000000
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: DirectionalRelativeFreq.py, default startdistance=0 and distance=2000000
+  median_size:
+    level: locked
+    default: 3
+    source: {tool: CustardPy, version: 3.6.1, where: DirectionalRelativeFreq.make3dmatrixRatio smooth=3}
+  rpm_target:
+    level: locked
+    default: 10000000.0
+    source: {tool: CustardPy, version: 3.6.1, where: HiCmodule.JuicerMatrix RPM normalization}
+  weight:
+    level: profile_overridable
+    default: false
+    source: {tool: CustardPy, version: 3.6.1, where: The cool input loader defaults to raw counts.}
+    alternatives:
+    - value: weight
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: loadData.py, loadDenseMatrix with a non-null norm uses the cooler balancing weights (cooler.matrix(balance=True))
+  endpoint_policy:
+    level: profile_overridable
+    default: source_zero
+    source: {tool: CustardPy, version: 3.6.1, where: 'DirectionalRelativeFreq initializes uncomputed edge values to zero. The classifier uses their evaluability flag.'}
+  chunk_bins:
+    level: runtime_slot
+    default: 128
+    source: {library: 'The reference_relative_drf computational tile size with identical results across tile sizes.'}
+  reference_drf.normalization:
+    level: locked
+    default: VC_SQRT
+    source: {paper: nakato2023, where: 'Methods, DRF reads VC_SQRT-normalized Juicer maps.'}

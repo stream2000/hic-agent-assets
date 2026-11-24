@@ -1,6 +1,7 @@
 format: 1
 kind: fragment
 name: compartment-domain-family
+bin_size: follows
 does: 'Complete reference compartment to fixed-domain contact and processed ChIP chain: one caller reference, four-class union coverage annotation, same-domain O/E across samples and continuous signal with explicit support and reference changes. No domain recalls or biological answer constants.'
 inputs:
   matrices: {type: matrix}
@@ -12,7 +13,8 @@ parameters:
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   view: {type: string, basis: 'Analysis view: arms (each chromosome arm) or chrom (whole chromosome).'}
-  compartment_axis: {type: string, basis: 'Which eigenvector is the compartment axis in each region: E1, or gc (the eigenvector most correlated with GC, oriented so r > 0; compartment_orientation axis_index gives the one taken). User 2026-11-16: E1 by default; where E2 correlates more strongly with GC than E1, E1 of that region is withheld (NaN; coordinator B5 2026-11-20, it used to stop the run), and gc is the way to a compartment track there.'}
+  compartment_axis: {type: string, basis: 'e1_unless_off_axis (default) keeps the first eigenvector of cooltools 0.7.0 eigs_cis in eigenvalue order unless its absolute Spearman ρ with the orientation track is below axis_floor (0.1, the library PC1 floor) and another vector beats it by axis_margin (0.1); the switch is named. gc chooses the eigenvector with the largest absolute Spearman ρ whatever its size (Open2C 2024 Fig. 3C shows it with GC content). E1 never switches. The chosen axis is stored as E1.'}
+  reference_e1_method: {type: string, default: cooltools, basis: 'Where the E1 of the pooled reference map (the control condition''s replicates merged into one map, the track the saddle and the compartment classes bin by) comes from: cooltools (cooltools eigs_cis on a cooler) or custardpy_juicer (CustardPy''s Juicer PC1 on a Juicer dense matrix or a .hic). Two or more control replicates are merged into one cooler (merge_replicates), so cooltools reads the pool whatever format they came in. A single control replicate is used as it is; a .hic is converted to a cooler first (hic_to_cooler, with its stored vector), so cooltools is the default for every input format. custardpy_juicer runs only where the call names it.'}
   weight: {type: string, basis: Name of the balancing weight column; false uses raw counts.}
   ignore_diags: {type: int, basis: Near-diagonal offsets excluded from cis expected and fixed-domain O/E; identical mask for both.}
   class_method: {type: string, basis: 'Reference PC1 classification: quartile uses all finite regional PC1; signed uses separate positive and negative quantiles.'}

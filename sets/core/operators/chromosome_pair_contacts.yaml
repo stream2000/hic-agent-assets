@@ -1,5 +1,6 @@
 operators:
   chromosome_pair_contacts:
+    conversion_normalization: raw
     impl: chromosome_pair_contacts.py
     does: 'Contacts between whole chromosomes from each sample''s raw counts: the raw contacts between every two chromosomes in scope (summed over every pixel of the coarsest resolution the file stores; the sums do not depend on the bin size), and their observed / expected (Lieberman-Aiden et al. 2009 Fig. 2B, the expected as restated in Wang et al. 2013): T_i = the trans contacts of chromosome i with the other chromosomes in scope, N = all trans contacts in scope, expected_ij = T_i T_j / 2N (= 2N f_i f_j with f_i = T_i / 2N, the share of trans read ends on i), O/E = observed / expected and its log2. Per chromosome the cis and trans contacts and the trans fraction trans / (cis + trans). Each condition against the control: chromosome_pair_change, over the pairs table. Raw counts throughout: the marginals carry coverage and each chromosome''s overall trans propensity, so the O/E is a pair''s preference beyond them.'
     inputs:
@@ -33,7 +34,6 @@ operators:
         fixed: true
         basis: 'Chromosome sums are sums over every pixel, the same at every resolution of one file (checked at 1 Mb and 10 Mb on the lab maps); the coarsest is the cheapest to scan.'
     report: []
-    sources: [_common.py, _chromnames.py, _juicer.py]
     reference:
       source: 'Lieberman-Aiden et al. 2009 (Fig. 2B), Wang et al. 2013 (Methods: the expected restated); cooler 0.9.3 pixel table'
       script: none

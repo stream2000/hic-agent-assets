@@ -13,5 +13,6 @@ coordinate_columns:
 label_columns:
 - sample
 storage: parquet (+ tsv)
+shape: table
 identity_fields: []
 combine_checks: []

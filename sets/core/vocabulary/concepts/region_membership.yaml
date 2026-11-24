@@ -1,0 +1,4 @@
+name: region_membership
+type: string
+unit: membership rule
+means: Whether a bin belongs to a region by its midpoint (midpoint) or by at least one overlapping base pair (any_overlap).

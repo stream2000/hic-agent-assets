@@ -8,8 +8,10 @@ says: 'The directionality index of every bin of each sample''s contact map, as D
   bias, a negative one an upstream bias; it is near zero in the middle of a domain and changes from negative to positive at
   a domain border. The statistic is Dixon''s raw one, not the log-transformed form of h1d (sign * log1p of it), computed on
   the raw counts of the map (weight NONE), so its size scales with the sequencing depth of the sample: compare tracks of
-  samples at equal depth, or by sign, rank or correlation. A bin within one window of a chromosome end has no value, nor
-  has a bin without contacts. One row per bin; no border, domain or HMM state is called (domain calling is the domain
+  samples at equal depth, or by sign, rank or correlation. At chromosome ends, ends=none (the default) leaves DI empty
+  unless both windows are full, following h1d. ends=cut_window uses the bins available on each side, following Dixon''s
+  DI_from_matrix.pl. Both settings leave DI empty when the two contact sums add to zero. One row per bin; no border,
+  domain or HMM state is called (domain calling is the domain
   family; the profile of the DI around positions is directionality_index_profile).'
 user_says:
 - the directionality index (DI) track of each bin, upstream against downstream contact bias, as in Dixon et al. 2012
@@ -25,7 +27,7 @@ sign:
 source:
   paper:
   - dixon2012
-  tool: 'h1d 0.2.10 in the CustardPy 3.6.1 image (`h1d one DI`, calculateMetrics.py DirectionalityIndex.getDI): the same A, B, E, window rule and sign; h1d returns sign * log1p of the statistic, this measure the raw statistic (core-set D references directionality_index: h1d = sign * log1p(this) to 5e-7)'
+  tool: 'h1d 0.2.10 (calculateMetrics.py, DirectionalityIndex.getDI) supplies the default end rule. Dixon''s DI_from_matrix.pl supplies the cut_window end rule. The statistic is Dixon''s raw DI.'
   first: 'dixon2012: "we devised a simple statistic termed the directionality index (DI) to quantify the degree of upstream or downstream interaction bias for a genomic region" (Nature 485:376; the formula and the 2 Mb window are in the Supplementary Information, pp. 6–7, Eq. 1. For restatements see PMC13730118 Methods, PMC4639323 "a modified chi-squared statistic")'
 fragment: directionality-index
 output: tracks
@@ -44,7 +46,7 @@ qualifiers: []
 fixed:
   statistic: 'sign(B - A) * ((A - E)^2 / E + (B - E)^2 / E), E = (A + B) / 2; raw, not log-transformed'
   regions: 'A = the di_window bp upstream, B = the di_window bp downstream, the bin itself left out; whole bins'
-  ends: no value within one window of a chromosome end
+  empty_bins: DI is empty when A + B = 0 or a balancing weight masks the bin
 delivers:
 - quantity: Directionality index of each bin, each sample
   table: tracks/directionality_index.tsv
@@ -57,21 +59,37 @@ delivers:
   - upstream
   - downstream
   - di
-  note: 'One row per bin and sample. upstream (A) and downstream (B) are the contact sums of the two windows (raw counts with weight NONE); di is empty within one window of a chromosome end, where A + B = 0 and, with a balancing column, at a masked bin. A bin with A = B has di 0.'
+  note: 'One row per bin and sample. upstream (A) and downstream (B) are the contact sums of the two windows. With ends=none both sums are empty when either window would be cut. With ends=cut_window each sum uses the bins available on its side. DI is empty when A + B = 0 or a balancing weight masks the bin. When A = B > 0, DI is zero.'
 limits:
+- text: 'Dixon''s DI_from_matrix.pl skips bins before the first row with a positive total and writes zero for empty windows after that. This measure keeps every bin in the track and leaves DI empty when the flank sums add to zero.'
+  when: {ends: cut_window}
 - text: 'A gap can leave one side of the window empty, giving DI = ±(A + B) from the remaining contacts. The magnitude can be large even when missing coverage drives the apparent bias.'
   when: {}
 - text: 'cooler/mcool input: the DI is formed from the pixel table of the cooler. A .hic-only dataset is converted to cooler at compile by the engine (the hic_to_cooler step, named in the plan and the receipt); the converted cooler holds the same raw counts as the .hic (juicer_tools dump observed NONE), so the raw DI is the same.'
   when: {}
-- text: 'Raw counts by default. A balancing column can be pinned by a variant (directionality_index.weight); the balanced DI is on a different scale and is not comparable with the raw one.'
+- text: 'Raw counts by default. Give directionality_index.weight in params to select a balancing column. Raw and balanced DI use different scales.'
   when: {}
-- text: 'No domain or border is called: the HMM domain caller on the DI (Dixon 2012) and DI-based border detection (sign change) are not part of this measure.'
+- text: 'No domain or border is called: choose dihmm_domains for Dixon DI-HMM domains and boundary positions.'
   when: {}
 - text: 'Other statistics sometimes called a directionality index are other measures: the median in place of the sum (PMC13730118), the t statistic of a paired test of the contact vectors (Lioy et al. 2018, PMC10948358).'
   when: {}
 golden:
 - directionality_index/
+- directionality_index_cut_window/
 parameters:
+  ends:
+    level: runtime_slot
+    default: none
+    source:
+      tool: h1d
+      version: 0.2.10
+      where: 'calculateMetrics.py:236–250 (DirectionalityIndex.getDI) requires full windows on both sides.'
+    alternatives:
+    - value: cut_window
+      source:
+        tool: DI_from_matrix.pl
+        version: 'Ren lab domaincall 2012-10-18'
+        where: 'Lines 48–63 sum the bins available on each side at chromosome ends.'
   di_window:
     level: runtime_slot
     multiple_of: bin_size

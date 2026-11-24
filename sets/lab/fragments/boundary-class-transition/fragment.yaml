@@ -1,0 +1,19 @@
+format: 1
+kind: fragment
+name: boundary-class-transition
+does: Share of each boundary class (positions of the multifactor classifier) within transition_tolerance_bp of the A/B transitions of each sample's PC1, against the other classes and against random subsets of the accepted boundaries.
+inputs:
+  positions: {type: metric_table, count: {min: 1, max: 1}}
+  tracks: {type: pc1_track}
+parameters:
+  transition_tolerance_bp: {type: int, default: 100000, unit: bp, basis: 'A boundary whose start is within this many bp of an A/B transition (inclusive) counts as at the transition.'}
+  random_draws: {type: int, basis: Number of random subsets per class.}
+  random_seed: {type: int, basis: Seed of the random subsets, only for reproducibility.}
+  class_labels: {type: 'list[string]', basis: 'Classes read; empty = every accepted class.'}
+steps:
+- {id: transitions, operator: compartment_transitions, in: {track: tracks}, for_each: tracks, why: 'A/B transitions on each sample''s PC1 (adjacent bins of opposite sign), as boundary_transition_relation reads them.'}
+- {id: enrichment, operator: boundary_class_transition, in: {positions: positions, transitions: transitions.transitions}, params: {transition_tolerance_bp: $transition_tolerance_bp, random_draws: $random_draws, random_seed: $random_seed, class_labels: $class_labels}, why: 'Per class: the near share against the other classes (Fisher exact) and against random subsets of the accepted boundaries.'}
+outputs:
+  class_transition: {type: metric_table, from: enrichment.enrichment}
+  class_transition_baseline: {type: metric_table, from: enrichment.baseline}
+  transitions: {type: boundary_set, from: transitions.transitions}

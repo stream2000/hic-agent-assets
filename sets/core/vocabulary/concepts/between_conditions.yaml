@@ -8,3 +8,5 @@ means: 'Conditions to compare with each other, none of them the control (for exa
   both conditions.'
 defaults:
   default: []
+takes:
+  contrast: conditions

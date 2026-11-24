@@ -3,4 +3,4 @@ list: depth_seeds
 type: int
 unit: integer
 means: Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as
-  uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).
+  uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.

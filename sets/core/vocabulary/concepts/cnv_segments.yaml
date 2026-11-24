@@ -1,0 +1,9 @@
+name: cnv_segments
+type: list[string]
+means: "Switch: given [enabled], report seeded NeoLoopFinder copy-number segments."
+basis: Fit the packaged HMM and CBS segmentation on the whole-map profile when requested.
+switch: true
+report_off: segments
+defaults:
+  default: []
+  dataset_default: false

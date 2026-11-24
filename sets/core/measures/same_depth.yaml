@@ -19,9 +19,9 @@ column:
   depth_seed: seed
 full_depth:
   branch: main
-default: 'Off for optional same-depth comparisons. Give [0, 1, 2] for the fixed three draws.
-  The plan recommends the draws when an asked depth-sensitive measure compares pairs with a larger depth ratio
-  than its baseline replicate pairs.'
+default: 'For an asked depth-sensitive measure, a measured depth ratio above 1 with no replicate
+  baseline starts draws with seeds [0, 1, 2] for measures that opt into automatic draws. With a replicate baseline, a depth gap beyond that
+  baseline prompts a recommendation. Give [] to keep full depth or [0, 1, 2] to request the draws.'
 scope: chromosome_cis
 not_same_as: the equal-depth SCC of sample-qc-grouping downsamples the whole genome and keeps trans (scope genome);
   it is another qualifier, not called by this name

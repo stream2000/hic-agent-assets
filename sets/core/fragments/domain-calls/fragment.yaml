@@ -6,17 +6,21 @@ inputs:
   matrices: {type: matrix}
   expected: {type: expected_table}
 parameters:
-  window: {type: int, basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  dihmm_positions: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], use Dixon directionality-index HMM domains.'}
+  dihmm_di_window: {type: int, basis: Half-window upstream and downstream in the directionality index used to call Dixon DI-HMM domains.}
+  window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
   windows: {type: 'list[int]', basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   threshold: {type: [string, float], basis: 'Threshold rule for calling boundaries (Li, Otsu or a number), used only in the step that calls boundaries.'}
   support_fraction: {type: float, basis: 'Lower limit of the share of valid pixels for an evaluable bin (one rule shared by boundary calling, random positions and measurement).'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
-- {id: tracks, operator: insulation, in: {matrix: matrices}, for_each: matrices, params: {window: $windows, chroms: $chroms}}
-- {id: boundaries, operator: call_boundaries, in: {track: tracks}, for_each: tracks, params: {window: $window, threshold: $threshold, support_fraction: $support_fraction}}
-- {id: domains, operator: call_domains, in: {boundaries: boundaries, expected: {from: expected, match: sample}}, for_each: boundaries, params: {method: adjacent_boundaries, chroms: $chroms}, why: 'The view (whole chromosome or arm) is taken from the expected table, as in the main set''s multi-condition-overview.'}
-- {id: count, operator: count_features, in: {sets: domains, registered: []}, params: {chroms: $chroms, window: $window, depth_seed: $depth_seed, result_key: domain_count}}
+- {id: tracks, when: {not: $dihmm_positions}, operator: insulation, in: {matrix: matrices}, for_each: matrices, params: {window: $windows, chroms: $chroms}}
+- {id: boundaries, when: {not: $dihmm_positions}, operator: call_boundaries, in: {track: tracks.track}, for_each: tracks.track, params: {window: $window, threshold: $threshold, support_fraction: $support_fraction}}
+- {id: domains, when: {not: $dihmm_positions}, operator: call_domains, in: {boundaries: boundaries, expected: {from: expected, match: sample}}, for_each: boundaries, params: {method: adjacent_boundaries, chroms: $chroms}, why: 'The view (whole chromosome or arm) is taken from the expected table, as in the main set''s multi-condition-overview.'}
+- {include: dihmm-caller, as: dihmm, when: $dihmm_positions, bind: {matrices: matrices}}
+- {id: count, operator: count_features, in: {sets: [{from: domains, when: {not: $dihmm_positions}}, {from: dihmm.domains, when: $dihmm_positions}], registered: []}, params: {chroms: $chroms, window: $window, depth_seed: $depth_seed, result_key: domain_count}}
 outputs:
-  domains: {type: domain_set, from: domains}
+  domains: {type: domain_set, from: domains, when: {not: $dihmm_positions}}
+  dihmm_domains: {type: domain_set, from: dihmm.domains, when: $dihmm_positions}
   summary: {type: feature_summary_table, from: count.summary}

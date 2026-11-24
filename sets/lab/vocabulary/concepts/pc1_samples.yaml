@@ -1,10 +1,9 @@
 name: pc1_samples
 type: list[sample]
 unit: sample list
-means: 'The samples whose compartment PC1 is computed for the transition and profile part, besides the reference
-  map (read from the registry by name; they need not belong to the compared conditions). [] = every sample of
-  the compared conditions. With the lab standard the call leaves it to, it is one representative map per perturbation
-  target of the treated side (the merged map where one exists): the authors'' Fig. 7c/7d read the reference and
-  one treated map.'
+means: 'The samples whose PC1 is computed for the optional profiles, besides the reference map. Giving this
+  parameter enables the profiles. Samples are read from the registry by name. An empty selection uses the samples
+  of the compared conditions. If the switch is enabled and the call leaves the lab standard in charge, it uses
+  one representative map per treated perturbation target.'
 defaults:
   default: []

@@ -1,0 +1,4 @@
+name: domain_insulation_window
+type: int
+unit: bp
+means: 'Insulation window of the domain call on the pooled control map (a whole number of bins); read only with domain_windows.'

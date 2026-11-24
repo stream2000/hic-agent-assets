@@ -1,0 +1,4 @@
+name: recovery_value_kind
+type: string
+unit: ratio or counts
+means: Whether the per-feature readings are depth-free ratios (O/E, a share; never scaled) or contact counts (scaled to the shallowest sample by recovery_depth_scaling).

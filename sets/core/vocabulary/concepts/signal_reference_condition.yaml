@@ -1,0 +1,5 @@
+name: signal_reference_condition
+type: [string, 'null']
+means: The condition declared on reference signal tracks, which defaults to reference_condition or, when absent, the sole condition declared by all selected signal tracks. Only used with a labeled interval set.
+unit: condition
+defaults: {default_from: 'param:reference_condition'}

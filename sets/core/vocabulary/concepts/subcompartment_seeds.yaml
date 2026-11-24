@@ -1,0 +1,4 @@
+name: subcompartment_seeds
+type: list[int]
+unit: restart seeds
+means: Random seeds for independent Gaussian HMM fits. The largest final log likelihood wins, with ties going to the smallest seed.

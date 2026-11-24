@@ -1,6 +1,7 @@
 description: Explicitly called adjacent-boundary domains with caller and hierarchy fields; distinct from imported
   raw TAD intervals.
 storage: parquet
+shape: table
 prefix: dom
 columns:
 - set_id

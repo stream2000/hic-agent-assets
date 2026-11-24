@@ -1,0 +1,15 @@
+name: switch_adjacent
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], and with condition_order given, compartment_switching also gives the switching between each
+  two adjacent conditions of condition_order (earlier to later) on the same bins and sample pairs as the verdict against the
+  control, each step judged against replicate variation (adjacent_switching); the default [] does not. A second reading
+  beside the verdict, never in its place (the readings axis switch_reference).'
+defaults:
+  default: []
+switch: true
+limits:
+- text: 'The adjacent steps need condition_order (the order of the conditions, given by the caller). Without it the adjacent
+    steps are not computed and the verdict against the control is the only reading.'
+  when:
+    switch_adjacent: on

@@ -12,9 +12,9 @@ baselines:
 - all reference members at identical domains
 qualifiers: []
 limits:
-- text: Without reference_pc1_sets the reference PC1 is the library's own GC-oriented cooltools E1 of the control
-    map, not the HiC1Dmetrics PC1 of the paper; give reference_pc1_sets with the registered PC1 track to use the
-    paper's.
+- text: Without reference_pc1_sets, cooltools selects the vector with the largest absolute Spearman ρ with GC
+    per region on the control map by default. E1 keeps the first eigenvector in cooltools order.
+    Give reference_pc1_sets with the registered HiC1Dmetrics PC1 to use the paper's vector.
   when: {}
 - text: 'Bins without a finite PC1 are StrongB by default, as the CustardPy classifyCompartment.py of the newest
     image does (user 2026-11-16: the newest tool is the standard); the authors'' saved class files left them unclassified
@@ -22,7 +22,7 @@ limits:
     files.'
   when: {}
 - text: 'If reference_pc1_sets gives a PC1 track it is used as supplied: no eigenvector is computed and its sign
-    is not changed; the pc1_orientation check compares only the sign of its correlation with GC (E2 is not known).'
+    is not changed; the pc1_orientation check compares the sign of its Spearman correlation with GC.'
   when: {}
 measure: compartment_domain_reference
 title: Reference compartment classes and fixed TAD annotation
@@ -102,14 +102,18 @@ delivers:
   columns:
   - sample
   - region
-  - axis_index
-  - r_e1_gc
-  - r_e2_gc
+  - chosen_index
+  - orientation_track
+  - abs_rho_e1
+  - abs_rho_e2
+  - abs_rho_e3
+  - abs_rho_chosen
+  - strongest_index
   - sign_set
   - e2_stronger
-  note: One row per region of the reference map. axis_index is the eigenvector taken as E1 (1 with the default compartment_axis
-    E1). In regions with e2_stronger true E1 may not be A/B and the classes below follow it; E1 there is
-    withheld (NaN) unless the pc1_orientation check is accepted (coordinator B5 2026-11-20; user 2026-11-16).
+  - axis_reason
+  - axis_note
+  note: One row per region of the reference map. chosen_index is the eigenvalue rank of the vector stored as E1 (1 = the first computed). abs_rho_e1, abs_rho_e2 and abs_rho_e3 are the absolute Spearman correlations of the vectors of eigenvalue rank 1, 2 and 3 with the orienting track (orientation_track, GC or gene density); abs_rho_chosen is that of the stored E1; strongest_index is the rank the strongest-|rho| rule (compartment_axis gc) would take. axis_reason and axis_note say why, and print a region whose axis is not plain E1 (for example "axis E2 taken, E1 |rho| 0.021 < floor 0.1").
 - quantity: Reference PC1 quantile thresholds and finite counts
   table: compartment_reference_classes/cutoffs.tsv
   columns:
@@ -137,6 +141,12 @@ parameters:
     source:
       library: 'whole chromosomes: no dependence on an arm table, and the view of the authors'' Fig. 6 products (25000_blocks.annotated2.tsv
         per chromosome); arms is the other'
+    alternatives:
+    - value: arms
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: Compartmentalization and saddle tutorial, eigs_cis with a bioframe chromosome-arm view.
   weight:
     level: runtime_slot
     default: weight
@@ -144,17 +154,28 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: 'balance --name default: the weight column the maps carry; false reads raw counts'
+  reference_e1_method:
+    level: runtime_slot
+    default: cooltools
+    source:
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis on the pooled cooler, whatever format the control replicates were registered in: replicates merged into one cooler (merge_replicates) are read directly, and a single .hic replicate is converted to a cooler first (hic_to_cooler, carrying its stored vector)'}
+    alternatives:
+    - value: custardpy_juicer
+      source: {tool: CustardPy, version: 3.6.1, where: 'Juicer PC1 (h1d) on the .hic or Juicer dense matrix of a single control replicate; chosen by naming it'}
+    - value: cooltools
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis on a cooler; a .hic is converted to a cooler first'}
   compartment_axis:
     level: runtime_slot
-    default: E1
+    default: e1_unless_off_axis
     source:
-      paper: lieberman_aiden2009
-      where: the first eigenvector as the compartment axis, oriented by GC
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
+    - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
+    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor'}
     alternatives:
+    - value: E1
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
     - value: gc
-      source:
-        paper: imakaev2012
-        where: the eigenvector most correlated with GC
+      source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
   class_method:
     level: runtime_slot
     default: quartile

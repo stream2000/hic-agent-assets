@@ -31,7 +31,7 @@ long format: set, coordinates, member), which group_rates reads as its `sets` in
 import numpy as np
 import pandas as pd
 
-from ._common import COORDS, identity, one, outputs, read_table, with_identity, write_table
+from ._common import COORDS, align_chromosomes, identity, one, outputs, read_table, require_bin_matches, with_identity, write_table
 
 SET_COLUMNS = ['set', 'rule', 'rule_in_words', 'definition', 'companion_of', 'parent', 'n_parent', 'n', 'n_in_both',
                'strength_min_ratio', 'n_after_each_atom']
@@ -132,7 +132,10 @@ def depth_of(values, target, bounds):
     for _, part in own.groupby('sample', sort=False):
         part = part.drop_duplicates(COORDS)
         depth = -part['is'].where(part['evaluable'].astype(bool))
-        columns.append(bounds.merge(part[COORDS].assign(depth=depth.to_numpy()), on=COORDS, how='left').depth.to_numpy(float))
+        aligned = align_chromosomes(bounds, part[COORDS].assign(depth=depth.to_numpy()))
+        joined = bounds.astype({'chrom': str}).merge(aligned, on=COORDS, how='left', indicator=True)
+        require_bin_matches(bounds, part, joined._merge.eq('both').any(), 'insulation strength track')
+        columns.append(joined.depth.to_numpy(float))
     return np.nanmean(np.array(columns), axis=0), scope
 
 
@@ -259,6 +262,9 @@ def run(ctx, inputs, params):
     where = 'result/position_sets/' + (f'w{window}/' if window is not None else '')
     (ctx.staging / where).mkdir(parents=True, exist_ok=True)
     registry = write_table(ctx, where + 'sets.parquet', with_identity(pd.DataFrame(sets, columns=SET_COLUMNS), ident), facts, tsv=True)
+    member_facts = dict(facts)
+    if 'reference' in inputs['status'][0].facts:
+        member_facts['reference'] = inputs['status'][0].facts['reference']
     membership = write_table(ctx, where + 'members.parquet', with_identity(
-        pd.concat(members, ignore_index=True) if members else pd.DataFrame(columns=MEMBER_COLUMNS), ident), facts, tsv=True)
-    return outputs({'sets': registry, 'members': membership}, facts={'sets': facts, 'members': facts}, stats={})
+        pd.concat(members, ignore_index=True) if members else pd.DataFrame(columns=MEMBER_COLUMNS), ident), member_facts, tsv=True)
+    return outputs({'sets': registry, 'members': membership}, facts={'sets': facts, 'members': member_facts}, stats={})

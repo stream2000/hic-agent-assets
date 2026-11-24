@@ -29,11 +29,10 @@ operators:
       sets: [sample, condition, name, set]
     checks: []
     report: [n_lists, n_findings]
-    sources: [_common.py, interval_relations.py, overview_science.py, _custardpy.py]
     reference:
       source: none
       script: none
       basis: 'Written here. What is checked comes from how the lists are made and read: Juicer HiCCUPS calls loops at 5, 10 and 25 kb and merges the lists (Rao 2014; Durand 2016 Juicer; CustardPy call_HiCCUPS.sh merged_loops.bedpe), so a merged list holds anchors of several widths and each resolution finds loops of its own typical length; cooltools dots searches at most max_loci_separation = 10 Mb apart (cooltools 0.7.0 api/dotfinder.py), and the loops Rao 2014 called are almost all shorter than 2 Mb, so a focal off-diagonal call tens of Mb long, above all one at the same coordinate in several samples or cell lines, is first suspected to be a false point from the reference genome or the alignment. The same pairing rule as fixed_loops (interval_relations.loop_pairs).'
       same:
-      - 'Pairing calls interval_relations.loop_pairs directly; the span is the distance between anchor midpoints, as measure_loops and loop_length read it.'
+      - 'Pairing calls interval_relations.loop_pairs directly; the span is the distance between anchor midpoints, as loop_pileup and loop_length read it.'
       differs: []

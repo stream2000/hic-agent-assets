@@ -19,11 +19,11 @@ operators:
         files: [result/domain_pair_retention]
     params:
       overlap_fraction: {type: float, default: 0.9, basis: 'Smallest overlap, as a fraction of the length of both domains (reciprocal), for a domain of B to keep a domain of A. 0.9 is the value of the two study papers that give the bedtools call -f 0.9 -r; 0.8 (two papers, in other forms) is the next most common. Between 0 (excluded) and 1.'}
-      window: {type: int, default: 500000, unit: bp, basis: 'Insulation window the domains were called with (bp): the window label and subdirectory of the delivery, one table per window; not used in the computation. The default 500000 is the main window of the boundary family.'}
+      window: {type: [int, 'null'], default: 500000, unit: bp, basis: 'Insulation window the domains were called with (bp): the window label and subdirectory of the delivery, one table per window; not used in the computation. The default 500000 is the main window of the boundary family.'}
       depth_seed: {type: ['int', 'null'], default: null, basis: 'Seed of the depth branch; only fills the branch and depth_seed columns of the delivered table and its subdirectory, not used in the computation.'}
       result_key: {type: string, default: '', basis: 'Delivery subdirectory and analysis label, not used in the computation.'}
     reads_facts:
-      calls: [sample, condition]
+      calls: [sample, condition, reference]
     # compares pairs of samples: with fewer than two the plan leaves it out, with what reads it (compiler.skip_reason)
     preconditions:
       - {objects: [calls], at_least: 2, otherwise: skip, what: 'samples (it compares pairs of samples)', fix: 'select at least two samples'}

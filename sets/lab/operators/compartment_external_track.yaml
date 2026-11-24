@@ -1,8 +1,8 @@
 operators:
   compartment_external_track:
     impl: compartment_external_track.py
-    sources: [_common.py, _custardpy.py, _limits.py, custardpy_pc1.py, eigs_cis.py, overview_science.py, _juicer.py]
-    does: 'Takes an externally computed PC1 (a registered signal_track: a bedGraph with one PC1 value per bin, nan where missing, e.g. the Juicer/HiC1Dmetrics `h1d one PC1` vector of a merged control) as the reference compartment track instead of computing E1 from a matrix. The PC1 is used as supplied: no eigenvector is computed and the sign is not changed. Its Pearson correlation with the assembly''s GC track is recorded per chromosome (the same facts compartment_call writes), so the pc1_orientation check applies to it like to a computed E1; E2 is not available (only the sign of r(PC1, GC) is checked). Bins past a chromosome end are cut at it.'
+    sources: [_custardpy.py]
+    does: 'Takes an externally computed PC1 (a registered signal_track: a bedGraph with one PC1 value per bin, nan where missing, e.g. the Juicer/HiC1Dmetrics `h1d one PC1` vector of a merged control) as the reference compartment track instead of computing E1 from a matrix. The PC1 is used as supplied: no eigenvector is computed and the sign is not changed. Its Spearman correlation with the assembly''s GC track is recorded per chromosome (the same facts compartment_call writes), so the pc1_orientation check applies to it like to a computed E1; E2 is not available (only the sign of Spearman ρ(PC1, GC) is checked). Bins past a chromosome end are cut at it.'
     inputs:
       signal:
         type: signal_track
@@ -15,7 +15,7 @@ operators:
     params:
       view: {type: string, default: chrom, basis: 'Only chrom: the track is one value per bin and the quartiles of the class step are taken per chromosome, as the authors'' classifyCompartment.py does; an arm table is not read.'}
       chroms: {type: list, default: [], basis: 'Chromosomes taken from the track; an empty list means all it has; the template gives the default from the assembly or the dataset.'}
-      e1_on_mismatch: {type: string, default: withhold, basis: 'As compartment_call: withhold (default) sets the PC1 to NaN in a region whose r(PC1, GC) <= 0, records it in the track facts e1_withheld, and the run goes on with the other regions; keep leaves it as supplied; accept=["pc1_orientation"] sets keep. Coordinator B5 (2026-11-20, decision c); such a region used to stop the run.'}
+      e1_on_mismatch: {type: string, default: withhold, basis: 'For supplied tracks, withhold (default) sets the PC1 to NaN in a region whose Spearman ρ(PC1, GC) <= 0, records it in the track facts e1_withheld, and the run goes on with the other regions; keep leaves it as supplied; accept=["pc1_orientation"] sets keep. Coordinator B5 (2026-11-20, decision c); such a region used to stop the run.'}
     reads_facts:
       signal: [sample, condition, reference, coordinate_system, signal_name, signal_unit, signal_normalization, source, cell]
     checks:
@@ -29,5 +29,5 @@ operators:
       basis: 'Written here for a PC1 that is already computed by the lab pipeline (CustardPy 3.5.1 / 3.6.1 image: /opt/scripts_juicer/makeEigen.sh runs HiC1Dmetrics `h1d one PC1` per chromosome on the Juicer matrix); that program is not run again. The GC orientation record is compartment_call''s (eigs_cis.py gc_correlations).'
       same: [the GC table, the correlation, the facts recorded for the pc1_orientation check]
       differs:
-      - no eigenvector is computed; E2 correlation is not known, so the check compares the sign of r(PC1, GC) only
-      - the sign is kept as supplied (a computed E1 is flipped to r > 0); a region with r <= 0 is withheld (NaN, e1_on_mismatch; it used to stop the run at pc1_orientation)
+      - no eigenvector is computed; E2 correlation is not known, so the check compares the sign of Spearman ρ(PC1, GC) only
+      - the sign is kept as supplied (a computed E1 is flipped to positive ρ); a region with nonpositive ρ is withheld (NaN, e1_on_mismatch; it used to stop the run at pc1_orientation)

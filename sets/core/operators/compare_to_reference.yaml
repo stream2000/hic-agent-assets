@@ -74,13 +74,7 @@ operators:
     checks: []
     report: []
     sources:
-    - _comparison.py
     - random_positions.py
-    - contact_decay.py
-    - contact_decay_ps.py
-    - expected.py
-    - overview_science.py
-    - reference_range.py
     reference:
       source: Existing HiCAgent descriptive overview comparisons
       script: assets/operators/assemble_overview.py

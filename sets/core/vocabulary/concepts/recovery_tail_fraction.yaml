@@ -1,0 +1,4 @@
+name: recovery_tail_fraction
+type: float
+unit: fraction
+means: Fraction of the ranked features in each tail (fast and slow recoverers) of the per-feature recovery score; 0.05 is the 95th and 5th percentile cut.

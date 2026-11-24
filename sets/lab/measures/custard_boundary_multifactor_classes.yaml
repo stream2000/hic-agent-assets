@@ -9,6 +9,8 @@ says: At each caller-pooled reference boundary, CustardPy calceach natural-log1p
 user_says:
 - CustardPy multifactor boundary classes
 unit: natural log1p insulation score and score delta; number and fraction of reference boundaries
+maps: {by: classification_mode, paper: merged, replicate_vote: replicates}   # paper: one map per factor (the merged map); replicate_vote: the replicates
+reference_maps: merged   # the reference (pooled, or the fixed TADs' reference_members) is the merged control map in place of its replicates, in both modes
 sign:
   positive: weaker insulation for delta; enrichment for source_log2_fold
   of:
@@ -79,6 +81,8 @@ secondary_outputs:
 - fragment: boundary-multifactor-computation
   output: values
 - fragment: boundary-multifactor-computation
+  output: scales
+- fragment: boundary-multifactor-computation
   output: deltas
 - fragment: boundary-multifactor-computation
   output: evidence
@@ -93,16 +97,37 @@ secondary:
 - class counts
 bias: Positions selected on the reference can favor apparently weakened boundaries; pooled reference is not a biological
   replicate.
-card_value:
-- table: boundary_multifactor_classify/summary.tsv
-  rows_by:
-  - classification
-  - assigned_by
-  value: n_boundaries
-  label: Reference boundaries by caller-defined class
+summary:
+  rows:
+  - {table: boundary_multifactor_classify/summary.tsv, value: n_boundaries, by: [classification, assigned_by], label: Reference boundaries by caller-defined class}
 family: custard_boundary_multifactor_classes
 golden:
 - custard_insulation/
+readings:
+  background:
+    kind: school
+    says: which null the DE genes are tested against
+    options:
+    - name: gene_subset
+      says: the boundaries stay fixed and equal-size gene subsets are drawn from the declared tested-gene pool (the authors'
+        null)
+      sets:
+        de_background_mode: gene_subset
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: permute_boundary_DEG.sh
+      cost: none
+      default: true
+    - name: boundary_subset
+      says: the DE genes stay fixed and equal-size subsets of the accepted reference boundaries are drawn
+      sets:
+        de_background_mode: boundary_subset
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: a different null (boundaries drawn, DE genes fixed); the S5b-style proximity background
+      cost: moderate
 parameters:
   insulation.method:
     level: locked
@@ -126,6 +151,13 @@ parameters:
       paper: nakato2023
       where: 'Methods: single-window insulation score at 500 kb'
     multiple_of: bin_size
+  scale_windows:
+    level: runtime_slot
+    default: []
+    source:
+      paper: nakato2023
+      where: 'Methods, multi-scale insulation score: insulation scores at 25 kb with distances from 100 kb to 1 Mb (the single-window analysis uses 500 kb); CustardPy InsulationScore.py computes 100 kb to 1 Mb in 100 kb steps'
+    multiple_of: bin_size
   bin_size:
     level: runtime_slot
     default_from: dataset.shared_resolution_near:25000
@@ -140,6 +172,12 @@ parameters:
       version: 0.7.0
       where: insulation threshold='Li'; only for the cooltools reference boundaries on the pooled map, never on CustardPy
         scores
+    alternatives:
+    - value: Otsu
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold=Otsu (Otsu on boundary prominence)
   support_fraction:
     level: runtime_slot
     default: 0.66
@@ -157,12 +195,13 @@ parameters:
     source:
       library: factor names to the conditions measured for each; the caller names them
   class_rules:
-    level: runtime_slot
+    level: locked
     default: []
     source:
-      library: ordered {label, when} rules of replicate_vote; empty for paper
+    - {paper: nakato2023, where: 'Methods and the authors'' classify_boundaries.py: one comparison per factor against the reference, the seven ordered classes; no replicate vote (the call fixes class_rules and vote_unit itself)'}
+    - {library: 'ordered {label, when} rules of the replicate vote; locked empty here, because this measure is the paper comparison (the vote is boundary_replicate_vote_classes)'}
   classification_mode:
-    level: runtime_slot
+    level: locked
     default: paper
     source:
       tool: CustardPy
@@ -189,20 +228,23 @@ parameters:
       version: 3.6.1
       where: 'annotate_boundary: control score >= 0.8 is not a boundary'
   majority_proportion:
-    level: runtime_slot
+    level: locked
     default: 0.5
     source:
-      library: passing vote share of replicate_vote; the source intends half
+    - {paper: nakato2023, where: 'Methods and the authors'' classify_boundaries.py: one comparison per factor against the reference, the seven ordered classes; no replicate vote (the call fixes class_rules and vote_unit itself)'}
+    - {library: 'passing vote share of the replicate vote; not read in paper mode, locked at the source''s half (the vote is boundary_replicate_vote_classes)'}
   majority_inclusive:
-    level: runtime_slot
+    level: locked
     default: false
     source:
-      library: a vote at exactly the proportion does not pass
+    - {paper: nakato2023, where: 'Methods and the authors'' classify_boundaries.py: one comparison per factor against the reference, the seven ordered classes; no replicate vote (the call fixes class_rules and vote_unit itself)'}
+    - {library: 'a vote at exactly the proportion does not pass; not read in paper mode (the vote is boundary_replicate_vote_classes)'}
   vote_unit:
-    level: runtime_slot
+    level: locked
     default: sample
     source:
-      library: 'who votes in replicate_vote: each sample, or condition means'
+    - {paper: nakato2023, where: 'Methods and the authors'' classify_boundaries.py: one comparison per factor against the reference, the seven ordered classes; no replicate vote (the call fixes class_rules and vote_unit itself)'}
+    - {library: 'who votes in the replicate vote; not read in paper mode (the vote is boundary_replicate_vote_classes)'}
   nonboundary_priority:
     level: runtime_slot
     default: after_rules
@@ -249,18 +291,27 @@ parameters:
       tool: CustardPy
       version: 3.6.1
       where: 'permute_boundary_DEG.sh: 50 kb around boundaries'
-  annotation_flank_bp:
+  peak_flank_bp:
     level: runtime_slot
     default: 0
     source:
-      library: extension around boundaries for peaks and loop anchors; the Fig. 5 scripts use overlap
+    - paper: nakato2023
+      where: 'the authors'' permute_boundary_peak.sh:11 (Nakato 2023 Analysis/07_Boundary_annotation): compare_bs -1 <peaks> -2 <boundaries> -and, no -l extension'
+    - paper: nakato2023
+      where: 'Methods, permutation test: "For the boundary analysis, we counted DEGs and the peaks that overlapped within 50 kbp of them" (give 50000; the deposited peak script uses overlap)'
+  loop_anchor_flank_bp:
+    level: runtime_slot
+    default: 0
+    source:
+      paper: nakato2023
+      where: 'the authors'' permute_boundary_loop.sh:11 (Nakato 2023 Analysis/07_Boundary_annotation): bedtools pairtobed -a <loops> -b <boundaries> -type either, no extension'
   de_background_mode:
     level: runtime_slot
     default: gene_subset
     source:
       tool: CustardPy
       version: 3.6.1
-      where: 'permute_boundary_DEG.sh: equal-size gene subsets of the tested genes'
+      where: 'permute_boundary_DEG.sh: boundaries fixed, equal-size gene subsets of a declared gene pool (the authors'' pool is the union of the protein-coding DEGs of the compared conditions); boundary_subset is a different null (boundaries drawn, DE genes fixed)'
   fold_epsilon:
     level: runtime_slot
     default: 0.0001

@@ -1,0 +1,7 @@
+name: boundary_consensus_retention
+type: list[string]
+unit: switch
+means: Switch for comparing replicate-consensus boundary sets. Turned on when boundary_consensus_retention is named.
+defaults:
+  default: []
+switch: true

@@ -1,0 +1,47 @@
+format: 1
+kind: fragment
+name: subcompartment-states
+does: Fit neutral subcompartment states from each sample's balanced trans contacts at original depth.
+inputs:
+  matrices: {type: matrix}
+  e1: {type: pc1_track, count: {min: 0}}
+  subcompartment_reference: {type: domain_set, count: {min: 0, max: 1}, basis: 'The registered reference partition (a domain set whose name column labels its intervals) the classes are named against; none = the classes get no names.'}
+parameters:
+  chroms: {type: 'list[string]', basis: Numbered autosomes used on both axes.}
+  row_scope: {type: string, basis: Which chromosomes are observations and features.}
+  focal_chromosome: {type: [string, 'null'], default: null, basis: One row chromosome for the focal fit.}
+  matching_statistic: {type: string, basis: Statistic for pairing the odd and even fits.}
+  missing_cutoff: {type: float, basis: Maximum missing fraction per row and column.}
+  subcompartment_weight: {type: string, basis: Multiplicative normalization column.}
+  subcompartment_n_states: {type: int, basis: Number of Gaussian HMM states.}
+  subcompartment_seeds: {type: 'list[int]', basis: Gaussian HMM restart seeds.}
+  subcompartment_model_sweep: {type: 'list[string]', default: [enabled], basis: 'Fit the other k values for AIC and BIC (the default); [] leaves them out.'}
+steps:
+- id: hmm
+  operator: trans_gaussian_hmm
+  for_each: matrices
+  in: {matrix: matrices, e1: {from: e1, match: sample, optional: true}}
+  params:
+    chroms: $chroms
+    row_scope: $row_scope
+    matching_statistic: $matching_statistic
+    focal_chromosome: $focal_chromosome
+    missing_cutoff: $missing_cutoff
+    weight: $subcompartment_weight
+    n_states: $subcompartment_n_states
+    seeds: $subcompartment_seeds
+    sweep: $subcompartment_model_sweep
+- id: mapping
+  operator: subcompartment_mapping
+  for_each: hmm.segments
+  in: {segments: hmm.segments, bins: {from: hmm.bins, match: sample}, e1: {from: e1, match: sample, optional: true}, reference: subcompartment_reference}
+  why: 'Each class on the A or B side by its E1 and, with a registered reference partition, its name by the greatest overlap with it; the classes are not named without one.'
+outputs:
+  subcompartment_bins: {type: metric_table, from: hmm.bins}
+  subcompartment_states: {type: metric_table, from: hmm.states}
+  subcompartment_fits: {type: metric_table, from: hmm.fits}
+  matching: {type: metric_table, from: hmm.matching}
+  model_choice: {type: metric_table, from: hmm.model_choice}
+  segments: {type: domain_set, from: hmm.segments}
+  subcompartment_mapping: {type: metric_table, from: mapping.mapping}
+  class_segments: {type: domain_set, from: mapping.class_segments}

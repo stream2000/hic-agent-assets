@@ -17,5 +17,6 @@ label_columns:
 - lower
 - upper
 storage: parquet (+ tsv)
+shape: table
 identity_fields: []
 combine_checks: []

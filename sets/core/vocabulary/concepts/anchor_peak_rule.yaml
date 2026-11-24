@@ -1,0 +1,6 @@
+name: anchor_peak_rule
+list: anchor_peak_rules
+type: string
+unit: rule name
+item_choices: [any, all]
+means: 'Which loop anchors are eligible for a motif orientation: any (the anchor overlaps a peak of any peak set read) or all (it overlaps a peak of every peak definition read, for example both CTCF and SMC3 peaks).'

@@ -1,5 +1,6 @@
 description: decay curve
 storage: parquet (+ tsv)
+shape: table
 prefix: dcy
 identity_fields: []
 combine_checks: []

@@ -3,3 +3,5 @@ type: string
 unit: region
 means: The region of a contact map, chrom:start-end in bp (0-based, half-open; commas allowed) or a whole chromosome, in the
   data's chromosome spelling.
+takes:
+  region: region

@@ -1,0 +1,34 @@
+operators:
+  replicate_genomedisco:
+    impl: replicate_genomedisco.py
+    environment: hicagent-assets
+    does: Compute GenomeDISCO pairwise concordance per chromosome and its genome-wide summary over the analysed chromosomes.
+    conversion_normalization: raw
+    execution: {cores: 1}
+    container:
+      image: genomedisco-1.0.0
+      commands:
+        concordance: [genomedisco, run_all, --metadata_samples, samples.tsv, --metadata_pairs, pairs.tsv, --bins, bins.bed.gz, --parameters_file, params.tsv, --outdir, disco, --concise_analysis]
+    inputs:
+      matrices: {type: matrix, count: {min: 2}}
+    outputs:
+      similarity: {type: metric_table, files: [result/replicate_genomedisco/similarity.parquet]}
+    params:
+      chroms: {type: 'list[string]', default: [], basis: 'Chromosomes to compare. An empty list uses the input chromosome scope.'}
+      tmin: {type: int, default: 3, basis: 'First included random-walk step. GenomeDISCO run_all default 3.'}
+      tmax: {type: int, default: 3, basis: 'Last included random-walk step. GenomeDISCO run_all default 3.'}
+      normalization: {type: string, default: sqrtvc, choices: [sqrtvc], basis: 'GenomeDISCO run_all default sqrtvc on raw contacts.'}
+      transition: {type: bool, default: true, basis: 'GenomeDISCO run_all converts normalized contacts to transition probabilities.'}
+      remove_diagonal: {type: bool, default: true, basis: 'GenomeDISCO run_all removes self-contacts by default.'}
+      subsampling: {type: string, default: lowest, choices: [lowest], basis: 'GenomeDISCO run_all draws to the lower cis depth in each pair and chromosome.'}
+    reads_facts:
+      matrices: [sample, reference, binning]
+    report: [n_pairs, n_chromosomes]
+    reference:
+      source: Ursu et al. 2018 (doi 10.1093/bioinformatics/bty164), GenomeDISCO 1.0.0 at 1e60ee1c3f163ff96f7541a25b55a52d5f5b4c2d
+      script: '/usr/local/bin/genomedisco run_all and /opt/genomedisco/genomedisco/compute_reproducibility.py in genomedisco-1.0.0'
+      same:
+      - 'The original CLI computes each score on raw cis counts, including diagonal removal, its seeded lower-depth draw, sqrtVC, transition normalization, random walks and the package summary.'
+      - 'The score is read at the precision printed by the CLI.'
+      differs:
+      - 'Cooler pixels and raw-converted Juicer inputs are exported under temporary identifiers, then the table uses the original sample and chromosome names. The CLI runs in concise mode.'

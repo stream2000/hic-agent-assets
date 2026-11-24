@@ -1,0 +1,4 @@
+name: gap_thresh
+type: float
+unit: value
+means: TADCompare minimum fraction of nonzero interactions.

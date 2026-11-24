@@ -1,0 +1,7 @@
+name: domain_change_classes
+type: list[string]
+unit: switch
+means: 'Switch: [enabled] adds per-domain O/E change classes. The default [] leaves them off.'
+defaults:
+  default: []
+switch: true

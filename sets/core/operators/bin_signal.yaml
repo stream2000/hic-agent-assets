@@ -8,36 +8,77 @@ operators:
       The bin''s E1 (the track''s GC-oriented compartment axis) is written in the same row. One row per Hi-C sample,
       signal and bin; every Hi-C sample is paired with every signal. Refuses a signal on another assembly than the
       map (both known), not 0-based half-open, or with no interval on any of the map''s chromosomes (another
-      spelling), instead of returning an empty or all-missing table; the bin sizes read are recorded.'
+      spelling), instead of returning an empty or all-missing table; the bin sizes read are recorded. A bigWig track
+      (adapter signal_bigwig) is read at the requested coordinates with pyBigWig stats(type=mean and coverage,
+      exact=True) in the registered hicexplorer-3.7.2 image. With a class interval set it takes the covered-base
+      mean of each supplied interval, carrying its class and the signal sample, condition, unit and normalization.
+      This route uses the interval labels directly. An input grid can supply exact bin coordinates without a compartment axis. With signal_track gc, at or cpg_oe, use exact values on the
+      assembly bin grid and report the fraction of bins with a finite annotation. With compartment switch bins, carry the stable or switched label from the two finite,
+      nonzero condition-mean E1 signs. A signal is named by its signal_name, else its sample, else the set it was declared or registered under, else its object id; when two
+      tracks share that name (on the interval route: that name and sample), every track is named by the set it was
+      declared or registered under, and tracks whose
+      set names do not tell them apart either are refused.'
     inputs:
+      grid: {type: metric_table, count: {min: 0, max: 1}}
       tracks:
         type: pc1_track
-        count: {min: 1}
+        count: {min: 0}
+      intervals:
+        type: [boundary_set, domain_set, tad_set, peak_set]
+        count: {min: 0}
+      switches:
+        type: compartment_bins
+        count: {min: 0, max: 1}
       signals:
         type: signal_track
-        count: {min: 1}
+        count: {min: 0}
     outputs:
       bins:
         type: metric_table
-        files: [result/bin_signal/bins.parquet, result/bin_signal/bins.tsv]
-    params: {}
+        files: [result/bin_signal/grid.parquet, result/bin_signal/grid.tsv, result/bin_signal/bins.parquet, result/bin_signal/bins.tsv, result/bin_signal/intervals.parquet, result/bin_signal/intervals.tsv, result/bin_signal/switch_bins.parquet, result/bin_signal/switch_bins.tsv]
+    references:
+    - {track: gc, when: {signal_track: gc}}
+    - {track: at, when: {signal_track: at}}
+    - {track: cpg_oe, when: {signal_track: cpg_oe}}
+    params:
+      signal_track: {type: string, default: registered, choices: [registered, gc, at, cpg_oe], basis: 'Registered signal sets or one assembly composition track on the Hi-C bin grid.'}
+      interval_class_column: {type: string, default: name, basis: 'Class label column of the input interval set. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
+      chroms: {type: 'list[string]', default: [], basis: 'Chromosomes to include from the interval set; empty keeps all.'}
     reads_facts:
+      grid: [binning, reference]
       tracks: [sample, condition, binning, reference]
-      signals: [sample, condition, signal_name, signal_unit, signal_normalization, coordinate_system, assembly, reference]
+      switches: [binning, reference]
+      intervals: [assembly, reference, derivation, sample]
+      signals: [sample, condition, signal_name, signal_unit, signal_normalization, coordinate_system, assembly, reference,
+        signal_format, chrom_lengths, derivation, external_set]
     checks: []
-    report: [n_bins, n_signals, n_tracks]
-    sources: [_common.py]
+    report: [n_bins, n_signals, n_tracks, fraction_covered]
+    container:
+      image: hicexplorer-3.7.2
+      memory:
+        gb: 0.7
+        per_matrix_gb: 0.3
+        basis: 'pyBigWig reads the index blocks of the bins asked, one bin at a time; chr21 at 100 kb from a 169 MB bigWig ran in 2 s (the stored direct run is the golden reference). Measured (memory sweep 2026-11-21): 0.61 GB with no binned track, 0.37-0.78 GB with one (2493 bins), 1.44 GB with four, while 1 GB was declared for every job; 0.7 GB plus 0.3 GB per binned track bound covers each (1.9 GB for four).'
+      commands:
+        stats: [/opt/conda/bin/python3, -I, '{script}', '{bigwig}', '{bins}', '{out}']
     reference:
       source: 'pyBigWig 0.3 bigWig stats(chrom, start, end, type=''mean'', exact=True) on the Hi-C bins (the per-bin
         mean deepTools 3.5.1 multiBigwigSummary BED-file reads, getScorePerBigWigBin.py line 107 bwh.stats(chrom,
         start, end))'
-      script: null
+      script: 'bigwig_stats.py for bigWig; hicagent.reference_gc uses bioframe 0.8.0 frac_gc for GC and AT, and the
+        observed/expected formula of Gardiner-Garden and Frommer 1987 (doi:10.1016/0022-2836(87)90689-9) for CpG.'
       lines: ''
       same:
       - 'The bin value is the mean over covered bases, uncovered bases left out, as pyBigWig stats(type=mean,
         exact=True) on the bigWig the bedGraph was dumped from (golden reference compartment_signal).'
       differs:
-      - 'Reads the bedGraph the engine imports, not a bigWig (the engine has no bigWig adapter). deepTools
+      - 'Assembly tracks supply one value per assembly bin. AT is 1 minus GC with N excluded. CpG o/e counts CG
+        within each bin and divides by the C count times the G count, after scaling by non-N bin length.
+        Bins with no denominator are missing.'
+      - 'A bigWig (adapter signal_bigwig) is read by the reference call itself, pyBigWig 0.3.18 stats(type=mean,
+        exact=True) and stats(type=coverage, exact=True) for covered_bp, in the hicexplorer-3.7.2 image; on the stored
+        reference (the stored direct run: an H3K4me3 bigWig, chr21, 100 kb) the values are
+        equal. A bedGraph is averaged here from its intervals with the same definition. deepTools
         multiBigwigSummary calls stats without exact=True, so it reads the bigWig''s zoom levels: on the reference
         bins its values differ from the exact mean by a median 1.2 % (max 47 %) and the E1 correlations by at most
         0.008; the exact mean is taken here.'

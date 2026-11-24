@@ -2,6 +2,7 @@
 import bioframe
 import numpy as np
 import pandas as pd
+from . import _chromnames
 from ._common import COORDS, one, output, read_table, write_table
 
 def endpoints(frame, bin_size):
@@ -17,17 +18,21 @@ def endpoints(frame, bin_size):
 
 def run(ctx, inputs, params):
     obj = one(inputs, 'tads')
-    reference = one(inputs, 'reference_matrix')
-    members = reference.facts.get('members') or [reference.facts['sample']]
+    references = inputs['reference_matrix']
+    members = [member for reference in references
+               for member in (reference.facts.get('members') or [reference.facts['sample']])]
     if set(obj.facts.get('reference_members') or []) != set(members):
         raise ValueError('TAD reference_members must match the caller-pooled reference members')
     frame = read_table(obj.path)[0]
     if params['chroms']:
-        frame = frame.loc[frame.chrom.isin(params['chroms'])]
+        # chroms comes in the reference matrix's spelling (the engine respells it per job); a TAD file may spell the
+        # same chromosomes the other way (Juicer 1 vs UCSC chr1), so match by the chromosome, not the string
+        asked = {_chromnames.key(c) for c in params['chroms']}
+        frame = frame.loc[frame.chrom.astype(str).map(_chromnames.key).isin(asked)]
     boundaries = endpoints(frame, params['bin_size']).assign(strength=np.nan, evaluable=True)
     # Merged endpoints have variable width; source grid is provenance, not output binning.
     facts = {k: v for k, v in obj.facts.items() if k != 'binning'}
-    facts['reference'] = reference.facts['reference']
+    facts['reference'] = references[0].facts['reference']
     facts.update(reference_members=members, source_binning={'bin_size': params['bin_size']}, derivation=dict(
         method='TAD first/last bin union; bookended merge', source_set=obj.object_id,
         bin_size=params['bin_size'], external=False))

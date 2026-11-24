@@ -1,0 +1,4 @@
+name: expression_prior_count
+type: float
+unit: counts
+means: 'Prior count in the edgeR log-CPM contrast, scaled by library size.'

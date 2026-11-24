@@ -48,10 +48,6 @@ operators:
     - reference_consistent
     checks: []
     report: []
-    sources:
-    - _common.py
-    - tad_strength.py
-    - overview_science.py
     reference:
       source: Existing HiCAgent operators and public bioframe API
       script: assets/operators/tad_strength.py

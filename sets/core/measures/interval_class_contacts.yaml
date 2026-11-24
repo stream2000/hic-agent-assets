@@ -236,46 +236,15 @@ limits:
 - text: With one map per condition there is no replicate ruler; the per-sample values and the log2 ratio are delivered,
     the verdict says it cannot judge.
   when: {}
-card_value:
-- table: interval_class_contacts/summary.tsv
-  where:
-    metric: XX
-    sample:
-      not: ''
-  rows_by:
-  - contact
-  - [low_bp, high_bp]
-  - condition
-  value: value
-  label: XX, mean O/E between bins of the first class
-  mean: true
-- table: interval_class_contacts/summary.tsv
-  where:
-    metric: XY
-    sample:
-      not: ''
-  rows_by:
-  - contact
-  - [low_bp, high_bp]
-  - condition
-  value: value
-  label: XY, mean O/E between the first and the second class
-  mean: true
-- table: interval_class_contacts/summary.tsv
-  where:
-    metric: YY
-    sample:
-      not: ''
-  rows_by:
-  - contact
-  - [low_bp, high_bp]
-  - condition
-  value: value
-  label: YY, mean O/E between bins of the second class (or of the other bins)
-  mean: true
+summary:
+  rows:
+  - {table: interval_class_contacts/summary.tsv, where: {metric: XX, sample: {not: ''}}, value: value, by: [contact, low_bp, high_bp, condition], contrast: interval_class_contacts_xx, label: 'XX, mean O/E between bins of the first class'}
+  - {table: interval_class_contacts/summary.tsv, where: {metric: XY, sample: {not: ''}}, value: value, by: [contact, low_bp, high_bp, condition], contrast: interval_class_contacts_xy, label: 'XY, mean O/E between the first and the second class'}
+  - {table: interval_class_contacts/summary.tsv, where: {metric: YY, sample: {not: ''}}, value: value, by: [contact, low_bp, high_bp, condition], contrast: interval_class_contacts_yy, label: 'YY, mean O/E between bins of the second class (or of the other bins)'}
+  effect: log2_ratio
 depth_sensitive:
   sensitive: true
-  basis: 'the trans reading (class_trans) rises as depth falls: Control_1 chr21-22 at 10 kb, two peak classes, cooltools
+  basis: 'the trans reading (class_trans) rises as depth falls: a control map, chr21-22 at 10 kb, two peak classes, cooltools
     binomial downsampling to 1/2, 1/4 (2 draws) and 1/8 (3 draws), each rebalanced with the map''s balancing
     parameters, against the full map rebalanced the same way: trans XX +2.8 %, +6.5 %, +10 % (draw sd about 2 %), XY
     and YY +1 %, +5 to +8 %; cis XX, XY, YY within about 2 % (mostly inside the draw spread)'

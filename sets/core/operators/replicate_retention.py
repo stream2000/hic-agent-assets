@@ -17,7 +17,7 @@ from itertools import permutations
 import numpy as np
 import pandas as pd
 
-from ._common import identity, outputs, read_table, with_identity, write_table
+from ._common import identity, match_chromosomes, outputs, read_table, with_identity, write_table
 from .interval_relations import match_counts
 
 COLUMNS = ['tolerance_bins', 'main_tolerance', 'condition', 'sample_a', 'sample_b', 'n_called_a', 'n_called_b',
@@ -37,6 +37,7 @@ def run(ctx, inputs, params):
         cutoffs[sample] = obj.facts.get('derivation', {}).get('cutoff')
         # where the calls come from (called here, or the dataset's registered calls), as the card names each branch's
         detector[sample] = obj.facts.get('derivation', {}).get('detector')
+    objects = {obj.facts['sample']: obj for obj in inputs['calls']}
     rows = []
     across = params['pairs'] == 'all'
     ordered = (list(permutations(list(calls), 2)) if across else
@@ -48,7 +49,8 @@ def run(ctx, inputs, params):
     for bins in tolerances:
         for a, b in ordered:
             condition = condition_of[b]
-            own, other = calls[a], calls[b]
+            own = calls[a]
+            other = match_chromosomes(own, calls[b], objects[a], objects[b])
             hit = match_counts(own, other, bins * width) > 0
             rows.append(dict(tolerance_bp=bins * width, tolerance_bins=bins, main_tolerance=bins == main,
                              condition=condition, sample_a=a, sample_b=b, n_called_a=len(own), n_called_b=len(other),

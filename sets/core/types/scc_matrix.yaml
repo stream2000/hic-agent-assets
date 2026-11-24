@@ -10,6 +10,7 @@ columns:
 description: pairwise stratum-adjusted correlation between samples (branch=main at each sample's own depth;
   branch=depth with depth_seed on same-depth draws)
 storage: parquet (+ tsv)
+shape: table
 prefix: scc
 identity_fields:
 - chroms

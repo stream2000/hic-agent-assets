@@ -1,0 +1,7 @@
+name: ab_interaction_ratio_bin_size
+family: ab-interaction-ratio-family
+says: A/B compartment scale
+type: int
+unit: bp
+means: Resolution of the ab interaction ratio track.
+basis: Use the shared input layer nearest 100000 bp.

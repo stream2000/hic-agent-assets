@@ -1,6 +1,7 @@
 description: Within-condition replicate differences (value_b - value_a, a = lower replicate number) and direction
   per metric; consistency.tsv counts conditions per direction.
 storage: parquet (+ tsv)
+shape: table
 prefix: rpd
 identity_fields: []
 combine_checks: []

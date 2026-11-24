@@ -33,6 +33,7 @@ operators:
         basis: 'The control condition. Given, a library group that holds two or more conditions and none of the control''s samples is said in the result (level=dataset, columns note_groups, note_reference_group, note_features) so the card can put one Note on its first screen: those conditions'' differences from the control may carry a difference in how the libraries were made, which the composition alone cannot tell from the biology. Empty: no such note (without a control there is nothing to read the groups against). Never turns the status into possible_batch_structure; that stays with flag_merged.'
     reads_facts:
       metrics: [sample, condition]
+    min_n: {samples: 3}
     checks: []
     preconditions:
       - {objects: [metrics], at_least: 3, otherwise: skip, what: 'samples (library groups need at least three)', fix: 'select at least three samples'}
@@ -48,7 +49,6 @@ operators:
         fixed: true
         basis: 'The replicate rule of pair_contrast (every across pair beyond every within pair) with its "clear" grade (the gap at least the spread inside), applied to library composition. The number of groups is not set in advance (at most n/2, so that a group is more than a pair of samples); no pass mark on any composition number is used. Without the clear grade a 13-sample set with ordinary library variation was cut into 9 groups on a margin of 0.002 (r3mini2, 2026-11-16).'
     report: []
-    sources: [_common.py]
     reference:
       source: '4DN Hi-C processing QC (pairsqc / CustardPy 3.5.1 get_qc.py), Juicer inter.txt, HiC-Pro statistics, Leek et al. 2010 Nat Rev Genet 11:733 (batch effects), Lajoie et al. 2015 Methods 72:65 (Hi-C quality: cis/trans and distance dependence differ between libraries)'
       script: none

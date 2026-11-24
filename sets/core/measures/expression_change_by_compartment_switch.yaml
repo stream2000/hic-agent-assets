@@ -2,15 +2,22 @@ kind: measure
 measure: expression_change_by_compartment_switch
 family: expression_change_by_compartment_switch
 title: Expression change (or another gene value change) of genes in switched against stable compartments, per
-  condition
+  condition contrast
 says: 'For each condition against the reference condition and each registered gene table of that condition''s
-  changes (gene_change_tables: a BED of genes with strand and a per-gene change: a DESeq2 or edgeR log2 fold change ...), the change of
+  changes (gene_change_tables: a gene table with strand and a per-gene change, either BED or GTF/GFF3 imported with adapter gene_gtf: a DESeq2 or edgeR log2 fold change ...), the change of
   the genes whose transcription start site lies in a bin that switched from A to B against those in a bin that
   stayed A, and of the genes in a B-to-A bin against those in a bin that stayed B. A bin''s class comes from the
   signs of the reference condition''s and the condition''s mean E1 (complete-replicate means, GC-oriented: the bins
   of compartment_compare, as in compartment_switching). For each comparison n, mean and median in each class, the
   median and mean differences, and the two-sided Mann-Whitney U test with auc. Expression in A against B within one
-  sample is expression_by_compartment; the fraction of bins that switch is compartment_switching.'
+  sample is expression_by_compartment; the fraction of bins that switch is compartment_switching. Give expression_change_count_sets to compute log-CPM difference from single-nucleus counts with expression_annotation_sets. Give expression_change_count_matrix to fit DESeq2 to bulk RNA counts with expression_annotation_sets.
+  For paired data, name a block column with expression_deseq2_block_column. The DESeq2 result uses log2FoldChange.
+  Both count calculations are off by default. Use one count source per call. For single-nucleus data, each entry of
+  expression_change_count_sets is compared with the reference archive at the same position in
+  expression_reference_count_sets. A single reference archive is shared across all treated archives. To compare A→B,
+  A→C and B→C in one call, set expression_reference_count_sets=["rna_a", "rna_a", "rna_b"] and
+  expression_change_count_sets=["rna_b", "rna_c", "rna_c"]. Declare each archive with its condition and include the
+  Hi-C samples for all three conditions. The card labels each pair reference→treated.'
 user_says:
 - are genes in regions switching from A to B downregulated and B to A upregulated after treatment
 - log2 fold change of genes in A-to-B, B-to-A and stable compartment regions, Wilcoxon test
@@ -30,6 +37,28 @@ source:
   tool: compartment_call (cooltools 0.7.0 eigs_cis, or CustardPy's Juicer PC1 on a .hic); compartment_compare (the
     condition-mean E1 per bin); gene_compartment_class (the TSS-to-bin step of bedtools intersect); class_comparison
     (scipy.stats.mannwhitneyu two-sided)
+readings:
+  orientation_track:
+    kind: scenario
+    says: the track that sets the sign of E1 in each region (positive = A)
+    options:
+    - name: gc
+      says: the GC content of each bin from the assembly's registered GC table
+      sets:
+        orientation_track: gc
+      source:
+      - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
+      - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
+      cost: none
+      default: true
+    - name: gene_density
+      says: the number of genes of a registered gene annotation whose transcription start site falls in the bin
+      sets:
+        orientation_track: gene_density
+      source:
+        paper: gu2026
+        where: PC1 oriented by correlation with gene density (Methods); needs no assembly table
+      cost: cheap
 parameters:
   bin_size:
     level: runtime_slot
@@ -42,40 +71,88 @@ parameters:
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis view_df: chromosome arms where the assembly has an arm table (the compartment group default)'}
     - {tool: CustardPy, version: 3.5.1, where: 'makeEigen.sh computes PC1 per whole chromosome: with compartment_method custardpy_juicer the view is chrom'}
+    alternatives:
+    - value: "chrom"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df=None uses whole chromosomes"}
+    - value: "arms"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df with a chromosome-arm view in the Compartments and Saddles tutorial, for the cooltools recipe"}
   compartment_method:
     level: runtime_slot
-    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer,mixed=cooltools
+    default: cooltools
     source:
     - tool: cooltools
       version: 0.7.0
-      where: 'eigs_cis on the cooler/mcool matrices: the recipe when every selected sample has a cooler/mcool at the bin size
-        (id part e1_recipe=cooltools_e1)'
-    - tool: CustardPy
-      version: 3.6.1
-      where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image: the recipe when
-        the selected samples are Juicer maps only (.hic-only, DESIGN 10.2 route 1; id part e1_recipe=juicer_pc1)'
+      where: 'eigs_cis on the cooler/mcool matrices, whatever format the sample was registered in: a .hic is converted to a
+        cooler first (hic_to_cooler, carrying the file''s stored vector), so one E1 recipe serves every input format (id part
+        e1_recipe=cooltools_e1)'
     alternatives:
     - value: custardpy_juicer
       source:
         tool: CustardPy
         version: 3.6.1
-        where: Juicer PC1 (h1d) on the .hic
+        where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image; chosen by naming it (id part e1_recipe=juicer_pc1)'
     - value: cooltools
       source:
         tool: cooltools
         version: 0.7.0
-        where: eigs_cis; a .hic-only sample is converted to a cooler first (route 2)
+        where: eigs_cis; a .hic is converted to a cooler first (hic_to_cooler, the file's stored vector)
   compartment_axis:
     level: profile_overridable
-    default: E1
+    default: e1_unless_off_axis
     source:
-    - {paper: lieberman_aiden2009, where: 'the first eigenvector of the correlation map is the A/B axis; its sign set by GC (positive = A)'}
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
+    - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
+    alternatives:
+    - value: E1
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
+    - value: gc
+      source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
+  orientation_track:
+    level: runtime_slot
+    default: gc
+    source:
+    - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
+    - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
+    alternatives:
+    - value: gene_density
+      source:
+        paper: gu2026
+        where: 'PC1 oriented by Pearson correlation with the gene density (Ensembl 105 genes per 40 kb window of Sscrofa11.1),
+          positive = A (Methods); genes per bin of a registered annotation by transcription start site, no assembly
+          table needed'
   gene_value_column:
     level: runtime_slot
     default: value
     source:
-    - {library: 'the column of the caller''s gene table holding the value compared; the table says which (a DESeq2 log2FoldChange ...)'}
+    - {library: 'the column of the caller''s gene table holding the value compared; the table says which (a DESeq2 log2FoldChange ...). A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
+  expression_min_count:
+    level: runtime_slot
+    default: null
+    source:
+    - {library: The optional minimum is chosen by the caller.}
+  expression_prior_count:
+    level: profile_overridable
+    default: 2
+    source:
+    - {tool: edgeR, version: 4.8.2, where: 'cpm documentation prior.count'}
+  expression_deseq2_block_column:
+    level: runtime_slot
+    default: null
+    source: {tool: DESeq2, version: 1.50.2, where: 'Vignette, Multi-factor designs. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
+  expression_deseq2_gene_id_column:
+    level: runtime_slot
+    default: gene_id
+    source: {library: 'The gene ID column is named gene_id by convention. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position. A column with a blank header is named by its position.'}
+  count_matrix_deseq2.non_integer_counts:
+    level: profile_overridable
+    default: round
+    source: {tool: DESeq2, version: 1.50.2, where: 'Vignette, Transcript abundance files and tximport (DESeqDataSetFromTximport)'}
+    alternatives:
+    - value: refuse
+      source: {tool: DESeq2, version: 1.50.2, where: 'Manual, DESeqDataSetFromMatrix requires nonnegative integers'}
 golden:
+- bulk_expression_deseq2/
+- sn_expression_logcpm/
 - gene_compartment/
 fragment: expression-change-by-switch
 output: comparison
@@ -107,7 +184,7 @@ fixed:
   comparisons: A-to-B against A-to-A and B-to-A against B-to-B
   test: scipy.stats.mannwhitneyu(switched, stable, alternative two-sided) with scipy's default method; auc = U / (n_a
     n_b)
-  pairing: each gene table with the condition it is declared for
+  pairing: each gene table with its declared condition and, for count-archive contrasts, its declared reference condition
   map: 'E1 is read from the balanced map: on a cooler the cooltools eigs_cis input is the cooler''s weight column
     (ICE balancing, clr_weight_name weight, diagonals masked as the weight metadata records); on a .hic the Juicer
     dump compartment_call reads uses its normalization parameter (null = SCALE for a .hic, CustardPy''s own; a dense
@@ -162,7 +239,16 @@ delivers:
   - value
   note: class is A-to-A, A-to-B, B-to-A, B-to-B or empty (no mean E1 at the TSS bin in either condition, a zero mean,
     or no bin); e1 is the condition's mean E1, reference_e1 the reference condition's.
+one_school: 'One E1 recipe for every input format: compartment_method is cooltools eigs_cis, and a .hic is converted to a cooler first with its stored vector, so a .hic sample and a cooler sample are called alike. CustardPy''s Juicer PC1 (h1d, PC1 only) is the second school, chosen by naming compartment_method=custardpy_juicer; it reads only the .hic, and its equal-depth draws are coolers (the equal-depth limit of compartment_strength). The recipe is recorded in how.params.'
 limits:
+- text: 'orientation_track=gene_density: every E1 here is oriented by the gene density of the named annotation
+    (orientation_gene_sets; genes whose TSS falls in the bin), not by GC: positive = the gene-dense side, read as
+    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The pc1_orientation check applies its rule to gene density.'
+  when:
+    orientation_track: gene_density
+- text: 'The gene table and the Hi-C maps are joined by the condition label the registry gives the table (gene_set_condition), not by the cells: when the expression comes from another cohort or experiment than the Hi-C samples (a count matrix whose samples are not the Hi-C samples), the relation between compartment and expression is read across cohorts, not within the same cells, and a difference between cohorts is not separated from a difference between conditions.'
+  when: {}
+  card: true
 - text: 'A gene is placed by its TSS only: papers that place it by the majority of its body (>= 50 % or 75 %) or by any
     overlap can give another class for genes crossing a compartment border.'
   when: {}
@@ -171,20 +257,19 @@ limits:
     subcompartment transitions.'
   when: {}
   card: true
-card_value:
-- table: class_comparison/expression_change_by_switch.tsv
-  rows_by:
-  - - condition
-    - gene_set
-  - class_a
-  value: auc
-  label: auc (switched genes above stable)
-  also:
-  - - median switched - stable
-    - median_difference
-  - - p
-    - p
+summary:
+  rows:
+  - {table: class_comparison/expression_change_by_switch.tsv, value: auc, by: [reference_condition, condition, gene_set, class_a], reason: not_evaluable, label: auc (switched genes above stable)}
+  - {table: class_comparison/expression_change_by_switch.tsv, value: median_difference, by: [reference_condition, condition, gene_set, class_a], beside: true, reason: not_evaluable, label: 'auc (switched genes above stable): median switched - stable'}
+  - {table: class_comparison/expression_change_by_switch.tsv, value: p, by: [reference_condition, condition, gene_set, class_a], beside: true, reason: not_evaluable, label: 'auc (switched genes above stable): p'}
 id_parts:
+  expression_source:
+    cases:
+    - when: {expression_change_count_matrix: 'on'}
+      kind: deseq2
+    - when: {expression_change_count_sets: 'on'}
+      kind: pseudobulk_logcpm
+    - kind: registered
   e1_recipe:
     cases:
     - when:
@@ -192,4 +277,4 @@ id_parts:
       kind: juicer_pc1
     - kind: cooltools_e1
     note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
-      eigs_cis on the cooler); compartment_method follows the selected samples'' matrix format unless the call gives it'
+      eigs_cis on the cooler); compartment_method is cooltools for every input format unless the call names custardpy_juicer'

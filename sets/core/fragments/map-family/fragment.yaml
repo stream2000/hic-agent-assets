@@ -1,6 +1,7 @@
 format: 1
 kind: fragment
 name: map-family
+bin_size: follows
 does: 'Every contact-map display quantity of one region: the maps of each condition (merged replicates, equal depth) and their log2 ratio to the control, with the figure (region-maps). Nothing is judged in the maps: a map is looked at, not tested; the replicate-aware test of the region''s bin pairs (differential-contacts, diffHic) runs under the switch differential_test. The equal-depth draw is made inside region-maps (one draw), so the family has no same-depth block of its own.'
 inputs:
   matrices: {type: matrix}
@@ -11,9 +12,9 @@ parameters:
   bin_size: {type: int, basis: Analysis resolution.}
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
   map_normalization: {type: string, default: weight, basis: 'Normalization of cooler/mcool contact maps: NONE (raw counts) or the balancing column of the matrix (weight, the iterative-correction balanced map).'}
-  hic_normalization: {type: string, default: SCALE, basis: 'Normalization of .hic contact maps: NONE or a Juicer normalization the file holds (VC, VC_SQRT, KR, SCALE).'}
+  hic_normalization: {type: string, basis: 'Normalization of .hic contact maps: NONE or a Juicer normalization the file holds (VC, VC_SQRT, KR, SCALE).'}
   map_values: {type: string, default: observed, basis: observed (raw or balanced contacts) or oe (observed over the map's own distance expected).}
-  map_equal_depth: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], draws every condition''s map to the lowest cis contacts among the maps (one draw) before maps are compared; an empty list compares the maps at their own depth. On by default.'}
+  map_equal_depth: {type: 'list[string]', default: [enabled], basis: 'Switch: given [enabled], draws every condition''s map to the lowest cis contacts among the maps (one draw) before maps are compared. On by default. For regional contact maps this uses cooler counts and converts a .hic-only input first. An empty list compares at full depth and allows the native route.'}
   ratio_pseudocount: {type: float, default: 1.0, basis: 'Pseudocount added to both maps before their log2 ratio, in contacts per 10 million on the region''s chromosome.'}
   ratio_median_filter: {type: int, default: 1, basis: Side of a square median filter on the log2 ratio map; 1 = none.}
   ratio_limit: {type: float, default: 1.0, basis: 'Ends of the fixed symmetric colour scale of a log2 ratio map, -ratio_limit to +ratio_limit.'}

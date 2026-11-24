@@ -1,7 +1,11 @@
 name: comparison_groups
 type: list[string]
 unit: group values
-means: Values of group_column whose samples are the comparison side (the script's control group, several values
-  pool into one group); the treated side is tested against it.
+means: >-
+  Values of group_column whose samples are the comparison side (the script's control group, several values
+  pool into one group); the treated side is tested against it. The value @others (quoted in YAML) is the side option
+  "one group against all the others, controls included": every value of the column that the treated side does not name
+  (Nakato 2023 Methods classify Hi-C samples as "cohesin and loaders", "cohesin unloaders" and "others (including control)";
+  the DRF reference map is set apart and is on neither side).
 defaults:
   default: []

@@ -1,0 +1,151 @@
+kind: measure
+measure: interval_class_enrichment
+family: interval_class_enrichment
+title: Fold enrichment of labelled interval classes in genomic annotations
+computes: ChromHMM OverlapEnrichment per sample, fit, class and interval annotation.
+says: 'How much more or less of an annotation falls in a labelled class than expected from the class’s share of the covered genome. Compose with subcompartment_states to read its segments (named by the mapped reference name where the classes have one, else by the class label), or select one external domain set with a name column using enrichment_class_sets. Supply one or more annotation interval sets, such as NADs or LADs. Each sample and fit has its own denominator. The fold uses the part of each annotation assigned to any labelled class.'
+user_says:
+- Fold enrichment of subcompartment classes or chromatin states in NADs, LADs or other interval annotations using ChromHMM OverlapEnrichment.
+- Bases shared by each labelled genomic interval class and each annotation, with the class’s genome share and observed-to-expected fold.
+unit: fold enrichment
+sample_quantity: ChromHMM fold enrichment for one class and annotation in one partition
+sample_unit: fold enrichment
+sign: none
+source:
+  paper: [ernst_kellis2012]
+  tool: 'ChromHMM 1.28, OverlapEnrichment (ChromHMM manual pp. 13–15)'
+fragment: interval-class-enrichment
+output: enrichment
+secondary_outputs: [{fragment: interval-class-enrichment, output: class_null}]
+bind_inputs:
+  enrichment_segments: {from: subcompartment_states.class_segments, selector: enrichment_class_sets, label: classes}
+depends: [chromhmm_overlap_enrichment, association_null]
+primary: Fold enrichment for each class in each annotation
+baselines: [Share of the covered genome assigned to the class within the same sample and fit]
+fixed:
+  labels: The domain_set name column supplies the class. The sample and fit columns identify independent partitions when present.
+  denominator: 'Class share among the positions covered by the segmentation. For the default overlap rule, fold = (class-covered annotation bases / annotation bases assigned to any class) / class genome share.'
+  coverage: Exact number of distinct physical bases shared by the input class intervals and the offset-adjusted annotation.
+limits:
+- text: 'The null moves one class at a time, keeping its intervals'' spacing and widths, and reads the bases it shares with the annotation. A chromosome the partition covers only in part, or a gap, is not respected: a shifted class can land where the partition has no class. The count is of bases in the class, so a class of few long intervals has a wide null.'
+  when: {}
+  card: true
+- text: 'The fold is undefined when the annotation has no positions assigned to any class. Genome share uses the segmentation grid and is printed to the precision of ChromHMM’s Genome % column.'
+  when: {}
+  card: true
+- text: 'Center, bin-resolution and multicount options change how ChromHMM computes fold. Covered bases always count the distinct physical overlap with the class intervals.'
+  when: {}
+  card: true
+delivers:
+- quantity: Fold enrichment and shared bases per sample, fit, class and annotation
+  table: chromhmm_overlap_enrichment/enrichment.tsv
+  columns: [sample, fit, class, annotation, covered_bases, fold_enrichment, genome_share]
+  note: 'Genome share is a fraction of the segmentation-covered genome per sample and fit. The fold is read at ChromHMM’s emitted precision. Blank sample or fit means the input did not identify one.'
+- quantity: Overlap of each class with each annotation against a circular-shift null
+  table: association_null/interval_class_enrichment.tsv
+  columns:
+  - analysis
+  - statistic
+  - method
+  - alternative
+  - sample
+  - condition
+  - against_sample
+  - against_condition
+  - against
+  - class
+  - partition
+  - tolerance_bins
+  - tolerance_bp
+  - observed
+  - null_mean
+  - null_low
+  - null_high
+  - fold
+  - difference
+  - effect
+  - effect_kind
+  - p
+  - p_above
+  - p_below
+  - p_floor
+  - B
+  - seed
+  - n_observed
+  - n_against
+  - n_dropped_outside_universe
+  - unit
+  - source
+  - not_evaluable
+  note: 'Beside the ChromHMM fold, per sample, fit, class and annotation: the bases of the annotation that lie in the class (observed), the same
+    count when the class''s intervals (and no other class) are moved along each chromosome as a block by one random offset (circular shift,
+    spacing and widths kept; regioneR), B placements (1,000), the mean of those counts and its 2.5-97.5 % range, the fold of the observed
+    count over that mean, and the empirical p on each side, (1 + b) / (1 + B), never below 1 / (B + 1). A class the annotation lies in more
+    than chance has fold above 1 and a small p_above; a class it avoids has fold below 1 and a small p_below; p is the two-sided one.
+    The fold here is over the null mean, not ChromHMM''s fold (which divides by the class''s share of the covered genome); the two agree
+    where the null mean is the expected share. n_observed is the number of intervals of the class, n_against those of the annotation.'
+summary:
+  nulls:
+  - {table: association_null/interval_class_enrichment.tsv, condition: sample, reference: against, region: class}
+  rows:
+  - {table: chromhmm_overlap_enrichment/enrichment.tsv, value: fold_enrichment, by: [sample, fit, class, annotation], label: ChromHMM fold enrichment}
+  - {table: chromhmm_overlap_enrichment/enrichment.tsv, value: covered_bases, by: [sample, fit, class, annotation], beside: true, unit: bp, label: 'ChromHMM fold enrichment: shared bases'}
+  - {table: chromhmm_overlap_enrichment/enrichment.tsv, value: genome_share, by: [sample, fit, class, annotation], beside: true, unit: fraction of genome, label: 'ChromHMM fold enrichment: class genome share'}
+golden: [interval_class_enrichment/]
+parameters:
+  bin_size:
+    level: profile_overridable
+    default: 1
+    source: {tool: ChromHMM, version: '1.28', where: 'OverlapEnrichment -b, 1 bp for a segmentation with arbitrary boundaries such as a lifted BED'}
+  enrichment_bin_resolution:
+    level: profile_overridable
+    default: false
+    source: {tool: ChromHMM, version: '1.28', where: 'OverlapEnrichment -binres, base resolution by default'}
+  enrichment_center:
+    level: profile_overridable
+    default: false
+    source: {tool: ChromHMM, version: '1.28', where: 'OverlapEnrichment -center, full interval by default'}
+  enrichment_multicount:
+    level: profile_overridable
+    default: false
+    source: {tool: ChromHMM, version: '1.28', where: 'OverlapEnrichment -multicount, unique coverage by default'}
+  enrichment_start_offset:
+    level: profile_overridable
+    default: 0
+    source: {tool: ChromHMM, version: '1.28', where: 'OverlapEnrichment -s, default 0 for a 0-based inclusive start'}
+  enrichment_end_offset:
+    level: profile_overridable
+    default: 1
+    source: {tool: ChromHMM, version: '1.28', where: 'OverlapEnrichment -e, default 1 for a 0-based exclusive end'}
+  enrichment_low_memory:
+    level: runtime_slot
+    default: true
+    source: {tool: ChromHMM, version: '1.28', where: 'OverlapEnrichment -lowmem, smaller memory use for base-resolution segmentations'}
+  enrichment_uniform_scale:
+    level: runtime_slot
+    default: false
+    source: {tool: ChromHMM, version: '1.28', where: 'OverlapEnrichment -uniformscale, columns use separate scales by default'}
+  enrichment_class_sets:
+    level: runtime_slot
+    default: []
+    source: {library: 'Caller selects a labelled partition or binds a domain_set port'}
+  enrichment_annotation_sets:
+    level: runtime_slot
+    default: []
+    source: {library: 'Caller selects the interval annotation sets'}
+  null_draws:
+    level: runtime_slot
+    default: 1000
+    source: {library: 'random placements of the spatial null of each class; 1,000 is the count the sources use (Nakato 2023); the p cannot go below 1/(null_draws + 1)'}
+    alternatives:
+    - value: 100
+      source: {tool: regioneR, where: 'permTest ntimes defaults to 100; the p then moves in steps of about 0.01'}
+  null_seed:
+    level: runtime_slot
+    default: 0
+    source: {library: 'seed of the spatial null, for reproducibility'}
+applies:
+  when: 'a labelled interval partition (subcompartment segments composed in, or one supplied domain set with a name column, enrichment_class_sets) and one or more annotation interval sets (enrichment_annotation_sets, e.g. NADs, LADs) on the same assembly'
+  not_needed:
+  - 'the annotation need not come from the same samples or cells as the classes: overlap is counted by position'
+  - 'a supplied class set needs no Hi-C map'

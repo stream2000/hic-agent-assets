@@ -1,6 +1,7 @@
 description: a set of sequence motif sites (intervals; the strand and score stay in the annotation table, e.g.
   a genome-wide FIMO scan of the CTCF motif) with declared assembly/source
 storage: parquet (+ bed)
+shape: table
 prefix: mtf
 identity_fields:
 - condition

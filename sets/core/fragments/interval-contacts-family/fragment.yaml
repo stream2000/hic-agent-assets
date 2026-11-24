@@ -1,6 +1,7 @@
 format: 1
 kind: fragment
 name: interval-contacts-family
+bin_size: follows
 does: 'Contacts between classes of genomic intervals, at full depth (the cis readings stay within about 2 % when depth changes; the trans reading rises as depth falls, so with depth_seeds the same-depth branch reads it): within and between one or two interval classes, cis by distance band and trans, against shuffled class positions (interval-class-contacts). The verdicts (pair_contrast) are not here: they sit at the top level of the query template.'
 inputs:
   matrices: {type: matrix}
@@ -8,12 +9,12 @@ inputs:
 parameters:
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   interval_class_regions: {type: 'list[string]', default: [], basis: 'Classes given as named regions instead of interval sets: one entry per class (one or two), each chrom:start-end in bp (0-based, half-open; commas allowed) or a whole chromosome, several regions of one class joined by ";" (two loci, two clusters, a locus against a set of loci). An empty list = the classes come from interval_class_sets.'}
-  distance_bands: {type: list, default: [[0, 2000000], [2000000, -1]], basis: 'Cis distance bands [[low_bp, high_bp], ...] of the contacts between interval classes: a bin pair enters a band when low_bp <= its separation (diagonal x bin size) < high_bp; high_bp -1 = no upper end. One reading per band.'}
+  distance_bands: {type: list, default: [[0, 2000000], [2000000, -1]], basis: 'Cis distance bands [[low_bp, high_bp], ...] of the contacts between classes of bins (interval classes, compartment corner classes): a bin pair enters a band when low_bp <= its separation (diagonal x bin size) < high_bp; high_bp -1 = no upper end. One reading per band.'}
   class_trans: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], contacts between interval classes are also read in trans (bin pairs on two chromosomes, O/E over the trans expected of each chromosome pair), beside the cis distance bands; the default [] does not. Needs at least two chromosomes and maps that keep trans contacts (full depth).'}
   random_draws: {type: int, default: 100, basis: Number of draws of the random baseline (also the number of label shuffles). Here the number of shuffled-position draws (this fragment shuffles no labels).}
   random_seed: {type: int, default: 0, basis: 'Seed of the random baseline, only for reproducibility.'}
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. Optional comparisons are off by default. Give [0, 1, 2] for the three fixed draws (measures/same_depth.yaml).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
 - {include: interval-class-contacts, as: classes, bind: {matrices: matrices, class_sets: class_sets}}
 outputs:

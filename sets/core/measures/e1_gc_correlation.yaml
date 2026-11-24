@@ -1,7 +1,7 @@
 kind: measure
 measure: e1_gc_correlation
 title: Correlation of E1 (and E2, E3) with GC, per sample and region
-says: 'For each sample and region (whole chromosome or arm), the Pearson correlation with GC content of its cis
+says: 'For each sample and region (whole chromosome or arm), the Spearman correlation with GC content of its cis
   eigenvectors E1, E2 and E3 (cooltools eigs_cis order, computed on the sample''s balanced map), on the bins with
   a finite value: whether E1 is the GC (A/B) axis, and where another eigenvector follows GC more closely. It is the
   correlation the pc1_orientation check reads, given as numbers and never stopping the run (no check to accept).
@@ -9,7 +9,7 @@ says: 'For each sample and region (whole chromosome or arm), the Pearson correla
 user_says:
 - how well does PC1 (E1) correlate with GC content in each sample, per chromosome or arm
 - is E1 the A/B axis, r(E1, GC) and r(E2, GC) for every sample
-unit: Pearson r (-1 to 1)
+unit: Spearman ρ (-1 to 1)
 sign:
   positive: the eigenvector rises with GC (cooltools phases every eigenvector by GC, so most are positive)
   of:
@@ -18,7 +18,7 @@ source:
   paper:
   - lieberman_aiden2009
   - imakaev2012
-  tool: cooltools.eigs_cis (the eigenvectors, n_eigs 3) through compartment_call; numpy corrcoef on the finite bin
+  tool: cooltools.eigs_cis (the eigenvectors, n_eigs 3) through compartment_call; Spearman correlation on the finite bin
     pairs (eigs_cis.gc_correlations, the correlation compartment_call records); eigenvector_gc_correlation
 fragment: eigenvector-gc
 output: correlations
@@ -39,11 +39,11 @@ qualifiers: []
 fixed:
   eigenvectors: cooltools eigs_cis on the sample's balanced map (n_eigs 3, the compartment_call defaults, method
     cooltools), view by assembly (arms when an arm table exists)
-  correlation: Pearson r with the assembly's GC table at the same bin size, on the finite bin pairs of the region
+  correlation: Spearman ρ with the assembly's GC table at the same bin size, on the finite bin pairs of the region
   axis: the call takes axis=gc, which only marks which eigenvector a compartment track would take (taken); E1, E2
     and E3 are reported in cooltools order whatever it is
 delivers:
-- quantity: Pearson r of each eigenvector with GC per sample and region
+- quantity: Spearman ρ of each eigenvector with GC per sample and region
   table: eigenvector_gc_correlation/correlations.tsv
   columns:
   - sample
@@ -61,21 +61,10 @@ limits:
 - text: '.hic maps: CustardPy''s Juicer PC1 (h1d) writes only E1, so this measure reads the cooler/mcool; r(E1, GC)
     of a custardpy_juicer compartment run is in that run''s compartment_orientation table.'
   when: {}
-card_value:
-- table: eigenvector_gc_correlation/correlations.tsv
-  where:
-    eigenvector: 1
-  rows_by:
-  - region
-  value: r_gc
-  label: r(E1, GC)
-- table: eigenvector_gc_correlation/correlations.tsv
-  where:
-    eigenvector: 2
-  rows_by:
-  - region
-  value: r_gc
-  label: r(E2, GC)
+summary:
+  rows:
+  - {table: eigenvector_gc_correlation/correlations.tsv, where: {eigenvector: 1}, value: r_gc, by: [region], label: 'r(E1, GC)'}
+  - {table: eigenvector_gc_correlation/correlations.tsv, where: {eigenvector: 2}, value: r_gc, by: [region], label: 'r(E2, GC)'}
 family: e1_gc_correlation
 golden:
 - e1_gc_correlation
@@ -85,6 +74,11 @@ parameters:
     default_from: assembly.view
     source:
       library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+    alternatives:
+    - value: "chrom"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df=None uses whole chromosomes"}
+    - value: "arms"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df with a chromosome-arm view in the Compartments and Saddles tutorial, for the cooltools recipe"}
   bin_size:
     level: runtime_slot
     default_from: dataset.shared_resolution_near:100000

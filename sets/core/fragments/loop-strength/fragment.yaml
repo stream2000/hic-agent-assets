@@ -1,7 +1,7 @@
 format: 1
 kind: fragment
 name: loop-strength
-does: 'Contact strength of each sample at fixed loops. Each sample first computes its own distance expected, then O/E is measured at one given set of loops (measure_loops, with shifted controls at the same distance); no recalling.'
+does: 'Contact strength of each sample at fixed loops. Each sample first computes its own distance expected, then O/E is measured at one given set of loops (loop_pileup, with shifted controls at the same distance); no recalling.'
 inputs:
   matrices: {type: matrix}
   loops: {type: loop_set, count: {min: 1, max: 1}}
@@ -20,7 +20,7 @@ parameters:
   depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of the depth branch, used as a delivery key; not a biological replicate.'}
 steps:
 - {id: expected, operator: expected, in: {matrix: matrices}, for_each: matrices, params: {view: chrom, chroms: $chroms, weight: weight, aggregate_smoothed: $aggregate_smoothed, ignore_diags: 0, smooth: false, smooth_sigma: 0.1, intra_only: true, chunksize: 10000000}}
-- {id: measure, operator: measure_loops, in: {matrices: matrices, expecteds: expected.expected, loops: loops}, params: {view: chrom, chroms: $chroms, weight: weight, flank: $flank, center_window: $center_window, min_diag: $min_diag, min_distance: $min_distance, max_distance: $max_distance, common_support: $common_support, shift_controls: $shift_controls, backgrounds: $backgrounds, result_key: $result_key, depth_seed: $depth_seed}}
+- {id: measure, operator: loop_pileup, in: {matrices: matrices, expecteds: expected.expected, loops: loops}, params: {view: chrom, chroms: $chroms, weight: weight, flank: $flank, center_window: $center_window, min_diag: $min_diag, min_distance: $min_distance, max_distance: $max_distance, common_support: $common_support, shift_controls: $shift_controls, backgrounds: $backgrounds, result_key: $result_key, depth_seed: $depth_seed}}
 outputs:
   expected: {type: expected_table, from: expected.expected}
   values: {type: feature_values, from: measure.values}

@@ -1,0 +1,28 @@
+name: count_archive
+kind: external input format
+title: 10x Matrix Market count archive
+suffixes: [tar.gz, tgz, tar, tar.bz2, tar.xz]
+how: >-
+  Use a tar archive with matrix.mtx, barcodes.tsv, and features.tsv (or genes.tsv).
+  The members may be gzipped. Create one TSV per RNA library in the caller directory
+  with a sample header and one row containing the library name.
+  Give the TSV as the external_sets entry's path and put the archive path in
+  declare.count_archive. The engine computes the SHA-256 and verifies it if supplied.
+  Use the RNA library's name in declare.sample and its registered condition in
+  declare.condition. Supply the annotation and
+  select the named sets with the params shown in the measure's external_inputs.
+  count_table_to_gene_table sums the counts across nuclei and joins the gene IDs
+  to the gene annotation.
+declaration:
+  path: "/path/to/library-sample.tsv"
+  type: metric_table
+  adapter: processed_table
+  declare:
+    coordinate_system: none
+    sample: "<RNA library name>"
+    condition: "<registered condition>"
+    cell: "<cell type from the source>"
+    source: "<accession or source record>"
+    role: expression
+    count_archive:
+      path: "/path/to/10x-matrix.tar.gz"

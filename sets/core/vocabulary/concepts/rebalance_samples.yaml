@@ -1,0 +1,15 @@
+name: rebalance_samples
+type: list[sample]
+unit: sample list
+means: 'Samples whose registered weights are stored as NaN (cooler balance --convergence-policy store_nan: converged
+  false, every weight NaN) at a bin size the plan reads, which the engine balances in this run instead of refusing:
+  one rebalance_matrix step per sample and bin size, cooler balance defaults, keeping the final weights as
+  --convergence-policy store_final does, and every step that reads that layer reads the rebalanced weights. The plan
+  page and the run''s Data: lines say which layer was rebalanced and whether its balance converged. Such a layer is rebalanced by the engine without this parameter, and the plan page says so (exclude_samples or another bin_size avoids it); naming a sample here makes the engine rebalance it at every bin size the plan reads, whether or not its stored weights are usable (the way to replace a usable stored balance); a named sample the plan does not read is said and not rebalanced. The registered file is never changed. A call''s selection (level
+  runtime_slot: the caller''s explicit choice).'
+defaults:
+  default: []
+source:
+- {library: 'D114 (11-20): an unconverged balance with finite weights is read as store_final; weights stored as NaN stay a refusal'}
+- {library: 'Coordinator ruling 11-21: the data stays as registered for both arms and nobody makes a derived rebalanced file; a call may ask for the engine''s own rebalance route (rebalance_matrix, the route merged replicates and converted .hic maps take) for a sample, as an explicit opt-in; the default stays the refusal'}
+- {library: 'D149 (11-24): a layer whose stored weights are all NaN is rebalanced by the engine by default, with a plan line and the card flag; the refusal is gone for that cause only'}

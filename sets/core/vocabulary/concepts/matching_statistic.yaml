@@ -1,0 +1,5 @@
+name: matching_statistic
+type: string
+choices: [mean_zscored_log_contact]
+unit: statistic
+means: Contact statistic for pairing odd and even subcompartment states. Use the mean odd-row z-scored log contact between bins of each state pair.

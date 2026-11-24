@@ -1,0 +1,4 @@
+name: enrichment_multicount
+type: "bool"
+unit: switch
+means: "Count overlaps multiple times in the fold enrichment (ChromHMM -multicount)."

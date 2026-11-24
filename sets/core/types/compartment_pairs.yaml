@@ -1,5 +1,6 @@
 description: compartment pairs
 storage: parquet (+ tsv)
+shape: table
 prefix: cpr
 identity_fields: []
 combine_checks: []

@@ -1,0 +1,18 @@
+format: 1
+kind: fragment
+name: domain-score-each
+does: 'The same readout as domain-score, on the fixed domains of each condition''s own pooled map (domains_from each_condition), under its own analysis name (domain_score_each_condition), beside the readout on the control''s domains (domain-score). Measures the domain score of Krijger 2016 per sample: over the same fixed domains as domain-strength (between adjacent control boundaries of the pooled control map), each domain''s balanced contacts with both bins inside it divided by all balanced cis contacts with at least one bin inside it (the whole chromosome, upper triangle, each pixel once, diagonals below the expected''s ignore_diags left out; no O/E), averaged with equal weight over the domains into one number per sample (measure_domains readout=domain_score); arranged as |log2(Sa/Sb)| for every pair of samples, passed to the replicate-versus-replicate verdict.'
+inputs:
+  matrices: {type: matrix}
+  expected: {type: expected_table, basis: 'The cis expected of domain-strength; read only for its view regions, weight column and ignore_diags, so the score masks the same diagonals as the intra-domain O/E.'}
+  domains: {type: [boundary_set, tad_set, domain_set], count: {min: 1, max: 1}, basis: 'The fixed domains: the boundaries called on the pooled control map (domains between adjacent boundaries) or a domain set read as its intervals (the control''s pooled Arrowhead domains).'}
+parameters:
+  window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity). Null where the window does not choose the pooled positions (the registered domain ends: window.applies_with of the measure): computed once, and its tables have no window_bp column.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
+steps:
+- {id: values, operator: measure_domains, in: {matrix: matrices, expected: {from: expected, match: sample}, domains: domains}, for_each: matrices, params: {readout: domain_score, window: $window, depth_seed: $depth_seed, result_key: domain_score_each_condition}, why: 'Krijger 2016 domain score of each fixed domain: intradomain contacts over all cis contacts of the domain.'}
+- {id: pairs, operator: sample_pair_difference, in: {values: values.summary}, params: {value: domain_score, difference: abs_log2_ratio, result_key: domain_score_each_condition}}
+outputs:
+  summary: {type: metric_table, from: values.summary}
+  values: {type: feature_values, from: values.values}
+  pairs: {type: metric_table, from: pairs}

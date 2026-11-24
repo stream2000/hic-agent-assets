@@ -17,12 +17,15 @@ says: 'Contacts between pairs of sites of one 1D set (a peak set: super-enhancer
   compared as |log2(Sa / Sb)|, cross-condition pairs against within-condition pairs. Not a genome-wide shuffle of the
   sites (HOMER-style randomisation keeps neither the separation nor the chromosome) and not contacts with every bin;
   not the mean O/E over every bin pair of two interval classes (interval_class_contacts: no pair centres, no pileup).
-  Cis pairs only: pairs of sites on different chromosomes are not piled up.'
+  Cis pairs only: pairs of sites on different chromosomes are not piled up. Give site_pair_motif_classes for a
+  separate pileup and matched shifted controls for each requested motif orientation class. The same motif
+  orientation labels of the fixed candidate pairs are used for all samples.'
 user_says:
 - do super-enhancers come together, contact enrichment between pairs of super-enhancers against shuffled positions
 - pileup of contacts between pairs of peaks or sites on the same chromosome, observed over expected
 - aggregate Hi-C map between pairs of factor-bound sites, compared with distance-matched controls
 - pileup of the Hi-C map centred on pairs of sites, snippets averaged over the pairs (not a mean over all bins of two region classes)
+- pileup between convergent, tandem or divergent motif site pairs and how their contacts change
 - aggregate Hi-C between sites of two different sets, direct peaks against indirect peaks, or enhancers against promoters, over shifted controls
 unit: ratio of the pairs' pooled observed centre to the shifted controls' (coolpup.py enrichment; 1 = as at random
   positions with the same separation, higher = the sites contact each other more); the pair difference is the absolute log2 ratio
@@ -35,7 +38,7 @@ source:
   - flyamer2020
   - open2c2024
   tool: 'coolpup.py 1.1.0 pairwise mode and --nshifts / --minshift / --maxshift shifted controls (Flyamer 2020);
-    cooltools.pileup on cooltools.expected_cis (balanced.avg); site_pairs + measure_loops (pooled_observed_over_shifted_control, the
+    cooltools.pileup on cooltools.expected_cis (balanced.avg); site_pairs + loop_pileup (pooled_observed_over_shifted_control, the
     reading; center_oe, center_oe_shifted_control, center_oe_over_shifted_control beside it)'
   first: 'flyamer2020: pile-ups of all pairwise combinations of the regions of a BED file within a distance range,
     normalised by the expected or by randomly shifted control regions (the shifted controls keep the distance between
@@ -48,7 +51,7 @@ needs:
 depends:
 - expected
 - site_pairs
-- measure_loops
+- loop_pileup
 - sample_pair_difference
 - pair_contrast
 bias: Pairs that are also loops (e.g. sites at loop anchors) raise the centre; the shifted control sits at the same
@@ -73,8 +76,19 @@ verdict:
   directional: false
   within: both
   result_key: site_pair_contacts
+  equal_weight:
+    by: pair_contrast
+    value: difference
+    direction: distance
+    directional: false
+    within: both
+    result_key: site_pair_contacts_equal_weight
+    output: equal_pairs
+    note: the equal-weight reading (centre O/E of the pairs over that of their shifted copies, pairs finite in every
+      sample) judged by the same replicate rule on the same pairs (the pooling axis of readings)
 qualifiers:
 - shift_controls
+- site_pair_motif_classes
 fixed:
   pairs: every cis pair of the set's sites with midpoints min_distance to max_distance apart (closed), each pair once; with a second set (site_pair_partner_sets), every cis pair of one site of each set at that distance, each pair once
   O/E: balanced observed over each sample's cis expected balanced.avg (the expected of loop strength)
@@ -90,11 +104,13 @@ delivers:
   - condition_a
   - sample_b
   - condition_b
+  - motif_class
   - value_a
   - value_b
   - difference
   where:
     analysis: site_pair_contacts
+    metric: pooled_observed_over_shifted_control
   note: value is each sample's centre O/E over shifted control, difference = |log2(b / a)|.
 - quantity: Whether the site-pair enrichment change exceeds replicate variation
   table: pair_contrast/contrast.tsv
@@ -102,6 +118,7 @@ delivers:
   - branch
   - depth_seed
   - condition
+  - motif_class
   - within_reference_max
   - within_condition_max
   - across_min
@@ -113,6 +130,43 @@ delivers:
     analysis: site_pair_contacts
   note: Says only whether the difference exceeds variation; whether the sites contact each other more or less is
     read from value_a and value_b.
+- quantity: Equal-weight site-pair enrichment difference per pair of samples
+  table: sample_pair_difference/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - motif_class
+  - value_a
+  - value_b
+  - difference
+  where:
+    analysis: site_pair_contacts
+    metric: center_oe_over_shifted_control
+  note: The same pairs as the primary reading, each sample's equal-weight centre O/E over shifted control
+    (center_oe_over_shifted_control); difference = |log2(b / a)|. The rows carry the analysis label of the pileup
+    (site_pair_contacts); the metric column tells them from the pooled reading's rows.
+- quantity: Whether the equal-weight site-pair enrichment change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - motif_class
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: site_pair_contacts_equal_weight
+  note: The same rule as the primary (pooled) reading, on the equal-weight reading of the same pairs (the pooling
+    axis of readings).
 - quantity: Site-pair centre O/E, shifted control and their ratio per sample
   table: measure_loops/summary.tsv
   columns:
@@ -122,12 +176,13 @@ delivers:
   - condition
   - metric
   - value
+  - motif_class
   - n_features
   - n_eligible
   - n_valid
   where:
     analysis: site_pair_contacts
-  note: metric pooled_observed_over_shifted_control (the reading, coolpup.py's enrichment over shifted control),
+  note: motif_class identifies the selected class for a stratified pileup. The class column is absent for an all-pair pileup. Metric pooled_observed_over_shifted_control (the reading, coolpup.py's enrichment over shifted control),
     center_oe (the pairs), center_oe_shifted_control (the shifted copies), center_oe_over_shifted_control (their
     equal-weight ratio); n_features is the number of site pairs, n_eligible those in the distance range with a
     centre finite in every sample.
@@ -136,6 +191,7 @@ delivers:
   columns:
   - branch
   - depth_seed
+  - motif_class
   - feature_id
   - sample
   - condition
@@ -156,6 +212,7 @@ delivers:
   - condition_a
   - sample_b
   - condition_b
+  - motif_class
   - n_partners
   - n_evaluable
   - mean_a
@@ -178,6 +235,7 @@ delivers:
   table: measure_loops/cells.tsv
   columns:
   - sample
+  - motif_class
   - offset_x
   - offset_y
   - value_mean
@@ -187,24 +245,18 @@ delivers:
   note: Per-pixel mean O/E within +-flank around the pair centre, for an aggregate plot. For pairs between two sets the map is
     in genomic order (the upstream site of each pair first), not A by B; the centre readings do not depend on the orientation.
 limits:
-- text: 'cooler/mcool input: site_pairs and measure_loops read the cooler. A .hic-only dataset is converted to cooler at compile by the engine (the hic_to_cooler step, named in the plan and the receipt), and the pileup is measured on the converted, ICE-balanced cooler, not on the .hic''s own normalization vectors.'
+- text: 'cooler/mcool input: site_pairs and loop_pileup read the cooler. A .hic-only dataset is converted to cooler at compile by the engine (the hic_to_cooler step, named in the plan and the receipt), and the pileup is measured on the converted, ICE-balanced cooler, not on the .hic''s own normalization vectors.'
   when: {}
 - text: One site set (site_pair_sets), or two (site_pair_sets and site_pair_partner_sets; pairs between the sets), per analysis. Pairs on different chromosomes (trans) are not piled up.
   when: {}
 - text: With one map per condition there is no replicate ruler; the per-sample readings are delivered, the verdict
     says it cannot judge.
   when: {}
-card_value:
-  table: measure_loops/summary.tsv
-  where:
-    metric: pooled_observed_over_shifted_control
-    sample:
-      not: ''
-  rows_by:
-  - condition
-  value: value
-  label: Site-pair enrichment over shifted control of each sample (coolpup.py)
-  mean: true
+summary:
+  rows:
+  - {table: measure_loops/summary.tsv, where: {analysis: site_pair_contacts, metric: pooled_observed_over_shifted_control, sample: {not: ''}}, value: value, by: [motif_class, condition], contrast: site_pair_contacts, label: Site-pair enrichment over shifted control of each sample (coolpup.py)}
+  - {table: measure_loops/summary.tsv, where: {analysis: site_pair_contacts, metric: center_oe_over_shifted_control, sample: {not: ''}}, value: value, by: [motif_class, condition], reading: 'pooling:equal_weight', contrast: site_pair_contacts_equal_weight, label: 'The centre O/E of every pair weighted equally, over that of the shifted copies'}
+  effect: log2_ratio
 depth_sensitive:
   sensitive: false
   basis: a ratio of two pooled balanced pileups at the same separations; downsampling changes which pairs are finite and the noise,
@@ -215,7 +267,33 @@ golden:
 - site_pair_contacts
 - site_pair_contacts_two_sets
 - site_pair_contacts_per_site
+readings:
+  pooling:
+    kind: school
+    says: how the pairs of sites are weighted in one number per sample
+    options:
+    - name: pooled
+      says: 'coolpup.py''s enrichment over shifted control: observed contacts pooled over the pairs, so close pairs count
+        more'
+      sets: {}
+      source:
+        library: the coolpup.py definition; the card's reading of the measure
+      cost: none
+      default: true
+    - name: equal_weight
+      says: the centre O/E of every pair weighted equally, over that of the shifted copies, for the pairs finite in every
+        sample
+      sets: {}
+      source:
+        library: written beside the pooled enrichment by the same step (center_oe_over_shifted_control)
+      cost: none
+      computed: beside
 parameters:
+  site_pair_motif_classes:
+    level: runtime_slot
+    default: []
+    source:
+      library: 'Optional selection of the classes from anchor_motif_orientation (Rao 2014 and Wutz 2017). Empty keeps the usual all-pair pileup.'
   min_distance:
     level: runtime_slot
     default: 100000
@@ -237,6 +315,13 @@ parameters:
     default: 3
     source:
       library: side of the centre readout, bins, odd
+    alternatives:
+    - value: 1
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: APA reads the single central pixel before dividing by the relevant background. Here this sets the
+          centre footprint.
   shift_controls:
     level: runtime_slot
     default: 10
@@ -246,6 +331,14 @@ parameters:
       where: coolpup.py CLI --nshifts (default 10, 0 disables shifted controls)
   bin_size:
     level: runtime_slot
-    default_from: dataset.finest_shared_resolution:mcool
+    default_from: dataset.finest_shared_resolution:mcool:5000
     source:
-      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+    - library: 'loop scale (vocabulary/scales/loop_bin_size): the finest resolution shared by the selected mcool data;
+        without a resolution every sample has as cooler/mcool (maps from a .hic or Juicer dense matrices), the finest
+        shared resolution at or above 5 kb'
+    - tool: Juicer Tools
+      version: 1.22.01
+      where: 'hiccups without -r runs its default configurations at 5, 10 and 25 kb (HiCCUPSConfiguration.getDefaultSetOfConfigsForUsers,
+        "Default settings for 5kb, 10kb, and 25kb being used"); CustardPy call_HiCCUPS.sh -r defaults to "5000,10000,25000"'
+    - paper: rao2014
+      where: 'HiCCUPS loop calls at 5 and 10 kb, the two lists merged (Extended Experimental Procedures)'

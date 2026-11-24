@@ -3,10 +3,17 @@ version: core-1
 format: 1
 environment: environment.yml
 execution_environment: hicagent-assets
-composer: tools/render.py
+build: tools/render.py
+# What the engine's composer needs to know of this set beside its registry, vocabulary and fragments (matrix slots, check and plot tables).
+composition: composition.yaml
 cards: tools/cards.py
 response: tools/find_short.py:short_page
 listing: tools/listing.py
+# Rules the planner applies by name (a parameter's default_from; engine docs: planner/rules.py): files of rules/, each with a RULES
+# table, importing only the standard library.
+rules: rules/
+# The quality facts the producing operators declare (engine docs: hicagent/quality.py).
+quality: quality.yaml
 # D95 (measure-schema/DESIGN.md §6.4): the measures registered before the parameter schema. A measure here may
 # go without a parameters map and keeps today's behaviour; a measure not here must declare its parameters
 # (each with its level and source), a family and a golden reference. A migrated measure leaves the list.

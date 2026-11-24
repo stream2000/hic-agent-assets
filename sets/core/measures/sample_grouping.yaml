@@ -183,6 +183,7 @@ delivers:
   - usual_scc
   - status
   - closest
+  - reason
   note: 'level=condition has one row per condition: poolable can be pooled (every sample closest to its replicates),
     review has an outlier to check, not_distinct has a sample closer to another condition (the labels table says
     whether a relabelling explains it; when none does, the conditions do not differ on this map), check_labels has
@@ -276,23 +277,10 @@ limits:
 - text: 'The pooling rule is a relative comparison within the data: with only two replicates per condition one verdict
     is only a description; read the three numbers own, other and usual.'
   when: {}
-card_value:
-- table: replicate_merge_check/merge_check.tsv
-  where:
-    level: sample
-  rows_by:
-  - condition
-  value: own_scc
-  label: Highest SCC of each sample with a same-condition sample
-- table: replicate_merge_check/merge_check.tsv
-  where:
-    level: regrouped
-  rows_by:
-  - condition
-  value: status
-  each: ''
-  label: merge check under the proposed labels
-  optional: true
+summary:
+  rows:
+  - {table: replicate_merge_check/merge_check.tsv, where: {level: sample}, value: own_scc, by: [condition], reason: reason, left_out: {table: replicate_similarity/similarity.tsv, where: {chrom: ALL}, column: left_out}, label: Highest SCC of each sample with a same-condition sample}
+  - {table: replicate_merge_check/merge_check.tsv, where: {level: regrouped}, count: status, by: [condition], optional: true, label: merge check under the proposed labels (the category is the region)}
 equal_depth_definition:
   scope: genome
   seeds: 1
@@ -383,6 +371,11 @@ parameters:
     source:
       library: average linkage of the descriptive hierarchical clustering of 1 - SCC; a library choice, scipy linkage has
         no default
+    alternatives:
+    - value: "single"
+      source: {tool: SciPy, version: 1.17.1, where: "cluster.hierarchy.linkage method=single is the default minimum-distance linkage"}
+    - value: "complete"
+      source: {tool: SciPy, version: 1.17.1, where: "cluster.hierarchy.linkage method=complete uses maximum-distance linkage"}
   proposal:
     level: runtime_slot
     default: {}

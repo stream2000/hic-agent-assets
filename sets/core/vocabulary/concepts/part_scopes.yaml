@@ -1,0 +1,5 @@
+name: part_scopes
+type: list
+means: 'The scoped targets of the call''s parts, for the measures'' summaries: [{part, type, measure, intervals: [[chrom, start, end]]}], one row for each asked measure that delivers a positional table (chrom, start, end) and a region, element or domain target of its part. The summary writes level and contrast rows (target = the part) over exactly the delivered rows that overlap the interval. The planner fills it from the resolved targets (how.targets rows with scoped tables); a caller does not give it. Empty: no scoped target.'
+unit: '[{part, type, measure, intervals}]'
+defaults: {default: []}

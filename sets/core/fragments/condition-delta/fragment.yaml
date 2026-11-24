@@ -1,0 +1,15 @@
+format: 1
+kind: fragment
+name: condition-delta
+does: 'One signed change of condition means per object.'
+inputs:
+  condition_values: {type: [metric_table, pc1_track, insulation_track, custard_insulation_track]}
+parameters:
+  delta_value: {type: string, basis: 'Wide column or long-form metric to compare.'}
+  delta_keys: {type: 'list[string]', default: [chrom, start, end], basis: 'Columns identifying one object.'}
+  delta_mode: {type: string, default: difference, basis: 'Difference of means or log2 ratio of positive means.'}
+  reference_condition: {type: condition, basis: 'Condition on the subtracted side.'}
+steps:
+- {id: change, operator: condition_delta, in: {values: condition_values}, params: {delta_value: $delta_value, delta_keys: $delta_keys, delta_mode: $delta_mode, reference_condition: $reference_condition}}
+outputs:
+  delta: {type: metric_table, from: change.delta}

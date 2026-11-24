@@ -1,0 +1,52 @@
+operators:
+  loop_domains:
+    impl: loop_domains.py
+    named_in_text: [loop domains, loop-domain set]
+    does: 'Loop domains (Rao 2014, Rao 2017): the domains whose corner carries a loop peak and the loops at a domain corner, from one domain set (Arrowhead calls or a registered domain set) and one loop set (HiCCUPS calls or a registered loop set). A domain [start, end) and a cis loop are a pair when the domain start lies within the tolerance of the first anchor bin and the domain end within the tolerance of the second (distance to the bin, 0 inside it), the tolerance being min(max_offset_bp, length_fraction x domain length). loops: the loops in at least one pair, each once, in input order, with n_domains and the nearest domain (domain_start, domain_end), a loop set for loop_apa and loop_strength; domains: the domains in at least one pair, each once, with n_loops, a TAD set for the domain readouts and pileups; summary: the counts and fractions with the rule. Chromosome names meet with or without the chr prefix; the loops keep their own spelling. The match uses genomic coordinates and accepts different source resolutions. Nothing is read from a map.'
+    inputs:
+      domains:
+        type: [tad_set, domain_set]
+        count: {min: 1, max: 1}
+        basis: 'The domain set whose corners are looked at (Arrowhead calls, a registered domain set).'
+      loops:
+        type: loop_set
+        count: {min: 1, max: 1}
+        basis: 'The loop set whose peaks are matched (HiCCUPS calls, a registered loop set, the fixed positions).'
+    outputs:
+      loops:
+        type: loop_set
+        files: [result/loop_domains/loops.parquet, result/loop_domains/loops.tsv, result/loop_domains/loops.bedpe]
+        headline:
+          columns: [chrom1, start1, end1, chrom2, start2, end2, n_domains, domain_start, domain_end]
+          rows: {}
+          note: 'The loops at a domain corner, each once.'
+      domains:
+        type: tad_set
+        files: [result/loop_domains/domains.parquet, result/loop_domains/domains.tsv]
+      summary:
+        type: metric_table
+        tables: ['{result_key|summary}.tsv', pairs.tsv]
+        files: [result/loop_domains/summary.parquet, result/loop_domains/summary.tsv, result/loop_domains/strength_positions.parquet, result/loop_domains/strength_positions.tsv, result/loop_domains/pairs.parquet, result/loop_domains/pairs.tsv]
+        headline:
+          columns: [metric, value, rule, caller, n_calls, n_domains]
+          rows: {}
+          note: 'How many domains and loops went in, how many pairs, loop domains and corner loops came out; caller, n_calls and n_domains (on every row): the detector that made the loops, the loops given to the step and the loop domains found.'
+    params:
+      result_key: {type: string, default: '', enum: ['', strength_positions], basis: 'Identifies the summary for the branch that matches fixed loops for strength measurement when the same plan also matches fixed domains.'}
+      max_offset_bp: {type: int, default: 50000, unit: bp, basis: 'Largest distance between the domain corner and the loop peak on each axis, as the smaller of this and length_fraction of the domain length. 50 kb: Rao et al. 2017 STAR Methods (Evaluation of loops and loop domains), the rule of Rao et al. 2014.'}
+      length_fraction: {type: float, default: 0.2, basis: 'The tolerance as a fraction of the domain length, the smaller of this and max_offset_bp being used. 0.2: Rao et al. 2017 STAR Methods, the rule of Rao et al. 2014.'}
+    reads_facts:
+      domains: [binning]
+      loops: [binning, derivation, detector, source]
+    checks: []
+    combine_checks: [reference_consistent]
+    settings:
+      domain_bin_size_bp: {default: '—', basis: 'Source resolution of the domains, when declared on the domain set.'}
+      loop_bin_size_bp: {default: '—', basis: 'Source resolution of the loops, when declared on the loop set.'}
+    report: []
+    reference:
+      source: paper
+      paper: rao2017
+      basis: 'Rao et al. 2017 STAR Methods, "Evaluation of loops and loop domains": "We identified loop domains as in (Rao 2014), by searching for loop-domain pairs where the peak pixel was within the smaller of 50kb or 0.2 of the length of the domain at the corner of the domain" (full text PMC5846482, read 2026-11-21). No lab script or tool writes the pairs; written here.'
+      same: ['The tolerance min(50 kb, 0.2 x domain length) at the corner (domain start, domain end).']
+      differs: ['The papers do not say which edge of the peak pixel is measured; here the distance from the corner coordinate to the anchor bin (0 inside). The Juicer source was not read.']

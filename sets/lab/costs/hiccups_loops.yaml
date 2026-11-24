@@ -1,0 +1,15 @@
+# Measured wall times of the lab's own hosts and runs for hiccups_loops, added to the cost the core operator declares (its basis and its
+# when stay in core). The sources are the lab's run records; a core set names none of them.
+observations:
+  - wall_s: [163,163]
+    cores: 8
+    host: "euphonium"
+    workload: "one 2.41 GB .hic, chr21 and chr22, 5/10/25 kb, SCALE, labrun elapsed"
+    source: "/work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_calls_hiccups/run_cpu.log"
+    reference_only: true
+  - wall_s: [1086,1086]
+    cores: 1
+    host: "cornet"
+    workload: "one 2.41 GB .hic, chr21 and chr22, 5/10/25 kb, SCALE, labrun elapsed"
+    source: "/work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_calls_hiccups/run_cpu1.log"
+    reference_only: true

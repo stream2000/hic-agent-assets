@@ -49,6 +49,8 @@ delivers:
   - annotation_caller
   - annotation_resolution_bp
   - annotation_file
+  - feature_kind
+  - region_id
   where:
     feature_kind: loop
     region_id: all
@@ -59,17 +61,9 @@ limits:
 - text: Counts the annotations that come with the dataset, not new calls; without annotations in the dataset this
     measure is empty.
   when: {}
-card_value:
-  table: count_features/summary.tsv
-  where:
-    feature_kind: loop
-    region_id: all
-    metric: loop_count
-  rows_by:
-  - annotation_caller
-  - annotation_resolution_bp
-  value: value
-  label: Loop annotations that come with the dataset (files.features.loop)
+summary:
+  rows:
+  - {table: count_features/summary.tsv, where: {analysis: [null, ''], feature_kind: loop, region_id: all, metric: loop_count}, value: value, by: [annotation_caller, annotation_resolution_bp], label: Loop annotations that come with the dataset (files.features.loop)}
 family: registered_loop_count
 golden:
 - loop_measures

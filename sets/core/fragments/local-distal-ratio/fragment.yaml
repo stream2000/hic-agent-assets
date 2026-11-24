@@ -1,0 +1,22 @@
+format: 1
+kind: fragment
+name: local-distal-ratio
+does: One raw-count local/distal contact ratio track per sample.
+inputs:
+  matrices: {type: matrix}
+parameters:
+  chroms: {type: 'list[string]', basis: Focal chromosomes.}
+  local_distance_bp: {type: [int, 'null'], default: null, basis: 'Use null for all cis in genome scope. Give a positive cutoff in cis scope.'}
+  oci_distal_scope: {type: string, basis: 'Distal partners, genome or cis.'}
+  oci_max_count: {type: [int, 'null'], basis: Optional upper limit on per-window raw counts.}
+  oci_center_chrom: {type: bool, basis: Subtract the per-chromosome median.}
+  oci_smoothing_bp: {type: int, basis: Smoothing subtraction width in bp.}
+steps:
+- id: ratios
+  operator: contact_ratio_track
+  for_each: matrices
+  in: {matrix: matrices}
+  params: {method: oci, chroms: $chroms, local_distance_bp: $local_distance_bp, oci_distal_scope: $oci_distal_scope, oci_max_count: $oci_max_count, oci_center_chrom: $oci_center_chrom, oci_smoothing_bp: $oci_smoothing_bp}
+  why: Count local and distal contacts per bin and apply the specified corrections.
+outputs:
+  track: {type: metric_table, from: ratios.track}

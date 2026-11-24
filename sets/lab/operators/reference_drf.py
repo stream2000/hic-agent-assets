@@ -5,7 +5,7 @@ import pandas as pd
 from scipy.ndimage import median_filter
 
 from ._common import COORDS, one, outputs, write_table
-from . import _juicer
+from . import _chromnames, _juicer
 
 METRIC = 'custardpy_reference_drf'
 SOURCE = 'CustardPy 32ec0351dcce0dd92c1c38da42970bea58958040'
@@ -21,18 +21,49 @@ def validate_range(resolution, drf_range, smooth):
     return first, last
 
 
-def open_map(obj, operator):
+def open_map(obj, operator, ctx=None, normalization=None):
     """The map as the DRF operators read it: a cooler, or a DenseMap for Juicer dense matrices (CustardPy's own input
-    format, here already VC_SQRT or whatever the registry says). A .hic is not read here (reference_drf_custardpy
-    dumps it in the image)."""
-    if _juicer.format_of(obj) == _juicer.DENSE:
-        return _juicer.DenseMap(obj)
-    _juicer.require_cooler(obj, operator, also=(_juicer.DENSE,))
+    format, normalized as the registry says) and for a .hic, dumped in the image with `normalization` (VC_SQRT by
+    default: the vector custardpy_differential_DRF reads, --type VC_SQRT in Nakato 2023 Methods), so the native route
+    reads the same matrix as the script."""
+    if _juicer.format_of(obj) in (_juicer.DENSE, _juicer.HIC):
+        return _juicer.DenseMap(obj, ctx, normalization)
+    _juicer.require_cooler(obj, operator, also=(_juicer.DENSE, _juicer.HIC))
     return cooler.Cooler(obj.uri)
 
 
 def bins_of(clr, chrom):
     return clr.bin_table(chrom) if isinstance(clr, _juicer.DenseMap) else clr.bins().fetch(chrom)[COORDS]
+
+
+def sizes_of(clr):
+    return dict(clr.sizes) if isinstance(clr, _juicer.DenseMap) else {str(c): int(n) for c, n in clr.chromsizes.items()}
+
+
+def own_name(chrom, clr, length=None):
+    """The name `clr` gives the chromosome `chrom` (chr1 / 1 are one when the lengths agree: _chromnames). A job may
+    read maps that spell their chromosomes differently (a merged reference spelling 1 against samples spelling chr1);
+    each map is read under its own name and the tables are written as the reference matrix spells them."""
+    return _chromnames.rename([chrom], sizes_of(clr), {chrom: length} if length else None).get(chrom, chrom)
+
+
+def same_bins(a, b):
+    """Two bin tables of one chromosome, spelled perhaps differently, with the same starts and ends."""
+    return len(a) == len(b) and (a.start.to_numpy() == b.start.to_numpy()).all() and (a.end.to_numpy() == b.end.to_numpy()).all()
+
+
+def image_commands(*maps):
+    return {k: v for m in maps if isinstance(m, _juicer.DenseMap) for k, v in m.commands.items()}
+
+
+def unused(params, maps):
+    """The parameters a job did not read: weight on Juicer maps, normalization on coolers and dense matrices."""
+    out = {}
+    if any(isinstance(m, _juicer.DenseMap) for m in maps):
+        out['weight'] = 'Juicer maps are read in their Juicer normalization (' + ', '.join(sorted({m.normalization for m in maps if isinstance(m, _juicer.DenseMap)})) + ')'
+    if not any(isinstance(m, _juicer.DenseMap) and m.format == _juicer.HIC for m in maps):
+        out['normalization'] = 'read only to dump a .hic; coolers are read as weight says, dense matrices as registered'
+    return out
 
 
 def load_cis(clr, chrom, weight, target):
@@ -86,19 +117,25 @@ def drf_values(sample, reference, resolution, drf_range, median_size=3, chunk_bi
 
 def run(ctx, inputs, params):
     obj, ref = one(inputs, 'matrix'), one(inputs, 'reference_matrix')
-    clr, rclr = open_map(obj, 'reference_drf'), open_map(ref, 'reference_drf')
+    norm = params.get('normalization')
+    clr, rclr = open_map(obj, 'reference_drf', ctx, norm), open_map(ref, 'reference_drf', ctx, norm)
     if clr.binsize != rclr.binsize:
         raise ValueError('reference DRF requires the same bin size')
-    chroms = params['chroms'] or clr.chromnames
-    missing = set(chroms) - set(clr.chromnames) | set(chroms) - set(rclr.chromnames)
+    sizes, rsizes = sizes_of(clr), sizes_of(rclr)
+    # the analysed chromosomes as the reference spells them, and each one's name in the sample
+    chroms = [own_name(c, rclr, sizes.get(c)) for c in (params['chroms'] or clr.chromnames)]
+    own = {c: own_name(c, clr, rsizes.get(c)) for c in chroms}
+    missing = sorted(c for c in chroms if c not in rsizes or own[c] not in sizes)
     if missing:
-        raise ValueError(f'analysed chromosomes absent from sample or reference: {sorted(missing)}')
+        raise ValueError(f'analysed chromosomes absent from sample or reference: {missing} (the sample has '
+                         f'{_chromnames.show(sizes, 30)}, the reference {_chromnames.show(rsizes, 30)})')
     pieces, scales = [], {}
     for chrom in chroms:
-        bins, rbins = bins_of(clr, chrom), bins_of(rclr, chrom)
-        if not bins.reset_index(drop=True).equals(rbins.reset_index(drop=True)):
+        bins, rbins = bins_of(clr, own[chrom]), bins_of(rclr, chrom)
+        if not same_bins(bins, rbins):
             raise ValueError('reference DRF requires identical genomic bins')
-        mat, good, total = load_cis(clr, chrom, params['weight'], params['rpm_target'])
+        bins = rbins.reset_index(drop=True)
+        mat, good, total = load_cis(clr, own[chrom], params['weight'], params['rpm_target'])
         rmat, rgood, rtotal = load_cis(rclr, chrom, params['weight'], params['rpm_target'])
         down, up, inside = drf_values(mat, rmat, clr.binsize, params['drf_range'],
                                      params['median_size'], params['chunk_bins'])
@@ -119,7 +156,12 @@ def run(ctx, inputs, params):
     facts = {**obj.facts, 'metric': METRIC, 'reference_sample': ref.facts['sample'],
         'reference_object': ref.object_id, 'method': SOURCE, 'normalization': scales,
         'drf_range': params['drf_range'], 'median_size': params['median_size'],
-        'endpoint_policy': params['endpoint_policy'], 'invalid_policy': 'NaN pixels zero before log/filter; bad central weighted bins unestimable',
+        'endpoint_policy': params['endpoint_policy'],
+        'chrom_spelling': 'as the reference matrix spells them; each map read under its own name',
+        'matrix_read': {s: (
+            f'Juicer {m.normalization} ' + ('dump of the .hic' if m.format == _juicer.HIC else 'dense matrices')
+            if isinstance(m, _juicer.DenseMap) else f"cooler, weight {params['weight']}")
+            for s, m in ((obj.facts['sample'], clr), (ref.facts['sample'], rclr))}, 'invalid_policy': 'NaN pixels zero before log/filter; bad central weighted bins unestimable',
         'measured_samples': [obj.facts['sample']], 'members': obj.facts.get('members', []),
         'source_samples': obj.facts.get('source_samples', []), 'pooled': obj.facts.get('pooled', False),
         'biological_replicate_status': obj.facts.get('biological_replicate_status')}
@@ -128,6 +170,6 @@ def run(ctx, inputs, params):
     path = write_table(ctx, dest+'values.parquet', frame, facts, tsv=True)
     return outputs({'values': path}, facts={'values': facts}, stats={'n_bins': len(frame),
         'n_evaluable': int(frame.evaluable.sum()), 'normalization': scales,
+        **({'container_commands': image_commands(clr, rclr)} if image_commands(clr, rclr) else {}),
         **({'effective_params': {'weight': 'weight'}} if params['weight'] is True else {}),
-        **({'unused_params': {'weight': f'Juicer dense matrices are normalized as registered ({clr.normalization})'}}
-           if isinstance(clr, _juicer.DenseMap) else {})})
+        **({'unused_params': unused(params, (clr, rclr))} if unused(params, (clr, rclr)) else {})})

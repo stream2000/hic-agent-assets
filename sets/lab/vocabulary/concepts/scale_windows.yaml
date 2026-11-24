@@ -1,0 +1,6 @@
+name: scale_windows
+type: list[int]
+unit: bp
+means: 'Windows of the multi-scale CustardPy insulation score computed beside the boundary classes (Nakato 2023: 100 kb to 1 Mb); one track per window. The classes read the single window.'
+in_question: multi-scale insulation windows, bp
+of: window

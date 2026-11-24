@@ -12,7 +12,7 @@ that do not answer them. The user's 11-16 rule (lists in
 a fixed order, never scored) stands.
 
 The hard facts: each condition's samples and their count, a control without replicates, single-sample conditions, the
-registered time axis with each point's samples, the registered external sets with the parameter that takes each kind,
+registered time axis with each point's samples, the other facts the registry records per sample, the registered external sets with the parameter that takes each kind,
 how a file the user brings is declared, the parameter sets; then the runs already made in this workspace and the
 previous request's.
 
@@ -99,8 +99,14 @@ def _set_params(root):
     for item in vocab.get('inputs') or []:
         spec = item.get('spec') or {}
         chosen = (spec.get('select') or {}).get('external_sets')
-        if isinstance(chosen, str) and chosen.startswith('$') and chosen[1:] not in out.get(spec.get('type'), []):
-            out.setdefault(spec.get('type'), []).append(chosen[1:])
+        if not (isinstance(chosen, str) and chosen.startswith('$')):
+            continue
+        # an input may take sets of several types (signal_intervals: [boundary_set, domain_set, ...]): it is listed
+        # under each (a list as one key crashed every find, 11-21)
+        kinds = spec.get('type')
+        for kind in (kinds if isinstance(kinds, list) else [kinds]):
+            if chosen[1:] not in out.get(kind, []):
+                out.setdefault(kind, []).append(chosen[1:])
     return out
 
 
@@ -117,14 +123,49 @@ def _dataset(data, root):
     listed = '; '.join(f"{kind} ({' or '.join(p + '=[name]' for p in chooses[kind])}): {', '.join(names)}"
                        if kind in chooses else f"{kind}: {', '.join(names)}" for kind, names in sets.items())
     return [f"Dataset {data['name']} ({data['assembly']}); its control condition {reference}; chromosomes {', '.join(data['chroms'])}",
+            *_other_datasets(data),
             'Conditions: ' + '; '.join(f"{c} ({_count(info['samples'])}: {', '.join(info['samples'])})" for c, info in data['conditions'].items()),
             *_replicate_lines(data, reference),
             'External sets: ' + (listed or 'none'),
             *_grouping_lines(data),
+            *_other_facts(data),
             'A file the user gives (BED peaks, BEDPE loops, a boundary table) that the registry does not have: add '
             'external_sets={name: declaration} to run or compose to import it in the same call, then put the name in the '
             'matching parameter above; how to write a declaration: describe(names=["external_sets"]); a BED or BEDPE without '
             'a header needs no options.'] + _time_line(data)
+
+
+# Other datasets named on the page, and conditions named for each; the rest are counted.
+OTHER_DATASETS = 8
+OTHER_CONDITIONS = 16
+
+
+def _other_datasets(data):
+    """The other datasets registered beside this one (planning.plan_context: Dataset.other_datasets), one entry each
+    with its assembly, species, sample count and conditions. Every tool takes dataset=<name>, and this page, describe,
+    catalog, compose and run read one dataset at a time, so a page that did not say they exist left them unreachable:
+    the facts above are only this dataset's. Nothing is said when the registry holds no other."""
+    others = data.get('other_datasets') or []
+    if not others:
+        return []
+
+    def entry(o):
+        kind = ', '.join(x for x in (o.get('assembly'), o.get('species')) if x)
+        conditions = o['conditions']
+        shown = ', '.join(conditions[:OTHER_CONDITIONS]) + (f', … ({len(conditions)} in all)' if len(conditions) > OTHER_CONDITIONS else '')
+        return (f"{o['name']} ({kind + '; ' if kind else ''}{_count(range(o['samples']))}"
+                + (f'; conditions {shown}' if conditions else '') + ')')
+    return ['Other datasets registered here (find, describe, catalog, compose, run and the other tools take dataset=<name>; '
+            'the facts below are this dataset only): ' + '; '.join(entry(o) for o in others[:OTHER_DATASETS])
+            + (f'; … {len(others) - OTHER_DATASETS} more' if len(others) > OTHER_DATASETS else '') + '.']
+
+
+def _other_facts(data):
+    """The sample fields the registry records beyond the engine's own, as written, one line per field with the samples
+    each value applies to (planning.plan_context: Dataset.other_facts); the page adds no reading of them."""
+    facts = data.get('other_facts') or []
+    return (['Other registered facts (per sample, as the registry records them; the engine does not use them):',
+             *(f'- {line}' for line in facts)] if facts else [])
 
 
 def _grouping_lines(data):
@@ -141,7 +182,7 @@ def _count(samples):
 def _replicate_lines(data, reference):
     """What the verdicts can stand on, said before any question is chosen (a hard fact of the data, not of a
     template): a control without two samples has no replicate variation to read a change against, and a condition
-    with one sample is judged with weak evidence."""
+    with one sample is judged against the other side's replicate pairs only ([single sample side])."""
     out = []
     control = (data['conditions'].get(reference) or {}).get('samples') or []
     if reference and len(control) < 2:
@@ -149,7 +190,8 @@ def _replicate_lines(data, reference):
                    "changes are described but not judged against replicate variation.")
     single = [c for c, info in data['conditions'].items() if c != reference and len(info['samples']) == 1]
     if single:
-        out.append(f"One sample only (judged with weak evidence, no within-condition variation): {', '.join(single)}.")
+        out.append(f"One sample only: {', '.join(single)}. Quantities within each sample are computed; a comparison with it is "
+                   "judged against the other side's replicate pairs only, flagged [single sample side].")
     return out
 
 
@@ -167,8 +209,8 @@ def _time_line(data):
     return [f"Time axis ({axis['field']}, {axis['unit']}): "
             + ' < '.join(f'{g} ({t}' + (f", {_count(groups[g])}" if g in groups else '') + ')' for g, t in axis['order'])
             + (f"; not on the axis: {', '.join(off)}" if off else '')
-            + ('; every time point has one sample: each is read as weak evidence' if single and len(single) == len(on)
-               else f"; one sample only at {', '.join(single)} (weak evidence)" if single else '')
+            + ('; every time point has one sample: each comparison is judged against the other side\'s replicate pairs only ([single sample side])' if single and len(single) == len(on)
+               else f"; one sample only at {', '.join(single)} ([single sample side])" if single else '')
             + '. For a trend along it give condition_order=[conditions in order] (the control first to include the step'
               ' from it); every measure marked condition_order in the catalog then also reports its trend.']
 
@@ -187,8 +229,8 @@ def _parameter_sets(root):
 
 
 # The usage text is the server instructions (mcp_server.instructions); the page names it instead of repeating it.
-USAGE_POINTER = ('How to choose and the rules: this server\'s instructions (the same text: describe(names=["usage"])); '
-                 'every name you use comes from a list or a describe page and is confirmed by its plan.')
+USAGE_POINTER = ('How to use the library and its three rules: this server\'s instructions (the same text: '
+                 'describe(names=["usage"])); every name you use comes from a list or a describe page.')
 # The runs already made shown on the first page, latest first; the rest are counted (a long session otherwise grows the
 # page with every run: 4.7k at the first message, 11.6k at the eleventh in the core-set B sessions, 11-19).
 EARLIER = 8

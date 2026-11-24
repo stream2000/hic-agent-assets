@@ -186,18 +186,10 @@ plots:
 - operator: plot_decay_slope_curve
   output: local_slopes
   depth: false
-card_value:
-- table: decay_band_slopes/slopes.tsv
-  where:
-    sample:
-      not: ''
-  rows_by:
-  - - low_bp
-    - high_bp
-  - condition
-  value: slope
-  label: P(s) slope of each sample
-  mean: true
+summary:
+  rows:
+  - {table: decay_band_slopes/slopes.tsv, where: {sample: {not: ''}}, value: slope, by: [low_bp, high_bp, condition], contrast: decay_slope, label: P(s) slope of each sample}
+  effect: difference
 per_chromosome:
 - table: decay_band_slopes/chroms.tsv
   value: slope
@@ -247,6 +239,9 @@ parameters:
       tool: cooltools
       version: 0.7.0
       where: 'expected_cis view_df=None: expected for whole chromosomes (one region per chromosome)'
+    alternatives:
+    - value: "arms"
+      source: {tool: cooltools, version: 0.7.0, where: "expected_cis with view_df set to arms in the Contacts versus Distance tutorial"}
   contact_decay.bins_per_decade:
     level: locked
     default: 10

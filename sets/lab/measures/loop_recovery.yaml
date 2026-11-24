@@ -14,7 +14,7 @@ source:
   paper:
   - rao2017
   - open2c2024
-  tool: measure_loops (center_oe) against the control and against the treated condition; recovery_status (status);
+  tool: loop_pileup (center_oe) against the control and against the treated condition; recovery_status (status);
     recovery_range (recovery_fraction_min, recovery_fraction_max)
 pair_value: absolute log2 ratio of the loop strengths of two samples
 fragment: loop-strength-change
@@ -29,14 +29,14 @@ needs:
 side_evidence:
 - decay_ratio
 depends:
-- measure_loops
+- loop_pileup
 - sample_pair_difference
 - pair_contrast
 - recovery_status
 - recovery_range
 bias: When positions are chosen on the control the control is stronger, so the denominator of the recovered fraction
-  (control - treated) is inflated and the fraction underestimated; the verdict on the union positions is delivered
-  beside it as a check.
+  (control - treated) is inflated and the fraction underestimated. Enable union_strength and sample_loop_calls
+  to compare the fixed-position strength verdict with the union-position verdict.
 baselines:
 - pairs of control replicates, pairs of treated replicates and pairs of recovery replicates
 primary: The three recovery classes
@@ -130,29 +130,12 @@ limits:
   when: {}
 plots:
 - operator: plot_pairs
-card_value:
-- table: recovery_range/summary.tsv
-  where:
-    analysis: loop_strength
-  rows_by:
-  - metric
-  value: recovery_fraction_of_means
-  label: Recovered fraction (from condition means; 1 = back to control, 0 = stays at treated)
-  also:
-  - - denominator (control - treated)
-    - denominator
-  - - difference of two control replicates
-    - ruler_max
-- table: recovery_range/summary.tsv
-  where:
-    analysis: loop_strength
-  rows_by:
-  - metric
-  value:
-    share: fraction_status
-    equals: ok
-  label: 'Denominator larger than the difference of every two control replicates (ok: the fraction is to be read;
-    otherwise given but unreliable)'
+summary:
+  rows:
+  - {table: recovery_range/summary.tsv, where: {analysis: loop_strength}, value: recovery_fraction_of_means, by: [metric], label: 'Recovered fraction (from condition means; 1 = back to control, 0 = stays at treated)'}
+  - {table: recovery_range/summary.tsv, where: {analysis: loop_strength}, value: denominator, by: [metric], beside: true, label: 'Recovered fraction (from condition means; 1 = back to control, 0 = stays at treated): denominator (control - treated)'}
+  - {table: recovery_range/summary.tsv, where: {analysis: loop_strength}, value: ruler_max, by: [metric], beside: true, label: 'Recovered fraction (from condition means; 1 = back to control, 0 = stays at treated): difference of two control replicates'}
+  - {table: recovery_range/summary.tsv, where: {analysis: loop_strength}, count: fraction_status, by: [metric], label: 'Denominator larger than the difference of every two control replicates (ok: the fraction is to be read; otherwise given but unreliable) (rows per fraction_status; the share of ok is its count over the total)'}
 depth_sensitive:
   sensitive: false
   basis: a strength is a ratio read at fixed positions, and depth changes its noise rather than its value (in a
@@ -165,9 +148,17 @@ golden:
 parameters:
   bin_size:
     level: runtime_slot
-    default_from: dataset.finest_shared_resolution:mcool
+    default_from: dataset.finest_shared_resolution:mcool:5000
     source:
-      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+    - library: 'loop scale (vocabulary/scales/loop_bin_size): the finest resolution shared by the selected mcool data;
+        without a resolution every sample has as cooler/mcool (maps from a .hic or Juicer dense matrices), the finest
+        shared resolution at or above 5 kb'
+    - tool: Juicer Tools
+      version: 1.22.01
+      where: 'hiccups without -r runs its default configurations at 5, 10 and 25 kb (HiCCUPSConfiguration.getDefaultSetOfConfigsForUsers,
+        "Default settings for 5kb, 10kb, and 25kb being used"); CustardPy call_HiCCUPS.sh -r defaults to "5000,10000,25000"'
+    - paper: rao2014
+      where: 'HiCCUPS loop calls at 5 and 10 kb, the two lists merged (Extended Experimental Procedures)'
   flank:
     level: runtime_slot
     default: 100000
@@ -179,6 +170,13 @@ parameters:
     default: 3
     source:
       library: side of the centre readout, bins, odd
+    alternatives:
+    - value: 1
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: APA reads the single central pixel before dividing by the relevant background. Here this sets the
+          centre footprint.
   min_distance:
     level: runtime_slot
     default: 100000
@@ -196,7 +194,7 @@ parameters:
       tool: coolpuppy
       version: 1.1.0
       where: --nshifts
-  measure_loops.common_support:
+  loop_pileup.common_support:
     level: locked
     default: center
     source:
@@ -205,12 +203,30 @@ parameters:
         when samples differ
     - library: 'a library choice, not a value from the paper (D98): a loop counts only where its centre pixel is finite
         in every sample, equal weight per loop; pinned by the golden reference loop_measures'
-  measure_loops.expected_value_col:
+    alternatives:
+    - value: independent
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Pileups and CTCF tutorial: aggregate each map’s pileup independently using numpy.nanmean over finite
+          snippets.'
+  loop_pileup.expected_value_col:
     level: locked
     default: balanced.avg
     source:
       tool: cooltools
       version: 0.7.0
       where: expected_cis balanced.avg (the expected of the balanced map)
+    alternatives:
+    - value: balanced.avg.smoothed
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: pileup expected_value_col can select the region-wise log-smoothed expected_cis column when supplied
+    - value: balanced.avg.smoothed.agg
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: pileup expected_value_col can select the genome-wide log-smoothed expected_cis column when supplied
 switches:
 - recovery

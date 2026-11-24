@@ -21,7 +21,7 @@ source:
   - rao2014
   - durand2016
   - rao2017
-  tool: juicer_tools 1.22.01 apa (CustardPy 3.6.1 image) through measure_loops method juicer_apa; sample_pair_difference;
+  tool: juicer_tools 1.22.01 apa (CustardPy 3.6.1 image) through loop_pileup method juicer_apa; sample_pair_difference;
     pair_contrast
 pair_value: absolute log2 ratio of the P2LL of two samples
 sample_quantity: Juicer APA P2LL of the sample's .hic at the fixed loops at least 30 bins apart
@@ -36,7 +36,7 @@ secondary_outputs:
 needs:
   samples: 2
 depends:
-- measure_loops
+- loop_pileup
 - sample_pair_difference
 - pair_contrast
 - reference_loops
@@ -50,7 +50,7 @@ baselines:
 primary: On the fixed positions, the log2 P2LL ratio of each cross-condition pair
 secondary:
 - Juicer's other APA scores (P2M, P2UL, P2UR, P2LR, ZscoreLL) of each sample
-not_primary: 'The centre O/E over the genome-wide expected (loop_strength): a different reading; this measure gives
+not_primary: 'The centre O/E over the unsmoothed per-chromosome expected (loop_strength): a different reading; this measure gives
   only Juicer''s APA'
 alongside: []
 verdict:
@@ -122,15 +122,10 @@ limits:
 - text: Juicer aggregates only loops at least 30 bins apart and has no upper distance by default; n_eligible says how
     many loops the number rests on.
   when: {}
-card_value:
-  table: juicer_apa/summary.tsv
-  where:
-    metric: apa_p2ll
-  rows_by:
-  - condition
-  value: value
-  mean: true
-  label: Juicer APA P2LL of each sample
+summary:
+  rows:
+  - {table: juicer_apa/summary.tsv, where: {metric: apa_p2ll, sample: {not: ''}}, value: value, by: [condition], contrast: loop_apa, label: Juicer APA P2LL of each sample}
+  effect: log2_ratio
 depth_sensitive:
   sensitive: false
   basis: P2LL is a ratio of summed counts within the same windows, so a deterministic scaling by depth cancels; depth
@@ -148,7 +143,7 @@ parameters:
       version: 0.7.0
       where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
     - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
-  measure_loops.method:
+  loop_pileup.method:
     level: locked
     default: juicer_apa
     source:
@@ -157,27 +152,56 @@ parameters:
     - tool: juicer_tools
       version: 1.22.01
       where: apa
-  measure_loops.resolution:
+    alternatives:
+    - value: cooltools
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: pileup with no expected table returns balanced observed snippets. loop_strength uses their sum for
+          the Juicer P2LL statistic.
+  loop_pileup.resolution:
     level: locked
     default: 10000
     source:
       paper: rao2017
       where: 'STAR Methods: "We used default parameters at 10kb resolution"'
-  measure_loops.normalization:
+    alternatives:
+    - value: 5000
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: APA -r 5000, one of the default APA resolutions
+    - value: 25000
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: APA -r 25000, one of the default APA resolutions
+  loop_pileup.normalization:
     level: profile_overridable
     default: KR
     source:
       tool: juicer_tools
       version: 1.22.01
       where: apa -k (default KR; Juicer wiki APA)
-  measure_loops.window:
+    alternatives:
+    - value: VC_SQRT
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: APA -k VC_SQRT, square-root vanilla coverage as documented under APA Advanced Options
+    - value: NONE
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: APA -k NONE, unnormalized counts as documented under APA Advanced Options
+  loop_pileup.window:
     level: locked
     default: 10
     source:
       tool: juicer_tools
       version: 1.22.01
       where: apa -w (default 10)
-  measure_loops.min_peak_distance:
+  loop_pileup.min_peak_distance:
     level: locked
     default: 30
     source:

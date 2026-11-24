@@ -7,16 +7,43 @@ CustardPy's juicer_callTAD.sh (`juicertools.sh arrowhead -m 2000 -r <res> --thre
 table (chrom, start, end and Arrowhead's scores). Standard library only."""
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
 JAR = '/opt/juicer/juicer_tools.1.22.01.jar'
-HEAP = '-Xmx16g'
+# 12 GB, not 16: a JVM grows to its heap, and with -Xmx16g the pooled call peaked at 15.9 GB (Rao 2017 HCT116 RAD21, 25 kb),
+# which with the engine beside it does not fit a 16 GiB run (coverage wave run-memory). The heap changes memory only.
+HEAP = '-Xmx12g'
 
 
 def fail(message):
     print(message, file=sys.stderr)
     sys.exit(2)
+
+
+ZERO = re.compile(r'\b0 domains written to file')   # Juicer's line when it called nothing; it then writes no <res>_blocks.bedpe
+
+
+def run_arrowhead(command, blocks):
+    """Run Arrowhead, echoing its output as before. Returns (exit code, its output, the block lines or None). A call that
+    exits 0 and says `0 domains written to file` is an empty call, not a failure: it returns [] (Juicer writes no file)."""
+    seen = []
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace') as proc:
+        for line in proc.stdout:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+            seen.append(line)
+    text = ''.join(seen)
+    if proc.returncode == 0 and not blocks.is_file() and ZERO.search(text):
+        return proc.returncode, text, []
+    return proc.returncode, text, (blocks.read_text().splitlines() if blocks.is_file() else None)
+
+
+def empty_note(sample, resolution):
+    """The statement of a replicate that gave no domains: its count, the exit code and what follows."""
+    return (f"Arrowhead gave 0 domains for {sample} at {resolution / 1000:g} kb (Arrowhead exit 0, `0 domains written`): "
+            "its call set is empty.")
 
 
 def main(job_path):
@@ -40,11 +67,10 @@ def main(job_path):
                '-m', str(size), '-r', str(resolution), '--threads', str(job['nproc']), '-k', norm, '--ignore-sparsity',
                hic['path'], str(calls)]
     print(' '.join(command), flush=True)
-    code = subprocess.run(command, stdout=sys.stdout, stderr=subprocess.STDOUT).returncode
     blocks = calls / f'{resolution}_blocks.bedpe'
-    if code or not blocks.is_file():
+    code, _, lines = run_arrowhead(command, blocks)
+    if code or lines is None:
         fail(f'juicer_tools arrowhead exited with code {code}' + ('' if blocks.is_file() else f' and wrote no {blocks.name}'))
-    lines = blocks.read_text().splitlines()
     # Juicer's header: #chr1 x1 x2 chr2 y1 y2 name score strand1 strand2 color score uVarScore lVarScore upSign loSign
     where = 'result/arrowhead_domains/' + str(facts['sample']) + '/'
     (out / where).mkdir(parents=True, exist_ok=True)
@@ -64,10 +90,12 @@ def main(job_path):
                                    'members': facts.get('members', [facts['sample']])}],
                     'derivation': {'method': 'juicer_tools arrowhead', 'caller': 'Arrowhead', 'version': '1.22.01',
                                    'resolution': resolution, 'normalization': norm, 'matrix_size': size,
-                                   'coordinate_system': '0-based half-open'}}
+                                   'coordinate_system': '0-based half-open',
+                                   **({'n_domains': 0, 'empty_call': 'Arrowhead exit 0, 0 domains written'} if not rows else {})}}
     Path(job['result']).write_text(json.dumps({
         'files': {'domains': where + 'domains.tsv'}, 'facts': {'domains': domain_facts},
-        'stats': {'n_domains': rows, 'command': ' '.join(command[:-2]) + ' <hic> <dir>', 'settings': {'java_heap': HEAP}}}))
+        'stats': {'n_domains': rows, 'command': ' '.join(command[:-2]) + ' <hic> <dir>', 'settings': {'java_heap': HEAP},
+                  **({'data_notes': [empty_note(facts['sample'], resolution)]} if not rows else {})}}))
 
 
 if __name__ == '__main__':

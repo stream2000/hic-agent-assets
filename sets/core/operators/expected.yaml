@@ -65,7 +65,6 @@ operators:
         default: '2 when weight metadata is absent (cooltools 0.7.0 eigs_cis and pileup)'
         basis: 'Use the recorded balancing mask when available. For external normalized weights without it, use the library analysis convention and state its source; record a known mask on the weight column of a copy before importing it to choose another value.'
     report: []
-    sources: [overview_science.py, _common.py]
     reference:
       source: cooltools 0.7.0
       script: cooltools.api.expected.expected_cis; cooltools.api.expected.expected_trans

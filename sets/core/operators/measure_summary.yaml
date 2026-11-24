@@ -1,0 +1,69 @@
+operators:
+  measure_summary:
+    impl: measure_summary.py
+    does: 'A measure''s numbers as two long tables, read from the tables it delivers. levels.tsv has one row per condition (and per stratum, reading, target, region and scope): the number of samples, each sample''s value, the condition mean and the range of the samples, the row''s unit (per-row `unit` on the spec, a `unit` column of the table, else the measure''s `unit`), any `left_out` items copied from the spec''s `left_out` source column, and any `reason` text copied from the spec''s `reason` column (keeping per-condition `no_finite_values` rows when declared). contrasts.tsv has one row per comparison of a condition with the reference: the effect with its interval and the achieved level of that interval, the test and the unit it counts, p with its floor, the BH-adjusted q inside the comparison, and flags in a fixed vocabulary. The quantities are the measure''s `summary:` row specs {table, where, value, by, unit?, reason?, left_out?}, and its `nulls:` specs {table, where, condition, reference, region}: a row of a spatial null table is one contrast row of design association, test circular_shift or shuffle, unit random placements, the observed value in statistic, the fold or difference over the null mean in effect, p and its floor, B in n_draws, the seed, and p_floor_above_alpha when B is too small to reach alpha; the rows of one reference and condition (the classes of one annotation) share a BH family. The step reads no other table and no workspace. The unit follows the table: a declared per-position table is tested with a rank-sum over the positions of the pooled maps (never read as replicate evidence, flagged unit_positions_not_replicates, with the replicate permutation beside it when every side has three or more samples); one value per sample with the exact rank-sum over samples (per stratum and as a combined van Elteren row when the design carries strata); a table of sample pairs with the distance permutation; a paired design with the sign-flip test. At two or fewer samples on a side there is no p: the values, ranges and mechanical flags are given. Readings tagged in the summary are computed beside the primary and compared with it (reading_direction_differs, reading_verdict_differs, not_robust); a requirement with sensitivity leave_out adds the summary recomputed without each flagged sample; scoped targets read exactly the rows that overlap them. The verdict words pair_contrast writes today are copied unchanged into the today_* columns, and a verdict whose only ruler is the split halves of a single-sample side (beyond or within split-half noise) is flagged split_half_only: what it exceeds is counting noise at half depth, not replicate variation. A row spec''s unpair reads a table of sample pairs (value_a and value_b of sample_pair_difference) as one row per sample, each sample once; contrast: false says no verdict applies to the quantity (a per-region value beside a genome-wide verdict). For a table that exists only for pairs the summary declares direction (distance or similarity) and, for a directional one (retention: a''s features kept in b), orientation (reference_to_condition or condition_to_reference): the across pairs are read in that direction only. A table with no sample column (a pooled set) gives levels with no n and no test, flagged; a column or table the declaration names that is not there is a flagged row, never an error; a row spec whose where matches no row writes no row. A summary with a headline describes (ranks the quantities of a region, marks the extreme regions of a quantity) and tests nothing; one with a from: maps the operator''s own test (p, q, p_floor, effect) as source rows and runs no default test beside it. A pair table of cross-condition pairs only gives each condition the mean of the pairs that end in it (flag across_pairs). When none of the declared tables was delivered the two tables are written with no data rows and the facts say summary_flags no_declared_table_delivered, with tables_looked_for and the summary_line ("no summary: none of <tables> was delivered"), which the delivery records in place of "mode does not apply". A plan with no second condition (without_control) writes the contrasts with no row, flagged no_second_condition, and the levels as usual. Quality: every row of a summary that carries the orientation requirement says rests_on:orientation:k/n (k of n oriented units meet the minimum |rho|, 0/0 when none was judged), a requirement with no judged units (n = 0) adds quality_unchecked:<fact>:no_units, a failing requirement adds quality_unchecked:<fact>:k/n, and units_ok, units_total and evaluable_fraction (the mean finite fraction of the judged tracks) are filled for every row, including the rows of a table of sample pairs and of a pooled table; the units of an object that belongs to no sample of the tables (a pooled reference track) count for every row. The facts of both outputs name every judged unit that fails a requirement (quality: per requirement n, k and not_established with the unit, the result and what was measured).'
+    inputs:
+      tables:
+        shape: table
+        count: {min: 1}
+        basis: 'The delivered tables of one measure that its summary row specs name (an object of any type declared shape: table, positional or not); a table is found by the path it was delivered under (saddle/strength.tsv), among the files of the object.'
+      contrast:
+        shape: table
+        count: {min: 0}
+        basis: 'The measure''s pair_contrast verdict tables, for the today_* columns (verdict, strength, margin, noise); absent when the measure has no verdict.'
+      nulls:
+        type: [spatial_null]
+        count: {min: 0}
+        basis: 'The association_null tables of the measure (circular shift or shuffle over B placements), for the summary''s `nulls:` row specs: each row of such a table becomes one contrast row of design association, with the observed value, the effect over the null, the p on the side the table names, its floor 1 / (B + 1), B and the seed. Absent when the measure has no null.'
+      judged:
+        type: [pc1_track, metric_table, matrix]
+        count: {min: 0}
+        basis: 'The objects the library''s quality requirements judged on the way to this measure (what a consuming step reads: an E1 track, a table, a balanced map). The planner binds them; the step reads only their sample and the verdicts the executor records for them (the `quality` fact: per requirement, [unit, result, measured]), never their data.'
+    outputs:
+      levels:
+        type: metric_table
+        files: [levels.parquet]
+        headline:
+          columns: [measure, reading, region, condition, n, value, value_low, value_high, flags]
+          rows: {}
+          note: 'One row per condition (and per stratum, reading, target, region and scope); value is the mean of the samples'' values, value_low and value_high their range.'
+      contrasts:
+        type: metric_table
+        files: [contrasts.parquet]
+        headline:
+          columns: [measure, reading, region, reference, condition, effect, ci_low, ci_high, test, unit, p, p_floor, q, flags]
+          rows: {}
+          note: 'One row per comparison of a condition with the reference; p is empty where there is no test (two or fewer samples on a side), and the flags say why.'
+    params:
+      summary: {type: mapping, basis: 'The measure''s summary declaration: rows (a list of {table, where, value, by, unit?, reason?, left_out?}, a row tagged reading: <axis>:<option> belongs to that reading), and optionally positions, effect, direction, orientation, test, from ({table, columns: {p, q, p_floor, effect}, unit, test}) and headline. The labels of the row specs are not passed, so a wording change moves no reuse key.'}
+      measure: {type: string, basis: 'The measure the summary is of; written on every row.'}
+      reference_condition: {type: ['string', 'null'], default: null, basis: 'The reference condition of the comparisons when the design gives none: every other condition is compared with it.'}
+      design: {type: mapping, default: {}, basis: 'The design rule''s value ($comparison_design): {comparisons: [{reference, condition, design, strata?, pairs?}]}. design is replicated, paired or time_step; strata map a sample to its registry cohort; pairs list [treated, control]. Empty: every other condition against reference_condition, replicated.'}
+      test: {type: string, default: default, enum: [default, rank_sum_positions, rank_sum_samples, replicate_permutation, distance_permutation, sign_flip], basis: 'default: the test the table''s unit gives (positions, samples, pairs, paired). Otherwise the named test, a verify query''s pin or the caller''s.'}
+      test_chosen_by: {type: string, default: default, basis: 'Who chose the test, written on the row: default, verify, caller or rule:design.'}
+      reading_values: {type: mapping, default: {}, basis: 'The values of the template parameters the measure''s reading axes set ({parameter: its value}): which reading is primary and which companions were computed. Nothing in the step reads it; it is in the key so that a changed primary changes the key even where the tables are the same bytes.'}
+      requirements: {type: list, default: [], basis: 'The quality requirements that reached the measure: [{id, fact, criterion, consequence, sensitivity?, units}]. sensitivity leave_out adds the summary recomputed without each sample that has a failing unit.'}
+      scopes: {type: list, default: [], basis: 'The scoped targets: [{part, type, measure?, intervals | names}]. A target''s rows are exactly the delivered rows that overlap it.'}
+      unit: {type: string, default: '', basis: 'The unit of the value column, as the measure states it; written on the levels rows.'}
+      alpha: {type: float, default: 0.05, basis: 'The level of the intervals and of BH, and the level against which a floor is said to be above alpha. 0.05 is the dominant practice of the registered papers (practice survey, stage 3).'}
+      B: {type: int, default: 1000, basis: 'Random draws where a test is not exact (the distance permutation above its exact limit). 1,000 is the draws the sources use (Nakato 2023); the p is (1 + b) / (1 + B), never 0.'}
+      seed: {type: int, default: 0, basis: 'Seed of the random draws; the same seed gives the same p.'}
+      direction: {type: string, default: distance, enum: [distance, similarity], basis: 'For a table of sample pairs: distance (larger means more different) or similarity (larger means more alike). The measure''s summary: declares its own, which wins.'}
+      no_contrast: {type: string, default: '', basis: 'Set by the planner (without_control) when the plan has no second condition: the reason, written on the contrasts table, which is then written with no row. Empty: the contrasts are computed.'}
+    without_control:
+      basis: 'What the planner does when the call has no control condition to give because the dataset holds one condition only (compiler.compared_conditions): the step is planned for its levels, not left out with the verdict steps. The parameters listed here take the place of the ones that read the control (reference_condition, design, test), and the listed input slots drop the objects of steps that were left out for want of it (the verdict steps and the tables only they write).'
+      params: {reference_condition: null, design: {}, test: default, no_contrast: 'no second condition: the dataset holds one condition, so no comparison with a control applies'}
+      inputs: [tables, contrast]
+    combine_checks: []
+    reads_facts:
+      tables: []
+      contrast: []
+      judged: [sample, quality]
+    checks: []
+    report: []
+    reference:
+      source: none
+      script: none
+      basis: 'Written here (stage 3 of the engine redesign). Each test, its floor and its interval are in _stats.py: the exact rank-sum and its Hodges-Lehmann interval (Hodges & Lehmann 1963; Bauer 1972), the van Elteren stratified rank-sum (van Elteren 1960), the label permutation (Ernst 2004), the distance permutation (Anderson 2001), the sign-flip test (Fisher 1935), Benjamini-Hochberg (1995). The unit follows the table because the survey of 110 papers found the rank-sum over positions to be the dominant practice and the replicate unit the one that carries replicate evidence.'
+      same: []
+      differs: []

@@ -1,7 +1,7 @@
 """Single-input adapter for existing raw merge and cooler balancing conventions.
 
 With a `like` matrix bound, the filter and convergence settings recorded on that matrix's
-weight column replace the explicit ones, so a derived matrix (e.g. a depth draw) is
+weight column take the place of the explicit ones, so a derived matrix (e.g. a depth draw) is
 balanced the same way as the matrix it came from. cis_only/trans_only stay explicit:
 they follow what the caller kept (a chromosome-cis draw has no trans contacts) - except with
 inherit_contacts (a pool of the `like` replicates, merged without balancing), where they are inherited too,
@@ -12,25 +12,30 @@ genome-wide balance of a block-diagonal matrix has no unique solution and does n
 measured on small test data, 20 kb draws: genome-wide never converges in 2000 iterations, the variance grows; cis_only
 converges in a few). Such a matrix is balanced per chromosome whatever cis_only says, and the stats say so.
 
-Only the chromosomes analysed (chroms; empty = every chromosome of the matrix) decide whether the matrix can be
-used: a chromosome outside them (chrM or chrY of a whole-genome file, never read by the analysis) keeps NaN weights
-whether or not it converged, and is marked analysed=false in the status table. Before 11-15 a whole-genome mcool lost
-its whole same-depth branch because chrM at 25 kb has every bin filtered.
+Chromosomes outside a chroms list keep NaN weights and are outside the analysis. Inside the scope, whether the caller
+named it (chroms_given) or a default filled it (the assembly's autosomes), a chromosome with every bin filtered keeps
+NaN weights and is skipped with a Data line and a skipped-chromosome note on the cards; the note says when the caller
+named it. A pooled balance of 33 chromosomes, five with no balanceable bin at 100 kb, used to lose its whole step
+(first with a default scope, then again in a pilot with all nuclear chromosomes named: the agent asked for coverage,
+and the refusal took the whole compartment part away).
+A fully filtered chromosome keeps NaN weights and is reported in a Data line. The balance status marks skipped
+chromosomes as analysed=false where it reports on them individually.
 
 Balancing that does not converge keeps the final weights, as cooler's default --convergence-policy store_final does
 and cooltools reads them (D114): the weight column records converged false (per chromosome under cis_only) and the
 run's Data: lines name the draw or half, the chromosomes and "balance did not converge after N iterations"
 (stats data_notes, which the executor adds to the run's dataset_notes). Too few contacts at this depth and bin size
 is the usual cause (measured on small test data at 20 kb: about 22 500 cis contacts do not converge, 34 000 do).
-An analysed chromosome left without weights (every bin filtered) is a limit of the data: the step raises
-DataUnavailable with the reason, the engine marks the steps that need this matrix unavailable and goes on with the
-rest; nothing downstream is computed on a matrix without weights."""
+The step raises DataUnavailable when no chromosome in scope has usable weights. The engine marks steps that need this matrix unavailable and runs
+the rest."""
 import cooler
 import numpy as np
 import pandas as pd
 from ._common import one, write_json, write_table
 from ._limits import DataUnavailable
-from .merge_replicates import BALANCE, INHERITED, POOL_INHERITED, balance_in_memory, balance_like, run as merge_and_balance
+from ._balance import (BALANCE, INHERITED, POOL_INHERITED, balance_chromosomes, balance_in_memory, balance_like,
+                       balance_records)
+from .merge_replicates import run as merge_matrix
 
 
 def _which(obj, facts):
@@ -50,56 +55,73 @@ def run(ctx, inputs, params):
     forced = obj.facts.get('sampling', {}).get('scope') == 'chromosome_cis' and not params['cis_only']
     if forced:
         params = dict(params, cis_only=True)
-    result = merge_and_balance(ctx, {'matrices': [obj]},
-                              dict(params, sample=obj.facts['sample'],
-                                   condition=obj.facts['condition'], rebalance=False))
+    result = merge_matrix(ctx, {'matrices': [obj]},
+                          dict(sample=obj.facts['sample'], condition=obj.facts['condition'], chunksize=params['chunksize']))
     facts = result.facts['matrix']
+    facts['balance_parameters'] = {key: params[key] for key in BALANCE}
     clr = cooler.Cooler(str(result.files['matrix']))
-    weights, stats = balance_in_memory(clr, params, ctx.nproc)
+    scope = params.get('chroms')
+    weights, stats = balance_in_memory(clr, params, ctx.nproc, chroms=scope)
     regions = list(clr.chromnames) if params['cis_only'] else ['ALL']
     converged = np.atleast_1d(stats['converged']).astype(bool)
-    chroms = [c for c in clr.chromnames if c in set(params.get('chroms') or clr.chromnames)]
-    outside = [c for c in clr.chromnames if c not in chroms]
-    if outside:
-        # not analysed: NaN weights, so no half-converged values stand in the file for them
-        for c in outside:
-            weights[slice(*clr.extent(c))] = np.nan
-        with clr.open('r+') as group:
-            group['bins'][params['weight']][...] = weights
+    chroms = balance_chromosomes(clr, scope)
     analysed = [r in chroms or r == 'ALL' for r in regions]
     failed = [r for r, ok, a in zip(regions, converged, analysed) if a and not ok]
-    empty = [c for c in chroms if c not in failed and not np.isfinite(weights[slice(*clr.extent(c))]).any()]
+    empty = [c for c in chroms if (not scope or c not in failed)
+             and not np.isfinite(weights[slice(*clr.extent(c))]).any()]
+    sample_depth = f"{facts['sample']} ({int(clr.info['sum'])} contacts, {int(clr.binsize)} bp bins)"
+    filters = f"fewer than {params['min_nnz']} nonzero pixels, or the MAD filter"
+    # chroms_given: the engine says whether the caller named the scope (planner/steps.py caller_gave). Either way a
+    # chromosome with no balanceable bin is skipped and said; only a scope with no usable chromosome is refused. The
+    # wording says when the caller named the skipped chromosome. Absent (a direct call): a non-empty scope is a named one.
+    named = params.get('chroms_given')
+    named = bool(scope) if named is None else bool(named)
+    if empty and len(empty) == len(chroms):
+        limit = DataUnavailable(
+            f"{sample_depth} cannot be balanced: every bin of {', '.join(empty)} was filtered out ({filters})")
+        limit.skipped_chroms = {'chroms': list(empty), 'why': 'no balanceable bins'}      # for the cards (F1 item 7)
+        raise limit
     if empty:
-        raise DataUnavailable(
-            f"{facts['sample']} ({int(clr.info['sum'])} contacts, {int(clr.binsize)} bp bins) cannot be balanced: "
-            f"every bin of {', '.join(empty)} was filtered out (fewer than {params['min_nnz']} nonzero pixels, "
-            f"or the MAD filter)")
+        analysed = [a and r not in empty for a, r in zip(analysed, regions)]
+        failed = [r for r in failed if r not in empty]
     # converged: true when every analysed region converged (as before); otherwise as cooler stores it, one flag per
     # chromosome under cis_only (read by dataset.unconverged_notes) and one for the genome otherwise
     flags = [bool(ok) or not a for ok, a in zip(converged, analysed)]
     facts['weights'] = {params['weight']: dict(facts['balance_parameters'], converged=True if all(flags) else
                                                flags if params['cis_only'] else False)}
+    facts['balance_status'] = {params['weight']: balance_records(regions, converged, stats, analysed)}
     if failed:
+        affected = [chrom for chrom in chroms if chrom not in empty] if failed == ['ALL'] else failed
         result.stats['data_notes'] = [
             f"balance did not converge after {params['max_iters']} iterations for {_which(obj, facts)} on "
-            + ('the whole genome' if failed == ['ALL'] else ', '.join(failed))
-            + f" ({int(clr.info['sum'])} contacts, {int(clr.binsize)} bp bins); the run uses the final weights, as "
+            f"{', '.join(affected)} ({int(clr.info['sum'])} contacts, {int(clr.binsize)} bp bins); "
+            "the run uses the final weights, as "
             "cooler (--convergence-policy store_final) and cooltools do, so read its results with that in mind"]
+    if empty:
+        # structured, for the cards: the chromosomes this step left out and the reason, said on every card that reads it
+        result.stats['skipped_chroms'] = {'chroms': list(empty), 'why': 'no balanceable bins'}
+    for chrom in empty:
+        result.stats.setdefault('data_notes', []).append(
+            f"{sample_depth}: every bin of {chrom} was filtered out ({filters}); "
+            f"{chrom} has no weights and was skipped" + (" (the call named it)" if named else ""))
     if like:
         facts['balance_like'] = {'matrices': [o.object_id for o in like], 'inherited': inherited}
     for name in ('sampling', 'replicate'):
         if name in obj.facts:
             facts[name] = obj.facts[name]
     write_json(ctx, 'balance.json', facts)
+    # A genome-wide balance has one convergence result. Skipped chromosomes still get their own status rows.
+    skipped = empty if not params['cis_only'] else []
     status = pd.DataFrame(dict(sample=facts['sample'], condition=facts['condition'],
-        weight=params['weight'], chrom=regions,
-        converged=converged, variance=np.atleast_1d(stats['var']), analysed=analysed,
-        n_iterations=None))
+        weight=params['weight'], chrom=regions + skipped,
+        converged=pd.array([*converged, *([None] * len(skipped))], dtype='boolean'),
+        variance=[*np.atleast_1d(stats['var']), *([np.nan] * len(skipped))],
+        analysed=analysed + [False] * len(skipped),
+        n_iterations=pd.array([*stats['n_iterations'], *([None] * len(skipped))], dtype='Int64')))
     dest = ctx.staging / 'result/rebalance_matrix' / facts['sample']
     dest.mkdir(parents=True)
     write_table(ctx, str(dest.relative_to(ctx.staging) / 'balance_status.parquet'), status, tsv=True)
     # The merge above only copied the counts; this step balances, with the inherited settings.
-    result.stats.pop('unused_params')
     if inherited:
         result.stats['settings']['cooler.balance_cooler parameters inherited'] = inherited
         result.stats['effective_params'] = inherited

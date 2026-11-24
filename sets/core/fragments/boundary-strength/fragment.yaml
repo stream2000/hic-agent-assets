@@ -16,10 +16,10 @@ parameters:
   result_key: {type: string, default: '', basis: 'Branch label of the delivered tables (for example depth_baseline); not used in the computation.'}
 steps:
 - {id: tracks, operator: insulation, in: {matrix: matrices}, for_each: matrices, params: {window: $windows, chroms: $chroms}}
-- {id: values, operator: measure_boundaries, in: {track: tracks, boundaries: reference}, for_each: tracks, params: {window: $window, support_fraction: $support_fraction, depth_seed: $depth_seed, result_key: $result_key}}
+- {id: values, operator: measure_boundaries, in: {track: tracks.track, boundaries: reference}, for_each: tracks.track, params: {window: $window, support_fraction: $support_fraction, depth_seed: $depth_seed, result_key: $result_key}}
 - {id: compare, operator: compare_positions, in: {values: values, reference: reference}, params: {reference_condition: $reference_condition, noise_quantile: $noise_quantile, window: $window, depth_seed: $depth_seed, result_key: $result_key}}
 outputs:
-  tracks: {type: insulation_track, from: tracks}
+  tracks: {type: insulation_track, from: tracks.track}
   values: {type: boundary_values, from: values}
   positions: {type: position_comparison, from: compare.positions}
   summary: {type: metric_table, from: compare.summary}

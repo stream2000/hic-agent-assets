@@ -1,8 +1,24 @@
 operators:
   condition_region_maps:
     impl: condition_region_maps.py
+    conversion_weight_param: normalization
+    memory:
+      gb: 0.5
+      per_matrix_gb: 0.5
+      dense_copies: 22
+      basis: 'Measured (cards memory, 2026-11-21): with equal depth on and three
+        maps of one sample each, the peak follows the square of the region''s bins, about 22 dense float64 copies of
+        the region per bound matrix (the dense maps, the ratio and its masks, the pixel and ratio tables in pandas and
+        their parquet and TSV writes) plus 0.4 GB: 0.90, 2.38, 4.83, 10.4 and 19.1 GB at 1000, 2000, 3000, 4500 and
+        6211 bins (synthetic one-chromosome coolers at 25 kb, 3 % of the upper triangle non-zero); a real run on chrX at 25
+        kb (6211 bins, three real maps) peaked at 18.2 GB. The region is what is read: a 2 Mb region at 25 kb is 80 bins
+        (hicagent.memory units). A small region is not free: each map is read, drawn to equal depth and rebalanced over the
+        region''s chromosome (cis), 0.5 GB a map: two runs on four maps, 25 and 16 Mb regions of chr18, peaked at 1.34
+        and 2.07 GB, a run on three maps of 311 bins at 0.58-0.65 GB (2.05 GB counted). 22 copies plus 0.5 GB a map:
+        21.0 GB at 6211 bins (10 % above the synthetic 19.1, 15 % above the real run), 12.0 GB at 4500 (16 % above 10.4).
+        The .hic route binds hic_pixels tables, which count no matrix: it is counted 0.5 GB (not measured).'
     named_in_text: [contact map, Hi-C heatmap, ratio map, log2 ratio map, differential contact map]
-    does: 'One contact map per condition of a region (or region pair), and the log2 ratio of each condition''s map over the control''s. cooler/mcool: per condition, two or more replicates have their raw counts added and the sum rebalanced like them (merge_replicates with like bound, max_iters 2000, as condition_merged_loops and the pooled control map); a condition with one sample is its own map. With two or more conditions and equal_depth on (default), every map is also drawn per chromosome (cis) to the lowest cis contacts among the maps on the region''s chromosomes (downsample_matrix, scope chromosome_cis, one seed) and rebalanced like the map it came from (rebalance_matrix, cis, max_iters 2000): branch=depth beside the full-depth branch=main. pixels: the region''s pixel table of every map (cooler_region_matrix: raw counts for NONE, balanced values for a weight column, or O/E over the map''s own cis expected with values=oe), with the map''s sample, condition, members, how it was made and its cis contacts. ratios (values=observed, a reference_condition given): on the depth-matched maps (full depth when only one condition or equal_depth off), each map scaled to contacts per 10 million on the first region''s chromosome (CustardPy RPM), then log2((a + p) / (b + p)) per pixel, a = the condition, b = the control, p = pseudocount in those units; cooler''s dense fetch, so an empty pixel is 0 and a masked bin NaN. .hic: the samples'' hic_region_matrix tables bound to hic_pixels are the maps (one per sample); a condition with two or more .hic replicates has no merged map, and there is no equal-depth draw and no ratio (both need a cooler''s counts): maps rows say so. Nothing is judged.'
+    does: 'One contact map per condition of a region (or region pair), and the log2 ratio of each condition''s map over the control''s. cooler/mcool: per condition, two or more replicates have their raw counts added and the sum rebalanced like them (raw merge, then rebalance_matrix on the requested regions with like bound and max_iters 2000, as condition_merged_loops and the pooled control map); a condition with one sample is its own map. With two or more conditions and equal_depth on (default), every map is also drawn per chromosome (cis) to the lowest cis contacts among the maps on the region''s chromosomes (downsample_matrix, scope chromosome_cis, one seed) and rebalanced like the map it came from (rebalance_matrix, cis, max_iters 2000): branch=depth beside the full-depth branch=main. pixels: the region''s pixel table of every map (cooler_region_matrix: raw counts for NONE, balanced values for a weight column, or O/E over the map''s own cis expected with values=oe), with the map''s sample, condition, members, how it was made and its cis contacts. ratios (values=observed, a reference_condition given): on the depth-matched maps (full depth when only one condition or equal_depth off), each map scaled to contacts per 10 million on the first region''s chromosome (CustardPy RPM), then log2((a + p) / (b + p)) per pixel, a = the condition, b = the control, p = pseudocount in those units; cooler''s dense fetch, so an empty pixel is 0 and a masked bin NaN. .hic: the samples'' hic_region_matrix tables bound to hic_pixels are the maps (one per sample); a condition with two or more .hic replicates has no merged map, and there is no equal-depth draw and no ratio (both need a cooler''s counts): maps rows say so. Converted .hic maps: a condition with one sample is read under the stored vector the plan names (juicer_kr_mult, juicer_scale_mult); merged and drawn maps are re-balanced with ICE and read as weight, because the stored vector does not survive merging or drawing (the maps row says "read with the ICE weight"). Nothing is judged.'
     inputs:
       matrices:
         type: matrix
@@ -88,7 +104,7 @@ operators:
       hic_pixels: [sample, condition]
     checks: []
     report: [conditions, merged, ratio_pixels, equal_depth_cis_contacts]
-    sources: [_common.py, _limits.py, _relocate.py, _insulation_strength.py, _site_pileup.py, call_loops.py, cooler_region_matrix.py, condition_merged_loops.py, downsample_matrix.py, expected.py, loop_backgrounds.py, loop_detector.py, measure_features.py, measure_loops.py, merge_replicates.py, overview_science.py, rebalance_matrix.py, tad_strength.py]
+    sources: [_insulation_strength.py, _site_pileup.py]
     reference:
       source: cooler 0.10 (Abdennur & Mirny 2020) Cooler.matrix().fetch through cooler_region_matrix; the existing merge_replicates, downsample_matrix, rebalance_matrix and expected operators; CustardPy drawSquareRatioPair (custardpy 0.9.2; Nakato et al. 2023) for the ratio
       script: 'custardpy/drawSquareRatioPair: JuicerMatrix("RPM", ...) per sample (HiCmodule.py:35-36: x 10000000 / np.nansum), make3dmatrixRatio (DirectionalRelativeFreq.py:11-24: median_filter(log1p(b) - log1p(a), 3)), drawHeatmapSquare vmin -1 vmax 1, colours 1310cc-FFFFFF-d10a3f'

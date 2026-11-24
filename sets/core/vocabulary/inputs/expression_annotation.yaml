@@ -1,0 +1,7 @@
+name: expression_annotation
+role: gene annotation   # the registry's declare.role of a set that is this kind of input: not offered for another gene_set input
+means: One gene annotation with coordinates and strand, joined by stable gene ID.
+spec:
+  type: gene_set
+  select: {external_sets: $expression_annotation_sets}
+  count: {min: 0, max: 1}

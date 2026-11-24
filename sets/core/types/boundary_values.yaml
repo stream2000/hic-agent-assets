@@ -18,5 +18,6 @@ label_columns:
 - sample
 - condition
 storage: parquet (+ tsv)
+shape: table
 identity_fields: []
 combine_checks: []

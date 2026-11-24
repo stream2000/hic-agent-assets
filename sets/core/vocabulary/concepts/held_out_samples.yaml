@@ -1,0 +1,7 @@
+name: held_out_samples
+type: list[string]
+unit: sample names
+means: 'The calling samples of held-out boundaries that are not among the selected samples: their maps are read only to call boundaries on, and they are measured nowhere. Empty when every calling sample is selected.'
+defaults:
+  default_from: dataset.held_out_samples
+  dataset_default: false

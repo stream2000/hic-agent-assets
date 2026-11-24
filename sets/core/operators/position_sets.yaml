@@ -32,7 +32,7 @@ operators:
         default: null
         basis: 'The condition the caller names as treated; the target @treated of an atom (retained_any:@treated, flag:@treated) stands for it. Not guessed from names.'
     reads_facts:
-      status: []
+      status: [reference]
       flags: []
       values: []
     checks: []

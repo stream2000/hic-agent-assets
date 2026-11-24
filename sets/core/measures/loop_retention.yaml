@@ -55,8 +55,9 @@ fixed:
     original BEDPE order
   denominator: all of A's loops after deduplication
   loop source: 'The dataset''s registered loop calls when every selected sample has them (default, registered_sample_loops);
-    otherwise Juicer HiCCUPS on each sample''s .hic when every selected sample registers one (hiccups_sample_loops;
-    juicer_tools 1.22.01 hiccups --cpu, 5/10/25 kb merged, as the lab pipeline calls it); cooltools dots only when
+    otherwise Juicer HiCCUPS on each sample''s .hic when every selected sample registers one holding SCALE or KR in
+    common (hiccups_sample_loops;
+    juicer_tools 1.22.01 hiccups, 5/10/25 kb merged, as the lab pipeline calls it); cooltools dots only when
     neither applies or the caller gives both switches [] (vocabulary registered_sample_loops, hiccups_sample_loops).'
   detector: 'Both sides of a retention come from one detector: sample against sample always. The fixed positions
     come from cooltools dots on the pooled reference (registered_positions: the reference replicates'' registered
@@ -102,8 +103,7 @@ delivers:
     analysis: loop_retention
   note: Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt
     depth_reads); at equal depth missing pairs are recorded as not_evaluable.
-- quantity: Resolution mix of each sample's loop calls (loops, share and median length per call resolution, beside
-    loop retention)
+- quantity: Resolution mix of each sample's loop calls (loops, share and median length per call resolution)
   table: loop_pair_retention/resolution.tsv
   columns:
   - branch
@@ -120,6 +120,7 @@ delivers:
     of several resolutions (Juicer HiCCUPS 5/10/25 kb) has several rows per sample, and the shares differ between
     samples. Count and length of the merged list mix them: read a difference between samples within one resolution
     here, and the change of loops at fixed positions in loop_strength.'
+one_school: 'Loops are the dataset''s registered calls (registered_sample_loops), cooltools dots only when a selected sample has none; one caller per dataset, recorded in how.params. The two callers find different loop sets, so retention against one is not retention against the other.'
 limits:
 - text: When a sample with no loop calls is A, retention has no denominator and is empty, with the reason in the
     not_evaluable column of loop_pair_retention/pairs.tsv; when it is B, retention is 0.
@@ -138,8 +139,8 @@ limits:
   when:
     registered_sample_loops: []
     hiccups_sample_loops: []
-- text: 'Each sample''s loops are called by Juicer HiCCUPS on its .hic (juicer_tools 1.22.01 hiccups --cpu, 5/10/25
-    kb merged, SCALE, as the lab pipeline calls it; the CPU path searches within 8 Mb of the diagonal), at full depth
+- text: 'Each sample''s loops are called by Juicer HiCCUPS on its .hic (juicer_tools 1.22.01 hiccups, 5/10/25
+    kb merged, as the lab pipeline calls it, with -k hic_normalization: SCALE, or KR when a selected .hic holds no SCALE; without an assigned GPU, the CPU path searches within 8 Mb of the diagonal), at full depth
     only: the same-depth check of the quantities read from each sample''s loops is not run. Give hiccups_sample_loops:
     [] to call with cooltools dots instead.'
   when:
@@ -157,24 +158,11 @@ limits:
   when: {}
 plots:
 - operator: plot_pairs
-card_value:
-  table: loop_pair_retention/pairs.tsv
-  reference:
-    condition_a: same
-  pairs:
-  - sample_a
-  - sample_b
-  rows_by:
-  - tolerance_bp
-  - condition_b
-  value: frac_retained_in_b
-  each:
-  - sample_a
-  - sample_b
-  of:
-  - n_retained_in_b
-  - n_called_a
-  label: Fraction of the control replicates' loops retained in each sample of this condition
+summary:
+  rows:
+  - {table: loop_pair_retention/pairs.tsv, value: frac_retained_in_b, by: [tolerance_bp], reason: not_evaluable, label: Fraction of one sample's loops retained in another (a table of sample pairs)}
+  direction: similarity
+  orientation: reference_to_condition
 depth_sensitive:
   sensitive: true
   basis: it counts the loops each sample calls on its own, and how many loops a caller finds follows sequencing
@@ -185,6 +173,7 @@ family: loop_retention
 golden:
 - loop_measures
 - loop_calls_hiccups
+- juicer_calls_kr_hg19
 parameters:
   view:
     level: runtime_slot
@@ -194,11 +183,25 @@ parameters:
       version: 0.7.0
       where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
     - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
+    alternatives:
+    - value: arms
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Dot calling tutorial: expected_cis and dots use view_df from bioframe.make_chromarms.'
   bin_size:
     level: runtime_slot
-    default_from: dataset.finest_shared_resolution:mcool
+    default_from: dataset.finest_shared_resolution:mcool:5000
     source:
-      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+    - library: 'loop scale (vocabulary/scales/loop_bin_size): the finest resolution shared by the selected mcool data;
+        without a resolution every sample has as cooler/mcool (maps from a .hic or Juicer dense matrices), the finest
+        shared resolution at or above 5 kb'
+    - tool: Juicer Tools
+      version: 1.22.01
+      where: 'hiccups without -r runs its default configurations at 5, 10 and 25 kb (HiCCUPSConfiguration.getDefaultSetOfConfigsForUsers,
+        "Default settings for 5kb, 10kb, and 25kb being used"); CustardPy call_HiCCUPS.sh -r defaults to "5000,10000,25000"'
+    - paper: rao2014
+      where: 'HiCCUPS loop calls at 5 and 10 kb, the two lists merged (Extended Experimental Procedures)'
   lambda_bin_fdr:
     level: profile_overridable
     default: 0.1
@@ -212,3 +215,31 @@ parameters:
     source:
       library: two loops count as one when both starts are at most this many bins apart (ends included); one bin is the
         precision of a call; part of the id
+  hic_normalization:
+    level: runtime_slot
+    default_from: dataset.hic_vector:SCALE,KR
+    source:
+    - tool: CustardPy
+      version: 3.6.1
+      where: 'SCALE, the -k the lab pipeline gives juicer_tools hiccups (custardpy_process_hic -n; call_HiCCUPS.sh), and the
+        juicer_tools 1.22.01 default: taken when every selected .hic holds it'
+    - tool: juicer_tools
+      version: 1.9.9
+      where: 'KR, the default of earlier juicer_tools (Juicer wiki hiccups; Rao 2014, Rao 2017): taken when every
+        selected .hic holds KR but not all hold SCALE'
+    alternatives:
+    - value: KR
+      source:
+        tool: juicer_tools
+        version: 1.9.9
+        where: hiccups -k, the older Juicer KR convention used by Rao et al.
+    - value: SCALE
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: hiccups -k, Scale normalization used by the current CustardPy Juicer pipeline
+    - value: VC_SQRT
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: hiccups -k, square-root vanilla coverage

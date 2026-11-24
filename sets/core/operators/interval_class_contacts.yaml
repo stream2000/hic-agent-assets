@@ -74,7 +74,6 @@ operators:
         default: '2 when weight metadata is absent'
         basis: 'The same near-diagonal mask as the balancing and the expected (overview_science.diagonal_mask).'
     report: [n_samples]
-    sources: [_common.py, overview_science.py]
     reference:
       source: 'HOMER v4.11.1 SIMA.pl (Lin et al. 2012; churros 2.2.0 image, /opt/HOMER/bin/SIMA.pl) for the class
         contacts and the shuffled-position control; cooltools 0.7.0 saddle (sums and counts per pair of track groups,

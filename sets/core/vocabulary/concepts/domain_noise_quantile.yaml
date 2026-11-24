@@ -1,0 +1,4 @@
+name: domain_noise_quantile
+type: float
+unit: quantile
+means: Quantile of absolute differences between control replicates used for per-domain change classes.

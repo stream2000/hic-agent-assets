@@ -46,7 +46,8 @@ def run(ctx, inputs, params):
     frame = measure_signal(read_table(ref.path)[0], coords)
     frame = frame.assign(sample=obj.facts['sample'], condition=obj.facts['condition'],
                          replicate=obj.facts.get('replicate'), metric='processed_signal',
-                         signal_unit=obj.facts['signal_unit'], signal_name=obj.facts.get('signal_name', 'signal'))
+                         signal_unit=obj.facts['signal_unit'],
+                         signal_name=obj.facts.get('signal_name') or 'signal')
     where = 'result/compartment_domain_signal/' + obj.facts['sample']
     (ctx.staging / where).mkdir(parents=True)
     meta = dict(obj.facts, reference_set=ref.facts['reference_set'], source_signal=obj.object_id,

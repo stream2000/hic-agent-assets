@@ -1,0 +1,4 @@
+name: motif_p_threshold
+type: float
+unit: p-value
+means: 'FIMO p-value threshold of the motif scan: a site is kept when its p-value is below it (fimo --thresh).'

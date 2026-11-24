@@ -81,6 +81,7 @@ operators:
       matrix: [sample, condition, reference]
       hic_pixels: [sample, condition, bin_size, values, normalization]
       hic: [reference]
+    min_n: {pairs: 'sdc_min_pairs, per locus'}
     checks: []
     report: [n_edge_peaks, n_sdc_valleys, n_boundaries]
     reference:

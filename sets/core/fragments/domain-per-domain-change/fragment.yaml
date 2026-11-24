@@ -1,0 +1,27 @@
+format: 1
+kind: fragment
+name: domain-per-domain-change
+does: Classes each fixed domain by the change in its log2 intra-domain contact O/E relative to the spread between control replicates.
+inputs:
+  values: {type: feature_values}
+parameters:
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  domain_noise_quantile: {type: float, basis: Quantile of absolute differences between control replicates used for per-domain change classes.}
+  window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
+steps:
+- id: classes
+  operator: pair_classes
+  in: {values: values}
+  params:
+    reference_condition: $reference_condition
+    metric: intra_domain_oe
+    log2: true
+    noise_quantile: $domain_noise_quantile
+    window: $window
+    depth_seed: $depth_seed
+    result_key: domain_per_domain_change
+outputs:
+  pairs: {type: metric_table, from: classes.pairs}
+  positions: {type: metric_table, from: classes.positions}
+  reading: {type: metric_table, from: classes.reading}

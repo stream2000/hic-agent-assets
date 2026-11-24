@@ -1,0 +1,7 @@
+name: quantile_contrast
+switch: true
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled], compare the top and bottom quantiles of x. Give quantile_contrast_cut to choose the tails.'
+report_off: quantile_comparison
+defaults: {default: []}

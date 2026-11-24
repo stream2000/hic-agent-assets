@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from ._common import one, outputs, read_table, write_table
-from .reference_drf import bins_of, load_cis, open_map, relative_tile
+from .reference_drf import bins_of, image_commands, load_cis, open_map, own_name, relative_tile, same_bins, sizes_of, unused
 
 PAIR_COLUMNS = ['segment_id', 'selection_condition', 'chrom', 'start', 'end', 'level', 'sample_a', 'sample_b',
     'label_a', 'label_b', 'condition_a', 'condition_b', 'cosine', 'pearson_of_cosine', 'similarity', 'n_pixels',
@@ -61,12 +61,11 @@ def cosine(a, b):
 def run(ctx, inputs, params):
     obj, ref = one(inputs, 'segments'), one(inputs, 'reference_matrix')
     segments, meta = read_table(obj.path)
-    membership = read_table(one(inputs, 'membership').path)[0]
     facts = {**meta, **obj.facts, 'reference_sample': ref.facts['sample'],
         'reference_object': ref.object_id, 'similarity_metric': 'cosine of flattened smoothed log1p RPM relative contact square',
         'cosine_flank_bp': params['cosine_flank_bp'], 'cosine_geometry': params['cosine_geometry'],
         'selection_is_independent_validation': False,
-        'group_rule': 'mean relative matrix of interval-included independent members per condition, then cosine',
+        'group_rule': 'mean relative matrix of the selection samples (the script\'s treated and control groups) per condition, then cosine',
         'edge_policy': 'clip square to chromosome endpoints; record actual bounds',
         'diagonal_policy': 'both triangles and diagonal retained, as flattened local relative matrices'}
     if params['cosine_geometry'] not in ('segment', 'center_window'):
@@ -75,8 +74,11 @@ def run(ctx, inputs, params):
         raise ValueError('cosine_flank_bp must be positive')
     if params['similarity'] not in SIMILARITIES:
         raise ValueError(f'similarity must be one of {SIMILARITIES}')
-    rclr = open_map(ref, 'reference_drf_cosine')
-    samples = [(o, open_map(o, 'reference_drf_cosine')) for o in pick(inputs['matrices'], params['similarity_samples'])]
+    norm = params.get('normalization')
+    rclr = open_map(ref, 'reference_drf_cosine', ctx, norm)
+    samples = [(o, open_map(o, 'reference_drf_cosine', ctx, norm)) for o in pick(inputs['matrices'], params['similarity_samples'])]
+    rsizes = sizes_of(rclr)
+    facts['chrom_spelling'] = 'as the segments table spells them; each map read under its own name'
     names = [o.facts['sample'] for o, _ in samples]
     labels = {sample: label for label, sample in params['similarity_labels'].items()}
     if len(labels) != len(params['similarity_labels']):
@@ -93,19 +95,23 @@ def run(ctx, inputs, params):
     selected = set(facts['selection_samples'])
     lineage = {o.facts['sample']: set(o.facts.get('members') or o.facts.get('source_samples') or [o.facts['sample']])
                for o, _ in samples}
-    included = set(membership.loc[membership.interval_included, 'sample'])
+    included = selected     # the samples the script's treated and control groups hold (every one counts in n, as in the script)
     rows = []
     halo = 2*(params['median_size']//2)
     for chrom, segs in segments.groupby('chrom', sort=False, observed=True):
-        refmat, refgood, _ = load_cis(rclr, chrom, params['weight'], params['rpm_target'])
+        rchrom = own_name(chrom, rclr)
+        if rchrom not in rsizes:
+            raise ValueError(f'segments on {chrom}, which the reference matrix does not have')
+        refmat, refgood, _ = load_cis(rclr, rchrom, params['weight'], params['rpm_target'])
         n, res = refmat.shape[0], rclr.binsize
-        ref_bins = bins_of(rclr, chrom).reset_index(drop=True)
+        ref_bins = bins_of(rclr, rchrom).reset_index(drop=True)
         # Sparse chromosome maps live only while this chromosome's windows are read.
         maps = []
         for o, clr in samples:
-            if clr.binsize != res or not bins_of(clr, chrom).reset_index(drop=True).equals(ref_bins):
+            schrom = own_name(rchrom, clr, rsizes[rchrom])
+            if clr.binsize != res or schrom not in sizes_of(clr) or not same_bins(bins_of(clr, schrom), ref_bins):
                 raise ValueError('cosine sample/reference matrices must share exact genomic bins')
-            mat, good, _ = load_cis(clr, chrom, params['weight'], params['rpm_target'])
+            mat, good, _ = load_cis(clr, schrom, params['weight'], params['rpm_target'])
             maps.append((o, mat, good & refgood))
         for segment in segs.itertuples():
             if params['cosine_geometry'] == 'segment':
@@ -162,8 +168,12 @@ def run(ctx, inputs, params):
     dest = 'result/reference_drf_cosine/'
     (ctx.staging/dest).mkdir(parents=True, exist_ok=True)
     files = {name: write_table(ctx, dest+name+'.parquet', frame, facts, tsv=True) for name, frame in tables.items()}
+    maps = (rclr, *[c for _, c in samples])
+    skipped = unused(params, maps)
+    if params['cosine_geometry'] == 'segment':
+        skipped['cosine_flank_bp'] = 'segment geometry uses selected bin-aligned bounds, without a flank'
     return outputs(files, facts={name: facts for name in files}, stats={'n_segments': len(segments),
         'n_pairs': len(pairs), 'n_unestimable': int(pairs.cosine.isna().sum()),
-        **({'unused_params': {'cosine_flank_bp': 'segment geometry uses selected bin-aligned bounds, without a flank'}}
-           if params['cosine_geometry'] == 'segment' else {}),
+        **({'unused_params': skipped} if skipped else {}),
+        **({'container_commands': image_commands(*maps)} if image_commands(*maps) else {}),
         **({'effective_params': {'weight': 'weight'}} if params['weight'] is True else {})})

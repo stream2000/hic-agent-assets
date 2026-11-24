@@ -1,0 +1,30 @@
+kind: variant
+name: gu_saddle_deciles
+title: Cis saddle strength with two corner groups on a ten-decile grid
+means: >-
+  Uses ten E1 quantile groups, as in the Gu et al. enrichment saddle, and takes the
+  two most extreme groups on each side to retain the outer 20% used for this
+  compartment-strength measure. The strength statistic remains the cooltools
+  saddle corner ratio (AA+BB)/(AB+BA). Gu et al. used a separate signed-class
+  product statistic for their published strength.
+extends:
+- group: compartment-family
+  measures: [compartment_strength]
+  overrides:
+    compartment_axis:
+      default: E1
+      source: {paper: gu2026, where: 'Methods, first principal component from prcomp'}
+    saddle_groups:
+      default: 10
+      source:
+        paper: gu2026
+        where: 'Fig. 2C–D and Methods: PC1-ranked bins partitioned into ten quantiles for the contact-enrichment saddle'
+    corner_bins:
+      default: 2
+      source:
+      - paper: gu2026
+        where: 'Fig. 2C–D: ten quantiles on each axis, so two groups cover one fifth of the bins'
+      - paper: schwarzer2017
+        where: 'Methods: use the top and bottom 20% of E1 for the same-compartment corners'
+golden:
+- compartment_strength_gu_saddle_deciles/

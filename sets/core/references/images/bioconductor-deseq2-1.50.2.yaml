@@ -1,0 +1,6 @@
+path: docker://quay.io/biocontainers/bioconductor-deseq2@sha256:de4543b77eba3d5b4b774a50bf2539b9adb0ba7451c9d909bf8def4a1b1dd56d
+local: bioconductor-deseq2-1.50.2.sif
+sha256: fed474a7a3228cc9c7f5ffbfc205bbacaa2545b2c5f380732910ecf08b708012
+size: 468705280
+source: https://quay.io/repository/biocontainers/bioconductor-deseq2 (DESeq2 1.50.2, BioContainers)
+checked: 'R 4.5.2 and DESeq2 1.50.2. The standalone DESeq2 reference and the R entry use this SIF.'

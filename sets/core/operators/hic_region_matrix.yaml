@@ -27,6 +27,7 @@ operators:
       normalization:
         type: string
         default: SCALE
+        stored_in: [hic]
         basis: 'Juicer normalization of the dump: NONE, or one the .hic holds (VC, VC_SQRT, KR, SCALE; refused otherwise). SCALE is CustardPy''s own default (custardpy_process_hic -n, which makeMatrix_intra.sh follows).'
       values:
         type: string

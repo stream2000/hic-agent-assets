@@ -1,4 +1,3 @@
 name: de_background_mode
 type: string
-means: gene_subset draws equal-size gene-ID subsets of declared tested genes (original DEG script); boundary_subset
-  draws equal-size subsets of accepted reference boundaries.
+means: "gene_subset keeps the boundaries fixed and draws equal-size gene-ID subsets from the declared tested-gene pool (the authors' permute_boundary_DEG.sh; their pool is the union of the protein-coding DEGs of the compared conditions, so give that set as tested_gene_sets for their null); boundary_subset keeps the DE genes fixed and draws equal-size subsets of the accepted reference boundaries (a different null, the S5b-style proximity background). The two answer different questions and are not one quantity. DE rows always draw both: the main columns (random_mean, fold, p_two_sided, universe, n_background_pool) report the chosen mode, and fold_gene_subset, p_two_sided_gene_subset, fold_boundary_subset and p_two_sided_boundary_subset (with their q_bh) give both side by side (empty for a null that was not drawn: gene_subset needs tested_gene_sets); read both before concluding."

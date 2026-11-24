@@ -1,0 +1,4 @@
+name: oci_smoothing_bp
+type: int
+unit: bp
+means: Width used for local mean subtraction. Zero disables smoothing.

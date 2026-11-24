@@ -1,0 +1,4 @@
+name: anchor_pair_max_distance
+type: int
+unit: bp
+means: Maximum midpoint separation of an alternate loop anchor pair.

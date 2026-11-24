@@ -17,8 +17,10 @@ def judge(facts, params):
             for name, value in wanted.items():
                 observed = facts.get(name, table)
                 measured = observed.value if observed else None
+                same = (facts.same_object(measured, value) if name == 'source_matrix' and measured and value
+                        else measured == value)       # an object id: the same data under another id is the same matrix
                 result = ('unchecked' if measured is None or value is None else
-                          'pass' if measured == value else 'mismatch')
+                          'pass' if same else 'mismatch')
                 out.append(Verdict(f'{table} × {name}', result, measured, f'{name} = {value!r}',
                                    f'{name} or consuming setting is unknown' if result == 'unchecked' else ''))
     return out

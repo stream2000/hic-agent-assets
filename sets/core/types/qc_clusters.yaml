@@ -1,5 +1,6 @@
 description: Optional descriptive 1-SCC clusters at explicitly requested k values.
 storage: parquet (+ tsv)
+shape: table
 prefix: qcc
 identity_fields:
 - cluster_counts

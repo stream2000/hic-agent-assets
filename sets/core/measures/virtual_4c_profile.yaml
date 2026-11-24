@@ -64,16 +64,12 @@ delivers:
 limits:
 - text: A virtual 4C is looked at, not tested; no verdict.
   when: {}
-card_value:
-  table: viewpoint_profile/oe.tsv
-  where:
-    distance_bp: 0
-  rows_by:
-  - sample
-  value: value
-  label: O/E of the viewpoint bin with itself (the profile is in the table and the figure)
-  mean: false
+summary:
+  rows:
+  - {table: viewpoint_profile/oe.tsv, where: {distance_bp: 0}, value: value, by: [sample], label: O/E of the viewpoint bin with itself (the profile is in the table and the figure)}
 family: virtual_4c_profile
+answers: [element]
+cost: moderate
 golden:
 - virtual_4c_profile
 parameters:
@@ -92,8 +88,29 @@ parameters:
       library: 'viewpoint scale: nearest 10 kb; the C15 study rows read virtual 4C at 5 to 10 kb (vocabulary/scales/viewpoint_bin_size)'
   hic_normalization:
     level: runtime_slot
-    default: SCALE
+    default_from: dataset.hic_vector:SCALE,KR
     source:
-      tool: juicer_tools
+    - tool: juicer_tools
       version: 1.22.01
-      where: SCALE; open slot (DESIGN §10.3)
+      where: 'SCALE, its default normalization: taken when every selected .hic holds it'
+    - tool: juicer_tools
+      version: 1.9.9
+      where: 'KR, the default of earlier juicer_tools and the Juicer pipelines of that era: taken when every selected
+        .hic holds KR but not all hold SCALE'
+    alternatives:
+    - value: KR
+      source:
+        tool: juicer_tools
+        version: 1.9.9
+        where: dump observed and dump oe normalization argument, the older Juicer KR convention used by Rao et al.
+    - value: SCALE
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: dump observed and dump oe normalization argument, Scale normalization used by the current CustardPy
+          Juicer pipeline
+    - value: VC_SQRT
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: dump observed and dump oe normalization argument, square-root vanilla coverage

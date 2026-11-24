@@ -1,0 +1,4 @@
+name: ab_label_column
+type: string
+unit: column
+means: A/B label or oriented numeric score column in the baseline table.

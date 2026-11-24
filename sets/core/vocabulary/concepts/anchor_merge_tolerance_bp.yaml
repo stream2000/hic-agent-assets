@@ -1,0 +1,4 @@
+name: anchor_merge_tolerance_bp
+type: int
+unit: bp
+means: 'Merge consecutive anchor bin starts on a chromosome within this distance. Zero groups identical bins.'

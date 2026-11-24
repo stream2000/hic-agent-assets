@@ -5,14 +5,14 @@ computes: 'the mean O/E of the block between each two adjacent fixed domains (ro
   next), per sample, on the scale of domain_strength; contacts across a boundary, not inside a domain
   (domain_strength) nor a domain''s share of its own contacts (domain_score)'
 says: 'Contacts between neighbouring domains, per sample, on the same scale as the intra-domain O/E of domain_strength.
-  Control boundaries are called on the pooled control map, and within each view region the intervals between adjacent
-  control boundaries are fixed domains (the two ends excluded), the same domains as domain_strength. For each two
+  By default every sample is measured on the domains of the pooled control map (matched positions); each_condition
+  calls them on each condition’s own pooled map instead. Within each view region the intervals between
+  adjacent boundaries are domains (the two ends excluded). For each two
   adjacent domains, the block of pixels with one bin in the first domain and the other in the second is read as the
   mean of its finite O/E values (balanced observed / cis expected balanced.avg at that diagonal, diagonals below the
   balancing ignore_diags masked); the blocks are averaged with equal weight into one number per sample. Pairs of samples
   are compared as |log2(Sa / Sb)|, cross-condition pairs against within-condition pairs. Read beside domain_strength
-  (inside domains, same domains and expected): "inside drops, between rises" is the two verdicts together. Not the
-  flank-relative domain score (domain_score) and not contacts with every other domain.'
+  for intra-domain contact O/E, using the same expected. The two measures can use different domain sets.'
 user_says:
 - do contacts between neighbouring domains increase after treatment
 - contact enrichment inside domains versus between adjacent domains, observed over expected
@@ -25,17 +25,28 @@ sample_unit: O/E ratio
 sign: none
 source:
   paper:
+  - bonev2017
   - chandra2015
   - geeven2015
   - open2c2024
   tool: cooltools ObsExpSnipper on cooltools.expected_cis (balanced.avg); measure_domains (readout adjacent, adjacent_domain_oe)
-  first: 'chandra2015 results: "the number of interactions in which both interacting regions are located within a
+  first: 'bonev2017 Fig. 3A and S4A compare stage-specific TADs. chandra2015 results: "the number of interactions in which both interacting regions are located within a
     single TAD versus those spanning the TAD boundaries" (the cross-boundary ratio); geeven2015 results: "The TAD
     cross-boundary ratio divides the intra-domain contacts over the inter-domain contacts". Here both are read as O/E
     on the same domains, the between part restricted to the block of the two adjacent domains'
 fragment: domain-adjacent
 output: pairs
 secondary_outputs:
+- fragment: domain-adjacent-each
+  output: summary
+- fragment: domain-adjacent-each
+  output: values
+- fragment: domain-adjacent-each
+  output: pairs
+- fragment: domain-adjacent-each
+  output: pooled_summary
+- fragment: domain-adjacent-each
+  output: pooled_pairs
 - fragment: reference-boundary-calls
   output: boundaries
 depends:
@@ -44,13 +55,14 @@ depends:
 - call_boundaries
 - expected
 - measure_domains
+- pooled_feature_mean
 - sample_pair_difference
 - pair_contrast
 needs:
   samples: 2
-bias: The fixed domains are set on the pooled control map, so boundaries are sharpest in the control by construction
-  and the control's between-domain O/E is lowest; cross-condition differences are inflated in the direction of
-  "more contacts between domains after treatment". Differences within the control are not affected.
+bias: With per-condition boundaries, differences can reflect both contact changes and changes in domain positions or
+  sizes. Using the pooled control for all conditions favors sharper boundaries in the control and can inflate
+  increases in between-domain O/E in other conditions.
 baselines:
 - pairs of control replicates
 - pairs of treated replicates
@@ -58,7 +70,7 @@ primary: '|log2(Sa / Sb)| of each cross-condition pair'
 secondary:
 - the same number on the other depth branch (when both ran)
 - per-sample between-domain O/E (adjacent_domain_oe) and per pair of domains
-- domain_strength (inside the same domains), read beside it
+- domain_strength (inside domains, using the same expected), read beside it
 alongside:
 - domain_strength
 verdict:
@@ -68,10 +80,19 @@ verdict:
   directional: false
   within: both
   result_key: adjacent_domain_contacts
+  pooled:
+    by: pair_contrast
+    value: difference
+    direction: distance
+    directional: false
+    within: both
+    result_key: adjacent_domain_contacts_pooled
+    output: pooled_pairs
+    note: the pooled reading (every finite pixel of every block counting once) judged by the same replicate rule on the
+      same blocks (the pooling axis of readings)
 qualifiers:
 - window
 fixed:
-  fixed domains: between adjacent control boundaries on the pooled control map at full depth (as domain_strength)
   block: rows in domain i, columns in domain i+1, the two adjacent within one view region (no block across a view
     region edge)
   O/E: balanced.avg of the cis expected (the expected table with ignore_diags), the same table as domain_strength
@@ -111,6 +132,61 @@ delivers:
     analysis: adjacent_domain_contacts
   note: Says only whether the difference exceeds variation; whether contacts between domains rose or fell is read
     from value_a and value_b.
+- quantity: Pooled between-domain O/E difference per pair
+  table: sample_pair_difference/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - value_a
+  - value_b
+  - difference
+  where:
+    analysis: adjacent_domain_contacts_pooled
+  note: The same blocks as the primary reading, each sample's pooled between-domain O/E (every finite pixel of every
+    block counting once, adjacent_domain_oe_pooled); difference = |log2(b / a)|.
+- quantity: Whether the pooled between-domain O/E change exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: adjacent_domain_contacts_pooled
+  note: The same rule as the primary (equal-block) reading, on the pooled reading of the same blocks (the pooling axis
+    of readings).
+- quantity: Pooled between-domain O/E per sample
+  table: pooled_feature_mean/summary.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - analysis
+  - sample
+  - condition
+  - replicate
+  - metric
+  - value
+  - n_features
+  - n_eligible
+  - n_valid
+  where:
+    metric: adjacent_domain_oe_pooled
+  note: The mean of the finite O/E pixels of all the blocks between adjacent domains, each pixel once (the blocks'
+    values weighted by n_valid); n_features is the number of adjacent domain pairs, n_eligible those with a finite
+    value, n_valid the pixels.
 - quantity: Between-domain O/E per sample
   table: measure_domains/summary.tsv
   columns:
@@ -143,29 +219,85 @@ delivers:
     metric: adjacent_domain_oe
   note: One row per pair of adjacent domains (anchors.tsv gives chrom1/start1/end1 = the first domain, chrom2/start2/end2
     = the second).
+- quantity: Between-domain O/E per sample, on each condition's own domains (beside the readings on the control's domains)
+  when: adjacent_domains_from has each_condition
+  table: measure_domains/summary.tsv
+  columns: [branch, depth_seed, analysis, window_bp, sample, condition, metric, value, n_features, n_eligible]
+  where: {analysis: adjacent_domain_contacts_each_condition}
+  note: The same readout as the control rows, measured on each sample's condition's own pooled-map domains (adjacent_domains_from each_condition; Bonev 2017). Written only when adjacent_domains_from has each_condition.
+- quantity: Between-domain O/E difference per pair, on each condition's own domains
+  when: adjacent_domains_from has each_condition
+  table: sample_pair_difference/pairs.tsv
+  columns: [branch, depth_seed, analysis, window_bp, sample_a, condition_a, sample_b, condition_b, value_a, value_b, difference]
+  where: {analysis: adjacent_domain_contacts_each_condition}
+  note: As the control rows, on each condition's own domains. Whether the change exceeds replicate variation is judged only for the control rows.
 limits:
+- text: 'With dihmm_positions [enabled], the DI-HMM uses raw counts from the pooled control map for the fixed domain positions. States are ordered by mean observed DI of their assigned bins. Lowest is upstream, highest is downstream, and the middle is neutral. The insulation window is unused.'
+  when: {dihmm_positions: 'on'}
+- text: For called insulation boundaries with adjacent_domains_from each_condition, each sample uses domains of its own condition’s full-depth pooled
+    map. A cross-condition difference can reflect changes in contacts, domain positions and domain sizes. Sequencing
+    depth can affect boundary calls.
+  when: {adjacent_domains_from: each_condition}
+- text: For called insulation boundaries with adjacent_domains_from control, every sample is measured on the pooled control’s domains. This selection
+    can overestimate a rise in between-domain contacts in other conditions.
+  when: {adjacent_domains_from: control}
+- text: The pooled maps only define domain positions. Replicate maps provide the O/E measurements.
+  when: {}
 - text: 'cooler/mcool only: measure_domains reads the cooler (no Juicer path); a .hic dataset needs its .mcool.'
   when: {}
-- text: The pooled matrix (the control replicates merged) is not a biological replicate.
+- text: Only blocks between neighbouring domains enter the calculation.
   when: {}
-- text: Only the block between two neighbouring domains is read; contacts with domains further away are not in this
-    number.
-  when: {}
-- text: The fixed domains are set on the pooled control map, so a rise of between-domain contacts in other conditions
-    is overestimated (the control benefits from choosing the boundaries).
-  when: {}
-card_value:
-  table: measure_domains/summary.tsv
-  where:
-    metric: adjacent_domain_oe
-    sample:
-      not: ''
-  rows_by:
-  - window_bp
-  - condition
-  value: value
-  label: Mean O/E between adjacent domains of each sample
-  mean: true
+summary:
+  rows:
+  - {table: measure_domains/summary.tsv, where: {analysis: adjacent_domain_contacts, metric: adjacent_domain_oe, sample: {not: ''}}, value: value, by: [window_bp, condition], contrast: adjacent_domain_contacts, label: Mean O/E between adjacent domains of each sample}
+  - {table: pooled_feature_mean/summary.tsv, where: {metric: adjacent_domain_oe_pooled, sample: {not: ''}}, value: value, by: [window_bp, condition], reading: 'pooling:pooled', contrast: adjacent_domain_contacts_pooled, label: 'The same, over the pooled blocks (observed and expected summed over the domain pairs)'}
+  - {reading: 'domain_map:each_condition', optional: true, table: measure_domains/summary.tsv, where: {analysis: adjacent_domain_contacts_each_condition, metric: adjacent_domain_oe, sample: {not: ''}}, value: value, by: [window_bp, condition], label: Mean O/E between adjacent domains of each sample (each condition's own domains)}
+  effect: log2_ratio
+readings:
+  pooling:
+    kind: school
+    says: how the blocks between adjacent domains are weighted in one number per sample
+    options:
+    - name: equal_weight
+      says: 'the mean of the blocks'' mean O/E, every block between two adjacent domains counting once, on the scale of
+        domain_strength (a short block weighs as much as a long one)'
+      sets: {}
+      source:
+        library: the one number per sample of this measure and of domain_strength (every domain or block once)
+      cost: none
+      default: true
+    - name: pooled
+      says: the mean O/E of all the finite pixels of all the blocks between adjacent domains, each pixel once, so a block
+        with many pixels counts more
+      sets: {}
+      source:
+        library: the aggregation of pileups (coolpup.py and cooltools pool pixels over the snippets), applied to the blocks
+      cost: none
+      computed: beside
+  domain_map:
+    kind: school
+    says: whose map the fixed domains are called on
+    options:
+    - name: control
+      says: primary, the domains of the pooled control map, the same set for every sample
+      sets:
+        adjacent_domains_from: control
+      source:
+        paper: schwarzer2017
+        where: 'Results, Fig. 2c and 2f: WT boundaries and WT TAD intervals read in the ΔNipbl map'
+      cost: none
+      default: true
+    - name: each_condition
+      says: secondary, each condition's own pooled map and its own domains, each sample measured on the domains of its condition
+      sets:
+        adjacent_domains_from: each_condition
+      source:
+        paper: bonev2017
+        where: 'Figures 3A and S4A and STAR Methods, Average TAD and Intra- or Inter-TAD Contact Enrichment: each stage averaged over its own TADs'
+      cost: moderate
+      computed: listed
+    disagree: 'give both: "on the control''s domains: ..."; "on each condition''s own domains: ...". The second one mixes a change of contacts with a change of which domains are read (a deeper pooled map calls more boundaries), so a difference in direction says the change is in the domain positions or sizes as much as in the contacts.'
+    agree: 'both domain sets give the same direction of change'
 depth_sensitive:
   sensitive: false
   basis: built like the intra-domain O/E (a mean O/E over fixed blocks), which keeps its expected value under downsampling
@@ -173,14 +305,92 @@ depth_sensitive:
   source: 'by analogy with domain_strength (downsampling on small data: lab report, not public)'
 family: adjacent_domain_contacts
 golden:
+- dihmm_domains
 - adjacent_domain_contacts
 parameters:
+  dihmm_positions:
+    level: runtime_slot
+    default: []
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 6–9 for the optional DI-HMM caller.'}
+  dihmm_di_window:
+    level: runtime_slot
+    default: 2000000
+    multiple_of: bin_size
+    applies_with: {domain_source: [dihmm]}
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 6–7 sums contacts over 2 Mb on each side.'}
+  directionality_index.ends:
+    level: locked
+    default: cut_window
+    source: {paper: dixon2012, where: 'DI_from_matrix.pl:48–63 uses available contacts at both chromosome ends.'}
+  directionality_index.weight:
+    level: locked
+    default: NONE
+    source: {paper: dixon2012, where: 'Supplementary Information Eq. 1 defines DI on counts. The raw-count gap-fill reference uses NONE.'}
+  dihmm_domains.n_states:
+    level: locked
+    default: 3
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 7–8 and HMM_calls.m.'}
+  dihmm_domains.max_mixtures:
+    level: locked
+    default: 20
+    source: {paper: dixon2012, where: 'HMM_calls.m fits 1–20 mixtures per state.'}
+  dihmm_domains.hmm_iterations:
+    level: locked
+    default: 500
+    source: {paper: dixon2012, where: 'HMM_calls.m uses 500 iterations.'}
+  dihmm_domains.hmm_tolerance:
+    level: locked
+    default: 0.00001
+    source: {tool: HMMall, version: domaincall 2012-10-18, where: 'em_converged.m relative likelihood stopping rule.'}
+  dihmm_domains.relative_aic:
+    level: locked
+    default: 0.9
+    source: {paper: dixon2012, where: 'HMM_calls.m scaled relative AIC likelihood cutoff.'}
+  dihmm_domains.hmm_seed:
+    level: locked
+    default: 0
+    source:
+    - {paper: dixon2012, where: 'HMM_calls.m leaves the seed unspecified.'}
+    - {library: 'The gap-fill hmmlearn reference fixes seed 0 for repeatability.'}
+  dihmm_domains.min_run_bins:
+    level: locked
+    default: 2
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:60–68 and Domaincalling_README.pdf.'}
+  dihmm_domains.min_run_posterior:
+    level: locked
+    default: 0.99
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:60–68 and Domaincalling_README.pdf.'}
+  dihmm_domains.terminal_run_bins:
+    level: locked
+    default: 3
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:46–56.'}
+  adjacent_domains_from:
+    level: runtime_slot
+    default_from: param:domains_from
+    applies_with:
+      boundary_source: [called, called_each_condition]
+    source:
+    - paper: schwarzer2017
+      where: 'Results, Fig. 2c and 2f: WT boundaries and WT TAD intervals read in the ΔNipbl map. In a six-study
+        tally, 4 cross-condition comparisons read the control''s domains (also chandra2015 Fig. 1B–C).'
+    - paper: wutz2017
+      where: 'Fig. EV4A: TADs identified in the control-depleted G1 cells, read in every depletion condition.'
+    - paper: rao2017
+      where: 'Fig. 3B: contact domains called in untreated cells, scored in untreated and treated cells.'
+    alternatives:
+    - value: [each_condition]
+      source:
+        paper: bonev2017
+        where: 'Figures 3A and S4A and STAR Methods, Average TAD and Intra- or Inter-TAD Contact Enrichment: each stage
+          averaged over its own TADs. Here the domain family calls insulation boundaries on each condition’s full-depth
+          pooled map.'
   window:
     level: runtime_slot
     multiple_of: bin_size
     applies_with:
       boundary_source:
       - called
+      - called_each_condition
     default:
     - 200000
     - 500000
@@ -222,24 +432,45 @@ parameters:
     default: boundaries
     source:
       library: which registered calls are read when the registered boundaries are used
+    alternatives:
+    - value: domain_ends
+      source:
+        paper: zufferey2018
+        where: 'Results, Comparison of TADs identified by different callers (Fig. 4): compares TAD endpoints including
+          those of Arrowhead. Here the input is the dataset’s registered domain calls.'
   view:
     level: runtime_slot
     default_from: assembly.view
     source:
       library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+    alternatives:
+    - value: chrom
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: expected_cis uses whole chromosomes with view_df=None
   bin_size:
     level: runtime_slot
-    default_from: dataset.shared_resolution_near:25000
+    default_from: dataset.shared_resolution_near:25000?dihmm_positions:40000
     source:
-      library: 'domain scale: nearest 25 kb, the resolution of the original boundary feature counts (vocabulary/scales/domain_bin_size)'
+    - {library: 'The domain scale follows the dataset convention or the shared resolution nearest 25 kb, as in the original boundary feature counts.'}
+    - {paper: dixon2012, where: 'With dihmm_positions enabled, use the shared resolution nearest the 40 kb bins in the Supplementary Information.'}
 id_parts:
+  domain_source:
+    cases:
+    - {when: {dihmm_positions: 'on'}, kind: dihmm}
+    - {kind: null}
   boundary_source:
     cases:
+    - {when: {dihmm_positions: 'on'}, kind: null}
     - when:
         registered_sample_boundaries: 'on'
         registered_boundary_source: domain_ends
       kind: domain_ends
+    - when:
+        adjacent_domains_from: each_condition
+      kind: called_each_condition
     - kind: called
-    note: 'the fixed domains lie between adjacent positions of the pooled control: domain_ends = the ends of the control
-      replicates'' registered domain calls (files.features.tad), called = boundaries called on the pooled control map at
-      each window; both depth branches read the same positions'
+    note: 'called_each_condition uses boundaries called on each condition’s pooled map. called uses boundaries called
+      on the pooled control map. domain_ends uses the ends of the control replicates’ registered domain calls
+      (files.features.tad). Both depth branches use the boundary positions from full-depth maps.'

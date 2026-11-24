@@ -1,4 +1,4 @@
-"""On-diagonal pileups at 1D sites: the site mode of measure_loops (sites bound instead of loops).
+"""On-diagonal pileups at 1D sites: the site_pileup operator (measure_loops' site mode before the split).
 
 Each site is a 1D interval (peaks, TSS, boundaries). Its window is cooltools.pileup on the 1D feature (the snippet
 +-flank around the site's midpoint bin on the diagonal), O/E over each sample's own distance expected, exactly as
@@ -15,13 +15,13 @@ import pandas as pd
 
 from . import _chromnames
 from ._insulation_strength import insulation_strength
-from ._common import balance_scope, identity, outputs, read_table, with_identity, write_table
-from .measure_features import (SUMMARY_COLUMNS, SUPPORT_COLUMNS, VALUE_COLUMNS, edge_flags, feature_ids, snip)
+from ._common import identity, outputs, read_table, with_identity, write_table
+from ._columns import column_of
+from .measure_features import (SUMMARY_COLUMNS, SUPPORT_COLUMNS, VALUE_COLUMNS, batch_snippers, edge_flags,
+                               feature_ids, pileup_balance_scope)
 from .overview_science import diagonal_mask, safe, view_for
 
 SITE_RULES = ("pixel", "independent")
-UNUSED = {name: "with sites the window is on the diagonal: no loop distance, centre box or loop background"
-          for name in ("center_window", "min_distance", "max_distance", "backgrounds")}
 
 
 def read_sites(inputs, chroms, sizes):
@@ -58,14 +58,14 @@ def run(ctx, inputs, params):
     expected = {o.facts["source_matrix"]: o for o in inputs["expecteds"]}
     views = [view_for(clr, ctx, obj, params) for clr, obj in zip(clrs, matrices)]
     tables = [read_table(expected[o.object_id].path)[0] for o in matrices]
+    params = {**params, "expected_value_col": column_of(tables[0].columns, params["expected_value_col"])}
     width = 2 * (params["flank"] // size) + 1
     flip = bool(params.get("flip_negative_strand"))
     joint_rule = params["common_support"] == "pixel"
 
-    def measured(frame, strands):
+    def measured(snip_batch, frame, strands):
         """Snip the sites in every matrix (cooltools.pileup on the 1D features), turn '-' sites, apply the support."""
-        stacks = np.stack([snip(clr, frame[["chrom", "start", "end"]], exp, view, params, 1.)
-                           for clr, exp, view in zip(clrs, tables, views)])
+        stacks = snip_batch(frame[["chrom", "start", "end"]])
         if flip:
             minus = np.flatnonzero(np.asarray(strands) == "-")
             for k in minus:
@@ -80,36 +80,37 @@ def run(ctx, inputs, params):
     per_site = np.full((len(matrices), len(sites)), np.nan)
     per_site_valid = np.zeros((len(matrices), len(sites)), dtype=np.int64)
     values, support = [], []
-    for start in range(0, len(sites), params["batch_size"]):
-        batch = sites.iloc[start:start + params["batch_size"]]
-        masked, pixels = measured(batch, batch.strand)
-        sums += np.nan_to_num(masked).sum(axis=1)
-        counts += pixels.sum(axis=1)
-        for i in range(len(matrices)):
-            per_site[i, start:start + len(batch)] = [insulation_strength(m) for m in masked[i]]
-            per_site_valid[i, start:start + len(batch)] = pixels[i].sum(axis=(1, 2))
-        for i, (obj, clr) in enumerate(zip(matrices, clrs)):
-            support.append(pd.DataFrame(dict(set_id=None, feature_id=batch.feature_id.to_numpy(), sample=obj.facts["sample"],
-                condition=obj.facts["condition"], replicate=obj.facts.get("replicate"), region_id=batch.chrom.to_numpy(),
-                common_support_id="", eligible=np.isfinite(per_site[i, start:start + len(batch)]),
-                n_valid=per_site_valid[i, start:start + len(batch)], n_total=width ** 2,
-                edge_truncated=edge_flags(clr, bedpe.iloc[start:start + params["batch_size"]], params["flank"]))))
     # Shifted control (coolpup.py 1.1.0 _control_regions, as the loop mode): each site copied shift_controls times and
     # moved by one random distance in [min_shift, max_shift) with a random sign; measured like the sites.
     n_shifts = params["shift_controls"]
     control_sums = np.zeros_like(sums)
     control_counts = np.zeros_like(counts)
-    if n_shifts and len(sites):
-        draw = np.random.RandomState(params["shift_seed"])
-        shift = draw.randint(params["min_shift"], params["max_shift"], len(sites) * n_shifts)
-        shift *= draw.choice([-1, 1], len(sites) * n_shifts)
-        shifted = pd.concat([sites] * n_shifts, ignore_index=True)
-        shifted[["start", "end"]] += shift[:, None]
-        for start in range(0, len(shifted), params["batch_size"]):
-            batch = shifted.iloc[start:start + params["batch_size"]]
-            masked, pixels = measured(batch, batch.strand)
-            control_sums += np.nan_to_num(masked).sum(axis=1)
-            control_counts += pixels.sum(axis=1)
+    with batch_snippers(clrs, tables, views, params, sites.chrom.unique(), ctx.nproc) as snip_batch:
+        for start in range(0, len(sites), params["batch_size"]):
+            batch = sites.iloc[start:start + params["batch_size"]]
+            masked, pixels = measured(snip_batch, batch, batch.strand)
+            sums += np.nan_to_num(masked).sum(axis=1)
+            counts += pixels.sum(axis=1)
+            for i in range(len(matrices)):
+                per_site[i, start:start + len(batch)] = [insulation_strength(m) for m in masked[i]]
+                per_site_valid[i, start:start + len(batch)] = pixels[i].sum(axis=(1, 2))
+            for i, (obj, clr) in enumerate(zip(matrices, clrs)):
+                support.append(pd.DataFrame(dict(set_id=None, feature_id=batch.feature_id.to_numpy(), sample=obj.facts["sample"],
+                    condition=obj.facts["condition"], replicate=obj.facts.get("replicate"), region_id=batch.chrom.to_numpy(),
+                    common_support_id="", eligible=np.isfinite(per_site[i, start:start + len(batch)]),
+                    n_valid=per_site_valid[i, start:start + len(batch)], n_total=width ** 2,
+                    edge_truncated=edge_flags(clr, bedpe.iloc[start:start + params["batch_size"]], params["flank"]))))
+        if n_shifts and len(sites):
+            draw = np.random.RandomState(params["shift_seed"])
+            shift = draw.randint(params["min_shift"], params["max_shift"], len(sites) * n_shifts)
+            shift *= draw.choice([-1, 1], len(sites) * n_shifts)
+            shifted = pd.concat([sites] * n_shifts, ignore_index=True)
+            shifted[["start", "end"]] += shift[:, None]
+            for start in range(0, len(shifted), params["batch_size"]):
+                batch = shifted.iloc[start:start + params["batch_size"]]
+                masked, pixels = measured(snip_batch, batch, batch.strand)
+                control_sums += np.nan_to_num(masked).sum(axis=1)
+                control_counts += pixels.sum(axis=1)
     yy, xx = np.mgrid[-width // 2 + 1:width // 2 + 1, -width // 2 + 1:width // 2 + 1]
     summary, cells = [], []
     for i, obj in enumerate(matrices):
@@ -162,8 +163,7 @@ def run(ctx, inputs, params):
              for name, frame in frames.items()}
     anchors = pd.concat([bedpe, sites[["strand", "feature_id"]]], axis=1)
     write_table(ctx, where + "anchors.parquet", with_identity(anchors, ident), facts, tsv=True)
-    scopes = "; ".join(dict.fromkeys(balance_scope(clr, o, params["weight"]) for clr, o in zip(clrs, matrices)))
+    scopes = "; ".join(dict.fromkeys(pileup_balance_scope(clr, o, params["weight"]) for clr, o in zip(clrs, matrices)))
     return outputs(files, facts={name: facts for name in files},
                    stats={"n_features": len(sites), "n_samples": len(matrices), "settings": {"balance_scope": scopes,
-                          "diagonal mask source": "; ".join(dict.fromkeys(diagonal_mask(clr, params["weight"], params.get("min_diag"))[1] for clr in clrs))},
-                          "unused_params": UNUSED})
+                          "diagonal mask source": "; ".join(dict.fromkeys(diagonal_mask(clr, params["weight"], params.get("min_diag"))[1] for clr in clrs))}})

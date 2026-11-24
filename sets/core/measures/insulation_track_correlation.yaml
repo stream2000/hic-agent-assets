@@ -59,16 +59,9 @@ limits:
   when: {}
 - text: Compare r only across pairs of comparable sequencing depth, including comparisons of within-condition with across-condition pairs.
   when: {}
-card_value:
-  table: insulation_track_correlation/correlation.tsv
-  where:
-    pair: within_condition
-  rows_by:
-  - window_bp
-  - condition_a
-  value: r
-  label: Pearson r between the insulation tracks of the replicates of each condition
-  mean: true
+summary:
+  rows:
+  - {table: insulation_track_correlation/correlation.tsv, where: {pair: within_condition}, value: r, by: [window_bp, condition_a], label: Pearson r between the insulation tracks of the replicates of each condition}
 depth_sensitive:
   sensitive: false
   basis: insulation at fixed bins keeps its expected value under downsampling (genome mean log2 insulation unchanged

@@ -1,8 +1,19 @@
 operators:
   hic_to_cooler:
+    cost:
+      when: {"normalization":"ICE"}
+      basis: "Converting and ICE-balancing one whole .hic map can take hours. Wall varies with map size, bin size, the granted cores and machine load."
     impl: hic_to_cooler.py
+    converts:
+      from: juicer_hic
+      to: cooler
+      param: normalization
+      order: [raw, juicer, ICE]
+      balance_param: converted_balance
+      stored_columns: {SCALE: juicer_scale_mult, KR: juicer_kr_mult}
+      carries: {juicer: [juicer_scale_mult, juicer_kr_mult, juicer_gw_kr_mult, juicer_vc_mult], raw: [NONE]}
     matrix_formats: [juicer_hic]
-    does: 'Converts one sample''s .hic at one bin size to a cooler, balanced with ICE, so that the cooltools-based operators can read it. The engine inserts this step by itself when an operator does not read .hic maps and a sample has a .hic but no cooler at that bin size (nobody names it in a template). hictk convert copies the .hic''s raw counts and its normalization vectors; the carried Juicer KR vector is stored as its reciprocal, juicer_kr_mult (multiplicative, NaN where KR is 0 or NaN; no measure reads it now), and every Juicer column (KR, VC, VC_SQRT, SCALE) is then dropped from the bins table, because cooler reads those names divisively and cooltools multiplies. cooler balance then writes the multiplicative weight column weight with its defaults (genome-wide, mad-max 5, min-nnz 10, ignore-diags 2, tol 1e-5), the same parameters the lab mcool weights carry. The step fails when the .hic lists a KR vector at this resolution and juicer_kr_mult was not written. The output records converted_from (the .hic matrix, its sha256, the bin size), converter (tool, versions, image digest) and normalization ICE. One reuse key per converter version, .hic content, bin size and normalization; the object is also kept in the content-addressed conversion_store when one is configured, so a second workspace copies it instead of balancing again (measured: 107 s for a 2.4 GB .hic at 100 kb on 32 threads, convert and balance together; finer bin sizes take longer).'
+    does: 'Converts one sample''s .hic at one bin size to a cooler for cooler-based operators. The engine inserts this step when a consumer needs a cooler. hictk convert copies the raw counts. ICE and juicer modes carry the available SCALE, KR, GW_KR and VC vectors as multiplicative reciprocals in juicer_scale_mult, juicer_kr_mult, juicer_gw_kr_mult and juicer_vc_mult. Zero and NaN source weights become NaN. The original vector columns are removed from the bins table. Under converted_balance=stored (the default), when the .hic holds a stored vector in the native order (SCALE, then KR) at the step''s resolution that is finite on the used bins, consumers read that carried column (juicer mode, no ICE re-balance); otherwise, or when converted_balance=ice is requested, ICE mode runs cooler balance with genome-wide defaults (mad-max 5, min-nnz 10, ignore-diags 2, tol 1e-5), writing weight; the chunks are mapped in order, so the weights are the same bits on every run and at any number of cores (balance_ordered.py). A balance that reaches the iteration cap keeps the final weights (store_final) and reports non-convergence. A balance with no finite weight makes the map unavailable. Raw mode delivers counts only. Reuse keys include the conversion mode, .hic content hash, bin size and converter version.'
     inputs:
       matrix:
         type: matrix
@@ -12,6 +23,7 @@ operators:
     outputs:
       matrix:
         type: matrix
+        matrix_format: cooler
         files:
         - converted.cool
         - conversion.json
@@ -27,9 +39,13 @@ operators:
         - {tool: cooler, version: 0.9.3, where: 'cooler balance defaults (genome-wide, mad-max 5, min-nnz 10, ignore-diags 2, tol 1e-5)'}
         - {paper: imakaev2012}
         alternatives:
-        - value: KR
-          source: 'Juicer, Rao et al. 2014 (Cell 159:1665); evidence graduation/measure-schema/hic-normalization/REPORT.md: within tolerance of ICE on P(s), E1, compartment strength and insulation, outside it on counts of called features. No variant sets KR yet, so a converted map is ICE by construction.'
-        basis: 'How the converted map is balanced: ICE (cooler balance defaults, the same as the lab mcool weights, so a comparison that mixes .hic- and mcool-sourced samples stays on one normalization; 4DN''s own .mcool is ICE too). KR is registered as the one alternative and is refused until a profile sets it. profile_overridable: only a variant changes it, never a call.'
+        - value: raw
+          source: 'hictk 2.2.0 convert, raw counts copied from the .hic.'
+        - value: juicer
+          source:
+          - {tool: juicer_tools, version: '1.14.07+', where: 'juicer wiki AddNorm.md line 16: "Full list of built-in normalizations is `VC, VC_SQRT, KR,SCALE, GW_KR, GW_SCALE, GW_VC, INTER_KR, INTER_SCALE, INTER_VC` [default: `VC,VC_SQRT,KR,SCALE`]"; the .hic keeps the vectors, and the multiplicative reciprocals reproduce Juicer counts divided by the stored factors'}
+          - {library: 'the converted route reads the stored vector in the native order (SCALE, then KR; src/hicagent/formats/hic.py VECTOR_ORDER) under converted_balance=stored; see the concept converted_balance for the Darrow et al. 2016 text, which does not name the vector'}
+        basis: 'The engine selects the conversion mode from the consumers and converted_balance (default stored). Under converted_balance=stored, a .hic holding a usable stored vector in native order (SCALE, then KR) at the step''s resolution uses juicer mode and consumers read its reciprocal column (juicer_scale_mult, juicer_kr_mult); otherwise, or under converted_balance=ice, ICE mode writes the Cooler weight column and carries Juicer weights. Raw mode supplies contact counts alone.'
     reads_facts:
       matrix:
       - sample
@@ -51,36 +67,34 @@ operators:
     report: [n_bins, sum]
     settings:
       hictk convert vectors:
-        value: 'Which Juicer vectors hictk convert copied into the bins table, which were dropped (all of them) and the name the KR vector is carried under (juicer_kr_mult, its reciprocal)'
+        value: 'Which Juicer vectors hictk convert copied into the bins table, which were dropped (all of them) and the names of the SCALE, KR, GW_KR and VC reciprocals carried into the cooler'
         default: —
         basis: 'hictk 2.2.0 convert copies every known normalization vector by default, as bins columns with the attribute divisive_weights; --normalization-methods ALL is read as a method named ALL and copies nothing, so it is never passed. Source: hic-normalization/REPORT.md section 3.'
       cooler balance parameters used:
         value: 'The balance attributes cooler balance recorded on the weight column (ignore_diags, mad_max, min_nnz, min_count, tol, cis_only, trans_only, max_iters)'
         default: —
         basis: 'cooler balance defaults, not set by this step: genome-wide, mad-max 5, min-nnz 10, min-count 0, ignore-diags 2, tol 1e-5, 200 iterations. The same values the lab mcool weights carry.'
-    sources:
-    - _common.py
-    - _limits.py
     container:
       image: custardpy-3.6.1
       memory:
-        peak_gb: 8
-        basis: 'Headroom, not a measurement of the largest case: the largest single process (hictk or cooler) peaked at 0.47 GB converting a 2.4 GB .hic at 100 kb (graduation/measure-schema/hic-conversion/REPORT.md); 25 kb and finer were not measured here.'
+        peak_gb: 2
+        basis: 'Measured, with headroom: the largest single process (hictk convert or cooler balance) peaked at 0.47 GB converting a 2.4 GB .hic at 100 kb (graduation/measure-schema/hic-conversion/REPORT.md), at 0.46-0.73 GB over the twelve 10 and 25 kb conversions of the Rao 2017 HCT116 RAD21 .hic (a memory sweep, 2026-11-21), and cooler balance at 0.29-0.41 GB at 25 kb; the worker that runs the commands adds 0.3-0.6 GB. The memory of both tools is bounded by their chunk size, not the map size. A larger finished job raises the estimate of the later ones (hicagent.memory).'
       commands:
         hictk_version: [/opt/micromamba/envs/hictk/bin/hictk, --version]
         cooler_version: [/opt/micromamba/bin/cooler, --version]
         normalizations: [/opt/micromamba/bin/python, -c, 'import hictkpy, json, sys; json.dump(sorted(hictkpy.File(sys.argv[1], int(sys.argv[2])).avail_normalizations()), open(sys.argv[3], "w"))', '{hic}', '{resolution}', '{out}']
         convert: [/opt/micromamba/envs/hictk/bin/hictk, convert, -r, '{resolution}', -t, '2', --tmpdir, '{tmp}', '{hic}', '{out}']
-        balance: [/opt/micromamba/bin/cooler, balance, -p, '{nproc}', --name, weight, --force, '{out}']
+        balance: [/opt/micromamba/bin/python, -I, '{script}', '{out}', '{nproc}']
     reference:
       source: hictk 2.2.0 convert and cooler 0.9.3 balance, in the CustardPy 3.6.1 image
-      script: hictk convert -r <bin> <hic> <cool>; cooler balance --name weight <cool> (the image's /opt/micromamba/envs/hictk/bin/hictk and /opt/micromamba/bin/cooler)
+      script: hictk convert -r <bin> <hic> <cool>; cooler balance --name weight <cool> (the image's /opt/micromamba/envs/hictk/bin/hictk and /opt/micromamba/bin/cooler), with the balance run as cooler.balance_cooler over an ordered Pool.imap (balance_ordered.py)
       lines: the tools' command lines
       same:
       - 'The raw counts, bins and the weight column are exactly what hictk convert (default vector copying, never --normalization-methods ALL) and cooler balance with its defaults write; the stored direct run of the same two commands (graduation/core-set/C/references/hic_to_cooler/) is the golden reference.'
       differs:
-      - 'The Juicer vector columns hictk copies (KR, VC, VC_SQRT, SCALE) are dropped from the bins table, and KR is kept as juicer_kr_mult = 1/KR (NaN where KR is 0 or NaN): cooler reads KR, VC and VC_SQRT as divisive and silently takes SCALE as multiplicative, while cooltools multiplies counts by the weight column.'
+      - 'The original Juicer vector columns are removed. SCALE, KR, GW_KR and VC are carried as juicer_scale_mult = 1/SCALE, juicer_kr_mult = 1/KR, juicer_gw_kr_mult = 1/GW_KR and juicer_vc_mult = 1/VC, with NaN for masked bins. Multiplying by these reciprocals reproduces Juicer normalization. The genome-wide KR reference is Juicer Tools 1.22.01 dump observed GW_KR on GM12878 at 100 kb (chromosomes 19 and 1).'
       - 'The cooler is not zoomified and has one resolution; CustardPy''s pipeline balances with cooler balance at its defaults too (custardpy_cooler_subfunc.sh: cooler balance -p $ncore), so the weight is the lab convention.'
+      - 'The balance maps the chunks in order (cooler.balance_cooler with multiprocess Pool.imap) where the command maps them as they finish (imap_unordered). The command sums the per-chunk marginals in completion order, so its weights differ in the last bits (4 ulp measured) from run to run; the ordered sum is the one the command gives with -p 1, so the weights are identical on every run and at any number of cores. Same function, same defaults, same weight column and attributes.'
       dependencies:
         hictk: 2.2.0
         cooler: 0.9.3

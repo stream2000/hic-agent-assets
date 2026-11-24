@@ -1,0 +1,29 @@
+operators:
+  contact_von_neumann_entropy:
+    impl: contact_von_neumann_entropy.py
+    does: Trace-normalized spectral entropy in nats of the Pearson matrix of log2 balanced observed/expected contacts for each chromosome.
+    execution: {cores: 1}
+    inputs:
+      matrix: {type: matrix, count: 1}
+    outputs:
+      entropy: {type: metric_table, files: [result/contact_von_neumann_entropy]}
+    params:
+      chroms: {type: 'list[string]', default: [], basis: 'Chromosomes to analyse. An empty list uses the matrix chromosomes.'}
+      weight: {type: string, default: weight, basis: 'Name of the balancing column. The default weight is the cooler iterative-correction column; on a converted .hic the plan points it at the stored vector the conversion carries (juicer_kr_mult, juicer_scale_mult), so it takes any balancing column of the matrix.'}
+      matrix_form: {type: string, default: pearson_log2_oe, choices: [pearson_log2_oe], basis: '4DNvestigator expanded entropy example, preprocessing corr.'}
+      log_base: {type: string, default: e, choices: [e], basis: '4DNvestigator hicEntropy uses the natural logarithm for entropy.'}
+      trim_min_diagonal: {type: int, default: 2, basis: 'First offset counted for bin support in the 4DNvestigator expanded example.'}
+      trim_min_fraction: {type: float, default: 0.1, basis: 'Minimum fraction of positive entries at those offsets for a supported bin.'}
+      eigenvalue_floor: {type: float, default: 0.000001, basis: '4DNvestigator excludes trace-normalized eigenvalues at or below 1e-6.'}
+    reads_facts:
+      matrix: [sample, condition, reference, binning]
+    report: [n_chromosomes, n_defined]
+    reference:
+      source: Lindsly et al. 2021, 4DNvestigator (doi 10.1080/19491034.2021.1910437), commit 858201993a09efe796164fbde44e91fd2fc5dbaf
+      script: exampleFunctions/entropyExampleExpanded.m, functions/hic/hicTrim.m and functions/hic/matrixComparison/hicEntropy.m
+      same:
+      - 'The expanded example trims each sample at offsets ≥2 and 10% support, floors log2 of zero to the smallest finite log2 O/E, and computes Pearson correlations, replacing undefined correlations with zero.'
+      - 'Divide all eigenvalues by their sum, then use those above 1e-6 in the natural-log entropy without renormalizing the retained spectrum.'
+      differs:
+      - 'The examples use Juicer KR and its stored expected. This recipe uses the arithmetic mean of finite balanced contacts at each chromosome offset as the expected. Cooler input uses its ICE weights; a Juicer .hic goes through the engine conversion and reads its stored KR (or SCALE) vector when it holds one, ICE otherwise.'
+      - 'NumPy eigvalsh evaluates the MATLAB recipe. A trimmed block without a defined correlation trace yields an empty entropy.'

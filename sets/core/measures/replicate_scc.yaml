@@ -70,6 +70,9 @@ delivers:
   - sample_b
   - depth_seed
   - scc
+  - chrom
+  - not_evaluable
+  - left_out
   where:
     chrom: ALL
     branch: depth
@@ -82,6 +85,8 @@ delivers:
   - sample_a
   - sample_b
   - scc
+  - not_evaluable
+  - left_out
   where:
     chrom: ALL
     branch: main
@@ -103,18 +108,9 @@ limits:
     SCC is a single downsampling (as HiCRep does), and its value moves slightly with the draw; how much was not
     measured.
   when: {}
-card_value:
-  table: replicate_similarity/similarity.tsv
-  where:
-    chrom: ALL
-  rows_by:
-  - sample_a
-  - sample_b
-  pairs:
-  - sample_a
-  - sample_b
-  value: scc
-  label: SCC
+summary:
+  rows:
+  - {table: replicate_similarity/similarity.tsv, where: {chrom: ALL}, value: scc, by: [sample_a, sample_b], reason: not_evaluable, left_out: left_out, label: SCC}
 family: replicate_scc
 golden:
 - replicate_scc
@@ -195,6 +191,11 @@ parameters:
     source:
       library: average linkage of the descriptive hierarchical clustering of 1 - SCC; a library choice, scipy linkage has
         no default
+    alternatives:
+    - value: "single"
+      source: {tool: SciPy, version: 1.17.1, where: "cluster.hierarchy.linkage method=single is the default minimum-distance linkage"}
+    - value: "complete"
+      source: {tool: SciPy, version: 1.17.1, where: "cluster.hierarchy.linkage method=complete uses maximum-distance linkage"}
   proposal:
     level: runtime_slot
     default: {}

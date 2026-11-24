@@ -1,38 +1,28 @@
-"""Verdict cards: the first layer of a run's answer for this set, one card per delivered measure, generated from the
-measure registry (measures/*.yaml) and the run's delivered tables. Nothing on a card is written by hand: the verdict
-words map the verdict columns, the numbers are the verdict table's own cells, the limits are the registry's limits
-whose condition this run meets, the table list is the receipt's.
+"""Verdict cards: the first layer of a run's answer for this set, one card per delivered measure. Nothing on a card is
+written by hand, and no number on it is computed here: every number a card prints is a cell of the measure's summary
+(operators/measure_summary.py: `<measure>_summary_levels/levels.tsv`, `<measure>_summary_contrasts/contrasts.tsv`), each
+block of lines naming the summary table and the row key it reads (`details: <path> measure=… reading=… quantity=…`). The
+verdict words map the summary's `today_*` cells (the verdict pair_contrast writes), the validity flags of a summary row
+stand on the line of its number (not converged, orientation unchecked, n too small to test, not computable, …; a flagged
+line also names the raw table its row was read from), the limits are the registry's limits whose condition this run meets,
+the table list is the receipt's, and a "Not shown here" line names the measure's other delivered tables.
 
 The engine calls cards(receipt, query, conditions, root) when assetset.yaml names this file (`cards:`); root is the
 directory the receipt's delivered paths are relative to. Tables, the full limits, parameters and per-file notes stay
 behind detail(): section="table" (path=…), "limits", "methodology", "deliverables".
 
-Every card's head says which depth branches the measure's own delivered rows carry (_depth: full depth + same depth
-(N seeds), full depth only, ...; from the tables, never from the registry alone). A measure's own numbers (registry card_value, one
-spec or a list: each condition's or sample's value; _value_lines) follow its verdict or readings, and its limits marked
-`card: true` stand on the card.
-
-A card, for a measure judged by a table (verdict by pair_contrast or a combined verdict, render.combined): one line per condition and
-analysis (window, tolerance, distance band…) on the measure's main branch (same depth when the registry makes it the
-main reading and it ran; else full depth), from the verdict table's rows of the measure (the delivered item's `where`, else analysis = the verdict's
-result_key; a line names the analysis when the rows carry several):
-- pair_contrast: the verdict; the cross-condition values and the within-condition ranges (across_min–across_max,
-  within_reference_min–max, within_condition_min–max; on the same-depth branch the lowest min and highest max over
-  the seeds' rows, the merged row's cells being empty); the margin; the number of seeds and the margin span over them
-  (margin–margin_max) and whether they agree; the other branch's verdict;
-- a combined verdict: the class (its glossary words); each of its two verdicts with its margin; whether the seeds' rows give the same class;
-  the other branch's class.
-A measure judged per log distance bin (registry `runs`, decay_ratio) keeps one line per bin on the full card; its first
-screen joins adjacent bins with the same verdict and direction into distance ranges (_runs: more / fewer contacts than
-the control, within replicate variation).
-Then the registry limits whose `when` this run meets (a parameter value, or `replicates`: some condition of the run
-has that many replicates; limits with no condition stay behind section="limits"), and a note when analyses, branches
-or seeds disagree or same depth did not run. A measure judged by a written rule gets its machine verdict when the
-registry makes the rule a column (verdict.reading; _reading_lines: per line clear / not clear and the counts, or the reading
-in words), else one line saying the rule is to be read off the tables; a measure
-not judged (a reference object, a description) gets one line saying so, then its core numbers when the registry
-gives `card_value` (which delivered table, rows and column; _value_lines). A measure with signed numbers (registry
-`sign`) gets one line "Direction: positive = …" under them. The tables of all measures are listed once, at the end."""
+A card: the head (title, the depth branches the summary rows carry and the one the card reads, the summary tables), what
+the measure computes, its parameters, then
+- a measure judged by pair_contrast: one verdict line per primary contrast row that carries today's verdict (its words,
+  margin and spread, the design-matched test: effect with its interval, test and unit, p with its floor, q, n per side, the
+  depth seeds as spans and whether they agree, the other branch's verdict);
+- a combined verdict (catalog.combined) or a written rule (verdict.reading): its class or tally from the verdict step's own
+  table, as before the summaries (the summary does not carry them);
+- what the readings rest on (the plan's how.readings, the summary's reading flags; the receipt's quality check rows);
+- the declared headline (summary.headline: the order of the levels, the extremes), the levels of each quantity, the tests
+  without a verdict, the companion readings, the tests beside the default and the leave-outs, each a block naming its table;
+- one line for a summary table that was not delivered (an empty summary, no second condition), with the summary's reason.
+Then the limits, the notes and, on the full card, the delivered tables."""
 import csv
 import functools
 import json
@@ -40,93 +30,81 @@ import importlib.util
 import math
 import re
 import types
+from collections import defaultdict
+from contextvars import ContextVar
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
 
 @functools.lru_cache(maxsize=None)
-def _render():
-    spec = importlib.util.spec_from_file_location('layered_render_for_cards', HERE / 'render.py')
+def _catalog():
+    """The engine's catalog of this set (hicagent.asset_api.measure_index): the registry, the vocabulary, the families'
+    depth words, the combined verdicts and the verdict operator, read from the set's files by the engine."""
+    from hicagent.asset_api import measure_index
+    return measure_index(HERE.parent)
+
+
+@functools.lru_cache(maxsize=None)
+def _pair_scale():
+    spec = importlib.util.spec_from_file_location('layered_pair_scale_for_cards', HERE / 'pair_scale.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module
+    return module.pair_scale
 
 
-COMBINED = _render().combined_verdicts()   # {operator: glossary entry verdict.<operator>} (render.combined)
-JUDGED_BY = ('pair_contrast', *COMBINED)   # verdicts read against the control replicates (render.judged)
+COMBINED = _catalog().combined_verdicts()   # {operator: glossary entry verdict.<operator>} (catalog.combined)
+JUDGED_BY = (_catalog().verdict_by, *COMBINED)   # verdicts read against the control replicates (catalog.judged)
 
 # verdict words of a table written before the strength rule (no strength column), and of the other branch's verdict
 # every replicate-variation judgment with a single sample on a side it needs (replicate_noise.NO_REPLICATES): the
 # numbers stand, the variation is not estimated -- one wording on every card
-NO_REPLICATES = {'no_replicates': 'weak evidence, no replicates: the variation between replicates cannot be seen'}
-# per-position classes a card line counts without naming them (replicate_noise.classify); a class the registry does
-# not name and this table does not explain gets OTHER_CLASS, so the parts of a count line always add up to its total
-UNNAMED_CLASSES = {'no_noise_bound': 'not classed (no noise bound)', 'not_evaluable': 'not evaluable',
-                   '': 'no class given'}
-OTHER_CLASS = '{v} (a class this card does not name; see the table)'
+NO_REPLICATES = {'no_replicates': 'no replicate pairs [n too small to test]: the variation between replicates cannot be seen'}
 # a value the table leaves empty (NaN) is never printed as a number, least of all 0: the card says it cannot be
 # estimated and why, from the row's own reason (a not_evaluable column) when the table gives one
 MISSING = 'cannot be estimated'
-HALVES_BEYOND_WORDS = 'weak evidence: beyond split-half noise only (counting noise, not replicate variation)'
-HALVES_WITHIN_WORDS = 'within split-half noise (no difference beyond counting noise)'
-NO_BOUND = 'no replicates, so the noise cannot be estimated and positions are not classed'   # replicate_noise
+HALVES_BEYOND_WORDS = 'beyond split-half noise only (counting noise, not replicate variation)'
+HALVES_WITHIN_WORDS = 'within split-half noise (counting noise, not replicate variation)'
 PAIR = {'beyond_replicate_variation': 'beyond replicate variation', 'within_replicate_variation': 'within replicate variation',
         'beyond_split_half_noise': HALVES_BEYOND_WORDS, 'within_split_half_noise': HALVES_WITHIN_WORDS,
-        'uncertain': 'not clear (the depth seeds disagree)', 'not_evaluable': 'not evaluable', **NO_REPLICATES}
+        'uncertain': 'depth seeds disagree', 'not_evaluable': 'not computable', **NO_REPLICATES}
 BEYOND, WITHIN = 'beyond_replicate_variation', 'within_replicate_variation'
 # the same rule on the split halves alone (pair_contrast: no real replicate pair in the threshold): what was exceeded is
-# counting noise, so the line never says replicate variation or clear, and the grade is at most weak evidence
+# counting noise, so the line never says replicate variation
 BEYOND_HALVES, WITHIN_HALVES = 'beyond_split_half_noise', 'within_split_half_noise'
 BEYONDS, WITHINS = (BEYOND, BEYOND_HALVES), (WITHIN, WITHIN_HALVES)
-# how clear a replicate-variation verdict is (pair_contrast `strength`, the rule in measures/replicate_rule.yaml):
-# the card says it in these words so that the reader copies them instead of reading the margin
+# D6: the card says which side of the rule a verdict is on (beyond / within replicate variation) with the margin and the
+# replicate-pair spread as numbers, and the validity flags; never how strong it is (no clear / marginal / weak words)
 # a combined verdict's classes in the card's words (its glossary entry), and the statuses every such verdict shares
 CLASS_EN = {**{k: w for e in COMBINED.values() for k, w in e['classes'].items()},
-               'uncertain': 'not clear (the depth seeds disagree)', 'not_evaluable': 'not evaluable', **NO_REPLICATES}
-SHAPE = {'monotonic': 'monotonic', 'plateau': 'plateau', 'non_monotonic': 'non-monotonic', 'no_change': 'no change',
-         'not_evaluable': 'not evaluable'}
+               'uncertain': 'depth seeds disagree', 'not_evaluable': 'not computable', **NO_REPLICATES}
 REPEAT = 200   # a limit longer than this, already stated in full on an earlier card, is named on later cards, not repeated
 SEEDS = 3   # same-depth seeds the rule asks for whenever same depth runs (measures/same_depth.yaml default)
-FEW = 30   # fewer features than this per sample: the n >= 30 convention for a normal approximation of a mean
 LABELS = {'window_bp': 'window ', 'tolerance_bp': 'tolerance ', 'flank_bp': 'flank ', 'annotation_resolution_bp': 'at '}
-LEGEND = ('Verdict: beyond replicate variation when every cross-condition pair (across) is further apart than every replicate '
-          'pair (within control, within treated); how clear (clear change / marginal / no clear change / not clear / '
-          'depth branches disagree / not evaluable) compares the margin (positive = beyond) with the spread of the replicate pairs (the '
-          "largest minus the smallest replicate pair: how much they disagree with each other, not how close the replicates are; "
-          "column noise of pair_contrast/contrast.tsv; measures/replicate_rule.yaml); both are on the scale the card's Scale line names, which is not the scale of "
-          'the listed numbers when it is a log ratio. Within replicate variation means only that the strict gate above was not passed: '
-          'it does not say the quantity did not change (a line whose cross pairs average more than the replicate pairs, or whose paired '
-          'changes all point one way, says so). A condition mean is the mean of its samples; the lowest and highest beside it are single samples, '
-          'never the condition\'s number. ' + ''.join(e['legend'] + ' ' for e in COMBINED.values()) + 'On a same-depth line the ranges are over '
-          'all seeds; with one seed a clear change is said to rest on one depth draw. Depth branches disagree: full depth '
-          'and same depth both ran and give opposite verdicts. Unavailable: the data could not give that branch at all '
-          '(e.g. a same-depth draw too shallow to balance), said at the top of the page. Weak evidence: a condition has a '
-          'single sample, the verdict is judged against the other side\'s replicate pairs and its own replicate variation is not '
-          'seen. Beyond / within split-half noise: no side has replicates, the ruler is the difference between two random '
-          'halves of a sample\'s reads (counting noise only, usually far below replicate variation), so the verdict is weak '
-          'evidence at most, never a clear change (HiCRep, Yang et al. 2017; Yardimci et al. 2019). No replicates: no side the judgment needs has two samples (the numbers are given, nothing to judge them against).')
+LEGEND = ('Rule outcome (strict pairwise rule): beyond replicate variation when every cross-condition pair (across) is further apart than every replicate '
+          'pair (within control, within treated), else within replicate variation; the card gives the margin (positive = beyond) '
+          'and the spread of the replicate pairs (the largest minus the smallest replicate pair: how much they disagree with each '
+          "other, not how close the replicates are; column noise of pair_contrast/contrast.tsv; measures/replicate_rule.yaml) as "
+          "numbers, on the scale the card's Scale line names, which is not the scale of the listed numbers when it is a log ratio, "
+          'and no word for how strong an outcome is: compare the two numbers. Within replicate variation means only that the strict '
+          'rule above was not passed: it does not say the quantity did not change. The design-matched test beside it gives the '
+          'effect, its interval, the test over its unit, p with its floor and the BH q. A condition mean is the mean of its samples; '
+          'the lowest and highest beside it are single samples, never the condition\'s number. '
+          + ''.join(e['legend'] + ' ' for e in COMBINED.values()) + 'On a same-depth line the ranges are over all seeds. Depth '
+          'branches disagree: full depth and same depth both ran and give opposite rule outcomes. Unavailable: the data could not give '
+          'that branch at all (e.g. a same-depth draw too shallow to balance), said at the top of the page. In brackets, the '
+          'validity flags of a number: [single sample side] a condition has a single sample, the rule judges it against the '
+          'other side\'s replicate pairs and its own replicate variation is not seen; [n too small to test]; [not computable]; '
+          '[not converged] or [orientation unchecked], with how many units the requirement established; [weights recomputed by the engine] '
+          'the number reads a sample whose stored balance was unusable and that the engine rebalanced. Beyond / within '
+          'split-half noise: no side has replicates, the ruler is the difference between two random halves of a sample\'s reads '
+          '(counting noise only, usually far below replicate variation; HiCRep, Yang et al. 2017; Yardimci et al. 2019). No '
+          'replicate pairs: no side the judgment needs has two samples (the numbers are given, nothing to judge them against).')
 
 
 def counted(n, word):
     """'1 seed', '2 seeds'."""
     return f'{n} {word}' if n == 1 else f'{n} {word}s'
-
-
-def _science():
-    """tools/science.py: the science-question readings (per-chromosome consistency)."""
-    spec = importlib.util.spec_from_file_location('layered_science_for_cards', HERE / 'science.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def _peak_support():
-    """tools/peak_support.py: the first-screen warning of an empty or one-sided peak split (registry `peak_support`)."""
-    spec = importlib.util.spec_from_file_location('layered_peak_support_for_cards', HERE / 'peak_support.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _right_choice():
@@ -146,41 +124,65 @@ def _sample_conditions(rows, params, reference):
     return out | {str(reference)}
 
 
-def _by_reference(rows, roles, reference, params):
-    """The rows a registry `reference` ({column: same | other}) keeps: same = the run's reference condition. The column
-    right_condition is the condition a peak set declares: when no set declares the reference condition nor any condition of
-    the samples (an external annotation list), the sets are read for every condition and the filter keeps them all, as the
-    splits read them (operators/right_choice.py), not an empty table the card says nothing about."""
-    roles = dict(roles)
-    if roles.get('right_condition') == 'same' and rows:
-        have = {r.get('right_condition') or '' for r in rows}
-        if _right_choice().as_annotation(have, reference, _sample_conditions(rows, params, reference)):
-            del roles['right_condition']
-    return [r for r in rows if all((r.get(c) == reference) == (role == 'same') for c, role in roles.items())]
+def _filtered_rows(path, where, roles=None, reference=None, params=None, *, mode='values'):
+    """Rows picked by where and by the run's reference condition."""
+    if not roles or reference is None:
+        yield from _stream(path, where=where, mode=mode)
+        return
+    if roles.get('right_condition') == 'same':
+        # An external annotation list is read for every condition, as in operators/right_choice.py.
+        have, conditions = set(), _sample_conditions((), params, reference)
+        for r in _stream(path, where=where, mode=None):
+            have.add(r.get('right_condition') or '')
+            conditions.update(r[c] for c in ('condition', 'condition_a', 'condition_b') if r.get(c))
+        if have and _right_choice().as_annotation(have, reference, conditions):
+            roles = {k: v for k, v in roles.items() if k != 'right_condition'}
+    rows = _stream(path, where=where, mode=mode)
+    yield from (r for r in rows if all((r.get(c) == reference) == (role == 'same') for c, role in roles.items()))
 
 
-def _resolution_mix():
-    """tools/resolution_mix.py: the resolution mix of each sample's loop calls (registry `resolution_mix`)."""
-    spec = importlib.util.spec_from_file_location('layered_resolution_mix_for_cards', HERE / 'resolution_mix.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def _rows(path):
+def _stream(path, columns=(), *, where=None, mode='values', optional_analysis=False):
     with open(path, newline='') as f:
-        return list(csv.DictReader(f, delimiter='\t'))
+        reader = csv.DictReader(f, delimiter='\t')
+        fields = set(reader.fieldnames or ()) if columns or where else ()
+        if columns and not set(columns) <= fields:
+            return
+        if where is None:
+            yield from reader
+            return
+        if optional_analysis and 'analysis' not in fields and 'analysis' in where:
+            where = {k: v for k, v in where.items() if k != 'analysis'}
+        yield from _read_rows(path, reader, fields, where, mode)
+
+
+def _read_rows(path, rows, fields, where, mode):
+    observed = _coverage_read(path, where, mode, fields)
+    if not where:
+        yield from rows
+        return
+    for row in rows:
+        if _matches(row, where):
+            yield row
+        else:
+            for key, selections, values in observed:
+                if not values.overflow and not any(_matches(row, selection) for selection in selections):
+                    values.add(row[key])
+
+
+def _rows(path, **kwargs):
+    return list(_stream(path, **kwargs))
 
 
 def _empty(value):
     return value is None or value == '' or value.lower() == 'nan'
 
 
-def _missing(rows, column=None):
-    """'cannot be estimated (<why>)' for rows whose value is empty: the reasons the rows give (not_evaluable), else
-    that the table gives no value (and which column)."""
-    reasons = list(dict.fromkeys(re.sub(rf'{MISSING}:\s*', '', r['not_evaluable'])
-                                 for r in rows if not _empty(r.get('not_evaluable'))))
+def _reason(reasons, row):
+    if not _empty(row.get('not_evaluable')):
+        reasons[re.sub(rf'{MISSING}:\s*', '', row['not_evaluable'])] = None
+
+
+def _missing_reasons(reasons, column=None):
     why = '; '.join(reasons) or (f'{column} is empty in the table' if column else 'the table gives no value')
     return f'{MISSING} ({why})'
 
@@ -208,6 +210,8 @@ def bp(value):
     if '/' in str(value):   # several sizes (a call merged over 5000/10000/25000)
         return '/'.join(bp(v) for v in str(value).split('/'))
     n = int(float(value))
+    if n == 0:
+        return '0bp'
     return f'{n / 1e6:g}Mb' if n % 1_000_000 == 0 else f'{n / 1e3:g}kb' if n % 1000 == 0 else f'{n}bp'
 
 
@@ -220,6 +224,8 @@ def ident(row):
         parts.append(f"distance ≥{bp(row['low_bp'])}" if open_end else f"distance {bp(row['low_bp'])}–{bp(row['high_bp'])}")
     elif row.get('range_label'):
         parts.append(row['range_label'])   # a row with no band, named by its measure (verdict unbanded_label)
+    if row.get('motif_class'):
+        parts.append(row['motif_class'])
     return ' '.join(parts)
 
 
@@ -233,10 +239,10 @@ def _who(r, several):
     return ' '.join(x for x in (r['condition'], r['analysis'] if several else '', ident(r)) if x)
 
 
-def _picked(rows, where, key):
+def _picked(path, where, key):
     """The verdict table's rows of a measure: the delivered item's `where` (as the registry's delivers give it),
     else analysis == the verdict's result_key."""
-    return [r for r in rows if _matches(r, where or {'analysis': key})]
+    return _rows(path, where=where or {'analysis': key})
 
 
 def _combined(rows, branch):
@@ -253,68 +259,34 @@ def _seeds(rows, r):
     return [s for s in rows if s.get('branch') == 'depth' and not _empty(s.get('depth_seed')) and _same(s, r)]
 
 
-ONE_DRAW = ('clear change on one depth draw (the draw-to-draw variation is not measured; '
-            'the default depth_seeds=[0, 1, 2] measures it)')
-
-
-def _one_draw(rows, r):
-    """The same-depth verdict rests on one subsampling seed (no n_seeds above 1, at most one seed row)."""
-    n = r.get('n_seeds')
-    return (_empty(n) or float(n) <= 1) and len(_seeds(rows, r)) <= 1
-
-
-def _lo_hi(src, a, b):
-    los = [str(x[a]) for x in src if not _empty(x.get(a))]      # the cells as written, so num() sees a count as one
-    his = [str(x[b]) for x in src if not _empty(x.get(b))]
-    return span(min(los, key=float) if los else '', max(his, key=float) if his else '')
-
-
-def _lo_hi_bp(src, column):
-    """The range of a size column as sizes: 20000 -> 20kb, 20kb–100kb (registry card_value `bp`; a float cell such as
-    20000.0 next to an empty one would otherwise print 2e+04)."""
-    cells = [str(x[column]) for x in src if not _empty(x.get(column))]
-    lo, hi = (bp(min(cells, key=float)), bp(max(cells, key=float))) if cells else ('', '')
-    return lo if lo == hi else f'{lo}–{hi}'
-
-
-def _graded(r):
-    """Whether a verdict row carries the strength rule (tables written before it do not)."""
-    return 'strength' in r and not _empty(r.get('strength'))
-
-
 def _tier(r):
-    """A pair_contrast row's verdict in the card's words: clear change / marginal / no clear change / not clear /
-    not evaluable, from its verdict and strength (pair_contrast)."""
+    """A pair_contrast row's verdict in the card's words: which side of the replicate rule it is on (beyond / within
+    replicate variation, or split-half noise), seeds disagreeing, not computable; with the validity flags of the row
+    (a single-sample side, n too small to test). No strength word (D6): the margin and the spread are printed as numbers."""
     said = _tier_words(r)
     # a side with a single sample (pair_contrast `evidence`): the verdict stands on the other side's replicates
-    if r['verdict'] not in (*NO_REPLICATES, BEYOND_HALVES, WITHIN_HALVES) and r.get('strength') != 'weak' \
+    if r['verdict'] not in (*NO_REPLICATES, BEYOND_HALVES, WITHIN_HALVES) and not _singles(r) \
             and not _empty(r.get('evidence')):
-        said += ' (weak evidence)'   # why: once per card, in the notes (_contrast)
+        said += ' [single sample side]'   # who: once per card, in the notes
     return said
 
 
 def _tier_words(r):
-    v, s = r['verdict'], r.get('strength')
+    v = r['verdict']
     if v == 'not_evaluable':   # which pairs have no value and why (pair_contrast `missing`), when the table says
-        return 'not evaluable' + ('' if _empty(r.get('missing')) else f" ({r['missing']})")
+        return 'not computable' + ('' if _empty(r.get('missing')) else f" ({r['missing']})")
     if v in NO_REPLICATES:
         return NO_REPLICATES[v]
     if v == 'uncertain':
-        return 'not clear (the depth seeds disagree)'
-    if v in (BEYOND_HALVES, WITHIN_HALVES):   # at most weak (pair_contrast): the ruler is counting noise only
-        if s == 'marginal':
-            return ('marginal: just beyond split-half noise (counting noise only), not a change' if v == BEYOND_HALVES
-                    else 'marginal: just inside split-half noise (counting noise only)')
+        return 'depth seeds disagree'
+    if v in (BEYOND_HALVES, WITHIN_HALVES):   # the ruler is counting noise only (pair_contrast)
         return HALVES_BEYOND_WORDS if v == BEYOND_HALVES else HALVES_WITHIN_WORDS
-    if v == BEYOND and (s == 'weak' or (s == 'clear' and _singles(r))):
-        # a side has one sample (pair_contrast single_sides; an older table: its evidence): weak at most, never clear
-        return f"weak evidence: beyond replicate variation on one side only ({_one_side(r)})"
-    if s == 'marginal':
-        return ('marginal: just beyond replicate variation, not a clear change' if v == BEYOND
-                else 'marginal: just inside replicate variation, no clear change')
+    if v == BEYOND and _singles(r):
+        # a side has one sample (pair_contrast single_sides; an older table: its evidence)
+        return f"beyond replicate variation on one side only [single sample: {_one_side(r)}]"
     if v == BEYOND:
-        return 'clear change' + (' (not graded: one within-condition replicate pair)' if _empty(r.get('noise')) else '')
-    return 'no clear change (within replicate variation)'
+        return 'beyond replicate variation' + (' [one within-condition replicate pair: no spread]' if _empty(r.get('noise')) else '')
+    return 'within replicate variation'
 
 
 def _names(text):
@@ -337,183 +309,7 @@ def _one_side(r):
     return (f"{' and '.join(reps)} {'has' if len(reps) == 1 else 'have'} replicates; " if reps else '') + said
 
 
-def _range_word(r):
-    """What the noise is the range of: the replicate pairs, or on the split halves alone the half pairs."""
-    return 'split-half spread' if r.get('verdict') in (BEYOND_HALVES, WITHIN_HALVES) else 'replicate-pair spread'
-
-
-def _margin_text(r):
-    """(margin m; replicate pairs lo–hi, spread n): the margin, the values of the replicate pairs themselves (on the pair
-    scale: how far apart the replicates are) and their spread (noise, the largest minus the smallest replicate pair: how
-    much the replicate pairs disagree with each other). N4 11-19: "replicate-pair range 0.00113" alone was read as "the
-    replicates are almost identical" where they differed by 0.0599 and 0.061."""
-    if _empty(r.get('margin')):
-        return ''
-    lows = [float(r[c]) for c in ('within_reference_min', 'within_condition_min') if not _empty(r.get(c))]
-    highs = [float(r[c]) for c in ('within_reference_max', 'within_condition_max') if not _empty(r.get(c))]
-    pairs = ('split halves' if r.get('verdict') in (BEYOND_HALVES, WITHIN_HALVES) else 'replicate pairs')
-    values = f"; {pairs} {span(str(min(lows)), str(max(highs)))}" if lows and highs else ''
-    noise = '' if _empty(r.get('noise')) else (f", spread {num(r['noise'])}" if values else f"; {_range_word(r)} {num(r['noise'])}")
-    return f"margin {num(r['margin'])}{values}{noise}"
-
-
 NO_NUMBERS = ('class', 'verdict')   # a measure whose unit is a class or a verdict lists no number of its own
-
-
-def _scale_line(m, rows, render):
-    """One line saying which scale the margin, the replicate-pair spread and the across / within values are in (registry
-    pair_value) and which scale the numbers listed below them are in (registry unit), and that the two differ when they
-    do: the numbers of a ratio-valued measure are linear O/E or counts while the ruler is a log2 ratio, and a plain
-    difference of the listed numbers set against that ruler reads wrong (the Nakato 2023 time course, two engine answers). A
-    kind of scale that is a log2 ratio also says what the largest range of the card is as a factor."""
-    kind = render.pair_scale(m)
-    if kind is None:
-        return []
-    pair, unit = m['pair_value'], str(m.get('unit') or '')
-    noise = [float(r['noise']) for r in rows if not _empty(r.get('noise')) and _finite(r['noise'])]
-    listed = '' if unit.split(' ')[0].rstrip(',;') in NO_NUMBERS else f' The numbers listed below are {unit}.'
-    if kind == 'log2':
-        factor = f"; the largest replicate-pair spread here, {num(str(max(noise)))}, is a factor of {2 ** max(noise):.2f}" if noise else ''
-        return [f"Scale: margin, replicate-pair spread and the across / within values are on one scale, the {pair} "
-                f"(0 = equal, 1 = twofold{factor}).{listed} They are not on that scale: to put a change of the "
-                f"listed numbers against the ruler take |log2(b / a)| of the two values (or compare the ratio b / a "
-                f"with the factor), never their plain difference b - a"]
-    same = {'difference': 'a plain difference in the unit of the numbers listed below, so a difference of two of those '
-                          'numbers can be set against it directly',
-            'fraction': 'a fraction between 0 and 1 (a share, not a ratio)',
-            'correlation': 'a correlation coefficient (-1 to 1, higher = more alike), not a ratio'}[kind]
-    return [f"Scale: margin, replicate-pair spread and the across / within values are the {pair}: {same}.{listed}"]
-
-
-def _finite(x):
-    try:
-        return float(x) not in (float('inf'), float('-inf')) and float(x) == float(x)
-    except (TypeError, ValueError):
-        return False
-
-
-def _condition_levels(m, items, root, render, params, rows_by):
-    """({analysis label: {condition: mean over its samples of each sample's mean}}, value spec) of a measure whose
-    card value is one number per sample per condition (registry card_value, rows_by ending in condition), on the
-    branch the card reads; ({}, None) when it is not, or the table was not delivered. The same numbers the Numbers
-    lines list as condition means."""
-    if not _specs(m):
-        return {}, None
-    cv = _specs(m)[0]
-    if cv.get('rows_by') not in rows_by or not isinstance(cv.get('value'), str) or cv.get('unpair') or cv.get('pairs'):
-        return {}, None
-    item = next((i for i in items if i['table'] == cv['table']), None)
-    if not item or not (Path(root) / item['path']).is_file():
-        return {}, None
-    found = _branches(dict(cv, where=cv.get('where') or item.get('where') or {}), item, root, params, lambda rows: rows)
-    rows = [r for _, rs in found for r in rs]
-    if not rows:
-        return {}, None
-    branch = _branch_of(m, rows, render) if 'branch' in rows[0] else None
-    means = {}
-    for r in rows:
-        if branch is not None and (r.get('branch') or 'main') != branch:
-            continue
-        if _empty(r.get(cv['value'])) or not _finite(r[cv['value']]) or _empty(r.get('sample')):
-            continue
-        means.setdefault(ident(r), {}).setdefault(r['condition'], {}).setdefault(r['sample'], []).append(float(r[cv['value']]))
-    return {g: {c: sum(sum(v) / len(v) for v in samples.values()) / len(samples) for c, samples in by.items()}
-            for g, by in means.items()}, cv
-
-
-def _ratio_lines(m, items, root, render, params, ruler):
-    """For a measure whose ruler is a log2 ratio: the listed condition means put on the ruler's scale, so that the
-    value and the ruler are compared as the same kind of number: |log2 ratio| of each condition's mean against the
-    reference's, between neighbours in the order the caller gave (condition_order), and the replicate-pair
-    ranges beside it (the Nakato 2023 time course, 2026-11-16: a plain difference of 0.60 set against a log2 range of 0.18).
-    Only for a value that is one number per sample per condition (rows_by condition, or window and condition)."""
-    reference = _reference(params)
-    if render.pair_scale(m) != 'log2' or reference is None:
-        return []
-    levels, _ = _condition_levels(m, items, root, render, params, (['condition'], ['window_bp', 'condition']))
-    key = m['verdict'].get('result_key') if isinstance(m.get('verdict'), dict) else None
-    order = [str(c) for c in params.get('condition_order') or []]
-    out = []
-    for group, level in levels.items():
-        if reference not in level or level[reference] <= 0:
-            continue
-        log2 = lambda a, b: f"{abs(math.log2(level[b] / level[a])):.3g}" if level[a] > 0 and level[b] > 0 else 'n/a'
-        against = [f"{c} {log2(reference, c)}" for c in level if c != reference]
-        steps = [f"{a} -> {b} {log2(a, b)}" for a, b in zip(order, order[1:]) if a in level and b in level]
-        noise = (ruler or {}).get((key, group))
-        out.append(f"- On the ruler's scale{' (' + group + ')' if group else ''}, |log2 ratio| of the condition means listed above: "
-                   f"against {reference}: {', '.join(against)}"
-                   + (f"; between neighbours in the order given: {', '.join(steps)}" if steps else '')
-                   + (f"; the replicate-pair spreads of the verdict lines are {span(str(min(noise)), str(max(noise)))}" if noise else ''))
-    return out
-
-
-def _direction_lines(m, items, root, render, params):
-    """The way a level moved, in words: for a measure whose registry `direction_words` ({higher, lower}) says what a
-    higher and a lower level are called, each condition's mean against the reference's with the word. The pair
-    differences of the verdict lines are absolute (no direction), and a level that is itself negative reads the
-    other way round from its sign of change: a slope going from -1.07 to -0.88 has a positive change and is
-    shallower, not steeper (engine trunk re-run of the overview chain, 2026-11-16: "+0.16 to +0.21, steeper")."""
-    words = m.get('direction_words')
-    reference = _reference(params)
-    if not words or reference is None:
-        return []
-    levels, _ = _condition_levels(m, items, root, render, params,
-                                  (['condition'], ['window_bp', 'condition'], [['low_bp', 'high_bp'], 'condition']))
-    out = []
-    for group, level in levels.items():
-        if reference not in level:
-            continue
-        said = []
-        for c, v in level.items():
-            if c == reference:
-                continue
-            d = v - level[reference]
-            said.append(f"{c} {num(str(level[reference]))} -> {num(str(v))} "
-                        f"({'+' if d >= 0 else '-'}{num(str(abs(d)))}: " + (words['higher'] if d > 0 else words['lower'] if d < 0 else 'no change') + ')')
-        if said:
-            out.append(f"- Direction in words{' (' + group + ')' if group else ''}, condition mean against {reference} "
-                       f"(the pair differences above are absolute and carry no direction; {words['says']}): {'; '.join(said)}")
-    return out
-
-
-def _gate_note(r, src):
-    """For a verdict of within replicate variation: the gate it names (every cross-condition pair beyond every
-    replicate pair) was not passed, which is not a finding that the quantity did not change. When the cross pairs
-    average more than the replicate pairs' largest, or the declared pairs' changes all point one way, the line says so
-    with the numbers (pair_contrast across_mean, within_*_max, paired_direction), so that a change that is there but
-    smaller than the replicate pair that overlaps it is not read as no change (Nora, two engine answers read "within
-    replicate variation" as "no change", 2026-11-16). '' when the verdict is beyond, or the numbers do not say it."""
-    if r['verdict'] not in WITHINS:
-        return ''
-    means = [float(x['across_mean']) for x in src if not _empty(x.get('across_mean')) and _finite(x['across_mean'])]
-    tops = [float(x[c]) for x in src for c in ('within_reference_max', 'within_condition_max')
-            if not _empty(x.get(c)) and _finite(x[c])]
-    said = []
-    if means and tops and sum(means) / len(means) > max(tops):
-        said.append(f"the cross-condition pairs average {num(str(sum(means) / len(means)))}, more than the replicate pairs' "
-                    f"largest {num(str(max(tops)))}")
-    way = (r.get('paired_direction') or '').removeprefix('all ')
-    n = len([p for p in str(r.get('paired_change') or '').split('; ') if p])
-    if way in ('up', 'down') and n >= 2:
-        said.append(f"all {n} paired changes point {way}")
-    return ("the gate was not passed (not every cross-condition pair is beyond every replicate pair), which is not "
-            "\"no change\": " + '; '.join(said)) if said else ''
-
-
-def _ruler(rows):
-    """{(analysis, window or band): [replicate-pair spreads]} of a pair_contrast measure's verdict rows (the ruler a course's steps read
-    beside)."""
-    out = {}
-    for r in rows:
-        if not _empty(r.get('noise')) and _finite(r['noise']):
-            out.setdefault((r['analysis'], ident(r)), []).append(float(r['noise']))
-    return out
-
-
-def _contradicts(a, b):
-    side = lambda v: 'beyond' if v in BEYONDS else 'within' if v in WITHINS else v
-    return {side(a['verdict']), side(b['verdict'])} == {'beyond', 'within'}
 
 
 def _read_branch(branch, other, why):
@@ -522,11 +318,6 @@ def _read_branch(branch, other, why):
     verdicts are not left side by side with no word on which one the card reads (Rao, 2026-11-16)."""
     return (f"the plan's main read is {BRANCH_EN[branch]}{f' ({why})' if why else ''}, {BRANCH_EN[other]} stands beside it, "
             f"so neither is a settled answer")
-
-
-def _contradiction(r, twin, branch, other, why=None):
-    return (f"{DISAGREE}: {BRANCH_EN[branch]} {_tier(r)}, {_margin_text(r)}; {BRANCH_EN[other]} {_tier(twin)}, "
-            f"{_margin_text(twin)}; the verdict depends on sequencing depth; {_read_branch(branch, other, why)}")
 
 
 def position_source(params):
@@ -547,11 +338,11 @@ def position_source(params):
             'registered_sample_boundaries [enabled] and registered_boundary_source domain_ends.')
 
 
-def depth_per_measure(render):
+def depth_per_measure(catalog):
     """The card line (registry card_depth_table: true) that answers "should I downsample?": which measures the plan's
     depth rule compares at equal depth, read from each measure's registry (depth_sensitive, equal_depth_definition)."""
     sensitive, insensitive, defined, full = [], [], [], []
-    for name, m in sorted(render.registry().items()):
+    for name, m in sorted(catalog.registry().items()):
         if m.get('kind', 'measure') != 'measure':
             continue
         if m.get('equal_depth_definition'):
@@ -583,360 +374,19 @@ def _active_limits(limits, params, replicates):
     return active
 
 
-def _marginal_twin(r, twin):
-    """True when the other depth branch gives the same verdict as marginal and this branch does not: the verdict line
-    then says the weaker grade (marginal) of the two."""
-    return bool(twin) and twin[0]['verdict'] == r['verdict'] and twin[0].get('strength') == 'marginal' \
-        and r.get('strength') != 'marginal'
-
-
-def _contrast(rows, branch, other, directions=None, why=None, unit='', ruler_notes=None):
-    """(full lines, brief lines, notes) of a pair_contrast measure on its main branch. A graded table (strength
-    column) says each line in the card's words (_tier): clear change, marginal, no clear change, not clear; it says
-    unavailable when the other depth branch gives the opposite verdict (_contradiction), and not clear when the
-    measure's statistics move in opposite directions for that condition (directions: {condition: text})."""
-    lines, brief, notes, weak = [], [], set(), []
-    several = len({r['analysis'] for r in rows}) > 1
-    directions = directions or {}
-    for r in _combined(rows, branch):
-        seeds = _seeds(rows, r) if branch == 'depth' else []
-        src = seeds if seeds and _empty(r.get('across_min')) else [r]
-        within = f"within control {_lo_hi(src, 'within_reference_min', 'within_reference_max')}"
-        if r.get('within') != 'reference':
-            within += f"; within treated {_lo_hi(src, 'within_condition_min', 'within_condition_max')}"
-        twin = [o for o in _combined(rows, other) if _same(o, r)]
-        graded = _graded(r)
-        said = _tier(r) if graded else PAIR.get(r['verdict'], r['verdict'])
-        if graded and twin and _contradicts(r, twin[0]):
-            said = _contradiction(r, twin[0], branch, other, why)
-        elif graded and _marginal_twin(r, twin):
-            said = _tier(twin[0]) + f" (marginal on {BRANCH_EN[other]})"
-        if graded and r['verdict'] in BEYONDS and directions.get(r['condition']) and not said.startswith(DISAGREE):
-            said = f"not clear: {directions[r['condition']]}"
-        # one depth draw: the strength rule's second term (the spread of the seed margins) is not measured, so a
-        # clear change there is said to rest on one draw (agent check 11-15: 1 seed read clear, 3 seeds disagreed)
-        if graded and branch == 'depth' and said == 'clear change' and _one_draw(rows, r):
-            said = ONE_DRAW
-        line = (f"- {_who(r, several)}: {said} | across {_lo_hi(src, 'across_min', 'across_max')}; {within}"
-                f" | margin {num(r['margin'])}" + ('' if _empty(r.get('noise')) else f", {_range_word(r)} {num(r['noise'])}"))
-        # one seed: nothing to agree on, so nothing said
-        if branch == 'depth' and not _empty(r.get('n_seeds')) and float(r['n_seeds']) > 1:
-            agree = r['verdict'] != 'uncertain'
-            line += f" ({int(float(r['n_seeds']))} seeds {span(r['margin'], r['margin_max'])}, {'agree' if agree else 'disagree'})"
-            if not agree:
-                notes.add('the depth seeds disagree')
-        if twin:
-            same = twin[0]['verdict'] == r['verdict']
-            word = _tier(twin[0]) if _graded(twin[0]) else PAIR.get(twin[0]['verdict'], twin[0]['verdict'])
-            line += (f" | {BRANCH_EN[other]} {'the same' if same else word}"
-                     + ('' if _empty(twin[0].get('margin')) else f" (margin {num(twin[0]['margin'])})"))
-            if not same:
-                notes.add('the two depth branches give different verdicts')
-        # declared treated/control pairs (pair_contrast paired): the verdict reads them, the all-pairs one beside it
-        if not _empty(r.get('evidence')):
-            weak.append(r['evidence'])
-        # the other branch's ruler too (split halves are at full depth, the twin when same depth leads)
-        if twin and not _empty(twin[0].get('evidence')):
-            weak.append(twin[0]['evidence'])
-        effect = _effect(r, seeds if branch == 'depth' else (), unit)
-        if effect:
-            line += f" | effect {effect}"
-        mismatch = (ruler_notes or {}).get(r['condition']) if r.get('within') != 'reference' else None
-        if mismatch:
-            line += f" | {mismatch[0]}"
-        pairing = _pairing(r)
-        if pairing:
-            line += f" | {pairing}"
-        gate = _gate_note(r, src)
-        if gate:
-            line += f" | {gate}"
-        # pairs without a value (pair_contrast n_missing): the verdict is over the others, said on both layers
-        partial = (f"{r['missing']}; judged on the others" if r['verdict'] not in ('not_evaluable',) + tuple(NO_REPLICATES)
-                   and not _empty(r.get('missing')) else '')
-        if partial:
-            line += f" | {partial}"
-        lines.append(line)
-        if graded:
-            extra = [] if said.startswith(DISAGREE) or _empty(r.get('margin')) else [_margin_text(r)]
-            # the numbers are given (on the same-depth branch the seeds' rows hold them, the merged row leaves them empty)
-            if r['verdict'] in NO_REPLICATES and any(not _empty(x.get('across_min')) for x in src):
-                extra.append(f"across {_lo_hi(src, 'across_min', 'across_max')}")
-            if pairing:
-                extra.append(pairing)
-            if gate:
-                extra.append(gate)
-            extra += [partial] if partial else []
-            if branch == 'depth' and r['verdict'] == 'uncertain' and not _empty(r.get('margin_max')):
-                extra = [f"{int(float(r['n_seeds']))} seeds, margin {span(r['margin'], r['margin_max'])}"]
-            if twin and twin[0]['verdict'] != r['verdict'] and not said.startswith(DISAGREE):
-                extra.append(f"{BRANCH_EN[other]} {_tier(twin[0])}")
-            extra += [mismatch[1]] if mismatch else []
-            brief.append((r, (f'{effect} ' if effect else '') + said + (f" ({'; '.join(extra)})" if extra else '')))
-            continue
-        extra = [] if _empty(r.get('margin')) else [f"margin {num(r['margin'])}"]
-        if branch == 'depth' and r['verdict'] == 'uncertain' and not _empty(r.get('margin_max')):
-            extra[-1:] = [f"{extra[-1] if extra else 'margin'}, {int(float(r['n_seeds']))} seeds {span(r['margin'], r['margin_max'])}"]
-        if twin and twin[0]['verdict'] != r['verdict']:
-            extra.append(f"{BRANCH_EN[other]} {PAIR.get(twin[0]['verdict'], twin[0]['verdict'])}")
-        brief.append((r, (f'{effect} ' if effect else '') + PAIR.get(r['verdict'], r['verdict']) + (f" ({'; '.join(extra)})" if extra else '')))
-    if any(str(r.get(c, '')).lstrip('-').lower() in ('inf', 'infinity') for r in rows
-           for c in ('across_min', 'across_max', 'within_reference_max', 'within_condition_max', 'margin')):
-        notes.add('inf is a log ratio against a count of 0 (one sample of the pair has none: every one lost or gained)')
-    by_condition = {}
-    for r in _combined(rows, branch):
-        by_condition.setdefault((r['analysis'], r['condition']), set()).add(r['verdict'])
-    if any(len(v) > 1 for v in by_condition.values()):
-        notes.add('the windows or distance bands of one condition give different verdicts')
-    notes |= set(_weak_note(weak))
-    if _pairing_note(rows):
-        notes.add(_pairing_note(rows))
-    return lines, _by_condition(brief, several), notes
-
-
-def _dist(x):
-    """A log-bin edge as printed: 126kb, 1Mb, 2.51Mb (edges of fixed log bins are not round numbers)."""
-    x = float(x)
-    return f'{x / 1e6:.3g}Mb' if x >= 1e6 else f'{x / 1e3:.3g}kb' if x >= 1e3 else f'{x:.3g}bp'
-
-
-RUN_WORDS = {'more': 'more contacts than the control', 'less': 'fewer contacts than the control'}
-
-
-def _runs(m, rows, items, root, branch):
-    """First-screen lines of a measure judged per log distance bin (registry `runs`: decay_ratio): per condition, the
-    adjacent bins with the same verdict and direction joined into one distance range, so the card says at which
-    distances the condition has more contacts than the control, at which fewer, and where it stays within replicate
-    variation. Direction: the sign of the condition's log2 ratio (registry runs.ratios table, sample empty; against the
-    paired control when the verdict row judged declared pairs, else the control mean; on same depth the mean over the
-    seeds). A bin beyond variation counts toward a range whether clear or marginal, the line says how many of each;
-    with no replicates the ranges follow the sign of the ratio alone and say so."""
-    item = _item(items, m['runs']['ratios'])
-    ratios = _rows(Path(root) / item['path']) if item else []
-    lines = ['declared pair not used: ' + reason for reason in dict.fromkeys(
-        x['not_evaluable'] for x in ratios if not _empty(x.get('not_evaluable'))
-        and (x.get('branch') or 'main') == branch)]
-    for condition in dict.fromkeys(r['condition'] for r in _combined(rows, branch)):
-        bins = sorted((r for r in _combined(rows, branch) if r['condition'] == condition), key=lambda r: float(r['low_bp']))
-        runs = []
-        for r in bins:
-            against = 'paired' if r.get('paired') == 'paired' else 'control_mean'
-            own = [float(x['log2_ratio']) for x in ratios if x['condition'] == condition and _empty(x.get('sample'))
-                   and x.get('against') == against and (x.get('branch') or 'main') == branch
-                   and float(x['low_bp']) == float(r['low_bp']) and not _empty(x.get('log2_ratio'))]
-            ratio = sum(own) / len(own) if own else float('nan')
-            way = 'more' if ratio > 0 else 'less' if ratio < 0 else ''
-            v = r['verdict']
-            if v == BEYOND and way and (r.get('strength') == 'weak' or _singles(r)):
-                kind = way + ' (one side single)'
-            elif v == BEYOND and way:
-                kind = way
-            elif v == BEYOND_HALVES and way:
-                kind = way + ' (split halves)'
-            elif v in NO_REPLICATES and way:
-                kind = way + ' (no replicates)'
-            elif v == WITHIN:
-                kind = 'within'
-            elif v == WITHIN_HALVES:
-                kind = 'within (split halves)'
-            else:
-                kind = _tier_words(r)
-            if runs and runs[-1]['kind'] == kind:
-                runs[-1]['bins'].append((r, ratio))
-            else:
-                runs.append(dict(kind=kind, bins=[(r, ratio)]))
-        parts = []
-        for run in runs:
-            where = f"{_dist(run['bins'][0][0]['low_bp'])}–{_dist(run['bins'][-1][0]['high_bp'])}"
-            n = len(run['bins'])
-            values = [x for _, x in run['bins'] if math.isfinite(x)]
-            ratio = f", log2 ratio {span(f'{min(values):.3g}', f'{max(values):.3g}')}" if values else ''
-            kind = run['kind']
-            if kind in RUN_WORDS:
-                clear = sum(1 for r, _ in run['bins'] if r.get('strength') != 'marginal')
-                said = (RUN_WORDS[kind] if clear else f"marginally {RUN_WORDS[kind]} (not a clear change)")
-                grade = (f"; {clear} clear, {n - clear} marginal" if clear and clear < n else '')
-                parts.append(f"{said} at {where} ({n} bin{'s' if n > 1 else ''}{ratio}{grade})")
-            elif kind.endswith(' (split halves)') and kind.split()[0] in RUN_WORDS:
-                # beyond split-half noise only: counting noise, never a clear change (pair_contrast)
-                parts.append(f"weak evidence: {RUN_WORDS[kind.split()[0]]} at {where}, beyond split-half noise only "
-                             f"(counting noise, not replicate variation; {n} bin{'s' if n > 1 else ''}{ratio})")
-            elif kind.endswith(' (one side single)'):
-                # beyond the replicates of one side, the other one sample: weak at most (pair_contrast)
-                parts.append(f"weak evidence: {RUN_WORDS[kind.split()[0]]} at {where} "
-                             f"({_one_side(run['bins'][0][0])}; {n} bin{'s' if n > 1 else ''}{ratio})")
-            elif kind == 'within (split halves)':
-                parts.append(f"within split-half noise at {where} ({n} bin{'s' if n > 1 else ''})")
-            elif kind.endswith('(no replicates)'):
-                parts.append(f"{RUN_WORDS[kind.split()[0]]} at {where}, no replicates to judge it against "
-                             f"({n} bin{'s' if n > 1 else ''}{ratio})")
-            elif kind == 'within':
-                parts.append(f"within replicate variation at {where} ({n} bin{'s' if n > 1 else ''})")
-            else:
-                parts.append(f"{kind} at {where} ({n} bin{'s' if n > 1 else ''})")
-        lines.append(f"- {condition}: " + '; '.join(parts))
-    return lines
-
-
-def _num_key(value):
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return value
-
-
-def _main_tolerance(rows, items, root):
-    """(main tolerance_bp, every tolerance_bp in order) of a verdict table read at several match tolerances
-    (replicate_retention tolerance_sweep_bins): the main one is the one its pair table marks main_tolerance, else the
-    first the verdict table lists (the pair table writes the main tolerance first). (None, [..]) with one tolerance."""
-    tols = list(dict.fromkeys(_num_key(r['tolerance_bp']) for r in rows if not _empty(r.get('tolerance_bp'))))
-    if len(tols) < 2:
-        return None, tols
-    for item in items:
-        path = Path(root) / item['path']
-        if not path.is_file():
-            continue
-        with open(path, newline='') as f:
-            reader = csv.DictReader(f, delimiter='\t')
-            if not {'tolerance_bp', 'main_tolerance'} <= set(reader.fieldnames or []):
-                continue
-            marked = {_num_key(r['tolerance_bp']) for r in reader if str(r['main_tolerance']).lower() in ('true', '1')}
-        if len(marked) == 1:
-            return marked.pop(), tols
-    return tols[0], tols
-
-
-def _pair_rows(items, root):
-    """The pair table rows of a measure read at several tolerances (the table with main_tolerance), and its chance
-    baseline rows (chance_baseline/... with random_mean), [] when the measure delivers none."""
-    pairs, chance = [], []
-    for item in items:
-        path = Path(root) / item['path']
-        if not path.is_file():
-            continue
-        rows = _rows(path)
-        if not rows:
-            continue
-        if 'main_tolerance' in rows[0] and not pairs:
-            pairs = rows
-        elif 'random_mean' in rows[0] and 'tolerance_bp' in rows[0] and not chance:
-            chance = [r for r in rows if _matches(r, item.get('where') or {})]
-    return pairs, chance
-
-
-def _tolerance_lines(rows, branch, main, tols, pairs, chance):
-    """How a verdict read at several match tolerances moves with the tolerance, on both layers: one line per condition
-    and the other analysis dimensions (window), each tolerance (narrowest first) with its verdict, the cross-condition values and, when
-    the measure delivers it, the chance level of the same pairs at that tolerance (random_mean: chance retention rises
-    with the tolerance). Returns (lines, notes)."""
-    lines, notes, groups = [], set(), {}
-    for r in _combined(rows, branch):
-        key = (r.get('analysis'), r['condition'], *(r.get(k) for k in ('window_bp', 'flank_bp', 'low_bp', 'high_bp')))
-        groups.setdefault(key, []).append(r)
-    several = len({r['analysis'] for r in rows}) > 1
-    for key, members in groups.items():
-        members.sort(key=lambda r: float(r['tolerance_bp']))   # from the narrowest tolerance up
-        first = members[0]
-        rest = {k: v for k, v in first.items() if k != 'tolerance_bp'}
-        who = ' '.join(x for x in (first['condition'], first['analysis'] if several else '', ident(rest)) if x)
-        words = [_tier(r) if _graded(r) else PAIR.get(r['verdict'], r['verdict']) for r in members]
-        same = len(set(words)) == 1   # the same words at every tolerance: said once, after the numbers
-        parts = []
-        for r, said in zip(members, words):
-            seeds = _seeds(rows, r) if branch == 'depth' else []
-            src = seeds if seeds and _empty(r.get('across_min')) else [r]
-            text = (f"{bp(r['tolerance_bp'])}{' (main)' if _num_key(r['tolerance_bp']) == main else ''}"
-                    + ('' if same else f" {said},") + f" across {_lo_hi(src, 'across_min', 'across_max')}")
-            if chance and pairs:
-                across = {(p['sample_a'], p['sample_b']) for p in pairs
-                          if p.get('condition_a') == r.get('reference_condition') and p.get('condition_b') == r['condition']}
-                level = [c for c in chance if (c.get('sample_a'), c.get('sample_b')) in across
-                         and c.get('branch', 'main') == branch and _same_cell(c.get('tolerance_bp'), r['tolerance_bp'])
-                         and all(_same_cell(c.get(k), r.get(k)) for k in ('window_bp',) if not _empty(r.get(k)))]
-                if level:
-                    text += f", chance {_lo_hi(level, 'random_mean', 'random_mean')}"
-            parts.append(text)
-        verdicts = {r['verdict'] for r in members}
-        tail = (f'every tolerance: {words[0]}' if same else
-                'the same verdict at every tolerance, not equally clear' if len(verdicts) == 1 else
-                'the verdict changes with the tolerance')
-        if len(verdicts) > 1:
-            notes.add('the verdict depends on the match tolerance (the tolerance lines give each one)')
-        lines.append(f"- {who}: " + '; '.join(parts) + f" ({tail})")
-    head = (f"By match tolerance (main reading {bp(main)}; the others, tolerance_sweep_bins, beside it; "
-            'across = the cross-condition pairs' + ('; chance = the same pairs at random positions' if chance else '') + '):')
-    return [head] + lines, notes
-
-
-def _pairing(r):
-    """What a line adds about pairing (pair_contrast paired): the all-pairs verdict where it differs from the paired
-    one, the pairs' direction when they disagree, a condition left unpaired; '' otherwise (that the verdicts are
-    paired is said once, in the card's note: _pairing_note)."""
-    paired = r.get('paired') or ''
-    if paired.startswith('unpaired'):
-        return paired + ', judged on every pair'
-    if paired != 'paired':
-        return ''
-    other, said = r.get('unpaired_verdict') or '', []
-    if r.get('paired_direction') == 'mixed':
-        said.append('the pairs change in different directions')
-    if other and other != r['verdict']:
-        said.append(f"on every pair (unpaired): {PAIR.get(other, other)}"
-                    + ('' if _empty(r.get('unpaired_margin')) else f", margin {num(r['unpaired_margin'])}"))
-    return '; '.join(said)
-
-
-def _paired_numbers(text):
-    """The numbers of a pair_contrast paired_change / paired_log2_ratio cell ('S1 +0.5; S2 -0.2'): [0.5, -0.2]."""
-    out = []
-    for part in str(text or '').split('; '):
-        try:
-            out.append(float(part.rsplit(' ', 1)[-1]))
-        except ValueError:
-            pass
-    return out
-
-
-def _effect(r, seeds=(), unit=''):
-    """Which way and how far a condition moved, from the declared pairs of its verdict row (pair_contrast
-    paired_change: each treated sample minus its own control, in the measure's unit, and paired_log2_ratio): '↑1.9× (+4.8
-    O/E ratio, 3 of 3 pairs up)', '↓0.52× …', '↕ the pairs differ (…)' when they point both ways. A row without them (no
-    declared pairs, or a same-depth row that only its seeds carry) reads its seeds'; '' when none has them. The verdict
-    line gave only the strength rule's words, which an agent read as "no change" for a fivefold change (11-16)."""
-    rows = [x for x in (r, *seeds) if _paired_numbers(x.get('paired_change'))]
-    if not rows:
-        return ''
-    changes = [_paired_numbers(x['paired_change']) for x in rows]
-    mean = sum(sum(c) / len(c) for c in changes) / len(changes)
-    logs = [_paired_numbers(x.get('paired_log2_ratio')) for x in rows]
-    fold = 2 ** (sum(sum(l) / len(l) for l in logs) / len(logs)) if all(logs) else None
-    flat = [x for c in changes for x in c]
-    suffix = f' {unit}' if unit else ''
-    if any(x > 0 for x in flat) and any(x < 0 for x in flat):
-        return f"↕ the pairs change in different directions ({', '.join(f'{x:+.3g}' for x in changes[0])}{suffix})"
-    up = mean > 0
-    return (f"{'↑' if up else '↓'}{f'{fold:.2g}×' if fold else ''} ({mean:+.3g}{suffix}, "
-            f"all {len(changes[0])} pair{'s' if len(changes[0]) > 1 else ''} {'up' if up else 'down'})")
-
-
 def _pair_depth_ratios(depths, samples):
     """[(a, b, deeper / shallower)] of every pair of the samples whose depth is known."""
     have = [x for x in samples if depths.get(x)]
     return [(a, b, max(depths[a], depths[b]) / min(depths[a], depths[b])) for i, a in enumerate(have) for b in have[i + 1:]]
 
 
-def _ruler_depth_notes(receipt, conditions, reference):
-    """{condition: (note, short note)} for a condition whose own replicate pairs are in the ruler (within: both) and
-    differ in depth by more than the reference's replicate pairs do (the depth rule's baseline, receipt depth_plan
-    depths): the ruler then holds a depth mismatch that widens it, and a change read against it can look like none
-    (overview, Auxin R1/R2 at 7.68× against control pairs at 1.30×). {} when the plan has no depths or no reference."""
-    plan = receipt.get('depth_plan') or {}
-    depths = next((p['depths'] for p in plan.values() if isinstance(p, dict) and p.get('depths')), {})
-    used = set((receipt.get('how') or {}).get('samples', {}).get('matrices') or [])
+def _original_depth_notes(depths, conditions, reference):
+    """Report within-condition library depth gaps beyond the reference's gap, before matching depths."""
     if not depths or not reference:
         return {}
     by = {}
     for sample, condition in conditions.items():
-        if sample in used and condition:
+        if sample in depths and condition:
             by.setdefault(condition, []).append(sample)
     base = [x[2] for x in _pair_depth_ratios(depths, by.get(reference, []))]
     if not base:
@@ -945,31 +395,10 @@ def _ruler_depth_notes(receipt, conditions, reference):
     for condition, samples in by.items():
         over = [x for x in _pair_depth_ratios(depths, samples) if condition != reference and x[2] > max(base)]
         if over:
-            names = ', '.join(f'{a}–{b} {ratio:.2f}×' for a, b, ratio in over)
-            out[condition] = (f"the ruler holds {condition}'s own replicate pair{'s' if len(over) > 1 else ''} {names}, deeper apart "
-                              f"than the control's replicate pairs (up to {max(base):.2f}×): a depth mismatch that widens the ruler, "
-                              f"so a change read against it can look smaller",
-                              f"ruler has a depth-mismatched pair ({max(x[2] for x in over):.2f}× vs control ≤{max(base):.2f}×)")
+            a, b, ratio = max(over, key=lambda pair: pair[2])
+            out[condition] = (f"Original-library depth mismatch for {condition}: "
+                              f"{a}–{b} {ratio:.2f}× (control pairs up to {max(base):.2f}×).")
     return out
-
-
-def _pairing_note(rows):
-    """One note per card: the verdicts read each sample against its own control, and which pairs."""
-    pairs = list(dict.fromkeys(p for r in rows if r.get('paired') == 'paired' and not _empty(r.get('pairs'))
-                               for p in r['pairs'].split('; ')))
-    left = list(dict.fromkeys(r['paired'].split(' for ', 1)[1] for r in rows
-                              if str(r.get('paired') or '').startswith('unpaired: no pair by replicate number for ')))
-    if any(r.get('pair_by') == 'replicate' for r in rows) and (pairs or left):
-        # pairs made from the replicate numbers (pair_by=replicate): an assumption, said as one, with who was left out
-        return ("paired by replicate number, an assumption: the registry gives no pairing, so each compared sample is "
-                "judged against the control sample of the same replicate number (parameter pair_by=replicate)"
-                + (f": {', '.join(pairs)}" if pairs else '')
-                + (f"; not paired (no control sample of the same replicate number), so judged on every pair: "
-                   f"{', '.join(left)}" if left else ''))
-    if not pairs:
-        return ''
-    return ("paired: each compared sample is judged against its own control (registry paired_control or batch, "
-            f"parameter paired_controls; {{}} compares every pair): {', '.join(pairs)}")
 
 
 # measures that compare the sample labels with the maps (sample_grouping's labels line, condition_separation)
@@ -977,7 +406,7 @@ LABEL_CHECKS = ('sample_grouping', 'condition_separation')
 
 
 def _labels_unchecked(made, names, n_conditions):
-    """One line on top of the page when every judged comparison reads no clear change and nothing in the run compares
+    """One line on top of the page when every judged comparison is within replicate variation and nothing in the run compares
     the sample labels with the maps: a wrong label gives that page too (11-15: two samples swapped between control and
     treated read within replicate variation on every boundary card; the SCC label check named the swap on the run
     that had it). A state of the run, said; nothing is withheld."""
@@ -985,14 +414,14 @@ def _labels_unchecked(made, names, n_conditions):
     if n_conditions < 2 or not judged or not all(made[n]['within_only'] for n in judged) \
             or any(n in names for n in LABEL_CHECKS):
         return []
-    return [f"Labels not checked this run: all {len(judged)} judged measures read no clear change, and no measure here "
+    return [f"Labels not checked this run: all {len(judged)} judged measures are within replicate variation, and no measure here "
             "compares the sample labels with the maps. A wrong label reads the same way (the mislabelled sample widens "
             "the replicate pairs); sample_grouping checks the labels on the same samples (its labels line).", '']
 
 
 # the labels line's statuses that put a line on top of the page: a relabelling every SCC reading agrees on, or sample
 # names naming another condition. Not groups_differ or labels_unsettled (conditions alike on the map, or a grouping
-# that follows the draw): a cross-condition question whose answer is "no clear change" reads that way too, and saying
+# that follows the draw): a cross-condition question whose answer is "within replicate variation" reads that way too, and saying
 # "check the labels" there would be a false alarm (11-15 replay: the conditions of one experiment, labels right)
 LABELS_IN_DOUBT = ('labels_disagree', 'names_disagree')
 
@@ -1007,7 +436,7 @@ def _labels_in_doubt(delivered, names, root):
     path = Path(root) / item['path'] if item else None
     if not path or not path.is_file():
         return []
-    rows = [r for r in _rows(path) if r.get('level') == 'dataset']
+    rows = [r for r in _stream(path) if r.get('level') == 'dataset']
     primary = [r for r in rows if r.get('branch') == 'depth'] or [r for r in rows if r.get('branch') == 'main'] or rows
     hit = [r for r in primary if r.get('status') in LABELS_IN_DOUBT]
     if not hit:
@@ -1045,7 +474,7 @@ def _batch_structure(delivered, names, root):
     path = found.get('library_batches.tsv')
     if not path or not path.is_file():
         return []
-    dataset = [r for r in _rows(path) if r.get('level') == 'dataset']
+    dataset = [r for r in _stream(path) if r.get('level') == 'dataset']
     note = _shared_group_note(dataset[0]) if dataset else []
     rows = [r for r in dataset if r.get('status') == 'possible_batch_structure']
     if not rows:
@@ -1053,7 +482,7 @@ def _batch_structure(delivered, names, root):
     hit = rows[0]
     by_feature = {}
     table = found.get('group_features.tsv')
-    for r in _rows(table) if table and table.is_file() else []:
+    for r in _stream(table) if table and table.is_file() else []:
         if not _empty(r.get('mean')):
             by_feature.setdefault(r['feature'], {})[r['library_group']] = float(r['mean'])
     spread = sorted(((max(v.values()) - min(v.values()), f) for f, v in by_feature.items() if len(v) > 1), reverse=True)[:3]
@@ -1078,13 +507,13 @@ def _weak_note(texts):
         split += ruler.group(1).split(' and ') if ruler else []
         other += [] if hit else [t]
     names, split = list(dict.fromkeys(names)), list(dict.fromkeys(split))
-    said = ([f"weak evidence: {', '.join(names)} {'has' if len(names) == 1 else 'each have'} a single sample, so the "
+    said = ([f"single sample: {', '.join(names)} {'has' if len(names) == 1 else 'each have'} a single sample, so the "
              "variation between its replicates is not seen" + ('' if len(names) == 1 else ' (for each)')] if names else [])
     said += ([f"split halves: the noise ruler of {', '.join(split)} is the difference between two random halves of "
               f"{'its' if len(split) == 1 else 'each'} sample's reads (split-half pseudoreplicates: half depth, counting "
               "noise only, not the variation between biological replicates, which is usually larger). Where no real "
-              "replicate pair is in the threshold the verdict is against that counting noise and is weak evidence at "
-              "most: pseudoreplicates reflect sampling variation only and are the most reproducible pairs there are, "
+              "replicate pair is in the threshold the verdict is against that counting noise only: "
+              "pseudoreplicates reflect sampling variation only and are the most reproducible pairs there are, "
               "an upper bound of reproducibility, not a stand-in for biological replicates (HiCRep, Yang et al. 2017 "
               "Genome Res 27:1939; Yardimci et al. 2019 Genome Biol 20:57)"] if split else [])
     return said + other
@@ -1119,7 +548,7 @@ def _classed(rows, branch, other, why=None):
             line += f" | {BRANCH_EN[other]} {'the same' if same else CLASS_EN.get(twin[0]['status'], twin[0]['status'])}"
             if not same:
                 notes.add('the two depth branches give different classes')
-        weak = '' if _empty(r.get('evidence')) else ' (weak evidence)'
+        weak = '' if _empty(r.get('evidence')) else ' [single sample side]'
         weak_texts += [r['evidence']] if weak else []
         lines.append(line + weak)
         if 'strength' in r and not _empty(r.get('strength')):
@@ -1138,8 +567,8 @@ NOT_A_CLASS = ('uncertain', 'not_evaluable', 'no_replicates')   # statuses that 
 
 
 def _class_said(r, twin, branch, other, why=None):
-    """A combined verdict's class in the card's words with how clear it is (its `strength`): clear, or marginal
-    naming the marginal verdict. When the other depth branch gives another class: both classes with what each rests on
+    """A combined verdict's class in the card's words with the margins it rests on; a margin below its replicate-pair
+    spread is named as data (its `strength` marginal), a single-sample side as a flag; no strength word (D6). When the other depth branch gives another class: both classes with what each rests on
     (its verdicts against the reference and against the treated condition) and which branch the plan reads
     (_read_branch); when one of the two gives no class at all (no replicates: nothing to judge against), it is said so
     and is not called a disagreement (Rao, 2026-11-16: a same-depth "weak evidence, no replicates" beside a full-depth
@@ -1151,13 +580,12 @@ def _class_said(r, twin, branch, other, why=None):
     parts = basis(r)
     cls = CLASS_EN.get(r['status'], r['status'])
     if r['strength'] == 'marginal':
+        # data, not a grade (D6): which margin is smaller than its replicate-pair spread
         which = ' and '.join(x for x, side in (('vs reference', 'reference'), ('vs treated', 'treated'))
                              if r.get(f'strength_to_{side}') == 'marginal')
-        base = f"{cls}, marginal: the verdict {which} is within its replicate-pair spread, so the class could change ({parts})"
-    elif r['strength'] == 'clear':
-        base = f"{cls}, clear ({parts})"
-    elif r['strength'] == 'weak':   # a verdict with a single-sample side on its split halves: never clear
-        base = f"{cls}, weak evidence: a side has a single sample ({parts})"
+        base = f"{cls} ({parts}; margin {which} below its replicate-pair spread)"
+    elif r['strength'] == 'weak':   # a verdict with a single-sample side on its split halves
+        base = f"{cls} [single sample side] ({parts})"
     else:
         base = f"{cls} ({parts})"
     if twin is None or twin['status'] == r['status']:
@@ -1182,6 +610,69 @@ def _class_said(r, twin, branch, other, why=None):
 # bare detail(...) copied from a card is reported as "no such tool".
 DETAIL_TOOL = 'mcp__hicagent__detail'
 VALUE_LINES = 12   # a descriptive measure's card shows at most this many lines of its number; the rest by name of table
+COVERAGE_PREFIX = 'Not shown here (more rows: per chromosome, per sample, per position, other branches and seeds): '
+COVERAGE_LIMIT = 480
+_CARD_READS = ContextVar('card_reads', default=None)
+_RECEIPT = ContextVar('card_receipt', default={})       # the run's receipt, for the plain name of a step
+
+
+def _compact(chroms):
+    """chr16, chr30, chr31, chr32 -> 'chr16, chr30–32' (a run of numbered chromosomes of one prefix is a range)."""
+    out, run = [], []
+    def flush():
+        if len(run) > 2:
+            out.append(f"{run[0][0]}{run[0][1]}–{run[-1][1]}")
+        else:
+            out.extend(f"{p}{n}" for p, n in run)
+        run.clear()
+    for name in chroms:
+        m = re.fullmatch(r'(\D*)(\d+)', str(name))
+        if m and (not run or (run[-1][0] == m.group(1) and run[-1][1] + 1 == int(m.group(2)))):
+            run.append((m.group(1), int(m.group(2))))
+            continue
+        flush()
+        if m:
+            run.append((m.group(1), int(m.group(2))))
+        else:
+            out.append(str(name))
+    flush()
+    return ', '.join(out)
+
+
+def skipped_note(receipt, measure):
+    """The skipped-chromosome note of every step that feeds `measure` (receipt steps[].skipped_chroms: a chromosome with no
+    balanceable bin, left out with a data note; downstream steps read the same map), printed on the card next to its number lines:
+    `(chr16, chr30–32 skipped: no balanceable bins)`. '' when no step of the measure skipped one."""
+    owners = (receipt or {}).get('step_owners') or {}
+    rows = [job for job in (receipt or {}).get('steps') or [] if job.get('skipped_chroms') and measure in owners.get(job['id'], ())]
+    skipped = {}
+    for job in rows:
+        skipped.setdefault(job['skipped_chroms'].get('why') or 'no balanceable bins', []).extend(job['skipped_chroms']['chroms'])
+    return '; '.join(f"({_compact(list(dict.fromkeys(chs)))} skipped: {why})" for why, chs in skipped.items())
+
+
+def plain_step(receipt, step_id):
+    """A step said by the measure it belongs to, never by its internal path (F1 item 6)."""
+    from hicagent.asset_api import plain_step as plain
+    return plain(receipt or _RECEIPT.get(), step_id)
+
+
+def _coverage_read(path, where, mode, fields=()):
+    reads = _CARD_READS.get()
+    table = reads.get(path) if reads is not None and mode else None
+    return table.read(where, mode, fields) if table is not None else ()
+
+
+def _table_paths(item, root):
+    return [Path(root) / path for path in item.get('paths') or [item['path']]]
+
+
+def _table_label(item, path=None):
+    # Render actual delivery links while retaining the registry key for matching a card's readings.
+    if path is None:
+        return ', '.join(_table_label(item, p) for p in item.get('paths') or [item['path']])
+    parts = Path(path).parts
+    return Path(*parts[2:]).as_posix() if parts[:1] == ('result',) and len(parts) > 2 else item['table']
 
 
 def _matches(row, where):
@@ -1212,23 +703,13 @@ def _reference(params):
     return values.pop() if len(values) == 1 else None
 
 
-def _select(m, spec, item, root, render, params, prune=lambda rows: rows):
-    """(branch, rows) of a card_value or a rule reading: the delivered table's rows the spec's where picks (default
-    the delivered item's where; {column: {not: value}} excludes), its `reference` keeps ({column: same}) or leaves out
-    ({column: other}) the rows of the run's reference condition (no filter when the run has none), prune drops more;
-    rows with a branch column are read on the measure's main branch as judged cards are (same depth when the registry
-    makes it the main reading and it ran, else full depth; an empty branch is full depth: a merged table's full-depth
-    part may lack the column)."""
-    rows = [r for r in _rows(Path(root) / item['path']) if _matches(r, spec.get('where') or item.get('where') or {})]
-    reference = _reference(params)
-    if spec.get('reference') and reference is not None:
-        rows = _by_reference(rows, spec['reference'], reference, params)
-    rows = prune(rows)
-    branch = None
-    if rows and 'branch' in rows[0]:
-        branch = _branch_of(m, rows, render)
-        rows = [r for r in rows if (r['branch'] or 'main') == branch]
-    return branch, rows
+def _selected_rows(spec, item, root, params, where, *, mode='values'):
+    for path in _table_paths(item, root):
+        yield from _filtered_rows(path, where, spec.get('reference'), _reference(params), params, mode=mode)
+
+
+def _branch(row):
+    return (row['branch'] or 'main') if 'branch' in row else None
 
 
 def _planned(m, chosen=None):
@@ -1239,187 +720,55 @@ def _planned(m, chosen=None):
     return c.get('branch') or ('depth' if m.get('equal_depth_definition') else 'main')
 
 
-def _branch_of(m, rows, render, chosen=None):
-    """The branch a measure's card reads, the same for every reading of it (verdict lines, values, course, grade
-    comparisons): the plan's choice (_planned); when the run has no rows on that branch (a composed run may compute a
-    measure on one branch only), the branch it has. An empty branch cell is full depth."""
-    have = {r.get('branch') or 'main' for r in rows}
+def _choose_branch(m, have, chosen=None):
     want = _planned(m, chosen)
     return want if want in have or not have else sorted(have)[0]
 
 
-def _grouped(spec, rows):
-    """Rows by the spec's rows_by: [(who, rows)]. A rows_by entry is a column (window_bp etc. printed as on judged
-    cards; names maps a column's values to words) or a pair of columns printed a→b (e.g. a step; two *_bp columns
-    print as a distance band, distance band 100kb–1Mb)."""
-    groups = {}
-    for r in rows:
-        groups.setdefault(tuple(tuple(r.get(x, '') for x in c) if isinstance(c, list) else r.get(c, '')
-                                for c in spec['rows_by']), []).append(r)
-    names = spec.get('names') or {}
+def _group_key(spec, row):
+    return tuple(tuple(row.get(x, '') for x in c) if isinstance(c, list) else row.get(c, '')
+                 for c in spec['rows_by'])
 
-    def who(key):
-        parts = []
-        for c, v in zip(spec['rows_by'], key):
-            if isinstance(c, list) and all(x.endswith('_bp') for x in c) and not any(_empty(x) for x in v):
-                parts.append(f'distance ≥{bp(v[0])}' if len(v) == 2 and float(v[1]) < 0   # high_bp -1: no upper end
-                             else 'distance ' + '–'.join(bp(x) for x in v))
-            elif isinstance(c, list):
-                parts.append('→'.join(x for x in v if not _empty(x)))
-            elif c in LABELS and not _empty(v):
-                parts.append(f'{LABELS[c]}{bp(v)}')
-            elif c in (spec.get('bp') or []) and not _empty(v):   # a size column named by the spec: 20000 -> 20kb
-                parts.append(bp(v))
-            elif not _empty(v):
-                parts.append(str((names.get(c) or {}).get(v, v)))
-        return ' '.join(x for x in parts if x)
-    return [(who(key), rs) for key, rs in groups.items()]
+
+def _group_name(spec, key):
+    """Print a rows_by key as on verdict cards, with the registry's names and sizes."""
+    names = spec.get('names') or {}
+    labels = {**LABELS, **(spec.get('labels') or {})}   # labels: a column's own wording, e.g. near_tolerance_bp: 'near = within '
+    parts = []
+    for c, v in zip(spec['rows_by'], key):
+        if isinstance(c, list) and all(x.endswith('_bp') for x in c) and not any(_empty(x) for x in v):
+            parts.append(f'distance ≥{bp(v[0])}' if len(v) == 2 and float(v[1]) < 0
+                         else 'distance ' + '–'.join(bp(x) for x in v))
+        elif isinstance(c, list):
+            parts.append('→'.join(x for x in v if not _empty(x)))
+        elif c in labels and not _empty(v):
+            parts.append(f'{labels[c]}{bp(v)}')
+        elif c in (spec.get('bp') or []) and not _empty(v):
+            parts.append(bp(v))
+        elif not _empty(v):
+            parts.append(str((names.get(c) or {}).get(v, v)))
+    return ' '.join(x for x in parts if x)
+
+
+def _branch_groups(spec, rows, new):
+    """Fold one accumulator per branch and raw rows_by key, in first appearance order."""
+    parts = {}
+    for row in rows:
+        groups = parts.setdefault(_branch(row), {})
+        key = _group_key(spec, row)
+        if key not in groups:
+            groups[key] = new(row)
+        groups[key].add(row)
+    return parts
 
 
 def _capped(lines, table):
     return lines[:VALUE_LINES] + [f"- … {len(lines) - VALUE_LINES} more lines, see {table}"] if len(lines) > VALUE_LINES else lines
 
 
-def _specs(m):
-    """The registry card_value as a list (one spec or several)."""
-    cv = m.get('card_value')
-    return [] if not cv else cv if isinstance(cv, list) else [cv]
-
-
-def _unpaired(rows, how, keys):
-    """A table of sample pairs as one row per sample: unpair {sample: [a, b], condition: [a, b], value: [a, b]}
-    gives each pair row two rows (sample, condition, value of a; of b) with the other columns kept, each sample once
-    per branch, seed and the line's own columns (keys: the card's rows_by)."""
-    pair_columns = {c for cols in how.values() for c in cols}
-    seen, out = set(), []
-    for r in rows:
-        rest = {k: v for k, v in r.items() if k not in pair_columns}
-        for i in (0, 1):
-            new = dict(rest, **{name: r.get(cols[i], '') for name, cols in how.items()})
-            key = tuple(new.get(c) for c in [next(iter(how)), 'branch', 'depth_seed', *keys])
-            if key not in seen:
-                seen.add(key)
-                out.append(new)
-    return out
-
-
-def _shared_support(support):
-    """The support text every line of a value spec has, when they all have the same one (then it is said once beside
-    the table, not on each line); '' when the lines differ or have none."""
-    texts = set(support.values())
-    return texts.pop().strip() if len(texts) == 1 and next(iter(texts)) else ''
-
-
-def _support_rows(cv, rows):
-    """The rows a value line counts its features from: the line's own sample rows (a count-valued line has none)."""
-    return [] if isinstance(cv['value'], dict) else rows
-
-
-def _trans_skipped(rows):
-    """interval_class_contacts with class_trans: the chromosome pairs a sample's trans sums leave out (no finite positive trans
-    expected), from the table's trans_pairs_skipped column; '' when none, or when the table has no such column."""
-    counts = [int(float(r['trans_pairs_skipped'])) for r in rows if not _empty(r.get('trans_pairs_skipped'))]
-    if not counts or not max(counts):
-        return ''
-    few, many = min(counts), max(counts)
-    return (f" [trans: {span(str(few), str(many))} chromosome pair(s) per sample left out of the trans sums, no trans expected "
-            f"for them]")
-
-
-def _support(rows, params):
-    """What a number is the mean over, from the table's own columns: n_eligible of n_features candidate features, and the
-    common_support_id when the table has one (the same features in every sample); for a centre readout the window it
-    averages (the run's center_window). A card that lists a loop or domain strength without it reads as a measurement
-    on every object of the external table (Nora, Rao, the Nakato 2023 time course: 177 candidate pairs, 165 measurable in
-    every sample; 118 candidates, 115 in the common support). '' when the table does not count its features."""
-    left_out = _trans_skipped(rows)
-    if not rows or not all(c in rows[0] for c in ('n_features', 'n_eligible')):
-        return left_out
-    have = [r for r in rows if not _empty(r.get('n_features')) and not _empty(r.get('n_eligible'))]
-    if not have:
-        return ''
-    eligible = span(str(min(float(r['n_eligible']) for r in have)), str(max(float(r['n_eligible']) for r in have)))
-    candidates = span(str(min(float(r['n_features']) for r in have)), str(max(float(r['n_features']) for r in have)))
-    ids = list(dict.fromkeys(r['common_support_id'] for r in have if not _empty(r.get('common_support_id'))))
-    centre = ''
-    w = params.get('center_window')
-    if any('center' in str(r.get('metric', '')) for r in have) and w not in (None, '', []):
-        centre = f"; centre = the {w}x{w} central pixels of each feature, averaged, not one pixel"
-    which = (f"the same features in every sample, common support {', '.join(i[:8] for i in ids)}" if ids
-             else 'features with a finite value, counted per sample')
-    return f" [over {eligible} of {candidates} candidate features ({which}){centre}]" + left_out
-
-
-def _value_lines(m, items, root, render, params=None, dataset=None):
-    """A measure's core numbers (registry card_value, one spec or a list; on a judged card they follow the
-    verdict lines, on a rule card the readings, on a descriptive card they are the card):
-    card_value: {table, where?, reference?, unpair?, rows_by, value, label, names?, bp?, pairs?, each?, of?, mean?,
-    baseline?, baseline_range?, baseline_label?, interval?, interval_label?, also?, against?}
-    - table: one of the measure's delivered tables; where, reference, rows_by, names: as _select and _grouped read them;
-    - unpair: a table of sample pairs read per sample (_unpaired; e.g. value_a/value_b of sample_pair_difference);
-    - value: a column, or {share: column, equals: value} (the share of the line's rows with that value, k/n),
-      {count: rows} (how many rows) or {counts: column, names: {value: label}} (how many rows have each value, in
-      the order of names, and the total; several seeds: each count's range over the seeds) or, when the table
-      already counts, {counts: {column: label}, total: column, other: label?} (each class's column, the rest of the
-      total as `other`, and the total); rows with the column empty are left out;
-    - each: the column (or columns, printed a→b) naming a line's rows, each row's value after its name (default
-      sample, when the table has it and rows_by does not); several seeds of one name give their range;
-    - of: [numerator column, denominator column], printed after the value (0.385 (95/247));
-    - mean: true adds the mean over the named rows (a condition's replicates, equal weight; two names or more);
-    - pairs: [column a, column b]: a table of sample pairs, each unordered pair once and no sample with itself;
-    - baseline: a column of the same rows (e.g. random_mean), baseline_range: [low column, high column];
-    - interval: [low column, high column] of the same rows, printed after the value as (interval_label low to high),
-      e.g. a bootstrap interval; also: [[label, column], ...], other numbers of the same rows, each after its label;
-    - bp: columns whose values are sizes in bp (a value column or a rows_by column), printed as 20kb / 1Mb;
-    - against: another measure's numbers for the same line, after it, and where each side's loops come from (_against).
-    A table with a branch column gives each line both depth branches (full depth …; same depth …), once when they read
-    the same.
-    Returns (source, lines)."""
-    sources, lines = [], []
-    for cv in _specs(m):
-        source, own, _ = _value_spec(m, cv, items, root, render, params or {}, dataset=dataset)
-        if source and source not in sources:
-            sources.append(source)
-        lines += [x for x in own if x not in lines]   # several specs on one undelivered table say it once
-    return '; '.join(sources) or None, lines
-
-
 def _is_reference(who, reference):
     """A brief line's name (a condition, maybe after a window or band) is the run's reference condition's."""
     return bool(reference) and (who == reference or who.endswith(' ' + reference))
-
-
-# a number that stands alone: not the 48 of NIPBLKD_48h or the 2 of Mau2KD (a condition's name is part of the cell)
-FIRST_NUMBER = re.compile(r'(?<![\w.])-?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?:–-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)?(?![\w])')
-SIZE = re.compile(r'(?<![\w.])\d+(?:\.\d+)?(?:kb|Mb|bp)(?!\w)')   # a size as card_value `bp` prints it: 20kb, 1.5Mb
-
-
-def _brief_values(m, items, root, render, params, dataset=None):
-    """The first screen's numbers of a measure: every card_value spec on the measure's main branch only (as its
-    verdict is read), the specs' values for one line group (window × condition …) on one line, each after its label.
-    The other branch, the per-sample values that a condition mean or a condition row stands for, stay on the full
-    card. The lines of the reference (control) condition come after the others: the treated conditions' numbers are
-    the answer, the control's only the ruler of them (a card whose first line was the control's gave the control as the
-    card's reading, 11-16). Returns (source, lines, heads): heads = [(name, first numeric reading, its table)],
-    the treated ones first, for the headline."""
-    sources, merged, empty, cells = [], {}, [], {}
-    reference = _reference(params or {})
-    for cv in _specs(m):
-        source, _, entries = _value_spec(m, cv, items, root, render, params or {}, brief=True, dataset=dataset)
-        if source and source not in sources:
-            sources.append(source)
-        if not entries and not cv.get('optional') and cv['table'] not in {e[0] for e in empty}:
-            empty.append((cv['table'], f"- {cv['table']} has no rows of this measure" if source else f"- {cv['table']} was not delivered this time"))
-        for who, text, cell in entries:
-            merged.setdefault(who, []).append(text)
-            if cv.get('bp') and SIZE.search(cell):   # a size column's number is the size (20kb), not a stray number of a reason beside it
-                cells.setdefault(who, (SIZE.search(cell).group(), cv['table']))
-            elif FIRST_NUMBER.search(cell):
-                cells.setdefault(who, (cell, cv['table']))
-    order = sorted(merged, key=lambda who: _is_reference(who, reference))   # stable: the table's order inside each side
-    lines = [f"- {who + ': ' if who else ''}{'; '.join(merged[who])}" for who in order]
-    heads = [(who, *cells[who]) for who in order if who in cells]
-    return '; '.join(sources) or None, _capped(lines, 'the full card') + [e[1] for e in empty], heads
 
 
 BRANCH_EN = {'main': 'full depth', 'depth': 'same depth'}
@@ -1428,324 +777,46 @@ BRANCH_EN = {'main': 'full depth', 'depth': 'same depth'}
 DISAGREE = 'depth branches disagree'
 
 
-def _branches(spec, item, root, params, prune):
-    """[(branch, rows)] of a card_value: the rows the spec picks (as _select), split by depth branch (full depth
-    first; an empty branch is full depth), or [(None, rows)] for a table without a branch column."""
-    rows = [r for r in _rows(Path(root) / item['path']) if _matches(r, spec.get('where') or {})]
-    reference = _reference(params)
-    if spec.get('reference') and reference is not None:
-        rows = _by_reference(rows, spec['reference'], reference, params)
-    rows = prune(rows)
-    if not rows or 'branch' not in rows[0]:
-        return [(None, rows)]
-    on = lambda r: r['branch'] or 'main'
-    return [(b, [r for r in rows if on(r) == b]) for b in ('main', 'depth') if any(on(r) == b for r in rows)]
+class _ReadingGroup:
+    """The words, seed count and details of a rule reading."""
+
+    def __init__(self, spec, words):
+        self.spec = spec
+        self.words = words
+        self.counts, self.reasons, self.detail = {}, {}, {}
+        self.bars = [{} for _ in spec.get('bars') or ()]
+        self.seeds = set()
+        self.n = self.missing = self.no_replicates = self.clear = 0
+
+    def add(self, row):
+        spec = self.spec
+        self.n += 1
+        value = row.get(spec['column'])
+        word = MISSING if _empty(value) else self.words.get(value, value)
+        self.counts[word] = self.counts.get(word, 0) + 1
+        if _empty(value):
+            self.missing += 1
+            _reason(self.reasons, row)
+        self.no_replicates += value in NO_REPLICATES
+        self.clear += 'clear' in spec and value == str(spec['clear'])
+        if not _empty(row.get('depth_seed')):
+            self.seeds.add(row['depth_seed'])
+        if not _empty(row.get(spec.get('detail'))):
+            self.detail[row[spec['detail']]] = None
+        for (_, pair, column), shown in zip(spec.get('bars') or (), self.bars):
+            if not _empty(row.get(pair)) and not _empty(row.get(column)):
+                shown[f"{row[pair]} ({num(row[column])})"] = None
+
+    def details(self):
+        return list(self.detail) + [f"{label} {', '.join(shown)}"
+                                    for (label, _, _), shown in zip(self.spec.get('bars') or (), self.bars) if shown]
 
 
-def _label(cv, rows):
-    """A card_value's label for one line, its {column} fields filled from the line's own rows (registry `words`:
-    {column: {value: text}}; several values joined by ' / '): what the line reads is said from the table this run
-    wrote, not fixed in the registry (a set called on the pooled control map or on each replicate, 11-15)."""
-    def fill(match):
-        column = match.group(1)
-        values = list(dict.fromkeys(r.get(column, '') for r in rows if not _empty(r.get(column))))
-        words = (cv.get('words') or {}).get(column) or {}
-        return ' / '.join(str(words.get(v, v)) for v in values) or f'{column} not given'
-    return re.sub(r'\{(\w+)\}', fill, cv['label'])
-
-
-def _whole(x):
-    return str(int(x)) if float(x).is_integer() else num(str(x))
-
-
-def _cell(cv, rows, brief=False):
-    """One name's value (or an unnamed line's): the cell, its range over several rows (seeds: 'N seeds'), the
-    numerator and denominator after it."""
-    spec = cv['value']
-    have = [r for r in rows if not _empty(r.get(spec))]
-    if not have:
-        return _missing(rows, spec)
-    gone = [r for r in rows if _empty(r.get(spec))]
-    rows = have
-    cells = [r.get(spec, '') for r in rows]
-    try:
-        text = _lo_hi_bp(rows, spec) if spec in (cv.get('bp') or []) else _lo_hi([{'v': c} for c in cells], 'v', 'v')
-    except ValueError:
-        return ', '.join(dict.fromkeys(cells))
-    seeds = {r.get('depth_seed') for r in rows if not _empty(r.get('depth_seed'))}
-    if len(set(cells)) > 1:
-        text += f' ({len(seeds)} seeds)' if len(seeds) > 1 else f' ({len(rows)} rows)'
-    if gone:   # e.g. one depth seed without a value: the range above is over the others
-        text += f"; {len(gone)} more {'rows' if len(gone) > 1 else 'row'} {_missing(gone, spec)}"
-    if cv.get('of'):
-        a, b = cv['of']
-        frac = lambda c: '–'.join(dict.fromkeys(_whole(float(r[c])) for r in rows if not _empty(r.get(c))))
-        if frac(a) and frac(b):
-            text += f' ({frac(a)}/{frac(b)})'
-    if cv.get('interval'):   # the value's interval from two columns of the same rows (a bootstrap interval)
-        low, high = cv['interval']
-        ends = _lo_hi(rows, low, low), _lo_hi(rows, high, high)
-        if all(e != '—' for e in ends):
-            text += f" ({cv.get('interval_label', 'interval')} {ends[0]} to {ends[1]})"
-    for label, column in cv.get('also') or []:   # other numbers of the same rows, each after its label
-        text += f'; {label} {_lo_hi(rows, column, column)}'
-    if cv.get('baseline'):
-        low_high = None if brief else cv.get('baseline_range')   # the first screen: the baseline's mean; its range on the full card
-        span_ = f", {_lo_hi(rows, *low_high)}" if low_high else ''
-        text += f" ({cv.get('baseline_label', 'random')} {_lo_hi(rows, cv['baseline'], cv['baseline'])}{span_})"
-    return text
-
-
-def _said(cv, rows, keys, brief=False):
-    """A line's value on one branch: named rows (each) one by one, else the cell of all of them; brief with `mean`:
-    the mean over the names and their range (each name's value on the full card)."""
-    spec = cv['value']
-    if isinstance(spec, dict) and 'count' in spec:
-        return str(len(rows))
-    if isinstance(spec, dict) and 'counts' in spec:
-        by_seed = {}
-        for r in rows:
-            by_seed.setdefault(r.get('depth_seed', ''), []).append(r)
-        rng = lambda counts: '–'.join(str(c) for c in sorted(set(counts)))
-        gone = ''
-        if isinstance(spec['counts'], dict):
-            # a table that already holds one count per class (a column each) and the total: the line's row per seed.
-            # A seed whose counts are empty (NaN: e.g. no noise bound, so nothing is classed) is not a seed of
-            # zeros: it is said to be unestimable, with the table's reason (pair_classes, 11-15 variant runs)
-            columns = [*spec['counts'], spec['total']]
-            full = {k: rs for k, rs in by_seed.items() if all(not _empty(r.get(c)) for r in rs for c in columns)}
-            empty = [r for k, rs in by_seed.items() if k not in full for r in rs]
-            if not full:
-                return _missing(empty)
-            if empty:
-                gone = f"; {len(by_seed) - len(full)} seeds {_missing(empty)}"
-            by_seed = full
-            per_seed = {k: {c: sum(int(float(r[c])) for r in rs) for c in columns} for k, rs in by_seed.items()}
-            parts = [f"{label} {rng([v[c] for v in per_seed.values()])}" for c, label in spec['counts'].items()]
-            if spec.get('other'):
-                parts.append(f"{spec['other']} {rng([v[spec['total']] - sum(v[c] for c in spec['counts']) for v in per_seed.values()])}")
-            totals = [v[spec['total']] for v in per_seed.values()]
-        else:
-            present = list(dict.fromkeys(r[spec['counts']] for r in rows))
-            names = dict(spec.get('names') or {v: v for v in present})
-            if not any(str(v) in present for v in names):
-                names = {}   # none of the named classes occurs (e.g. every position no_noise_bound): no row of zeros
-            # a value the line does not name is counted in a bucket of its own, its meaning said, so the parts add
-            # up to the total (one control replicate made every position no_noise_bound and the line read
-            # "weakened 0, within noise 0, strengthened 0")
-            names.update({v: UNNAMED_CLASSES.get(v, OTHER_CLASS.format(v=v)) for v in present
-                          if v not in {str(k) for k in names}})
-            parts = [f"{label} {rng([sum(r[spec['counts']] == str(v) for r in rs) for rs in by_seed.values()])}"
-                     for v, label in names.items()]
-            totals = [len(rs) for rs in by_seed.values()]
-        return (', '.join(parts) + f" (total {rng(totals)}" + (f', {len(by_seed)} seeds)' if len(by_seed) > 1 else ')')
-                + gone)
-    if isinstance(spec, dict):
-        # a share over the rows that have the column: an empty cell is neither the value nor another one
-        have = [r for r in rows if not _empty(r.get(spec['share']))]
-        if not have:
-            return _missing(rows, spec['share'])
-        k = sum(r.get(spec['share']) == str(spec['equals']) for r in have)
-        gone = [r for r in rows if _empty(r.get(spec['share']))]
-        return f'{num(str(k / len(have)))} ({k}/{len(have)})' + (f'; {len(gone)} more {_missing(gone, spec["share"])}' if gone else '')
-    each = cv.get('each', 'sample')
-    cols = (each if isinstance(each, list) else [each]) if each else []
-    name = lambda r: '→'.join(str(r.get(c, '')) for c in cols if not _empty(r.get(c)))
-    if not cols or any(c in keys or c not in rows[0] for c in cols) or not any(name(r) for r in rows):
-        return _cell(cv, rows, brief)
-    named = {}
-    for r in rows:
-        named.setdefault(name(r), []).append(r)
-    # a name whose rows have no value (e.g. a sample's loop length with 0 loops) is said, never dropped: the mean
-    # and range are over the names that have one
-    value_of = lambda rs: [float(r[spec]) for r in rs if not _empty(r.get(spec))]
-    gone = {n: rs for n, rs in named.items() if not value_of(rs)}
-    unsaid = '; '.join(f'{n} {_missing(rs, spec)}' for n, rs in gone.items())
-    valued = {n: rs for n, rs in named.items() if n not in gone}
-    if brief and len(valued) > 1 and all(c.startswith('sample') for c in cols):
-        # names that are samples (or sample pairs) are the line's replicates: the condition's level is their mean
-        # (registry mean) or their range, each sample on the full card; other names (e.g. a peak set's condition)
-        # are what the line compares and stay
-        means = [sum(value_of(rs)) / len(value_of(rs)) for rs in valued.values()]
-        show = bp if spec in (cv.get('bp') or []) else (lambda x: num(str(x)))   # card_value bp: sizes as 20kb
-        lo_hi = (lambda a, b: a if a == b else f'{a}–{b}')(show(min(means)), show(max(means)))
-        # the condition mean is the number of the condition; the two numbers beside it are single samples (an engine run
-        # quoted the lowest sample, 5.19, as the Control mean 5.66, 2026-11-16)
-        text = (f"condition mean {show(sum(means) / len(means))} ({len(valued)} samples; lowest "
-                f"{show(min(means))}, highest {show(max(means))})" if cv.get('mean')
-                else f"{lo_hi} ({len(valued)} samples)")
-        return text + (f'; {unsaid}' if unsaid else '')
-    text = ', '.join(f'{n} {_cell(cv, rs, brief)}' for n, rs in named.items())
-    if cv.get('mean') and len(valued) > 1:
-        means = [sum(value_of(rs)) / len(value_of(rs)) for rs in valued.values()]
-        show = bp if spec in (cv.get('bp') or []) else (lambda x: num(str(x)))
-        text += f'; condition mean {show(sum(means) / len(means))}' + (f' (without {", ".join(gone)})' if gone else '')
-    return text
-
-
-NOT_QC_TAG = ' [not a QC reading here]'
-
-
-def _assembly_chroms(assembly):
-    """The chromosomes a whole-genome reading needs: every autosome and X of the assembly's chromosome table
-    (references/assemblies/<assembly>.yaml), written without the chr prefix; None when the assembly is not registered."""
-    import yaml
-    path = HERE.parent / 'references' / 'assemblies' / f'{assembly}.yaml'
-    table = yaml.safe_load(path.read_text()) if path.is_file() else None
-    if not table or not table.get('chromsizes'):
-        return None
-    sizes = table['chromsizes']
-    sizes = sizes.get('chromsizes', sizes) if isinstance(sizes, dict) else {}
-    return {str(c).removeprefix('chr') for c in sizes} - {'Y', 'M', 'MT'}
-
-
-def _not_qc(cv, items, root, dataset):
-    """For a number that is only a quality reading on the whole genome (registry card_value `whole_genome_only`:
-    {table, where, column, why}): the words that go behind each of its lines when the matrices lack chromosomes of the
-    assembly, else None. The cis fraction is the case: with only some chromosomes in the file most contacts are cis
-    by construction (registry bias of sample_qc, `why` quotes it)."""
-    spec = cv.get('whole_genome_only')
-    assembly = (getattr(dataset, 'raw', None) or {}).get('assembly')
-    item = next((i for i in items if spec and i['table'] == spec['table']), None)
-    needed = _assembly_chroms(assembly) if assembly else None
-    path = Path(root) / item['path'] if item else None
-    if not needed or not path or not path.is_file():
-        return None
-    held = {r[spec['column']].removeprefix('chr') for r in _rows(path) if _matches(r, spec.get('where') or {})}
-    if needed <= held:
-        return None
-    order = lambda c: (not c.isdigit(), int(c) if c.isdigit() else 0, c)
-    return (f"NOT a QC reading here: the matrices hold only chr{', chr'.join(sorted(held & needed, key=order)) or '(none)'} "
-            f"of the {assembly} genome's {len(needed)} chromosomes (without Y and the mitochondrial one); {spec['why']}")
-
-
-def _against(m, cv, rows, root):
-    """What follows a line's own number (registry card_value `against`, only on a line that has one): where it comes
-    from, then another measure's numbers for the same rows_by key, with where those come from.
-    against: {measure, table, where, value, label, difference, spread, source}; source on the card_value and on
-    `against` is the table column naming the loop source (detector and resolution) a number is a count of, which is
-    printed after the numbers. Then: each of that measure's samples by name, on the branch of the line's own rows (an
-    empty branch is full depth); this number minus their mean, only when both sides are the same source (a count read from
-    registered HiCCUPS calls at several resolutions is not a count of the same thing as one cooltools dots calls on a
-    merged map at the analysis resolution, so their difference is not given); and how far apart those samples are
-    themselves (max − min, |log2| of max / min). The loop count on a condition's merged map beside each replicate's own
-    count: how many more the merged map calls when it is the same kind of count, against how much the replicates
-    already differ."""
-    a = cv['against']
-    sources = lambda rs, spec: list(dict.fromkeys(r[spec['source']] for r in rs
-                                                  if spec.get('source') and not _empty(r.get(spec['source']))))
-    own_source = sources(rows, cv)
-    head = f" ({' + '.join(own_source)})" if own_source else ''
-    item = next((i for i in (m.get('borrowed') or {}).get(a['measure'], []) if i['table'] == a['table']), None)
-    if not item:
-        return f"{head}; {a['label']}: not computed this run"
-    keys = [c for c in cv['rows_by'] if isinstance(c, str)]
-    on = lambda r: r.get('branch') or 'main'
-    branches = {on(r) for r in rows}
-    key = {c: rows[0].get(c) for c in keys}
-    theirs = [r for r in _rows(Path(root) / item['path']) if _matches(r, a.get('where') or {})
-              and all(r.get(c) == v for c, v in key.items()) and on(r) in branches and _empty(r.get('depth_seed'))]
-    named = {}
-    for r in theirs:
-        if not _empty(r.get(a['value'])):
-            named.setdefault(r.get('sample', ''), float(r[a['value']]))
-    if not named:
-        return f"{head}; {a['label']}: no value for this line"
-    their_source = sources([r for r in theirs if r.get('sample', '') in named], a)
-    own = [float(r[cv['value']]) for r in rows if not _empty(r.get(cv['value']))]
-    text = head + f"; {a['label']} " + ', '.join(f'{n} {num(str(v))}' for n, v in named.items())
-    text += f" ({' + '.join(their_source)})" if their_source else ''
-    if len(own) == 1 and own_source and own_source == their_source:
-        mean = sum(named.values()) / len(named)
-        text += f"; {a['difference']} {'+' if own[0] - mean > 0 else ''}{num(str(own[0] - mean))}"
-    elif len(own) == 1:
-        text += '; not subtracted: the two counts are not from the same loop source'
-    lo, hi = min(named.values()), max(named.values())
-    if len(named) > 1:
-        ratio = 'one count is 0' if lo == 0 < hi else f"|log2| {num(str(math.log2(hi / lo)))}" if lo > 0 else 'both 0'
-        text += f"; {a['spread']} {num(str(hi - lo))} ({ratio})"
-    else:
-        text += '; one sample, no spread'
-    return text
-
-
-def _value_spec(m, cv, items, root, render, params, brief=False, dataset=None):
-    """(source, full lines, brief entries [(who, text)]) of one card_value spec; brief reads the measure's main
-    branch only and a named line with `mean` as the mean and its range (the names on the full card)."""
-    item = next((i for i in items if i['table'] == cv['table']), None)
-    if not item:
-        return None, [f"- {cv['table']} was not delivered this time"], []
-    keys = [x for c in cv['rows_by'] for x in (c if isinstance(c, list) else [c])]
-
-    def prune(rows):
-        if cv.get('unpair'):
-            rows = _unpaired(rows, cv['unpair'], keys)
-        if isinstance(cv['value'], str) and cv.get('optional'):
-            rows = [r for r in rows if not _empty(r.get(cv['value']))]   # an optional reading without values: no line
-        if cv.get('pairs'):
-            a, b = cv['pairs']
-            seen, kept = set(), []
-            for r in rows:
-                key = frozenset((r[a], r[b]))
-                if r[a] != r[b] and (key, r.get('branch'), r.get('depth_seed')) not in seen:
-                    seen.add((key, r.get('branch'), r.get('depth_seed')))
-                    kept.append(r)
-            rows = kept
-        return rows
-    tag = NOT_QC_TAG if _not_qc(cv, items, root, dataset) else ''   # a whole-genome-only number on a partial genome
-    where = cv.get('where') or item.get('where') or {}
-    if cv.get('unpair'):   # the where reads the table's own columns, before unpairing
-        where = {k: v for k, v in where.items() if k not in cv['unpair']}
-    parts = _branches(dict(cv, where=where), item, root, params, prune)
-    if brief:
-        # the main branch first (the plan's choice), the other only when it reads
-        # differently; each line at the condition's level (_said brief)
-        if _planned(m) == 'depth':
-            parts = sorted(parts, key=lambda x: x[0] != 'depth')
-        said_by, rows_by = {}, {}
-        for b, rows in parts:
-            for who, rs in _grouped(cv, rows):
-                said_by.setdefault(who, {})[b] = _said(cv, rs, keys, brief=True)
-                rows_by.setdefault(who, []).extend(rs)
-        entries = []
-        support = {who: _support(_support_rows(cv, rows_by[who]), params) for who in said_by}
-        shared = _shared_support(support)   # one support for every line: said once, beside the table, not on each line
-        for who, said in said_by.items():
-            texts = list(dict.fromkeys(said.values()))
-            beside = _against(m, cv, rows_by[who], root) if cv.get('against') else ''
-            entries.append((who, _label(cv, rows_by[who]) + ' ' + (('both branches ' if len(said) > 1 else '') + texts[0]
-                            if len(texts) == 1 else '; '.join(f'{BRANCH_EN[b]} {t}' for b, t in said.items())) + beside + tag
-                            + ('' if shared else support[who]), next(iter(said.values()))))
-        branches = ' + '.join(BRANCH_EN[b] for b, _ in parts if b)
-        return ' | '.join(x for x in (branches, cv['table'] + (f' {shared}' if shared else '')) if x), [], entries
-    lines_by, rows_by = {}, {}
-    for branch, rows in parts:
-        for who, rs in _grouped(cv, rows):
-            lines_by.setdefault(who, {})[branch] = _said(cv, rs, keys)
-            rows_by.setdefault(who, []).extend(rs)
-    lines = []
-    support = {who: _support(_support_rows(cv, rows_by[who]), params) for who in lines_by}
-    shared = _shared_support(support)
-    for who, said in lines_by.items():
-        texts = list(dict.fromkeys(said.values()))
-        if len(texts) == 1:
-            text = ('full depth = same depth ' if len(said) > 1 else '') + texts[0]
-        else:
-            text = '; '.join(f'{BRANCH_EN[b]} {t}' for b, t in said.items())
-        beside = _against(m, cv, rows_by[who], root) if cv.get('against') else ''
-        lines.append(f"- {who + ': ' if who else ''}{_label(cv, rows_by[who])} {text}{beside}{tag}"
-                     f"{'' if shared else support[who]}")
-    if not lines and not cv.get('optional'):
-        lines = [f"- {cv['table']} has no rows of this measure"]
-    branches = ' + '.join(BRANCH_EN[b] for b, _ in parts if b)
-    return ' | '.join(x for x in (branches, cv['table'] + (f' {shared}' if shared else '')) if x), _capped(lines, cv['table']), []
-
-
-def _reading_lines(m, items, root, render, params):
+def _reading_lines(m, items, root, catalog, params):
     """A rule-judged measure's machine verdict (registry verdict.reading: the rule made a column of a delivered table,
     one entry per rule): [{label, table, column, words, where?, reference?, rows_by, names?, clear?}].
     One line per rows_by group: with `clear` (the column value the rule asks of every row, e.g. every treated
-    replicate above random), clear when every row of the line has it, else not clear, then how many rows read what;
+    replicate above random), how many rows read what (the count of rows with that value among them);
     without it, the line's reading in words (several rows, e.g. seeds: whether they agree and the counts).
     Returns (source, lines, notes)."""
     lines, notes, sources = [], set(), []
@@ -1755,45 +826,37 @@ def _reading_lines(m, items, root, render, params):
             lines.append(f"- {spec['label']}: {spec['table']} was not delivered this time")
             continue
         # rows without a reading stay: they are counted as unestimable, never dropped from the n of a tally
-        branch, rows = _select(m, spec, item, root, render, params,
-                               (lambda rows: [r for r in rows if not _empty(r.get(spec['column']))]) if spec.get('optional')
-                               else (lambda rows: rows))
+        rows = _selected_rows(spec, item, root, params, spec.get('where') or item.get('where') or {})
+        if spec.get('optional'):
+            rows = (r for r in rows if not _empty(r.get(spec['column'])))
+        words = {**NO_REPLICATES, **(spec.get('words') or {})}
+        parts = _branch_groups(spec, rows, lambda _: _ReadingGroup(spec, words))
+        branch = None if None in parts or not parts else _choose_branch(m, parts)
         source = ' | '.join(x for x in ('reads ' + BRANCH_EN[branch] if branch in BRANCH_EN else '', spec['table']) if x)
         if source not in sources:
             sources.append(source)
-        words = {**NO_REPLICATES, **(spec.get('words') or {})}
         own, clear_any, same = [], False, []   # same: (who, said) of lines without details, to join when all read alike
-        for who, rs in _grouped(spec, rows):
-            counts = {}
-            for r in rs:
-                word = MISSING if _empty(r.get(spec['column'])) else words.get(r[spec['column']], r[spec['column']])
-                counts[word] = counts.get(word, 0) + 1
-            n = len(rs)
+        for key, reading in parts.get(branch, {}).items():
+            who = _group_name(spec, key)
+            n = reading.n
+            counts = reading.counts
             tally = ', '.join(f'{w} {k}/{n}' for w, k in counts.items())
-            seeds = len({r.get('depth_seed') for r in rs if not _empty(r.get('depth_seed'))})
-            if all(_empty(r.get(spec['column'])) for r in rs):
-                said = _missing(rs, spec['column'])
-            elif 'clear' in spec and all(r[spec['column']] in NO_REPLICATES for r in rs):
+            seeds = len(reading.seeds)
+            if reading.missing == n:
+                said = _missing_reasons(reading.reasons, spec['column'])
+            elif 'clear' in spec and reading.no_replicates == n:
                 said = NO_REPLICATES['no_replicates']
             elif 'clear' in spec:
-                clear = all(r[spec['column']] == str(spec['clear']) for r in rs)
-                said = f"{'clear' if clear else 'not clear'} ({tally})"
+                said = tally   # the rows of each reading, counted (D6: no clear / not clear word)
             elif len(counts) == 1:
                 said = next(iter(counts)) + (f' ({seeds} seeds agree)' if seeds > 1 else f' ({n} rows agree)' if n > 1 else '')
             else:
                 said = f"not consistent ({tally})"
                 notes.add('the depth seeds disagree' if seeds > 1 else 'the rows of one line read differently')
-            details = list(dict.fromkeys(r[spec['detail']] for r in rs if spec.get('detail') and not _empty(r.get(spec['detail']))))
-            # the pairs a bar is set by (registry `bars`: [[label, pair column, value column]]): which pair of samples
-            # the threshold of the verdict comes from, with its value, so "not separable" is read against that pair
-            for label, pair_column, value_column in spec.get('bars') or []:
-                shown = list(dict.fromkeys(f"{r[pair_column]} ({num(r[value_column])})" for r in rs
-                                           if not _empty(r.get(pair_column)) and not _empty(r.get(value_column))))
-                if shown:
-                    details.append(f"{label} {', '.join(shown)}")
+            details = reading.details()
             own.append(f"- {who + ': ' if who else ''}{spec['label']} {said}" + (f" ({'; '.join(details)})" if details else ''))
             same.append((who, said) if who and not details else None)
-            clear_any = clear_any or ('clear' in spec and all(r[spec['column']] == str(spec['clear']) for r in rs))
+            clear_any |= reading.clear == n
         if not own and spec.get('optional'):   # a reading the registry marks optional: no rows, no line
             continue
         if len(own) > 2 and None not in same and len({said for _, said in same}) == 1:
@@ -1811,155 +874,6 @@ def _reading_lines(m, items, root, render, params):
 
 def _item(items, table):
     return next((i for i in items if i['table'] == table or i['table'].endswith('/' + table)), None)
-
-
-def _main_rows(m, rows, render):
-    """The rows a card reads: the measure's main branch (_branch_of) and, with several seeds, the merged row."""
-    if rows and 'branch' in rows[0]:
-        branch = _branch_of(m, rows, render)
-        rows = [r for r in rows if (r.get('branch') or 'main') == branch]
-        merged = [r for r in rows if _empty(r.get('depth_seed'))]
-        if branch == 'depth' and merged:
-            rows = merged
-    return rows
-
-
-def _course_lines(m, items, root, render, ruler=None):
-    """The measure's time course on its main branch (trajectory_steps summary, when condition_order was given): one
-    line per analysis, its shape (monotonic / plateau / non-monotonic / no change) and how clear it is."""
-    item = _item(items, 'trajectory_steps/summary.tsv')
-    path = Path(root) / item['path'] if item else None
-    if not path or not path.is_file():
-        return []
-    # every course of a run shares trajectory_steps' tables, one analysis each: the delivered item's where, else
-    # the analysis of the measure's verdict (or of the measure its course is, course_of)
-    key = m.get('course_of') or (m['verdict'].get('result_key') if isinstance(m.get('verdict'), dict) else None)
-    where = item.get('where') or ({'analysis': key} if key else {})
-    rows = [r for r in _rows(path) if _matches(r, {k: v for k, v in where.items() if k in r or k != 'analysis'})]
-    if not rows or 'shape' not in rows[0]:
-        return []
-    out = []
-    for r in _main_rows(m, rows, render):
-        calls = r['calls'].split()
-        moving = [c for c in calls if c in ('up', 'down')]
-        shape = SHAPE.get(r['shape'], r['shape'])
-        if r['shape'] in ('monotonic', 'plateau') and moving:
-            shape += (' increase' if moving[0] == 'up' else ' decrease') if r['shape'] == 'monotonic' else \
-                f" ({'rises' if moving[0] == 'up' else 'falls'} on some steps, holds on the others)"
-        tier = {'clear': 'clear', 'marginal': 'marginal: a step that decides the shape is within its replicate-pair '
-                'range, so the shape could change', 'not_clear': 'not clear',
-                'weak': 'weak evidence: a step has a condition with a single sample'}.get(r['strength'], r['strength'])
-        who = ident(r)
-        out.append(f"- Trend{' ' + who if who else ''} over {r['order']}: {shape}, {tier} (steps: {', '.join(calls)})")
-    return out + _step_lines(m, items, root, render, where, ruler or {})
-
-
-def _between_lines(m, items, root, render, chosen=None):
-    """Two conditions compared with each other (pair_contrast between.tsv, switch between_conditions), one line per pair
-    and analysis, in the words of the verdict against the control: the table of the same rule, ruler and strength, its
-    reference_condition the first of the two named. Nothing without the table or rows of this measure."""
-    v = m.get('verdict')
-    item = next((i for i in items if i['table'].endswith('pair_contrast/between.tsv')), None)
-    if not (isinstance(v, dict) and v.get('by') == 'pair_contrast' and item):
-        return []
-    path = Path(root) / item['path']
-    rows = _picked(_rows(path), item.get('where'), v['result_key']) if path.is_file() else []
-    if not rows:
-        return []
-    branch = _branch_of(m, rows, render, chosen)
-    several = len({r['analysis'] for r in rows}) > 1
-    out = ['Two conditions compared with each other (the rule, ruler and words of the verdict against the control):']
-    for r in _combined(rows, branch):
-        said = _tier(r) if _graded(r) else PAIR.get(r['verdict'], r['verdict'])
-        within = f"within {r['reference_condition']} {_lo_hi([r], 'within_reference_min', 'within_reference_max')}"
-        if r.get('within') != 'reference':
-            within += f"; within {r['condition']} {_lo_hi([r], 'within_condition_min', 'within_condition_max')}"
-        noise = '' if _empty(r.get('noise')) else f", {_range_word(r)} {num(r['noise'])}"
-        out.append(f"- {r['reference_condition']} against {_who(r, several)}: {said} | across {_lo_hi([r], 'across_min', 'across_max')}; "
-                   f"{within} | margin {num(r['margin'])}{noise}"
-                   + (f" | {r['evidence']}" if not _empty(r.get('evidence')) else ''))
-    return out if len(out) > 1 else []
-
-
-def _step_lines(m, items, root, render, where, ruler):
-    """One line per course (analysis, window ...): each step's two condition means, the step on the scale of the
-    ruler (registry pair_value: |log2 ratio| when that is a log2 ratio, else the difference) beside the plain
-    difference of the means, and the replicate-pair spreads of the verdict lines on the same scale. A step whose
-    conditions have a single sample has no ruler of its own (trajectory_steps says no_replicates): the range is then
-    named as the reference condition's, for orientation, not a verdict. The listed numbers (means) and the ruler are
-    on different scales for a ratio-valued measure, and a reader sets the plain difference against the log2 ruler
-    unless the card gives both (the Nakato 2023 time course, 2026-11-16)."""
-    item = _item(items, 'trajectory_steps/steps.tsv')
-    path = Path(root) / item['path'] if item else None
-    kind = render.pair_scale(m)
-    if not path or not path.is_file() or kind is None:
-        return []
-    rows = [r for r in _rows(path) if _matches(r, {k: v for k, v in where.items() if k in r or k != 'analysis'})]
-    out = []
-    for group in dict.fromkeys(ident(r) for r in rows):
-        steps = [r for r in _main_rows(m, [r for r in rows if ident(r) == group], render) if not _empty(r.get('mean_from'))]
-        if not steps:
-            continue
-        said = []
-        for r in steps:
-            a, b = float(r['mean_from']), float(r['mean_to'])
-            ratio = f"|log2 ratio| {num(str(abs(math.log2(b / a))))}, " if kind == 'log2' and a > 0 and b > 0 else ''
-            said.append(f"{r['from_condition']} -> {r['to_condition']} {num(r['mean_from'])} -> {num(r['mean_to'])} "
-                        f"({ratio}difference {num(r['change'])})")
-        noise = ruler.get((steps[0]['analysis'], group)) or []
-        beside = (f"; the replicate-pair spreads of the verdict lines, on the ruler's scale, are {span(str(min(noise)), str(max(noise)))}"
-                  + ('; steps between single samples have no ruler of their own, the range is for orientation, not a verdict'
-                     if any(r.get('verdict') in NO_REPLICATES for r in steps) else '')) if noise else ''
-        out.append(f"- Steps{' ' + group if group else ''} (condition means, then the step in the ruler's scale and as a plain "
-                   f"difference): {'; '.join(said)}{beside}")
-    return out
-
-
-def _directions(m, items, root, render, params):
-    """{condition: text} where the measure's statistics of the same per-sample quantity (registry `statistics`:
-    {table, key, value, names: {key value: name}}) move in opposite directions against the reference condition
-    (condition mean of each statistic minus the reference's): a change of the judged one is then not clear."""
-    spec = m.get('statistics')
-    item = _item(items, spec['table']) if spec else None
-    reference = _reference(params)
-    if not item or reference is None or not (Path(root) / item['path']).is_file():
-        return {}
-    rows = [r for r in _rows(Path(root) / item['path']) if r.get(spec['key']) in spec['names']
-            and not _empty(r.get(spec['value']))]
-    rows = _main_rows(m, rows, render)
-    means = {}
-    for r in rows:
-        means.setdefault((r['condition'], r[spec['key']]), []).append(float(r[spec['value']]))
-    mean = {k: sum(v) / len(v) for k, v in means.items()}
-    out = {}
-    for condition in {c for c, _ in mean} - {reference}:
-        signs = {}
-        for key, name in spec['names'].items():
-            if (condition, key) in mean and (reference, key) in mean:
-                d = mean[condition, key] - mean[reference, key]
-                if d:
-                    signs.setdefault('down' if d < 0 else 'up', []).append(name)
-        if len(signs) == 2:
-            out[condition] = (f"the statistics move in opposite directions against {reference} ("
-                              + '; '.join(f"{' and '.join(v)} {k}" for k, v in signs.items()) + ')')
-    return out
-
-
-def _reading_means(m, spec, items, root, render):
-    """{(analysis label, condition): mean} of one reading (registry `readings`: {table, where, value, name, unpair?}) on the
-    measure's main branch (all seeds' rows), or None when its table was not delivered. The label is ident() of the
-    row (e.g. the distance band of a per-range reading), '' for one number per sample."""
-    item = _item(items, spec['table'])
-    if not item or not (Path(root) / item['path']).is_file():
-        return None
-    rows = [r for r in _rows(Path(root) / item['path']) if _matches(r, spec.get('where') or {})]
-    if spec.get('unpair'):   # a pair table read as one row per sample, as card_value's unpair
-        rows = _unpaired(rows, spec['unpair'], [])
-    rows = [r for r in rows if not _empty(r.get('sample')) and not _empty(r.get(spec['value']))]
-    by = {}
-    for r in _main_rows(m, rows, render):
-        by.setdefault((ident(r), r['condition']), []).append(float(r[spec['value']]))
-    return {c: sum(v) / len(v) for c, v in by.items()}
 
 
 def _track_samples(spec, samples, rows, reference):
@@ -1985,14 +899,6 @@ def _whose(members, reference):
     return whose + (f" (control condition {reference})" if reference else '')
 
 
-def _reading_name(spec, samples, rows, reference):
-    """A reading's name on the card, with the samples whose E1 groups the bins when it is one shared track."""
-    members = _track_samples(spec, samples, rows, reference)
-    if members is None:
-        return spec['name']
-    return f"{spec['name']} = {_whose(members, reference)}"
-
-
 def _e1_line(m, items, root, params, samples):
     """Which E1 track the measure's numbers and verdict read (registry `e1_used`: {says, track?, table?}): one line
     "E1 used: …", the shared track's samples filled into {pooled} (_track_samples; `table` gives the fallback rows),
@@ -2002,164 +908,34 @@ def _e1_line(m, items, root, params, samples):
         return []
     reference = _reference(params)
     item = _item(items, spec['table']) if spec.get('table') else None
-    rows = _rows(Path(root) / item['path']) if item and (Path(root) / item['path']).is_file() else []
+    rows = _stream(Path(root) / item['path']) if item and (Path(root) / item['path']).is_file() else ()
     members = _track_samples(spec, samples or {}, rows, reference) if spec.get('track') else None
-    return ['E1 used: ' + spec['says'].replace('{pooled}', _whose(members, reference))]
+    track = {'gc': 'GC', 'gene_density': 'gene density'}.get(params.get('orientation_track'))
+    phasing = f' phased by {track}' if track else ''
+    return ['E1 used: ' + spec['says'].replace('{pooled}', _whose(members, reference)).replace('{phasing}', phasing)]
 
 
-def _secondaries(spec):
-    """The secondary readings of a registry `readings` entry: one spec, or a list of them (loop strength: the centre
-    O/E with two readings over the loop's local background)."""
-    second = spec.get('secondary')
-    return second if isinstance(second, list) else [second] if second else []
-
-
-def _readings(m, items, root, render, params, samples=None):
-    """Lines of a measure read several ways (registry `readings: {primary: spec, secondary: spec or [spec, ...]}`,
-    each spec {table, where, value, name, short?, track?, why?}): one line naming the primary reading (with the
-    samples whose E1 groups the bins, `track`), why it is primary and the delivered secondaries, then for each secondary and condition one line
-    when it and the primary move in opposite directions against the reference condition (the conclusion then depends
-    on the reading; not said when both are within replicate variation), and one when the two are graded differently
-    by the replicate rule (_reading_grades). Nothing when the primary table was not delivered."""
-    spec = m.get('readings')
-    if not spec:
+def _rests_on(m, how_readings, compared):
+    """The "Rests on" line of the measure (the engine's text, hicagent.readings_text): which reading each axis of the
+    measure's declared `readings:` used and who chose it (the plan's `how.readings` rows of this measure), and what the
+    companion readings showed (`compared`, from _readings_compare). [] when no axis is to be said."""
+    rows = [r for r in how_readings or [] if r.get('measure') == m.get('measure')]
+    if not rows:
         return []
-    primary = _reading_means(m, spec['primary'], items, root, render)
-    # the verdict lines above it are the primary reading's: said in so many words, so the two are not mixed up
-    said = 'Readings (the verdict lines above are the primary)' if isinstance(m.get('verdict'), dict) else 'Readings'
-    if primary is None:
-        return []
-    delivered = [(o, means) for o in _secondaries(spec)
-                 for means in [_reading_means(m, o, items, root, render)] if means is not None]
-    reference = _reference(params)
-    item = _item(items, spec['primary']['table'])
-    rows = _rows(Path(root) / item['path'])
-    first = _reading_name(spec['primary'], samples or {}, rows, reference)
-    why = f". Primary because {spec['primary']['why']}" if spec['primary'].get('why') else ''
-    if not delivered:
-        return [f"{said}: {first} ({spec['primary']['table']}); the secondary was not delivered{why}"]
-    lines = [f"{said}: {first} ({spec['primary']['table']}); "
-             + '; '.join(f"{o['name']} ({o['table']})" for o, _ in delivered) + why]
-    word = lambda d: 'up' if d > 0 else 'down'
-    quiet = _both_within(m, spec, items, root, render)
-    name = lambda x: x.get('short') or x['name']
-    same, graded_all = [], True
-    for second, secondary in delivered:
-        # readings of two different quantities (e.g. a slope and a contact share) have no common direction: only
-        # their grades are compared (registry readings.compare_direction false)
-        pairs = sorted(k for k in set(primary) & set(secondary) if k[1] != reference
-                       and (k[0], reference) in primary and (k[0], reference) in secondary) \
-            if reference is not None and spec.get('compare_direction', True) else []
-        for label, condition in pairs:
-            ref = (label, reference)
-            a, b = primary[(label, condition)] - primary[ref], secondary[(label, condition)] - secondary[ref]
-            if a and b and (a > 0) == (b > 0):
-                same.append(f"{' '.join(x for x in (condition, label) if x)} {word(a)}")
-            # two readings both within replicate variation have no direction to disagree on (seen 11-15 on loop
-            # strength: centre O/E 3.75 -> 3.73 against P2LL 1.81 -> 1.82, both no clear change)
-            if a and b and (a > 0) != (b > 0) and (label, condition) not in quiet.get(second.get('contrast'), set()):
-                who = ' '.join(x for x in (condition, label) if x)
-                lines.append(f"- {who}: the two readings move in opposite directions against {reference} "
-                             f"({name(spec['primary'])}: {word(a)}, mean {num(str(primary[ref]))} -> "
-                             f"{num(str(primary[(label, condition)]))}; {name(second)}: {word(b)}, mean "
-                             f"{num(str(secondary[ref]))} -> {num(str(secondary[(label, condition)]))}); whether {m['title'].lower()} "
-                             f"rose or fell depends on the reading")
-        lines += _reading_grades(m, spec, items, root, render, second=second)
-        graded_all = graded_all and bool(_reading_grades(m, spec, items, root, render, every=True, second=second))
-    # where the readings disagree, how to report it (registry readings.disagree): both, each with its own words, the
-    # primary first; where they agree on every judged condition, one line saying so
-    if len(lines) > 1 and spec.get('disagree'):
-        lines.append(f"- How to report it: {spec['disagree']}")
-    elif len(lines) == 1 and spec.get('agree') and graded_all:
-        lines.append(f"- {spec['agree']}")
-    elif len(lines) == 1 and same and len(delivered) == 1:   # no grade to compare (no replicates): only the direction
-        lines.append(f"- The two readings move the same way against {reference} ({'; '.join(same)} on both); "
-                     "no grade to compare (see the verdict lines)")
-    return lines
+    from hicagent.asset_api import rests_on_line
+    labels = {key: {**{o['name']: o['short'] for o in axis.get('options') or [] if o.get('short')},
+                    **{o['name'] + ' source': o['source'] for o in axis.get('options') or [] if o.get('source')}}
+              for key, axis in (m.get('readings') or {}).items()}
+    line = rests_on_line(rows, compared, labels)
+    return [line] if line else []
 
 
-def _both_within(m, spec, items, root, render):
-    """{secondary contrast key: {(label, condition)}} where the primary and that secondary reading are both judged
-    within replicate variation on the primary's branch (registry readings.<k>.contrast); empty without the verdicts."""
-    item = next((i for i in items if i['table'].endswith('pair_contrast/contrast.tsv')), None)
-    key = spec['primary'].get('contrast')
-    if not key or not item or not (Path(root) / item['path']).is_file():
-        return {}
-    rows = _rows(Path(root) / item['path'])
-    primary = [r for r in rows if r.get('analysis') == key]
-    branch = _branch_of(m, primary, render)
-    within = lambda rs: {(ident(r), r['condition']) for r in _combined(rs, branch) if r.get('verdict') in WITHINS}
-    base = within(primary)
-    return {o.get('contrast'): base & within([r for r in rows if r.get('analysis') == o.get('contrast')])
-            for o in _secondaries(spec) if o.get('contrast')}
-
-
-def _reading_grades(m, spec, items, root, render, every=False, second=None):
-    """The primary and one secondary reading (`second`, by default the registry's only one), each judged against its
-    own replicate variation by the same rule (registry readings.<k>.contrast: the result_key of its pair_contrast
-    verdict, measures/replicate_rule.yaml strength): for each condition, when the two readings' grades differ (e.g.
-    clear change and marginal), one line saying so with both margins and ranges; the same grade with a different size
-    is not said (the lead 11-15: no ratio threshold, the range rule decides), nor two grades both within replicate
-    variation; a grade is the one its verdict line says (the weaker depth branch, _marginal_twin). every: the
-    conditions both readings grade instead (to say that they agree)."""
-    second = second or (_secondaries(spec) or [{}])[0]
-    keys = [spec['primary'].get('contrast'), second.get('contrast')]
-    item = next((i for i in items if i['table'].endswith('pair_contrast/contrast.tsv')), None)
-    if not all(keys) or not item or not (Path(root) / item['path']).is_file():
-        return []
-    rows = _rows(Path(root) / item['path'])
-    own = [[r for r in rows if r.get('analysis') == k] for k in keys]
-    if not own[1]:
-        return []
-    branch = _branch_of(m, own[0], render)
-    graded = [{(ident(r), r['condition']): r for r in _combined(o, branch)
-               if _graded(r) or r['verdict'] in ('uncertain', 'not_evaluable')} for o in own]
-    if every:   # rows with a grade on both readings (a side without replicates has none)
-        return sorted(k for k in set(graded[0]) & set(graded[1])
-                      if graded[0][k]['verdict'] not in NO_REPLICATES and graded[1][k]['verdict'] not in NO_REPLICATES)
-    # each reading graded as its verdict line says it: the weaker of the two depth branches when both give the same
-    # verdict (_contrast; seen 11-15: the centre O/E line said marginal from same depth, its grade comparison clear)
-    other = 'main' if branch == 'depth' else 'depth'
-    twins = [{(ident(r), r['condition']): r for r in _combined(o, other)} for o in own]
-    weaker = lambda r, k, i: _marginal_twin(r, [twins[i][k]] if k in twins[i] else [])
-    tier = lambda r, k, i: _tier(twins[i][k]) if weaker(r, k, i) else _tier(r)
-    out = []
-    for label, condition in sorted(set(graded[0]) & set(graded[1])):
-        k = (label, condition)
-        a, b = graded[0][k], graded[1][k]
-        ta, tb = tier(a, k, 0), tier(b, k, 1)
-        # both within replicate variation (marginal inside and within alike): both say no clear change, nothing to
-        # report two ways (as the direction lines, _readings quiet)
-        if ta != tb and not (a['verdict'] in WITHINS and b['verdict'] in WITHINS):
-            ta, tb = [t + (f" (marginal on {BRANCH_EN[other]})" if weaker(r, k, i) else '')
-                      for i, (t, r) in enumerate(((ta, a), (tb, b)))]
-            who = ' '.join(x for x in (condition, label) if x)
-            out.append(f"- {who}: the two readings are graded differently ({BRANCH_EN[branch]}; "
-                       f"{spec['primary'].get('short') or spec['primary']['name'].split(',')[0]}: {ta}, {_margin_text(a)}; "
-                       f"{second.get('short') or second['name'].split(',')[0]}: {tb}, {_margin_text(b)})")
-    return out
-
-
-def _few(m, items, root, render):
-    """A note when some sample's statistic rests on few features (registry `features`: {table, where, value, what}):
-    fewer than FEW (the n >= 30 convention for a normal approximation of a mean) on the branch the card reads."""
-    spec = m.get('features')
-    item = _item(items, spec['table']) if spec else None
-    if not item or not (Path(root) / item['path']).is_file():
-        return None
-    rows = [r for r in _rows(Path(root) / item['path']) if _matches(r, spec.get('where') or {})]
-    rows = _main_rows(m, rows, render)
-    # a sample whose count is empty has no count (said as such), not 0 features
-    few = sorted({(r['sample'], int(float(r[spec['value']]))) for r in rows
-                  if not _empty(r.get(spec['value'])) and float(r[spec['value']]) < FEW}, key=lambda x: (x[1], x[0]))
-    none = sorted({r['sample'] for r in rows if _empty(r.get(spec['value']))})
-    if not few and not none:
-        return None
-    if not few:
-        return f"No count of {spec['what']}: {', '.join(none)} ({MISSING}; see {spec['table']})"
-    return (f"Few features: {', '.join([f'{s} {n}' for s, n in few] + [f'{s} without a count' for s in none])} {spec['what']}, fewer than {FEW}: a per-sample "
-            f"median, mean or share from so few {spec['what']} is unstable (the usual n >= {FEW} for a normal "
-            f"approximation of a mean); read changes of this measure as indicative")
+def _rests_on_quality(m, checks):
+    """"Rests on k of n <units> (<fact>: <criterion>); not established: <unit value>, …" for the measure (the engine's text,
+    hicagent.quality): what the run's `quality` check rows (quality.yaml `requires:`) found over the units the measure reads.
+    Read from the receipt's check rows, an engine record of verdicts, never computed here. [] when no row reached the measure."""
+    from hicagent.asset_api import rests_on_quality_line
+    return rests_on_quality_line(checks, m.get('measure'))
 
 
 FULL_ONLY = 'full depth only'
@@ -2167,48 +943,6 @@ NOT_RUN = 'full depth only this time (same depth did not run)'
 UNAVAILABLE = 'full depth only this time (same depth unavailable, the reason is at the top of the page)'
 BOTH = 'full depth + same depth'
 DEPTH_ONLY = 'same depth only this time'
-
-
-def _own_rows(item, root):
-    """The rows of a delivered table that belong to this measure: the delivered item's `where` on the columns the
-    table has (a table several measures share, e.g. pair_contrast/contrast.tsv, keeps only this measure's rows)."""
-    path = Path(root) / item['path']
-    if not path.is_file() or path.suffix != '.tsv':
-        return None
-    with open(path, newline='') as f:
-        reader = csv.DictReader(f, delimiter='\t')
-        if 'branch' not in (reader.fieldnames or []):
-            return None
-        where = {k: v for k, v in (item.get('where') or {}).items() if k in reader.fieldnames}
-        return [r for r in reader if _matches(r, where)]
-
-
-def _depth(m, items, root, render, unavailable=False):
-    """Which depth branches this measure's own delivered rows carry, for the card head: what the tables hold, never
-    what the registry expects (findings3 no. 5: a QC card said full depth only beside a same-depth SCC). From every
-    delivered table with a branch column, the measure's own rows (_own_rows): full depth + same depth (N seeds) /
-    same depth only this time (N seeds; full depth did not run) / full depth only this time (same depth did not run,
-    or unavailable: steps of this run were unavailable because of the data, receipt["unavailable"]) when the measure
-    has a same-depth reading; full depth only when it has none and the tables carry no same-depth rows. The registry
-    only decides which branch the card reads (_branch_of)."""
-    seeds, main = set(), False
-    for item in items:
-        rows = _own_rows(item, root)
-        for r in rows or []:
-            # a table with no branch column of a measure defined at equal depth (depth_difference): its seeds are draws
-            drawn = 'branch' not in r and m.get('equal_depth_definition') and not _empty(r.get('depth_seed'))
-            if r.get('branch') == 'depth' or drawn:   # the merged row across seeds has depth_seed empty (NaN): not a seed
-                seeds.add('?' if _empty(r.get('depth_seed')) else str(int(float(r['depth_seed']))))
-            else:
-                main = True
-    n = len(seeds - {'?'}) or 1
-    if seeds and not main:
-        return f'{DEPTH_ONLY} ({n} seed{"s" if n > 1 else ""}; full depth did not run)'
-    if seeds:
-        return f'{BOTH} ({n} seed{"s" if n > 1 else ""})'
-    if not render.depth_reading(m) and not m.get('equal_depth_definition'):
-        return FULL_ONLY
-    return UNAVAILABLE if unavailable else NOT_RUN
 
 
 def defined_depth(depth, reason):
@@ -2224,41 +958,7 @@ def defined_depth(depth, reason):
 POSITION_COLUMNS = ({'chrom', 'start'}, {'chrom1', 'start1'}, {'feature_id'})
 
 
-def _positions(m, items, root):
-    """The measure's delivered tables with a row per genomic position (coordinate columns chrom/start, chrom1/start1
-    or feature_id): where the request 'which boundaries / loops / bins changed' is answered row by row."""
-    out = []
-    for item in items:
-        path = Path(root) / item['path']
-        if not path.is_file() or item['table'].startswith('plots/'):
-            continue
-        with open(path, newline='') as f:
-            first = next(csv.DictReader(f, delimiter='\t'), None) or {}
-        # a summary table may carry the columns empty (e.g. a common-support region); a position table fills them
-        if any(cols <= first.keys() and not any(_empty(first[c]) for c in cols) for cols in POSITION_COLUMNS) \
-                and item['table'] not in out:
-            out.append(item['table'] + _levels(path, first))
-    return out
-
-
-def _levels(path, first):
-    """What a position table's rows are when it holds both levels: rows of a condition (the `sample` cell empty: the
-    condition's own row, e.g. retained in all / any replicate) and rows of a sample (the `sample` cell filled), the
-    same position repeated at each level. Said by the card so that a count over every row is not read as a count of
-    positions, which counted each position once per level (Nora, 2026-11-16: a boundary set built from every row, noticed
-    only afterwards). '' when the table has one level."""
-    if not {'sample', 'condition'} <= first.keys():
-        return ''
-    with open(path, newline='') as f:
-        cells = [_empty(r.get('sample')) for r in csv.DictReader(f, delimiter='\t')]
-    if all(cells) or not any(cells):
-        return ''
-    return (f" [two levels of row: {sum(cells)} condition rows (`sample` empty: the condition's own row) and {len(cells) - sum(cells)} "
-            f"sample rows (`sample` filled{'; the `level` column says which' if 'level' in first else ''}), each position repeated at each "
-            f"level: count or filter one level, not both]")
-
-
-def _why(m, branch, render, chosen=None):
+def _why(m, branch, catalog, chosen=None):
     """Why the card reads this branch when both ran: the plan's reason (receipt["depth_reads"][measure]["reason"], e.g.
     the depth difference is within replicate variation); else (no plan choice, or the plan's branch has no rows) that
     it is the only branch with rows, or that the measure is defined there."""
@@ -2268,7 +968,6 @@ def _why(m, branch, render, chosen=None):
     if branch == 'depth' and m.get('equal_depth_definition'):
         return 'computed at equal depth, as the measure is defined'
     return 'the only branch with rows of this measure' if c.get('branch') else 'no depth plan recorded; full depth by default'
-
 
 
 def _read_tag(m, depth, branch=None, why=None):
@@ -2285,7 +984,7 @@ def _read_tag(m, depth, branch=None, why=None):
 CHECK_COORDINATES = 'Check the coordinates and the genome assembly first'
 
 
-def _input_check_lines(registry, delivered, root, render, params):
+def _input_check_lines(registry, delivered, root, catalog, params):
     """The coordinate checks the registry hangs on delivered rows (a measure's input_check: a row whose random or
     shifted floor checks the inputs, e.g. the control's own boundaries against the control's peaks, or the fixed
     loops' centre O/E over their shifted control in the control samples). Read wherever the table is delivered (any
@@ -2298,19 +997,25 @@ def _input_check_lines(registry, delivered, root, render, params):
             item = next((i for i in delivered if i['table'] == spec['table']), None)
             if not item:
                 continue
-            _, rows = _select(m, spec, item, root, render, params,
-                              lambda rows: [r for r in rows if not _empty(r.get(spec['column']))
-                                            and r[spec['column']] != 'not_evaluable'])
-            for who, rs in _grouped(spec, rows):
-                off = [r for r in rs if (r[spec['column']] != spec['expect'] if 'expect' in spec
-                                         else float(r[spec['column']]) <= spec['at_most'])]
-                if not off:
+            rows = _selected_rows(spec, item, root, params, spec.get('where') or item.get('where') or {})
+            parts = {}
+            for r in rows:
+                value = r.get(spec['column'])
+                if _empty(value) or value == 'not_evaluable':
                     continue
-                values = ', '.join(
-                    (f"{r[spec['each']]} " if spec.get('each') else '') + num(r[spec['value']])
-                    + (f" (random {num(r[spec['baseline']])}, 95% upper bound {num(r[spec['baseline_high']])})" if spec.get('baseline') else '')
-                    for r in off)
-                lines.append(f"- {who + ' ' if who else ''}{spec['label']} {values}: {spec['says_off']}. {spec['basis']}")
+                groups = parts.setdefault(_branch(r), {})
+                values = groups.setdefault(_group_key(spec, r), [])
+                off = value != spec['expect'] if 'expect' in spec else float(value) <= spec['at_most']
+                if off:
+                    values.append(
+                        (f"{r[spec['each']]} " if spec.get('each') else '') + num(r[spec['value']])
+                        + (f" (random {num(r[spec['baseline']])}, 95% upper bound {num(r[spec['baseline_high']])})"
+                           if spec.get('baseline') else ''))
+            branch = None if None in parts or not parts else _choose_branch(m, parts)
+            for key, values in parts.get(branch, {}).items():
+                if values:
+                    who = _group_name(spec, key)
+                    lines.append(f"- {who + ' ' if who else ''}{spec['label']} {', '.join(values)}: {spec['says_off']}. {spec['basis']}")
     return lines
 
 
@@ -2326,9 +1031,9 @@ def _list_check_lines(registry, receipt, root):
             continue
         seen.add(spec['table'])
         path = Path(root) / folder / spec['table']
-        said = [r[spec['column']] for r in (_rows(path) if path.exists() else []) if not _empty(r.get(spec['column']))]
+        said = dict.fromkeys(r[spec['column']] for r in (_stream(path) if path.exists() else ()) if not _empty(r.get(spec['column'])))
         if said:
-            lines += [f"{spec['label']}:"] + [f'- {x}' for x in dict.fromkeys(said)] + ['']
+            lines += [f"{spec['label']}:"] + [f'- {x}' for x in said] + ['']
     return lines
 
 
@@ -2339,19 +1044,105 @@ def _source_lines(receipt):
     whenever a run has positions: a reused call read as a new one, or a call read as registered calls, changes what
     a count is a count of (R4/R5 11-19)."""
     rows = receipt.get('position_sources') or []
-    if not rows:
-        return []
+    names = {r['object_id']: r['name'] for r in receipt.get('external_sets') or []}
+    unchecked = {}
+    for row in receipt.get('checks') or []:
+        if row['check'] != 'reference_consistent' or not row.get('in_selection', True) or not row.get('unchecked_units'):
+            continue
+        path = Path(row['detail']) if row.get('detail') else None
+        details = json.loads(path.read_text()) if path and path.is_file() else []
+        for verdict in next((r['verdicts'] for r in details if r['key'] == row['key']), []):
+            if verdict['result'] == 'unchecked':
+                ids = verdict['unit'].split(' × ', 2)[:2]
+                unchecked.setdefault(verdict['reason'], {}).update(dict.fromkeys(names.get(oid, oid) for oid in ids))
     out = []
     for r in rows:
         if 'set' in r:
-            out.append(f"- registered set {r['set']} ({r['type']}), read as given by {', '.join(r['read_by'][:3])}"
+            out.append(f"- registered set {r['set']} ({r['type']}), read as given by {', '.join(dict.fromkeys(plain_step(receipt, s) for s in r['read_by']))}"
                        + (f" and {len(r['read_by']) - 3} more steps" if len(r['read_by']) > 3 else ''))
             continue
         on = f" on {', '.join(r['samples'])}" if r['samples'] else ''
         when = (f"reused from {', '.join(r['reused_from'])} (the same step on the same inputs, not computed again)"
                 if r['reused_from'] else 'computed in this run')
-        out.append(f"- {r['step']}: {r['named']}{on}, {when}")
-    return ['Where the positions come from:'] + out + ['']
+        out.append(f"- {plain_step(receipt, r['step'])}: {r['named']}{on}, {when}")
+    resolutions = dict.fromkeys(
+        (job['settings']['domain_bin_size_bp'], job['settings']['loop_bin_size_bp'])
+        for job in receipt.get('steps') or []
+        if job.get('operator') == 'loop_domains' and job.get('status') == 'completed'
+        and 'domain_bin_size_bp' in (job.get('settings') or {}))
+    for domains, loops in resolutions:
+        domain_size = f'{domains:,} bp' if domains is not None else 'unknown resolution'
+        loop_size = f'{loops:,} bp' if loops is not None else 'unknown resolution'
+        out.append(f'- Loop-domain corner matching used domains at {domain_size} and loops at {loop_size}.')
+    if unchecked:
+        out.append('- Chromosome length comparisons left unchecked for ' + '. '.join(
+            f"{', '.join(inputs)} ({reason})" for reason, inputs in unchecked.items()) + '.')
+    return ['Where the positions come from:'] + out + [''] if out else []
+
+
+def _stated_limit_lines(receipt):
+    """What the run said it could not do on this data (receipt dataset_notes from the job's data_notes), one line each:
+    the loop caller's chromosomes and resolutions with no normalization vector or no calls, an Arrowhead call with no domains.
+    The notes are picked by the engine (hicagent.asset_api.run_stated_limits), the same ones the run page shows."""
+    from hicagent.asset_api import run_stated_limits
+    return ['Not called (stated by the run): ' + note for note in run_stated_limits(receipt)]
+
+
+WHY_NOT_CALLED = {'heap': 'Juicer pre had too little heap for KR', 'no vector': 'no normalization vector in the map',
+                  'zoom skipped': 'Juicer pre skipped the zoom', 'filter failed': "HiCCUPS' post-processing filter failed"}
+
+
+def _is_fixed_reference_call(job):
+    """Whether a hiccups_loops step called the fixed reference loops: legacy `params.fixed_reference` when set,
+    otherwise the reference-loops fragment's step id (`*.loops` or `loops`) once fixed_reference is retired."""
+    params = job.get('params') or {}
+    if 'fixed_reference' in params:
+        return bool(params['fixed_reference'])
+    step_id = str(job.get('id') or '')
+    return step_id == 'loops' or step_id.endswith('.loops')
+
+
+def _called_gap_limits(m, steps):
+    """Limits of a measure that reads the fixed reference loops (registry `depends` reference_loops), from the calls
+    that made them (receipt steps[].settings.not_called, hiccups_loops): a chromosome the caller got no vector for at a
+    resolution has no loops there, so it is missing from the positions at that resolution, or altogether when every
+    requested resolution is lost. One limit per call step, the chromosomes with what was lost and why."""
+    if 'reference_loops' not in (m.get('depends') or []):
+        return []
+    out = []
+    for job in steps or ():
+        gaps = (job.get('settings') or {}).get('not_called')
+        if job.get('operator') != 'hiccups_loops' or job.get('status') != 'completed' or not gaps \
+                or not _is_fixed_reference_call(job):
+            continue
+        asked = sorted({int(r) for r in (job.get('params') or {}).get('resolutions') or []})
+        lost = {}
+        for g in gaps:
+            for chrom in ([g['chrom']] if g.get('chrom') else ['every chromosome']):
+                lost.setdefault(chrom, {}).setdefault(g.get('because') or '', set()).update(
+                    [g['resolution']] if g.get('resolution') else asked)
+        parts = []
+        for chrom, reasons in lost.items():
+            resolutions = sorted(set().union(*reasons.values()))
+            kept = [r for r in asked if r not in resolutions]
+            what = ', '.join(f"{', '.join(f'{r / 1000:g}' for r in sorted(rs))} kb ({WHY_NOT_CALLED.get(why, why)})"
+                             for why, rs in reasons.items())
+            parts.append(f"{chrom}: no loops called at {what}; "
+                         + (f"its positions come from {', '.join(f'{r / 1000:g}' for r in kept)} kb only" if kept
+                            else 'it has no positions'))
+        out.append(f"Fixed reference loop positions (read by {m.get('measure') or 'this measure'}) leave out what HiCCUPS could not call: " + '; '.join(parts)
+                   + '. The measure is read on the loops that were called.')
+    return out
+
+
+def _balance_lines(receipt):
+    """Show balancing provenance from completed jobs and nonconvergence recorded by balance steps."""
+    scopes = dict.fromkeys(
+        scope for job in receipt.get('steps') or [] if job.get('status') == 'completed'
+        for scope in (job.get('settings') or {}).get('balance_scope', '').split('; ')
+        if ': recomputed, ' in scope)
+    warnings = (note for note in receipt.get('dataset_notes') or [] if note.startswith('balance did not converge'))
+    return ['Balancing weights: ' + scope for scope in dict.fromkeys([*scopes, *warnings])]
 
 
 def _filter_lines(receipt):
@@ -2392,163 +1183,997 @@ def _side_evidence_lines(registry, names):
             for s, who in missing.items()] + ([''] if missing else [])
 
 
-def card(m, entry, items, root, params, replicates, render, shared, depth=None, chosen=None, samples=None, dataset=None, seen=None,
-         ruler_notes=None):
-    """{'brief': first-screen lines, 'full': the whole card} of one measure. Both start from the same head; the brief
-    one keeps the verdict per condition with its margin, the measure's numbers on its main branch, the figures, the
-    position tables, the limits this run meets and the notes; the full one adds the ranges, seeds, the other branch,
-    each sample's values, every limit the measure registers and its delivered tables."""
+def _parameter_line(spec, params):
+    """Format a card line using resolved parameters and text for absent values."""
+    if any(params.get(name) is None for name in spec['requires']):
+        return None
+    parts = {}
+    fields = defaultdict(lambda: None, params)
+    for name, part in spec['parts'].items():
+        value = params.get(part['param'])
+        if value is None or value == '':
+            parts[name] = part['empty']
+        elif 'by_value' in part:
+            parts[name] = part['by_value'][value]
+        elif part.get('format') == 'bp':
+            parts[name] = bp(value)
+        elif part.get('format') == 'bp_range':
+            parts[name] = '–'.join(bp(bound) for bound in value)
+        else:
+            parts[name] = part['text'].format_map(fields)
+    return spec['text'].format_map(parts)
+
+
+def _parameter_lines(spec, params, steps):
+    if not spec:
+        return []
+    if selector := spec.get('step'):
+        configs = (step['params'] for step in steps
+                   if step.get('operator') == selector['operator']
+                   and step['id'].endswith(selector['id_suffix']))
+    else:
+        configs = (params,)
+    return list(dict.fromkeys(line for config in configs if (line := _parameter_line(spec, config))))
+
+
+# ------------------------------------------------------------------------------------------------ the summary tables
+# Every number a measure card prints comes from its summary step (operators/measure_summary.py): `levels.tsv` (a value per
+# condition, reading, region and scope, with n and the range of the samples) and `contrasts.tsv` (an effect with its interval,
+# a test with p, its floor and q, n per side, the verdict pair_contrast writes today and the flags). The card formats their
+# cells: no mean, ratio, count or ranking is formed here. A number's validity flags (no test, unchecked units, not
+# computable, ...) stand on the line of that number, never only in a note. What a summary does not deliver is not on the
+# card; the measure's tables hold the rest, named by path (each block of lines says its summary table: "details: <path>").
+
+SUMMARY_TABLES = ('levels', 'contrasts')
+SCOPE_KEYS = ('analysis', 'window_bp', 'tolerance_bp', 'flank_bp', 'low_bp', 'high_bp', 'motif_class', 'chroms')
+# the flags of a summary row in the card's words. A flag not listed is printed as written, so no flag is ever dropped
+FLAG_WORDS = {
+    'single_sample_side': 'a side has a single sample',
+    'n_too_small_for_test': 'n too small to test',
+    'outside_replicate_range': "outside the other side's replicate range",
+    'within_replicate_range': "within the other side's replicate range",
+    'unit_positions_not_replicates': 'the test counts positions of pooled maps, not replicates',
+    'p_floor_above_alpha': 'the smallest p this design can give is above 0.05',
+    'split_half_only': 'the noise ruler is the split halves alone (counting noise)',
+    'declared_pairs_partial': 'only some samples have a declared control pair',
+    'not_evaluable': 'not computable',
+    'no_finite_values': 'not computable (no finite value)',
+    'log2_ratio_needs_positive_values': 'not computable (a log2 ratio needs positive values)',
+    'table_not_found': 'not computable (the table was not delivered)',
+    'target_no_rows': 'not computable (no row overlaps the target)',
+    'family_cannot_pass': 'the BH family cannot pass (its p floors are too high for its size)',
+    'no_p_in_source': 'the source table gives no p',
+    'no_second_condition': 'no second condition',
+    'no_reference_range': 'the reference has one sample, so it has no replicate range',
+    'no_declared_table_delivered': 'none of the declared tables was delivered',
+    'unstratified_samples': 'some samples have no cohort (their own stratum)',
+}
+# flags that say how a number was formed, not whether it holds: said once on the title of the block whose rows carry them
+DESCRIPTIVE = {'no_sample_column': 'one pooled value (no sample column)', 'no_condition_column': 'no condition column (one value for the pair of conditions)',
+               'multiple_rows_per_group': 'the mean of several rows', 'multiple_rows_per_sample': 'several rows per sample, their mean',
+               'across_pairs': 'the mean of the cross-condition pairs ending in this condition',
+               'no_pairs_of_this_condition': 'no pair of this condition'}
+# flags said on lines of their own (the headline order and extremes, the companion readings)
+QUIET_FLAGS = ('rank:', 'extreme:', 'reading_direction_differs:', 'reading_verdict_differs:', 'reading_order_differs:', 'not_robust:',
+               'left_out:', 'replicate:')
+EFFECT_WORDS = {'log2_ratio': 'log2 ratio', 'difference': 'difference', 'fold': 'fold over the null'}
+TEST_WORDS = {'rank_sum_positions': 'rank-sum over positions of pooled maps', 'rank_sum_samples': 'exact rank-sum over samples',
+              'replicate_permutation': 'replicate permutation', 'distance_permutation': 'distance permutation',
+              'sign_flip': 'sign-flip over declared pairs', 'van_elteren': 'van Elteren (stratified rank-sum)',
+              'none': 'no test'}
+SUMMARY_LINES = 12   # lines of one block (one quantity's levels, or the per-region tests) a full card prints; the rest by path
+SUMMARY_BRIEF = 4    # the same on the first screen
+
+
+class _Summary:
+    """The summary tables of one measure on this page: levels and contrasts rows (dicts of text cells, as delivered), the
+    receipt's one-line reason for a summary table that was not delivered (an empty summary, no second condition), the
+    delivered paths {kind: path}, and the rows the summary wrote for a declared table missing beside delivered ones
+    (`table_not_found`: no number, one line per table on the card)."""
+
+    def __init__(self, levels=(), contrasts=(), lines=(), paths=None):
+        rows = list(levels), list(contrasts)
+        self.missing = [r for part in rows for r in part if 'table_not_found' in _flags(r)]
+        self.levels, self.contrasts = ([r for r in part if 'table_not_found' not in _flags(r)] for part in rows)
+        self.lines = list(lines)
+        self.paths = dict(paths or {})
+
+    def rows(self):
+        return self.levels + self.contrasts
+
+    def only(self, tag):
+        """The same summary restricted to one reading tag ('' = the primary)."""
+        return _Summary([r for r in self.levels if _companion(r) == tag],
+                        [r for r in self.contrasts if _companion(r) == tag], (), self.paths)
+
+
+def _tsv(path):
+    with open(path, newline='') as f:
+        return list(csv.DictReader(f, delimiter='\t'))
+
+
+def _summary_of(measure, root, folder, receipt):
+    """The delivered summary of `measure`: `<folder>/<measure>_summary_levels/levels.tsv` and `..._contrasts/contrasts.tsv`,
+    and the receipt's not_produced line of a summary table that was not delivered (the summary says why)."""
+    out = _Summary()
+    omitted = receipt.get('not_produced') or {}
+    read = {}
+    for kind in SUMMARY_TABLES:
+        relative = f'{folder}/{measure}_summary_{kind}/{kind}.tsv'
+        path = Path(root) / relative
+        if path.is_file():
+            read[kind] = _tsv(path)
+            out.paths[kind] = f'{measure}_summary_{kind}/{kind}.tsv'   # as detail(section="table", path=...) takes it
+        elif relative in omitted:
+            out.lines.append((kind, str(omitted[relative])))
+    return _Summary(read.get('levels', ()), read.get('contrasts', ()), out.lines, out.paths)
+
+
+def _flags(row):
+    return [f for f in str(row.get('flags') or '').split(';') if f]
+
+
+def _flag_words(flag):
+    if flag.startswith('quality_unchecked:'):
+        # k/n or no_units: the units of the samples a requirement checked and the ones that passed (operators/measure_summary.py)
+        _, fact, share = (flag.split(':') + ['', ''])[:3]
+        if share == 'no_units':
+            word = ('orientation' if any(x in fact for x in ('orient', 'pc1', 'e1')) else
+                    'convergence' if 'converg' in fact else fact.replace('_', ' '))
+            return f'{word} not judged (no applicable units)'
+        k, _, n = share.partition('/')
+        word = ('orientation unchecked' if any(x in fact for x in ('orient', 'pc1', 'e1')) else
+                'not converged' if 'converg' in fact else f'{fact.replace("_", " ")} unchecked')
+        return f'{word}: {k} of {n} units established'
+    if flag.startswith('not_converged'):
+        return 'not converged' + (f" ({flag.split(':', 1)[1]})" if ':' in flag else '')
+    return FLAG_WORDS.get(flag, flag.replace('_', ' '))
+
+
+# {fact: [not-established units]} of the card being built: the receipt's `quality` check rows that reached its measure
+# (quality.not_established: unit, result, measured {sample, region, rho, basis}), so a flagged line names its units
+_QUALITY = ContextVar('quality_units', default={})
+# the samples whose weights the engine recomputed (a layer stored as NaN, rebalanced) that the measure being carded reads
+# (receipt weights_recomputed): the line of a number of such a sample says so
+_RECOMPUTED = ContextVar('weights_recomputed', default=frozenset())
+RECOMPUTED_FLAG = 'weights recomputed by the engine'
+NAMED = 4   # failing units named on one line; the rest are counted (the Rests on line names more)
+
+
+def _quality_units(m, checks):
+    out = {}
+    for row in checks or []:
+        record = row.get('quality') or {}
+        if m.get('measure') in (record.get('measures') or []):
+            for unit in record.get('not_established') or []:
+                out.setdefault(record.get('fact'), {}).setdefault(unit.get('unit'), unit)
+    return {fact: list(units.values()) for fact, units in out.items()}
+
+
+def _unit_said(fact, unit):
+    measured = unit.get('measured') if isinstance(unit.get('measured'), dict) else {}
+    if fact == 'orientation' and 'rho' in measured:
+        rho = measured.get('rho')
+        return f"{unit.get('unit')} ρ {'undefined' if rho is None or _empty(str(rho)) else num(str(rho))}"
+    return str(unit.get('unit'))
+
+
+def _named(fact, row):
+    """'; not established: S1 chr10 ρ 0.017, …' for a row flagged on `fact`: the units of the row's samples (all the
+    requirement's units when the row names no sample, or none of its samples is among them)."""
+    units = _QUALITY.get().get(fact) or []
+    samples = set(filter(None, str(row.get('samples') or '').split(';')))
+    mine = [u for u in units if (u.get('measured') or {}).get('sample') in samples] if samples else []
+    units = sorted(mine or units, key=lambda u: str(u.get('unit')))
+    if not units:
+        return ''
+    said = [_unit_said(fact, u) for u in units[:NAMED]]
+    return '; not established: ' + ', '.join(said) + (f' and {len(units) - NAMED} more' if len(units) > NAMED else '')
+
+
+def _rests_on_words(flag, flags):
+    """`rests_on:<fact>:k/n` (4b-early: on every row of a summary whose requirements include the orientation of E1): said
+    only when it says something the row's other flags do not: 0/0 (no unit judged: a supplied track, neither confirmed nor
+    failed), or k < n without a quality_unchecked flag on the same fact."""
+    _, fact, share = (flag.split(':') + ['', ''])[:3]
+    k, _, n = share.partition('/')
+    if n in ('0', '') and k in ('0', ''):
+        if any(f == f'quality_unchecked:{fact}:no_units' for f in flags):
+            return ''
+        return f'{fact} not judged (no unit judged: a supplied track)'
+    if k != n and not any(f.startswith(f'quality_unchecked:{fact}:') for f in flags):
+        return f'{fact}: rests on {k} of {n} units'
+    return ''
+
+
+def _validity(rows, value_column='value'):
+    """The validity of one printed number, in words, from its summary row(s): every flag the rows carry (bar the ones said
+    on lines of their own), with the units a quality requirement left out named; "not computable" for an empty value;
+    any row `reason` copied from the source table; "rests on k of n units" when a requirement left units out. '' when clean."""
+    said = []
+    reasons = []
+    for r in rows:
+        flags = [f for f in _flags(r) if not f.startswith(QUIET_FLAGS) and f not in DESCRIPTIVE]
+        for f in flags:
+            if f.startswith('rests_on:'):
+                said.append(_rests_on_words(f, flags))
+            elif f.startswith('quality_unchecked:'):
+                said.append(_flag_words(f) + _named(f.split(':')[1], r))
+            else:
+                said.append(_flag_words(f))
+        row_samples = set(filter(None, str(r.get('samples') or '').split(';')))
+        # a row that names no sample (a pooled table: no sample column) rests on every sample the measure read, the rebalanced ones too
+        if _RECOMPUTED.get() & row_samples if row_samples else _RECOMPUTED.get():
+            said.append(RECOMPUTED_FLAG)
+        said = [x for x in said if x]
+        ok, total = r.get('units_ok'), r.get('units_total')
+        if not _empty(ok) and not _empty(total) and float(ok) < float(total) \
+                and not any(f.startswith('quality_unchecked:') or (f.startswith('rests_on:') and _rests_on_words(f, flags))
+                            for f in flags):
+            said.append(f'rests on {num(ok)} of {num(total)} units')
+        if not _empty(r.get('reason')):
+            reasons.append(str(r['reason']).strip())
+    if rows and all(_empty(r.get(value_column)) for r in rows) and not any(w.startswith('not computable') for w in said):
+        said.insert(0, 'not computable')
+    if reasons:
+        why = '; '.join(dict.fromkeys(reasons))
+        replaced = False
+        for i, item in enumerate(said):
+            if item in ('not computable', 'not computable (no finite value)'):
+                said[i] = f'not computable ({why})'
+                replaced = True
+                break
+        if not replaced:
+            said.append(why)
+    return '; '.join(dict.fromkeys(said))
+
+
+def _with_validity(text, rows, value_column='value'):
+    flags = _validity(rows, value_column)
+    return f'{text} [{flags}]' if flags else text
+
+
+def _spec_kind(spec):
+    """The `row_kind` a summary row of this row spec carries (operators/measure_summary.py row_kind)."""
+    where = spec.get('where')
+    if not where:
+        return f"table={spec.get('table', '')}"
+    parts = []
+    for column, want in where.items():
+        op = '='
+        if isinstance(want, dict):
+            want, op = want.get('not'), '!='
+        parts.append(f"{column}{op}{'|'.join(map(str, want)) if isinstance(want, list) else want}")
+    return ','.join(parts)
+
+
+def _labels(m):
+    """{(reading, row_kind, quantity): row spec} of the measure's `summary.rows`, the spec a summary row comes from (its
+    label, `beside`, region columns); a summary written before row_kind named a spec with no `where` has row_kind ''."""
+    out = {}
+    for spec in (m.get('summary') or {}).get('rows') or []:
+        quantity = 'n_rows' if spec.get('count') else spec.get('value')
+        kinds = [_spec_kind(spec)] + ([''] if not spec.get('where') else [])
+        for kind in kinds:
+            out.setdefault((spec.get('reading') or 'primary', kind, quantity), spec)
+            out.setdefault(('*', kind, quantity), spec)
+    return out
+
+
+def _spec_of(labels, row):
+    key = (row.get('row_kind') or '', row.get('quantity') or '')
+    return labels.get((row.get('reading') or 'primary', *key)) or labels.get(('*', *key)) or {}
+
+
+def _label_of(labels, row):
+    return _spec_of(labels, row).get('label') or str(row.get('quantity') or '').replace('_', ' ')
+
+
+def _region_columns(spec):
+    by = [c for c in spec.get('by') or [] if c not in ('condition', 'sample', 'depth_seed') and c not in SCOPE_KEYS]
+    return by + ([spec['count']] if spec.get('count') else [])
+
+
+REFERENCE_COLUMNS = ('reference_condition',)   # a `by` column naming the control of a row's condition: said as control→condition
+
+
+def _region(row, spec=None):
+    """The region of a summary row as printed: its `by` cells, a `_bp` column as a size (chr1 2.5Mb); a reference-condition
+    cell is not a region (_condition says it)."""
+    names = _region_columns(spec or {})
+    out = []
+    for k, x in enumerate(str(row.get('region') or '').split('|')):
+        column = names[k] if k < len(names) else ''
+        if x == '' or column in REFERENCE_COLUMNS:
+            continue
+        try:
+            out.append(bp(x) if column.endswith('_bp') else x)
+        except ValueError:
+            out.append(x)
+    return ' '.join(out)
+
+
+def _condition(row, spec=None):
+    """The condition of a summary row as printed: control→condition when a `by` column names its control."""
+    cond = row.get('condition') or ''
+    names = _region_columns(spec or {})
+    cells = str(row.get('region') or '').split('|')
+    ref = next((cells[k] for k, c in enumerate(names) if c in REFERENCE_COLUMNS and k < len(cells) and cells[k]), '')
+    return f'{ref}→{cond}' if ref and cond else cond or ref
+
+
+def _scope(row):
+    """The window, tolerance, distance band or motif class of a summary row (ident)."""
+    return ident({k: row.get(k, '') for k in SCOPE_KEYS if k != 'analysis'})
+
+
+def _seed(row):
+    return '' if _empty(row.get('depth_seed')) else str(int(float(row['depth_seed'])))
+
+
+def _row_branch(row):
+    return row.get('branch') or 'main'
+
+
+def _companion(row):
+    """The reading tag of a companion row: an axis option (`window:w500k`), a leave-out (`leave_out:without_<sample>`) or a test
+    beside the default (`test:replicate_permutation`); '' for the primary."""
+    tag = row.get('reading') or 'primary'
+    return '' if tag == 'primary' else tag
+
+
+def _group(rows, keys):
+    out = {}
+    for r in rows:
+        out.setdefault(tuple(r.get(k) or '' for k in keys), []).append(r)
+    return out
+
+
+def _seed_span(rows, column):
+    """The column's cells over the depth seeds of one line, as printed: one number when they agree, else lowest–highest (the
+    cells themselves, never a mean)."""
+    cells = [r[column] for r in rows if not _empty(r.get(column))]
+    if not cells:
+        return ''
+    if len({num(c) for c in cells}) == 1:
+        return num(cells[0])
+    return span(min(cells, key=float), max(cells, key=float))
+
+
+def _summary_depth(m, summary, catalog, unavailable=False):
+    """The card head's depth word from the summary rows' branches and seeds (what the delivered numbers hold)."""
+    seeds, main = set(), False
+    for r in summary.rows():
+        if _row_branch(r) == 'depth':
+            seeds.add(_seed(r) or '?')
+        else:
+            main = True
+    n = len(seeds - {'?'}) or 1
+    if seeds and not main:
+        return f'{DEPTH_ONLY} ({n} seed{"s" if n > 1 else ""}; full depth did not run)'
+    if seeds:
+        return f'{BOTH} ({n} seed{"s" if n > 1 else ""})'
+    if not catalog.depth_reading(m) and not m.get('equal_depth_definition'):
+        return FULL_ONLY
+    return UNAVAILABLE if unavailable else NOT_RUN
+
+
+class _Block(tuple):
+    """(title, lines, path) of a block of summary lines, with the summary rows it prints (`rows`) and the pointer lines of the
+    delivered tables placed after it (`pointers`, _place_pointers)."""
+
+    def __new__(cls, title, lines, path, rows=()):
+        block = super().__new__(cls, (title, lines, path))
+        block.rows, block.pointers = list(rows), []
+        return block
+
+
+def _block(title, lines, path, rows=(), key=''):
+    """A block of summary lines under its title, with the summary table and the row key the agent reads them by
+    (`details: <path> <column>=<value> ...`) and the flags of its rows that say how the numbers were formed:
+    (title, lines, path)."""
+    if not lines:
+        return []
+    formed = list(dict.fromkeys(DESCRIPTIVE[f] for r in rows for f in _flags(r) if f in DESCRIPTIVE))
+    return [_Block(title + (f" [{'; '.join(formed)}]" if formed else ''), lines, f'{path} {key}'.strip() if path else '', rows)]
+
+
+def _key(m, rows, *columns):
+    """The row key of a block: the summary columns its rows share (measure, reading, row_kind, quantity)."""
+    parts = [f"measure={m['measure']}"]
+    for column in columns:
+        values = {r.get(column) or '' for r in rows}
+        if len(values) == 1 and next(iter(values)):
+            parts.append(f'{column}={next(iter(values))}')
+    return ' '.join(parts)
+
+
+def _raw_pointer(labels, rows, raw):
+    """For a flagged line: the delivered table its summary row was read from and the key columns (the row spec's table,
+    `where` and `by`), so the agent can look at the units behind the flag."""
+    spec = _spec_of(labels, rows[0]) if rows else {}
+    if not spec.get('table'):
+        return ''
+    where = ' '.join(f"{c}={v if not isinstance(v, dict) else '!' + str(v.get('not'))}" for c, v in (spec.get('where') or {}).items())
+    by = ', '.join(c for c in spec.get('by') or [] if c != 'condition')
+    return f" (raw: {raw.get(spec['table'], spec['table'])}" + (f' {where}' if where else '') + (f'; by {by}' if by else '') + ')'
+
+
+def _pointed(line, labels, rows, raw):
+    """A summary line with the raw table pointer when one of its numbers carries a validity flag."""
+    return line + _raw_pointer(labels, rows, raw) if raw is not None and _validity(rows, 'value' if 'value' in rows[0] else 'effect') else line
+
+
+def _shown(blocks, limit):
+    """The card lines of summary blocks, at most `limit` lines of each; the rest named by the block's path."""
+    out = []
+    for item in blocks:
+        if isinstance(item, str):
+            out.append(item)
+            continue
+        title, lines, path = item
+        out.append(f'{title} (details: {path}):' if path else f'{title}:')
+        out += lines if len(lines) <= limit else \
+            lines[:limit] + [f'- … {len(lines) - limit} more lines, see {path or "the summary"}']
+        out += getattr(item, 'pointers', ())     # after its lines, whatever the limit cut: first_screen keeps them
+    return out
+
+
+# ---- contrasts: the verdict line and the test
+
+CONTRAST_KEYS = ('row_kind', 'quantity', 'region', *SCOPE_KEYS, 'stratum', 'reference', 'condition', 'target', 'test')
+PER_REPLICATE = 'per_replicate'   # operators/measure_summary.py: a row that reads one replicate against the reference's range
+
+
+def _today_row(row):
+    """The summary row as pair_contrast's verdict row (_tier): today_* cells and the single-sample sides from n per side."""
+    singles = [c for c, n in ((row.get('reference'), row.get('n_ref')), (row.get('condition'), row.get('n_cond')))
+               if c and not _empty(n) and float(n) == 1]
+    return {'verdict': row.get('today_verdict') or '', 'strength': row.get('today_strength') or '',
+            'noise': '' if _empty(row.get('today_noise')) else row['today_noise'], 'single_sides': ', '.join(singles),
+            'split_sides': row.get('condition') if 'split_half_only' in _flags(row) else '',
+            'reference_condition': row.get('reference') or '', 'condition': row.get('condition') or '',
+            'evidence': ' and '.join(singles)}
+
+
+def _today(row):
+    """The verdict pair_contrast writes today, in the card's words (_tier); '' when the row carries none."""
+    return _tier(_today_row(row)) if row.get('today_verdict') else ''
+
+
+def _today_margin(rows):
+    margin, noise = _seed_span(rows, 'today_margin'), _seed_span(rows, 'today_noise')
+    if not margin:
+        return ''
+    word = 'split-half spread' if rows[0].get('today_verdict') in (BEYOND_HALVES, WITHIN_HALVES) else 'replicate-pair spread'
+    return f"margin {margin}" + (f"; {word} {noise}" if noise else '')
+
+
+def _test_text(rows):
+    """The design-matched test of one contrast: effect with its interval, the test and its unit, p with its floor, q, n per
+    side and the draws (the seeds' cells as spans); the validity flags in brackets."""
+    r = rows[0]
+    if r.get('design') == 'stated':    # a verdict the table states itself (verdict_of): what it compares, no test of ours
+        return r.get('test_source') or 'the verdict the table states'
+    parts = []
+    effect = _seed_span(rows, 'effect')
+    kind = EFFECT_WORDS.get(r.get('effect_kind') or '', (r.get('effect_kind') or '').replace('_', ' '))
+    if effect:
+        lo, hi = _seed_span(rows, 'ci_low'), _seed_span(rows, 'ci_high')
+        level = '' if _empty(r.get('ci_level')) else f", {num(r['ci_level'])} interval"
+        parts.append(f"effect {effect}{f' ({kind})' if kind else ''}" + (f" [{lo}, {hi}{level}]" if lo and hi else ''))
+    test, unit = r.get('test') or '', r.get('unit') or ''
+    if test == 'source':
+        parts.append((r.get('test_source') or "the operator's own test") + (f" over {unit}" if unit else ''))
+    elif test and test != 'none':
+        parts.append(TEST_WORDS.get(test, test.replace('_', ' ')) + (f" over {unit}" if unit else ''))
+    p = _seed_span(rows, 'p')
+    if p:
+        floor = _seed_span(rows, 'p_floor')
+        parts.append(f"p {p}" + (f" (floor {floor})" if floor else ''))
+        q = _seed_span(rows, 'q')
+        if q and not _empty(r.get('m')) and float(r['m']) > 1:
+            parts.append(f"BH q {q} over {num(r['m'])}")
+    else:
+        parts.append('no test')
+    if not _empty(r.get('n_ref')) or not _empty(r.get('n_cond')):
+        parts.append(f"n {num(r.get('n_ref') or '')} vs {num(r.get('n_cond') or '')}")
+    if not _empty(r.get('n_draws')):
+        parts.append(f"{num(r['n_draws'])} draws")
+    return _with_validity(', '.join(parts), rows, 'effect')
+
+
+def _who_of(labels, r, several_kinds):
+    who = [f"{r['reference']}→{r.get('condition') or ''}" if r.get('reference') else _condition(r, _spec_of(labels, r))]
+    if r.get('stratum'):
+        who.append(f"cohort {r['stratum']}")
+    who += [_scope(r), _region(r, _spec_of(labels, r))]
+    if r.get('target'):
+        who.append(f"target {r['target']}")
+    if several_kinds:
+        who.append(f"[{_label_of(labels, r)}]")
+    return ' '.join(x for x in who if x)
+
+
+def _replicate_lines(labels, summary, branch):
+    """The per-replicate rows (`per_replicate: true` row specs) as lines: for each comparison, region and quantity, each replicate of
+    the condition with its value, the sign of its change against the reference's mean and whether it lies inside the range of the
+    reference's replicates. Descriptive: no direction is claimed from them."""
+    rows = [r for r in summary.contrasts if r.get('test') == PER_REPLICATE and _row_branch(r) == branch and not _seed(r)]
+    several = len({(r.get('row_kind'), r.get('quantity')) for r in rows}) > 1
+    lines = []
+    for _, group in _group(rows, CONTRAST_KEYS).items():
+        said = []
+        for r in sorted(group, key=lambda x: next((f[10:] for f in _flags(x) if f.startswith('replicate:')), '')):
+            name = next((f[10:] for f in _flags(r) if f.startswith('replicate:')), '')
+            effect = float(r['effect']) if not _empty(r.get('effect')) else 0.0
+            sign = 'above' if effect > 0 else 'below' if effect < 0 else 'at'
+            where = ('outside' if 'outside_replicate_range' in _flags(r) else 'inside' if 'within_replicate_range' in _flags(r) else '')
+            where = (f"{where} the {r['reference']} replicate range" if where else 'no reference replicate range (one reference sample)')
+            said.append(f"{name} {num(r['statistic'])}: {sign} the {r['reference']} mean, {where}")
+        r = group[0]
+        range_text = str(r.get('test_source') or '').removeprefix('range of the ').strip()
+        lines.append(f"- {_who_of(labels, r, several)}: " + '; '.join(said) + (f" ({range_text})" if range_text else ''))
+    return lines
+
+
+def _contrast_lines(labels, summary, branch, other, raw=None):
+    """(verdict lines, test lines, notes) of one reading: a verdict line per contrast that carries today's verdict (its
+    words, margin and test; the other branch's verdict beside it; the depth seeds of one line as spans and whether their
+    verdicts agree), and a test line per contrast without one (a per-region effect beside a genome-wide verdict)."""
+    rows = [r for r in summary.contrasts if r.get('test') != PER_REPLICATE]
+    verdicts, tests, notes = [], [], set()
+    several = len({(r.get('row_kind'), r.get('quantity')) for r in rows}) > 1
+    mine = _group([r for r in rows if _row_branch(r) == branch], CONTRAST_KEYS)
+    theirs = _group([r for r in rows if _row_branch(r) == other], CONTRAST_KEYS)
+    for key, group in mine.items():
+        merged = [r for r in group if not _seed(r)] or group
+        who = _who_of(labels, group[0], several)
+        test = _test_text(group)
+        if not merged[0].get('today_verdict'):
+            tests.append(_pointed(f"- {who}: {test}", labels, group, raw))
+            continue
+        said = {_today(x) for x in group if x.get('today_verdict')}
+        words = _today(merged[0])
+        if len(said) > 1:
+            notes.add('the depth seeds disagree')
+        margin = _today_margin(group)
+        line = f"- {who}: {words}" + (f" ({margin})" if margin else '')
+        seeds = sorted({_seed(x) for x in group if _seed(x)})
+        if len(seeds) > 1:
+            line += f" ({len(seeds)} seeds{', agree' if len(said) == 1 else ', disagree'})"
+        twin = [x for x in theirs.get(key, []) if x.get('today_verdict')]
+        if twin:
+            other_said = _today(([x for x in twin if not _seed(x)] or twin)[0])
+            line += f" | {BRANCH_EN[other]} {'the same' if other_said == words else other_said}"
+            if other_said != words:
+                notes.add('the two depth branches give different verdicts')
+        r = merged[0]
+        details = ' '.join(x for x in (summary.paths.get('contrasts', ''), f"reading={r.get('reading') or 'primary'}",
+                                       f"quantity={r.get('quantity')}", f"condition={r.get('condition')}") if x)
+        verdicts.append(_pointed(line + f" | {test} | details: {details}", labels, group, raw))
+    return verdicts, tests, notes
+
+
+# ---- levels: the numbers of each condition
+
+def _level_value(group):
+    """One quantity of one condition as printed: the condition mean with n and the lowest and highest sample, or the one value
+    (one sample, or a pooled table with no sample column); the seeds' cells as spans; its validity flags in brackets."""
+    r = group[0]
+    value = _seed_span(group, 'value')
+    if not value:
+        return _with_validity(MISSING, group)
+    n = r.get('n') or ''
+    seeds = sorted({_seed(x) for x in group if _seed(x)})
+    seeded = f'{len(seeds)} seeds' if len(seeds) > 1 else ''
+    if _empty(n) or float(n) <= 1:
+        sample = '' if _empty(n) or float(n) == 0 or r.get('samples') == r.get('condition') else (r.get('samples') or '1 sample')
+        inner = '; '.join(x for x in (seeded, sample) if x)
+        text = value + (f' ({inner})' if inner else '')
+    else:
+        lo, hi = _seed_span(group, 'value_low'), _seed_span(group, 'value_high')
+        text = f"mean {value} ({seeded + '; ' if seeded else ''}{num(n)} samples, lowest {lo}, highest {hi})"
+    return _with_validity(text, group)
+
+
+LEVEL_LINE = ('condition', 'stratum', *SCOPE_KEYS, 'region', 'target')
+_ORDER = ContextVar('condition_order', default=())
+
+
+def _order_of(condition):
+    """The place of a condition in the run's condition order (condition_order, else conditions); the rest after, as the
+    summary lists them."""
+    order = list(_ORDER.get())
+    return order.index(condition) if condition in order else len(order)
+
+
+def _level_lines(labels, summary, branch, other, reference, raw=None):
+    """(blocks, heads): the levels of one reading, a block per quantity (in the order the summary has them; a `beside`
+    quantity joins the line of the quantity before it), a line per condition, scope and region, the control's last; the
+    other branch beside the card's when both ran. heads: [(who, {label: (number, table)})] of the region-less lines."""
+    rows = summary.levels
+    if not rows:
+        return [], []
+    both = {_row_branch(r) for r in rows} >= {branch, other}
+    kind_of = lambda r: (r.get('row_kind'), r.get('quantity'))
+    leads, beside = [], {}
+    for r in rows:
+        kind = kind_of(r)
+        if kind in leads or any(kind in v for v in beside.values()):
+            continue
+        if _spec_of(labels, r).get('beside') and leads:
+            beside.setdefault(leads[-1], []).append(kind)
+        else:
+            leads.append(kind)
+    blocks, heads = [], {}
+    for kind in leads:
+        mine = [r for r in rows if kind_of(r) == kind]
+        label = _label_of(labels, mine[0])
+        spec = _spec_of(labels, mine[0])
+        lines = []
+        groups = _group(mine, LEVEL_LINE)
+        for key in sorted(groups, key=lambda k: (not _is_reference(k[0], reference), _order_of(k[0]))):
+            group = groups[key]
+            r = group[0]
+            parts = []
+            for b in ([branch, other] if both else [branch]):
+                on = [x for x in group if _row_branch(x) == b]
+                if not on:
+                    continue
+                said = _level_value(on)
+                for extra in beside.get(kind, []):
+                    twin = [x for x in rows if kind_of(x) == extra and _row_branch(x) == b
+                            and tuple(x.get(k) or '' for k in LEVEL_LINE) == key]
+                    if twin:
+                        lead_unit = str(on[0].get('unit') or '').strip()
+                        twin_unit = str(twin[0].get('unit') or '').strip()
+                        unit_tag = f' ({twin_unit})' if twin_unit and twin_unit != lead_unit else ''
+                        said += f"; {_label_of(labels, twin[0])} {_level_value(twin)}{unit_tag}"
+                parts.append((f"{BRANCH_EN[b]} " if both else '') + said)
+                if b == branch and not r.get('region') and not _empty(r.get('value')):
+                    who = ' '.join(x for x in (r.get('condition') or '', _scope(r)) if x)
+                    heads.setdefault(who, {})[label] = (_seed_span(on, 'value'), summary.paths.get('levels', ''))
+            if not parts:
+                continue
+            who = ' '.join(x for x in (_condition(r, spec), f"cohort {r['stratum']}" if r.get('stratum') else '',
+                                       _scope(r), _region(r, spec), f"target {r['target']}" if r.get('target') else '') if x)
+            lines.append(_pointed(f"- {who}: " + ' | '.join(parts), labels, group, raw))
+        blocks.append((label, lines, mine))
+    return blocks, list(heads.items())
+
+
+def _ranked_groups(summary, branch):
+    """{line key: [the rows of one ordered line, in rank order]} of a summary: the quantities `rank:k` ranks inside one scope,
+    region and condition (a headline `order: levels`)."""
+    rows = [r for r in summary.levels if _row_branch(r) == branch and not _seed(r)] or \
+        [r for r in summary.levels if _row_branch(r) == branch]
+    ranked = {id(r): int(f.split(':', 1)[1]) for r in rows for f in _flags(r) if f.startswith('rank:')}
+    return {key: sorted(group, key=lambda x: ranked[id(x)])
+            for key, group in _group([r for r in rows if id(r) in ranked], LEVEL_LINE).items()}
+
+
+def _order_text(labels, group):
+    return ' > '.join(_with_validity(f"{_label_of(labels, x)} {num(x['value'])}", [x]) for x in group)
+
+
+def _headline_lines(m, labels, summary, branch, readings=None):
+    """The measure's declared headline (summary.headline), from the flags the summary sets: `order: levels` the quantities of
+    one line ranked (rank:k), `extremes` the highest and lowest region of each quantity (extreme:max / extreme:min). No
+    ranking is done here. readings: {tag: that reading's summary}: where a reading ranks the quantities in another order than
+    the primary (the primary rows say `reading_order_differs:<tag>`), the primary's line says so, with the reading's order."""
+    head = (m.get('summary') or {}).get('headline') or {}
+    rows = [r for r in summary.levels if _row_branch(r) == branch and not _seed(r)] or \
+        [r for r in summary.levels if _row_branch(r) == branch]
+    out = []
+    if head.get('order'):
+        others = {tag: _ranked_groups(sub, branch) for tag, sub in (readings or {}).items()}
+        for key, group in _ranked_groups(summary, branch).items():
+            r = group[0]
+            who = ' '.join(x for x in (_condition(r, _spec_of(labels, r)), _scope(r), _region(r, _spec_of(labels, r))) if x)
+            line = f"- Order{' in ' + who if who else ''}: " + _order_text(labels, group)
+            changed = {f.split(':', 1)[1] for x in group for f in _flags(x) if f.startswith('reading_order_differs:')}
+            for tag in changed:
+                if key in others.get(tag, {}):
+                    line += f"; order changes under {tag}: " + _order_text(labels, others[tag][key])
+            out.append(line)
+    if head.get('extremes'):
+        groups = {}
+        for r in rows:
+            if any(f.startswith('extreme:') for f in _flags(r)):
+                outer = '|'.join(str(r.get('region') or '').split('|')[:-1])
+                groups.setdefault((r.get('row_kind'), r.get('quantity'), r.get('condition') or '', _scope(r), outer), []).append(r)
+        for (_, _, cond, scope, outer), group in groups.items():
+            said = [_with_validity(f"{word} {str(r.get('region') or '').split('|')[-1]} {num(r['value'])}", [r])
+                    for word, flag in (('highest', 'extreme:max'), ('lowest', 'extreme:min')) for r in group if flag in _flags(r)]
+            who = ' '.join(x for x in (cond, scope, outer.replace('|', ' ')) if x)
+            out.append(f"- {_label_of(labels, group[0])}{', ' + who if who else ''}: " + ', '.join(said))
+    return out
+
+
+def _reading_tags(summary):
+    """The companion readings the summary delivers: axis options (`<axis>:<option>`), in the order of the rows."""
+    return list(dict.fromkeys(_companion(r) for r in summary.rows()
+                              if _companion(r) and not _companion(r).startswith(('leave_out:', 'test:'))))
+
+
+def _compared(summary, branch):
+    """{(axis, option): {status, detail?, disagrees}} for the "Rests on" line, from the flags the summary sets on the primary
+    contrast rows (reading_direction_differs / reading_verdict_differs / not_robust; today's comparison, moved there)."""
+    out = {}
+    primary = [r for r in [*summary.contrasts, *summary.levels] if not _companion(r) and _row_branch(r) == branch]
+    words = {'reading_direction_differs': 'direction changes', 'reading_verdict_differs': 'verdict differs',
+             'reading_order_differs': 'order changes', 'not_robust': 'not robust'}
+    for tag in _reading_tags(summary):
+        axis, _, option = tag.partition(':')
+        found = {}
+        for r in primary:
+            for f in _flags(r):
+                kind, _, flagged = f.partition(':')
+                if flagged == tag and kind in words:
+                    found.setdefault(kind, []).append(
+                        ' '.join(x for x in (r.get('condition') or '', _scope(r), str(r.get('region') or '').replace('|', ' ')) if x))
+        says = [words[k] for k in words if k in found]
+        detail = '; '.join(f"{words[k]}: {', '.join(dict.fromkeys(v))}" for k, v in found.items())
+        out[(axis, option)] = dict(status=' and '.join(says) or 'computed beside',
+                                   **({'detail': detail} if detail else {}), disagrees=bool(says))
+    return out
+
+
+def _block_unit(rows, default_unit=''):
+    """Distinct per-row unit(s) of a level block when they differ from the measure's default unit; '' otherwise."""
+    units = list(dict.fromkeys(str(r.get('unit') or '').strip() for r in rows if not _empty(r.get('unit'))))
+    if not units:
+        return ''
+    if default_unit and units == [str(default_unit).strip()]:
+        return ''
+    return '; '.join(units)
+
+
+def _summary_lines(m, summary, branch, other, reference, raw=None):
+    """(verdict lines, the rest, notes, heads) of the measure's summary: the primary's verdict lines; then the declared
+    headline, the levels, the tests without a verdict, the companion readings, the tests beside the default and the
+    leave-outs, each a block naming its summary table; one line for a summary table that was not delivered."""
+    labels = _labels(m)
+    default_unit = m.get('sample_unit') or m.get('unit') or ''
+    levels_path, contrasts_path = summary.paths.get('levels', ''), summary.paths.get('contrasts', '')
+    primary = summary.only('')
+    verdicts, tests, notes = _contrast_lines(labels, primary, branch, other, raw)
+    blocks, heads = _level_lines(labels, primary, branch, other, reference, raw)
+    # the readings computed beside the primary: each one's summary, for the order the headline says under it and against it
+    beside = {tag: summary.only(tag) for tag in _reading_tags(summary)}
+    rest = _block('Headline', _headline_lines(m, labels, primary, branch, beside), levels_path, primary.levels,
+                  _key(m, primary.levels, 'reading'))
+    for label, lines, rows in blocks:
+        unit = _block_unit(rows, default_unit)
+        title = f'Numbers, {label}' + (f' [{unit}]' if unit else '')
+        rest += _block(title, lines, levels_path, rows, _key(m, rows, 'reading', 'row_kind', 'quantity'))
+        # one-sample conditions with no value: said once, in the table's own words for why (the row's `reason`), not in a
+        # claim of ours about what a measure needs
+        singles = {}
+        for r in rows:
+            if _row_branch(r) == branch and 'no_finite_values' in _flags(r) and not _empty(r.get('n')) \
+                    and float(r['n']) == 1 and r.get('condition'):
+                singles.setdefault(str(r.get('reason') or '').strip(), []).append(r['condition'])
+        for why, conds in singles.items():
+            conds = list(dict.fromkeys(conds))
+            n_single = len(conds)
+            rest.append(f"Summary note: {n_single} {'condition has' if n_single == 1 else 'conditions have'} one sample and no value"
+                        + (f" ({why})" if why else '') + f": {', '.join(conds)}.")
+    tested = [r for r in primary.contrasts if not r.get('today_verdict') and r.get('test') != PER_REPLICATE]
+    rest += _block('Tests without a verdict', tests, contrasts_path, tested, _key(m, tested, 'reading', 'row_kind', 'quantity'))
+    replicates = [r for r in primary.contrasts if r.get('test') == PER_REPLICATE]
+    rest += _block('Per replicate: each replicate of a condition against the reference replicates (descriptive, no test)',
+                   _replicate_lines(labels, primary, branch), contrasts_path, replicates,
+                   _key(m, replicates, 'reading', 'row_kind', 'quantity') + ' test=per_replicate')
+    for tag in dict.fromkeys(_companion(r) for r in summary.rows() if _companion(r)):
+        sub = summary.only(tag)
+        v, t, _ = _contrast_lines(labels, sub, branch, other, raw)
+        b, _ = _level_lines(labels, sub, branch, other, reference, raw)
+        order = [] if tag.startswith(('test:', 'leave_out:')) else _headline_lines(m, labels, sub, branch)
+        per = _replicate_lines(labels, sub, branch)
+        if tag.startswith('test:'):
+            title = f"{tag.split(':', 1)[1].replace('_', ' ')} beside the default test"
+        elif tag.startswith('leave_out:'):
+            title = (f"Without {tag.split(':', 1)[1].removeprefix('without_')} (a quality requirement flags the sample; "
+                     "the same summary with it left out)")
+        else:
+            unit = _block_unit(sub.levels, default_unit)
+            title = f"Reading {tag} (computed beside the primary" + (f"; unit: {unit})" if unit else ')')
+        rest += _block(title, v + t + order + per + [x for _, block, _ in b for x in block], contrasts_path if v or t else levels_path,
+                       sub.rows(), f"measure={m['measure']} reading={tag}")
+    evaluable = {}
+    for r in primary.levels:
+        if _row_branch(r) == branch and not _empty(r.get('evaluable_fraction')):
+            evaluable.setdefault(r.get('condition') or '', r['evaluable_fraction'])
+    if evaluable:
+        rest.append('Evaluable fraction: ' + '; '.join(f"{c} {num(x)}" for c, x in evaluable.items()))
+    left_out = list(dict.fromkeys(
+        str(r['left_out']).strip() for r in primary.levels
+        if _row_branch(r) == branch and not _empty(r.get('left_out'))
+    ))
+    if left_out:
+        rest.append('Left out: ' + '; '.join(left_out))
+    for kind, line in summary.lines:
+        if kind == 'contrasts' and 'mode does not apply' in line and summary.levels:
+            continue   # a descriptive measure: no contrast is declared, the levels say it
+        rest.append(f"Summary {kind}: {line}")
+    missing = {}
+    for r in summary.missing:
+        spec = _spec_of(labels, r)
+        table = spec.get('table') or str(r.get('row_kind') or '').partition('=')[2]
+        missing.setdefault(table, []).append(_label_of(labels, r))
+    for table, said in missing.items():
+        rest.append(f"Not delivered this time: {table} (no summary row for {'; '.join(dict.fromkeys(said))})")
+    return verdicts, rest, notes, heads
+
+
+def _weak_lines(summary, branch):
+    """The single-sample and split-half notes of the card, from the primary contrast rows' n per side and flags."""
+    rows = [r for r in summary.contrasts if not _companion(r) and _row_branch(r) == branch and r.get('today_verdict')]
+    texts = []
+    single = list(dict.fromkeys(c for r in rows for c, n in ((r.get('reference'), r.get('n_ref')), (r.get('condition'), r.get('n_cond')))
+                                if c and not _empty(n) and float(n) == 1))
+    if single:
+        texts.append(f"weak: {' and '.join(single)} {'has' if len(single) == 1 else 'have'} a single sample")
+    split = list(dict.fromkeys(c for r in rows if 'split_half_only' in _flags(r) for c in (r.get('reference'), r.get('condition')) if c))
+    if split:
+        texts.append(f"the noise ruler of {' and '.join(split)} is the difference between two random halves")
+    return _weak_note(texts)
+
+
+def _pairing_from_design(params, summary):
+    """The declared treated/control pairs a paired contrast reads (the plan's comparison_design), once per card."""
+    if not any(r.get('design') == 'paired' for r in summary.contrasts):
+        return ''
+    design = params.get('comparison_design') or {}
+    if isinstance(design, str):
+        try:
+            design = json.loads(design)
+        except ValueError:
+            design = {}
+    pairs = list(dict.fromkeys(f"{control}->{treated}" for c in (design.get('comparisons') or []) if c.get('design') == 'paired'
+                               for treated, control in c.get('pairs') or []))
+    if not pairs:
+        return ''
+    return ("paired: each compared sample is judged against its own control (registry paired_control or batch, "
+            f"parameter paired_controls; {{}} compares every pair): {', '.join(pairs)}")
+
+
+# why a card is "not judged" (the measure compares no conditions): what is true of this measure and this run
+NOT_JUDGED_ONE_CONDITION = ('not judged: one condition, so no between-sample comparison exists; the values are descriptive')
+NOT_JUDGED_KIND = 'not judged (a position set, an intermediate or a description)'
+POSITION_SET_TYPES = {'boundary_set', 'domain_set', 'tad_set', 'gene_set', 'peak_set', 'loop_set', 'motif_set', 'pc1_track'}
+
+
+@functools.lru_cache(maxsize=None)
+def _output_type(fragment, output):
+    """The type of the table or object a fragment's output delivers (fragments/<fragment>/fragment.yaml), None when unknown."""
+    import yaml
+    try:
+        outputs = (yaml.safe_load((HERE.parent / 'fragments' / fragment / 'fragment.yaml').read_text()) or {}).get('outputs') or {}
+    except (OSError, ValueError):
+        return None
+    declared = outputs.get(output)
+    return declared.get('type') if isinstance(declared, dict) else declared
+
+
+def position_or_intermediate(m):
+    """Whether the measure's own output is a position set (boundaries, loops, a PC1 track ...) or an intermediate other
+    measures read (the registry's `feeds`): the measure delivers positions, not values to compare, whatever the conditions."""
+    if m.get('feeds'):
+        return True
+    kind = _output_type(m.get('fragment'), m.get('output')) if m.get('fragment') and m.get('output') else None
+    return kind in POSITION_SET_TYPES
+
+
+def _not_judged_reason(m, n_conditions):
+    """The reason a measure with no verdict is not judged: with one condition there is no between-sample comparison (unless
+    the measure delivers a position set or an intermediate, whose reason is its kind); else the kind of output."""
+    return NOT_JUDGED_ONE_CONDITION if n_conditions == 1 and not position_or_intermediate(m) else NOT_JUDGED_KIND
+
+
+def card(m, entry, items, root, params, replicates, catalog, shared, depth=None, chosen=None, samples=None, dataset=None, seen=None,
+         depth_notes=None, *, method_params=None, measures=None, steps=(), depth_plan=None, how_readings=None, checks=None,
+         summary=None, recomputed=(), n_conditions=None):
+    """{'brief': first-screen lines, 'full': the whole card} of one measure. Its numbers are the cells of the measure's
+    summary (`summary`, _summary_of): the verdict lines from contrasts.tsv, the numbers from levels.tsv, each block naming its
+    table; the head, the parameters, the readings it rests on, the limits and the notes from the registry and the receipt.
+    The full card adds every limit the measure registers and its delivered tables."""
     seen = {} if seen is None else seen
-    depth = depth or _depth(m, items, root, render)
+    summary = summary or _Summary()
+    depth = depth or _summary_depth(m, summary, catalog)
     name = f"== {m['measure']} {m['title']}" + (' (primary)' if entry.get('primary') else '') + \
            (' (side evidence, computed by default)' if entry.get('side') else '') + \
            (f" (switch {entry['when']})" if entry.get('when') else '')
     head = name + f" | {depth}"
+    mode_note = _card_mode(m, params)
     v = m.get('verdict')
-    grouping_note = ''
-    if m['measure'] == 'compartment_strength':
-        groupings = params.get('saddle_groupings', ['shared', 'own'])
-        if groupings == ['shared']:
-            grouping_note = 'Cis saddle used the shared pooled control E1 only.'
-            m = dict(m, readings=None, card_value=m['card_value'][:1])
-        elif groupings == ['own']:
-            grouping_note = 'Cis saddle used each sample’s own E1 only.'
-            own_value = dict(m['card_value'][1], label='Compartment strength grouped by each sample’s own E1')
-            m = dict(m, readings=None, card_value=[own_value], verdict=v['own_e1'], per_chromosome=[])
-            v = m['verdict']
+    reference = _reference(params)
+    branch = _choose_branch(m, {_row_branch(r) for r in summary.rows()}, chosen)
+    other = 'main' if branch == 'depth' else 'depth'
+    why = _why(m, branch, catalog, chosen) if depth.startswith(BOTH) else None
+    readings = (_e1_line(m, items, root, params, samples) + _rests_on(m, how_readings, _compared(summary, branch))
+                + _rests_on_quality(m, checks))
+    if mode_note:
+        readings = [mode_note, *readings]
+    raw = {i['table']: _table_label(i) for i in items}
+    order = params.get('condition_order') or params.get('conditions')
+    token = _ORDER.set(tuple(map(str, order)) if isinstance(order, (list, tuple)) else ())
+    named = _QUALITY.set(_quality_units(m, checks))
+    weights = _RECOMPUTED.set(frozenset(recomputed))
+    try:
+        verdict_lines, numbers, notes, heads = _summary_lines(m, summary, branch, other, reference, raw)
+    finally:
+        _ORDER.reset(token)
+        _QUALITY.reset(named)
+        _RECOMPUTED.reset(weights)
+    source = '; '.join(summary.paths.values()) or 'no summary delivered'
     within_only = None   # a pair_contrast measure: True when no line of it reads a change (for the page's labels line)
-    ruler_text = ''      # a pair_contrast measure: the control's replicate pairs, for the opening lines of the page
-    brief_values = _brief_values(m, items, root, render, params, dataset)
-    # whose E1 the measure reads (registry `e1_used`) and a measure read two ways (registry `readings`): both named,
-    # and where they disagree, right under the verdict lines on both layers, before the numbers
-    readings = _e1_line(m, items, root, params, samples) + _readings(m, items, root, render, params, samples or {})
-    if grouping_note:
-        readings = [grouping_note, *readings]
-    verdict_lines = []   # the verdict lines of the first screen, for the page's index
-    if isinstance(v, dict) and v.get('by') in JUDGED_BY:
-        # the verdict step's own table (split_by_flags also writes a contrast.tsv); a combined verdict writes status.tsv
-        table = 'pair_contrast/contrast.tsv' if v['by'] == 'pair_contrast' else f"{v['by']}/status.tsv"
-        item = next((i for i in items if i['table'].endswith(table)), None)
-        rows = _picked(_rows(Path(root) / item['path']), item.get('where'), v['result_key']) if item else []
-        labels = sorted({r['analysis'] for r in rows}) or [v['result_key']]
-        branch = _branch_of(m, rows, render, chosen)
-        source = f"{item['table'] if item else '—'} analysis={', '.join(labels)}"
-        why = _why(m, branch, render, chosen) if depth.startswith(BOTH) else None
+    if isinstance(v, dict) and v.get('by') == 'pair_contrast':
+        tag = _read_tag(m, depth, branch, why)
         lines = [head + f" | reads {BRANCH_EN[branch]}" + (f' (why: {why})' if why else '') + f" | {source}"]
-        brief = [name + f" | {_read_tag(m, depth, branch, why)} | {source}"]
-        if not rows:
-            lines.append('- the verdict table has no rows of this measure')
-            brief.append(lines[-1])
-            notes = set()
-        else:
-            other = 'main' if branch == 'depth' else 'depth'
-            # a verdict read at several match tolerances (tolerance_sweep_bins): the main tolerance's rows are the
-            # verdict lines, the others are said on one line per condition beside them
-            main, tols = _main_tolerance(rows, items, root) if v['by'] == 'pair_contrast' else (None, [])
-            judged = [r for r in rows if main is None or _num_key(r.get('tolerance_bp')) == main]
-            if v.get('unbanded_label'):
-                # a table with distance bands whose rows without one are another range (interval_class_contacts:
-                # trans): those rows are named by the measure's label
-                judged = [dict(r, range_label=v['unbanded_label']) if 'low_bp' in r and _empty(r.get('low_bp'))
-                          and _empty(r.get('high_bp')) else r for r in judged]
-            ruler_text = _ruler_text(m, _combined(judged, branch))
-            full_, brief_, notes = (_contrast(judged, branch, other, _directions(m, items, root, render, params), why,
-                                                m.get('sample_unit') or '', ruler_notes)
-                                    if v['by'] == 'pair_contrast' else _classed(rows, branch, other, why))
-            if m.get('runs') and v['by'] == 'pair_contrast':
-                # judged per log distance bin: the first screen joins the bins into distance ranges (_runs); the
-                # whole card keeps one line per bin
-                brief_ = _runs(m, rows, items, root, branch)
-            lines += full_
-            brief += brief_
-            verdict_lines = brief_
-            if main is not None:
-                tol_lines, tol_notes = _tolerance_lines(rows, branch, main, tols, *_pair_rows(items, root))
-                lines += tol_lines
-                brief += tol_lines
-                notes |= tol_notes
-            if v['by'] == 'pair_contrast':
-                within_only = all(r['verdict'] not in BEYONDS for r in _combined(judged, branch))
-        # the scale of the margin and the range against the scale of the numbers below (registry pair_value, unit)
-        scale = _scale_line(m, rows, render) if rows else []
-        lines += readings
-        brief += readings
-        lines += scale
-        brief += scale
-        # the plan chose same depth but the run has no same-depth rows of this measure: said (the lines read full depth)
+        brief = [name + f" | {tag} | {source}"]
+        judged = [r for r in summary.contrasts if not _companion(r) and _row_branch(r) == branch and r.get('today_verdict')]
+        if not verdict_lines:
+            verdict_lines = ['- the summary has no verdict row of this measure']
+        lines += verdict_lines
+        brief += verdict_lines
+        within_only = bool(judged) and all(r['today_verdict'] not in BEYONDS for r in judged)
+        notes |= set(_weak_lines(summary, branch))
+        notes |= {text for condition, text in (depth_notes or {}).items() if any(r.get('condition') == condition for r in judged)}
+        pairing = _pairing_from_design(params, summary)
+        if pairing:
+            notes.add(pairing)
         if _planned(m, chosen) == 'depth' and branch != 'depth':
             notes.add('no same-depth result this time; the lines read full depth')
-        source, values = _value_lines(m, items, root, render, params, dataset)
-        if values:
-            lines += ['Values of each condition' + (f' ({source})' if source else '') + ':'] + values
-        if brief_values[1]:
-            brief += ['Numbers' + (f' ({brief_values[0]})' if brief_values[0] else '') + ':'] + brief_values[1]
-        # the same numbers on the ruler's scale (log2 ruler only), right after them on both layers
-        ratios = _ratio_lines(m, items, root, render, params, _ruler(judged)) if rows and v['by'] == 'pair_contrast' else []
-        lines += ratios
-        brief += ratios
-        # which way a level moved, in words (registry direction_words), after the numbers it is computed from
-        way = _direction_lines(m, items, root, render, params) if rows else []
-        lines += way
-        brief += way
+        lines += readings + _scale_line(m, catalog)
+        brief += readings + _scale_line(m, catalog)
+    elif isinstance(v, dict) and v.get('by') in COMBINED:
+        # a combined verdict (catalog.combined): its class words from the verdict step's status table, as today; its
+        # numbers are the summary's
+        item = next((i for i in items if i['table'].endswith(f"{v['by']}/status.tsv")), None)
+        rows = _picked(Path(root) / item['path'], item.get('where'), v['result_key']) if item else []
+        label = f"{item['table']} analysis={v['result_key']}" if item else '—'
+        lines = [head + f" | reads {BRANCH_EN[branch]}" + (f' (why: {why})' if why else '') + f" | {label}"]
+        brief = [name + f" | {_read_tag(m, depth, branch, why)} | {label}"]
+        if rows:
+            full_, verdict_lines, class_notes = _classed(rows, branch, other, why)
+            lines += full_
+            brief += verdict_lines
+            notes |= class_notes
+        else:
+            lines.append('- the verdict table has no rows of this measure')
+            brief.append(lines[-1])
+            verdict_lines = []
+        lines += readings
+        brief += readings
     elif isinstance(v, dict) and v.get('by') == 'rule':
-        source, values, notes = _reading_lines(m, items, root, render, params) if v.get('reading') else (None, [], set())
-        top = (head + f" | judged by rule (verdict of measures/{m['measure']}.yaml)" + (f' | {source}' if source else '')
-               if v.get('reading') else head + f" | the verdict is a written rule (verdict of measures/{m['measure']}.yaml), read it off the tables")
-        lines = [top] + values + readings
-        brief = [name + f" | {depth} | {'judged by rule' if v.get('reading') else 'the verdict is a written rule, read it off the tables'}" + (f' | {source}' if source else '')] + values + readings
-        source, more = _value_lines(m, items, root, render, params, dataset)
-        if more:
-            lines += ['Numbers' + (f' ({source})' if source else '') + ':'] + more
-        if brief_values[1]:
-            brief += ['Numbers' + (f' ({brief_values[0]})' if brief_values[0] else '') + ':'] + brief_values[1]
+        source_, values, rule_notes = _reading_lines(m, items, root, catalog, params) if v.get('reading') else (None, [], set())
+        notes |= rule_notes
+        top = (f" | judged by rule (verdict of measures/{m['measure']}.yaml)" + (f' | {source_}' if source_ else '')
+               if v.get('reading') else f" | the verdict is a written rule (verdict of measures/{m['measure']}.yaml), read it off the tables")
+        lines = [head + top] + values + readings
+        brief = [name + f" | {depth}" + top] + values + readings
+        verdict_lines = []
     else:
-        # a descriptive measure's own numbers, each sample's included, are its answer: the brief card keeps them
-        source, values = _value_lines(m, items, root, render, params, dataset)
-        lines, notes = [head + ' | not judged (a position set, an intermediate or a description)' + (f' | {source}' if source else '')] + readings + values, set()
+        not_judged = _not_judged_reason(m, n_conditions)
+        lines = [head + f' | {not_judged} | {source}'] + readings
         brief = list(lines)
-    # what the measure computes (registry `computes`), right under the head on both layers, so a neighbouring
-    # quantity is never read as the one asked (e.g. the genome-wide saddle for a local boundary sharpness)
+        verdict_lines = []
+    placed = _place_pointers(m, items, root, numbers)    # the delivered tables that refine a block, named after it
+    lines += _shown(numbers, SUMMARY_LINES)
+    brief += _shown(numbers, SUMMARY_BRIEF)
+    if skipped := skipped_note(_RECEIPT.get(), m['measure']):      # F1 item 7: next to the numbers it affects
+        lines.append(skipped)
+        brief.append(skipped)
     if m.get('computes'):
         lines.insert(1, f"Computes: {m['computes']}")
         brief.insert(1, lines[1])
-    # a number that is a quality reading only on the whole genome (registry card_value `whole_genome_only`), read on
-    # matrices that hold only some chromosomes: said plainly under the numbers, with the registry's own bias
-    for cv in _specs(m):
-        why = _not_qc(cv, items, root, dataset)
-        if why:
-            lines.append(f"Warning: {why}. Registry bias of this measure: {m['bias']}")
-            brief.append(lines[-1])
-    # a peak split with an empty or one-sided group (registry `peak_support`): said with the reason clues, on both layers;
-    # the resolution mix of loop calls read per sample (registry `resolution_mix`), the same way
-    for line in _peak_support().lines(m, items, root, _reference(params), _sample_conditions([], params, _reference(params))) + _resolution_mix().lines(m, items, root):
-        lines.append(line)
-        brief.append(line)
-    # the same number on each chromosome, counted by direction against the genome-wide change (registry
-    # per_chromosome, reading measures/per_chromosome.yaml): on both layers, the first screen shortened
-    # the first screen only under a verdict of change (science.changed_keys); every line on the full card
-    changed = (_science().changed_keys(types.SimpleNamespace(**globals()), rows, branch)
-               if isinstance(v, dict) and v.get('by') == 'pair_contrast' and rows else None)
-    chrom_full, chrom_brief = _science().chrom_consistency_lines(types.SimpleNamespace(**globals()), m, items, root, render, params, changed)
-    lines += chrom_full
-    brief += chrom_brief
-    # the time course (condition_order given): its shape and how clear, on both layers
-    course = _course_lines(m, items, root, render, _ruler(rows if isinstance(v, dict) and v.get('by') == 'pair_contrast' and rows else []))
-    if course:
-        lines += course
-        brief += course
-    # two conditions compared with each other, neither the control (between_conditions): the same words and ruler
-    between = _between_lines(m, items, root, render, chosen)
-    if between:
-        lines += between
-        brief += between
-    # which way a signed number points (registry `sign`, required: render.sign_problems), right under the numbers,
-    # on both layers (the first screen keeps the numbers, so it keeps their direction)
-    described = _no_bound_lines(items, root)
-    lines += described
-    brief += described
-    # a measure whose judged number is the complement of what its title names (registry `reads`): the card says which
-    # way the number points, so that a lower retained fraction under a title "Gained ..." is not read as fewer gained
+    parameter_line = m.get('card_parameter_line')
+    if parameter_line and (not parameter_line.get('table') or any(item['table'] == parameter_line['table'] for item in items)):
+        parameter_lines = _parameter_lines(parameter_line, params, steps)
+        lines[1:1] = brief[1:1] = parameter_lines
     if m.get('reads'):
         lines.append(f"Numbers: {m['reads']}")
         brief.append(lines[-1])
@@ -2557,109 +2182,83 @@ def card(m, entry, items, root, params, replicates, render, shared, depth=None, 
         lines.append(f"Direction: positive = {sign['positive']} ({', '.join(sign['of'])})")
         brief.append(lines[-1])
     tail = []
-    # figures (registry `plots:`, drawn when the caller gave plots): the image beside each delivered plot table
-    # with what the figure shows when the registry says it (plots[].says, e.g. whose E1 groups a saddle's bins); the
-    # step names are tools/plots.py figures(): plot_<measure>, later ones plot_<measure>_<name or verb>
     says = {f"plot_{m['measure']}" + (f"_{p.get('name') or p['operator'].removeprefix('plot_')}" if k else ''): p['says']
             for k, p in enumerate(m.get('plots') or []) if p.get('says')}
     figures = [i['path'].removesuffix('.tsv') + '.png' + (f" ({says[Path(i['table']).stem]})" if Path(i['table']).stem in says else '')
                for i in items if i['table'].startswith('plots/')]
     if figures:
         tail.append('Figures: ' + '; '.join(figures))
-    positions = _positions(m, items, root)
+    positions = _positions(items, root)
     if positions:
         tail.append('Tables by position: ' + '; '.join(positions))
     if m.get('card_depth_table'):
-        tail.append(depth_per_measure(render))
+        tail.append(depth_per_measure(catalog))
     if m.get('card_position_source'):
         tail.append(position_source(params))
-    own = _card_limits(m, params, replicates, shared, chosen, render)
+    coverage = _table_coverage(items, root, placed)
+    if coverage:
+        tail.append(coverage)
+    own = _card_limits(m, params, replicates, shared, chosen, catalog)
+    own += [x for x in _called_gap_limits(m, steps) if x not in own]
     full_limits = ('Limits: ' + _sentences(own)) if own else None
     if own:
-        # a long limit already stated on an earlier card of this page is named, not repeated (full text there, and on
-        # this card's full version): five loop cards would otherwise carry the same 600 characters five times
         said = [x if x not in seen or len(x) <= REPEAT else f'(also holds here: "{x[:60].rstrip()}…", in full on {seen[x]})'
                 for x in own]
         for x in own:
             seen.setdefault(x, m['measure'])
         tail.append('Limits: ' + _sentences(said))
-    few = _few(m, items, root, render)
-    if few:
-        tail.append(few)
-    # the same-depth rule: when same depth runs, three seeds at least (measures/same_depth.yaml); fewer is said
     drawn = re.search(r'\((\d+) seeds?', depth)
     if drawn and int(drawn.group(1)) < SEEDS:
         notes.add(f"same depth drew {drawn.group(1)} seed{'s' if int(drawn.group(1)) > 1 else ''}, fewer than the "
                   f"{SEEDS} the rule asks for: how much the draw moves a verdict is not measured well")
     if drawn and int(drawn.group(1)) > 1:
         notes.add(SEEDS_SAY)
-    many = re.search(r'\((\d+) draws', depth)   # a measure defined at equal depth whose table holds several draws
-    if many:
+    if re.search(r'\((\d+) draws', depth):
         notes.add(SEEDS_SAY)
-    notes |= _detector_notes(items, root)
     if notes:
         tail.append('Note: ' + '; '.join(sorted(notes)))
     full = lines + [full_limits if t.startswith('Limits: ') and full_limits else t for t in tail]
-    full.append('Delivered tables: ' + '; '.join(i['table'] + (f" ({i['quantity']})" if i.get('quantity') else '')
+    full.append('Delivered tables: ' + '; '.join(_table_label(i) + (f" ({i['quantity']})" if i.get('quantity') else '')
                                                  for i in items if not i['table'].startswith('plots/')))
-    reading = (brief_values[1] or [''])[0] if isinstance(v, dict) and v.get('by') in JUDGED_BY \
-        else next((x for x in brief if x.startswith('- ')), '')
     is_judged = isinstance(v, dict) and v.get('by') in (*JUDGED_BY, 'rule')
-    headline = _headline(m, brief_values, _reference(params), verdict_lines, ruler_text)
-    # the index line's reading is the treated conditions' numbers (the control's after them) where the card has any: the
-    # first 2,000 characters of a saved page then hold a number for every measure, not the first line of its card
-    # (user 11-16: the first screen read "control row" as the reading; 11-17: six questions, one number)
+    headline = _headline(m, heads, reference, verdict_lines)
+    reading = next((x for x in _shown(numbers, 1) if x.startswith('- ')), '')
     said = (headline['numbers'] + (f" [{headline['unit']}]" if headline['unit'] else '')) if headline else reading.removeprefix('- ')
-    if grouping_note:
-        said = f'{grouping_note} {said}'.rstrip()
-    return {'brief': brief + tail, 'full': full, 'within_only': within_only, 'limits': len(own),
+    if mode_note:
+        said = f'{mode_note} {said}'.rstrip()
+    from hicagent.asset_api import method_choice_lines
+    if method_params is None:
+        method_params = {key: {'value': value} for key, value in params.items()}
+    choices = list(method_choice_lines(catalog.root, m, method_params, names=measures, effect=lambda spec: None,
+                                       observed_effect=lambda parameter, value: None))
+    split = next((row for key, row in method_params.items() if key.endswith('split_half_samples')), {})
+    if isinstance(v, dict) and (split.get('value') or (1 in replicates and split.get('from') != 'caller')):
+        for definition in [v, *(x for x in v.values() if isinstance(x, dict) and x.get('output') == 'own_strength_pairs'
+                                 and 'own' in params.get('saddle_groupings', []))]:
+            for parameter, required in (definition.get('split_half_method') or {}).items():
+                row = next((row for key, row in method_params.items() if key == parameter or key.endswith('_' + parameter)), {})
+                if (value := row.get('value')) and value != required:
+                    reason = ('needs .hic; the halves are coolers' if row.get('from') == 'caller'
+                              else f'and {required} use different compartment axes; the halves are coolers')
+                    choices.append(f"Split-half ruler not computed: {value} {reason} (use {parameter}={required} to get it).")
+    brief += choices
+    full += choices
+    return {'brief': brief + tail, 'full': full, 'within_only': within_only, 'limits': len(own), 'coverage': None,
             'headline': headline,
-            'index': (_verdict_words(verdict_lines) if verdict_lines else 'by rule' if is_judged else 'not judged', said)}
+            'index': (_verdict_words(verdict_lines) if verdict_lines else 'by rule' if is_judged else
+                      NOT_JUDGED_ONE_CONDITION if _not_judged_reason(m, n_conditions) == NOT_JUDGED_ONE_CONDITION else 'not judged',
+                      said)}
 
 
-def _card_limits(m, params, replicates, shared, chosen, render):
-    """The limits a measure's card states this run: the ones whose condition the run meets, the ones registered for
-    its card (`card: true`), its family's same-depth limit when same depth is off, and every limit with no condition."""
-    # a limit on depth_seeds reads the measure's own family's seeds (a composition renames them: qc_depth_seeds)
-    fam = render.family_seeds(render._family_of_measure(m['measure'], render.registry()) + '-family', 'depth_seeds')
-    own = [x for x in _active_limits(m.get('limits'), {**params, 'depth_seeds': params.get(fam, params.get('depth_seeds'))},
-                                     replicates) if x not in shared]
-    own += [x['text'] for x in m.get('limits') or [] if x.get('card') and x['text'] not in own + shared]
-    # its family's same-depth check off this run (the family's seeds parameter, by default depth_seeds, is []); when
-    # the plan's depth rule left it off, the head already says why (chosen reason), and "can reflect depth" would
-    # contradict a reason such as "depths are covered" or "not declared depth-sensitive"
-    # (a call that turned same depth off itself, depth_seeds: [], meets the limit: it is said)
-    if not (chosen or {}).get('reason') or chosen['reason'].startswith('the call turned same depth off'):
-        own += [x for x in render.depth_off_limits(m['measure'], params) if x not in own]
-    # every limit with no condition stands on its first-screen card too: the card is what the reader sees, and a limit
-    # left behind detail() reads as no limit (audit 11-15, 4 questions). A limit whose condition this run does not meet
-    # is not a limit of this run (R4 11-19: "each sample's loops are its registered loop calls" stood on a card whose
-    # loops cooltools dots had called, with registered_sample_loops [])
-    return own + [x['text'] for x in m.get('limits') or [] if not x.get('when') and x['text'] not in own + shared]
-
-
-def _ruler_text(m, rows):
-    """The control's replicate pairs as the ruler of a pair_contrast measure's verdicts: 'ruler: the control's replicate
-    pairs differ by up to 0.57 (absolute log2 ratio …)', the largest over the verdict rows, in the scale the margins
-    are in (registry pair_value). '' when no row has a control replicate pair."""
-    tops = [float(r['within_reference_max']) for r in rows if _finite(r.get('within_reference_max'))]
-    if not tops:
-        return ''
-    return (f"ruler: the control's replicate pairs differ by up to {num(str(max(tops)))}"
-            + (f" ({m['pair_value']})" if m.get('pair_value') else ''))
-
-
-HEADLINE_GROUPS = 6   # conditions (× windows or bands) one opening line gives; the card has the rest
-
-
-def _headline(m, brief_values, reference, verdict_lines, ruler_text):
+def _headline(m, heads, reference, verdict_lines):
     """One line of a measure for the page's opening block: the treated conditions' main-branch numbers first, the
-    control's after them as the reference, the unit, the verdict words and the ruler. None when the card has no
-    number to give (the opening block then says so)."""
-    _, _, heads = brief_values
-    first = lambda c: (FIRST_NUMBER.search(c) or SIZE.search(c)).group()
-    treated = [(w, first(c), table) for w, c, table in heads if not _is_reference(w, reference)]
-    control = [(w, first(c), table) for w, c, table in heads if _is_reference(w, reference)]
+    control's after them as the reference, the unit, the verdict words and the summary table. None when the card has
+    no region-less number to give (the opening block then says so)."""
+    treated, control = [], []
+    for who, readings in heads:
+        values = ', '.join(f'{label} {number}' if len(readings) > 1 else number for label, (number, _) in readings.items())
+        tables = [table for _, table in readings.values()]
+        (control if _is_reference(who, reference) else treated).append((who, values, tables))
     if not treated and not control:
         return None
     unit = m.get('sample_unit') or ''
@@ -2670,111 +2269,194 @@ def _headline(m, brief_values, reference, verdict_lines, ruler_text):
     if control:
         said += (f" (control {control[0][1]})" if len(control) == 1 and not control[0][0].replace(reference or '', '').strip()
                  else ' (control ' + ', '.join(f'{w} {x}' for w, x, _ in control) + ')')
-    tables = '; '.join(dict.fromkeys(table for _, _, table in shown + control))
+    tables = '; '.join(dict.fromkeys(t for _, _, tables in shown + control for t in tables if t))
     return {'numbers': said, 'unit': unit, 'verdicts': _verdict_words(verdict_lines) if verdict_lines else '',
-            'ruler': ruler_text, 'table': tables}
+            'ruler': '', 'table': tables}
+
+
+def _positions(items, root):
+    """The measure's delivered tables with a row per genomic position (coordinate columns chrom/start, chrom1/start1 or
+    feature_id, read from the header): where 'which boundaries / loops / bins changed' is answered row by row."""
+    out = []
+    for item in items:
+        path = Path(root) / item['path']
+        if not path.is_file() or item['table'].startswith('plots/'):
+            continue
+        with open(path, newline='') as f:
+            header = set(next(csv.reader(f, delimiter='\t'), []))
+        if any(cols <= header for cols in POSITION_COLUMNS) and _table_label(item) not in out:
+            out.append(_table_label(item))
+    return out
+
+
+POINTER = '→ table: '      # first_screen.py keeps a line that holds this when it cuts a card
+POINTER_QUANTITY = 160     # characters of the registry quantity a pointer carries
+
+
+def _pointer_line(label, quantity):
+    """`  → table: <label> (<quantity>)`: the delivered table that refines the numbers above it."""
+    if quantity and len(quantity) > POINTER_QUANTITY:
+        quantity = quantity[:POINTER_QUANTITY - 1].rsplit(' ', 1)[0] + '…'
+    return f'  {POINTER}{label}' + (f' ({quantity})' if quantity else '')
+
+
+def _place_pointers(m, items, root, numbers):
+    """Put each delivered table of the measure (not its summaries or plot data) after the block of numbers it refines, as a
+    pointer line `→ table: <label> (<quantity>)`, and return the labels placed. Whose block it is:
+    - the registry delivery's `beside:`, when it has one: a reading tag of the summary rows (`primary`, `e1_grouping:own`) or
+      the table of one of its row specs (a table of another quantity of the same part);
+    - else the block whose rows are read from that table (the finer layer under the number: per region, sample or seed);
+    - else the block of a summary table in the same folder (the same step: the other readings of it, per-region rows).
+    The table is placed once, at the first block that claims it. A table no block claims stays on the "not shown here" line."""
+    blocks = [b for b in numbers if isinstance(b, _Block) and b.rows]
+    if not blocks:
+        return set()
+    labels = _labels(m)
+    sources = []
+    for block in blocks:
+        tables = {spec['table'] for spec in (_spec_of(labels, r) for r in block.rows) if spec.get('table')}
+        sources.append((block, tables, {r.get('reading') or 'primary' for r in block.rows},
+                        {t.rpartition('/')[0] for t in tables} - {''}))
+    declared = {d.get('quantity'): d['beside'] for d in m.get('delivers') or [] if d.get('beside')}
+    placed = set()
+    for item in items:
+        if item['table'].startswith(('plots/', 'summary/')):
+            continue
+        folder = item['table'].rpartition('/')[0]
+        if item.get('quantity') in declared:
+            named = declared[item['quantity']]
+            home = next((b for b, tables, readings, _ in sources if named in readings or named in tables), None)
+        else:
+            home = (next((b for b, tables, _, _ in sources if item['table'] in tables), None)
+                    or next((b for b, _, _, folders in sources if folder and folder in folders), None))
+        if home is None:
+            continue
+        for path in _table_paths(item, root):
+            label = _table_label(item, path.relative_to(root))
+            if label not in placed:
+                placed.add(label)
+                home.pointers.append(_pointer_line(label, item.get('quantity')))
+    return placed
+
+
+def _table_coverage(items, root, placed=()):
+    """The "not shown here" line: the measure's delivered tables other than its summaries, by the path detail(section="table")
+    reads and what they hold (registry quantity): the layers under the card's numbers. A table already placed beside its numbers
+    (`placed`, _place_pointers) is not repeated."""
+    tables, quantities = {}, {}
+    for item in items:
+        if item['table'].startswith(('plots/', 'summary/')):
+            continue
+        for path in _table_paths(item, root):
+            label = _table_label(item, path.relative_to(root))
+            if label in placed:
+                continue
+            tables.setdefault(label, label)
+            if item.get('quantity'):
+                quantities.setdefault(label, item['quantity'])
+    if not tables:
+        return None
+    room = COVERAGE_LIMIT - len(COVERAGE_PREFIX + '; '.join(tables.values()))
+    for index, (name, quantity) in enumerate(quantities.items()):
+        share = room // (len(quantities) - index) - 3
+        if share > 10:
+            shortened = quantity if len(quantity) <= share else quantity[:share - 1].rsplit(' ', 1)[0] + '…'
+            tables[name] += f' ({shortened})'
+            room -= len(shortened) + 3
+    return COVERAGE_PREFIX + '; '.join(tables.values())
+
+
+def _card_mode(measure, params):
+    """The note of the measure's card mode whose parameter values this run has (registry card_modes: when, note)."""
+    for mode in measure.get('card_modes', []):
+        if all(params.get(name) == value for name, value in mode['when'].items()):
+            return mode['note']
+    return None
+
+
+def _scale_line(m, catalog):
+    """One line saying which scale the margin and the replicate-pair spread are in (registry pair_value) and which scale the
+    numbers listed below them are in (registry unit), and that the two differ when they do: the numbers of a ratio-valued
+    measure are linear O/E or counts while the ruler is a log2 ratio, and a plain difference of the listed numbers set against
+    that ruler reads wrong (the Nakato 2023 time course, two engine answers)."""
+    kind = _pair_scale()(m)
+    if kind is None:
+        return []
+    pair, unit = m['pair_value'], str(m.get('unit') or '')
+    listed = '' if unit.split(' ')[0].rstrip(',;') in NO_NUMBERS else f' The numbers listed below are {unit}.'
+    if kind == 'log2':
+        return [f"Scale: margin and replicate-pair spread are on one scale, the {pair} (0 = equal, 1 = twofold).{listed} "
+                "They are not on that scale: to put a change of the listed numbers against the ruler take |log2(b / a)| "
+                "of the two values, never their plain difference b - a"]
+    same = {'difference': 'a plain difference in the unit of the numbers listed below, so a difference of two of those '
+                          'numbers can be set against it directly',
+            'fraction': 'a fraction between 0 and 1 (a share, not a ratio)',
+            'correlation': 'a correlation coefficient (-1 to 1, higher = more alike), not a ratio'}[kind]
+    return [f"Scale: margin and replicate-pair spread are the {pair}: {same}.{listed}"]
+
+
+def _card_limits(m, params, replicates, shared, chosen, catalog):
+    """The limits a measure's card states this run: the ones whose condition the run meets, the ones registered for
+    its card (`card: true`), its family's same-depth limit when same depth is off, and every limit with no condition."""
+    # a limit on depth_seeds reads the measure's own family's seeds (a composition renames them: qc_depth_seeds)
+    fam = catalog.family_seeds(catalog._family_of_measure(m['measure'], catalog.registry()) + '-family', 'depth_seeds')
+    own = [x for x in _active_limits(m.get('limits'), {**params, 'depth_seeds': params.get(fam, params.get('depth_seeds'))},
+                                     replicates) if x not in shared]
+    own += [x['text'] for x in m.get('limits') or [] if x.get('card') and x['text'] not in own + shared]
+    # its family's same-depth check off this run (the family's seeds parameter, by default depth_seeds, is []); when
+    # the plan's depth rule left it off, the head already says why (chosen reason), and "can reflect depth" would
+    # contradict a reason such as "depths are covered" or "not declared depth-sensitive"
+    # (a call that turned same depth off itself, depth_seeds: [], meets the limit: it is said)
+    if not (chosen or {}).get('reason') or chosen['reason'].startswith('the call turned same depth off'):
+        own += [x for x in catalog.depth_off_limits(m['measure'], params) if x not in own]
+    # every limit with no condition stands on its first-screen card too: the card is what the reader sees, and a limit
+    # left behind detail() reads as no limit (audit 11-15, 4 questions). A limit whose condition this run does not meet
+    # is not a limit of this run (R4 11-19: "each sample's loops are its registered loop calls" stood on a card whose
+    # loops cooltools dots had called, with registered_sample_loops [])
+    return own + [x['text'] for x in m.get('limits') or [] if not x.get('when') and x['text'] not in own + shared]
+
+
+def _split_half_ruler_notes(steps):
+    """A half can fail while other jobs under its step still produce maps."""
+    return list(dict.fromkeys(job['unavailable'] for job in steps
+                              if job.get('operator') == 'split_half' and job.get('unavailable')))
+
+
+HEADLINE_GROUPS = 6   # conditions (× windows or bands) one opening line gives; the card has the rest
 
 
 # what agreeing depth seeds say and do not say (coach 11-15 18:3x: an agent read three seeds giving the same value as
 # evidence that a change is not noise, a second time): said on every card whose same depth drew several seeds
 SEEDS_SAY = ('the depth seeds are random draws of the same samples down to the shallowest depth, not replicates: '
              'seeds that agree say only that the draw barely moves this number at this depth, not that the '
-             'difference between conditions is beyond replicate variation (that is the verdict, from replicate pairs)')
+             'difference between conditions is beyond replicate variation (that is the rule outcome, from replicate pairs)')
 
-SHORT_LEGEND = ('Verdict words (copy them as written): clear change = every cross-condition pair is further apart than '
-                'every replicate pair, by more than the spread of the replicate pairs themselves; marginal = the margin '
-                'is smaller than that spread, just beyond or just inside (one more replicate pair could flip it): not a '
-                'clear change; no clear change = within replicate variation, that is the strict gate was not passed, which is not a finding that nothing changed (where the cross pairs average more than the replicate pairs\' largest, or the paired changes all point one way, the line says so); not clear = the statistics of the measure '
-                'move in opposite directions; not evaluable = pairs missing; paired with each sample\'s own control = across '
-                'is only the declared treated/control pairs (registry paired_control or batch), the verdict on every pair '
-                'named where it differs; (weak evidence) = a condition has a single sample, judged against the other side\'s '
-                'replicates only, its own replicate variation is not seen (named in the note), or against the two random halves of its sample (split halves, named in the note); beyond / within split-half noise = '
-                'no side has replicates and the ruler is the split halves alone (counting noise only): weak evidence at most, '
-                'never a clear change; weak evidence, no replicates = no side the '
-                'judgment needs has two samples (the numbers are given, there is no threshold to judge them against). '
+SHORT_LEGEND = ('Rule outcomes (the strict pairwise rule against replicate variation; each term is defined here; an outcome of the rule, not a conclusion about the biology): beyond replicate variation = every cross-condition pair is further '
+                'apart than every replicate pair; within replicate variation = not every cross-condition pair is, that is the '
+                'strict rule was not passed, which is not a finding that nothing changed; the margin (positive = beyond) and the '
+                'replicate pairs\' spread (the largest minus the smallest replicate pair) are given as numbers, with no word for '
+                'how strong an outcome is; depth seeds disagree = the same-depth draws give opposite outcomes; not computable = '
+                'pairs or values missing; paired with each sample\'s own control = across is only the declared treated/control '
+                'pairs (registry paired_control or batch), the outcome on every pair named where it differs; beyond / within '
+                'split-half noise = no side has replicates and the ruler is the split halves alone (counting noise only); no '
+                'replicate pairs = no side the judgment needs has two samples (the numbers are given, there is no threshold to '
+                'judge them against). In brackets, the validity flags of the number beside them: [single sample side], [n too '
+                'small to test], [not computable], [not converged: k of n units established], [orientation unchecked: k of n '
+                'units established; not established: the units and their ρ], [orientation not judged] (no unit was judged: '
+                'a supplied E1 track, neither confirmed nor failed). The design-matched test gives the effect, its interval, the test over its unit, p with its '
+                'floor and the BH q; a p below the 0.05 convention is data, not a rule outcome. '
                 + ''.join(e['short_legend'] + ' ' for e in COMBINED.values()) + 'Trends: monotonic / plateau / non-monotonic / no '
-                'change. Unavailable (said at the top) = the data could not give a result. In brackets: the margin '
-                '(positive = beyond), the replicate pairs\' own values, lowest to highest, on the pair scale (how far apart the replicates are; '
-                'the split halves when judged on split halves alone), and their spread, the largest minus the smallest replicate pair '
-                '(how much the replicate pairs disagree with each other, not how close the replicates are).')
+                'change. Unavailable (said at the top) = the data could not give a result. The replicate pairs\' own values are '
+                'given lowest to highest, on the pair scale (how far apart the replicates are; the split halves when judged on '
+                'split halves alone).')
 # said on the first screen only when this run computed same depth (a card's head says which branch its lines read)
-SHORT_LEGEND_SAME_DEPTH = (' Same depth: clear change on one depth draw = clear on the one subsample drawn, its draw-to-draw '
-                           'variation not measured; not clear also = the depth seeds disagree; depth branches disagree = full '
-                           'depth and same depth both ran and give opposite verdicts; unavailable also = a depth branch the '
-                           'data could not give. The other depth branch is named only where it differs. Each card head says '
-                           'which depth branch its lines read and why; same depth draws three seeds, set by the plan (a measure '
-                           'defined at equal depth, such as replicate SCC, draws once as part of its definition). Seeds agreeing '
-                           'is not evidence of a change: they are draws of the same samples, not replicates.')
-
-
-def _no_bound_lines(items, root):
-    """A per-position classification with no noise bound (one reference replicate: replicate_noise.describe, the
-    lead 11-15) is described, not classed: per pair (across pairs only) how many positions went up and down
-    (bound 0, direction alone) and the change's median and quartiles, with why there are no classes. The full-depth
-    rows only; the tables keep every branch and seed."""
-    lines, scales = [], []
-    for item in items:
-        path = Path(root) / item['path']
-        if not path.is_file():
-            continue
-        rows = _rows(path)
-        if not rows or not {'n_increased', 'noise_cutoff'} <= rows[0].keys():
-            continue
-        picked = [r for r in rows if _empty(r.get('noise_cutoff')) and r.get('pair', 'across') == 'across'
-                  and r.get('branch', 'main') in ('main', '') and not r.get('sample', '')
-                  and not (r['n_increased'] == r['n_decreased'] == '0' and num(r['delta_median']) == '0')]  # the reference itself
-        for r in picked:
-            who = (f"{r['sample_a']} → {r['sample_b']}" if r.get('sample_b') else r.get('condition', ''))
-            who += ''.join(f" {LABELS[k]}{bp(r[k])}" for k in LABELS if not _empty(r.get(k)))
-            lines.append(f"- {who}: up {r['n_increased']}, down {r['n_decreased']} (of {r.get('n_evaluable', '?')}); "
-                         f"change median {num(r['delta_median'])} (quartiles {num(r['delta_q25'])} to {num(r['delta_q75'])})")
-            if r['delta_scale'] not in scales:
-                scales.append(r['delta_scale'])
-        if picked:
-            head = (f"Described, not classed ({NO_BOUND}): counts by direction of the change "
-                    f"({'; '.join(scales)}), bound 0, the direction alone ({item['table']}):")
-            return [head] + _capped(lines, item['table'])
-    return []
-
-
-def _detector_notes(items, root):
-    """A table that pairs two loop sets names both sides' detectors (reference_detector, query_detector, from the sets'
-    own facts): when they differ the card says so, since part of such a retention is the detectors' difference
-    (coach 11-15; measures loop_length_retention, reference_loops `fixed: detector`)."""
-    out = set()
-    for item in items:
-        path = Path(root) / item['path']
-        if not path.is_file():
-            continue
-        with open(path, newline='') as f:
-            reader = csv.DictReader(f, delimiter='\t')
-            fields = set(reader.fieldnames or [])
-            if {'detector_a', 'detector_b', 'branch'} <= fields:
-                # a table of called sets per branch (boundary calls): which source each branch read (coach 11-15:
-                # registered calls at full depth, called here at same depth; a reader must see what the branches share)
-                rows = list(reader)
-                out |= _sources_line(rows)
-                continue
-            if not {'reference_detector', 'query_detector'} <= fields:
-                continue
-            pairs = {(r['reference_detector'], r['query_detector']) for r in reader}
-        for ref, query in sorted(p for p in pairs if p[0] != p[1]):
-            out.add(f'the reference positions and the samples\' loops come from different detectors (reference: {ref}; '
-                    f'samples: {query}); part of this retention can be the detectors\' difference, not the samples\'')
-    return out
-
-
-def _sources_line(rows):
-    """{one note}: the boundary calls each branch of a delivered pair table read (detector_a / detector_b of its rows;
-    the rows read beside under analysis=registered_calls named so), or nothing when no row names a detector."""
-    by = {}
-    for r in rows:
-        where = ('read beside (analysis=registered_calls)' if r.get('analysis') == 'registered_calls'
-                 else BRANCH_EN.get(r.get('branch') or 'main', r.get('branch')))
-        by.setdefault(where, set()).update(d for d in (r['detector_a'], r['detector_b']) if d)
-    if not any(by.values()):
-        return set()
-    return {'boundary calls by branch: ' + '; '.join(f"{where}: {' / '.join(sorted(ds))}" for where, ds in by.items() if ds)}
+SHORT_LEGEND_SAME_DEPTH = (' Same depth: a rule outcome on one depth draw rests on the one subsample drawn, its draw-to-draw '
+                           'variation not measured; depth branches disagree = full depth and same depth both ran and give '
+                           'opposite outcomes; unavailable also = a depth branch the data could not give. The other depth branch '
+                           'is named only where it differs. Each card head says which depth branch its lines read and why; same '
+                           'depth draws three seeds, set by the plan (a measure defined at equal depth, such as replicate SCC, '
+                           'draws once as part of its definition). Seeds agreeing is not evidence of a change: they are draws of '
+                           'the same samples, not replicates.')
 
 
 def _lab_reports(dataset, receipt, names):
@@ -2816,15 +2498,15 @@ def _lab_reports(dataset, receipt, names):
 
 
 VERDICT_WORDS = re.compile('|'.join(re.escape(w) for w in (
-    'depth branches disagree', 'no clear change', 'clear change on one depth draw', 'clear change', 'marginal', 'not clear',
-    'not evaluable', 'no replicates', 'beyond split-half noise', 'within split-half noise', 'beyond replicate variation on one side only',
-    'beyond replicate variation', 'within replicate variation',
+    'depth branches disagree', 'depth seeds disagree', 'not computable', 'no replicate pairs', 'beyond split-half noise',
+    'within split-half noise', 'beyond replicate variation on one side only', 'beyond replicate variation',
+    'within replicate variation',
     *(w.split(' (')[0] for e in COMBINED.values() for w in e['classes'].values()))))
 INDEX_LIMIT = 2000   # characters of the index at the top of the page: a client that saves a long reply as a file shows the first 2,000
 
 
 def _verdict_words(lines):
-    """The verdicts a judged card says, counted: 'marginal 2, no clear change 1'. The words are read back from the
+    """The verdicts a judged card says, counted: 'beyond replicate variation 2, within replicate variation 1'. Read back from the
     card's own verdict lines (one per condition, windows or distance bands side by side), in the order they appear."""
     counted = {}
     for line in lines:
@@ -2833,89 +2515,6 @@ def _verdict_words(lines):
             if found:
                 counted[found.group()] = counted.get(found.group(), 0) + 1
     return ', '.join(f'{w} {n}' if n > 1 else w for w, n in counted.items()) or 'see the card'
-
-
-def _endpoint_lines(names, registry, delivered, root, render):
-    """The first screen of a template that asks where the time courses end (the delivered trajectory_steps
-    endpoint_summary / endpoints / sample_values tables, render.course_delivers `endpoints`): one line per judgment over
-    every quantity that has them. Each is read on two scales, the linear difference (the quantity's own unit) and the
-    log2 ratio, the change and the control's replicate pairs always on the same one: a conclusion about a count or a
-    ratio near zero can flip with the scale, and where the two disagree the line says "depends on the scale" and gives
-    both numbers, choosing neither. Then where the tables are. [] when no card delivered them."""
-    got = []
-    for n in names:
-        item = _item(delivered.get(n) or [], 'trajectory_steps/endpoint_summary.tsv')
-        points = _item(delivered.get(n) or [], 'trajectory_steps/endpoints.tsv')
-        samples = _item(delivered.get(n) or [], 'trajectory_steps/sample_values.tsv')
-        if not item or not points or not (Path(root) / item['path']).is_file() or not (Path(root) / points['path']).is_file():
-            continue
-        m = registry[n]
-        key = m.get('course_of') or (m['verdict'].get('result_key') if isinstance(m.get('verdict'), dict) else None)
-        where = item.get('where') or ({'analysis': key} if key else {})
-        pick = lambda path: _main_rows(m, [r for r in _rows(Path(root) / path)
-                                           if _matches(r, {k: v for k, v in where.items() if k in r or k != 'analysis'})], render)
-        summary, rows = pick(item['path']), pick(points['path'])
-        unit = m.get('sample_unit') or ''
-        # one analysis per window / distance band; its rows are one per scale (summary) and per time point and scale
-        for analysis in dict.fromkeys(ident(r) for r in summary):
-            mine = {r.get('scale') or 'linear': r for r in summary if ident(r) == analysis}
-            pts = {sc: [x for x in rows if ident(x) == analysis and (x.get('scale') or 'linear') == sc] for sc in mine}
-            got.append((m['title'] + (f' [{analysis}]' if analysis else ''), mine, pts, unit, item['path'], points['path'],
-                        samples['path'] if samples else None))
-    if not got:
-        return []
-    first = next(iter(got[0][1].values()))
-    weak = lambda r, key: str(r.get(key, '')).startswith('weak')
-    every = all(weak(r, 'evidence') for _, rr, _, _, _, _, _ in got for r in rr.values())
-    mark = lambda r, key: '' if every or not weak(r, key) else ' [weak]'
-    onset, fraction, last, effect = [], [], [], []
-    for title, rr, pts, unit, *_ in got:
-        lin, log = rr.get('linear'), rr.get('log2')
-        r = lin or log
-        say = lambda x: 'none' if x == 'none' else 'not judged (no control replicate pair)' if x == 'no_ruler' else x
-        if log is None:
-            onset.append(f"{title} {say(lin['onset'])} (linear only: log2 needs positive values; threshold {num(lin['onset_threshold'])})"
-                         + mark(lin, 'onset_evidence'))
-        elif lin['onset_agreement'] == 'depends_on_scale':
-            onset.append(f"{title} DEPENDS ON THE SCALE: linear {say(lin['onset'])} (threshold {num(lin['onset_threshold'])}), "
-                         f"log2 {say(log['onset'])} (threshold {num(log['onset_threshold'])})" + mark(lin, 'onset_evidence'))
-        else:
-            onset.append(f"{title} {say(lin['onset'])} (both scales)" + mark(lin, 'onset_evidence'))
-        status = lambda x: {'unreliable': ' [ratio unreliable: the endpoint effect is within the control fluctuation]',
-                            'no_ruler': ' [not judged: no control replicate pair]'}.get(x['fraction_status'], '')
-        text = lambda sc: ', '.join(f"{x['time_point']} {num(x['fraction_of_endpoint'])}" for x in pts[sc][:-1])
-        if log is None:
-            fraction.append(f"{title} {text('linear')} (linear only){status(lin)}")
-        elif lin['fraction_agreement'] == 'depends_on_scale':
-            fraction.append(f"{title} DEPENDS ON THE SCALE: linear {text('linear')}{status(lin) or ' [reliable]'}; "
-                            f"log2 {text('log2')}{status(log) or ' [reliable]'}")
-        else:
-            fraction.append(f"{title} linear {text('linear')}; log2 {text('log2')}{status(lin)}")
-        word = {'beyond_ruler_pairs': 'beyond (still moving)', 'within_ruler_pairs': 'within (levelled off)'}
-        one = lambda x, label: (f"{label} {num(x['last_step_difference'])} vs {num(x['ruler_max'])}: "
-                                f"{word.get(x['last_step_vs_ruler'], 'not judged')}")
-        if log is None:
-            last.append(f"{title} {one(lin, 'linear')} (linear only)" + mark(lin, 'evidence'))
-        elif lin['last_step_agreement'] == 'depends_on_scale':
-            last.append(f"{title} DEPENDS ON THE SCALE: {one(lin, 'linear')}; {one(log, 'log2')}" + mark(lin, 'evidence'))
-        else:
-            nums = lambda x: f"{num(x['last_step_difference'])} vs {num(x['ruler_max'])}"
-            last.append(f"{title} {word.get(lin['last_step_vs_ruler'], 'not judged')} on both scales (linear {nums(lin)}; log2 {nums(log)})"
-                        + mark(lin, 'evidence'))
-        effect.append(f"{title} {num(lin['endpoint_effect'])}" + (f" {unit}" if unit else '')
-                      + (f" (log2 {num(log['endpoint_effect'])})" if log else ''))
-    units = ("linear: absolute difference (|b − a|) in each quantity's own unit, named in the tables; "
-             "log2: absolute log2 ratio (|log2(b/a)|, unitless)")
-    tables = ', '.join(dict.fromkeys(p for g in got for p in g[4:7] if p))
-    return [f"Time course against the control {first['reference_condition']}; the control's replicate pairs are the ruler, on the same scale "
-            "as the change; each judgment on two scales, and where they disagree the line says so and gives both numbers"
-            + ('; every time point has a single sample: weak evidence' if every else '') + f" (scales: {units}):",
-            '- Onset (first time point whose effect is larger than every control pair): ' + '; '.join(onset),
-            f"- Fraction of the endpoint {first['endpoint']} effect (ratio of effects, (t − control) / (endpoint − control); ranges in the table): "
-            + '; '.join(fraction),
-            f"- Last step {first['last_step']} vs the largest control pair: " + '; '.join(last),
-            f"- Effect at {first['endpoint']} (mean − control mean, in the quantity's unit; log2 ratio beside): " + '; '.join(effect),
-            f"Tables: {tables}", '']
 
 
 def _combine_cards():
@@ -2952,7 +2551,7 @@ def _index(listed, path, total, reserve=0):
     """The index at the top of the page, at most INDEX_LIMIT characters: a line per card (measure, verdicts, the main
     reading as far as it fits), then the head sentence on what follows and where the whole page is saved.
     listed: [(measure, verdicts, reading)]."""
-    head = (f"Index of the {len(listed)} cards below (each card: verdict lines, numbers, then its limits and notes; "
+    head = (f"Index of the {len(listed)} cards below (each card: rule outcomes, numbers, then its limits and notes; "
             f"{total:,} characters in all, the whole page is also saved as {path}):")
     # reserve: characters above the index (the labels in doubt) that the first 2,000 also show
     room = INDEX_LIMIT - reserve - len(head) - 1 - 40   # 40: the line that counts cards left out
@@ -3001,14 +2600,17 @@ def cards(receipt, query, conditions, root, dataset=None):
     run delivered no registered measure. conditions: {sample: condition} of the dataset (the replicates a
     `replicates` limit counts). The engine answers the run with page and gives the full cards on
     detail(section="cards", measure=…)."""
-    render = _render()
+    catalog = _catalog()
+    _RECEIPT.set(receipt)
     # the plan's choice of branch per measure (receipt depth_reads: {measure: {branch, reason, definition?}}): the one
     # source every reading of a card takes its branch from (_branch_of), carried on the measure as depth_read (flows
     # review 11-15 #2: the verdict line read the plan's branch, the course, group means and grade comparison the
     # registry's)
     chosen = receipt.get('depth_reads') or {}
-    registry = {n: dict(m, depth_read=chosen[n]) if n in chosen else m for n, m in render.registry().items()}
-    params = {p['name']: p['value'] for p in (receipt.get('how') or {}).get('params', [])}
+    registry = {n: dict(m, depth_read=chosen[n]) if n in chosen else m for n, m in catalog.registry().items()}
+    param_rows = (receipt.get('how') or {}).get('params', [])
+    params = {p['name']: p['value'] for p in param_rows}
+    method_params = {p['name']: p for p in param_rows if not p.get('unused') and p.get('applies', True)}
     # a switch left empty by the dataset (its default read from the registry, which gives nothing for it): the
     # measure under it does not apply to this data, so it is not said unavailable with a way to turn it on
     by_data = {p['name'] for p in (receipt.get('how') or {}).get('params', []) if p.get('from') == 'data' and not p['value']}
@@ -3021,21 +2623,18 @@ def cards(receipt, query, conditions, root, dataset=None):
     entries = {e['measure']: e for e in query.get('measures') or []}
     delivered = {}
     for item in receipt.get('delivers') or []:
-        delivered.setdefault(item.get('measure'), []).append(item)
-    # a number read against another measure's (registry card_value `against`): that measure's delivered tables,
-    # carried on the measure as borrowed (_against)
-    for n, m in list(registry.items()):
-        named = {cv['against']['measure'] for cv in _specs(m) if cv.get('against')}
-        if named:
-            registry[n] = dict(m, borrowed={x: delivered.get(x, []) for x in named})
+        for measure in item.get('shared_by') or [item.get('measure')]:
+            delivered.setdefault(measure, []).append(item)
     # measures the plan left out because a step they read was skipped (a precondition declared otherwise: skip):
     # one line saying they are unavailable, why and what gives them, instead of a card reading empty tables
+    from hicagent.asset_api import run_gap_hint
+    gap_hint = run_gap_hint(receipt)
     left_out = {}
     for s in receipt.get('skipped') or []:
         for n in s['unavailable']:
             switch = f" (switch {', '.join(s['switches'])})" if s.get('switches') else ''
             left_out.setdefault(n, f"== {n} unavailable: {s['item']} was skipped, it needs {s['needs']} "
-                                   f"and has {s['has']}; to get it: {s['fix']}{switch}")
+                                   f"and has {s['has']}; to get it: {s['fix']}{switch}\n{gap_hint}")
     # measures a step of theirs failed by an internal fault of the engine (receipt failed_steps, failure.py): no card;
     # said apart from the data's limits, first on the page
     from hicagent.failure import grouped
@@ -3043,13 +2642,19 @@ def cards(receipt, query, conditions, root, dataset=None):
     for f in failed:
         for n in f['measures']:
             left_out[n] = (f"== {n} FAILED by an internal fault of the engine (not a limit of the data, not an input of "
-                           f"the call); its tables are not in this delivery: step {f['steps'][0]}: {f['error']}")
+                           f"the call); its tables are not in this delivery: {f['error']}\n"
+                           + run_gap_hint(receipt, f['steps'][0]))
     # measures of this template whose switch (`when`, comma-separated) is off this run: no table, so no card;
     # one line per set of switches saying so and how to turn them on, instead of the measure going unmentioned
-    concepts = {**{c['list']: c for c in render.VOCAB['concepts'] if c.get('list')},
-                **{c['name']: c for c in render.VOCAB['concepts']}}
+    concepts = {**{c['list']: c for c in catalog.vocab['concepts'] if c.get('list')},
+                **{c['name']: c for c in catalog.vocab['concepts']}}
     # measures the call did not ask for (params.measures): not computed; the plan page gave each one's time
-    left = [r['measure'] for r in receipt.get('left_out_measures') or [] if r.get('produced')]
+    def uncomputed(row):
+        if 'enabled' not in row:  # older receipts used produced to mean enabled
+            return row.get('produced')
+        return row['enabled'] and not row.get('produced')
+
+    left = [row['measure'] for row in receipt.get('left_out_measures') or [] if uncomputed(row)]
     switched = {}
     for n, e in entries.items():
         if n in delivered or n in left_out or n in left:
@@ -3060,11 +2665,12 @@ def cards(receipt, query, conditions, root, dataset=None):
     turn_on = lambda g: (f'{g}=["enabled"]' if (concepts.get(g) or {}).get('unit') == 'switch' else
                          f"{g}=[...] ({(concepts.get(g) or {}).get('means', 'its values').removeprefix('Switch: ').split('; ')[0]})")
     switch_off = {}
+    planned_gaps = {row['measure'] for row in receipt.get('will_not_produce') or []}
     for gates, off in switched.items():
         line = (f"== {', '.join(off)} unavailable: switch {', '.join(gates)} is off this run; to get "
                 f"{'them' if len(off) > 1 else 'it'}: give {'; '.join(turn_on(g) for g in gates)}")
         for n in off:
-            left_out[n] = line
+            left_out[n] = line + ('\n' + gap_hint if n in planned_gaps else '')
             switch_off[n] = gates
     # a measure whose switch is off is no card: not in the index, not counted in the first screen's budget, said on
     # one trailing line (the other left-out measures, skipped or failed, stay cards: they are not a choice of the call)
@@ -3086,10 +2692,19 @@ def cards(receipt, query, conditions, root, dataset=None):
     judged = [n for n in names if isinstance(registry[n].get('verdict'), dict)
               and registry[n]['verdict'].get('by') in JUDGED_BY]
     sources = [registry['replicate_rule']] if judged else []
-    quals = {q for n in names for q in render.qualifier_names(registry[n])}
+    quals = {q for n in names for q in catalog.qualifier_names(registry[n])}
     sources += [registry[q] for q in sorted(quals) if q in registry]
-    sources += [c for c in render.VOCAB['concepts'] if c['name'] in params]
-    shared = []
+    sources += [c for c in catalog.vocab['concepts'] if c['name'] in params]
+    shared, reference_routes = [], []
+    for job in receipt.get('steps') or []:
+        if job.get('operator') != 'compartment_call' or not job['id'].endswith('reference_track.call'):
+            continue
+        settings = job.get('settings') or {}
+        if source := settings.get('e1_source'):
+            norm = settings.get('juicer normalization')
+            line = f"Shared saddle reference: {source}" + (f" ({norm})" if norm else "")
+            if line not in reference_routes:
+                reference_routes.append(line)
     for source in sources:
         # a per-family limit (same_depth: no same-depth check) goes on the cards of that family's measures
         limits = [x for x in source.get('limits') or [] if not x.get('per_family')]
@@ -3101,9 +2716,12 @@ def cards(receipt, query, conditions, root, dataset=None):
     # an empty table, 11-15 replay: the APA plot of 0 loops read as "same depth unavailable" on decay_slope)
     on_depth = lambda u: bool(re.search(r'(^|[._])depth([._]|$)', str(u.get('step', ''))))
     gone = [u for u in started if on_depth(u)]
-    other = [u for u in started if not on_depth(u)]
+    ruler_limits = _split_half_ruler_notes(receipt.get('steps') or [])
+    other = [u for u in started if not on_depth(u)
+             and not all(reason in ruler_limits for reason in u['reason'].split('; '))]
     reasons = list(dict.fromkeys(u['reason'] for u in gone))
-    depths = {n: _depth(registry[n], delivered[n], root, render, bool(gone)) for n in names}
+    summaries = {n: _summary_of(n, root, folder, receipt) for n in names}
+    depths = {n: _summary_depth(registry[n], summaries[n], catalog, bool(gone)) for n in names}
     for n, choice in (receipt.get('depth_reads') or {}).items():
         if choice.get('definition') and n in depths:
             # depth as part of the measure's definition (registry equal_depth_definition), not a same-depth check
@@ -3113,10 +2731,21 @@ def cards(receipt, query, conditions, root, dataset=None):
         if depths.get(n) == NOT_RUN and choice.get('reason'):
             depths[n] = f"full depth only this time (same depth not computed: {choice['reason']})"
     said = {}   # limit text -> the measure whose card states it in full (a long limit is stated once per page)
-    ruler_notes = _ruler_depth_notes(receipt, conditions, _reference(params))
-    made = {n: card(registry[n], entries[n], delivered[n], root, params, replicates, render, shared, depths[n],
+    depth_notes = {}
+    depth_plan = receipt.get('depth_plan') or {}
+    for family in depth_plan.values():
+        if any(n in chosen for n in family.get('measures', {})):
+            own = _original_depth_notes(family.get('depths') or {}, conditions, _reference(params))
+            depth_notes.update({n: own for n in family['measures'] if n in chosen})
+    read = {x for v in ((receipt.get('how') or {}).get('samples') or {}).values() if isinstance(v, list) for x in v if x}
+    n_conditions = len({conditions[x] for x in read if x in conditions})
+    made = {n: card(registry[n], entries[n], delivered[n], root, params, replicates, catalog, shared, depths[n],
                     chosen.get(n), (receipt.get('how') or {}).get('samples') or {}, dataset, said,
-                    ruler_notes) for n in names}
+                    depth_notes.get(n), method_params=method_params, measures=names,
+                    steps=receipt.get('steps') or (), depth_plan=depth_plan,
+                    how_readings=(receipt.get('how') or {}).get('readings'),
+                    checks=receipt.get('checks'), summary=summaries[n], n_conditions=n_conditions,
+                    recomputed=(receipt.get('weights_recomputed') or {}).get(n, ())) for n in names}
     # a declared table of a measure the call did not select (in_selection false) is in the receipt, not on this page
     said_checks = [c for c in receipt.get('checks') or [] if c.get('in_selection', True)]
     checks = {}
@@ -3132,9 +2761,12 @@ def cards(receipt, query, conditions, root, dataset=None):
              + (' (why some were unchecked: section="methodology")' if checks.get('unchecked') else '')
              + ('; mismatches: ' + '; '.join(odd) if odd else '')
              + ('; declared but not delivered: ' + '; '.join(missing) if missing else '')]
+    if missing:
+        trust.append(gap_hint)
     trust += ['Diagonal mask: ' + source for source in dict.fromkeys(
         (job.get('settings') or {}).get('diagonal mask source', '') for job in receipt.get('steps') or [])
         if 'ignore_diags missing' in source]
+    trust += _balance_lines(receipt) + _stated_limit_lines(receipt) + reference_routes
     agreed = [n for n in (receipt.get('how') or {}).get('coordinates') or [] if n.get('agrees')]
     if agreed:
         trust.append('Assembly read from the coordinates (not declared in the registration): ' + '; '.join(
@@ -3155,9 +2787,9 @@ def cards(receipt, query, conditions, root, dataset=None):
             "each sample's values with numerators and denominators, all limits of the measure, its delivered tables; "
             'without measure, every one); a table: section="table", path=…, columns=[…], where={…}; '
             f'index of delivered tables {_indexes(receipt)}; all limits section="limits"; methods and parameters section="methodology".',
-            _software(render)]
+            _software(catalog)]
     ran = any(d.startswith((BOTH, DEPTH_ONLY)) for d in depths.values())
-    page = [f"Verdict cards: {len(names)} measures. {SHORT_LEGEND}{SHORT_LEGEND_SAME_DEPTH if ran else ''}", '']
+    page = [f"Result cards: {len(names)} measures. {SHORT_LEGEND}{SHORT_LEGEND_SAME_DEPTH if ran else ''}", '']
     # the engine's notes on imported sets whose coordinates may not be the matrices' (how.coordinates): on top
     # agrees: not declared and read as the matrices' assembly from the coordinates, said under Trust instead
     noted = [n for n in (receipt.get('how') or {}).get('coordinates') or [] if not n.get('agrees')]
@@ -3166,7 +2798,7 @@ def cards(receipt, query, conditions, root, dataset=None):
             f"{s} ({'; '.join(dict.fromkeys(n['note'] for n in noted if n['set'] == s))})"
             for s in dict.fromkeys(n['set'] for n in noted)), '']
     # the delivered rows whose floor checks the inputs (registry input_check), wherever they are delivered
-    checked = _input_check_lines(registry, receipt.get('delivers') or [], root, render, params)
+    checked = _input_check_lines(registry, receipt.get('delivers') or [], root, catalog, params)
     if checked:
         page += [f"{CHECK_COORDINATES}: the overlap with the matrices' own structure fell to the random level (a set on "
                  "another assembly: lift it with UCSC liftOver or CrossMap and declare it again)"] + checked + ['']
@@ -3182,9 +2814,11 @@ def cards(receipt, query, conditions, root, dataset=None):
         page += [f"Warning: {len(stale)} tables these cards read were not written by this run (the delivery folder kept "
                  f"files of an earlier delivery): {', '.join(stale[:5])}{' …' if len(stale) > 5 else ''}. The cards "
                  "may not match this run's parameters; run again with an empty delivery folder.", '']
+    if ruler_limits:
+        page += [*ruler_limits, '']
     if other:
         page += ['Not available, a limit of the data, not an error (the rest as usual):']
-        page += [f"- {u['step']}: {u['reason']}" for u in other] + ['']
+        page += list(dict.fromkeys(f"- {plain_step(receipt, u['step'])}: {u['reason']}" for u in other)) + ['']
     # the same-depth steps not computed: where it started and the steps that needed them
     lost = sum(1 for u in receipt.get('unavailable') or [] if on_depth(u) or u.get('because') in {g['step'] for g in gone})
     if gone:
@@ -3193,8 +2827,7 @@ def cards(receipt, query, conditions, root, dataset=None):
                  "Reason: " + '; '.join(reasons), '']
     page += _lab_reports(dataset, receipt, names)
     # the conditions of the samples the run read, whatever its inputs are named (boundary_matrices, matrices, ...)
-    read = {x for v in ((receipt.get('how') or {}).get('samples') or {}).values() if isinstance(v, list) for x in v if x}
-    page += _labels_unchecked(made, names, len({conditions[x] for x in read if x in conditions}))
+    page += _labels_unchecked(made, names, n_conditions)
     # the labels in doubt go above the index: every card below is read on them; above them, the checks that measured a
     # mismatch and were accepted (user 2026-11-16: the warning must be put in front of the agent, not only under Trust)
     from hicagent.asset_api import accepted_lines
@@ -3203,7 +2836,7 @@ def cards(receipt, query, conditions, root, dataset=None):
     factor = _combine_lines(delivered, root, params)
     # a question that compares conditions reads the endpoint tables as each condition against the control; the time-course
     # judgments (onset, fraction of an endpoint, last step) do not apply to them
-    doubt += factor or _endpoint_lines(names, registry, delivered, root, render)
+    doubt += factor
     # registered inputs on chromosomes the run's chroms left out (how.chroms_excluded): the results speak only for the
     # chromosomes analysed; said on top of the page, as the plan page said it
     from hicagent.asset_api import chrom_scope_lines, standard_default_lines
@@ -3211,6 +2844,10 @@ def cards(receipt, query, conditions, root, dataset=None):
         + chrom_scope_lines((receipt.get('how') or {}).get('chroms_excluded'))
     scope.extend(p['basis'] for p in (receipt.get('how') or {}).get('params', [])
                  if p.get('basis') and not p.get('unused'))
+    if any(job.get('operator') == 'hiccups_loops' and job.get('status') == 'completed'
+           and job.get('inputs', {}).get('hic') for job in receipt.get('steps', [])):
+        scope.append('Native .hic HiCCUPS supplied loop calls.')
+    scope.extend(dict.fromkeys(row['basis'] for row in receipt.get('vector_choices') or [] if row.get('basis')))
     doubt = (scope + ['']) + doubt if scope else doubt
     if failed:
         doubt = ([f"PARTIAL RUN: {sum(len(f['steps']) for f in failed)} step(s) failed by an internal fault of the engine; "
@@ -3226,6 +2863,8 @@ def cards(receipt, query, conditions, root, dataset=None):
     page += unavailable
     if not_computed:
         page += ['', not_computed]
+        if planned_gaps.intersection(switch_off):
+            page.append(gap_hint)
     page += ['', 'Trust:'] + trust + [''] + more
     # the index goes on top: a client that saves a long reply as a file shows only its first 2,000 characters
     listed = [(n + (' (optional)' if n in optional else ''), *made[n]['index']) for n in names] \
@@ -3243,7 +2882,7 @@ def cards(receipt, query, conditions, root, dataset=None):
     # words and the reading of the index line, the card's main table, whether the measure is primary
     headlines = {n: dict(verdict=made[n]['index'][0], reading=made[n]['index'][1],
                          table=(made[n]['headline'] or {}).get('table') or None,
-                         judged=made[n]['index'][0] != 'not judged', primary=bool(entries[n].get('primary')))
+                         judged=not made[n]['index'][0].startswith('not judged'), primary=bool(entries[n].get('primary')))
                  for n in names}
     return {'page': '\n'.join(page), 'measures': {**{n: '\n'.join(made[n]['full']) for n in names},
                                                  **{n: left_out[n] for n in entries if left_out.get(n)}},
@@ -3268,7 +2907,7 @@ def _not_computed_line(switched, turn_on):
 
 def _opening(direct, made, registry, entries, params, left_out, folder):
     """The page's opening block: one line per measure that answers the request (the named ones, else the template's
-    primary ones), with the treated conditions' numbers, the unit, the verdict words, the control's replicate pairs as
+    primary ones), with the treated conditions' numbers, the unit, the verdict words, the control's within-group limit as
     the ruler and the table; a measure that has no card (skipped, failed, its switch off) says it cannot answer. Placed
     above the index and inside the head the first screen keeps whole, so a cut card cannot take the numbers with it."""
     asked = [str(x) for x in params.get('measures') or []]
@@ -3277,12 +2916,13 @@ def _opening(direct, made, registry, entries, params, left_out, folder):
     for n in direct[:OPENING_LINES]:
         h = made[n].get('headline')
         title = registry[n]['title']
+        coverage = made[n].get('coverage')
         if not h:
-            lines.append(f"- {title} ({n}): no single number; read its card")
+            lines.append(f"- {title} ({n}): " + (coverage or 'no single number; read its card'))
             continue
         lines.append(f"- {title} ({n}): {h['numbers']}" + (f" [{h['unit']}]" if h['unit'] else '')
-                     + (f"; verdicts: {h['verdicts']}" if h['verdicts'] else '') + (f"; {h['ruler']}" if h['ruler'] else '')
-                     + (f"; table {h['table']}" if h['table'] else ''))
+                     + (f"; rule outcome (strict pairwise rule): {h['verdicts']}" if h['verdicts'] else '') + (f"; {h['ruler']}" if h['ruler'] else '')
+                     + (f"; table {h['table']}" if h['table'] else '') + (f"; {coverage}" if coverage else ''))
     if len(direct) > OPENING_LINES:
         lines.append(f"- … and {len(direct) - OPENING_LINES} more measures, in the index below")
     for n in missing:
@@ -3290,8 +2930,7 @@ def _opening(direct, made, registry, entries, params, left_out, folder):
                      + left_out[n].split(' unavailable: ', 1)[-1].removeprefix(f'== {n} ').split('; to get')[0][:160])
     if not lines:
         return []
-    return [f'What answers the request (per measure: the treated conditions\' numbers, then the control\'s; the verdict '
-            f'words; the ruler = how far the control\'s own replicate pairs differ; the table, under {folder}/; each card below '
+    return [f'What answers the request (per measure: the treated conditions\' numbers, then the control\'s; the rule outcome; the ruler gives the control\'s within-group limit and its source; the table, under {folder}/; each card below '
             'has the rest):'] + lines + ['']
 
 
@@ -3344,12 +2983,13 @@ def _indexes(receipt):
     return ', '.join(listed[:3]) + (f' and {len(listed) - 3} more' if len(listed) > 3 else '') if listed else 'in each delivery directory (index.json)'
 
 
-def _software(render):
+def _software(catalog):
     """The versions of the packages the asset set declares (environment.yml), as installed where this run computed."""
     import platform
     import re
     from importlib import metadata
-    env = render.load(HERE.parent / 'environment.yml') or {}
+    import yaml
+    env = yaml.safe_load((HERE.parent / 'environment.yml').read_text()) or {}
     deps = [d for d in env.get('dependencies') or [] if isinstance(d, str)]
     deps += [d for x in env.get('dependencies') or [] if isinstance(x, dict) for d in x.get('pip') or []]
     out = []

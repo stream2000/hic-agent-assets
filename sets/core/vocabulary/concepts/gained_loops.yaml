@@ -1,0 +1,8 @@
+name: gained_loops
+type: list[string]
+unit: switch
+means: 'Switch: given [enabled] with sample_loop_calls, also build the gained loop set (loops called in the non-reference conditions, or in gained_conditions, with no loop of the fixed positions within match_tolerance_bins: called in B, not in A; Wutz 2017 Fig. 9D-F) and read its anchor motif orientation beside the fixed positions. Not a default: empty (off) unless asked.'
+defaults:
+  default: []
+  dataset_default: false
+switch: true

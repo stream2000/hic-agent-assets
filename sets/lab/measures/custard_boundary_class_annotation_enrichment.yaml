@@ -45,7 +45,16 @@ delivers:
   - observed
   - random_mean
   - p_two_sided
+  - p_floor
+  - q_bh
   - source_log2_fold
+  - background_mode
+  - universe
+  - n_background_pool
+  - fold_gene_subset
+  - p_two_sided_gene_subset
+  - fold_boundary_subset
+  - p_two_sided_boundary_subset
 - quantity: "Class-specific peak loop gene and DE enrichment \u2014 annotations"
   table: boundary_multifactor_annotation/annotations.tsv
   columns:
@@ -68,6 +77,10 @@ limits:
 - text: Descriptive configurable class rules; random enrichment is conditional on the declared universe, not evidence
     of causality.
   when: {}
+- text: "The DE rows were compared with random gene sets: the boundaries stay fixed and equal-size gene sets are drawn from the declared tested-gene pool (de_background_mode=gene_subset, the authors' permute_boundary_DEG.sh); the pool size is n_background_pool and the universe column names it. The DE rows also carry the boundary_subset fold and p (fold_boundary_subset, p_two_sided_boundary_subset), which answer a different question; read both. p_floor is the smallest two-sided p the number of draws can give (2 / (draws + 1)), and q_bh is the Benjamini-Hochberg adjusted p over each class and feature kind."
+  when: {de_background_mode: gene_subset}
+- text: "The DE rows were compared with random boundary sets: the DE genes stay fixed and equal-size boundary sets are drawn from the declared boundary universe (de_background_mode=boundary_subset, the S5b-style proximity background; not the authors' permute_boundary_DEG.sh); the pool size is n_background_pool and the universe column names it. These rows are not comparable with gene_subset rows; when tested_gene_sets are given the DE rows also carry the gene_subset fold and p (fold_gene_subset, p_two_sided_gene_subset). Read both. p_floor is the smallest two-sided p the number of draws can give (2 / (draws + 1)), and q_bh is the Benjamini-Hochberg adjusted p over each class and feature kind."
+  when: {de_background_mode: boundary_subset}
 secondary_outputs:
 - fragment: boundary-multifactor-computation
   output: annotations
@@ -81,19 +94,42 @@ secondary:
 - draw-level fractions
 bias: Conditional on background and reference-selected boundaries; DE inference and causal interpretation are out
   of scope.
-card_value:
-- table: boundary_multifactor_enrichment/enrichment.tsv
-  rows_by:
-  - classification
-  - feature_kind
-  - feature_set
-  - condition
-  - flank_bp
-  value: observed
-  label: Distinct feature fraction overlapping class boundaries
+summary:
+  rows:
+  - {table: boundary_multifactor_enrichment/enrichment.tsv, value: observed, by: [classification, feature_kind, feature_set, condition, flank_bp], label: Distinct feature fraction overlapping class boundaries}
+  - {table: boundary_multifactor_enrichment/enrichment.tsv, value: fold_gene_subset, by: [classification, feature_kind, feature_set, condition, flank_bp], beside: true, optional: true, label: 'Fold over random gene sets drawn from the tested-gene pool (null gene_subset, the authors'' permute_boundary_DEG.sh), DE rows'}
+  - {table: boundary_multifactor_enrichment/enrichment.tsv, value: p_two_sided_gene_subset, by: [classification, feature_kind, feature_set, condition, flank_bp], beside: true, optional: true, label: 'Two-sided p against the gene_subset null, DE rows'}
+  - {table: boundary_multifactor_enrichment/enrichment.tsv, value: fold_boundary_subset, by: [classification, feature_kind, feature_set, condition, flank_bp], beside: true, optional: true, label: 'Fold over random boundary sets drawn with the DE genes fixed (null boundary_subset, the proximity background), DE rows'}
+  - {table: boundary_multifactor_enrichment/enrichment.tsv, value: p_two_sided_boundary_subset, by: [classification, feature_kind, feature_set, condition, flank_bp], beside: true, optional: true, label: 'Two-sided p against the boundary_subset null, DE rows'}
+  from: {table: boundary_multifactor_enrichment/enrichment.tsv, columns: {p: p_two_sided, q: q_bh, p_floor: p_floor, effect: source_log2_fold}, unit: random draws of equal-size sets against the declared null (B draws; the floor is 1 over B plus 1), test: 'empirical two-sided permutation p of boundary_multifactor_enrichment (CustardPy), BH over the classes of one feature kind'}
 family: custard_boundary_class_annotation_enrichment
 golden:
 - custard_insulation/
+readings:
+  background:
+    kind: school
+    says: which null the DE genes are tested against
+    options:
+    - name: gene_subset
+      says: the boundaries stay fixed and equal-size gene subsets are drawn from the declared tested-gene pool (the authors'
+        null)
+      sets:
+        de_background_mode: gene_subset
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: permute_boundary_DEG.sh
+      cost: none
+      default: true
+    - name: boundary_subset
+      says: the DE genes stay fixed and equal-size subsets of the accepted reference boundaries are drawn
+      sets:
+        de_background_mode: boundary_subset
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: a different null (boundaries drawn, DE genes fixed); the S5b-style proximity background
+      cost: moderate
 parameters:
   insulation.method:
     level: locked
@@ -117,6 +153,13 @@ parameters:
       paper: nakato2023
       where: 'Methods: single-window insulation score at 500 kb'
     multiple_of: bin_size
+  scale_windows:
+    level: runtime_slot
+    default: []
+    source:
+      paper: nakato2023
+      where: 'Methods, multi-scale insulation score: insulation scores at 25 kb with distances from 100 kb to 1 Mb (the single-window analysis uses 500 kb); CustardPy InsulationScore.py computes 100 kb to 1 Mb in 100 kb steps'
+    multiple_of: bin_size
   bin_size:
     level: runtime_slot
     default_from: dataset.shared_resolution_near:25000
@@ -131,6 +174,12 @@ parameters:
       version: 0.7.0
       where: insulation threshold='Li'; only for the cooltools reference boundaries on the pooled map, never on CustardPy
         scores
+    alternatives:
+    - value: Otsu
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold=Otsu (Otsu on boundary prominence)
   support_fraction:
     level: runtime_slot
     default: 0.66
@@ -240,18 +289,27 @@ parameters:
       tool: CustardPy
       version: 3.6.1
       where: 'permute_boundary_DEG.sh: 50 kb around boundaries'
-  annotation_flank_bp:
+  peak_flank_bp:
     level: runtime_slot
     default: 0
     source:
-      library: extension around boundaries for peaks and loop anchors; the Fig. 5 scripts use overlap
+    - paper: nakato2023
+      where: 'the authors'' permute_boundary_peak.sh:11 (Nakato 2023 Analysis/07_Boundary_annotation): compare_bs -1 <peaks> -2 <boundaries> -and, no -l extension'
+    - paper: nakato2023
+      where: 'Methods, permutation test: "For the boundary analysis, we counted DEGs and the peaks that overlapped within 50 kbp of them" (give 50000; the deposited peak script uses overlap)'
+  loop_anchor_flank_bp:
+    level: runtime_slot
+    default: 0
+    source:
+      paper: nakato2023
+      where: 'the authors'' permute_boundary_loop.sh:11 (Nakato 2023 Analysis/07_Boundary_annotation): bedtools pairtobed -a <loops> -b <boundaries> -type either, no extension'
   de_background_mode:
     level: runtime_slot
     default: gene_subset
     source:
       tool: CustardPy
       version: 3.6.1
-      where: 'permute_boundary_DEG.sh: equal-size gene subsets of the tested genes'
+      where: 'permute_boundary_DEG.sh: boundaries fixed, equal-size gene subsets of a declared gene pool (the authors'' pool is the union of the protein-coding DEGs of the compared conditions); boundary_subset is a different null (boundaries drawn, DE genes fixed)'
   fold_epsilon:
     level: runtime_slot
     default: 0.0001

@@ -1,8 +1,8 @@
 kind: measure
 measure: loop_strength
 title: Loop strength at fixed positions
-computes: 'the mean centre O/E of one fixed loop set per sample (each loop''s central pixels over the genome-wide
-  expected at its distance), the headline; the donut-relative and Juicer APA P2LL readings stand beside it, not
+computes: 'the mean centre O/E of one fixed loop set per sample (each loop''s central pixels over the unsmoothed
+  per-chromosome expected at its distance), the headline; the donut-relative and Juicer APA P2LL readings stand beside it, not
   in its place'
 says: 'On one set of fixed loops, each loop takes the mean observed/expected (O/E) of its central center_window
   x center_window pixels, and a sample''s value = the equally weighted mean over the loops whose central pixels
@@ -25,7 +25,7 @@ source:
   - rao2014
   - durand2016
   - open2c2024
-  tool: 'cooltools.expected_cis (balanced.avg); measure_loops (center_oe, center_oe_shifted_control); cooltools.pileup
+  tool: 'cooltools.expected_cis (balanced.avg); loop_pileup (center_oe, center_oe_shifted_control); cooltools.pileup
     for the APA plot; the donut kernel of cooltools dots (cooltools 0.7.0 api/dotfinder.py recommend_kernels, lib/numutils.py
     get_kernel, score_tile: la_exp = E x KO / KE); Juicer APA P2LL (juicebox tools/clt/juicer/APA.java defaults,
     apa/APARegionStatistics.java peak2LL)'
@@ -41,7 +41,7 @@ side_evidence:
 - decay_ratio
 depends:
 - expected
-- measure_loops
+- loop_pileup
 - sample_pair_difference
 - pair_contrast
 - reference_loops
@@ -58,7 +58,7 @@ primary: On deduplicated fixed positions with center common support, the log2 ce
   pair
 secondary:
 - the same number on the other depth branch (when both ran)
-- the same quantity on the union positions (analysis=loop_strength_union, decided once more)
+- with union_strength and sample_loop_calls enabled, the same quantity on the union positions
 - center O/E / shifted control
 - the loop over its HiCCUPS donut (metric center_over_donut, analysis=loop_strength_donut, decided once more)
 - the Juicer APA peak to lower left (metric apa_p2ll, analysis=loop_strength_p2ll, decided once more)
@@ -82,6 +82,7 @@ verdict:
     within: both
     result_key: loop_strength_union
     output: union_pairs
+    when: union_strength
     note: the pair table on the union positions (fragment output union_pairs); the generator wires another verdict
       step at the top level of the template, with full depth and the seeds combined by the seed rule
   donut:
@@ -108,6 +109,7 @@ input_check:
 - label: Centre O/E of the fixed loops over their shifted control, control samples
   table: measure_loops/summary.tsv
   where:
+    analysis: [null, '']
     metric: center_oe_over_shifted_control
     branch: main
   reference:
@@ -130,7 +132,7 @@ fixed:
   mean: equal weight per loop
   O/E denominator: each sample's own distance expected balanced.avg
   deduplication: fixed positions deduplicated first
-  primary reading: 'centre O/E (each loop''s centre over the genome-wide average at its distance): the old library''s
+  primary reading: 'centre O/E (each loop''s centre over the per-chromosome expected at its distance): the old library''s
     default APA reading (demo-v1 loop-pileup-diff and the retired main-set loop templates), kept as the primary;
     it has no source saying it is wrong'
   background readings: 'two readings over the loop''s own surroundings, which the field reports for loop strength:
@@ -141,6 +143,18 @@ fixed:
     (window +-10 bins, loops at least 30 bins apart, lower-left box 6 bins, 3 at 5 kb, balanced observed summed
     over the loops, NaN as 0)'
 delivers:
+- quantity: Reference loop calls (pooled control, by view)
+  table: call_loops/summary.tsv
+  columns: [view, sample, condition, metric, value]
+  where: {metric: loop_count, view: [arms, chrom]}
+  when: not anchor_sets,not registered_positions
+  note: Raw loop-call totals by caller view before deduplication or matching to domain corners.
+- quantity: Loops matched to domain corners
+  table: loop_domains/strength_positions.tsv
+  columns: [metric, value]
+  where: {metric: corner_loops}
+  when: loop_domain_positions
+  note: Deduplicated loops at a domain corner, before the loop strength distance and common-support filters.
 - quantity: Loop strength of each sample
   table: measure_loops/summary.tsv
   columns:
@@ -172,8 +186,9 @@ delivers:
   - difference
   where:
     metric: center_oe
-  note: analysis empty is the fixed positions, loop_strength_union the union positions, loop_strength_anchor_* the
-    groups split by anchor peaks; difference = |log2(b / a)|.
+  note: An empty analysis identifies the fixed positions. With union_strength and sample_loop_calls enabled,
+    loop_strength_union identifies the union positions. The loop_strength_anchor_* rows describe the anchor peak
+    groups. The difference is |log2(b / a)|.
 - quantity: Whether the loop strength change exceeds replicate variation
   table: pair_contrast/contrast.tsv
   columns:
@@ -193,9 +208,9 @@ delivers:
     - loop_strength
     - loop_strength_union
   note: Read the primary number at analysis=loop_strength, on the branch the card head names (chosen by the depth
-    rule of the plan, receipt depth_reads); loop_strength_union is the same verdict on the union positions (several
-    seeds combined by the seed rule). When the two sources of positions disagree, report "depends on the source
-    of positions".
+    rule of the plan, receipt depth_reads). With union_strength and sample_loop_calls enabled, loop_strength_union
+    gives the same verdict on the union positions (several seeds combined by the seed rule). If the two verdicts
+    disagree, report "depends on the source of positions".
 - quantity: Loop strength over its local background (HiCCUPS donut, Juicer APA P2LL)
   table: measure_loops/summary.tsv
   columns:
@@ -249,7 +264,7 @@ delivers:
   note: Loop positions are in measure_loops/anchors.tsv (same feature_id); metric donut_oe is each loop's donut
     background (sum O / sum E over the donut).
 limits:
-- text: The metric center_oe is the mean O/E of each loop's central pixels, divided by the genome-wide average at
+- text: The metric center_oe is the mean O/E of each loop's central pixels, divided by the per-chromosome expected at
     the loop's distance; the background readings divide by the loop's own surroundings instead (center_over_donut,
     apa_p2ll). Values of the three are not comparable with each other, only their changes.
   when: {}
@@ -263,41 +278,45 @@ plots:
   output: cells
   params:
     center_window: $center_window
-card_value:
-  table: measure_loops/summary.tsv
-  where:
-    metric: center_oe
-    sample:
-      not: ''
-  rows_by:
-  - condition
-  value: value
-  mean: true
-  label: Loop center O/E of each sample
+summary:
+  rows:
+  - {table: measure_loops/summary.tsv, where: {analysis: [null, ''], metric: center_oe, sample: {not: ''}}, value: value, by: [condition], contrast: loop_strength, reason: not_evaluable, label: Centre O/E at primary fixed loops}
+  - {table: measure_loops/summary.tsv, where: {analysis: [null, ''], metric: center_over_donut, sample: {not: ''}}, value: value, by: [condition], reading: 'loop_background:center_over_donut', contrast: loop_strength_donut, reason: not_evaluable, label: Centre over the donut background}
+  - {table: measure_loops/summary.tsv, where: {analysis: [null, ''], metric: apa_p2ll, sample: {not: ''}}, value: value, by: [condition], reading: 'loop_background:apa_p2ll', contrast: loop_strength_p2ll, reason: not_evaluable, label: Centre over the lower-left corner (APA P2LL)}
+  positions: {table: measure_loops/values.tsv, where: {analysis: [null, ''], metric: center_oe}, value: value, by: [feature_id]}
+  effect: log2_ratio
 readings:
-  primary:
-    table: measure_loops/summary.tsv
-    where:
-      metric: center_oe
-    value: value
-    contrast: loop_strength
-    name: primary, centre O/E (over the genome-wide average at the loop's distance)
-    why: it is the old library's default APA reading and the one every loop measure here is read with; the background
-      readings cancel a change of the contacts around the loop, so where they disagree the change is in the surroundings
-      (P(s), the domain) rather than at the loop
-  secondary:
-  - table: measure_loops/summary.tsv
-    where:
-      metric: center_over_donut
-    value: value
-    contrast: loop_strength_donut
-    name: over the HiCCUPS donut (centre O/E / donut O/E)
-  - table: measure_loops/summary.tsv
-    where:
-      metric: apa_p2ll
-    value: value
-    contrast: loop_strength_p2ll
-    name: Juicer APA P2LL (peak to lower left)
+  loop_background:
+    kind: school
+    says: 'what the loop''s centre is read against: the per-chromosome expected at its distance, or the loop''s own local
+      background'
+    options:
+    - name: center_oe
+      says: primary, centre O/E (over the per-chromosome expected at the loop's distance)
+      why: it is the old library's default APA reading and the one every loop measure here is read with; the background readings
+        cancel a change of the contacts around the loop, so where they disagree the change is in the surroundings (P(s), the
+        domain) rather than at the loop
+      sets: {}
+      source:
+        library: the old library's default APA reading and the one every loop measure here is read with
+      cost: none
+      default: true
+    - name: center_over_donut
+      says: over the HiCCUPS donut (centre O/E / donut O/E)
+      sets: {}
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: HiCCUPS donut background of a called loop
+      cost: none
+    - name: apa_p2ll
+      says: Juicer APA P2LL (peak to lower left)
+      sets: {}
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: 'APA P2LL: the peak over the mean of the lower-left corner'
+      cost: none
 depth_sensitive:
   sensitive: false
   basis: a strength is a ratio read at fixed positions, and depth changes its noise rather than its value (in a
@@ -309,6 +328,11 @@ golden:
 - loop_measures
 - site_pair_contacts
 parameters:
+  union_strength:
+    level: runtime_slot
+    default: []
+    source:
+      library: Secondary reading of the same centre O/E on the union of per-sample calls, opt-in because fixed positions answer the primary comparison.
   view:
     level: runtime_slot
     default: chrom
@@ -317,11 +341,25 @@ parameters:
       version: 0.7.0
       where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
     - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
+    alternatives:
+    - value: arms
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Dot calling tutorial: expected_cis and dots use view_df from bioframe.make_chromarms.'
   bin_size:
     level: runtime_slot
-    default_from: dataset.finest_shared_resolution:mcool
+    default_from: dataset.finest_shared_resolution:mcool:5000
     source:
-      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+    - library: 'loop scale (vocabulary/scales/loop_bin_size): the finest resolution shared by the selected mcool data;
+        without a resolution every sample has as cooler/mcool (maps from a .hic or Juicer dense matrices), the finest
+        shared resolution at or above 5 kb'
+    - tool: Juicer Tools
+      version: 1.22.01
+      where: 'hiccups without -r runs its default configurations at 5, 10 and 25 kb (HiCCUPSConfiguration.getDefaultSetOfConfigsForUsers,
+        "Default settings for 5kb, 10kb, and 25kb being used"); CustardPy call_HiCCUPS.sh -r defaults to "5000,10000,25000"'
+    - paper: rao2014
+      where: 'HiCCUPS loop calls at 5 and 10 kb, the two lists merged (Extended Experimental Procedures)'
   anchor_set:
     level: runtime_slot
     default_from: external_sets.loop_set
@@ -338,6 +376,13 @@ parameters:
     default: 3
     source:
       library: side of the centre readout, bins, odd
+    alternatives:
+    - value: 1
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: APA reads the single central pixel before dividing by the relevant background. Here this sets the
+          centre footprint.
   min_distance:
     level: runtime_slot
     default: 100000
@@ -355,7 +400,7 @@ parameters:
       tool: coolpuppy
       version: 1.1.0
       where: coolpup.py CLI --nshifts (default 10, 0 disables shifted controls)
-  measure_loops.common_support:
+  loop_pileup.common_support:
     level: locked
     default: center
     source:
@@ -364,10 +409,28 @@ parameters:
         when samples differ
     - library: 'a library choice, not a value from the paper (D98): a loop counts only where its centre pixel is finite
         in every sample, equal weight per loop; pinned by the golden reference loop_measures'
-  measure_loops.expected_value_col:
+    alternatives:
+    - value: independent
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Pileups and CTCF tutorial: aggregate each map’s pileup independently using numpy.nanmean over finite
+          snippets.'
+  loop_pileup.expected_value_col:
     level: locked
     default: balanced.avg
     source:
       tool: cooltools
       version: 0.7.0
       where: expected_cis balanced.avg (the expected of the balanced map)
+    alternatives:
+    - value: balanced.avg.smoothed
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: pileup expected_value_col can select the region-wise log-smoothed expected_cis column when supplied
+    - value: balanced.avg.smoothed.agg
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: pileup expected_value_col can select the genome-wide log-smoothed expected_cis column when supplied

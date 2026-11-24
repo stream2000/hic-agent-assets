@@ -14,10 +14,10 @@ operators:
       rule: {type: string, default: reproducible, enum: [reproducible, union, each, intersect], basis: 'How the peak replicates of one condition are combined: reproducible (ENCODE naive overlap reproducible peaks, default), union (the peaks of all replicates), each (replicates kept apart) or intersect (geometric intersection, bedtools intersect).'}
       min_peak_overlap_fraction: {type: float, default: 0.5, basis: 'Two replicates'' peaks count as one reproducible peak when they overlap by at least this fraction of either peak''s length (reproducible only). The default 0.5 is the naive overlap criterion of the ENCODE ChIP-seq pipeline.'}
     reads_facts:
-      peaks: [condition, replicate, factor, role, source]
+      peaks: [condition, replicate, factor, role, source, reference]
     checks: []
     report: []
-    sources: [interval_relations.py, peak_consensus.py, interval_peak_overlap.py, random_positions.py, _custardpy.py]
+    sources: [interval_peak_overlap.py, random_positions.py]
     reference:
       source: none
       script: peak_consensus.py

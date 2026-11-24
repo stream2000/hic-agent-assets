@@ -83,24 +83,12 @@ limits:
     per measure by the plan''s depth rule (the Depth per measure line).'
   when: {}
 card_depth_table: true
-card_value:
-- table: map_resolution/resolutions.tsv
-  rows_by:
-  - condition
-  value: map_resolution
-  bp:
-  - map_resolution
-  label: map resolution (smallest stored bin size with at least 80 % of bins holding at least 1,000 contacts)
-- table: map_resolution/resolutions.tsv
-  rows_by:
-  - bin_size
-  bp:
-  - bin_size
-  value: fraction_enough
-  of:
-  - n_bins_enough
-  - n_bins
-  label: share of bins with at least 1,000 contacts
+summary:
+  rows:
+  - {table: map_resolution/resolutions.tsv, value: map_resolution, by: [condition], reason: not_evaluable, label: 'map resolution (smallest stored bin size with at least 80 % of bins holding at least 1,000 contacts)'}
+  - {table: map_resolution/resolutions.tsv, value: fraction_enough, by: [bin_size], reason: not_evaluable, label: 'share of bins with at least 1,000 contacts'}
+  - {table: map_resolution/resolutions.tsv, value: n_bins_enough, by: [bin_size], beside: true, reason: not_evaluable, label: 'share of bins with at least 1,000 contacts (n_bins_enough)'}
+  - {table: map_resolution/resolutions.tsv, value: n_bins, by: [bin_size], beside: true, reason: not_evaluable, label: 'share of bins with at least 1,000 contacts (n_bins)'}
 family: map_resolution
 golden:
 - map_resolution

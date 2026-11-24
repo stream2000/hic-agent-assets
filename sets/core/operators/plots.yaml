@@ -82,12 +82,6 @@ operators:
     checks: []
     report:
     - verdicts
-    sources:
-    - _plotting.py
-    - _limits.py
-    - pair_contrast.py
-    - replicate_noise.py
-    - _filters.py
     reference:
       source: none
       script: none
@@ -159,10 +153,6 @@ operators:
       tables: []
     checks: []
     report: []
-    sources:
-    - _plotting.py
-    - _limits.py
-    - _filters.py
     reference:
       source: none
       script: none
@@ -172,9 +162,9 @@ operators:
       - CustardPy has no matching plot
   plot_apa:
     impl: plot_apa.py
-    does: 'APA plot: reads the pileup cell table of measure_loops, one heatmap per sample (and branch, seed); each
+    does: 'APA plot: reads the pileup cell table of loop_pileup, one heatmap per sample (and branch, seed); each
       cell is the mean O/E at loop centre ±flank; all panels share one colour scale (1 to the largest cell value);
-      the title gives the APA of the central center_window² cells, the same number as the measure_loops summary.'
+      the title gives the APA of the central center_window² cells, the same number as the loop_pileup summary.'
     inputs:
       cells:
         type: pileup_cells
@@ -189,7 +179,7 @@ operators:
       center_window:
         type: int
         default: 3
-        basis: Side length (bins) of the centre whose O/E the title reads, as center_window of measure_loops.
+        basis: Side length (bins) of the centre whose O/E the title reads, as center_window of loop_pileup.
       name:
         type: string
         basis: File name; not used in the computation.
@@ -202,17 +192,33 @@ operators:
       cells: []
     checks: []
     report: []
-    sources:
-    - _plotting.py
-    - _limits.py
     reference:
       source: none
       script: none
       basis: CustardPy 3.5.1 has no script that draws APA (cooltools_dots.py only draws an example of dots, lines
-        59 and 83). The cells are measure_loops' own pileup.
+        59 and 83). The cells are loop_pileup' own pileup.
       same: []
       differs:
       - CustardPy has no APA plot
+  plot_domain_pileup:
+    impl: plot_domain_pileup.py
+    does: 'One heatmap per sample, annotation and insulation window from the rescaled domain pileup matrices. Panels share a symmetric log2 O/E colour scale centred on zero. Missing and nonpositive cells are grey.'
+    inputs:
+      cells: {type: metric_table, count: {min: 1}}
+    outputs:
+      figure: {type: figure, files: [result/plots]}
+    params:
+      name: {type: string, basis: File name.}
+      formats: {type: list, default: [png], basis: Figure formats to write (png or pdf).}
+    reads_facts:
+      cells: []
+    checks: []
+    report: []
+    reference:
+      source: 'coolpuppy 1.1.0 plotpup.py'
+      script: plotpup.py
+      same: ['Rescaled pileups are drawn as log-scaled O/E heatmaps.']
+      differs: ['Matplotlib reads the existing pileup table and uses the library’s signed palette and a shared scale across panels.']
   plot_saddle:
     impl: plot_saddle.py
     does: 'Saddle plot: reads the saddle cell table (sum and count for each pair of E1 groups), one panel per sample
@@ -258,8 +264,6 @@ operators:
       cells: []
     checks: []
     report: []
-    sources:
-    - _plotting.py
     reference:
       source: CustardPy 3.5.1
       script: /opt/scripts_custardPy/cooltools_eigs.py
@@ -301,8 +305,6 @@ operators:
       ratios: []
     checks: []
     report: []
-    sources:
-    - _plotting.py
     reference:
       source: cooltools 0.7.0
       script: cooltools/api/expected.py
@@ -349,8 +351,6 @@ operators:
       - condition
     checks: []
     report: []
-    sources:
-    - _plotting.py
     reference:
       source: cooltools 0.7.0
       script: cooltools/api/expected.py
@@ -410,8 +410,6 @@ operators:
       - condition
     checks: []
     report: []
-    sources:
-    - _plotting.py
     reference:
       source: CustardPy 3.5.1
       script: /opt/micromamba/bin/plotCompartmentGenome
@@ -459,9 +457,6 @@ operators:
       positions: []
     checks: []
     report: []
-    sources:
-    - _plotting.py
-    - _limits.py
     reference:
       source: CustardPy 3.5.1
       script: /opt/micromamba/bin/custardpy_clustering_boundary

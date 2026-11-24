@@ -6,10 +6,15 @@ inputs:
   tracks: {type: di_track}
   sites: {type: peak_set, count: {min: 1, max: 1}, basis: 'The one position set named in di_site_sets.'}
 parameters:
+  di_boundary_profile_correlation: {type: 'list[string]', default: [], basis: 'Switch: given [enabled], correlate the directionality-index profiles around each supplied boundary between samples, with the Dixon 2012 random-bin null.'}
+  di_boundary_null_draws: {type: int, default: 10000, basis: Number of random-bin Spearman correlations for each sample pair.}
+  di_boundary_null_seed: {type: int, default: 714, basis: Seed for the random directionality-index bins.}
   di_border_range: {type: int, basis: 'Range beside a position over which the directionality-index profile reads the mean absolute DI (offsets 1 <= |offset| <= range, the position bin left out), a multiple of the bin size.'}
   di_profile_flank: {type: int, basis: 'Half-width of the directionality-index profile on each side of a position (bp), a multiple of the bin size.'}
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
 steps:
-- {id: profile, operator: directionality_index_profile, in: {tracks: tracks, positions: sites}, params: {profile_flank: $di_profile_flank, border_range: $di_border_range, reference_condition: $reference_condition, positions_name: sites}, why: 'The profile around the position set that was named.'}
+- {id: profile, operator: directionality_index_profile, in: {tracks: tracks, positions: sites}, params: {di_boundary_profile_correlation: $di_boundary_profile_correlation, di_boundary_null_draws: $di_boundary_null_draws, di_boundary_null_seed: $di_boundary_null_seed, profile_flank: $di_profile_flank, border_range: $di_border_range, reference_condition: $reference_condition, positions_name: sites}, why: 'The profile around the position set that was named.'}
 outputs:
   profile: {type: metric_table, from: profile.profile}
+  boundary_correlation: {type: metric_table, from: profile.boundary_correlation, when: $di_boundary_profile_correlation}
+  boundary_null: {type: metric_table, from: profile.boundary_null, when: $di_boundary_profile_correlation}

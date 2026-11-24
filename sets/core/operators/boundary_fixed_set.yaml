@@ -1,0 +1,31 @@
+operators:
+  boundary_fixed_set:
+    impl: boundary_fixed_set.py
+    does: 'The positions a boundary pileup is read at, as a site table: the union of the evaluable boundary calls of the samples that call them. With source self_called these are the calls of the boundary set(s) given (the pooled control map''s boundaries, the family''s fixed set); with source held_out they are the calls of the samples that call the boundaries of each reference sample (held_out_callers: the other samples of the reference condition and, with a registry series fact, the samples of other series at the same time), and a reference sample with no calling sample contributes its own calls and is named in the facts. One row per position; the facts name the source and the calling samples.'
+    inputs:
+      calls:
+        type: boundary_set
+        count: {min: 1}
+    outputs:
+      sites:
+        type: peak_set
+        files: [sites.parquet]
+    params:
+      source: {type: string, enum: [self_called, held_out], basis: 'Whose boundaries the positions are: self_called (the boundary set given) or held_out (the calls of the samples that call each reference sample''s boundaries). Set by the family from boundary_sources.'}
+      reference_condition: {type: condition, basis: 'Control condition, named in the facts of the table.'}
+      held_out_callers: {type: mapping, default: {}, basis: 'Which samples call each reference sample''s boundaries ({reference sample: [calling samples]}), set by the plan (dataset.held_out_callers); a reference sample mapped to [] contributes its own calls. Used with source held_out.'}
+    reads_facts:
+      calls: [sample]
+    cost:
+      basis: 'Reads the boundary calls the family already holds and writes their union: seconds, no matrix is opened.'
+    checks: []
+    report: []
+    sources: []
+    reference:
+      source: none
+      script: none
+      basis: 'Written here: the fixed boundary set of a pileup is the union of the evaluable calls of the calling samples (the same positions held_out_boundary_depth reads, the evaluability rule of call_boundaries).'
+      same:
+      - 'The evaluable calls of call_boundaries, the position bins of the held-out depth.'
+      differs:
+      - 'The union of the calling samples'' positions is one table (one set of sites for every measured sample), not one set per calling sample.'

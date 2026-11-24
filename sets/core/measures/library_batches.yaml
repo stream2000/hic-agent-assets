@@ -140,18 +140,9 @@ limits:
 - text: A different composition between conditions can be the treatment as well as a batch, and a batch that leaves
     the contact shares alone (mapping, duplicates, complexity) is not seen; only the matrices are read.
   when: {}
-card_value:
-- table: library_batch_check/library_batches.tsv
-  where:
-    level: sample
-    library_group:
-      not: ''
-  rows_by:
-  - sample
-  value: library_group
-  label: library group
-  each: ''
-  optional: true
+summary:
+  rows:
+  - {table: library_batch_check/library_batches.tsv, where: {level: sample, library_group: {not: ''}}, count: library_group, by: [sample], optional: true, label: library group (the category is the region)}
 card_depth_table: true
 family: library_batches
 golden:

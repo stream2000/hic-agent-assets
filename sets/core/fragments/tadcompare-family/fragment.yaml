@@ -1,0 +1,22 @@
+format: 1
+kind: fragment
+name: tadcompare-family
+bin_size: follows
+does: Compare each selected condition with the control with Bioconductor TADCompare.
+inputs:
+  matrices: {type: matrix}
+  tadcompare_treatment_matrices: {type: matrix}
+  reference_matrices: {type: matrix}
+parameters:
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  conditions: {type: 'list[condition]', basis: The conditions compared with the control.}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  z_thresh: {type: float, basis: TADCompare differential boundary score threshold.}
+  window_size: {type: int, basis: TADCompare sliding window in bins.}
+  gap_thresh: {type: float, basis: TADCompare nonzero interaction fraction.}
+  pre_tads: {type: [list, 'null'], basis: Optional predefined BED-like TAD intervals.}
+steps:
+- {include: tadcompare, as: classes, bind: {tadcompare_treatment_matrices: tadcompare_treatment_matrices, reference_matrices: reference_matrices}}
+outputs:
+  boundaries: {type: metric_table, from: classes.boundaries}
+  counts: {type: metric_table, from: classes.counts}

@@ -1,6 +1,6 @@
 name: value_column
 type: string
 unit: column name
-means: Named GC-oriented reference/sample eigenvector column, default E1 as compartment_call and pc1_transitions.
+means: Column of the oriented reference or sample eigenvector. By default reads the E1 column, which holds the selected compartment axis.
 defaults:
   default: E1

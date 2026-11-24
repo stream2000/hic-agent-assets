@@ -121,6 +121,7 @@ delivers:
   - sample_b
   - depth_seed
   - r
+  - branch
   where:
     branch: depth
   note: 'The primary value: each sample downsampled over the whole map to the shallowest compared sample (one draw)
@@ -151,15 +152,7 @@ limits:
     this measure reads the cooler/mcool only (the operator''s matrix formats: cooler); a .hic-only dataset is refused
     at compile time (matrix format the operator does not read).'
   when: {}
-card_value:
-  table: matrix_correlation/correlation.tsv
-  where:
-    branch: depth
-  rows_by:
-  - sample_a
-  - sample_b
-  pairs:
-  - sample_a
-  - sample_b
-  value: r
-  label: Pearson r (hicCorrelate, equal depth; not SCC)
+
+summary:
+  rows:
+  - {table: matrix_correlation/correlation.tsv, where: {branch: depth}, value: r, by: [sample_a, sample_b], label: 'Pearson r (hicCorrelate, equal depth; not SCC)'}

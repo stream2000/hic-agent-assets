@@ -1,0 +1,5 @@
+name: signal_switch_classes
+type: list[string]
+means: 'Switch on the comparison of assembly composition in switched against stable bins. Off by default.'
+unit: switch
+switch: true

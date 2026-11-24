@@ -1,0 +1,7 @@
+name: expression_deseq2_samples
+count_matrix: declares   # the sheet of a count matrix: the pages say a matrix declared with no sheet gets a drafted one
+means: One bulk RNA sample sheet with a declared count_matrix file record and compared condition.
+spec:
+  type: metric_table
+  select: {external_sets: $expression_change_count_matrix}
+  count: {min: 0, max: 1}

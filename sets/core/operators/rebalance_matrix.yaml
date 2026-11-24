@@ -1,8 +1,24 @@
 operators:
   rebalance_matrix:
     impl: rebalance_matrix.py
+    conversion_normalization: raw
+    converts: {from: cooler, to: cooler, trigger: 'param:rebalance_samples', skip_when: {conversion_normalization: raw}}
     execution: {cores: all, when: {inherit_contacts: true}}
-    does: 'Rebalances one matrix, optionally the way the original matrix''s weight column records. Keeps the sample and draw identity; with like bound (one or more balanced matrices, e.g. the replicates before merging), balances the way the original matrix''s weight column records. With like bound, mad_max, ignore_diags, min_nnz, min_count and tol take like''s values from the weight column metadata of the same name (values in several likes'' metadata must agree; values missing from the metadata still come from the parameters); cis_only, trans_only and max_iters follow the parameters, because they depend on which contacts this matrix keeps (per-chromosome cis draws have no trans) and on the convergence limit; with inherit_contacts=true (the matrix is a pool of the like replicates, merged without balancing) cis_only and trans_only are taken from like too, as merge_replicates does for a pool: they must agree across the replicates that record them, and a replicate that does not record one says nothing about it. Reuses the existing raw merge and cooler balancing parameters; cis_only supports the per-chromosome convergence array. A matrix from a per-chromosome cis draw (sampling.scope=chromosome_cis) has no trans contacts and is block diagonal, so genome-wide balancing has no unique solution and does not converge; it is therefore balanced per chromosome whatever cis_only says, and the settings state this. When a chromosome does not converge within max_iters, or all its bins are filtered and have no weight, for a chromosome analysed (chroms; others keep NaN weights and do not count), this is a limit of the data (too few contacts at this depth and bin size), not an error: it raises DataUnavailable naming the sample, contacts, bin size and chromosome, and the engine records the steps that depend on this matrix as unavailable while the rest runs as usual.'
+    memory:
+      gb: 0.6
+      per_pixel_gb: 2.6e-8
+      matrices_at_once: 1
+      basis: >-
+        The balance holds the matrix's stored pixels in memory (_balance.balance_in_memory: bin1_id, bin2_id and
+        count, 24 bytes a pixel), and its process pool is forked and reads them shared, so a child's resident size
+        repeats the worker's pages (children_peak_rss_kb about equal to peak_rss_kb at nproc > 1, while 16 children
+        of 6 GB each ran in 48 GiB). Measured over finished runs (memory sweep 2026-11-21,
+        321 jobs with their input's nnz): the worker peaked at 26 bytes a
+        stored pixel plus about 0.5 GB, 6.09 GB at 250.9 M pixels (a pooled reference, 100 kb) and 3.68 GB at 147.6 M
+        (5 kb); 0.6 GB plus 28 bytes a pixel is 0.3 GB or more above every job's worker peak. The like matrices
+        only lend their weight settings, so the largest matrix read counts once. Neither the matrix count nor the bins
+        tell a pool from a draw: two pooled balances of 7-8 maps at 25 kb peaked at 5.6 and 24.4 GB.
+    does: 'Rebalances one matrix, optionally the way the original matrix''s weight column records. Keeps the sample and draw identity; with like bound (one or more balanced matrices, e.g. the replicates before merging), balances the way the original matrix''s weight column records. With like bound, mad_max, ignore_diags, min_nnz, min_count and tol take like''s values from the weight column metadata of the same name (values in several likes'' metadata must agree; values missing from the metadata still come from the parameters); cis_only, trans_only and max_iters follow the parameters, because they depend on which contacts this matrix keeps (per-chromosome cis draws have no trans) and on the convergence limit; with inherit_contacts=true (the matrix is a pool of the like replicates, merged without balancing) cis_only and trans_only are taken from like too, as merge_replicates does for a pool: they must agree across the replicates that record them, and a replicate that does not record one says nothing about it. Reuses the existing raw merge and cooler balancing parameters; cis_only supports the per-chromosome convergence array. A matrix from a per-chromosome cis draw (sampling.scope=chromosome_cis) has no trans contacts and is block diagonal, so genome-wide balancing has no unique solution and does not converge; it is therefore balanced per chromosome whatever cis_only says, and the settings state this. Non-converged balancing keeps its final weights and reports it. A chromosome in scope with every bin filtered, whether the caller named the scope or a default filled it, keeps NaN weights and is reported as skipped; the note says when the call named it. The balance raises DataUnavailable only if every chromosome in scope is fully filtered.'
     inputs:
       matrix:
         type: matrix
@@ -16,6 +32,7 @@ operators:
     outputs:
       matrix:
         type: matrix
+        matrix_format: cooler
         files:
         - merged.cool
         - merge.json
@@ -44,7 +61,7 @@ operators:
       inherit_contacts:
         type: bool
         default: false
-        basis: 'true when the matrix is a pool of the like replicates (merge_replicates with rebalance=false): the pool is then balanced on the same contacts as the replicates (cis_only, trans_only inherited as well), the same rule as merge_replicates with like. false for a depth draw or any matrix that keeps other contacts than its source (a cis-drawn matrix has no trans, and inheriting cis_only=false from the full map would stop it converging). The pooled-reference and qc-pool fragments set it; this step''s own choice, not a cooler parameter.'
+        basis: 'true when the matrix is a pool of the like replicates (merge_replicates): the pool is then balanced on the same contacts as the replicates (cis_only, trans_only inherited as well), the same rule as merge_replicates with like. false for a depth draw or any matrix that keeps other contacts than its source (a cis-drawn matrix has no trans, and inheriting cis_only=false from the full map would stop it converging). The pooled-reference and qc-pool fragments set it; this step''s own choice, not a cooler parameter.'
       min_nnz:
         type: int
         default: 10
@@ -59,8 +76,8 @@ operators:
         basis: 'Convergence tolerance of balancing; with like bound, the value recorded in the original matrix''s weight column is used instead. Default as cooler 0.9.3 balance_cooler.'
       max_iters:
         type: int
-        default: 200
-        basis: 'Maximum number of balancing iterations. Default as cooler 0.9.3 balance_cooler.'
+        default: 2000
+        basis: 'Maximum number of balancing iterations. Uses the library''s shared cap (2000, vocabulary/concepts/max_iters.yaml), adopted after small chromosomes and pooled matrices failed to converge in cooler 0.9.3 balance_cooler''s default 200 iterations.'
       rescale_marginals:
         type: bool
         default: true
@@ -76,7 +93,12 @@ operators:
       chroms:
         type: list[string]
         default: []
-        basis: 'Chromosomes analysed; empty is every chromosome of the matrix. Only these decide whether the matrix can be used (a chromosome among them with every bin filtered makes it unavailable; one that does not converge keeps its final weights and the run says so); the others keep NaN weights (chrM or chrY of a whole-genome file, which no step reads). The depth-draw fragment passes the template''s chroms.'
+        basis: 'Chromosomes analysed. A listed chromosome with every bin filtered keeps NaN weights and is reported as skipped, whether the caller named the list or a default filled it. Chromosomes outside the list keep NaN weights. With an empty list, all chromosomes with usable weights are analysed. The matrix is unavailable if every chromosome in scope is fully filtered.'
+      chroms_given:
+        type: [bool, 'null']
+        default: null
+        caller_gave: chroms
+        basis: 'Set by the engine, never by a call: true when the caller named chroms, false when a default filled it (the assembly''s autosomes, the dataset''s convention, a template literal). Null (a direct call that does not say) reads a non-empty chroms as named. It only changes the wording of the skipped-chromosome note (named by the call or not); not a cooler parameter.'
     reads_facts:
       matrix:
       - sample
@@ -88,17 +110,18 @@ operators:
       - sampling
       like:
       - weights
+    min_n: {nonzero_pixels_per_chromosome: 'min_nnz'}
     checks:
     - {check: rebalance_like, 'on': [matrix, like], after: true}
     settings:
       cooler.balance_cooler parameters used:
         value: 'The cis_only, trans_only, ignore_diags, mad_max, min_nnz, min_count, tol, max_iters and rescale_marginals actually passed to cooler.balance_cooler in this step (including values inherited from like); not recorded when this step does not balance'
         default: —
-        basis: 'With like bound, inherited values override the parameters of the same name, so the value on a parameter row is not necessarily the one used; the actual values are written here. Source merge_replicates.py balance_in_memory.'
+        basis: 'With like bound, inherited values override the parameters of the same name, so the value on a parameter row is not necessarily the one used; the actual values are written here. Source _balance.py balance_in_memory.'
       cooler.balance_cooler parameters inherited:
         value: 'With like bound, mad_max, ignore_diags, min_nnz, min_count and tol (and cis_only, trans_only when inherit_contacts=true) are taken from its weight column metadata and override the parameters of the same name'
         default: 'mad_max=5, ignore_diags=2, min_nnz=10, min_count=0, tol=1e-05 (cooler 0.9.3)'
-        basis: 'The derived matrix is balanced the same way as the original matrix, overriding this step''s parameters of the same name. Source merge_replicates.py balance_like; in the templates every rebalancing of the pooled control map binds like.'
+        basis: 'The derived matrix is balanced the same way as the original matrix, overriding this step''s parameters of the same name. Source _balance.py balance_like; in the templates every rebalancing of the pooled control map binds like.'
       cooler.merge_coolers dtypes:
         value: 'count stored as int64'
         default: 'The input type'
@@ -108,10 +131,6 @@ operators:
         default: —
         basis: 'Genome-wide balancing of a matrix without trans contacts has no unique solution and does not converge. Source rebalance_matrix.py.'
     report: []
-    sources:
-    - _common.py
-    - _limits.py
-    - merge_replicates.py
     reference:
       source: existing raw merge and balance operator, one input
       script: assets/operators/merge_replicates.py
@@ -119,9 +138,9 @@ operators:
       - 'Calls the existing merge_replicates logic that builds from raw counts for a single input; same BALANCE parameters, cooler.balance_cooler public API, filter/iteration/reduction functions and chunk boundaries; weights and convergence statistics identical.'
       differs:
       - 'Pixels are read into memory once (cis_only reads per chromosome), and the same data pipeline slices from arrays; an ordered thread map replaces per-round HDF5 reads and the process pool; applies only when the selected matrix pixels fit in memory.'
-      - 'Adapted to a single-matrix identity; in a test, the existing merge_replicates errored when taking bool of the cis_only convergence array, so np.all is used throughout to check and record convergence of all chromosomes per map; outputs a fixed-column convergence status table, with iteration counts left empty when the backend does not provide them.'
+      - 'Adapted to a single-matrix identity; in a test, the existing merge_replicates errored when taking bool of the cis_only convergence array, so np.all is used throughout to check and record convergence of all chromosomes per map; outputs a fixed-column convergence status table, with iteration counts observed through Cooler’s map callback for the balancing passes.'
       - 'A matrix from a per-chromosome cis draw is forced to cis_only=true. Basis: matrix balancing (Sinkhorn-Knopp / ICE) of a block-diagonal (reducible) matrix has no unique solution (Knight & Ruiz 2013, IMA J Numer Anal 33:1029), and the cooler balance documentation says cis_only sets the weights from intra-chromosomal data only; in a test on small test data, 20 kb draws at equal depth (about 2.37 million cis contacts), genome-wide balancing of 6 samples did not converge in 2000 iterations and the variance grew, while with cis_only all converged within 200 . The earlier non-converging runs all came from cis_only=false of qc-family leaking into another family''s equal-depth branch at compose time (render.py leaking, fixed).'
-      - 'Handling of non-convergence: cooler balance defaults to --convergence-policy store_final (stores the last weights anyway), and the lab''s CustardPy cooler zoomify uses store_nan (writes all weights as NaN); this step follows store_final (D114, 11-20): it keeps the final weights, records converged false, and the run''s Data: lines name the draw or half, the chromosomes and the iterations; only a chromosome with every bin filtered (no weights at all) makes the matrix unavailable, because downstream operators cannot always give a readable result on a matrix with NaN weights (in a test, boundary calling failed when writing facts). In a test of per-chromosome balancing on small test data at 20 kb: about 34 000 cis contacts still converged, about 22 500 did not converge on either chr18 or chr19 (rebalance/shallow-nora.json).'
+      - 'Handling of non-convergence: cooler balance defaults to --convergence-policy store_final (stores the last weights anyway), and the lab''s CustardPy cooler zoomify uses store_nan (writes all weights as NaN); this step follows store_final (D114, 11-20): it keeps the final weights, records converged false, and the run''s Data: lines name the draw or half, the chromosomes and the iterations; fully filtered chromosomes are reported and skipped if any chromosome in scope has usable weights, whether the caller named the scope or a default filled it (a pooled balance with five such chromosomes at 100 kb lost its whole step to the refusal, first with a default scope, then with all nuclear chromosomes named). In a test of per-chromosome balancing on small test data at 20 kb: about 34 000 cis contacts still converged, about 22 500 did not converge on either chr18 or chr19 (rebalance/shallow-nora.json).'
       - 'Filter and convergence parameters follow the cooler 0.9.3 balance defaults (mad_max 5, min_nnz 10, min_count 0, ignore_diags 2, tol 1e-5); with like bound, the values recorded in the original matrix''s weight column are used (e.g. a weight column that records mad_max 3); the lab''s CustardPy uses the cooler balance default parameters (custardpy_cooler_subfunc.sh: cooler balance -p $ncore). max_iters is 2000 in depth-draw; in a test this does not affect the conclusions above (with cis_only it converges within 200, and what does not converge does not converge at 2000 either).'
       dependencies:
         cooler: 0.9.3

@@ -143,31 +143,12 @@ limits:
     treated) are close, within the difference of two control replicates, it is unstable and fraction_status says
     unreliable: read the class, not the ratio.'
   when: {}
-card_value:
-- table: recovery_range/summary.tsv
-  where:
-    analysis: insulation_recovery_fraction
-  rows_by:
-  - window_bp
-  - positions_from
-  value: recovery_fraction_of_means
-  label: Recovered fraction ((recovery - treated) / (control - treated); 1 = back to control, 0 = stays at treated)
-  also:
-  - - denominator (control - treated)
-    - denominator
-  - - difference of two control replicates
-    - ruler_max
-- table: recovery_range/summary.tsv
-  where:
-    analysis: insulation_recovery_fraction
-  rows_by:
-  - window_bp
-  - positions_from
-  value:
-    share: fraction_status
-    equals: ok
-  label: 'Denominator larger than the difference of every two control replicates (ok: the fraction is to be read;
-    otherwise given but unreliable)'
+summary:
+  rows:
+  - {table: recovery_range/summary.tsv, where: {analysis: insulation_recovery_fraction}, value: recovery_fraction_of_means, by: [window_bp, positions_from], label: 'Recovered fraction ((recovery - treated) / (control - treated); 1 = back to control, 0 = stays at treated)'}
+  - {table: recovery_range/summary.tsv, where: {analysis: insulation_recovery_fraction}, value: denominator, by: [window_bp, positions_from], beside: true, label: 'Recovered fraction ((recovery - treated) / (control - treated); 1 = back to control, 0 = stays at treated): denominator (control - treated)'}
+  - {table: recovery_range/summary.tsv, where: {analysis: insulation_recovery_fraction}, value: ruler_max, by: [window_bp, positions_from], beside: true, label: 'Recovered fraction ((recovery - treated) / (control - treated); 1 = back to control, 0 = stays at treated): difference of two control replicates'}
+  - {table: recovery_range/summary.tsv, where: {analysis: insulation_recovery_fraction}, count: fraction_status, by: [window_bp, positions_from], label: 'Denominator larger than the difference of every two control replicates (ok: the fraction is to be read; otherwise given but unreliable) (rows per fraction_status; the share of ok is its count over the total)'}
 plots:
 - operator: plot_pairs
 depth_sensitive:
@@ -208,13 +189,17 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries
+      where: "insulation threshold='Li' (skimage threshold_li), set by each sample on its own track; call_boundaries. Li applied; Crane's delta rule is the `crane_delta` option"
     alternatives:
     - value: Otsu
       source:
         tool: cooltools
         version: 0.7.0
         where: insulation threshold='Otsu'
+    - value: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector of the insulation score (100 kb to the left minus 100 kb to the right), boundaries at its positive-to-negative zero crossings, boundary strength below 0.1 removed'
   support_fraction:
     level: profile_overridable
     default: 0.66
@@ -228,6 +213,12 @@ parameters:
     source:
       library: 'which registered calls are read when the registered boundaries are used (files.boundaries, or domain_ends:
         the registered domain calls)'
+    alternatives:
+    - value: domain_ends
+      source:
+        paper: zufferey2018
+        where: 'Results, Comparison of TADs identified by different callers (Fig. 4): compares TAD endpoints including
+          those of Arrowhead. Here the input is the dataset’s registered domain calls.'
   insulation.method:
     level: locked
     default: cooltools

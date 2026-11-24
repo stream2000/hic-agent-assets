@@ -93,13 +93,15 @@ parameters:
     type: list[int]
     basis: Extension around boundaries for gene/DE overlap; original permute_boundary_DEG.sh uses 50 kb; supply
       a distance sweep for S5b-style proximity curves.
-  annotation_flank_bp:
+  peak_flank_bp:
     type: int
-    basis: Extension around boundaries for peaks and loop anchors; original Fig5 scripts use overlap.
+    basis: "Extension around boundaries for peak overlap; 0 = the overlap of the authors' permute_boundary_peak.sh (compare_bs -and, no -l); the paper Methods state 50 kb for peaks, give 50000 for that."
+  loop_anchor_flank_bp:
+    type: int
+    basis: "Extension around boundaries for loop-anchor overlap; 0 = either anchor overlapping the boundary, as the authors' permute_boundary_loop.sh (bedtools pairtobed -type either); a loop is counted once."
   de_background_mode:
     type: string
-    basis: gene_subset draws equal-size gene-ID subsets of declared tested genes (original DEG script); boundary_subset
-      draws equal-size subsets of accepted reference boundaries.
+    basis: "gene_subset keeps the boundaries fixed and draws equal-size gene-ID subsets from the declared tested-gene pool (the authors' permute_boundary_DEG.sh; their pool is the union of the protein-coding DEGs of the compared conditions, so give that set as tested_gene_sets for their null); boundary_subset keeps the DE genes fixed and draws equal-size subsets of the accepted reference boundaries (a different null, the S5b-style proximity background). The two answer different questions and are not one quantity. DE rows always draw both: the main columns (random_mean, fold, p_two_sided, universe, n_background_pool) report the chosen mode, and fold_gene_subset, p_two_sided_gene_subset, fold_boundary_subset and p_two_sided_boundary_subset (with their q_bh) give both side by side (empty for a null that was not drawn: gene_subset needs tested_gene_sets); read both before concluding."
   fold_epsilon:
     type: float
     basis: Original BoundaryPeakPermute notebook adds 0.0001 after observed/random_mean before log2.
@@ -112,6 +114,10 @@ parameters:
   window:
     type: int
     basis: CustardPy calceach square side in bp; Nakato 2023 Methods single-window score is 500 kb.
+  scale_windows:
+    type: list[int]
+    basis: 'Multi-scale CustardPy insulation of every map beside the classifier (Nakato 2023 Methods, multi-scale insulation score: 100 kb to 1 Mb); one track per window in one table (window_bp). Empty computes none; the classes read window only.'
+    default: []
   chroms:
     type: list[string]
     basis: Caller-selected chromosomes; empty means every matrix chromosome.
@@ -161,6 +167,8 @@ parameters:
 steps:
 - include: pooled-reference
   as: pool
+  when:
+    not: $tad_sets
   bind:
     matrices: reference_matrices
 - id: reference_track
@@ -186,9 +194,10 @@ steps:
     support_fraction: $support_fraction
 - id: reference
   operator: tad_endpoints
+  why: Fixed TADs supply the coordinates. The selected control maps supply only the registered reference and member names.
   in:
     tads: tads
-    reference_matrix: pool.matrix
+    reference_matrix: reference_matrices
   when: $tad_sets
   params:
     bin_size: $bin_size
@@ -204,6 +213,18 @@ steps:
     method: custardpy_image
     normalization: VC_SQRT
   why: 'The CustardPy score of the published study: the image''s InsulationScore.py on VC_SQRT matrices (Nakato 2023 Methods); both are locked by the measures (D96).'
+- id: scales
+  operator: insulation
+  in:
+    matrix: matrices
+  for_each: matrices
+  when: $scale_windows
+  params:
+    window: $scale_windows
+    chroms: $chroms
+    method: custardpy_image
+    normalization: VC_SQRT
+  why: 'The multi-scale insulation score of Nakato 2023 (Methods: 100 kb to 1 Mb), the same program and VC_SQRT matrices as tracks; shown beside the classes, which read only the single window.'
 - id: values
   operator: boundary_multifactor_measure
   in:
@@ -265,7 +286,8 @@ steps:
   params:
     class_labels: $class_labels
     gene_flanks_bp: $gene_flanks_bp
-    annotation_flank_bp: $annotation_flank_bp
+    peak_flank_bp: $peak_flank_bp
+    loop_anchor_flank_bp: $loop_anchor_flank_bp
     de_background_mode: $de_background_mode
     de_gene_geometry: $de_gene_geometry
     gene_id_namespace: $gene_id_namespace
@@ -277,7 +299,8 @@ steps:
     random_draws: $random_draws
     random_seed: $random_seed
     gene_flanks_bp: $gene_flanks_bp
-    annotation_flank_bp: $annotation_flank_bp
+    peak_flank_bp: $peak_flank_bp
+    loop_anchor_flank_bp: $loop_anchor_flank_bp
     de_background_mode: $de_background_mode
     de_gene_geometry: $de_gene_geometry
     gene_id_namespace: $gene_id_namespace
@@ -295,6 +318,10 @@ outputs:
   values:
     type: custard_boundary_values
     from: values
+  scales:
+    type: custard_insulation_track
+    from: scales
+    when: $scale_windows
   deltas:
     type: metric_table
     from: deltas

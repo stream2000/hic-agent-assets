@@ -1,19 +1,25 @@
 kind: measure
 measure: signal_by_compartment
 family: signal_by_compartment
-title: A 1D signal (ChIP-seq, ATAC, methylation) in A against B compartment bins, per sample
-says: 'For each Hi-C sample and each registered 1D signal (a bedGraph: histone-mark or factor ChIP-seq, ATAC,
+title: A 1D signal (ChIP-seq, ATAC, methylation) across compartment bins or labeled intervals
+says: 'For each Hi-C sample and each registered 1D signal (bedGraph or bigWig: histone-mark or factor ChIP-seq, ATAC,
   DNA methylation, replication timing ...), the signal of the A bins (compartment E1 > 0, GC-oriented on the
   sample''s map) against the B bins (E1 < 0): n, mean and median in each, the median and mean differences A - B,
   and the two-sided Mann-Whitney U test (Wilcoxon rank-sum) with its effect size auc = U / (n_A n_B) = P(A > B) +
-  1/2 P(tie) for a random A bin and B bin (ties count half). A bin''s signal is the mean over the bases of the bin the track covers. Two classes
-  by the sign of E1 only (no subcompartments, no strong/weak classes); the correlation with E1 across bins is
-  e1_signal_correlation.'
+  1/2 P(tie) for a random A bin and B bin (ties count half). A bin''s signal is the mean over the bases of the bin the track covers.
+  With a labeled interval set, each interval is one observation and each processed signal track is a sample.
+  Compose with subcompartment_states to read its segments, or select an external partition with signal_class_sets.
+  For each class, report the median ratio to the reference condition, Spearman rho of binary class membership
+  against signal, and the same two-sided Mann-Whitney U test against all other labeled intervals. The correlation
+  with continuous E1 across bins is e1_signal_correlation. Set signal_track to gc, at or cpg_oe for assembly
+  composition on the same bins. Use signal_switch_classes to compare switched with stable bins per condition
+  against the reference, using the complete-replicate condition-mean E1 signs.'
 user_says:
 - is H3K27ac / a ChIP-seq or ATAC signal higher in the A than in the B compartment
 - compare a histone mark, DNA methylation or replication timing between A and B compartments, Wilcoxon test
 - enrichment of a chromatin mark in A versus B compartment bins
-unit: signal units of the track (means, medians, differences); auc and p dimensionless
+- compare signal by subcompartment or boundary class against the other classes and the reference condition
+unit: signal units of the track (means, medians, differences); median ratio, rho, auc and p dimensionless
 sign:
   positive: median_difference and mean_difference > 0 and auc > 0.5 when the signal is higher in A than in B
   of:
@@ -25,57 +31,172 @@ source:
   - mann_whitney1947
   tool: compartment_call (cooltools 0.7.0 eigs_cis, or CustardPy's Juicer PC1 on a .hic); bin_signal (the per-bin
     covered-base mean of pyBigWig stats exact); class_comparison (scipy.stats.mannwhitneyu two-sided)
+readings:
+  orientation_track:
+    kind: scenario
+    says: the track that sets the sign of E1 in each region (positive = A)
+    options:
+    - name: gc
+      says: the GC content of each bin from the assembly's registered GC table
+      sets:
+        orientation_track: gc
+      source:
+      - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
+      - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
+      cost: none
+      default: true
+    - name: gene_density
+      says: the number of genes of a registered gene annotation whose transcription start site falls in the bin
+      sets:
+        orientation_track: gene_density
+      source:
+        paper: gu2026
+        where: PC1 oriented by correlation with gene density (Methods); needs no assembly table
+      cost: cheap
+  class_baseline:
+    kind: scenario
+    says: what the class median is divided by
+    options:
+    - name: reference_class
+      says: the median of the reference tracks' medians for the same class, each comparable track weighted equally
+      sets:
+        signal_class_baseline: reference_class
+      source:
+        library: the reference condition's own class median
+      cost: none
+      default: true
+    - name: reference_all
+      says: the genome-wide median of all measured intervals
+      sets:
+        signal_class_baseline: reference_all
+      source:
+        paper: rao2014
+        where: 'Supplemental Experimental Procedures, Subcompartment Annotation: divide a class median by the genome-wide
+          median'
+      cost: cheap
 parameters:
+  signal_track:
+    level: runtime_slot
+    default: registered
+    source:
+    - {library: 'Use caller-selected signal sets by default. Assembly composition tracks use exact assembly bins at bin_size.'}
+    alternatives:
+    - value: gc
+      source: {tool: bioframe, version: 0.8.0, where: 'frac_gc(mapped_only=True) excludes N. Uses the registered GC at bin_size when present.'}
+    - value: at
+      source: {tool: bioframe, version: 0.8.0, where: '1 minus frac_gc(mapped_only=True). Bins with only N are missing.'}
+    - value: cpg_oe
+      source: {library: 'Gardiner-Garden and Frommer 1987 (J Mol Biol 196:261, doi:10.1016/0022-2836(87)90689-9). Count CG inside each bin and multiply by its non-N length, then divide by C count times G count. Bins without C or G are missing.'}
+  signal_switch_classes:
+    level: runtime_slot
+    default: []
+    source: {library: 'Off by default. When enabled with an assembly composition track, compare bins whose two finite, nonzero condition-mean E1 signs differ with bins whose signs agree, as in compartment_switching.'}
   bin_size:
     level: runtime_slot
+    applies_with: {e1_recipe: [cooltools_e1, juicer_pc1]}
     default_from: dataset.shared_resolution_near:100000
     source:
     - {library: 'the compartment group''s default (vocabulary/scales/compartment_bin_size); 100 kb is the resolution the core-measure study''s papers use most for E1 against 1D signals (8 of 42 analyses)'}
   view:
     level: runtime_slot
+    applies_with: {e1_recipe: [cooltools_e1, juicer_pc1]}
     default_from: assembly.view:compartment_method:custardpy_juicer=chrom
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis view_df: chromosome arms where the assembly has an arm table (the compartment group default)'}
     - {tool: CustardPy, version: 3.5.1, where: 'makeEigen.sh computes PC1 per whole chromosome: with compartment_method custardpy_juicer the view is chrom'}
+    alternatives:
+    - value: "chrom"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df=None uses whole chromosomes"}
+    - value: "arms"
+      source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df with a chromosome-arm view in the Compartments and Saddles tutorial, for the cooltools recipe"}
   compartment_method:
     level: runtime_slot
-    default_from: dataset.matrix_format_choice:bin_size:mcool=cooltools,juicer_dense=custardpy_juicer,hic=custardpy_juicer,mixed=cooltools
+    applies_with: {e1_recipe: [cooltools_e1, juicer_pc1]}
+    default: cooltools
     source:
     - tool: cooltools
       version: 0.7.0
-      where: 'eigs_cis on the cooler/mcool matrices: the recipe when every selected sample has a cooler/mcool at the bin size
-        (id part e1_recipe=cooltools_e1)'
-    - tool: CustardPy
-      version: 3.6.1
-      where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image: the recipe when
-        the selected samples are Juicer maps only (.hic-only, DESIGN 10.2 route 1; id part e1_recipe=juicer_pc1)'
+      where: 'eigs_cis on the cooler/mcool matrices, whatever format the sample was registered in: a .hic is converted to a
+        cooler first (hic_to_cooler, carrying the file''s stored vector), so one E1 recipe serves every input format (id part
+        e1_recipe=cooltools_e1)'
     alternatives:
     - value: custardpy_juicer
       source:
         tool: CustardPy
         version: 3.6.1
-        where: Juicer PC1 (h1d) on the .hic
+        where: 'Juicer PC1 (juicer_tools dump, h1d one PC1, whole chromosomes) on the .hic, run in its image; chosen by naming it (id part e1_recipe=juicer_pc1)'
     - value: cooltools
       source:
         tool: cooltools
         version: 0.7.0
-        where: eigs_cis; a .hic-only sample is converted to a cooler first (route 2)
+        where: eigs_cis; a .hic is converted to a cooler first (hic_to_cooler, the file's stored vector)
   compartment_axis:
+    applies_with: {e1_recipe: [cooltools_e1, juicer_pc1]}
     level: profile_overridable
-    default: E1
+    default: e1_unless_off_axis
     source:
-    - {paper: lieberman_aiden2009, where: 'the first eigenvector of the correlation map is the A/B axis; its sign set by GC (positive = A)'}
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
+    - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
+    alternatives:
+    - value: E1
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
+    - value: gc
+      source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
+  orientation_track:
+    level: runtime_slot
+    applies_with: {e1_recipe: [cooltools_e1, juicer_pc1]}
+    default: gc
+    source:
+    - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
+    - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
+    alternatives:
+    - value: gene_density
+      source:
+        paper: gu2026
+        where: 'PC1 oriented by Pearson correlation with the gene density (Ensembl 105 genes per 40 kb window of Sscrofa11.1),
+          positive = A (Methods); genes per bin of a registered annotation by transcription start site, no assembly
+          table needed'
+  signal_class_sets:
+    level: runtime_slot
+    default: []
+    source: {library: 'Use a bound signal_intervals output or a caller-selected interval set. Without either, use GC-oriented A/B bins.'}
+  signal_class_column:
+    level: runtime_slot
+    default: name
+    applies_with: {e1_recipe: [intervals_reference_class, intervals_reference_all]}
+    source: {library: 'The selected interval table supplies the labels. The importer names headerless BED column 4 name. A header name, or the position counting from 1 (a number or digits); a column with a blank header is reached by its position.'}
+  signal_reference_condition:
+    level: runtime_slot
+    default_from: 'param:reference_condition'
+    applies_with: {e1_recipe: [intervals_reference_class, intervals_reference_all]}
+    source: {library: 'Use the request''s reference condition when available. If it is absent and all selected signal tracks declare one condition, use that condition. Signal tracks declare their condition independently of the maps.'}
+  signal_class_baseline:
+    level: runtime_slot
+    default: reference_class
+    applies_with: {e1_recipe: [intervals_reference_class, intervals_reference_all]}
+    source: {library: 'Divide by the median of the reference track medians for the same class, weighting each comparable track equally. When all selected tracks are in the reference condition, use reference_all by default.'}
+    alternatives:
+    - value: reference_all
+      source: {paper: rao2014, where: 'Supplemental Experimental Procedures, Subcompartment Annotation: divide a class median by the genome-wide median. With one reference track use all measured intervals from that track.'}
 golden:
 - compartment_signal/
+- multiclass-signal/reference/
+- signal_interval_classes/
+- sequence_composition/
 fragment: signal-by-compartment
 output: comparison
+bind_inputs:
+  signal_intervals: {from: subcompartment_states.segments, selector: signal_class_sets, enable_selector: true, label: classes}
+secondary_outputs:
+- {fragment: signal-by-compartment, output: interval_means}
+- {fragment: signal-by-compartment, output: comparison_genome_median}
 depends:
 - compartment_call
 - bin_signal
 - class_comparison
 needs:
   samples: 1
-bias: 'Bins are taken as independent for p, but neighbouring bins share their surroundings, so p is optimistic
+bias: 'Intervals are taken as independent for p, but neighbouring intervals share their surroundings, so p is optimistic
   (on a genome-wide map almost any difference is significant): read auc and the differences. Classes by the sign
   of E1 alone put weakly positive and weakly negative bins in opposite classes. Bins with no E1 or no covered
   signal base: a bin with no E1 (masked by balancing, outside the view) or E1 = 0 is in neither class and
@@ -84,6 +205,7 @@ baselines: []
 primary: auc (U / (n_A n_B), that is P(A bin > B bin) + 1/2 P(tie)) and the median difference A - B, per Hi-C sample and signal
 secondary:
 - n, mean and median of each class; mean difference; Mann-Whitney U and its two-sided p
+- on declared classes, the median ratio against the reference condition and Spearman rho and p for binary membership
 verdict: none
 qualifiers: []
 fixed:
@@ -91,6 +213,10 @@ fixed:
     (uncovered bases and missing values left out; no covered base = no value), the exact pyBigWig stats mean
   classes: A = E1 > 0, B = E1 < 0 (Lieberman-Aiden 2009, E1 GC-oriented); a bin with E1 = 0 is in neither
   test: scipy.stats.mannwhitneyu(A, B, alternative two-sided) with scipy's default method; auc = U / (n_A n_B)
+  intervals: 'Take the supplied coordinates as the observation units. Average the finite signal over covered bases
+    as for Hi-C bins. Use all finite labeled intervals in the current track for each membership Spearman and rank-sum
+    comparison. Spearman uses scipy.stats.spearmanr with 1 for the class and 0 for other labels (library choice).
+    The reference denominator compares tracks with the same signal name, unit and normalization.'
   pairing: every Hi-C sample with every signal named
   map: 'E1 is read from the balanced map: on a cooler the cooltools eigs_cis input is the cooler''s weight column
     (ICE balancing, clr_weight_name weight, diagonals masked as the weight metadata records); on a .hic the Juicer
@@ -104,6 +230,7 @@ fixed:
 delivers:
 - quantity: The signal in A against B bins, per Hi-C sample and signal
   table: class_comparison/signal_by_compartment.tsv
+  when: not signal_class_sets,not signal_switch_classes
   columns:
   - sample
   - condition
@@ -129,6 +256,7 @@ delivers:
     above every B bin. p takes bins as independent.'
 - quantity: The binned signal the A/B comparison reads (E1 and the signal mean of every Hi-C bin)
   table: bin_signal/bins.tsv
+  when: not signal_class_sets,not signal_switch_classes
   columns:
   - sample
   - condition
@@ -143,36 +271,97 @@ delivers:
   - covered_bp
   note: value is the signal's mean over covered_bp bases of the bin (NaN when none); e1 the sample's GC-oriented
     compartment axis.
+- quantity: Signal by supplied interval class, per signal sample
+  table: class_comparison/signal_by_interval_class.tsv
+  when: signal_class_sets,not signal_switch_classes
+  columns: [sample, condition, signal, signal_unit, signal_normalization, interval_sample, value, class_a, class_b, n_a, n_b, n_missing,
+    n_unclassified, mean_a, mean_b, median_a, median_b, median_difference, mean_difference, U, p, auc, not_evaluable,
+    spearman_rho, spearman_p, reference_condition, reference_median, median_ratio]
+  note: 'Class A is the named class and B is all other labeled intervals. The median ratio is on the track scale
+    and is undefined when the reference median is zero or unavailable.'
+- quantity: Signal by supplied interval class against the genome-wide median, per signal sample
+  table: class_comparison/signal_by_interval_class_genome_median.tsv
+  when: signal_class_sets,not signal_switch_classes
+  columns: [sample, condition, signal, signal_unit, signal_normalization, interval_sample, value, class_a, class_b, n_a, n_b, n_missing,
+    n_unclassified, mean_a, mean_b, median_a, median_b, median_difference, mean_difference, U, p, auc, not_evaluable,
+    spearman_rho, spearman_p, reference_condition, reference_median, median_ratio]
+  note: 'The same table as above, computed beside it with the genome-wide median of all measured intervals of the same signal sample as the
+    denominator (Rao et al. 2014, Subcompartment Annotation: a class median divided by the genome-wide median): reference_median is that
+    median, median_ratio the class median over it, finite wherever the median is not zero, and reference_condition is empty because no
+    reference condition is used. Every other column equals the table above. The ratio against the reference condition''s class median
+    stays in the table above; which of the two heads the card is the class_baseline reading.'
+- quantity: Covered-base means of the supplied class intervals, per signal sample
+  table: bin_signal/intervals.tsv
+  when: signal_class_sets,not signal_switch_classes
+  columns: [sample, condition, signal, signal_unit, signal_normalization, interval_sample, chrom, start, end, interval_class, value, covered_bp]
+  note: Intervals without labels are retained for coverage and the reference_all baseline.
+- quantity: Assembly composition in switched against stable bins, per condition against the reference
+  table: class_comparison/signal_by_switch_class.tsv
+  when: signal_switch_classes
+  columns: [reference_condition, condition, signal, value, class_a, class_b, n_a, n_b, n_missing, n_unclassified,
+    mean_a, mean_b, median_a, median_b, median_difference, mean_difference, U, p, auc, not_evaluable]
+  note: Class A is switched and class B is stable. Zero or missing E1 on either side leaves the bin unclassified.
+- quantity: Assembly composition and the two condition-mean E1 values for each switch bin
+  table: bin_signal/switch_bins.tsv
+  when: signal_switch_classes
+  columns: [reference_condition, condition, chrom, start, end, reference_pc1, pc1, signal, interval_class, value]
+one_school: 'One E1 recipe for every input format: compartment_method is cooltools eigs_cis, and a .hic is converted to a cooler first with its stored vector, so a .hic sample and a cooler sample are called alike. CustardPy''s Juicer PC1 (h1d, PC1 only) is the second school, chosen by naming compartment_method=custardpy_juicer; it reads only the .hic, and its equal-depth draws are coolers (the equal-depth limit of compartment_strength). The recipe is recorded in how.params.'
 limits:
-- text: 'The signal enters as a bedGraph (the engine imports bedGraph, not bigWig): convert a bigWig first
-    (bigWigToBedGraph, or pyBigWig intervals).'
+- text: 'Use signal_track=gc, at or cpg_oe to use the assembly track at bin_size. The sequence rules exclude N.
+    Use signal_switch_classes=[enabled] for switched versus stable bins, with a reference condition and compared conditions.
+    The switch is off by default.'
   when: {}
   card: true
+- text: 'orientation_track=gene_density: every E1 here is oriented by the gene density of the named annotation
+    (orientation_gene_sets; genes whose TSS falls in the bin), not by GC: positive = the gene-dense side, read as
+    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The pc1_orientation check applies its rule to gene density.'
+  when:
+    orientation_track: gene_density
 - text: 'deepTools 3.5.1 multiBigwigSummary reads a bigWig''s zoom levels instead of the exact covered-base mean: on the golden reference (chr21-22, 100 kb, two marks, two samples) its bin values differ by a median 1.2 % and at most 47 % (sparse bins with few covered bases), and auc by at most 0.0034 (r by at most 0.008); within the tolerance taken as the same analysis (|r difference| <= 0.01, |auc difference| <= 0.01), so one measure with the exact mean'
   when: {}
   card: true
-- text: 'Two classes by the sign of E1 only: subcompartments (A1, A2, B1 ...), strong and weak classes by E1
-    quantiles, and switched regions are not computed here.'
-  when: {}
+- text: 'Supply labeled intervals at the observation scale you want. Each input row contributes one signal mean
+    and has equal weight in the statistics. Bind signal_intervals to an upstream segments output or set signal_class_sets for registered intervals. A ratio of log-scale signal values is a ratio on that scale.'
+  when: {signal_class_sets: 'on'}
   card: true
-card_value:
-- table: class_comparison/signal_by_compartment.tsv
-  rows_by:
-  - - sample
-    - signal
-  value: auc
-  label: auc (A above B)
-  also:
-  - - median A - B
-    - median_difference
-  - - p
-    - p
+card_parameter_line:
+  table: class_comparison/signal_by_interval_class.tsv
+  requires: []
+  text: '{reference}'
+  parts:
+    reference:
+      param: signal_reference_condition
+      text: Signal reference condition is {signal_reference_condition}.
+      empty: Reference medians and ratios are empty because no signal reference condition was set.
+summary:
+  rows:
+  - {table: class_comparison/signal_by_compartment.tsv, value: auc, by: [sample, signal], reason: not_evaluable, label: auc (A above B)}
+  - {table: class_comparison/signal_by_compartment.tsv, value: median_difference, by: [sample, signal], beside: true, reason: not_evaluable, label: 'auc (A above B): median A - B'}
+  - {table: class_comparison/signal_by_compartment.tsv, value: p, by: [sample, signal], beside: true, reason: not_evaluable, label: 'auc (A above B): p'}
+  - {table: class_comparison/signal_by_interval_class.tsv, value: auc, by: [sample, signal, interval_sample, class_a], reason: not_evaluable, label: auc (class above all other labelled intervals)}
+  - {table: class_comparison/signal_by_interval_class.tsv, value: median_a, by: [sample, signal, interval_sample, class_a], beside: true, reason: not_evaluable, label: 'auc (class above all other labelled intervals): class median'}
+  - {table: class_comparison/signal_by_interval_class.tsv, value: median_b, by: [sample, signal, interval_sample, class_a], beside: true, reason: not_evaluable, label: 'auc (class above all other labelled intervals): median of the other classes'}
+  - {table: class_comparison/signal_by_interval_class.tsv, value: p, by: [sample, signal, interval_sample, class_a], beside: true, reason: not_evaluable, label: 'auc (class above all other labelled intervals): rank-sum p'}
+  - {table: class_comparison/signal_by_interval_class.tsv, value: spearman_rho, by: [sample, signal, interval_sample, class_a], beside: true, reason: not_evaluable, label: 'auc (class above all other labelled intervals): membership Spearman'}
+  - {table: class_comparison/signal_by_interval_class.tsv, value: median_ratio, by: [sample, signal, interval_sample, class_a], optional: true, reason: not_evaluable, label: Ratio of the class median signal to the reference median}
+  - {table: class_comparison/signal_by_switch_class.tsv, value: auc, by: [reference_condition, condition, signal], reason: not_evaluable, label: auc (switched above stable)}
+  - {table: class_comparison/signal_by_switch_class.tsv, value: median_difference, by: [reference_condition, condition, signal], beside: true, reason: not_evaluable, label: 'auc (switched above stable): median switched minus stable'}
+  - {table: class_comparison/signal_by_switch_class.tsv, value: p, by: [reference_condition, condition, signal], beside: true, reason: not_evaluable, label: 'auc (switched above stable): p'}
 id_parts:
   e1_recipe:
     cases:
+    - when: {signal_class_sets: 'on', signal_class_baseline: reference_all}
+      kind: intervals_reference_all
+    - when: {signal_class_sets: 'on'}
+      kind: intervals_reference_class
     - when:
         compartment_method: custardpy_juicer
       kind: juicer_pc1
     - kind: cooltools_e1
-    note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
-      eigs_cis on the cooler); compartment_method follows the selected samples'' matrix format unless the call gives it'
+    note: 'A/B uses juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools eigs_cis on the cooler).
+      Supplied intervals identify the reference scope used in the median ratio.'
+applies:
+  when: 'a 1D signal (bedGraph or bigWig) on the maps'' assembly; the classes are each Hi-C sample''s A/B compartments, or a supplied labelled interval set (signal_class_sets) whose intervals are the observations'
+  not_needed:
+  - 'the signal need not come from the same samples, cells or cultures as the Hi-C maps: each track is read at each sample''s compartment bins'
+  - 'with signal_class_sets the classes come from the supplied labels, not from the maps'

@@ -10,7 +10,8 @@ retention match, boundary_peak_overlap) score each draw with their own code."""
 import numpy as np
 import pandas as pd
 
-from ._common import COORDS, evaluable_bins, one, outputs, read_table, select_window, write_table
+from ._common import (COORDS, align_chromosomes, data_chroms, match_chromosomes, evaluable_bins, one, outputs, read_table,
+                      require_bin_matches, select_window, write_table)
 
 QUANTILES = (0.025, 0.975)
 BASELINE_COLUMNS = ['condition', 'sample', 'metric', 'against', 'observed', 'n',
@@ -53,7 +54,11 @@ def universe(ctx, tracks, params):
         frame = read_table(track.path)[0]
         window = select_window(track, params, frame)
         own = frame.loc[evaluable_bins(ctx, track, frame, window, params['support_fraction']), COORDS]
-        allowed = own if allowed is None else allowed.merge(own, on=COORDS)
+        if allowed is None:
+            allowed = own
+        else:
+            own = match_chromosomes(allowed, own, tracks[0], track)
+            allowed = allowed.merge(own, on=COORDS)
     return allowed.reset_index(drop=True), window
 
 
@@ -75,15 +80,22 @@ def draws(allowed, source, n_draws, seed):
 def track_values(tracks, positions, window):
     """Each track's log2 insulation at the given positions (row order kept; missing = NaN), by sample."""
     column = f'log2_insulation_score_{window}'
-    return {track.facts['sample']: positions[COORDS].merge(read_table(track.path)[0][COORDS + [column]],
-                                                           on=COORDS, how='left')[column].to_numpy(float)
-            for track in tracks}
+    result = {}
+    grid = positions[COORDS].astype({'chrom': str})
+    for track in tracks:
+        source = read_table(track.path)[0][COORDS + [column]]
+        aligned = align_chromosomes(grid, source, track_lengths=data_chroms(track))
+        rows = grid.merge(aligned, on=COORDS, how='left', indicator=True)
+        require_bin_matches(grid, source, rows._merge.eq('both').any(), f"track {track.object_id}")
+        result[track.facts['sample']] = rows[column].to_numpy(float)
+    return result
 
 
 def run(ctx, inputs, params):
     intervals = one(inputs, 'intervals')
     allowed, window = universe(ctx, inputs['track'], params)
-    picks = draws(allowed, read_table(intervals.path)[0], params['n_draws'], params['seed'])
+    source = match_chromosomes(allowed, read_table(intervals.path)[0], inputs['track'][0], intervals)
+    picks = draws(allowed, source, params['n_draws'], params['seed'])
     table = allowed.iloc[picks.ravel()].reset_index(drop=True)
     table['draw'] = np.repeat(np.arange(params['n_draws']), picks.shape[1])
     table = table.sort_values(['draw', 'chrom', 'start'], kind='stable').reset_index(drop=True)

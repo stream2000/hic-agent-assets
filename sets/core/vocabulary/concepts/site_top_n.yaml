@@ -1,0 +1,3 @@
+name: site_top_n
+type: [int, 'null']
+means: Number of anchors kept in descending rank. Null uses all anchors.

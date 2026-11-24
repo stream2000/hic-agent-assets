@@ -82,14 +82,9 @@ limits:
   when: {}
 - text: 'The equal-depth maps are one random draw (seed 0); the correlations carry sampling noise, most in sparse rows.'
   when: {}
-card_value:
-  table: condition_region_maps/maps.tsv
-  where: {}
-  rows_by:
-  - branch
-  - condition
-  value: cis_contacts
-  label: 'Cis contacts each map rests on (the depth of the merged or drawn map on the region''s chromosome; region, resolution, normalization and how each map was made are in maps.tsv and the figure title)'
+summary:
+  rows:
+  - {table: condition_region_maps/maps.tsv, value: cis_contacts, by: [branch, condition], reason: not_evaluable, label: 'Cis contacts each map rests on (the depth of the merged or drawn map on the region''s chromosome; region, resolution, normalization and how each map was made are in maps.tsv and the figure title)'}
 golden:
 - contact_correlation_map
 parameters:
@@ -113,6 +108,9 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: balance (ICE) weight column; the researcher chooses (C-23)
+    alternatives:
+    - value: "NONE"
+      source: {tool: cooler, version: 0.9.3, where: "Cooler.matrix(balance=False) reads raw contacts, exposed here as NONE"}
   map_equal_depth:
     level: runtime_slot
     default: [enabled]

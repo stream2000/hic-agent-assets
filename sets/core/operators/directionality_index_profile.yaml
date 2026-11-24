@@ -19,7 +19,12 @@ operators:
           columns: [positions, sample, condition, n_positions, border_abs_di, mean_abs_di, mean_di]
           rows: {offset_bp: 0}
           note: 'One row per sample: border_abs_di, the mean absolute DI beside the position (1 <= |offset| <= border_range, raw counts, depends on depth); mean_abs_di and mean_di are the values at the position bin itself, where the DI changes sign and |DI| is lowest. The whole profile is in the table, one row per sample and offset'
+      boundary_correlation: {type: metric_table, files: [result/directionality_index_profile/boundary_correlation.parquet]}
+      boundary_null: {type: metric_table, files: [result/directionality_index_profile/boundary_null.parquet]}
     params:
+      di_boundary_profile_correlation: {type: 'list[string]', default: [], basis: 'Report the optional boundary DI Spearman correlations and the random-bin null.'}
+      di_boundary_null_draws: {type: int, default: 10000, basis: 'Number of random Spearman correlations from Dixon 2012 supplementary methods.'}
+      di_boundary_null_seed: {type: int, default: 714, basis: 'NumPy random draw seed.'}
       profile_flank: {type: int, default: 500000, unit: bp, basis: 'Half-width of the profile on each side of the position (bp); a multiple of the bin size. The bins at -flank..+flank are read (2*flank/bin_size + 1 bins).'}
       border_range: {type: int, default: 200000, unit: bp, basis: 'Range beside the position over which border_abs_di averages the mean absolute DI: the offsets 1 <= |offset| <= border_range (bp); a multiple of the bin size, at most profile_flank. The border bin itself is left out.'}
       positions_name: {type: string, default: sites, basis: 'Label of the position set (the column positions and the file name); not used in the computation.'}
@@ -30,7 +35,6 @@ operators:
     checks:
     - {check: di_track_consistent, 'on': [tracks]}
     report: [n_positions, n_positions_on_tracks, n_samples]
-    sources: [_common.py, insulation_profile.py]
     reference:
       source: 'none: the averages are numpy over the DI track of directionality_index; no tool of the lab pipelines or of h1d (which draws DI beside TADs, not its mean around positions) delivers this table'
       script: none
@@ -40,3 +44,5 @@ operators:
       differs:
       - 'The standard score uses the sample''s own mean and population standard deviation over every finite bin of the analysed chromosomes, not a trimmed or smoothed DI (PMC4580221 used the un-smoothed DI).'
       - 'No trimmed mean (PMC4484393 took a 5% trimmed mean of |DI|): mean_abs_di is the plain mean.'
+
+      - 'The optional boundary DI correlation follows Dixon 2012 supplementary methods, Boundary Correlation Between and Across Cell Types. For each pair, it draws 20 finite bins independently from each DI track without replacement in each draw. The null covers the selected chromosomes. The observed profile spans offsets -10 through +10 inclusive. The empirical p is the positive tail of the finite null.'

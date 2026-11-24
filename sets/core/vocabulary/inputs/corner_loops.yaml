@@ -1,0 +1,10 @@
+name: corner_loops
+means: The loop set named in loop_domain_loop_sets, optional; read only with loop_domain_positions [enabled] in the
+  domain measures.
+spec:
+  type: loop_set
+  select:
+    external_sets: $loop_domain_loop_sets
+  count:
+    min: 0
+    max: 1

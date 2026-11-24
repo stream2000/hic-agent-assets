@@ -131,12 +131,14 @@ def run(ctx, inputs, params):
         readings.append(dict(reference_condition=reference, condition=c, metric=params['metric'], n_across=len(across),
                              across_frac_weakened_min=weak, across_frac_strengthened_min=strong,
                              n_within_condition=len(within), within_condition_frac_beyond_max=beyond, reading=reading))
-    ident = identity(params)
+    ident = identity(params, window_bp=params.get('window'))
     bound = None if np.isnan(cutoff) else cutoff  # facts are JSON
     facts = {'reference_condition': reference, 'metric': params['metric'], 'noise_cutoff': bound,
              'noise_quantile': params['noise_quantile'], 'log2': params['log2']}
     key = (f"depth_seed{params['depth_seed']}/" if params['depth_seed'] is not None else
            params['result_key'] + '/' if params['result_key'] else '')
+    if params.get('window') is not None:
+        key += f"w{params['window']}/"
     where = 'result/pair_classes/' + key
     (ctx.staging / where).mkdir(parents=True, exist_ok=True)
     frames = {'pairs': pd.DataFrame(rows, columns=PAIR_COLUMNS), 'reading': pd.DataFrame(readings, columns=READING_COLUMNS),

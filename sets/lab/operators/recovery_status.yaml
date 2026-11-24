@@ -25,7 +25,6 @@ operators:
       to_treated: []
     checks: []
     report: []
-    sources: [replicate_noise.py]
     reference:
       source: none
       script: none

@@ -38,7 +38,7 @@ needs:
   samples: 2
 depends:
 - expected
-- measure_loops
+- site_pileup
 - sample_pair_difference
 - pair_contrast
 - plot_site_pileup
@@ -98,20 +98,15 @@ delivers:
   columns: [feature_id, sample, condition, metric, value]
   note: Sites in measure_loops/anchors.tsv (same feature_id).
 limits:
-- text: 'cooler/mcool only: measure_loops reads the cooler (no Juicer path); a .hic dataset needs its .mcool.'
+- text: 'cooler/mcool only: site_pileup reads the cooler (no Juicer path); a .hic dataset needs its .mcool.'
   when: {}
 - text: The strength reads the quadrants of the window +-site_flank; a wider window reads insulation over a longer
     range, so values at different site_flank are not comparable.
   when: {}
-card_value:
-  table: measure_loops/summary.tsv
-  where:
-    metric: site_insulation
-  rows_by:
-  - condition
-  value: value
-  mean: true
-  label: Insulation strength at the sites (coolpup.py, mean pileup) of each condition
+summary:
+  rows:
+  - {table: measure_loops/summary.tsv, where: {analysis: sites, metric: site_insulation, sample: {not: ''}}, value: value, by: [condition], contrast: site_insulation, reason: not_evaluable, label: 'Insulation strength at the sites (coolpup.py, mean pileup) of each sample'}
+  effect: log2_ratio
 family: site_insulation
 golden:
 - site_insulation
@@ -141,7 +136,13 @@ parameters:
       tool: coolpuppy
       version: 1.1.0
       where: --flip_negative_strand (off by default)
-  measure_loops.common_support:
+    alternatives:
+    - value: true
+      source:
+        tool: coolpuppy
+        version: 1.1.0
+        where: coolpup.py --flip_negative_strand aligns negatively oriented features before averaging
+  site_pileup.common_support:
     level: locked
     default: pixel
     source:
@@ -150,10 +151,28 @@ parameters:
         differ
     - library: 'a library choice, not a value from the paper (D98): a pixel counts only where it is finite in every sample;
         pinned by the golden reference site_insulation'
-  measure_loops.expected_value_col:
+    alternatives:
+    - value: independent
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Pileups and CTCF tutorial: aggregate each map’s pileup independently using numpy.nanmean over finite
+          snippets.'
+  site_pileup.expected_value_col:
     level: locked
     default: balanced.avg
     source:
       tool: cooltools
       version: 0.7.0
       where: expected_cis balanced.avg
+    alternatives:
+    - value: balanced.avg.smoothed
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: pileup expected_value_col can select the region-wise log-smoothed expected_cis column when supplied
+    - value: balanced.avg.smoothed.agg
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: pileup expected_value_col can select the genome-wide log-smoothed expected_cis column when supplied

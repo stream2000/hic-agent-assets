@@ -17,6 +17,9 @@ from pathlib import Path
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _chromnames  # noqa: E402  (the set's one spelling rule)
+
 JAR = '/opt/juicer/juicer_tools.1.22.01.jar'
 HEAP = '-Xmx8g'
 COLUMNS = ['sample', 'condition', 'bin_size', 'n_bins', 'n_bins_enough', 'fraction_enough', 'passes', 'map_resolution',
@@ -39,11 +42,6 @@ def unresolved(row):
 def fail(message):
     print(message, file=sys.stderr)
     sys.exit(2)
-
-
-def bare_name(chrom):
-    """The chromosome name without a leading chr (the image's python3 is 3.8: no str.removeprefix)."""
-    return chrom[3:] if chrom.startswith('chr') else chrom
 
 
 def median(values):
@@ -93,8 +91,8 @@ def main(job_path):
         facts = hic['facts']
         sizes = {str(c): int(n) for c, n in facts['reference']['chroms'] if str(c).lower() != 'all'}
         given = [str(c) for c in params.get('chroms') or []]
-        bare = {bare_name(c) for c in given}
-        chroms = [c for c in sizes if not given or bare_name(c) in bare]
+        bare = {_chromnames.key(c) for c in given}
+        chroms = [c for c in sizes if not given or _chromnames.key(c) in bare]
         if not chroms:
             fail(f"none of the chromosomes {given} is in the .hic of {facts['sample']} ({', '.join(sizes)})")
         found = []

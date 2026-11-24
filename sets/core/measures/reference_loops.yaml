@@ -2,12 +2,11 @@ kind: measure
 measure: reference_loops
 title: Fixed loop set
 says: 'The one set of loop positions at which strength is measured in every sample. An external loop set is used
-  when given; without one, the loops cooltools dots calls on the control condition''s pooled map (the old library''s
-  default; loops are called on one combined map as in Rao 2014), or, given registered_positions, the union of the
+  when given; without one, merged 5/10/25 kb HiCCUPS loops on the control condition''s pooled map (Rao 2014, Rao 2017), with cooltools dots as the single-resolution alternative, or, given registered_positions, the union of the
   reference replicates'' registered loop calls. Each loop appears once (same chromosome pair and both starts within
   the tolerance count as one), intrachromosomal loops only; for strength only loops whose anchor midpoints are within
-  [min_distance, max_distance] are then kept. Also delivered: the union of the loops each sample calls at full depth
-  (deduplicated the same way) as a parallel source of positions. Positions are not downsampled.'
+  [min_distance, max_distance] are then kept. With union_strength and sample_loop_calls enabled, the union of
+  full-depth calls is delivered as a parallel source of positions. Both sets use full-depth calls.'
 user_says:
 - which loops are used to compare strength before and after treatment
 unit: number of loops
@@ -15,8 +14,9 @@ sign: none
 source:
   paper:
   - rao2014
+  - rao2017
   - open2c2024
-  tool: cooltools.dots through call_loops; fixed_loops (positions, union)
+  tool: Juicer HiCCUPS via hiccups_loops, or cooltools dots via call_loops. fixed_loops provides the fixed positions and union.
 fragment: loop-positions
 output: positions
 feeds:
@@ -38,6 +38,7 @@ list_check:
 depends:
 - reference-loops
 - call_loops
+- hiccups_loops
 - fixed_loops
 bias: The map positions are chosen on (or a pooled map containing it) is stronger at them by construction, so the
   drop of other conditions relative to it is overestimated; an external set does not come from the measured samples
@@ -47,7 +48,7 @@ baselines: []
 primary: The external set when given; otherwise the positions called on the pooled control map (or the reference
   replicates' registered loops with registered_positions)
 secondary:
-- the union of each sample's full-depth calls (delivered beside it, strength decided once more)
+- with union_strength and sample_loop_calls enabled, the union of the full-depth calls
 not_primary: Crossed calls (called on control R1, measured on the other samples) remove the bias, but with two replicates
   per condition only one control is left and there is no control pair as baseline; not wired in this library
 verdict: none
@@ -59,11 +60,12 @@ fixed:
     first in input order is kept
   used: intrachromosomal loops only
   loop source: 'The dataset''s registered loop calls when every selected sample has them (default, registered_sample_loops);
-    otherwise Juicer HiCCUPS on each sample''s .hic when every selected sample registers one (hiccups_sample_loops;
-    juicer_tools 1.22.01 hiccups --cpu, 5/10/25 kb merged, as the lab pipeline calls it); cooltools dots only when
+    otherwise Juicer HiCCUPS on each sample''s .hic when every selected sample registers one holding SCALE or KR in
+    common (hiccups_sample_loops;
+    juicer_tools 1.22.01 hiccups, 5/10/25 kb merged, as the lab pipeline calls it); cooltools dots only when
     neither applies or the caller gives both switches [] (vocabulary registered_sample_loops, hiccups_sample_loops).'
   detector: 'Sample against sample, both sides of a retention come from one detector. The fixed positions come from
-    cooltools dots on the pooled reference (registered_positions: the reference replicates'' registered loops, the
+    HiCCUPS by default or cooltools dots on the pooled reference (registered_positions: the reference replicates'' registered loops, the
     samples'' detector) unless anchor_sets names an external set. When the two sides'' detectors differ (reference_detector
     and query_detector in the table), the card says so: part of the difference is then the detectors'', not the
     samples''.'
@@ -84,8 +86,8 @@ delivers:
   - feature_id
   note: analysis=positions are the fixed positions (an external set; sample=pooled_reference when called on the
     pooled control map; or the reference replicates' registered loops with registered_positions; after deduplication,
-    before the distance filter); analysis=union is the union of each sample's full-depth calls (the samples column
-    lists the samples that called it). Neither is downsampled.
+    before the distance filter). With union_strength and sample_loop_calls enabled, analysis=union gives the
+    union of the full-depth calls and the samples column names the samples that called each loop.
 - quantity: What is odd about the loop lists read from outside
   table: loop_list_check/checks.tsv
   columns:
@@ -113,8 +115,7 @@ delivers:
     - loop_count
     - loop_length_median_bp
   when: not anchor_sets,not registered_positions
-  note: Without an external loop set, the number and median length of the loops cooltools dots calls on the control
-    condition's pooled map (sample=pooled_reference).
+  note: Number and median length in the pooled control map before deduplication, using the selected caller.
 - quantity: Fixed positions (the loops whose strength was measured)
   table: measure_loops/anchors.tsv
   columns:
@@ -130,29 +131,77 @@ delivers:
   note: Positions from the external set or the pooled control map, deduplicated and then restricted to intrachromosomal
     loops within [min_distance, max_distance]; the equal-depth branch uses the same positions (rows with branch=depth
     are identical). "Fixed and union positions" above is the full set before the distance filter.
+one_school: 'The reference loop set is called one way per dataset: HiCCUPS where the data are .hic, cooltools dots on a cooler (reference_loop_caller, recorded in how.params); the other caller is chosen by naming reference_loop_caller. The two find different loop sets.'
 limits:
+- text: 'With loop_domain_positions the fixed positions are the loop domains'' loops (Rao 2014, Rao 2017): of the loops
+    otherwise used (the external set, the registered positions or the pooled calls), those whose anchor bins lie within
+    min(loop_domain_max_offset, loop_domain_length_fraction x domain length) of the start and end of a domain of the set
+    named in loop_domain_sets (or the control''s Arrowhead domains, pooled over its replicates). The papers do not say
+    which pixel edge is measured; the distance here is from the corner coordinate to the anchor bin, 0 inside it. The
+    loop domains themselves are delivered beside them (loop_domains, a TAD set).'
+  when:
+    loop_domain_positions: 'on'
 - text: The pooled matrix (the control replicates merged) is not a biological replicate.
   when:
     anchor_sets: []
     registered_positions: []
 - text: When the fixed positions come from the control (called on the pooled map, or the reference replicates' registered
-    loops), the control is stronger at them by construction, and the treated condition's drop is inflated; the verdict on the union positions is delivered beside it, and when
-    the two sources disagree the result is reported as "depends on the source of positions".
+    loops), the control is stronger at them by construction, and the treated condition's drop is inflated.
+    Enable union_strength and sample_loop_calls to compare the verdict with the union positions.
   when:
     anchor_sets: []
-card_value:
-  table: fixed_loops/loops.tsv
-  where:
-    analysis: positions
-  rows_by: []
-  value:
-    count: rows
-  label: Fixed positions
+summary:
+  rows:
+  - {table: fixed_loops/loops.tsv, where: {analysis: positions}, count: analysis, label: Fixed positions}
 family: reference_loops
 golden:
 - loop_measures
+- loop_domains
 - callers
+- juicer_calls_kr_hg19
 parameters:
+  reference_loop_caller:
+    level: runtime_slot
+    default_from: loops.reference_caller
+    source:
+      paper: rao2017
+      where: STAR Methods, Evaluation of loops and loop domains, uses HiCCUPS calls from untreated maps as fixed positions.
+    alternatives:
+    - value: cooltools
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: dots API. Use the analysis resolution and reference expected table, including chromosome-arm views.
+  hic_normalization:
+    level: runtime_slot
+    default_from: dataset.hic_vector:SCALE,KR
+    source:
+    - tool: CustardPy
+      version: 3.6.1
+      where: 'SCALE, the -k the lab pipeline gives juicer_tools hiccups (custardpy_process_hic -n; call_HiCCUPS.sh), and the
+        juicer_tools 1.22.01 default: taken when every selected .hic holds it'
+    - tool: juicer_tools
+      version: 1.9.9
+      where: 'KR, the default of earlier juicer_tools (Juicer wiki hiccups; Rao 2014, Rao 2017): taken when every
+        selected .hic holds KR but not all hold SCALE'
+    alternatives:
+    - value: KR
+      source:
+        tool: juicer_tools
+        version: 1.9.9
+        where: hiccups -k for sample calls, arrowhead -k for domain calls, the older Juicer KR convention used by
+          Rao et al.
+    - value: SCALE
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: hiccups -k for sample calls, arrowhead -k for domain calls, Scale normalization used by the current
+          CustardPy Juicer pipeline
+    - value: VC_SQRT
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: hiccups -k for sample calls, arrowhead -k for domain calls, square-root vanilla coverage
   view:
     level: runtime_slot
     default: chrom
@@ -161,11 +210,25 @@ parameters:
       version: 0.7.0
       where: 'cooltools.api.dotfinder.dots(view_df), default None uses whole chromosomes'
     - library: 'callers/ref_cooltools_callers.py lines 14–18 pass registered chromosome arms to expected_cis and dots'
+    alternatives:
+    - value: arms
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Dot calling tutorial: expected_cis and dots use view_df from bioframe.make_chromarms.'
   bin_size:
     level: runtime_slot
-    default_from: dataset.finest_shared_resolution:mcool
+    default_from: dataset.finest_shared_resolution:mcool:5000
     source:
-      library: 'loop scale: the finest resolution shared by the selected mcool data (vocabulary/scales/loop_bin_size)'
+    - library: 'loop scale (vocabulary/scales/loop_bin_size): the finest resolution shared by the selected mcool data;
+        without a resolution every sample has as cooler/mcool (maps from a .hic or Juicer dense matrices), the finest
+        shared resolution at or above 5 kb'
+    - tool: Juicer Tools
+      version: 1.22.01
+      where: 'hiccups without -r runs its default configurations at 5, 10 and 25 kb (HiCCUPSConfiguration.getDefaultSetOfConfigsForUsers,
+        "Default settings for 5kb, 10kb, and 25kb being used"); CustardPy call_HiCCUPS.sh -r defaults to "5000,10000,25000"'
+    - paper: rao2014
+      where: 'HiCCUPS loop calls at 5 and 10 kb, the two lists merged (Extended Experimental Procedures)'
   anchor_set:
     level: runtime_slot
     default_from: external_sets.loop_set
@@ -194,3 +257,33 @@ parameters:
     default: 2000000
     source:
       library: distance range of the loops measured (closed interval between the anchor midpoints); no field standard
+  loop_domain_max_offset:
+    level: profile_overridable
+    default: 50000
+    source:
+      paper: rao2017
+      where: 'STAR Methods, Evaluation of loops and loop domains: the peak pixel within the smaller of 50 kb or 0.2 of
+        the domain length of the domain corner (the rule of Rao 2014); read only with loop_domain_positions'
+  loop_domain_length_fraction:
+    level: profile_overridable
+    default: 0.2
+    source:
+      paper: rao2017
+      where: 'STAR Methods, Evaluation of loops and loop domains: the smaller of 50 kb or 0.2 of the domain length;
+        read only with loop_domain_positions'
+  arrowhead_resolution:
+    level: profile_overridable
+    default: 25000
+    source:
+      tool: CustardPy
+      version: 3.6.1
+      where: 'juicer_callTAD.sh: 25 kb, the resolution of the lab''s registered domains; read only with
+        loop_domain_positions and no loop_domain_sets (the control''s Arrowhead domains)'
+    alternatives:
+    - value: 10000
+      source:
+      - tool: juicer_tools
+        version: 1.22.01
+        where: 'Juicer wiki: 10 kb at medium depth, 5 kb at high depth'
+      - paper: rao2017
+        where: 'STAR Methods: Arrowhead at 5 and 10 kb, the two lists merged keeping the 5 kb call on overlaps'

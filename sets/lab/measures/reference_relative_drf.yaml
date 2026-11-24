@@ -6,6 +6,7 @@ says: Exact CustardPy executable reference-relative DRF for every selected sampl
 user_says:
 - Reference-relative directional interaction change
 unit: per genomic bin, segment or sample pair as stated in each delivered table
+maps: replicates   # independent-unit statistics per bin: the replicates, not their registered merged map beside them
 sign:
   positive: greater relative downstream than upstream interaction enrichment
   of:
@@ -69,16 +70,9 @@ definition:
     marked not evaluable; invalid weighted central bins NaN
   summary: per-sample per-bin value and upstream/downstream means; no biological conclusion
   comparison: none at measurement stage
-card_value:
-- table: reference_drf/values.tsv
-  rows_by:
-  - sample
-  value:
-    counts: evaluable
-    names:
-      'True': evaluable
-      'False': not evaluable
-  label: Bins by DRF evaluability
+summary:
+  rows:
+  - {table: reference_drf/values.tsv, count: evaluable, by: [sample], label: Bins by DRF evaluability}
 family: reference_relative_drf
 golden:
 - reference_drf
@@ -103,6 +97,14 @@ parameters:
       version: 3.6.1
       where: custardpy_differential_DRF --distance_min / --distance_max defaults (500000, 2000000); the DirectionalRelativeFreq
         function itself defaults to 0-2 Mb
+    alternatives:
+    - value:
+      - 0
+      - 2000000
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: DirectionalRelativeFreq.py, default startdistance=0 and distance=2000000
   median_size:
     level: locked
     default: 3
@@ -127,6 +129,12 @@ parameters:
       version: 3.6.1
       where: the cool input loader reads raw counts (balance=False); a Juicer dense matrix is read as registered, with no
         balancing column (false)
+    alternatives:
+    - value: weight
+      source:
+        tool: CustardPy
+        version: 3.6.1
+        where: loadData.py, loadDenseMatrix with a non-null norm uses the cooler balancing weights (cooler.matrix(balance=True))
   endpoint_policy:
     level: profile_overridable
     default: source_zero
@@ -158,33 +166,14 @@ parameters:
     - tool: custardpy
       version: 3.6.1
       where: custardpy_differential_DRF --thre, default 0.7
-  independent_units:
-    level: runtime_slot
-    default: {}
-    source:
-      library: the caller's sample-to-independent-unit map; empty = the registry grouping or verified registry independence
-        decides
-  min_segment_bins:
-    level: runtime_slot
-    default: 1
-    source:
-      tool: custardpy
-      version: 3.6.1
-      where: 'custardpy_differential_DRF getBedfromList: no length filter, a segment of one bin is kept'
-  merge_direction:
-    level: profile_overridable
-    default: any
-    source:
-      tool: custardpy
-      version: 3.6.1
-      where: 'custardpy_differential_DRF getBedfromList: touching selected bins are joined whatever their sign; same additionally
-        requires one sign'
   profile_flank_bins:
     level: runtime_slot
-    default: 80
+    default: 20
     source:
-      library: bins on each side of a segment midpoint in the aligned profiles; 80 bins = 2 Mb at 25 kb, the extent of the
-        cosine window
+      paper: nakato2023
+      where: 'the authors'' notebook for the PC1 heatmaps around the differential DRF regions (Analysis/09_Interaction_between_two_genomic_regions/Heatmap_of_Eigen_around_diffDRFregions.ipynb,
+        cells 3 and 11: resolution = 25000, figstart = center - 500000, figend = center + 500000): 500 kb = 20 bins
+        on each side of the segment midpoint at 25 kb'
   transition_flank_bp:
     level: runtime_slot
     default: 0
@@ -197,13 +186,19 @@ parameters:
     source:
       tool: cooltools
       version: 0.7.0
-      where: 'eigs_cis: E1, the first eigenvector, is the compartment axis column the transitions and profiles read'
+      where: 'eigs_cis: the E1 column holds the selected compartment axis that the transitions and profiles read'
   compartment_axis:
     level: runtime_slot
-    default: E1
+    default: e1_unless_off_axis
     source:
-      paper: lieberman_aiden2009
-      where: the first eigenvector as the compartment axis, oriented by GC
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
+    - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
+    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor'}
+    alternatives:
+    - value: E1
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
+    - value: gc
+      source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
   view:
     level: runtime_slot
     default: chrom
@@ -238,11 +233,3 @@ parameters:
     default: {}
     source:
       library: display labels (label -> sample) of the similarity table
-  segment_calling:
-    level: runtime_slot
-    default: native
-    source:
-    - paper: nakato2023
-      where: 'Fig. 7: the differential DRF segment table is the output of custardpy_differential_DRF'
-    - library: native = the engine chain (per-sample DRF, independent-unit intervals, screen, segments); custardpy_script
-        runs CustardPy's own script unchanged in its image

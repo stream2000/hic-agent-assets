@@ -1,0 +1,3 @@
+name: peak_selection
+type: string
+means: Which local maximum of the P(s) derivative is the reported peak. reliable takes the highest maximum whose prominence is at least the reliability factor times the slope noise (the highest one, written as not reliable, when none is); highest takes the highest maximum whatever its reliability.

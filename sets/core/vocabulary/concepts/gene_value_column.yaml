@@ -1,6 +1,6 @@
 name: gene_value_column
 type: string
 unit: column name
-means: 'Column of the gene tables holding the value compared between gene classes (expression, log2 fold change ...); the importer keeps the BED columns after strand under their header names.'
+means: 'Column of the gene tables holding the value compared between gene classes (expression, log2 fold change ...); use a named BED column or an attribute selected during GTF/GFF3 import.'
 defaults:
   default: value

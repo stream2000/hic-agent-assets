@@ -2,24 +2,29 @@
 import hashlib
 from pathlib import Path
 
+import bioframe
 import cooler
 import cooltools
 import numpy as np
 import pandas as pd
 import scipy.sparse.linalg
+from scipy.stats import spearmanr
+from cooltools.lib.common import align_track_with_cooler
 from threadpoolctl import threadpool_limits
-from ._common import COORDS, balance_scope, one, output, write_table
+from ._limits import DataUnavailable
+from ._common import (COORDS, align_chromosomes, balance_scope, one, outputs, read_table, require_bin_matches,
+                      require_shared_chroms, short_of, write_table)
 from .overview_science import diagonal_mask, gc, view_for
-from ._custardpy import eigen_product
 from . import _juicer, custardpy_pc1
 
 
-def _pearson(x, y):
-    """Pearson r on the finite pairs; None when fewer than two pairs or either side is constant."""
+def _spearman(x, y):
+    """Spearman rho on finite pairs, as in cooltools 0.7.0 eigs_cis."""
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
     pairs = np.isfinite(x) & np.isfinite(y)
     x, y = x[pairs], y[pairs]
-    if len(x) >= 2 and x.nunique() > 1 and y.nunique() > 1:
-        return float(np.corrcoef(x, y)[0, 1])
+    if len(x) >= 2 and np.min(x) != np.max(x) and np.min(y) != np.max(y):
+        return float(spearmanr(y, x).statistic)
     return None
 
 
@@ -28,12 +33,14 @@ def _in_region(frame, region):
 
 
 def gc_correlations(track, phase, view):
-    """Pearson correlations on the finite coordinate pairs actually returned."""
-    frame = track.merge(phase, on=COORDS)
+    """Spearman correlations on the finite coordinate pairs actually returned."""
+    aligned = align_chromosomes(track, phase)
+    frame = track.assign(chrom=track.chrom.astype(str)).merge(aligned, on=COORDS)
+    require_bin_matches(track, phase, len(frame), 'phasing track')
     correlations = {}
     for region in view.itertuples(index=False):
         rows = frame.loc[_in_region(frame, region)]
-        correlations[str(region.name)] = {name: _pearson(rows[name], rows.GC) if name in rows else None
+        correlations[str(region.name)] = {name: _spearman(rows[name], rows.GC) if name in rows else None
                                           for name in ('E1', 'E2')}
     return correlations
 
@@ -41,69 +48,113 @@ def gc_correlations(track, phase, view):
 E1_ON_MISMATCH = ('withhold', 'keep')
 
 
-def mismatched_regions(correlations):
-    """{region: reason} for the regions whose E1 is not the GC axis, by the pc1_orientation check's rule: r(E1, GC) <= 0,
-    or |r(E2, GC)| > |r(E1, GC)|. A region without an E1 correlation is not judged (the check says unchecked)."""
-    out = {}
-    for name, v in correlations.items():
-        e1, e2 = v.get('E1'), v.get('E2')
-        if e1 is None or not np.isfinite(e1):
-            continue
-        if e1 <= 0:
-            out[name] = 'E1 is not positively correlated with GC'
-        elif e2 is not None and np.isfinite(e2) and abs(e2) > abs(e1):
-            out[name] = 'E2 is more GC-correlated than E1: E1 may not be the A/B axis here'
-    return out
+# The orientation track: the internal phasing frame holds its value in column GC whichever track it is (the column the
+# rules below and cooltools eigs_cis phasing_track read); only the names said to the reader differ.
+ORIENTATION_TRACKS = {'gc': 'GC', 'gene_density': 'gene density'}
 
 
 def withhold_e1(track, view, correlations, mode):
-    """e1_on_mismatch=withhold (the default, coordinator B5 11-20): E1 is NaN in every region whose E1 is not the GC
-    axis, so nothing downstream reads A/B there, and the other regions are as computed; E2.. are kept. Returns the
-    track and {region: {r_e1_gc, r_e2_gc, reason}} (empty with keep, which accept=["pc1_orientation"] sets)."""
+    """Leave out regions with nonpositive Spearman rho on a supplied E1 track."""
     if mode not in E1_ON_MISMATCH:
         raise ValueError(f"e1_on_mismatch must be one of {', '.join(E1_ON_MISMATCH)}, got {mode!r}")
-    reasons = mismatched_regions(correlations) if mode == 'withhold' else {}
-    if not reasons:
-        return track, {}
-    track = track.copy()
-    for region in view.itertuples(index=False):
-        if str(region.name) in reasons:
-            track.loc[_in_region(track, region), 'E1'] = np.nan
-    return track, {name: dict(r_e1_gc=correlations[name].get('E1'), r_e2_gc=correlations[name].get('E2'), reason=reason)
-                   for name, reason in reasons.items()}
+    withheld = {}
+    if mode == 'withhold':
+        track = track.copy()
+        for region in view.itertuples(index=False):
+            name = str(region.name)
+            rho = correlations[name]['E1']
+            if rho is not None and rho <= 0:
+                track.loc[_in_region(track, region), 'E1'] = np.nan
+                withheld[name] = dict(r_e1_gc=rho, reason='Supplied E1 has nonpositive Spearman ρ with GC')
+    return track, withheld
 
 
-METHODS = ('auto', 'cooltools', 'custardpy_juicer')
-AXES = ('E1', 'gc')
+METHODS = ('cooltools', 'custardpy_juicer')
+AXES = ('E1', 'gc', 'e1_unless_off_axis')
 AXIS_RULES = {
-    'E1': 'E1 in every region (cooltools eigs_cis order); the other eigenvectors are not taken',
-    'gc': 'in every region the eigenvector (of the n_eigs computed) with the largest |Pearson r| with GC; it goes into '
-          'column E1 with its sign set so that r > 0, and the E1 computed first takes its column; ties keep the lower '
-          'index; a region without a GC correlation keeps E1',
+    'E1': 'the first eigenvector in cooltools eigs_cis order',
+    'gc': 'the eigenvector with the largest absolute Spearman ρ with the orientation track',
+    'e1_unless_off_axis': ('the first eigenvector in cooltools eigs_cis order, unless its absolute Spearman ρ with the orientation '
+                           'track is below the floor (axis_floor) and another eigenvector beats it by at least the margin '
+                           '(axis_margin)'),
 }
+# axis=e1_unless_off_axis: the floor is the library's PC1 floor (quality.yaml requires.orientation, the pc1_orientation check),
+# the margin is a library choice of the same size; both are declared with their source on the operator (structure_overview.yaml)
+AXIS_FLOOR = 0.1
+AXIS_MARGIN = 0.1
 
 
-def gc_axis(track, phase, view, n_eigs):
-    """axis=gc: per region, swap the eigenvector most correlated with GC (by |r|) into column E1, oriented so r > 0.
-    Returns the track and {region: 1-based index of the eigenvector now in E1}. Rows keep their order and index."""
-    names = [f'E{i + 1}' for i in range(n_eigs)]
-    gcs = track[COORDS].merge(phase, on=COORDS, how='left').GC.to_numpy()   # left merge keeps the track's row order
-    chosen = {}
+def choose_axis(abs_rho, axis, floor=AXIS_FLOOR, margin=AXIS_MARGIN):
+    """(index of the vector taken, reason) from the absolute Spearman rho of the vectors in eigenvalue order.
+
+    E1: always the first. gc: the largest |rho| (ties and undefined values as cooltools _phase_eigs sorts them).
+    e1_unless_off_axis: the first unless |rho_1| < floor and another vector has |rho_k| - |rho_1| >= margin (then the
+    largest of those); an undefined |rho_1| keeps E1."""
+    if axis == 'E1':
+        return 0, 'first_in_eigenvalue_order'
+    if axis == 'gc':
+        best = int(np.argsort(-abs_rho)[0])
+        return best, ('e1_strongest' if best == 0 else 'strongest_rho')
+    first = abs_rho[0]
+    if not np.isfinite(first):
+        return 0, 'e1_not_evaluable'
+    if first >= floor:
+        return 0, 'e1_on_axis'
+    others = [(abs_rho[k], k) for k in range(1, len(abs_rho)) if np.isfinite(abs_rho[k]) and abs_rho[k] - first >= margin]
+    if not others:
+        return 0, 'e1_off_axis_kept'
+    return max(others, key=lambda pair: (pair[0], -pair[1]))[1], 'e1_off_axis_taken'
+
+
+def axis_note(reason, abs_rho, best, floor=AXIS_FLOOR, margin=AXIS_MARGIN):
+    """The sentence for a region whose axis the rule did not simply leave at E1, or None."""
+    first, taken = abs_rho[0], abs_rho[best]
+    if reason == 'strongest_rho':
+        return f'axis E{best + 1} taken: its |rho| {taken:.3g} is the strongest (E1 {first:.3g})'
+    if reason == 'e1_off_axis_taken':
+        return f'axis E{best + 1} taken: E1 |rho| {first:.3g} < floor {floor:g} (E{best + 1} {taken:.3g}, margin {margin:g})'
+    if reason == 'e1_off_axis_kept':
+        return (f'axis E1 kept although E1 |rho| {first:.3g} < floor {floor:g}: no other vector is above it by the margin '
+                f'{margin:g}')
+    return None
+
+
+def gc_axis(vectors, phase_values, axis, floor=AXIS_FLOOR, margin=AXIS_MARGIN):
+    """Phase and select one region of row-oriented eigenvectors as cooltools 0.7.0 does.
+
+    Returns the order (the vector taken swaps places with the first), the phased vectors in that order, the chosen-order
+    correlations (E1 = the vector taken, E2 = the next in the swapped order), and the choice record: the |rho| of every
+    vector by its own eigenvalue rank, the index taken, the reason and the sentence for a region that was not simply E1."""
+    rho = np.array([_spearman(vector, phase_values) for vector in vectors], dtype=float)
+    abs_rho = np.abs(rho)
+    best, reason = choose_axis(abs_rho, axis, floor, margin)
+    order = np.arange(len(vectors))
+    order[[0, best]] = order[[best, 0]]
+    phased = vectors * np.sign(rho)[:, None]
+    correlations = {f'E{i + 1}': float(abs(rho[j])) if np.isfinite(rho[j]) else None
+                    for i, j in enumerate(order[:2])}
+    choice = dict(chosen=best + 1, reason=reason,
+                  abs_rho={f'E{i + 1}': float(r) if np.isfinite(r) else None for i, r in enumerate(abs_rho)},
+                  note=axis_note(reason, abs_rho, best, floor, margin))
+    return order, phased[order], correlations, choice
+
+
+def phase_juicer(track, phase, view):
+    """Phase the sole vector returned by h1d, preserving its bin coordinates and missingness."""
+    aligned = align_chromosomes(track, phase)
+    matched = track[COORDS].assign(chrom=track.chrom.astype(str)).merge(
+        aligned, on=COORDS, how='left', indicator=True, validate='many_to_one')
+    require_bin_matches(track, phase, matched._merge.eq('both').any(), 'phasing track')
+    values = matched.GC.to_numpy()
+    correlations = {}
     for region in view.itertuples(index=False):
         mask = _in_region(track, region).to_numpy()
-        gc_values = pd.Series(gcs[mask])
-        best, best_r = 1, None
-        for k, name in enumerate(names, 1):
-            r = _pearson(pd.Series(track.loc[mask, name].to_numpy()), gc_values)
-            if r is not None and (best_r is None or abs(r) > abs(best_r)):
-                best, best_r = k, r
-        chosen[str(region.name)] = best
-        rows = track.index[mask]
-        if best != 1:
-            track.loc[rows, ['E1', names[best - 1]]] = track.loc[rows, [names[best - 1], 'E1']].to_numpy()
-        if best_r is not None and best_r < 0:
-            track.loc[rows, 'E1'] = -track.loc[rows, 'E1']
-    return track, chosen
+        vector = track.loc[mask, 'E1'].to_numpy()
+        rho = _spearman(vector, values[mask])
+        if rho is not None and rho < 0:
+            track.loc[mask, 'E1'] = -vector
+        correlations[str(region.name)] = {'E1': abs(rho) if rho is not None else None, 'E2': None}
+    return correlations
 
 
 def matrix_source(facts):
@@ -128,20 +179,174 @@ def gc_table_text(ctx, assembly, size):
             + (f", computed from the genome sequence {Path(registered['fasta']).name}" if 'fasta' in registered else ''))
 
 
+def gene_density(genes, bins):
+    """orientation_track=gene_density: the phasing frame (COORDS + GC, the column holding the phasing value) whose value
+    is the number of genes of the gene annotation whose transcription start site (start of a + gene, end - 1 of a -
+    gene, 0-based) falls in each bin; a bin with none counts 0. One row of the table is one gene. Refuses a gene
+    without a + or - strand (no TSS) and an annotation that shares no chromosome name with the map."""
+    frame = read_table(genes.path)[0]
+    side = Path(genes.path).parent / 'annotations.parquet'
+    if side.exists():
+        # the importer keeps the BED columns after the coordinates (strand, gene_id ...) beside them, as
+        # gene_compartment_class reads them
+        extra = read_table(side)[0]
+        frame = pd.concat([frame.reset_index(drop=True),
+                           extra.drop(columns=[c for c in extra if c in frame]).reset_index(drop=True)], axis=1)
+    name = genes.facts.get('sample') or genes.object_id
+    if 'strand' not in frame or not frame.strand.isin(['+', '-']).all():
+        n = int((~frame.get('strand', pd.Series(index=frame.index, dtype=object)).isin(['+', '-'])).sum())
+        raise ValueError(f'gene annotation {name}: {n} genes without a + or - strand; the transcription start site '
+                         'that places a gene in a bin needs the strand')
+    frame = frame.assign(chrom=frame.chrom.astype(str))
+    bins = bins[COORDS].reset_index(drop=True).assign(chrom=lambda b: b.chrom.astype(str))
+    require_shared_chroms(frame, bins, f'gene annotation {name}', 'the Hi-C bins')
+    tss = np.where(frame.strand.eq('+'), frame.start.to_numpy('int64'), frame.end.to_numpy('int64') - 1)
+    counts = np.zeros(len(bins))
+    for chrom, part in bins.groupby('chrom', sort=False):
+        at = tss[frame.chrom.to_numpy() == chrom]
+        starts, ends = part.start.to_numpy('int64'), part.end.to_numpy('int64')
+        order = np.argsort(starts)
+        k = np.searchsorted(starts[order], at, side='right') - 1
+        ok = (k >= 0) & (at < ends[order][np.maximum(k, 0)])
+        np.add.at(counts, part.index.to_numpy()[order][k[ok]], 1)
+    return bins.assign(GC=counts)
+
+
+def gene_table_text(genes):
+    """The gene annotation named by object and content, not by path (as gc_table_text)."""
+    digest = hashlib.sha256(Path(genes.path).read_bytes()).hexdigest()
+    return (f"gene density: genes per bin, by transcription start site, of the registered gene annotation "
+            f"{genes.facts.get('sample') or genes.object_id} (object {genes.object_id}, sha256 {digest[:12]})")
+
+
+def other_track(ctx, obj, size, bins, used, inputs):
+    """(the phasing frame of the track that did NOT orient E1, its name, None) or (None, name, why it could not be made):
+    GC when gene density oriented, gene density when GC did. It never raises: the second track only judges whether the
+    orientation agrees, so a missing annotation or table is a stated reason in the table, not a stopped step."""
+    name = 'gene_density' if used == 'gc' else 'gc'
+    try:
+        if name == 'gc':
+            return gc(ctx, obj, size)[COORDS + ['GC']], name, None
+        genes = inputs.get('genes') or []
+        if len(genes) != 1:
+            return None, name, ('no gene annotation is bound to this call, so the orientation was not compared with gene density'
+                                if not genes else f'{len(genes)} gene annotations are bound; gene density needs exactly one')
+        return gene_density(genes[0], bins), name, None
+    except (ValueError, KeyError, DataUnavailable, FileNotFoundError) as exc:
+        return None, name, f'the {ORIENTATION_TRACKS[name]} track could not be made on these bins: {exc}'
+
+
+def orientation_agreement(track, view, used, used_rho, companion, name, why, not_computed, n_bins, min_n):
+    """{region: row} of the agreement of E1 as it was written: its Spearman rho with each track, whether they agree in sign
+    (rho > 0 with both: the orientation is the same whichever track is used), and for a region with no eigenvector the
+    bins that had data, the fewest cooltools needs (`min_n`, None when the method has no such rule) and the reason in
+    words. One row per view region, never a skipped one."""
+    other = {}
+    if companion is not None:
+        try:
+            other = gc_correlations(track, companion, view)
+        except ValueError as exc:   # no bin of the track meets the other track's bins
+            companion, why = None, f'the {ORIENTATION_TRACKS[name]} track meets no bin of this E1: {exc}'
+    rows = {}
+    for region in view.itertuples(index=False):
+        key = str(region.name)
+        # the rho of the orienting track is stored as |rho| (E1 is signed for rho > 0); the other track's is signed
+        rho_used, rho_other = used_rho.get(key, {}).get('E1'), other.get(key, {}).get('E1')
+        row = {'orienting_track': used, 'n_bins': n_bins.get(key), 'min_n': min_n,
+               f'rho_{used}': rho_used, f'rho_{name}': rho_other,
+               'agree': None if rho_used is None or rho_other is None else bool(rho_other > 0),
+               'not_evaluable': None, 'note': None if rho_other is not None else why}
+        if rho_used is None:
+            short = short_of(n_bins.get(key, 0), min_n, 'bins with data', 'an eigenvector') if min_n else None
+            row['not_evaluable'] = (not_computed.get(key) or (short or {}).get('not_evaluable')
+                                    or 'E1 has no Spearman correlation with the orienting track in this region (fewer than '
+                                       'two bins with both values, or a constant track)')
+        rows[key] = row
+    return rows
+
+
+def phasing_track(ctx, obj, size, bins, params, inputs):
+    """(the phasing frame COORDS + GC, its source text): the GC table of the assembly (orientation_track=gc, the
+    default) or the gene density of the bound gene annotation on these bins (orientation_track=gene_density)."""
+    track = params.get('orientation_track', 'gc')
+    if track not in ORIENTATION_TRACKS:
+        raise ValueError(f"orientation_track must be one of {', '.join(ORIENTATION_TRACKS)}, got {track!r}")
+    if track == 'gc':
+        return gc(ctx, obj, size)[COORDS + ['GC']], gc_table_text(ctx, obj.facts['reference']['assembly'], size)
+    genes = inputs.get('genes') or []
+    if len(genes) != 1:
+        raise ValueError('orientation_track=gene_density needs one registered gene annotation bound to genes '
+                         f'(orientation_gene_sets=["<gene set>"]); {len(genes)} given')
+    return gene_density(genes[0], bins), gene_table_text(genes[0])
+
+
+def require_track_coverage(clr, phase, view, weight, matrix, basis):
+    """cooltools eigs_cis needs the phasing track to give a value to at least one bin of the view that has a finite
+    weight; it otherwise stops with "no track values assigned to cooler bintable". Say both sides instead: where the
+    track has values, and which bins of the matrix have a finite weight in the view."""
+    bins = clr.bins()[:]
+    in_view = np.zeros(len(bins), bool)
+    for region in view.itertuples(index=False):
+        in_view |= _in_region(bins, region).to_numpy()
+    weighted = in_view & (np.isfinite(bins[weight].to_numpy(float)) if weight else True)
+    valued = (bins[['chrom', 'start']].astype({'chrom': str})
+              .merge(phase[['chrom', 'start', 'GC']].astype({'chrom': str}).drop_duplicates(['chrom', 'start']), on=['chrom', 'start'], how='left')
+              .GC.to_numpy(float))
+    if (weighted & np.isfinite(valued)).any():
+        return
+    track_chroms = list(dict.fromkeys(phase.loc[np.isfinite(phase.GC.to_numpy(float)), 'chrom'].astype(str)))
+    view_chroms = list(dict.fromkeys(view.chrom.astype(str)))
+    raise DataUnavailable(
+        f'the {basis} phasing track gives no value to any bin of {matrix} that has a finite weight {weight} in the view, '
+        f'so no eigenvector can be oriented: the track has values on {len(track_chroms)} chromosomes '
+        f'({", ".join(track_chroms[:6])}{" …" if len(track_chroms) > 6 else ""}); the matrix has '
+        f'{int(weighted.sum())} of its {int(in_view.sum())} bins in the view ({", ".join(view_chroms[:6])}'
+        f'{" …" if len(view_chroms) > 6 else ""}) with a finite {weight}'
+        + ('; a weight column with no finite value is a balance that did not converge and was stored as NaN: use '
+           'another bin size or leave the sample out (exclude_samples)' if in_view.any() and not weighted.any() else ''))
+
+
+def region_support(clr, phase, view, weight):
+    """{region name: (bins with a finite weight, of them bins that also have a value of the phasing track)}: what an eigenvector
+    of the region and its orientation can rest on."""
+    bins = clr.bins()[:]
+    finite = np.isfinite(bins[weight].to_numpy(float)) if weight else np.ones(len(bins), bool)
+    valued = (bins[['chrom', 'start']].astype({'chrom': str})
+              .merge(phase[['chrom', 'start', 'GC']].astype({'chrom': str}).drop_duplicates(['chrom', 'start']), on=['chrom', 'start'], how='left')
+              .GC.to_numpy(float))
+    out = {}
+    for region in view.itertuples(index=False):
+        here = _in_region(bins, region).to_numpy()
+        out[str(region.name)] = (int((here & finite).sum()), int((here & finite & np.isfinite(valued)).sum()))
+    return out
+
+
+def regions_without_eigenvector(support, view, min_n, weight, basis, matrix):
+    """{region name: reason in words} of the regions that cannot have an oriented eigenvector: fewer bins with data than cooltools
+    eigs_cis needs (it gives no eigenvector for a region of ignore_diags + 3 bins or fewer), or no bin that also has a phasing-track
+    value. Such a region is a row with n, the minimum and this reason, never a stopped step (cooltools raises 'no track values
+    assigned to region' for it) and never left out without a word."""
+    left_out = {}
+    for region in view.itertuples(index=False):
+        name = str(region.name)
+        n, valued = support[name]
+        short = short_of(n, min_n, 'bins with data', 'an eigenvector')
+        if short:
+            left_out[name] = f"{short['not_evaluable']} (finite {weight} of {matrix})"
+        elif not valued:
+            left_out[name] = (f'no bin of {name} has both a finite {weight} and a value of the {basis} track, so E1 cannot be oriented '
+                              f'({n} bins have a finite {weight})')
+    return left_out
+
+
 def resolve_method(method, inputs):
-    """auto: cooltools on a cooler matrix (nothing changes for a cooler), CustardPy's Juicer PC1 on a Juicer map (dense
-    matrices or .hic) or on a bound .hic. An explicit cooltools on a Juicer map is refused with the way on."""
+    """The method as named: cooltools reads a cooler matrix, so an explicit cooltools on a Juicer map is refused with the way
+    on (the plan converts a .hic to a cooler first; a dense Juicer matrix has no conversion, so it is refused here with the way on)."""
     matrices = inputs.get('matrix') or []
     fmt = _juicer.format_of(matrices[0]) if matrices else None
-    if method == 'auto':
-        if fmt == 'cooler':
-            return 'cooltools'
-        if matrices or inputs.get('hic'):
-            return 'custardpy_juicer'
-        raise ValueError('method=auto has neither a matrix nor a .hic bound to this step')
     if method == 'cooltools' and fmt not in (None, 'cooler'):
         raise ValueError(f"method=cooltools reads a cooler/mcool matrix; the matrix of {matrices[0].facts.get('sample')} is {fmt} "
-                         "(a Juicer map): use method=auto (or custardpy_juicer), which runs CustardPy's own PC1 (h1d) in its image "
+                         "(a Juicer map): use method=custardpy_juicer, which runs CustardPy's own PC1 (h1d) in its image "
                          'on the Juicer dense matrices or the .hic, or register an mcool of the sample')
     return method
 
@@ -154,18 +359,17 @@ def juicer_track(ctx, inputs, params):
     source = custardpy_pc1.pick_inputs(inputs, params)
     obj, resolution, norm = source.obj, source.resolution, source.norm
     view, sizes = custardpy_pc1.view_of(obj, params)
-    phase = gc(ctx, obj, resolution)[COORDS + ['GC']]
-    track, commands = custardpy_pc1.compute(ctx, source, view, sizes, params['n_eigs'])
-    # h1d writes only PC1, with a sign that is arbitrary until set: the one rule, positive correlation with GC per
-    # region (gc_axis over the single eigenvector there is), as for the cooltools E1.
-    track, _ = gc_axis(track, phase, view, 1)
+    track, commands, not_computed = custardpy_pc1.compute(ctx, source, view, sizes, params['n_eigs'])
+    phase, phase_source = phasing_track(ctx, obj, resolution, track, params, inputs)
     dense = source.kind == 'dense'
     ids = ({'source_matrix': obj.object_id} if dense else
            {'source_hic': obj.object_id, 'source_matrix': source.matrix.object_id if source.matrix is not None else None})
     provenance = dict(
         image=Path(ctx.container.image).name, normalization=norm, resolution=resolution, input='juicer_dense' if dense else 'hic',
         hic=None if dense else obj.object_id, source_matrix=ids['source_matrix'], commands={name: line for name, line in ctx.container.commands.items() if name in commands},
-        h1d_sign_option='none: h1d is not given -p (gene density); the sign is set by GC after the call')
+        h1d_sign_option='none: h1d is not given -p (gene density); the sign is set by Spearman ρ with GC after the call'
+        if params.get('orientation_track', 'gc') == 'gc' else
+        'none: h1d is not given -p (its Spearman rule); the sign is set by Spearman ρ with gene density after the call')
     settings = {
         'e1_source': (f"CustardPy PC1 (h1d) on the registered Juicer dense matrices of sample {obj.facts['sample']} (not a cooler)" if dense
                       else f"CustardPy Juicer PC1 on the .hic of sample {obj.facts['sample']} (not a cooler)"),
@@ -173,27 +377,63 @@ def juicer_track(ctx, inputs, params):
         'juicer normalization': (f'{norm} (as registered) on {resolution} bp bins, the dense matrices CustardPy makeMatrix_intra.sh wrote' if dense
                                  else f'{norm} on {resolution} bp bins (juicer_tools dump observed)'),
         'phasing_scope': f"per chromosome (view=chrom): {len(view)} regions, each oriented on its own: {','.join(map(str, view.name))}",
-        'phasing_track_source': gc_table_text(ctx, obj.facts['reference']['assembly'], resolution)}
-    return obj, view, phase, track, provenance, settings, commands, ids, norm
+        'phasing_track_source': phase_source}
+    return obj, view, phase, track, provenance, settings, commands, ids, norm, not_computed
 
 
-def cooltools_track(ctx, obj, params, backend, axis):
-    """method=cooltools: E1.. of the cooler by cooltools eigs_cis (backend=library), or read from a CustardPy product."""
+def cooltools_track(ctx, obj, params, backend, axis, inputs=None):
+    """method=cooltools: E1.. of the cooler by cooltools eigs_cis."""
     clr = cooler.Cooler(obj.uri)
     view = view_for(clr, ctx, obj, params)
-    phase = gc(ctx, obj, int(clr.binsize))[COORDS + ['GC']]
+    phase, phase_source = phasing_track(ctx, obj, int(clr.binsize), clr.bins()[:][COORDS], params, inputs or {})
+    basis = ORIENTATION_TRACKS[params.get('orientation_track', 'gc')]
     provenance, settings = None, {'e1_source': matrix_source(obj.facts), 'axis_rule': f'axis={axis}: {AXIS_RULES[axis]}'}
-    if backend == 'custardpy_product':
-        track, provenance = eigen_product(params['custardpy_product'], params['n_eigs'])
-        # The product's columns are read as recorded; weight, clip and sort were checked above against its conventions.
-        stats_unused = {'seed': 'backend=custardpy_product reads the existing product and computes no eigenvectors'}
-    elif backend == 'library':
-        stats_unused = {'custardpy_product': 'backend=library computes here and reads no CustardPy product'}
+    eigvals = None
+    chosen = {str(name): 1 for name in view.name}
+    correlations, choices = {}, {}
+    floor, margin = params.get('axis_floor', AXIS_FLOOR), params.get('axis_margin', AXIS_MARGIN)
+    if backend == 'library':
+        # before the seed and the eigsh patch below, which only the try/finally restores
+        require_track_coverage(clr, phase, view, params['weight'], matrix_source(obj.facts), basis)
+        stats_unused = {}
+        ignore_diags, ignore_source = diagonal_mask(clr, params['weight'])
+        left_out = regions_without_eigenvector(region_support(clr, phase, view, params['weight']), view, ignore_diags + 4,
+                                               params['weight'], basis, matrix_source(obj.facts))
+        full_view = view
+        view = view.loc[~view.name.astype(str).isin(left_out)].reset_index(drop=True)
+        if view.empty:
+            raise DataUnavailable('no region of ' + matrix_source(obj.facts) + ' can have an oriented eigenvector: '
+                                  + '; '.join(f'{name}: {reason}' for name, reason in list(left_out.items())[:3])
+                                  + (f' (and {len(left_out) - 3} more)' if len(left_out) > 3 else ''))
+        phase = align_track_with_cooler(phase, clr, view_df=view, clr_weight_name=params['weight'],
+                                        mask_clr_bad_bins=True, drop_track_na=True)
+
+        variance_fractions = {}
+        frobenius_squared = None
+        want_fraction = params.get('e1_variance_fraction', False)
+
+        def phase_regions(compute, regions):
+            nonlocal frobenius_squared
+            # Phase each region before cooltools writes it back to the bin table. Adjacent arms can share a bin.
+            for region in regions:
+                frobenius_squared = None
+                coords, values, vectors = compute(region)
+                phase_values = bioframe.select(phase, coords).value.to_numpy()
+                order, phased, rho, choice = gc_axis(vectors, phase_values, axis, floor, margin)
+                name = str(region[3])
+                chosen[name] = int(order[0]) + 1
+                correlations[name] = rho
+                choices[name] = choice
+                if want_fraction:
+                    variance_fractions[name] = (float(values[order[0]] ** 2 / frobenius_squared)
+                                                if frobenius_squared else np.nan)
+                yield coords, values[order], phased
+
         state = np.random.get_state()
         np.random.seed(params['seed'])
-        settings['cooltools.eigs_cis ignore_diags'], settings['diagonal mask source'] = diagonal_mask(clr, params['weight'])
-        settings['cooltools.eigs_cis phasing_track'] = 'GC (every region of this sample is oriented by the same GC track)'
-        settings['phasing_track_source'] = gc_table_text(ctx, obj.facts['reference']['assembly'], int(clr.binsize))
+        settings['cooltools.eigs_cis ignore_diags'], settings['diagonal mask source'] = ignore_diags, ignore_source
+        settings['cooltools.eigs_cis phasing_track'] = f'{basis} (every region of this sample is oriented by the same {basis} track)'
+        settings['phasing_track_source'] = phase_source
         settings['phasing_scope'] = (('per chromosome' if params['view'] == 'chrom' else 'per chromosome arm')
                                      + f" (view={params['view']}): {len(view)} regions, each oriented on its own: {','.join(map(str, view.name))}")
         settings['balance_scope'] = balance_scope(clr, obj, params['weight'])
@@ -201,100 +441,158 @@ def cooltools_track(ctx, obj, params, backend, axis):
         # entropy on every call, so the same matrix gave E1 differing in the last bits and a
         # new object id each run. Each call starts from a generator seeded with `seed`.
         eigsh = scipy.sparse.linalg.eigsh
-        scipy.sparse.linalg.eigsh = lambda *a, **k: eigsh(*a, rng=np.random.default_rng(params['seed']), **k)
+        def seeded_eigsh(matrix, *args, **kwargs):
+            nonlocal frobenius_squared
+            if want_fraction:
+                # cooltools passes the masked, clipped, centred O/E matrix to eigsh.
+                # The zero rows it drops contribute nothing to its squared Frobenius norm.
+                frobenius_squared = np.einsum('ij,ij->', matrix, matrix)
+            return eigsh(matrix, *args, rng=np.random.default_rng(params['seed']), **kwargs)
+
+        scipy.sparse.linalg.eigsh = seeded_eigsh
         settings['scipy eigsh starting vector'] = f"numpy.random.default_rng({params['seed']}) for each region"
         try:
             with threadpool_limits(limits=1):
-                _, track = cooltools.eigs_cis(
-                    clr, phasing_track=phase, view_df=view, n_eigs=params['n_eigs'],
+                eigvals, track = cooltools.eigs_cis(
+                    clr, view_df=view, n_eigs=params['n_eigs'],
                     ignore_diags=settings['cooltools.eigs_cis ignore_diags'], clr_weight_name=params['weight'],
-                    clip_percentile=params['clip_percentile'], sort_metric=params['sort_metric'])
+                    clip_percentile=params['clip_percentile'], map=phase_regions)
         finally:
             np.random.set_state(state)
             scipy.sparse.linalg.eigsh = eigsh
+        if want_fraction:
+            eigvals['e1_variance_fraction'] = eigvals.name.astype(str).map(variance_fractions)
+        if left_out:
+            # a region without an eigenvector stays in the table, with no value (as cooltools writes a region it cannot decompose)
+            ordered = clr.bins()[:][COORDS]
+            here = pd.concat([ordered[_in_region(ordered, r)] for r in full_view.itertuples(index=False) if str(r.name) in left_out])
+            columns = [c for c in track.columns if c not in COORDS]
+            track = ordered.merge(pd.concat([track, here.reindex(columns=[*COORDS, *columns])]), on=COORDS, how='inner')
+            rows = full_view.loc[full_view.name.astype(str).isin(left_out)]
+            eigvals = pd.concat([eigvals, rows.reindex(columns=eigvals.columns)])
+            position = {str(n): i for i, n in enumerate(full_view.name)}
+            eigvals = (eigvals.assign(_at=eigvals.name.astype(str).map(position)).sort_values('_at').drop(columns='_at')
+                       .reset_index(drop=True))
+            correlations.update({name: {'E1': None, 'E2': None} for name in left_out})
+            choices.update({name: None for name in left_out})
+        view = full_view
     else:
         raise ValueError(f'unknown eigs_cis backend: {backend}')
     stats_unused = {**stats_unused,
                     'normalization': 'method=cooltools reads the cooler weight column (weight), not a Juicer normalization',
                     'resolution': 'method=cooltools takes the bin size of the matrix'}
-    return view, phase, track, provenance, settings, stats_unused
+    return view, track, eigvals, chosen, correlations, provenance, settings, stats_unused, left_out, choices
 
 
 def run(ctx, inputs, params):
-    method = params.get('method', 'auto')
+    method = params.get('method', 'cooltools')
     if method not in METHODS:
         raise ValueError(f"method must be one of {', '.join(METHODS)}, got {method!r}")
-    asked = method
     method = resolve_method(method, inputs)
     if method == 'cooltools' and not inputs.get('matrix'):
         raise ValueError('method=cooltools reads the cooler/mcool matrix, and none is bound to this step; for a sample with '
                          'only a Juicer .hic use method=custardpy_juicer')
     obj = one(inputs, 'matrix') if method == 'cooltools' else None
     backend = params.get('backend', 'library')
-    axis = params.get('axis', 'E1')
+    axis = params.get('axis', 'e1_unless_off_axis')
     if axis not in AXES:
         raise ValueError(f"axis must be one of {', '.join(AXES)}, got {axis!r}")
-    if backend == 'custardpy_product' and axis != 'E1':
-        raise ValueError('backend=custardpy_product allows only axis=E1: the product is read as recorded and its E1 '
-                         'is the compartment track CustardPy makeEigen_cool exported; choosing another eigenvector '
-                         'would no longer be that product (use backend=library to choose the axis by GC)')
-    if backend == 'custardpy_product' and (
-            params['view'] != 'chrom' or params['weight'] != 'weight'
-            or params['clip_percentile'] != 99.9 or params['sort_metric'] is not None):
-        raise ValueError('CustardPy makeEigen_cool product requires view=chrom, weight=weight, '
-                         'clip_percentile=99.9 and sort_metric=null')
+    requested_axis = axis
+    if backend != 'library':
+        raise ValueError(f'backend must be library, got {backend!r}: the compartment axis is computed here')
     if method == 'custardpy_juicer':
-        obj, view, phase, track, provenance, settings, commands, source_ids, used_norm = juicer_track(ctx, inputs, params)
+        axis = 'E1'
+    if method == 'custardpy_juicer':
+        obj, view, phase, track, provenance, settings, commands, source_ids, used_norm, not_computed = juicer_track(ctx, inputs, {**params, 'axis': axis})
+        eigvals = None
+        chosen = {str(name): 1 for name in view.name}
+        choices = None
+        correlations = phase_juicer(track, phase, view)
         stats_unused = {
-            'backend': 'method=custardpy_juicer runs CustardPy h1d on the Juicer map and reads no cooler or product',
+            'backend': 'method=custardpy_juicer runs CustardPy h1d on the Juicer map and reads no cooler',
             'weight': 'the normalization is the Juicer one (normalization), not a cooler weight column',
             'clip_percentile': 'h1d one PC1 has its own steps (observed / distance-mean expected, Pearson, PCA); no clipping',
-            'sort_metric': 'h1d writes one eigenvector; nothing to sort',
-            'seed': 'h1d one PC1 is deterministic at the 6 decimals it writes (same output with any numpy seed)'}
+            'seed': 'h1d one PC1 starts its randomized SVD from numpy\'s generator, which h1d_expect_once.py seeds with a fixed constant, so the PC1 is the same on every run'}
     else:
-        view, phase, track, provenance, settings, stats_unused = cooltools_track(ctx, obj, params, backend, axis)
+        view, track, eigvals, chosen, correlations, provenance, settings, stats_unused, not_computed, choices = cooltools_track(
+            ctx, obj, params, backend, axis, inputs)
         commands = None
     track = track.loc[track.chrom.isin(view.chrom), COORDS + [f'E{i+1}' for i in range(params['n_eigs'])]]
-    chosen = {str(name): 1 for name in view.name}
-    if axis == 'gc':
-        track, chosen = gc_axis(track.copy(), phase, view, params['n_eigs'])
-    correlations = gc_correlations(track, phase, view)
-    # the correlations are those of the E1 computed; the regions where it is not the GC axis are then left out
-    track, withheld = withhold_e1(track, view, correlations, params.get('e1_on_mismatch', 'withhold'))
+    candidates = params['n_eigs'] if method == 'cooltools' else 1
+    orientation_track = params.get('orientation_track', 'gc')
+    basis = ORIENTATION_TRACKS[orientation_track]
+    # the other track beside the one that oriented E1: does it give E1 the same sign? (one row per region, always)
+    size = int(np.median((track.end - track.start).to_numpy())) if len(track) else 0
+    companion, other_name, other_why = other_track(ctx, obj, size, track[COORDS].reset_index(drop=True), orientation_track, inputs)
+    if method == 'cooltools':
+        clr = cooler.Cooler(obj.uri)
+        weights = clr.bins()[:][COORDS].assign(ok=np.isfinite(clr.bins()[params['weight']][:].to_numpy(float)))
+        n_bins = {str(r.name): int(weights.ok[_in_region(weights, r)].sum()) for r in view.itertuples(index=False)}
+        # cooltools eigs_cis gives NaN for a region with no more than ignore_diags + 3 bins with data (cis_eig)
+        min_n = int(settings['cooltools.eigs_cis ignore_diags']) + 4
+    else:
+        n_bins = {str(r.name): int(track.loc[_in_region(track, r), 'E1'].notna().sum()) for r in view.itertuples(index=False)}
+        min_n = None
+    agreement = orientation_agreement(track, view, orientation_track, correlations, companion, other_name, other_why,
+                                      {k: v for k, v in (not_computed or {}).items()}, n_bins, min_n)
     source = {'source_matrix': obj.object_id} if method == 'cooltools' else source_ids
-    facts = dict(sample=obj.facts['sample'], **source,
-                 members=obj.facts.get('members', [obj.facts['sample']]), orientation_basis='GC',
-                 orientation=dict(rule='each region: sign of E1 set so that Pearson r(E1, GC) > 0; positive E1 = A'
-                                       if axis == 'E1' else
-                                       'each region: E1 is the eigenvector with the largest |Pearson r| with GC '
-                                       '(eigvec_index), sign set so that r(E1, GC) > 0; positive E1 = A',
-                                  reason='A compartments are GC- and gene-rich, so GC-phased signs are comparable '
-                                         'across samples and conditions',
-                                  aligned='every sample phased independently against the same GC track',
+    # the track names its sample and condition itself: the engine copies them from a parent only when the step has one
+    # input object (or walks one with for_each), and a call that reads a single matrix beside a gene annotation has neither
+    facts = dict(sample=obj.facts['sample'], **({'condition': obj.facts['condition']} if 'condition' in obj.facts else {}),
+                 **source, members=obj.facts.get('members', [obj.facts['sample']]), orientation_basis='GC',
+                 correlation_metric='spearman', axis_candidates=candidates if axis in ('gc', 'e1_unless_off_axis') else 1,
+                 orientation=dict(rule=(f'E1 holds {AXIS_RULES[axis]}. It is signed for positive Spearman ρ '
+                                        f'with {basis} in each region. Positive E1 = A.'),
+                                  reason='the sign of E1 is set by positive Spearman rho with the phasing track (Open2C 2024, Compartmentalization and Fig. 3C)',
+                                  aligned=f'every sample uses the same {basis} track',
                                   oriented_regions={name: (v['E1'] is not None and v['E1'] > 0)
                                                     for name, v in correlations.items()}),
                  regions={'view': params['view'], 'regions': view.values.tolist()},
                  eigvec_index=chosen,
-                 random_seed=params['seed'] if method == 'cooltools' and backend == 'library' else None,
-                 gc_correlation=correlations)
+                 random_seed=params['seed'] if method == 'cooltools' else None,
+                 gc_correlation=correlations,
+                 orientation_agreement={'orienting_track': orientation_track, 'other_track': other_name,
+                                        'other_track_available': companion is not None, 'regions': agreement})
     if provenance is not None:
-        facts['custardpy_product' if method == 'cooltools' else 'custardpy_juicer'] = provenance
+        facts['custardpy_juicer'] = provenance
     if method != 'cooltools':
         # recorded only off the default, so a default track's facts and file stay as they were before method existed
         facts['method'] = method
-    if axis != 'E1':
-        # recorded only off the default, so a default track's facts and file stay as they were before axis existed
-        facts['axis'] = axis
-    if withheld:
-        # recorded only where E1 was withheld, so a track without such a region keeps its facts (pc1_orientation reads it)
-        facts['e1_withheld'] = withheld
-    stronger = sum(v['E1'] is not None and v['E2'] is not None and abs(v['E2']) > abs(v['E1'])
-                   for v in correlations.values())
-    effective = {**({'method': method} if method != asked else {}),
+    facts['axis'] = axis
+    if choices is not None:
+        # every region's |rho| by eigenvalue rank, the index taken, why, and the sentence for a region that is not plain E1
+        # (compartment_orientation reads it; the chosen-order gc_correlation / gene_density_correlation stay for the check)
+        facts['axis_choice'] = {name: choice for name, choice in choices.items() if choice is not None}
+    if orientation_track != 'gc':
+        # recorded only off the default, so a default track's facts and file stay as they were before orientation_track
+        # existed; the correlations are with gene density, so they are not filed as gc_correlation
+        genes = one(inputs, 'genes')
+        facts.update(orientation_basis='gene_density', orientation_track=orientation_track,
+                     orientation_genes={'object_id': genes.object_id, 'sample': genes.facts.get('sample')},
+                     gene_density_correlation=facts.pop('gc_correlation'))
+    if not_computed:
+        facts['e1_not_computed'] = {chrom: {'reason': reason} for chrom, reason in not_computed.items()}
+    stronger = (sum(c['abs_rho']['E2'] is not None and c['abs_rho']['E1'] is not None
+                    and c['abs_rho']['E2'] > c['abs_rho']['E1'] for c in facts['axis_choice'].values())
+                if choices is not None else 0)
+    effective = {**({'axis': axis} if requested_axis != axis else {}),
                  **({'normalization': used_norm} if method == 'custardpy_juicer' and used_norm != params.get('normalization') else {})}
-    return output('track', write_table(ctx, 'pc1.parquet', track, facts), facts=facts,
-                  stats={'n_bins': len(track), 'n_e2_stronger_regions': stronger,
-                         'n_axis_switched_regions': sum(index != 1 for index in chosen.values()),
-                         'n_e1_withheld_regions': len(withheld), 'settings': settings,
-                         'unused_params': stats_unused, **({'container_commands': commands} if commands else {}),
-                         **({'effective_params': effective} if effective else {})})
+    track_file = 'track/pc1.parquet' if method == 'cooltools' else 'pc1.parquet'
+    files = {'track': write_table(ctx, track_file, track, facts)}
+    output_facts = {'track': facts}
+    if method == 'cooltools':
+        if eigvals is None:
+            eigvals = view.iloc[:0].reindex(columns=[*view.columns, *(
+                f'eigval{i + 1}' for i in range(params['n_eigs']))])
+        eigval_facts = {'sample': obj.facts['sample'], **({'condition': obj.facts['condition']} if 'condition' in obj.facts else {}),
+                        **source}
+        files['eigvals'] = write_table(ctx, 'eigvals/eigvals.parquet', eigvals, eigval_facts)
+        output_facts['eigvals'] = eigval_facts
+    return outputs(files, facts=output_facts,
+                   stats={'n_bins': len(track), 'n_e2_stronger_regions': stronger,
+                          'n_axis_switched_regions': sum(index != 1 for index in chosen.values()),
+                          **({'axis_notes': {name: c['note'] for name, c in facts['axis_choice'].items() if c['note']}}
+                             if choices is not None else {}),
+                          'settings': settings,
+                          'unused_params': stats_unused, **({'container_commands': commands} if commands else {}),
+                          **({'effective_params': effective} if effective else {})})

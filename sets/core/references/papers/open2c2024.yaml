@@ -4,3 +4,5 @@ doi: 10.1371/journal.pcbi.1012067
 pmid: '38709825'
 defines: cooltools (insulation, eigs_cis, saddle, expected_cis, dots, pileup), the functions most measures are
   computed with
+note: 'Compartmentalization and Fig. 3C choose the eigenvector most correlated with the phasing track and orient it
+  to positive correlation. Cooltools 0.7.0 implements this selection with sort_metric=spearmanr.'
