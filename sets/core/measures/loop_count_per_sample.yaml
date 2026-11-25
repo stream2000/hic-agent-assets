@@ -276,3 +276,4 @@ parameters:
       tool: cooltools
       version: 0.7.0
       where: 'dots lambda_bin_fdr=0.1 (the default): FDR within each lambda bin'
+label: alternative

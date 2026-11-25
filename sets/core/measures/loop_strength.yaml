@@ -332,7 +332,7 @@ parameters:
     level: runtime_slot
     default: []
     source:
-      library: Secondary reading of the same centre O/E on the union of per-sample calls, opt-in because fixed positions answer the primary comparison.
+      library: The union-of-calls reading of the same centre O/E, on the union of per-sample calls, opt-in because fixed positions answer the primary comparison.
   view:
     level: runtime_slot
     default: chrom
@@ -434,3 +434,7 @@ parameters:
         tool: cooltools
         version: 0.7.0
         where: pileup expected_value_col can select the genome-wide log-smoothed expected_cis column when supplied
+label: alternative
+label_basis:
+  paper: [rao2014]
+  says: mean observed/expected at the loop centres

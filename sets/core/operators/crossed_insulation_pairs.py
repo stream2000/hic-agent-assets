@@ -23,9 +23,14 @@ condition, on A's positions) b's median minus a's; within another condition as a
 the same positions, those called by replicates of `positions_condition`.
 
 The pair value for the replicate rule (pair_contrast, distance, directional, within reference) is abs_delta.
-level_from says what median_a is: other_reference_replicates (the mean over the control replicates other than A),
-calling_replicate (the single control replicate on its own calls) or sample_a (a's own median: within pairs, and
-every pair with positions_condition). A second table (values) gives each measured sample's insulation depth at each
+The columns say what each number is. calling_control is the replicate whose calls are the positions (empty for a
+within-reference pair, whose positions are two replicates' calls: positions_from lists both). level_median_depth is
+the level the change is taken from and level_from says what it is: other_reference_replicates (the mean of the median
+depth of the control replicates other than the calling control; in an `across` row sample_a is then the calling
+control, NOT a measured sample, a_measured false, so the row is not a difference of sample_a to sample_b and not
+donor-matched), calling_replicate (the single control replicate on its own calls) or sample_a (sample_a's own median:
+within pairs, and every pair with positions_condition; a_measured true). median_depth_b is sample_b's own median
+depth. A second table (values) gives each measured sample's insulation depth at each
 of A's positions and whether the position is in the jointly evaluable set the medians are taken over, so every
 median of the pair table is the median of that sample's depth over the rows with joint true. A third (sample_medians)
 gives one median per sample per set of positions."""
@@ -36,8 +41,9 @@ import pandas as pd
 
 from ._common import COORDS, evaluable_bins, identity, outputs, read_table, with_identity, write_table
 
-COLUMNS = ['condition_a', 'sample_a', 'condition_b', 'sample_b', 'condition', 'pair', 'positions_from',
-           'n_positions', 'level_from', 'median_a', 'median_b', 'delta_median_depth', 'abs_delta']
+COLUMNS = ['condition_a', 'sample_a', 'condition_b', 'sample_b', 'condition', 'pair', 'positions_from', 'calling_control',
+           'a_measured', 'n_positions', 'level_from', 'level_median_depth', 'median_depth_b', 'delta_median_depth',
+           'abs_delta']
 MEDIAN_COLUMNS = ['positions_from', 'sample', 'condition', 'n_positions', 'median_depth']
 VALUE_COLUMNS = ['positions_from', 'chrom', 'start', 'end', 'sample', 'condition', 'insulation_depth', 'evaluable',
                  'joint']
@@ -76,11 +82,14 @@ def run(ctx, inputs, params):
                                           evaluable=valid[s].reindex(where).fillna(False).to_numpy(bool), joint=joint))
     rows = []
 
-    def row(a, b, pair, source, n, median_a, median_b, level_from='sample_a'):
-        delta = median_b - median_a
+    def row(a, b, pair, source, n, level, median_b, level_from='sample_a', calling=None):
+        delta = median_b - level
         rows.append(dict(condition_a=condition[a], sample_a=a, condition_b=condition[b], sample_b=b,
-                         condition=condition[b], pair=pair, positions_from=source, n_positions=n, level_from=level_from,
-                         median_a=median_a, median_b=median_b, delta_median_depth=delta, abs_delta=abs(delta)))
+                         condition=condition[b], pair=pair, positions_from=source,
+                         calling_control=source if calling is None else calling,
+                         a_measured=level_from != 'other_reference_replicates', n_positions=n, level_from=level_from,
+                         level_median_depth=level, median_depth_b=median_b, delta_median_depth=delta,
+                         abs_delta=abs(delta)))
 
     if called_by != base:
         # positions from the other condition's replicates: the reference replicates are all measured there
@@ -98,7 +107,7 @@ def run(ctx, inputs, params):
                     row(x, y, 'within_condition', a, counts[a], medians[a][x], medians[a][y])
         return written(ctx, params, rows, values, base, window, counts, medians, condition)
     for a, b in combinations(reference, 2):
-        row(a, b, 'within_reference', f'{a};{b}', min(counts[a], counts[b]), medians[b][a], medians[a][b])
+        row(a, b, 'within_reference', f'{a};{b}', min(counts[a], counts[b]), medians[b][a], medians[a][b], calling='')
     for a in reference:
         rest = [c for c in reference if c != a]
         level = float(np.mean([medians[a][c] for c in rest])) if rest else medians[a][a]

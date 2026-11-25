@@ -8,14 +8,15 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from ._class_comparison import compare
+from ._class_comparison import DIFFERENCE_KIND, RATIO_KIND, compare, estimate_unit, signed_scale
 from ._common import outputs, read_table, write_table
 from ._columns import column_of
 from .feature_association import sign_labels
 
 STATS = ['class_a', 'class_b', 'n_a', 'n_b', 'n_missing', 'n_unclassified', 'mean_a', 'mean_b', 'median_a', 'median_b',
          'median_difference', 'mean_difference', 'U', 'p', 'auc', 'not_evaluable']
-MULTICLASS_STATS = ['spearman_rho', 'spearman_p', 'reference_condition', 'reference_median', 'median_ratio']
+MULTICLASS_STATS = ['spearman_rho', 'spearman_p', 'reference_condition', 'reference_median', 'median_ratio',
+                    'median_difference_to_reference', 'estimate_kind', 'estimate_unit']
 
 
 def compare_rest(frame, params):
@@ -50,11 +51,12 @@ def compare_rest(frame, params):
                 readout.update(spearman_rho=rho, spearman_p=p)
             records.append(dict(scope, value=params['value_name'] or params['value_column'], class_a=label,
                                 class_b='all other classes', n_missing=int((labelled & ~finite).sum()),
-                                n_unclassified=int((~labelled).sum()), **readout))
+                                n_unclassified=int((~labelled).sum()), _minimum=float(values[finite].min()) if finite.any() else np.nan,
+                                **readout))
     columns = [*by, 'value', *STATS]
     if not profile:
         return pd.DataFrame(records, columns=columns)
-    table = pd.DataFrame(records, columns=[*columns, 'spearman_rho', 'spearman_p'])
+    table = pd.DataFrame(records, columns=[*columns, 'spearman_rho', 'spearman_p', '_minimum'])
     table['reference_condition'] = None if own else reference      # own_all reads no reference condition
     if reference is not None and background == 'reference_class':
         strata.append('class_a')
@@ -69,7 +71,15 @@ def compare_rest(frame, params):
         table = table.merge(medians, on=strata, how='left', sort=False)
     else:
         table['reference_median'] = baselines.reference_median.median()
-    table['median_ratio'] = table.median_a / table.reference_median.replace(0, np.nan)
+    # a ratio of medians is a quantity only on a positive scale; on a signed one (declared log or standardised unit, a value below
+    # zero, or a reference median not above zero) the estimate is the difference in the track's own units and median_ratio is empty
+    units = table['signal_unit'] if 'signal_unit' in table else pd.Series(None, index=table.index, dtype=object)
+    signed = np.array([signed_scale(u, m, r) for u, m, r in zip(units, table['_minimum'], table.reference_median)], dtype=bool)
+    ratio = table.median_a / table.reference_median.replace(0, np.nan)
+    table['median_ratio'] = ratio.where(~signed)
+    table['median_difference_to_reference'] = (table.median_a - table.reference_median).where(signed)
+    table['estimate_kind'] = np.where(signed, DIFFERENCE_KIND, RATIO_KIND)
+    table['estimate_unit'] = [estimate_unit(sg, u) for sg, u in zip(signed, units)]
     return table[[*by, 'value', *STATS, *MULTICLASS_STATS]]
 
 

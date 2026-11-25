@@ -15,6 +15,126 @@ trans_draw:
   scope: genome
   cis_only: false
 sample_scope: [reference_condition, conditions, groups, exclude_samples, rebalance_samples, converted_balance]
+# Measures the catalog and find also list under another group than their family (catalog.py _catalog_groups: {measure: [group, ...]};
+# the measure's own family stays). For a measure whose question belongs to that group though its method has a family of its own.
+also_in:
+  tadcompare_boundary_classes: [boundary]   # the paper's own method for differential boundaries (Cresswell 2020); family tadcompare
+  dihmm_domains: [domain, boundary]         # calls TADs and gives their boundary coordinates; family dihmm_domains
+  ab_interaction_ratio: [compartment]       # A/B mixing per bin; family ab_interaction_ratio
+# The asked quantity of every measure (catalog.py quantities; library.tsv and the layered find read it; nothing of it shows under
+# presentation classic). `same_quantity:` maps a short lab-generic phrase (the thing asked, "between conditions" when it is a change)
+# to the measures that answer it, each with its method in a few words. Two or more measures with one phrase are different methods
+# for the same quantity: each one's library.tsv row names the others, in name order, never ranked or recommended (decision F1: a
+# fixed order, nothing ranked). A measure alone under its phrase has no other method in the library (its method may stay empty).
+# The label of a method (field_standard / alternative / lab_default) is on the measure file (`label`, `label_basis`), never here:
+# it needs a basis, and it is not read off a group. A measure in no phrase is listed under `no_quantity` with the reason
+# (test_same_quantity.py: every measure of this set is in one of the two).
+same_quantity:
+  boundary change between conditions:
+    boundary_consensus_retention: consensus boundary sets
+    boundary_count_change: counts of calls
+    boundary_insulation_change: insulation depth
+    boundary_per_boundary_change: per boundary
+    boundary_retention: share kept
+    insulation_differential: test per bin
+    new_boundaries: share gained
+    tadcompare_boundary_classes: TADCompare
+  loop change between conditions:
+    loop_apa: APA
+    loop_count_change: counts of calls
+    loop_per_loop_change: per loop
+    loop_retention: share kept
+    loop_strength: mean O/E
+  domain change between conditions:
+    domain_per_domain_change: per domain
+    domain_retention_overlap: share kept
+    domain_score: contacts inside
+    domain_strength: mean O/E
+  decay change between conditions:
+    decay_curve: P(s) curve
+    decay_range_share: share in a range
+    decay_ratio: P(s) ratio
+    decay_slope: P(s) slope
+  compartment strength change:
+    compartment_contact_classes: AA, BB, AB corners
+    compartment_strength: saddle
+    compartment_strength_product: AA x BB / AB^2
+    compartment_strength_trans: trans saddle
+  compartment pattern change between conditions:
+    compartment_switching: A/B labels
+    pc1_correlation: E1 correlation
+  similarity between samples:
+    insulation_track_correlation: insulation tracks
+    matrix_pearson_correlation: Pearson
+    matrix_spearman_correlation: Spearman
+    replicate_genomedisco: GenomeDISCO
+    replicate_scc: HiCRep SCC
+  domain count per sample:
+    arrowhead_domain_count: Arrowhead
+    dihmm_domains: DI-HMM
+    registered_tad_count: dataset annotations
+  loop count per sample:
+    loop_count_change: merged maps
+    loop_count_per_sample: own calls
+    registered_loop_count: dataset annotations
+  contact correlation map:
+    contact_correlation_map: cooler recipe
+    contact_correlation_map_juicer: Juicer recipe
+  contact map picture:
+    contact_map: per condition
+    contact_map_ratio: log2 ratio
+  contacts within and between intervals:
+    interval_class_contacts: interval classes
+    region_contact_counts: raw counts in a region
+  contacts between pairs of sites:
+    site_pair_contacts: site pairs
+    loop_anchor_pair_contacts: loop anchors to distal anchors
+  local to distal contact ratio:
+    local_distal_ratio: quotient per window
+    open_chromatin_index: OCI
+  1D signal by compartment: {signal_by_compartment: null}
+  A/B compartment calls: {compartment_sign: null}
+  A/B mixing per bin: {ab_interaction_ratio: null}
+  CTCF motif orientation at anchors: {anchor_motif_orientation: null}
+  E1 and GC correlation: {e1_gc_correlation: null}
+  E1 and a 1D signal correlation: {e1_signal_correlation: null}
+  association of OCI change with a feature: {oci_feature_association: null}
+  association of two per-object quantities: {feature_association: null}
+  boundaries against compartment transitions: {boundary_transition_relation: null}
+  cis contact probability and trans baselines: {cis_trans_probability: null}
+  compartment boundary sharpness: {compartment_boundary_sharpness: null}
+  compartment eigenvalues: {compartment_eigenvalues: null}
+  contact map entropy: {contact_von_neumann_entropy: null}
+  contacts between adjacent domains: {adjacent_domain_contacts: null}
+  contacts between chromosome pairs: {chromosome_pair_enrichment: null}
+  copy-number profile from Hi-C: {hic_cnv_profile: null}
+  depth and batch structure: {library_batches: null}
+  differential contacts of bin pairs: {differential_contacts: null}
+  directionality index around positions: {directionality_index_profile: null}
+  directionality index per bin: {directionality_index: null}
+  domain pileup: {domain_rescaled_pileup: null}
+  enrichment of interval classes in annotations: {interval_class_enrichment: null}
+  expression by compartment: {expression_by_compartment: null}
+  expression change by compartment switch: {expression_change_by_compartment_switch: null}
+  factor peaks at retained and lost boundaries: {boundary_peak_fraction: null}
+  factor peaks at retained and lost loops: {loop_anchor_peak_fraction: null}
+  grouping and pooling of samples: {sample_grouping: null}
+  insulation at 1D sites: {site_insulation: null}
+  insulation profile around positions: {insulation_profile: null}
+  insulation score variance: {insulation_variance: null}
+  loop anchor networks: {loop_anchor_networks: null}
+  loop strength by anchor peaks: {loop_strength_by_anchor_peaks: null}
+  map resolution: {map_resolution: null}
+  recovery of features after washout: {feature_recovery: null}
+  separation of samples by condition: {condition_separation: null}
+  signed change per object: {condition_delta: null}
+  stripe profile at anchors: {site_stripe_profile: null}
+  subcompartment class profile: {subcompartment_profile: null}
+  subcompartment states: {subcompartment_states: null}
+  trans fraction per library: {trans_fraction: null}
+  virtual 4C profile: {virtual_4c_profile: null}
+no_quantity:
+  a reference set the other measures read (positions, loops, the E1 of the pooled control), not a quantity asked: [reference_boundaries, reference_loops, reference_pc1]
 split_halves:
   switch: split_half_samples
   families: [boundary-family, decay-family, compartment-family]

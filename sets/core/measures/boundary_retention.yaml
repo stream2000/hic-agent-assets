@@ -441,3 +441,7 @@ id_parts:
       kind: called
       why: registered calls were present; same depth called boundaries at full depth
     - kind: called
+label: alternative
+label_basis:
+  paper: [crane2015, zufferey2018]
+  says: insulation-score boundaries kept between maps

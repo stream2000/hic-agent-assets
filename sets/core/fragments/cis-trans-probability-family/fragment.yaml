@@ -14,3 +14,5 @@ outputs:
   probabilities: {type: metric_table, from: probability.probabilities}
   trans_pairs: {type: metric_table, from: probability.trans_pairs}
   trans_baselines: {type: metric_table, from: probability.trans_baselines}
+  plateau: {type: metric_table, from: probability.plateau}
+  cis_vs_trans: {type: metric_table, from: probability.cis_vs_trans}

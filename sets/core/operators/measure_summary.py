@@ -993,6 +993,20 @@ def _reading_flags(contrasts):
         # a companion reading has its own row_kind; match its primary on the rest of the identity
         main = primary.get(key(row)) or next((r for k, r in primary.items() if k[:1] == key(row)[:1] and k[2:] == key(row)[2:]), None)
         if main is None:
+            # a companion that reads another column of another table (the second strength formula, AA x BB / AB^2, from the
+            # classes table) has its own quantity: it pairs with the primary of the same target, region, scope and
+            # condition when there is exactly one
+            # (a companion band of the whole distance range, low 0 and high -1, is the primary's no-band scope)
+            def whole(r):
+                k = list(key(r)[3:])
+                names = [c for c in SCOPE_COLUMNS if c != 'analysis']
+                for i, c in enumerate(names):
+                    if (c, k[1 + i]) in (('low_bp', '0'), ('high_bp', '-1')):
+                        k[1 + i] = ''
+                return k
+            same = [r for k, r in primary.items() if k[:1] == key(row)[:1] and whole(r) == whole(row)]
+            main = same[0] if len(same) == 1 else None
+        if main is None:
             continue
         a, b = _num(main['effect']), _num(row['effect'])
         quiet = main.get('today_verdict') in WITHINS and row.get('today_verdict') in WITHINS

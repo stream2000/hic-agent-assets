@@ -156,3 +156,7 @@ limits:
 summary:
   rows:
   - {table: matrix_correlation/correlation.tsv, where: {branch: depth}, value: r, by: [sample_a, sample_b], label: 'Pearson r (hicCorrelate, equal depth; not SCC)'}
+label: alternative
+label_basis:
+  paper: [ramirez2018]
+  says: hicCorrelate Pearson on contact counts

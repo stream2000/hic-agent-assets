@@ -14,7 +14,9 @@ says: 'Where along the genome did insulation change: every bin of the insulation
   each compared condition (two pairs when paired) and says so in a row when it has fewer. It gives no verdict.
   Relation to boundary_per_boundary_change: that measure asks what happened at the control''s boundaries (a class
   per boundary against replicate noise, no test, no FDR); this one asks where along the genome insulation changed (a
-  test per position); in_control_boundary and control_boundary_id join the two. Neither moves the other''s default.'
+  test per position); in_control_boundary and control_boundary_id join the two. Neither moves the other''s default. The boundary change
+  classes of the paper''s reading (stable, shifted, split, merged, complex and strength change, per donor pair) are not
+  here: they are in tadcompare_boundary_classes.'
 user_says:
 - where along the genome does insulation change after treatment, genome-wide, with FDR
 - how many positions (bins) change insulation significantly between conditions with replicates
@@ -55,8 +57,10 @@ bias: 'Insulation scores of neighbouring bins share their diamond windows, so th
   the evaluable rule; it is not comparable across settings. With two replicates per side the per-bin variance is estimated
   from two values, so a bin can look significant by a small variance (no variance moderation); a paired test needs a
   pairing the registry states. The value is the insulation score of the balanced map, so a depth difference between
-  conditions that changes the score noise changes the variance the test sees. Computed at full depth only: the test uses
-  each replicate''s own track, and drawing maps to equal depth would add noise the replicate variance already holds.'
+  conditions that changes the score noise changes the variance the test sees. Computed at full depth unless the caller
+  asks for the equal-depth draws (boundary_depth_seeds); the test uses each replicate''s own track, and drawing maps to equal
+  depth raises the standard error of the paired difference while the effect sizes stay, so the equal-depth count is read
+  beside the full-depth one, not instead of it.'
 baselines:
 - the replicates of each condition (the per-bin variance of the t-test)
 primary: 'Number of tested positions with q below the fdr level (default 0.05), per window and per condition against the control (n_significant), with how many are stronger (n_stronger) and weaker (n_weaker)'
@@ -123,18 +127,28 @@ delivers:
   - not_evaluable
   note: 'One row per bin and compared condition. delta = mean_cond - mean_ref in insulation depth (positive = a stronger boundary in the condition); direction is stronger or weaker where q is below q_threshold, empty otherwise; a bin that was not tested has no statistic and the reason in not_evaluable (fewer than 2 evaluable samples on a side, or no variation); control_boundary_id is chrom:start-end, the feature_id of boundary_per_boundary_change.'
 limits:
+- text: 'The count depends on depth: a test per position at q below the fdr level counts far fewer positions when the maps are drawn down to one depth (the standard error of the paired difference rises while the effect sizes stay), so the count at full depth and at equal depth can differ several-fold. When the equal-depth draws exist and each is below one third of the full-depth count, the card says so beside the count (the call set depends on depth). The positions at full depth are not an equal-depth result.'
+  when: {}
+  card: true
 - text: 'cooler/mcool input: the insulation track is computed by cooltools insulation from the cooler. A .hic-only dataset is converted to cooler at compile by the engine (the hic_to_cooler step, named in the plan and the receipt), and the track is computed on the converted cooler, not from the Juicer vectors of the .hic.'
   when: {}
 - text: 'The test is the plain per-bin t-test, with no empirical-Bayes moderation of the variances (limma eBayes would borrow variance across bins; not computed) and no model of the contact maps (a differential insulation regression on one map per condition, TADreg, has no replicate variance and is not computed). Neighbouring bins are correlated, so q is a per-position rate.'
   when: {}
 summary:
   rows:
-  - {table: insulation_differential/summary.tsv, value: n_significant, by: [window_bp, condition], reason: not_evaluable, label: Positions whose insulation changed (tested bins with q below the fdr level)}
+  - {table: insulation_differential/summary.tsv, value: n_significant, by: [window_bp, condition], reason: not_evaluable, label: Positions whose insulation changed (tested bins with q below the fdr level), depth_dependence: {below: 0.3333333333333333, basis: 'library choice: one third. A per-position test at q below the fdr level on replicates counts far fewer positions when the maps are drawn down to one depth (the per-bin standard error of the paired difference rises, and the q cut sits far in the tail), so a count that falls below a third of the full-depth count at equal depth is a call set the sequencing depth decides; stage4b/tadp-work/J-DEPTH.md'}}
   - {table: insulation_differential/summary.tsv, value: n_stronger, by: [window_bp, condition], reason: not_evaluable, beside: true, label: 'Positions whose insulation changed: stronger in the condition'}
   - {table: insulation_differential/summary.tsv, value: n_weaker, by: [window_bp, condition], reason: not_evaluable, beside: true, label: 'Positions whose insulation changed: weaker in the condition'}
   - {table: insulation_differential/summary.tsv, value: n_tested, by: [window_bp, condition], reason: not_evaluable, beside: true, label: Positions tested (bins evaluable in at least two samples of each side)}
   - {table: insulation_differential/summary.tsv, value: n_significant_in_control_boundary, by: [window_bp, condition], reason: not_evaluable, beside: true, label: Changed positions that are a control boundary bin}
   - {table: insulation_differential/summary.tsv, value: n_tested_in_control_boundary, by: [window_bp, condition], reason: not_evaluable, beside: true, label: Tested positions that are a control boundary bin}
+depth_sensitive:
+  sensitive: true
+  compares_depths: true
+  basis: 'a per-position count at a fixed FDR: 2530 positions at full depth against 31, 47 and 120 in three equal-depth draws (200 kb
+    window, one data set, 7 pairs). The effect sizes and the insulation scale stay; the standard error of the paired difference
+    rises by about a quarter, so the count loses power with depth, it is not a different normalisation'
+  source: 'lab check, not public: the full-depth and the three equal-depth branches of one run on the lab two-condition replicate data (stage4b/tadp-work/J-DEPTH.md)'
 golden:
 - insulation_differential
 parameters:
@@ -193,3 +207,7 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+label: alternative
+label_basis:
+  paper: [crane2015, ritchie2015]
+  says: a per-bin test on insulation scores, the form of the per-feature test of limma; no published method states it for insulation

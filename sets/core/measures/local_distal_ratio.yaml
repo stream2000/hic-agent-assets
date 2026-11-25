@@ -72,3 +72,4 @@ limits:
   when: {}
 - text: The quotient scale uses local divided by distal, so it runs opposite to the Chandra 2015 OCI (SeqMonk HiCCisTransQuantitation reports distal as a percentage of local plus distal, on individual reads); for that index use open_chromatin_index.
   when: {}
+label: alternative

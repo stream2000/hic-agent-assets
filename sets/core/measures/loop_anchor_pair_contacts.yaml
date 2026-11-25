@@ -252,3 +252,4 @@ parameters:
         version: 0.7.0
         where: 'Pileups and CTCF tutorial: aggregate each map’s pileup independently using numpy.nanmean over finite
           snippets.'
+label: alternative

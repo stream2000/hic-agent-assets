@@ -94,7 +94,7 @@ those pairs alone (paired = `paired`; `pairs` lists them): the across set is the
 the rule are unchanged. The verdict on every across pair stays beside it (unpaired_verdict, unpaired_margin). The
 interface a pair table meets: sample_a and sample_b name the two samples of each row (without them the declared
 pairs cannot be found, and `paired` says so); with each sample's own value (OWN_VALUES: value_a/value_b, or
-median_a/median_b), paired_change is each pair's signed change (condition sample minus its control),
+level_median_depth/median_depth_b; a row whose a_measured column is false has none and gives no paired change), paired_change is each pair's signed change (condition sample minus its control),
 paired_log2_ratio its log2 ratio (both positive) and paired_direction whether the changes all point one way (all
 up / all down / mixed): the columns the old overview gave per sample against its paired control
 (difference_vs_paired, log2_ratio_vs_paired), now beside a verdict. A condition with a declared pair for only some
@@ -142,8 +142,9 @@ COLUMNS = ['metric', 'reference_condition', 'condition', 'direction', 'within', 
            'paired_direction', 'unpaired_verdict', 'unpaired_margin', 'single_sides', 'split_sides', 'pair_by',
            'ruler_depth_ratio_min', 'ruler_depth_ratio_max', 'across_depth_ratio_min', 'across_depth_ratio_max', 'ruler_depth_ratios']
 # Each sample's own value in a pair table, as (column of sample_a, column of sample_b): sample_pair_difference writes
-# value_a/value_b, crossed_insulation_pairs median_a/median_b (the median insulation of each sample on the positions)
-OWN_VALUES = (('value_a', 'value_b'), ('median_a', 'median_b'))
+# value_a/value_b, crossed_insulation_pairs level_median_depth/median_depth_b (the median insulation of each sample on the
+# positions; a row whose a_measured is false has no own value of sample_a: its level is the mean of other samples)
+OWN_VALUES = (('value_a', 'value_b'), ('level_median_depth', 'median_depth_b'))
 # How the declared pairs were made (pair_by): stated by the registry or the caller, or by replicate number (assumed)
 PAIR_BY = ('registry', 'replicate')
 # Identity columns that name one analysis (COLUMNS.md); depth_seed is handled by the seed rule.
@@ -275,6 +276,8 @@ def paired_change(table, mask, a, reference):
         return '', '', ''
     out = []
     for i in table.index[mask]:
+        if 'a_measured' in table and not bool(table.at[i, 'a_measured']):
+            continue                  # sample_a is not measured in this row (it only names the calling control): no own value to pair
         ref_first = a[i] == reference
         x, y = ((table.at[i, own[0]], table.at[i, own[1]]) if ref_first else (table.at[i, own[1]], table.at[i, own[0]]))
         x, y = float(x), float(y)

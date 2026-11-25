@@ -5,8 +5,12 @@ means: >-
   Uses ten E1 quantile groups, as in the Gu et al. enrichment saddle, and takes the
   two most extreme groups on each side to retain the outer 20% used for this
   compartment-strength measure. The strength statistic remains the cooltools
-  saddle corner ratio (AA+BB)/(AB+BA). Gu et al. used a separate signed-class
-  product statistic for their published strength.
+  saddle corner ratio (AA+BB)/(AB+BA). Gu et al. published a different statistic,
+  AA x BB / AB^2 per chromosome on each map's own A/B classes (sign of its PC1): the
+  measure compartment_strength_product reads it from the corner means of this same saddle
+  (genome-wide and per chromosome, with its own replicate ruler), and compartment_strength
+  gives it beside the corner ratio on every card (strength_formula, and e1_grouping sign
+  for the paper's own classes).
 extends:
 - group: compartment-family
   measures: [compartment_strength]

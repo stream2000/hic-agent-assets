@@ -322,3 +322,7 @@ id_parts:
     cases:
     - {when: {dihmm_positions: 'on'}, kind: dihmm}
     - {kind: null}
+label: alternative
+label_basis:
+  paper: [dixon2012, quinlan2010]
+  says: domains matched as intervals by reciprocal overlap

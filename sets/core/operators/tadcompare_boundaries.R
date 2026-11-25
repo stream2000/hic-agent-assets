@@ -1,6 +1,8 @@
 # Run the registered Bioconductor TADCompare package on raw cis cooler pixels.
 suppressPackageStartupMessages({library(jsonlite); library(rhdf5); library(TADCompare)})
 job <- fromJSON(commandArgs(trailingOnly = TRUE)[[1]], simplifyVector = FALSE)
+entry <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)[[1L]])
+source(file.path(dirname(entry), "_chrom_guard.R"))
 
 read_pixels <- function(obj, chrom) {
   file <- obj$path
@@ -36,16 +38,35 @@ pre_tads <- p$pre_tads
 if (!is.null(pre_tads)) {
   pre_tads <- lapply(pre_tads, function(rows) do.call(rbind, lapply(rows, as.data.frame)))
 }
+bin_size <- as.integer(first$facts$binning$bin_size)
+bins <- vapply(chroms, function(chrom) {
+  both <- c(chrom_bins(first, chrom), chrom_bins(second, chrom))
+  if (anyNA(both)) NA_integer_ else min(both)
+}, 1L)
+guard <- split_chroms(chroms, bins, min_bins_for(p$window_size), bin_size)
+left_out <- guard$left_out
+left_names <- guard$left_out_chroms
+chroms <- guard$keep
+if (!length(chroms)) stop("every chromosome is below the method's minimum: ", paste(left_out, collapse = "; "))
 frames <- lapply(chroms, function(chrom) {
   a <- read_pixels(first, chrom)
   b <- read_pixels(second, chrom)
   regions <- lapply(pre_tads, function(table) table[table$chr == chrom, , drop = FALSE])
-  res <- TADCompare(a, b, resolution = as.integer(first$facts$binning$bin_size),
+  res <- tryCatch(TADCompare(a, b, resolution = bin_size,
                     z_thresh = p$z_thresh, window_size = p$window_size, gap_thresh = p$gap_thresh,
-                    pre_tads = if (is.null(pre_tads)) NULL else regions)$TAD_Frame
+                    pre_tads = if (is.null(pre_tads)) NULL else regions)$TAD_Frame,
+                  error = function(e) if (is_too_small(conditionMessage(e))) structure(conditionMessage(e), class = "too_small") else stop(e))
+  if (inherits(res, "too_small")) return(res)
   res$chrom <- rep(chrom, nrow(res))
   res
 })
+small <- vapply(frames, inherits, TRUE, what = "too_small")      # the package's own word for a contig it cannot take
+if (any(small)) {
+  left_out <- c(left_out, sprintf("%s (the package: %s)", chroms[small], unlist(frames[small])))
+  left_names <- c(left_names, chroms[small])
+}
+frames <- frames[!small]
+if (!length(frames)) stop("every chromosome is below the method's minimum: ", paste(left_out, collapse = "; "))
 table <- do.call(rbind, frames)
 table$condition_a <- rep(first$facts$condition, nrow(table))
 table$condition_b <- rep(second$facts$condition, nrow(table))
@@ -67,4 +88,6 @@ write.table(table, file.path(job$output_dir, files$boundaries), sep = "\t", row.
             quote = FALSE, na = "")
 write.table(tallies, file.path(job$output_dir, files$counts), sep = "\t", row.names = FALSE,
             quote = FALSE, na = "")
-write(toJSON(list(files = files, stats = list(n_boundaries = nrow(table))), auto_unbox = TRUE), job$result)
+stats <- list(n_boundaries = nrow(table))
+if (length(left_out)) stats <- c(stats, list(skipped_chroms = list(chroms = as.list(left_names), why = "too few bins for the method"), data_notes = as.list(left_out_note(left_out))))
+write(toJSON(list(files = files, stats = stats), auto_unbox = TRUE), job$result)

@@ -38,7 +38,7 @@ verdict: none
 qualifiers: []
 fixed:
   orientation: Set the sign per region for positive Spearman correlation with the orientation track.
-  axis: e1_unless_off_axis by default, the first eigenvector in cooltools order unless its absolute Spearman rho with the orientation track is below the floor 0.1 and another vector beats it by 0.1 (cooltools 0.7.0 sort_metric=None keeps the eigenvalue order). gc (the largest absolute rho, as Open2C 2024 Fig. 3C shows it with GC content) and E1 (never switch) are named options.
+  axis: e1_unless_off_axis by default, the first eigenvector in cooltools order unless its absolute Spearman rho with the orientation track is below the floor 0.1 or another vector is at least twice as correlated (axis_dominance 2), and that vector beats it by 0.1 (cooltools 0.7.0 sort_metric=None keeps the eigenvalue order). gc (the largest absolute rho, as Open2C 2024 Fig. 3C shows it with GC content) and E1 (never switch) are named options.
   source of E1: cooltools eigs_cis on the cooler/mcool by default; compartment_method=custardpy_juicer takes CustardPy's
     Juicer PC1 (SCALE-normalized observed contacts of the .hic, h1d one PC1 per whole chromosome) instead, the sign
     set by the same GC rule
@@ -202,7 +202,7 @@ parameters:
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
     - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
-    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor'}
+    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor; axis_dominance 2 is a library choice: an E1 above the floor is also replaced by a vector at least twice as correlated that clears it by the margin (in a pilot pig time course the rows that must stay on E1 have ratios of at most 1.54, the dominated ones 3.3 and more)'}
     alternatives:
     - value: E1
       source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}

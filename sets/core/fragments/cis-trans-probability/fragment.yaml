@@ -1,7 +1,7 @@
 format: 1
 kind: fragment
 name: cis-trans-probability
-does: Per-sample raw cis and trans contact probability per bp² on the selected matrix layer.
+does: Per-sample raw cis and trans contact probability per bp² on the selected matrix layer, and per chromosome where the cis curve stops falling (its plateau), where (if ever) it reaches the trans level, and the cis / trans ratio at the longest measurable distance (cis_trans_plateau over the cis curve).
 inputs:
   matrices: {type: matrix}
 parameters:
@@ -13,7 +13,10 @@ steps:
   in: {matrices: matrices}
   for_each: matrices
   params: {chroms: $chroms, cis_chroms: $cis_chroms}
+- {id: plateau, operator: cis_trans_plateau, in: {probabilities: probability.probabilities}, params: {}}
 outputs:
   probabilities: {type: metric_table, from: probability.probabilities}
   trans_pairs: {type: metric_table, from: probability.trans_pairs}
   trans_baselines: {type: metric_table, from: probability.trans_baselines}
+  plateau: {type: metric_table, from: plateau.plateau}
+  cis_vs_trans: {type: metric_table, from: plateau.cis_vs_trans}

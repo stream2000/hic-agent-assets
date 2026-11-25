@@ -270,3 +270,7 @@ parameters:
     default: 2000000
     source:
       library: distance range of the loops measured (closed interval between the anchor midpoints); no field standard
+label: alternative
+label_basis:
+  paper: [rao2014]
+  says: counts of loops called on merged maps

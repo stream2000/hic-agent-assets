@@ -1,7 +1,7 @@
 format: 1
 kind: fragment
 name: tadcompare
-does: Pool raw contact counts within conditions and run TADCompare independently for each comparison.
+does: 'Run TADCompare 1.20.0 on raw contact counts two ways: on the pooled maps of two conditions, independently for each comparison (the pooled route), and on each declared donor pair, the control sample against its own compared sample, summarised over the pairs (the per-pair route). A condition whose samples are not paired has no per-pair run and says why.'
 inputs:
   tadcompare_treatment_matrices: {type: matrix}
   reference_matrices: {type: matrix}
@@ -13,6 +13,8 @@ parameters:
   window_size: {type: int, basis: TADCompare sliding window in bins.}
   gap_thresh: {type: float, basis: TADCompare nonzero interaction fraction.}
   pre_tads: {type: [list, 'null'], basis: Optional predefined BED-like TAD intervals.}
+  paired_controls: {type: mapping, basis: 'Which control sample each compared sample is paired with (the control of its own batch): a condition whose every sample has exactly one, with no control shared, is run per donor pair. By default the registry''s paired_control, else the control samples of the same batch; empty when the registry gives neither; with pair_by=replicate, by replicate number. Give {} to run the pooled route only.'}
+  pair_by: {type: string, default: registry, basis: 'How the declared pairs were made: registry or replicate (an assumption the registry does not state).'}
 steps:
 - id: control
   operator: merge_replicates
@@ -34,6 +36,23 @@ steps:
   outputs:
     boundaries: classes.boundaries
     counts: classes.counts
+- id: design
+  operator: tadcompare_pair_design
+  in: {reference: reference_matrices, treatment: tadcompare_treatment_matrices}
+  params: {reference_condition: $reference_condition, pairs: $paired_controls, pair_by: $pair_by}
+- id: pair_classes
+  operator: tadcompare_pairs
+  in: {design: design.design, reference: reference_matrices, treatment: tadcompare_treatment_matrices}
+  params: {chroms: $chroms, window_size: $window_size, z_thresh: $z_thresh, gap_thresh: $gap_thresh, pre_tads: $pre_tads}
+- id: pair_summary
+  operator: tadcompare_pair_summary
+  in: {boundaries: pair_classes.boundaries, design: design.design}
 outputs:
   boundaries: {type: metric_table, from: compared.boundaries}
   counts: {type: metric_table, from: compared.counts}
+  pair_design: {type: metric_table, from: design.design}
+  pair_boundaries: {type: metric_table, from: pair_classes.boundaries}
+  pair_shares: {type: metric_table, from: pair_summary.shares}
+  pair_summary: {type: metric_table, from: pair_summary.summary}
+  pair_consistency: {type: metric_table, from: pair_summary.consistency}
+  consistency_summary: {type: metric_table, from: pair_summary.consistency_summary}

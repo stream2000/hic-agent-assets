@@ -1,0 +1,5 @@
+name: profile_annotation_sets
+type: "list[string]"
+unit: external set names
+means: "Registered or declared interval sets (NADs, LADs, other domains) whose overlap with each class is read against a circular-shift null."
+defaults: {default: []}

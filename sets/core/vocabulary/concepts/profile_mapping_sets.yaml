@@ -1,0 +1,5 @@
+name: profile_mapping_sets
+type: "list[string]"
+unit: external set names
+means: "One registered table that gives each class its A or B side (columns class and side). Composed with subcompartment_states the side comes from its mapping; without a side no class is named."
+defaults: {default: []}

@@ -289,3 +289,4 @@ parameters:
     default: 0
     source:
     - {library: seed of the draws, only for reproducibility}
+label: alternative

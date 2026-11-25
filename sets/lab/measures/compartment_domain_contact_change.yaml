@@ -170,7 +170,7 @@ parameters:
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
     - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
-    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor'}
+    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor; axis_dominance 2 is a library choice: an E1 above the floor is also replaced by a vector at least twice as correlated that clears it by the margin (in a pilot pig time course the rows that must stay on E1 have ratios of at most 1.54, the dominated ones 3.3 and more)'}
     alternatives:
     - value: E1
       source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}

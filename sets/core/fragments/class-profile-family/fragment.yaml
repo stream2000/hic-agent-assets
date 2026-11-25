@@ -1,0 +1,27 @@
+format: 1
+kind: fragment
+name: class-profile-family
+bin_size: follows
+does: Profile and name the classes of a labelled partition from the registered marks.
+inputs:
+  profile_segments: {type: domain_set, count: {min: 1}}
+  profile_mapping: {type: metric_table, count: {min: 0}}
+  signals: {type: signal_track, count: {min: 0}}
+  profile_annotations: {type: [boundary_set, domain_set, gene_set, motif_set, peak_set, tad_set], count: {min: 0}}
+parameters:
+  signal_sets: {type: 'list[string]', default: []}
+  profile_annotation_sets: {type: 'list[string]', default: []}
+  null_draws: {type: int, default: 1000}
+  null_seed: {type: int, default: 0}
+  profile_q_threshold: {type: float, default: 0.05}
+steps:
+- include: class-profile
+  as: classes
+  bind: {segments: profile_segments, mapping: profile_mapping, signals: signals, annotations: profile_annotations}
+outputs:
+  profile: {type: metric_table, from: classes.profile}
+  names: {type: metric_table, from: classes.names}
+  pairs: {type: metric_table, from: classes.pairs}
+  interval_means: {type: metric_table, from: classes.interval_means}
+  tests: {type: metric_table, from: classes.tests}
+  class_null: {type: spatial_null, from: classes.class_null}

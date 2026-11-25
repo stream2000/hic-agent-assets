@@ -1,0 +1,50 @@
+operators:
+  tadcompare_pair_summary:
+    impl: tadcompare_pair_summary.py
+    does: 'Summarises the per-pair TADCompare boundary classes. For every donor pair, the share of its boundary rows in each package class (Non-Differential, Strength Change, Complex, Merge, Shifted, Split, kept apart, Strength Change never counted with the position classes) and in each group (stable, changed, position_change, strength_change; the grouping of Ge et al. 2021 Fig. 3a); then, per comparison, the median, minimum, maximum, quartiles and mean of each share over the pairs. A boundary (chrom, bin) is also given its pair count: in how many pairs it is returned, its most common class and in how many pairs it has that class. A comparison with no paired design has no numbers and says why.'
+    inputs:
+      boundaries: {type: metric_table, count: {min: 1, max: 1}, basis: 'The per-pair boundary rows of tadcompare_pairs.'}
+      design: {type: metric_table, count: {min: 1, max: 1}, basis: 'The pair table of tadcompare_pair_design.'}
+    outputs:
+      shares:
+        type: metric_table
+        files: [result/tadcompare/pair_type_counts.parquet, result/tadcompare/pair_type_counts.tsv]
+        headline:
+          columns: [pair, level, class, Count, share, n_boundaries]
+          rows: {level: group}
+          note: 'The share of each boundary group in every donor pair'
+      summary:
+        type: metric_table
+        files: [result/tadcompare/pair_type_summary.parquet, result/tadcompare/pair_type_summary.tsv]
+        headline:
+          columns: [condition_b, level, class, n_pairs, median_share, share_min, share_max, reason]
+          rows: {level: group}
+          note: 'The median and spread over the donor pairs of each boundary group share'
+      consistency:
+        type: metric_table
+        files: [result/tadcompare/boundary_consistency.parquet, result/tadcompare/boundary_consistency.tsv]
+        headline:
+          columns: [condition_b, chrom, Boundary, n_pairs_called, modal_class, n_pairs_modal, same_class_in_every_pair]
+          rows: {}
+          note: 'For each boundary, in how many pairs it has the same class'
+      consistency_summary:
+        type: metric_table
+        files: [result/tadcompare/consistency_summary.parquet, result/tadcompare/consistency_summary.tsv]
+        headline:
+          columns: [condition_b, modal_class, n_pairs_same_class, n_boundaries, share_of_class]
+          rows: {modal_class: all}
+          note: 'How many boundaries have the same class in 1, 2, ... every pair'
+    params: {}
+    reads_facts: {}
+    min_n: {}
+    checks: []
+    report: [n_pairs, n_boundaries]
+    reference:
+      source: 'Written here. The classes are the package''s (TADCompare 1.20.0 Type); the grouping is the Fig. 3a legend of Ge et al. 2021 (Genome Biol 22:247). The median and range or quartiles over donor pairs are library summaries; no published method summarises TADCompare over pairs (stage4b/tadp-work/SOURCES.md).'
+      script: none
+      basis: 'TADCompare takes two matrices and has no replicate argument; Ge et al. 2021 give no pooling or per-donor summary in their Methods. The per-pair summary is a stated library choice.'
+      same:
+      - 'The share of a class is Count / rows, the definition of the pooled type_counts table.'
+      differs:
+      - 'One share per donor pair, then the median and spread over pairs, in place of one share of the pooled maps.'
+      - 'The quartiles use linear interpolation (numpy.percentile default, R type 7).'

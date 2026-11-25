@@ -2,7 +2,7 @@ operators:
   cis_trans_probability:
     conversion_normalization: raw
     impl: cis_trans_probability.py
-    does: Raw contact counts per bp² for linear cis distance bands and trans chromosome pairs on the selected layer.
+    does: Raw contact counts per bp² for linear cis distance bands and trans chromosome pairs on the selected layer. The trans baselines name, for each chromosome, the partner with the highest and the lowest trans probability (contacts per bp², the quantity of Fig. 2A; a probability ranking, not the O/E ranking of chromosome_pair_contacts).
     outputs:
       probabilities: {type: metric_table, files: [result/cis_trans_probability/probabilities.parquet]}
       trans_pairs: {type: metric_table, files: [result/cis_trans_probability/trans_pairs.parquet]}

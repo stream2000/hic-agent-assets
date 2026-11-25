@@ -253,3 +253,7 @@ id_parts:
     - {when: {registered_sample_boundaries: 'on', registered_boundary_source: domain_ends}, kind: domain_ends}
     - {kind: called}
     note: Every sample is measured on the same domains selected by the domain family.
+label: alternative
+label_basis:
+  paper: [dixon2012]
+  says: each fixed domain against replicate noise

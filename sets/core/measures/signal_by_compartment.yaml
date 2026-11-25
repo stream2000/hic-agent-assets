@@ -276,18 +276,23 @@ delivers:
   when: signal_class_sets,not signal_switch_classes
   columns: [sample, condition, signal, signal_unit, signal_normalization, interval_sample, value, class_a, class_b, n_a, n_b, n_missing,
     n_unclassified, mean_a, mean_b, median_a, median_b, median_difference, mean_difference, U, p, auc, not_evaluable,
-    spearman_rho, spearman_p, reference_condition, reference_median, median_ratio]
+    spearman_rho, spearman_p, reference_condition, reference_median, median_ratio, median_difference_to_reference, estimate_kind,
+    estimate_unit]
   note: 'Class A is the named class and B is all other labeled intervals. The median ratio is on the track scale
-    and is undefined when the reference median is zero or unavailable.'
+    and is undefined when the reference median is zero or unavailable. On a signed scale (a declared log or standardised unit,
+    a value below zero, or a reference median not above zero) median_ratio is empty and median_difference_to_reference is the class
+    median minus the reference median in the track''s own units (estimate_kind says which, estimate_unit the unit).'
 - quantity: Signal by supplied interval class against the genome-wide median, per signal sample
   table: class_comparison/signal_by_interval_class_genome_median.tsv
   when: signal_class_sets,not signal_switch_classes
   columns: [sample, condition, signal, signal_unit, signal_normalization, interval_sample, value, class_a, class_b, n_a, n_b, n_missing,
     n_unclassified, mean_a, mean_b, median_a, median_b, median_difference, mean_difference, U, p, auc, not_evaluable,
-    spearman_rho, spearman_p, reference_condition, reference_median, median_ratio]
+    spearman_rho, spearman_p, reference_condition, reference_median, median_ratio, median_difference_to_reference, estimate_kind,
+    estimate_unit]
   note: 'The same table as above, computed beside it with the genome-wide median of all measured intervals of the same signal sample as the
     denominator (Rao et al. 2014, Subcompartment Annotation: a class median divided by the genome-wide median): reference_median is that
-    median, median_ratio the class median over it, finite wherever the median is not zero, and reference_condition is empty because no
+    median, median_ratio the class median over it, finite wherever the median is positive (on a signed scale median_ratio is empty and
+    median_difference_to_reference, in the track''s units with estimate_unit, is given instead), and reference_condition is empty because no
     reference condition is used. Every other column equals the table above. The ratio against the reference condition''s class median
     stays in the table above; which of the two heads the card is the class_baseline reading.'
 - quantity: Covered-base means of the supplied class intervals, per signal sample
@@ -321,7 +326,13 @@ limits:
   when: {}
   card: true
 - text: 'Supply labeled intervals at the observation scale you want. Each input row contributes one signal mean
-    and has equal weight in the statistics. Bind signal_intervals to an upstream segments output or set signal_class_sets for registered intervals. A ratio of log-scale signal values is a ratio on that scale.'
+    and has equal weight in the statistics. Bind signal_intervals to an upstream segments output or set signal_class_sets for registered intervals.'
+  when: {signal_class_sets: 'on'}
+  card: true
+- text: 'A ratio of a class median to the reference median is a quantity only on a positive scale. For a signal on a signed scale (a declared
+    log or standardised unit, any measured value below zero, or a reference median not above zero, decided from the declaration and the
+    values, never from the signal''s name) the card gives the class median minus the reference median in the signal''s own units, labelled
+    a difference with its unit, and the ratio is left empty.'
   when: {signal_class_sets: 'on'}
   card: true
 card_parameter_line:
@@ -344,6 +355,7 @@ summary:
   - {table: class_comparison/signal_by_interval_class.tsv, value: p, by: [sample, signal, interval_sample, class_a], beside: true, reason: not_evaluable, label: 'auc (class above all other labelled intervals): rank-sum p'}
   - {table: class_comparison/signal_by_interval_class.tsv, value: spearman_rho, by: [sample, signal, interval_sample, class_a], beside: true, reason: not_evaluable, label: 'auc (class above all other labelled intervals): membership Spearman'}
   - {table: class_comparison/signal_by_interval_class.tsv, value: median_ratio, by: [sample, signal, interval_sample, class_a], optional: true, reason: not_evaluable, label: Ratio of the class median signal to the reference median}
+  - {table: class_comparison/signal_by_interval_class.tsv, value: median_difference_to_reference, by: [sample, signal, interval_sample, class_a, estimate_unit], optional: true, reason: not_evaluable, label: 'Class median signal minus the reference median, in the signal units (a signed scale)'}
   - {table: class_comparison/signal_by_switch_class.tsv, value: auc, by: [reference_condition, condition, signal], reason: not_evaluable, label: auc (switched above stable)}
   - {table: class_comparison/signal_by_switch_class.tsv, value: median_difference, by: [reference_condition, condition, signal], beside: true, reason: not_evaluable, label: 'auc (switched above stable): median switched minus stable'}
   - {table: class_comparison/signal_by_switch_class.tsv, value: p, by: [reference_condition, condition, signal], beside: true, reason: not_evaluable, label: 'auc (switched above stable): p'}

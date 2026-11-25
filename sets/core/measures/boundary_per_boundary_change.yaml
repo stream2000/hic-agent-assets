@@ -322,3 +322,7 @@ id_parts:
     - kind: called
     note: the positions are the pooled control map's boundaries; registered boundary calls do not reach them, only
       registered domain ends do
+label: alternative
+label_basis:
+  paper: [crane2015]
+  says: each insulation-score boundary against replicate noise

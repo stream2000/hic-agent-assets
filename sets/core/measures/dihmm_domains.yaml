@@ -111,3 +111,7 @@ parameters:
     level: locked
     default: 3
     source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:46–56.'}
+label: alternative
+label_basis:
+  paper: [dixon2012]
+  says: the directionality-index HMM of Dixon 2012

@@ -3,7 +3,9 @@
 The derivative peak is selected THROUGH its reliability (4b DECAY): `peak_selection=reliable` (the default) reports the highest
 reliable local maximum of the derivative and, when none is reliable, the highest one with reliable=False beside it (the card says so);
 `highest` is the earlier rule (the highest maximum, reliable or not). The P(s)-peak reading (ps_peak.py) is the paper's own reading of
-the second diagonal (Gibcus 2018) and is delivered beside it: ps_curve.tsv, ps_peaks.tsv, ps_maxima.tsv."""
+the second diagonal (Gibcus 2018) and the card's headline (4b PS); the derivative peak is a remark beside it. It is delivered on two
+counts, balanced contacts over valid pairs and raw counts over possible pairs (the `counts` column): ps_curve.tsv, ps_peaks.tsv,
+ps_maxima.tsv."""
 from dataclasses import replace
 
 import cooler
@@ -57,24 +59,31 @@ def global_maximum(derivative, lo, hi):
     return inside.distance_bp.iloc[top], y[top], len(y), ''
 
 
+PS_COUNTS = ('balanced', 'raw')      # the P(s) the card reads first (balanced: cooltools' practice) and the paper's counts beside it
+
+
 def second_diagonal(ctx, clr, view, expected, params, bounds, peak_range, factor):
-    """The P(s)-peak reading (ps_peak.py): P(s) in geometric bins, its reliable local maxima, the most prominent one selected.
-    `ps_counts=balanced` reuses the balanced expected of the run; `raw` reads the raw counts over the possible pairs (Gibcus 2018),
-    which is a second pass of expected_cis without the balancing weights."""
-    counts = params.get('ps_counts', 'balanced')
-    if counts not in ('balanced', 'raw'):
-        raise ValueError("ps_counts is 'balanced' or 'raw'")
+    """The P(s)-peak reading (ps_peak.py) on both counts, one row of each in every table (the `counts` column): `balanced` reuses the
+    balanced expected of the run (balanced contacts over valid pairs: the library's reading, cooltools' practice); `raw` reads the
+    raw counts over the POSSIBLE pairs (Gibcus 2018), a second pass of expected_cis without the balancing weights, where cooltools
+    masks no bad bin so n_valid is the number of possible pairs of the diagonal. The card prints the balanced peak as the
+    reading and the raw one beside it, so it carries its own evidence of what the counts do to the peak."""
     ratio = params.get('ps_bin_ratio', RATIO)
-    if counts == 'raw':
-        expected = cooltools.expected_cis(clr, view_df=view, clr_weight_name=None, ignore_diags=params['ignore_diags'], nproc=ctx.nproc)
-    curve = binned_ps(expected, clr.binsize, params['ignore_diags'], ratio, counts, params.get('ps_min_nvalid', MIN_NVALID))
-    if bounds is not None:
-        curve = curve.loc[curve.distance_bp.between(*bounds)].reset_index(drop=True)
-    lo, hi = peak_range if peak_range is not None else ((curve.distance_bp.min(), curve.distance_bp.max()) if len(curve) else (np.nan, np.nan))
-    row, maxima = ps_peak(curve, lo, hi, factor, params.get('ps_noise_window', NOISE_WINDOW), params.get('ps_step_share', STEP_SHARE))
-    row.update(reliability_of_selected(maxima), counts=counts, bin_ratio=ratio)
-    row['selected_reliability'] = 'reliable' if np.isfinite(row['peak_bp']) else 'no_peak'
-    return pd.DataFrame([row]), maxima, curve
+    rows, all_maxima, curves = [], [], []
+    for counts in PS_COUNTS:
+        table = expected if counts == 'balanced' else cooltools.expected_cis(
+            clr, view_df=view, clr_weight_name=None, ignore_diags=params['ignore_diags'], nproc=ctx.nproc)
+        curve = binned_ps(table, clr.binsize, params['ignore_diags'], ratio, counts, params.get('ps_min_nvalid', MIN_NVALID))
+        if bounds is not None:
+            curve = curve.loc[curve.distance_bp.between(*bounds)].reset_index(drop=True)
+        lo, hi = peak_range if peak_range is not None else ((curve.distance_bp.min(), curve.distance_bp.max()) if len(curve) else (np.nan, np.nan))
+        row, maxima = ps_peak(curve, lo, hi, factor, params.get('ps_noise_window', NOISE_WINDOW), params.get('ps_step_share', STEP_SHARE))
+        row.update(reliability_of_selected(maxima), counts=counts, bin_ratio=ratio)
+        row['selected_reliability'] = 'reliable' if np.isfinite(row['peak_bp']) else 'no_peak'
+        rows.append(row)
+        all_maxima.append(maxima.assign(counts=counts))
+        curves.append(curve.assign(counts=counts))
+    return pd.DataFrame(rows), pd.concat(all_maxima, ignore_index=True), pd.concat(curves, ignore_index=True)
 
 
 def run(ctx, inputs, params):
@@ -168,4 +177,5 @@ def run(ctx, inputs, params):
         paths[name] = write_table(dest, f'{name}.parquet', frame, facts, tsv=True)
     return outputs(paths, facts={name: facts for name in paths},
                    stats={'n_curve_bins': len(curve), 'n_slope_bins': len(derivative), 'peak': reason or 'measured',
-                          'ps_peak': ps_row.not_evaluable.iloc[0] or 'measured'})
+                          'ps_peak': ps_row.loc[ps_row.counts.eq('balanced')].not_evaluable.iloc[0] or 'measured',
+                          'ps_peak_raw': ps_row.loc[ps_row.counts.eq('raw')].not_evaluable.iloc[0] or 'measured'})

@@ -14,7 +14,6 @@ parameters:
   peak_range: {type: [list, 'null'], default: null, basis: Inclusive peak search range in bp or full derivative support.}
   peak_mode: {type: string, default: local, enum: [local, global], basis: 'Which derivative bins qualify for the peak. Local requires a strict interior maximum. Global includes endpoints and ties.'}
   peak_selection: {type: string, default: reliable, enum: [reliable, highest], basis: 'Which local maximum of the derivative is the reported peak: the highest reliable one (the highest one with reliable=False when none is), or the highest one whatever its reliability.'}
-  ps_counts: {type: string, default: balanced, enum: [balanced, raw], basis: 'The P(s) of the P(s)-peak reading: balanced contacts over valid pairs, or raw counts over possible pairs (Gibcus et al. 2018).'}
   normalize_at_bp: {type: [int, 'null'], default: null, basis: Optional normalization distance in bp.}
 steps:
 - {include: balanced-decay-curve, as: balanced, bind: {matrices: matrices}}

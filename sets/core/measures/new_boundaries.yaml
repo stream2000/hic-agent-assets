@@ -298,3 +298,7 @@ summary:
   - {table: replicate_retention/pairs.tsv, where: {analysis: {not: registered_calls}}, value: frac_retained_in_b, by: [window_bp, tolerance_bp], label: Fraction of a condition sample's boundaries also present in a control sample (gained = 1 - this)}
   direction: similarity
   orientation: condition_to_reference
+label: alternative
+label_basis:
+  paper: [crane2015]
+  says: the retention table read the other way, boundaries gained

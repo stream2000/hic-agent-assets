@@ -76,8 +76,27 @@ USAGE = '\n'.join([
     'it, with an index and the start. detail reads results.'])
 
 
+# presentation layered (LAYERED-PROMPT-REVIEW §3): the find bullet of "Ways in" says what the layered find gives and where the whole
+# library is; the wording is fixed by the review and also replaces the find tool description's clause on the lists (mcp_server.py).
+LAYERED_FIND = ("find(question=...) gives this dataset's facts, the questions, and the measures whose quantity matches the request; "
+                "it names the quantities and the words that matched. `library.tsv` in the workspace holds every measure, one row "
+                "each, in a fixed order (nothing is ranked), with its quantity, method, label and the other methods for the same "
+                "quantity; grep it.")
+
+
+def _layered_usage():
+    start = USAGE.index("- find(question=...) gives this dataset's facts and every question and measure, one line each")
+    end = USAGE.index("them with the glossary's synonyms.", start) + len("them with the glossary's synonyms.")
+    return USAGE[:start] + '- ' + LAYERED_FIND + USAGE[end:]
+
+
+USAGE_LAYERED = _layered_usage()
+
+
 def usage():
-    return USAGE
+    """The usage text: today's under classic, byte for byte; under layered the find bullet is LAYERED_FIND."""
+    from hicagent.catalog import presentation
+    return USAGE_LAYERED if presentation() == 'layered' else USAGE
 
 
 def sizes(lib, dataset, budget=None):
@@ -91,7 +110,7 @@ def sizes(lib, dataset, budget=None):
         families = list(dict.fromkeys(r[0] for r in rows))
         whole = len(_whole(rows, kind))
         folds = whole > budget
-        out.append(f'- {len(rows)} {kind} in {len(families)} families; the whole list is {whole:,} characters'
+        out.append(f'- {len(_once(rows))} {kind} in {len(families)} families; the whole list is {whole:,} characters'
                    + (f': catalog(kind="{kind}") folds it to one line per family, '
                       f'{len(_folded(rows, kind, budget, whole)):,} characters, and family= opens one'
                       if folds else f': catalog(kind="{kind}") gives it whole'))
@@ -108,17 +127,22 @@ def compact(lib, dataset, budget=None):
     """The lists as find's first page shows them: every question, then every measure by family, one line each, in the
     catalog's fixed order, never ranked; over budget, one line per family (catalog(family=) opens one)."""
     budget = budget or COMPACT_BUDGET
-    out = []
+    out, fit = [], 0
     for kind in ('questions', 'measures'):
         rows = _rows(lib, dataset, kind)
         lines = []
         for f in dict.fromkeys(r[0] for r in rows):
             lines += [f'[{f}]', *(r[6] for r in rows if r[0] == f)]
         out.append((kind, rows, lines))
+        # the budget is read on each name once: a measure cross-listed in a second group (composition.yaml also_in) repeats a
+        # row the list already holds, and the repeat folding a list that fits (the library was 343 characters under the
+        # budget) would take every row off the first page to save a line the page has room for
+        once = _once(rows)
+        fit += len('\n'.join(l for f in dict.fromkeys(r[0] for r in once) for l in [f'[{f}]', *(r[6] for r in once if r[0] == f)]))
     def count(rows, f=None):
         # questions folded into an earlier row with the same measures count as themselves (row field 7: its names)
-        return sum(len(r[7]) for r in rows if f is None or r[0] == f)
-    if sum(len('\n'.join(lines)) for _, _, lines in out) <= budget:
+        return sum(len(r[7]) for r in (_once(rows) if f is None else rows) if f is None or r[0] == f)
+    if fit <= budget:
         return [line for kind, rows, lines in out
                 for line in (f'{kind.capitalize()} ({count(rows)}; ' + COMPACT_HEAD[kind] + '):', *lines, '')]
     says = _family_says()
@@ -214,7 +238,7 @@ def _measure_rows(lib, dataset):
     """[(family, name, row text, search text, needs names, verdict key, first-page line, [name])] for every registered
     measure, in family then name order."""
     render = _render()
-    groups, unimplemented, reg = render._catalog_groups()
+    groups, unimplemented, reg = render._catalog_groups(cross_listed=True)   # a measure also in a group (composition.yaml also_in) has a row there too
     chooses = _set_params()
     used = {}
     for q in _listed(lib):
@@ -232,7 +256,7 @@ def _measure_rows(lib, dataset):
             switch = None
             if family != render.NO_FAMILY and m.get('status') != render.UNIMPLEMENTED:
                 try:
-                    switch = render._switch_of(m, family + '-family')
+                    switch = render._switch_of(m, render._family_of_measure(name, reg) + '-family')   # its own family's, in any group it is listed in
                 except (KeyError, FileNotFoundError, StopIteration):
                     switch = None
             for param in (switch or '').split(','):
@@ -272,7 +296,7 @@ def _measure_rows(lib, dataset):
             line = ' | '.join([f'- {name}', title + (f': {first}' if first else ''), unit or '—']
                               + (['missing: ' + ', '.join(missing)] if missing else [])
                               + (['NOT IMPLEMENTED'] if m.get('status') == render.UNIMPLEMENTED else []))
-            rows.append((family, name, text, search, params + missing, v, line, [name]))
+            rows.append((family, name, text, search, params + missing, v, line, [name], {'unit': unit or '', 'missing': list(missing)}))
     return sorted(rows, key=lambda r: (_family_key(r[0]), r[1]))
 
 
@@ -626,6 +650,12 @@ def _expanded(keyword):
     return sorted(names, key=lambda alias: (-len(alias), alias))
 
 
+def _once(rows):
+    """The rows with a name's later rows dropped: a measure listed in two groups (composition.yaml also_in) is one hit."""
+    seen = set()
+    return [r for r in rows if not (r[1] in seen or seen.add(r[1]))]
+
+
 def _matches(row, names):
     text = _norm(row[3])
     return any(_norm(name).strip() and _norm(name) in text for name in names)
@@ -648,7 +678,7 @@ def search(lib, dataset, words):
     units = [{w} for w in dict.fromkeys(re.findall(r'[a-z][a-z0-9]{2,}', _norm(text))) if w not in STOP_WORDS]
     units += [{alias for alias, (concept, _) in info.items() if concept == c} for c in sorted(fs.terms(text, glossary))]
     scored = []
-    for order, row in enumerate(_rows(lib, dataset, 'measures')):
+    for order, row in enumerate(_once(_rows(lib, dataset, 'measures'))):
         if 'NOT IMPLEMENTED' in row[6]:
             continue
         score = sum(1 for names in units if _matches(row, names))
@@ -680,8 +710,8 @@ def _rows(lib, dataset, kind):
 
 
 def _head_line(rows, kind, chosen=None, filters=''):
-    return (HEAD[kind] + f' {len(rows)} {kind} in all'
-            + (f'; {len(chosen)} with {filters}' if filters else '') + '.')
+    return (HEAD[kind] + f' {len(_once(rows))} {kind} in all'
+            + (f'; {len(_once(chosen))} with {filters}' if filters else '') + '.')
 
 
 def _grouped(selected):
@@ -734,6 +764,7 @@ def listing(lib, dataset, kind, family=None, needs=None, verdict=None, keywords=
         for word in keywords:
             names = _expanded(word)
             hits = [r for r in chosen if _matches(r, names)]
+            hits = _once(hits)   # a row in several groups counts once
             looked = ', '.join(f'"{n}"' for n in names[:12]) + (' …' if len(names) > 12 else '')
             if hits:
                 lines += [f'[{word}] {len(hits)} hit{"s" if len(hits) > 1 else ""} (looked for {looked}):', *(r[2] for r in hits)]
@@ -801,4 +832,137 @@ def overlap_lines(lib, measures, base=None, own=None):
             lines.append(f'These measures hold all of the question {name}\'s and more ({", ".join(more)}); composed this way '
                          f'they lose what {name} gives beyond its measures: {gives}. If the request wants that: '
                          f'compose(base="{name}", add={json.dumps(more)}, plan_only=true).')
+    return lines
+
+
+# ---- the library as a file (presentation layered): library.tsv and the filtered measure list of find ----
+LIBRARY_COLUMNS = ('family', 'measure', 'title', 'quantity', 'method', 'label', 'label_basis', 'same_quantity_other_methods',
+                   'unit', 'data_lacks')
+LABELS = {'field_standard': 'field standard', 'alternative': 'alternative', 'lab_default': 'lab default'}
+# words that name no object of a quantity: a request is matched to a quantity on the others (and on the glossary's concepts)
+GENERIC = STOP_WORDS | {'change', 'changes', 'changed', 'condition', 'conditions', 'sample', 'samples', 'after', 'before', 'between',
+                        'does', 'did', 'hours', 'hour', 'treatment', 'treated', 'compare', 'compared', 'control', 'versus', 'more',
+                        'less', 'value', 'values', 'number', 'many', 'much', 'there', 'when', 'where', 'whether', 'been', 'being'}
+
+
+def _label_text(m):
+    """'field standard: <basis>' of a measure's declared label ('' when it declares none): the basis is the papers and the
+    words the measure file gives, never inferred."""
+    label = m.get('label')
+    if not label:
+        return '', ''
+    basis = m.get('label_basis') or {}
+    papers = basis.get('paper') or []
+    papers = [papers] if isinstance(papers, str) else list(papers)
+    cite = '; '.join(x for x in (', '.join(papers), basis.get('says') or '') if x)
+    return LABELS.get(label, label), cite
+
+
+def _clean(text):
+    return ' '.join(str(text).split()).replace('\t', ' ')
+
+
+def library_rows(lib, dataset):
+    """[{column: value}] of library.tsv: one row per implemented measure, in the catalog's fixed order (family, then name), never
+    ranked. quantity and method are composition.yaml same_quantity; label and its basis are the measure file's."""
+    render = _render()
+    reg = render.registry()
+    quantities = render.quantities()
+    out = []
+    for r in _once(_rows(lib, dataset, 'measures')):
+        name = r[1]
+        m = reg[name]
+        mine = [(q, members) for q, members in quantities.items() if name in members]
+        label, basis = _label_text(m)
+        others = []
+        for q, members in mine:
+            others += [f'{n} ({members[n]})' for n in sorted(members) if n != name and f'{n} ({members[n]})' not in others]
+        out.append({'family': r[0], 'measure': name, 'title': m.get('title') or '',
+                    'quantity': '; '.join(q for q, _ in mine), 'method': '; '.join(dict.fromkeys(members[name] for _, members in mine if members[name])),
+                    'label': label, 'label_basis': basis, 'same_quantity_other_methods': '; '.join(others),
+                    'unit': r[8]['unit'], 'data_lacks': ', '.join(r[8]['missing'])})
+    return out
+
+
+def library_tsv(lib, dataset):
+    """The whole library as one table (find, presentation layered, writes it into the workspace): a header, then a row per measure."""
+    rows = library_rows(lib, dataset)
+    return '\n'.join(['\t'.join(LIBRARY_COLUMNS), *('\t'.join(_clean(row[c]) for c in LIBRARY_COLUMNS) for row in rows)]) + '\n'
+
+
+def write_library(lib, dataset, root):
+    """Write library.tsv under `root` (the workspace) when its content changed; its path, or None without a root."""
+    if root is None:
+        return None
+    path = Path(root) / 'library.tsv'
+    text = library_tsv(lib, dataset)
+    if not path.is_file() or path.read_text() != text:
+        path.write_text(text)
+    return str(path)
+
+
+def _stem(word):
+    return re.sub(r'(ies|es|s)$', lambda m: 'y' if m.group(1) == 'ies' else '', word) if len(word) > 3 else word
+
+
+def matching_words(question, phrase):
+    """The words of the request that match one asked-quantity phrase (English only): an object word the two share
+    (compared without a plural s), or a glossary concept both name (TADs and domains). [] when none."""
+    fs = _find_short()
+    glossary = fs._concepts(SET)
+    pattern, info = glossary
+    in_phrase = fs.terms(phrase, glossary)
+    hits = [a for a in dict.fromkeys(fs._aliases_in(question, pattern)) if a not in GENERIC and {info[a][0], *info[a][1]} & in_phrase]
+    ours = {_stem(w): w for w in re.findall(r'[a-z0-9]+', str(question).lower()) if len(w) > 2 and w not in GENERIC}
+    theirs = {_stem(w) for w in re.findall(r'[a-z0-9]+', phrase.lower()) if len(w) > 2 and w not in GENERIC}
+    return hits + [ours[k] for k in ours if k in theirs and ours[k] not in hits]
+
+
+def layered(lib, dataset, question, library_path):
+    """The layered find's lists: every question as in the classic page, then the measures that answer the quantities the
+    request names, grouped by quantity, in the catalog's fixed order, each with its method and its label; a line says that it
+    filtered, which quantities and which request words matched, and where the full list is. Nothing is ranked or scored:
+    a quantity matches or does not, and what matches comes in catalog order. A request that matches no quantity gets the
+    families, one line each. Plain strings, one per line."""
+    render = _render()
+    reg = render.registry()
+    quantities = render.quantities()
+    questions = _rows(lib, dataset, 'questions')
+    lines = []
+    if questions:
+        by = []
+        for f in dict.fromkeys(r[0] for r in questions):
+            by += [f'[{f}]', *(r[6] for r in questions if r[0] == f)]
+        lines += [f'Questions ({sum(len(r[7]) for r in _once(questions))}; ' + COMPACT_HEAD['questions'] + '):', *by, '']
+    rows = _once(_rows(lib, dataset, 'measures'))
+    place = {r[1]: i for i, r in enumerate(rows)}
+    where = library_path or 'library.tsv'
+    matched = []
+    for quantity, members in quantities.items():
+        words = matching_words(question, quantity)
+        if words:
+            matched.append((min(place[n] for n in members if n in place), quantity, words))
+    if not matched:
+        says = _family_says()
+        lines += [f'Measures ({len(rows)}): no asked quantity of the library matches the words of the request (English only), '
+                  f'so here are the families, one line each; the full list of {len(rows)} measures, with the quantity each '
+                  f'answers, its method, its label and the other methods for the same quantity, is in {where}.',
+                  *(f'[{f}] {sum(1 for r in rows if r[0] == f)}: ' + (says.get(f) or FAMILY_SAYS.get(f, ''))
+                    for f in dict.fromkeys(r[0] for r in rows))]
+        return lines
+    matched.sort()
+    lines += [f'Measures filtered by the asked quantity (not a ranking: a quantity matches or not, and what matches is in '
+              f'catalog order). Quantities matched: '
+              + '; '.join(f'"{q}" (request words: {", ".join(w)})' for _, q, w in matched)
+              + f'. The full list of {len(rows)} measures is in {where} (columns: {", ".join(LIBRARY_COLUMNS)}).']
+    for _, quantity, _ in matched:
+        lines.append(f'[{quantity}]')
+        for r in sorted((r for r in rows if r[1] in quantities[quantity]), key=lambda r: place[r[1]]):
+            m = reg[r[1]]
+            label, basis = _label_text(m)
+            method = quantities[quantity][r[1]]
+            lines.append(' | '.join([f'- {r[1]}', _clean(m.get('title') or '')]
+                                    + ([f'method: {method}'] if method else [])
+                                    + ([f'label: {label}' + (f' ({_clean(basis)})' if basis else '')] if label else [])
+                                    + (['missing: ' + ', '.join(r[8]['missing'])] if r[8]['missing'] else [])))
     return lines

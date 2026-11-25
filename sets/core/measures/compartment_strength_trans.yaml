@@ -190,3 +190,7 @@ parameters:
     source:
       paper: schwarzer2017
       where: 'methods: AA and BB from the top and bottom 20% of E1 (10 of 50 groups)'
+label: alternative
+label_basis:
+  paper: [schwarzer2017]
+  says: the saddle from trans contacts

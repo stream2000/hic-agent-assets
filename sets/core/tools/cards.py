@@ -899,6 +899,73 @@ def _whose(members, reference):
     return whose + (f" (control condition {reference})" if reference else '')
 
 
+AXIS_NOTE_CAP = 6   # regions named in the axis line (the pc1_orientation check caps its list the same way)
+
+
+def _axis_line(m, items, root, checks, seen):
+    """The compartment reading block's line for regions whose E1 was not the first vector (compartment_orientation's
+    axis_reason e1_off_axis_taken or e1_dominated_taken, with the sentence of its axis_note), whatever was planned: the agent learns it on the
+    card, not only when the pc1_orientation check ran. With that check in the run its own line names the regions
+    (checks), so this line points there; a second card of the page points to the first. [] when no region was taken."""
+    if not m.get('e1_used'):
+        return []
+    item = next((i for i in items if i['table'].endswith('compartment_orientation/orientation.tsv')), None)
+    path = Path(root) / item['path'] if item else None
+    if not path or not path.is_file():
+        return []
+    every = [r for r in _stream(path) if r.get('branch') in (None, '', 'main')]
+    rows = [r for r in every if r.get('axis_reason') in AXIS_TAKEN]
+    differs = _axis_differs(every)
+    if not rows and not differs:
+        return []
+    # TEXT-DRAFT (E1 lane): the wording of the axis line
+    if not rows:
+        return _axis_differs_line(differs, seen, m)
+    if any(c.get('check') == 'pc1_orientation' and c.get('in_selection', True) and 'Axis not E1' in (c.get('summary') or '')
+           for c in checks or ()):
+        return ([f'Axis not E1 in {counted(len(rows), "region")}: named in the pc1_orientation check line (run-time checks).']
+                + _axis_differs_line(differs, seen, m))
+    if 'axis_line' in seen:
+        return ([f"Axis not E1 in {counted(len(rows), 'region')}: named on the card of {seen['axis_line']}."]
+                + _axis_differs_line(differs, seen, m))
+    seen['axis_line'] = m['measure']
+    several = len({r['sample'] for r in rows}) > 1
+    said = '; '.join(f"{r['region']}" + (f" ({r['sample']})" if several else '') + f": {r['axis_note']}"
+                     for r in rows[:AXIS_NOTE_CAP]) + (f'; and {len(rows) - AXIS_NOTE_CAP} more' if len(rows) > AXIS_NOTE_CAP else '')
+    return ([f'Axis not E1 in {counted(len(rows), "region")} (orientation table: compartment_orientation/orientation.tsv): {said}']
+            + _axis_differs_line(differs, seen, m))
+
+
+AXIS_TAKEN = ('e1_off_axis_taken', 'e1_dominated_taken')
+
+
+def _axis_differs(rows):
+    """{(condition, region): {sample: rank taken}} for the regions where replicates of one condition were put on different axes
+    (the same chromosome, E1 in one replicate and another vector in another): an axis that depends on the replicate is said once."""
+    taken = {}
+    for r in rows:
+        try:
+            index = int(float(r.get('chosen_index')))
+        except (TypeError, ValueError):
+            continue                                  # no rank recorded for this region
+        if r.get('sample') and r.get('region'):
+            taken.setdefault((r.get('condition') or '', r['region']), {})[r['sample']] = index
+    return {key: per for key, per in taken.items() if len(per) > 1 and len(set(per.values())) > 1}
+
+
+def _axis_differs_line(differs, seen, m):
+    """One line: "Axis differs between replicates on chr10 (Trt: Trt_1 E1, Trt_2 E2); ..." (capped like the axis line; said on the first
+    card of a page only). [] when no region differs."""
+    if not differs or 'axis_differs' in seen:
+        return []
+    seen['axis_differs'] = m['measure']
+    named = [f"{region} ({condition + ': ' if condition else ''}{', '.join(f'{s} E{i}' for s, i in sorted(per.items()))})"
+             for (condition, region), per in sorted(differs.items())]
+    return ['Axis differs between replicates on ' + '; '.join(named[:AXIS_NOTE_CAP])
+            + (f'; and {len(named) - AXIS_NOTE_CAP} more' if len(named) > AXIS_NOTE_CAP else '')
+            + ': the same chromosome is read on different eigenvectors in sibling replicates.']
+
+
 def _e1_line(m, items, root, params, samples):
     """Which E1 track the measure's numbers and verdict read (registry `e1_used`: {says, track?, table?}): one line
     "E1 used: …", the shared track's samples filled into {pooled} (_track_samples; `table` gives the fallback rows),
@@ -1788,10 +1855,34 @@ def _order_of(condition):
     return order.index(condition) if condition in order else len(order)
 
 
-def _level_lines(labels, summary, branch, other, reference, raw=None):
+def _single_no_value(r):
+    """A condition of one sample with no value: the "Summary note" of the primary's levels counts it, once, with the table's reason."""
+    return 'no_finite_values' in _flags(r) and not _empty(r.get('n')) and float(r['n']) == 1 and bool(r.get('condition'))
+
+
+def _depth_dependence_text(rule, group):
+    """The words for a count that collapses at equal depth (a row spec's `depth_dependence: {below, basis}`): "the call set
+    depends on depth: N at full depth, M at equal depth" when the equal-depth draws exist and even the largest of them is below
+    `below` of the full-depth count; nothing without draws, without a positive full-depth count, or when the draws hold up."""
+    full = [x for x in group if _row_branch(x) == 'main' and not _empty(x.get('value'))]
+    draws = [x for x in group if _row_branch(x) == 'depth' and not _empty(x.get('value'))]
+    try:
+        top = float(full[0]['value'])
+        largest = max(float(x['value']) for x in draws)
+    except (IndexError, ValueError):
+        return ''
+    if top <= 0 or largest >= float(rule['below']) * top:
+        return ''
+    return (f"the call set depends on depth: {num(full[0]['value'])} at full depth, {_seed_span(draws, 'value')} at equal depth"
+            f"{f' ({len(draws)} seeds)' if len(draws) > 1 else ''}; the equal-depth count is below {float(rule['below']):.3g} of the full-depth count")
+
+
+def _level_lines(labels, summary, branch, other, reference, raw=None, collapse_singles=False):
     """(blocks, heads): the levels of one reading, a block per quantity (in the order the summary has them; a `beside`
-    quantity joins the line of the quantity before it), a line per condition, scope and region, the control's last; the
-    other branch beside the card's when both ran. heads: [(who, {label: (number, table)})] of the region-less lines."""
+    quantity joins the line of the quantity before it), a line per condition, scope and region, lines with a value before
+    lines with none (the reference first inside each), the other branch beside the card's when both ran. collapse_singles
+    (the primary, whose Summary note counts them): a one-sample condition with no value gets no line of its own.
+    heads: [(who, {label: (number, table)})] of the region-less lines."""
     rows = summary.levels
     if not rows:
         return [], []
@@ -1813,9 +1904,12 @@ def _level_lines(labels, summary, branch, other, reference, raw=None):
         spec = _spec_of(labels, mine[0])
         lines = []
         groups = _group(mine, LEVEL_LINE)
-        for key in sorted(groups, key=lambda k: (not _is_reference(k[0], reference), _order_of(k[0]))):
+        valueless = lambda g: all(_empty(x.get('value')) for x in g)
+        for key in sorted(groups, key=lambda k: (valueless(groups[k]), not _is_reference(k[0], reference), _order_of(k[0]))):
             group = groups[key]
             r = group[0]
+            if collapse_singles and not both and all(_single_no_value(x) for x in group if _row_branch(x) == branch):
+                continue
             parts = []
             for b in ([branch, other] if both else [branch]):
                 on = [x for x in group if _row_branch(x) == b]
@@ -1831,14 +1925,20 @@ def _level_lines(labels, summary, branch, other, reference, raw=None):
                         unit_tag = f' ({twin_unit})' if twin_unit and twin_unit != lead_unit else ''
                         said += f"; {_label_of(labels, twin[0])} {_level_value(twin)}{unit_tag}"
                 parts.append((f"{BRANCH_EN[b]} " if both else '') + said)
-                if b == branch and not r.get('region') and not _empty(r.get('value')):
-                    who = ' '.join(x for x in (r.get('condition') or '', _scope(r)) if x)
+                # a row declared `key` (measure summary rows) is a head also when it carries a region: the measure has no one
+                # number, and its key readings must reach the opening line and the answer sheet (the region before the condition)
+                if b == branch and (not r.get('region') or spec.get('key')) and not _empty(r.get('value')):
+                    who = ' '.join(x for x in ((_region(r, spec) if r.get('region') else ''), r.get('condition') or '', _scope(r)) if x)
                     heads.setdefault(who, {})[label] = (_seed_span(on, 'value'), summary.paths.get('levels', ''))
             if not parts:
                 continue
             who = ' '.join(x for x in (_condition(r, spec), f"cohort {r['stratum']}" if r.get('stratum') else '',
                                        _scope(r), _region(r, spec), f"target {r['target']}" if r.get('target') else '') if x)
             lines.append(_pointed(f"- {who}: " + ' | '.join(parts), labels, group, raw))
+            if both and spec.get('depth_dependence'):
+                said = _depth_dependence_text(spec['depth_dependence'], group)
+                if said:
+                    lines.append(f"  - {who}: {said}")
         blocks.append((label, lines, mine))
     return blocks, list(heads.items())
 
@@ -1897,24 +1997,102 @@ def _reading_tags(summary):
                               if _companion(r) and not _companion(r).startswith(('leave_out:', 'test:'))))
 
 
-def _compared(summary, branch):
+def _reading_name(m, axis, option):
+    """How a reading is named in a sentence: its declared `short`, else its name; the primary when `option` is None."""
+    options = (((m or {}).get('readings') or {}).get(axis) or {}).get('options') or []
+    chosen = next((o for o in options if (o.get('name') == option if option else o.get('default'))), None) or {}
+    return chosen.get('short') or chosen.get('name') or option or 'the primary reading'
+
+
+def _effect_word(row):
+    """up / down for the sign of a contrast row's effect (the condition against the reference), '' where it has none."""
+    if row is None or _empty(row.get('effect')):
+        return ''
+    effect = float(row['effect'])
+    return 'up' if effect > 0 else 'down' if effect < 0 else 'no change'
+
+
+def _pair_ident(r):
+    """What pairs a companion reading's contrast row with the primary's: condition, region, reference, depth, stratum and scope.
+    A band of the whole distance range (low 0, high -1) and an empty cell, which a table reads back as NaN, are the primary's no-band scope."""
+    cell = lambda k: '' if _empty(str(r.get(k) or '')) or (k, str(r.get(k))) in (('low_bp', '0'), ('high_bp', '-1')) else str(r.get(k))
+    return tuple(cell(k) for k in ('condition', 'region', 'reference', 'depth_seed', 'stratum', *(k for k in SCOPE_KEYS if k != 'analysis')))
+
+
+def _direction_lines(m, summary, branch):
+    """One line per condition for each axis that declares `compare_direction: true`: where a companion reading moves the other way
+    from the primary, both directions are named with whether each lies inside the replicate spread. Not gated by the replicate band
+    (the "Rests on" comparison stays quiet when both rows are within it): when the quantity is defined by a formula, a direction that
+    depends on the formula is said even where neither is beyond the spread. The genome row (no region) of each condition is named,
+    the rows of the regions counted."""
+    out = []
+    for axis, spec in ((m or {}).get('readings') or {}).items():
+        if not spec.get('compare_direction'):
+            continue
+        for tag in _reading_tags(summary):
+            if not tag.startswith(axis + ':'):
+                continue
+            option = tag.partition(':')[2]
+            beside = {_pair_ident(r): r for r in summary.contrasts if _companion(r) == tag and _row_branch(r) == branch
+                      and r.get('test') != PER_REPLICATE}
+            by = {}
+            for r in summary.contrasts:
+                twin = beside.get(_pair_ident(r)) if not _companion(r) and _row_branch(r) == branch and r.get('test') != PER_REPLICATE else None
+                first, second = _effect_word(r), _effect_word(twin)
+                if twin is None or first in ('', 'no change') or second in ('', 'no change'):
+                    continue
+                by.setdefault(r.get('condition') or '', []).append((r, twin, first != second))
+            inside = lambda x: (' (inside the replicate spread)' if str(x.get('today_verdict') or '').startswith('within')
+                                else ' (beyond the replicate spread)' if x.get('today_verdict') else '')
+            for condition, rows in by.items():
+                whole = [x for x in rows if _empty(x[0].get('region') or '')]
+                regions = [x for x in rows if not _empty(x[0].get('region') or '')]
+                flipped = [x for x in regions if x[2]]
+                parts = []
+                for r, twin, differs in whole:
+                    if differs:
+                        name, other = _reading_name(m, axis, None), _reading_name(m, axis, option)
+                        parts.append(f"{condition} vs {r.get('reference') or 'the reference'}: {name} {_effect_word(r)}{inside(r)}, "
+                                     f"{other} {_effect_word(twin)}{inside(twin)}; the direction depends on the formula")
+                if flipped:
+                    said = f"{len(flipped)} of {len(regions)} regions move the other way under {_reading_name(m, axis, option)}"
+                    parts.append(said if parts else f"{condition}: {said}")
+                if parts:
+                    out.append('- Direction by ' + axis.replace('_', ' ') + ': ' + '; '.join(parts))
+    return out
+
+
+FLAGGED_SHOWN = 4
+
+
+def _compared(summary, branch, m=None):
     """{(axis, option): {status, detail?, disagrees}} for the "Rests on" line, from the flags the summary sets on the primary
-    contrast rows (reading_direction_differs / reading_verdict_differs / not_robust; today's comparison, moved there)."""
+    contrast rows (reading_direction_differs / reading_verdict_differs / not_robust; today's comparison, moved there). A
+    direction that differs names both directions: "<condition>: down under <primary>, up under <reading>"."""
     out = {}
     primary = [r for r in [*summary.contrasts, *summary.levels] if not _companion(r) and _row_branch(r) == branch]
     words = {'reading_direction_differs': 'direction changes', 'reading_verdict_differs': 'verdict differs',
              'reading_order_differs': 'order changes', 'not_robust': 'not robust'}
+    ident = _pair_ident
     for tag in _reading_tags(summary):
         axis, _, option = tag.partition(':')
+        beside = {ident(r): r for r in summary.contrasts if _companion(r) == tag and _row_branch(r) == branch
+                  and r.get('test') != PER_REPLICATE}
         found = {}
         for r in primary:
             for f in _flags(r):
                 kind, _, flagged = f.partition(':')
                 if flagged == tag and kind in words:
-                    found.setdefault(kind, []).append(
-                        ' '.join(x for x in (r.get('condition') or '', _scope(r), str(r.get('region') or '').replace('|', ' ')) if x))
+                    who = ' '.join(x for x in (r.get('condition') or '', _scope(r), str(r.get('region') or '').replace('|', ' ')) if x)
+                    first, second = _effect_word(r), _effect_word(beside.get(ident(r)))
+                    if kind == 'reading_direction_differs' and first and second and m is not None:
+                        who += f": {first} under {_reading_name(m, axis, None)}, {second} under {_reading_name(m, axis, option)}"
+                    found.setdefault(kind, []).append(who)
         says = [words[k] for k in words if k in found]
-        detail = '; '.join(f"{words[k]}: {', '.join(dict.fromkeys(v))}" for k, v in found.items())
+        # (a measure with a row per chromosome can flag them all: the first FLAGGED_SHOWN are named, the rest counted)
+        shown = lambda v: ', '.join(list(dict.fromkeys(v))[:FLAGGED_SHOWN]) + (
+            f" and {len(set(v)) - FLAGGED_SHOWN} more (flags in the summary contrasts)" if len(set(v)) > FLAGGED_SHOWN else '')
+        detail = '; '.join(f"{words[k]}: {shown(v)}" for k, v in found.items())
         out[(axis, option)] = dict(status=' and '.join(says) or 'computed beside',
                                    **({'detail': detail} if detail else {}), disagrees=bool(says))
     return out
@@ -1939,10 +2117,11 @@ def _summary_lines(m, summary, branch, other, reference, raw=None):
     levels_path, contrasts_path = summary.paths.get('levels', ''), summary.paths.get('contrasts', '')
     primary = summary.only('')
     verdicts, tests, notes = _contrast_lines(labels, primary, branch, other, raw)
-    blocks, heads = _level_lines(labels, primary, branch, other, reference, raw)
+    blocks, heads = _level_lines(labels, primary, branch, other, reference, raw, collapse_singles=True)
     # the readings computed beside the primary: each one's summary, for the order the headline says under it and against it
     beside = {tag: summary.only(tag) for tag in _reading_tags(summary)}
-    rest = _block('Headline', _headline_lines(m, labels, primary, branch, beside), levels_path, primary.levels,
+    rest = [x for x in _direction_lines(m, summary, branch)]
+    rest += _block('Headline', _headline_lines(m, labels, primary, branch, beside), levels_path, primary.levels,
                   _key(m, primary.levels, 'reading'))
     for label, lines, rows in blocks:
         unit = _block_unit(rows, default_unit)
@@ -1952,8 +2131,7 @@ def _summary_lines(m, summary, branch, other, reference, raw=None):
         # claim of ours about what a measure needs
         singles = {}
         for r in rows:
-            if _row_branch(r) == branch and 'no_finite_values' in _flags(r) and not _empty(r.get('n')) \
-                    and float(r['n']) == 1 and r.get('condition'):
+            if _row_branch(r) == branch and _single_no_value(r):
                 singles.setdefault(str(r.get('reason') or '').strip(), []).append(r['condition'])
         for why, conds in singles.items():
             conds = list(dict.fromkeys(conds))
@@ -2093,7 +2271,8 @@ def card(m, entry, items, root, params, replicates, catalog, shared, depth=None,
     branch = _choose_branch(m, {_row_branch(r) for r in summary.rows()}, chosen)
     other = 'main' if branch == 'depth' else 'depth'
     why = _why(m, branch, catalog, chosen) if depth.startswith(BOTH) else None
-    readings = (_e1_line(m, items, root, params, samples) + _rests_on(m, how_readings, _compared(summary, branch))
+    readings = (_e1_line(m, items, root, params, samples) + _axis_line(m, items, root, checks, seen)
+                + _rests_on(m, how_readings, _compared(summary, branch, m))
                 + _rests_on_quality(m, checks))
     if mode_note:
         readings = [mode_note, *readings]

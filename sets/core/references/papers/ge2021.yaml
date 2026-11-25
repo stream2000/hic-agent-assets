@@ -1,0 +1,6 @@
+cite: Ge X, Frank-Bertoncelj M, Klein K, et al. Functional genomics atlas of synovial fibroblasts defining rheumatoid arthritis
+  heritability. Genome Biol 22:247 (2021)
+doi: 10.1186/s13059-021-02460-6
+pmid: '34433485'
+defines: TAD boundaries between basal and TNF-stimulated synovial fibroblasts were compared with TADCompare; differential boundaries are
+  classified as position changes (complex, merge, shifted, split) or strength change (differential boundary magnitude)

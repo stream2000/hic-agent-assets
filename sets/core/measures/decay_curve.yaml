@@ -1,28 +1,29 @@
 kind: measure
 measure: decay_curve
-title: Balanced cis contact-decay curve, its local derivative peak and the P(s) peak
+title: Balanced cis contact-decay curve, the second diagonal as a local peak of P(s), and the derivative peak
 family: decay
-says: 'Per sample, P(s) is the mean balanced cis contact at genomic separation s. cooltools calculates the
-  whole-chromosome expected, bins it on fixed log-distance edges, and combines chromosomes with weights proportional
-  to the number of valid bin pairs. It smooths log P and log s before differencing adjacent points of the combined
-  curve. The card lists all strict interior local maxima at the observed log-bin positions for each sample.
-  The peaks table defaults to the highest RELIABLE interior local maximum in the search range (prominence at least
-  3 times the slope noise), refined by a parabola through its two neighbors in log distance; when no maximum is
-  reliable it reports the highest one and says it is not reliable, and peak_selection=highest restores the earlier
-  rule that took the highest maximum whatever its reliability. A caller may set the same peak_range across samples
-  to focus on a feature in a defined distance regime. The derivative peak can describe a loop-size signature.
-  Gibcus et al. tracked the second diagonal as a local peak of P(s) itself, using raw counts divided by possible
-  pairs and exponentially spaced edges of ratio 1.12 (about 3 Mb at 15 min, moving to about 12 Mb at 60 min in their
-  cells). That reading is delivered beside the derivative one: P(s) in geometric bins (ps_counts balanced by default,
-  raw for the paper''s counts), every strict interior local maximum of log P(s) with its prominence over the local
-  noise, and the most prominent reliable one as the selected peak (none when no maximum is reliable: a bump the
-  scatter can make is not called the second diagonal). The distance range is every supported distance unless the
-  caller sets distance_range, so a long second diagonal is not cut off by a default cap. This measure produces
-  independent readouts for each sample.'
+says: 'The second diagonal is read as the most prominent reliable local peak of P(s) itself, the reading Gibcus et al.
+  2018 took (about 3 Mb at 15 min, moving to about 12 Mb at 60 min in their cells). P(s) is the mean contact at genomic
+  separation s in exponentially spaced distance bins of ratio 1.12 (the paper''s binning), pooled over the chromosomes. It is
+  delivered on two counts: the balanced contacts over the valid pairs (the primary reading, cooltools'' practice and the
+  library''s balanced reading throughout) and, beside it as a sensitivity reading, the raw mapped counts over the possible
+  pairs (the P(s) the paper describes; dividing by the possible pairs is the opportunity correction, raw bin totals would
+  not be P(s)). The card prints both peak positions per sample, so it carries its own evidence of what the counts do to the
+  peak. A local maximum is a peak only when its prominence in log P(s) is at least 3 times its local noise and it does not
+  sit on a chromosome step of the pool; a sample with no such maximum has no peak, and the card says ''no reliable P(s) peak
+  at this depth'' with the number of maxima it found, never falling back to an unreliable bump. The derivative of the same
+  curve is a remark, not the second diagonal''s reading: cooltools calculates the whole-chromosome expected, bins it on fixed
+  log-distance edges, combines chromosomes with weights proportional to the number of valid bin pairs and smooths log P and
+  log s before differencing adjacent points. Its selected peak (the loop-size signature of Gassler et al. 2017) defaults to the
+  highest RELIABLE interior local maximum of the derivative (prominence at least 3 times the slope noise), refined by a parabola
+  through its two neighbors in log distance; when none is reliable it reports the highest one and says it is not reliable, and
+  peak_selection=highest restores the earlier rule. A caller may set the same peak_range across samples to focus on a feature
+  in a defined distance regime. The distance range is every supported distance unless the caller sets distance_range, so a long
+  second diagonal is not cut off by a default cap. This measure produces independent readouts for each sample.'
 user_says:
 - compute P(s) contact probability by genomic distance for this sample
 - show a sample's contact decay and log-log derivative
-- find the local maximum in the P(s) derivative, the loop-size or second-diagonal signature
+- find the local maximum in the P(s) derivative, the loop-size signature
 - find the second diagonal as a local peak of P(s) itself, and say how far it moves between time points
 - scale the contact-decay curve to P(s) equal to one at a specified separation
 unit: balanced mean contact per valid bin pair, log-log derivative, and peak position in bp
@@ -41,16 +42,16 @@ secondary_outputs:
 - {fragment: balanced-decay-curve, output: ps_maxima}
 depends: [decay_derivative_peak]
 baselines: []
-primary: Combined balanced P(s) by log-distance bin per sample.
-secondary: [Log-log derivative by distance per sample, Position and slope of the selected maximum per sample with its reliability, P(s) in geometric bins and the position of its reliable local peaks per sample]
+primary: Combined balanced P(s) by log-distance bin per sample; the second diagonal is its reliable local peak (summary, reading primary).
+secondary: [The second diagonal as the reliable local peak of P(s) itself per sample, on balanced contacts and beside it on raw counts over possible pairs, with P(s) in geometric bins and every local maximum with its reliability; log-log derivative by distance per sample; position and slope of the selected derivative maximum per sample with its reliability (a remark, not the second diagonal)]
 verdict: none
 qualifiers: []
 fixed:
   view: whole chromosomes
   curve: cooltools balanced cis expected with fixed log-distance bins and n_valid-weighted combination
   derivative: adjacent differences in smoothed log P(s) over smoothed log s
-  peak: selected derivative maximum (the highest reliable one by default) with three-point parabolic interpolation in log distance for a strict interior peak
-  ps_peak: most prominent reliable strict interior local maximum of log10 P(s) in geometric distance bins
+  peak: the derivative reading, a remark beside the second diagonal; the selected derivative maximum (the highest reliable one by default) with three-point parabolic interpolation in log distance for a strict interior peak
+  ps_peak: the second diagonal; the most prominent reliable strict interior local maximum of log10 P(s) in geometric distance bins of ratio 1.12, on balanced contacts over valid pairs and on raw counts over possible pairs (one row of each in the ps tables)
 delivers:
 - quantity: Combined balanced P(s) per sample
   table: contact_decay_balanced/curve.tsv
@@ -71,32 +72,78 @@ delivers:
   table: contact_decay_balanced/maxima.tsv
   columns: [sample, condition, peak_bp, peak_slope, observed_bp, prominence, noise, prominence_over_noise, reliable, reliable_rank, selected]
   note: 'One row per strict interior local maximum in the search range (peak_bp as the selected peak is placed, observed_bp the log bin it sits on). prominence is scipy.signal.peak_prominences of the slope (the height above the higher valley that separates it from a higher point); noise is the median absolute deviation of the slope''s first differences over the same range (one number per sample); prominence_over_noise is their ratio; reliable is prominence_over_noise >= reliability_factor (3); reliable_rank counts the reliable maxima from the shortest distance up; selected marks the maximum the peaks table reports. A maximum that is not reliable is a bump the curve''s own scatter can make: say so, do not read it as a feature.'
-- quantity: P(s) in geometric distance bins per sample, for the P(s)-peak reading
+- quantity: P(s) in geometric distance bins per sample and counts, for the P(s)-peak reading
   table: contact_decay_balanced/ps_curve.tsv
-  columns: [sample, condition, dist_bin_id, distance_bp, low_bp, high_bp, n_valid, ps, step_share]
-  note: 'ps is the sum of the balanced contacts (ps_counts balanced) or of the raw counts (raw) over the sum of the valid pairs (the possible pairs for raw) of every diagonal in the bin, pooled over the chromosomes. Bins grow by ps_bin_ratio and are not smoothed; a bin with fewer than ps_min_nvalid pairs is not reported. distance_bp is the valid-pair-weighted distance. step_share is the share of the valid pairs, at the start of the three bins around this one, that belongs to chromosomes with no valid pair at their end: the pooled curve steps where a chromosome ends.'
-- quantity: The second diagonal as the selected local peak of P(s) per sample
+  columns: [sample, condition, counts, dist_bin_id, distance_bp, low_bp, high_bp, n_valid, ps, step_share]
+  note: 'counts says which P(s) the row is: balanced (the sum of the balanced contacts over the sum of the valid pairs of every diagonal in the bin) or raw (the sum of the raw mapped counts over the sum of the possible pairs, cooltools expected_cis without balancing masks no bin, so its n_valid is the number of possible pairs: the opportunity correction), pooled over the chromosomes. Bins grow by ps_bin_ratio and are not smoothed; a bin with fewer than ps_min_nvalid pairs is not reported. distance_bp is the valid-pair-weighted distance. step_share is the share of the valid pairs, at the start of the three bins around this one, that belongs to chromosomes with no valid pair at their end: the pooled curve steps where a chromosome ends.'
+- quantity: The second diagonal as the selected local peak of P(s) per sample, on balanced contacts and on raw counts
   table: contact_decay_balanced/ps_peaks.tsv
-  columns: [sample, condition, peak_bp, peak_ps, search_low_bp, search_high_bp, n_points, not_evaluable, n, min_n, prominence, noise, prominence_over_noise, reliable, counts, bin_ratio, selected_reliability]
-  note: 'The most prominent RELIABLE strict interior local maximum of log10 P(s) in the search range, placed by a parabola through the bin and its two neighbors in log distance; peak_ps is P(s) there. With no reliable maximum there is no peak and not_evaluable gives the reason in words (how many maxima were found). counts and bin_ratio say which P(s) was read.'
-- quantity: Every strict interior local maximum of P(s) per sample, with its reliability
+  columns: [sample, condition, counts, peak_bp, peak_ps, search_low_bp, search_high_bp, n_points, not_evaluable, n, min_n, prominence, noise, prominence_over_noise, reliable, bin_ratio, selected_reliability]
+  note: 'The most prominent RELIABLE strict interior local maximum of log10 P(s) in the search range, placed by a parabola through the bin and its two neighbors in log distance; peak_ps is P(s) there. With no reliable maximum there is no peak and not_evaluable says "no reliable P(s) peak at this depth" and how many maxima were found (the peak is never an unreliable bump). One row per sample for each counts: balanced (balanced contacts over valid pairs, the primary reading) and raw (raw counts over possible pairs, the sensitivity reading); bin_ratio says the binning.'
+- quantity: Every strict interior local maximum of P(s) per sample and counts, with its reliability
   table: contact_decay_balanced/ps_maxima.tsv
-  columns: [sample, condition, peak_bp, peak_ps, observed_bp, prominence, noise, prominence_over_noise, reliable, reliable_rank, selected, step_share]
+  columns: [sample, condition, counts, peak_bp, peak_ps, observed_bp, prominence, noise, prominence_over_noise, reliable, reliable_rank, selected, step_share]
   note: 'prominence is on log10 P(s) (scipy.signal.peak_prominences); noise is the scatter of log10 P(s) beside the maximum (third differences on the flanks, within ps_noise_window bins on each side, the 5 core bins left out, scaled to a standard deviation: the scatter of P(s) grows with distance, and a peak is not its own scatter); reliable is prominence_over_noise >= reliability_factor (3) and step_share below ps_step_share (a maximum on a chromosome step of the pool is never reliable); reliable_rank counts the reliable maxima from the shortest distance up; selected marks the most prominent reliable one.'
 summary:
   rows:
-  - {table: contact_decay_balanced/peaks.tsv, where: {selected_reliability: reliable}, value: peak_bp, by: [condition], reason: not_evaluable, label: 'Selected peak of the P(s) log-log derivative at (the highest reliable local maximum)'}
-  - {table: contact_decay_balanced/peaks.tsv, where: {selected_reliability: not_reliable}, value: peak_bp, by: [condition], reason: not_evaluable, label: 'Selected peak of the P(s) log-log derivative at, NOT RELIABLE (no local maximum of the derivative reaches 3 times the slope noise, so this is the highest bump, one the curve''s own scatter can make: not a feature)'}
-  - {table: contact_decay_balanced/peaks.tsv, where: {selected_reliability: no_peak}, value: peak_bp, by: [condition], reason: not_evaluable, label: 'Selected peak of the P(s) log-log derivative at (none found)'}
-  - {table: contact_decay_balanced/peaks.tsv, value: peak_slope, by: [condition], beside: true, reason: not_evaluable, label: 'Selected peak of the P(s) log-log derivative at: slope at the peak'}
-  - {table: contact_decay_balanced/peaks.tsv, where: {selected_reliability: reliable}, value: prominence_over_noise, by: [condition], beside: true, optional: true, reason: not_evaluable, label: 'Selected peak of the P(s) log-log derivative at: prominence over slope noise (3 or more is reliable)'}
-  - {table: contact_decay_balanced/peaks.tsv, where: {selected_reliability: not_reliable}, value: prominence_over_noise, by: [condition], beside: true, optional: true, reason: not_evaluable, label: 'Selected peak of the P(s) log-log derivative at, NOT RELIABLE: prominence over slope noise (3 or more is reliable)'}
-  - {table: contact_decay_balanced/maxima.tsv, where: {reliable: 'True'}, value: observed_bp, by: [condition, reliable_rank], optional: true, label: 'Reliable local maxima of the P(s) log-log derivative (prominence at least 3 times the slope noise), from the shortest distance up, at the log bin'}
-  - {table: contact_decay_balanced/maxima.tsv, where: {reliable: 'False'}, value: prominence_over_noise, by: [condition, observed_bp], optional: true, beside: true, label: 'Local maxima of the P(s) log-log derivative below that reliability: prominence over slope noise (3 or more is reliable), by the log bin of the maximum'}
-  - {table: contact_decay_balanced/ps_peaks.tsv, value: peak_bp, by: [condition], reason: not_evaluable, optional: true, label: 'Second diagonal: the most prominent reliable local peak of P(s) itself (the reading of Gibcus et al. 2018), at'}
-  - {table: contact_decay_balanced/ps_peaks.tsv, where: {selected_reliability: reliable}, value: prominence_over_noise, by: [condition], beside: true, optional: true, reason: not_evaluable, label: 'Second diagonal, local peak of P(s) itself: prominence over its local noise (3 or more is reliable)'}
-  - {table: contact_decay_balanced/ps_maxima.tsv, where: {reliable: 'True'}, value: observed_bp, by: [condition, reliable_rank], optional: true, label: 'Reliable local peaks of P(s) itself (prominence at least 3 times the local noise), from the shortest distance up, at the log bin'}
+  - {table: contact_decay_balanced/ps_peaks.tsv, where: {counts: balanced}, value: peak_bp, by: [condition], reason: not_evaluable, optional: true, label: 'Second diagonal (the primary reading, a local peak of P(s) itself as Gibcus et al. 2018 read it; balanced contacts over valid pairs): the most prominent reliable local peak of P(s), at'}
+  - {table: contact_decay_balanced/ps_peaks.tsv, where: {counts: balanced, selected_reliability: reliable}, value: prominence_over_noise, by: [condition], beside: true, optional: true, reason: not_evaluable, label: 'Second diagonal, local peak of P(s) itself: prominence over its local noise (3 or more is reliable)'}
+  - {table: contact_decay_balanced/ps_maxima.tsv, where: {counts: balanced, reliable: 'True'}, value: observed_bp, by: [condition, reliable_rank], optional: true, label: 'Reliable local peaks of P(s) itself (prominence at least 3 times the local noise), from the shortest distance up, at the log bin'}
+  - {reading: 'ps_counts:raw', table: contact_decay_balanced/ps_peaks.tsv, where: {counts: raw}, value: peak_bp, by: [condition], reason: not_evaluable, optional: true, label: 'Second diagonal, sensitivity to the counts: the most prominent reliable local peak of P(s) from raw mapped counts over possible pairs (the P(s) Gibcus et al. 2018 describe), at'}
+  - {reading: 'ps_counts:raw', table: contact_decay_balanced/ps_peaks.tsv, where: {counts: raw, selected_reliability: reliable}, value: prominence_over_noise, by: [condition], beside: true, optional: true, reason: not_evaluable, label: 'Second diagonal on raw counts over possible pairs: prominence over its local noise (3 or more is reliable)'}
+  - {reading: 'ps_counts:raw', table: contact_decay_balanced/ps_maxima.tsv, where: {counts: raw, reliable: 'True'}, value: observed_bp, by: [condition, reliable_rank], optional: true, label: 'Reliable local peaks of P(s) from raw counts over possible pairs, from the shortest distance up, at the log bin'}
+  - {reading: 'second_diagonal:derivative_remark', table: contact_decay_balanced/peaks.tsv, where: {selected_reliability: reliable}, value: peak_bp, by: [condition], reason: not_evaluable, label: 'Remark (the derivative reading, not the second diagonal): selected peak of the P(s) log-log derivative at (the highest reliable local maximum)'}
+  - {reading: 'second_diagonal:derivative_remark', table: contact_decay_balanced/peaks.tsv, where: {selected_reliability: not_reliable}, value: peak_bp, by: [condition], reason: not_evaluable, label: 'Remark (the derivative reading, not the second diagonal): selected peak of the P(s) log-log derivative at, NOT RELIABLE (no local maximum of the derivative reaches 3 times the slope noise, so this is the highest bump, one the curve''s own scatter can make: not a feature)'}
+  - {reading: 'second_diagonal:derivative_remark', table: contact_decay_balanced/peaks.tsv, where: {selected_reliability: no_peak}, value: peak_bp, by: [condition], reason: not_evaluable, label: 'Remark (the derivative reading, not the second diagonal): selected peak of the P(s) log-log derivative at (none found)'}
+  - {reading: 'second_diagonal:derivative_remark', table: contact_decay_balanced/peaks.tsv, value: peak_slope, by: [condition], beside: true, reason: not_evaluable, label: 'Remark, derivative peak: slope at the peak'}
+  - {reading: 'second_diagonal:derivative_remark', table: contact_decay_balanced/peaks.tsv, where: {selected_reliability: reliable}, value: prominence_over_noise, by: [condition], beside: true, optional: true, reason: not_evaluable, label: 'Remark, derivative peak: prominence over slope noise (3 or more is reliable)'}
+  - {reading: 'second_diagonal:derivative_remark', table: contact_decay_balanced/peaks.tsv, where: {selected_reliability: not_reliable}, value: prominence_over_noise, by: [condition], beside: true, optional: true, reason: not_evaluable, label: 'Remark, derivative peak, NOT RELIABLE: prominence over slope noise (3 or more is reliable)'}
+  - {reading: 'second_diagonal:derivative_remark', table: contact_decay_balanced/maxima.tsv, where: {reliable: 'True'}, value: observed_bp, by: [condition, reliable_rank], optional: true, label: 'Remark, derivative maxima: reliable local maxima of the P(s) log-log derivative (prominence at least 3 times the slope noise), from the shortest distance up, at the log bin'}
+  - {reading: 'second_diagonal:derivative_remark', table: contact_decay_balanced/maxima.tsv, where: {reliable: 'False'}, value: prominence_over_noise, by: [condition, observed_bp], optional: true, beside: true, label: 'Remark, derivative maxima: local maxima of the P(s) log-log derivative below that reliability: prominence over slope noise (3 or more is reliable), by the log bin of the maximum'}
 golden: [decay_curve]
+readings:
+  second_diagonal:
+    kind: school
+    says: the curve the second diagonal is read from, P(s) itself or its log-log derivative
+    options:
+    - name: ps_peak
+      says: the most prominent reliable local peak of P(s) itself, the reading Gibcus et al. 2018 took ("a local peak at ~3 Mb" at 15 min, "~12 Mb" at 60 min)
+      why: it is the paper's own reading of the second diagonal; the derivative peak is a different curve (the loop-size reading) and a remark here
+      sets: {}
+      source:
+        paper: gibcus2018
+        where: 'main text, Fig. 3A: the second diagonal is "clearly observed in P(s) plots as a local peak"'
+      cost: none
+      default: true
+    - name: derivative_remark
+      says: the selected peak of the log-log derivative of P(s) (the loop-size signature), printed as a remark beside the second diagonal
+      sets: {}
+      source:
+      - {paper: gassler2017, where: 'Fig. EV4 uses the maximum slope as a loop-size proxy'}
+      - {paper: abramo2019, where: 'Fig. 5b interprets local maxima in the log derivative'}
+      cost: none
+      computed: beside
+  ps_counts:
+    kind: sensitivity
+    says: the counts P(s) is made of, balanced contacts over valid pairs or raw mapped counts over possible pairs
+    options:
+    - name: balanced
+      says: the balanced contacts over the valid pairs, the reading of the rest of the library
+      sets: {}
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'expected_cis on the balanced weights (balanced.sum over n_valid), cooltools'' practice and the library''s reading of every contact decay'
+      cost: none
+      default: true
+    - name: raw
+      says: the raw mapped counts over the possible pairs, the P(s) Gibcus et al. 2018 describe
+      sets: {}
+      source:
+      - {paper: gibcus2018, where: 'P(s) from raw counts divided by possible pairs, as registered in the library; the Methods supplement could not be fetched in 4b (see the report), so the wording is the registered reference'}
+      - {tool: cooltools, version: 0.7.0, where: 'expected_cis with clr_weight_name=None masks no bad bin: n_valid is the number of possible pairs of the diagonal'}
+      cost: cheap
+      computed: beside
 parameters:
   bin_size:
     level: runtime_slot
@@ -153,13 +200,6 @@ parameters:
       source:
       - {paper: gassler2017, where: 'Fig. EV4 uses the maximum slope as a loop-size proxy, with no reliability rule.'}
       - {library: 'The rule before 4b DECAY: the highest interior local maximum, reliable or not.'}
-  ps_counts:
-    level: runtime_slot
-    default: balanced
-    source: {library: 'The P(s) of the P(s)-peak reading is the balanced curve the rest of this measure reads (one expected computation, one balancing); the library reads every contact decay on balanced contacts.'}
-    alternatives:
-    - value: raw
-      source: {paper: gibcus2018, where: 'P(s) from raw counts divided by possible pairs, as registered in the library; the Methods supplement could not be fetched in 4b, so the wording is the registered reference and the says text above.'}
   decay_derivative_peak.ps_bin_ratio:
     level: locked
     default: 1.12
@@ -184,3 +224,7 @@ parameters:
     level: runtime_slot
     default: null
     source: {paper: gibcus2018, where: 'Figures 2–3 use P(100 kb)=1. The default retains the unscaled cooltools values.'}
+label: alternative
+label_basis:
+  paper: [lieberman_aiden2009, open2c2024]
+  says: the P(s) curve of cooltools expected_cis

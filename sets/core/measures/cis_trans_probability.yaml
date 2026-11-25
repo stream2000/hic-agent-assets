@@ -20,9 +20,11 @@ source:
 fragment: cis-trans-probability
 output: probabilities
 secondary_outputs:
+- {fragment: cis-trans-probability, output: plateau}
+- {fragment: cis-trans-probability, output: cis_vs_trans}
 - {fragment: cis-trans-probability, output: trans_pairs}
 - {fragment: cis-trans-probability, output: trans_baselines}
-depends: [cis_trans_probability]
+depends: [cis_trans_probability, cis_trans_plateau]
 baselines:
 - Per focal chromosome, maximum, pooled aggregate and minimum over its trans partners.
 - Mean across unordered trans chromosome pairs in scope.
@@ -30,6 +32,9 @@ primary: Per-sample linear cis distance curve with trans baselines in counts per
 secondary:
 - Raw numerator and length-product denominator for every trans pair.
 - Trans baselines per chromosome across the full scope.
+- Per chromosome, the distance at which the cis curve stops falling (plateau table: the first band from which the smoothed log-log slope is no steeper than -0.25), or the reason it does not.
+- Per chromosome, whether and where cis reaches the trans level, and the cis / trans ratio at the longest measurable distance (cis_vs_trans table).
+- Per chromosome, the partner with the highest and the lowest trans probability (a ranking by contacts per bp², not by O/E).
 verdict: none
 fixed:
   cis denominator: (chromosome length − midpoint of the 1 Mb distance band) × 1 Mb
@@ -48,8 +53,16 @@ delivers:
   columns: [sample, condition, chrom1, chrom2, observed, possible_bp2, trans_probability]
 - quantity: Trans baselines by chromosome and mean from all pairs
   table: cis_trans_probability/trans_baselines.tsv
-  columns: [sample, condition, chrom, trans_max, trans_aggregate, trans_min, trans_mean]
-  note: 'Each chromosome in scope gets its partner baselines, including chromosomes without supported cis distance bands.'
+  columns: [sample, condition, chrom, trans_max, trans_aggregate, trans_min, trans_mean, trans_max_partner, trans_min_partner]
+  note: 'Each chromosome in scope gets its partner baselines, including chromosomes without supported cis distance bands. trans_max_partner and trans_min_partner name the partner with the highest and the lowest trans probability (contacts per bp² over the product of the two chromosome lengths, the quantity of Fig. 2A). This is a PROBABILITY ranking. It is not the O/E ranking of chromosome_pair_enrichment, which divides by the two chromosomes'' trans totals and can order the partners differently.'
+- quantity: Distance at which the cis curve stops falling (the plateau)
+  table: cis_trans_probability/plateau.tsv
+  columns: [sample, condition, chrom, plateau_reached, plateau_distance_bp, plateau_slope, max_slope_after, level_span_factor, cis_contacts_at_plateau, last_distance_bp, last_slope, slope_window_factor, max_decay_slope, min_level_span, min_band_contacts, n_bands, n, not_evaluable]
+  note: 'One row per sample and focal chromosome. The slope is that of log10 cis probability on log10 distance, fitted over the bands within a factor slope_window_factor (1.25) of each band. The plateau (Lieberman-Aiden et al. 2009 Fig. 2A legend: "decreases as a function of genomic distance ... eventually reaching a plateau at ~90M" on chromosome 1) is where the decay stops: the midpoint (bp) of the first band from which the slope is never again below -max_decay_slope (0.25) up to the longest measurable band (the last band with at least min_band_contacts, 100, contacts), over a span of at least min_level_span (1.5x) in distance. plateau_slope is the median slope there and level_span_factor the span; max_slope_after is the largest slope after it, so a chromosome whose cis curve rises again at its far end shows it. A curve still falling at its longest measurable band, or no steeper over a shorter span, has no plateau: plateau_reached is false and not_evaluable says why. The window, the slope limit, the span and the contact minimum are library choices, none tuned to a distance. One map gives one distance, with no interval.'
+- quantity: Where cis reaches the trans level, and the cis / trans ratio at the longest measurable distance
+  table: cis_trans_probability/cis_vs_trans.tsv
+  columns: [sample, condition, chrom, trans_aggregate, cis_reaches_trans, cis_reaches_trans_distance_bp, cis_contacts_at_crossing, last_distance_bp, last_cis_contacts, last_cis_over_trans, bands_at_or_below_trans, n_bands, min_band_contacts, n, reason, ratio_reason]
+  note: 'One row per sample and focal chromosome. cis_reaches_trans is the first band (midpoint, bp) whose cis probability is at most the pooled trans probability; this is NOT the plateau. On a chromosome whose cis curve stays above the trans level there is no distance and reason says so: that is the territory finding of the paper ("Even at distances greater than 200 Mb, I_n(s) is always much greater than the average contact probability between different chromosomes"), read in last_cis_over_trans, the ratio at the longest band with at least min_band_contacts (100) contacts (last_distance_bp, last_cis_contacts), with bands_at_or_below_trans counting the measurable bands that are not above the trans level (0: cis is above trans at every measurable distance). reason explains a blank crossing distance; ratio_reason a blank ratio.'
 limits:
 - text: 'Requires two or more chromosomes in scope and a fixed matrix grid of 1 Mb or finer. Juicer maps use the engine’s cooler conversion.'
   when: {}
@@ -59,7 +72,9 @@ summary:
   rows:
   - {table: cis_trans_probability/probabilities.tsv, value: cis_probability, by: [chrom, distance_mid_bp, condition], label: Cis contact probability by distance band (raw contacts per bp squared)}
   - {table: cis_trans_probability/trans_baselines.tsv, value: trans_aggregate, by: [chrom, condition], label: Pooled trans probability of each chromosome (raw contacts per bp squared)}
-  - {table: cis_trans_probability/trans_baselines.tsv, value: trans_max, by: [chrom, condition], beside: true, label: Highest trans probability of any partner}
+  - {table: cis_trans_probability/plateau.tsv, value: plateau_distance_bp, by: [chrom, condition], key: true, reason: not_evaluable, unit: bp (midpoint of the distance band), label: Distance (bp) from which the cis curve stops falling (the plateau)}
+  - {table: cis_trans_probability/cis_vs_trans.tsv, value: last_cis_over_trans, by: [chrom, condition], key: true, reason: ratio_reason, unit: ratio of the cis probability at the longest measurable distance to the pooled trans probability, beside: true, label: Cis / trans probability at the longest measurable distance}
+  - {table: cis_trans_probability/cis_vs_trans.tsv, value: bands_at_or_below_trans, by: [chrom, condition], reason: ratio_reason, unit: distance bands among those with at least min_band_contacts contacts, beside: true, label: Measurable distance bands where the cis probability is at or below the pooled trans probability (0 = cis stays above trans)}
 golden: [cis_trans_probability]
 parameters:
   bin_size:

@@ -115,3 +115,7 @@ parameters:
       tool: cooler
       version: 0.9.3
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+label: alternative
+label_basis:
+  paper: [crane2015]
+  says: the Pearson correlation of insulation tracks

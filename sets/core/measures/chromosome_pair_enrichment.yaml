@@ -38,11 +38,16 @@ secondary_outputs:
 - fragment: chromosome-pairs
   output: change
   needs_control: optional
+- fragment: chromosome-pairs
+  output: blocks
+- fragment: chromosome-pairs
+  output: block_members
 needs:
   samples: 1
 depends:
 - chromosome_pair_contacts
 - chromosome_pair_change
+- chromosome_pair_blocks
 bias: 'The expected removes each chromosome''s overall trans propensity (small, gene-rich chromosomes have more trans
   contacts), so an O/E of 1 means "as the two chromosomes'' own trans totals predict", not "as their sizes predict".
   Copy-number changes and translocations raise the O/E of the chromosomes involved (a translocation shows as a strong
@@ -56,6 +61,7 @@ primary: O/E of every pair of analysed chromosomes per sample (pairs table)
 secondary:
 - each chromosome's cis and trans contacts and trans fraction (chromosomes table)
 - per condition, the pooled pair O/E against the control's as a log2 ratio (change table)
+- per sample, the block of chromosomes that contact each other most (average-linkage clustering of the pair O/E): its members, the mean O/E inside over the mean O/E of the pairs with one chromosome inside, and two label-permutation p values (blocks and block_members tables)
 not_primary: 'No test of a change and no cutoff for "enriched": the change table is descriptive; read it against the
   replicate spread of the pairs table.'
 verdict: none
@@ -118,10 +124,45 @@ delivers:
   note: 'Raw counts are summed within each condition before calculating O/E, so each replicate is weighted by its
     sequencing depth. The control is pooled the same way. Not written without a control condition (on a dataset of
     one condition it does not apply).'
+- quantity: The block of chromosomes that contact each other most
+  table: chromosome_pairs/blocks.tsv
+  columns:
+  - sample
+  - condition
+  - n_chroms
+  - n_block
+  - block_chroms
+  - mean_oe_within
+  - mean_oe_between
+  - oe_ratio
+  - null_mean_label
+  - p_label
+  - null_mean_selected
+  - p_selected
+  - p_floor
+  - B
+  - seed
+  - min_block_size
+  - max_block_share
+  - selected_by
+  - n
+  - min_n
+  - not_evaluable
+  note: 'One row per sample: the node of the average-linkage tree of -log2 O/E with the largest ratio of its mean O/E inside to the mean O/E of the pairs with one chromosome inside (oe_ratio), among nodes of min_block_size chromosomes up to max_block_share of those analysed; selected_by says so. p_label: B random sets of the same size (is a set of this size unusual; it does not count that the set was picked, so it is the optimistic p). p_selected: the pair O/E shuffled over the pairs, clustered again and the best node picked by the same rule. Both p are (1 + b) / (1 + B), never below p_floor. n is the number of chromosomes, not of replicates: one map gives a block and no interval.'
+- quantity: Members of the block
+  table: chromosome_pairs/block_members.tsv
+  columns:
+  - sample
+  - condition
+  - chrom
+  - in_block
+  note: 'One row per sample and analysed chromosome: whether it is in the block of blocks.tsv. Empty for a sample whose block was not evaluable (not_evaluable in blocks.tsv says why).'
 limits:
 - text: 'At least two analysed chromosomes. The default analysis chromosomes are every chromosome the matrices cover
     except chrY and chrM (Lieberman-Aiden et al. 2009 Fig. 2B: 1-22 and X), not the autosomes the other quality
     checks read; pair_chroms (or chroms) changes them.'
+  when: {}
+- text: 'The block needs at least twice min_block_size (default 3, so six) analysed chromosomes and an O/E above 0 for every pair; otherwise blocks.tsv has the row with the reason and no block. One map gives one block: its p values describe how unusual it is among chromosome sets of this matrix, not the spread between replicates, and no interval is given.'
   when: {}
 - text: 'One number per chromosome pair: it says nothing about which regions of the two chromosomes contact each other
     (use a contact map of the two chromosomes for that).'
@@ -133,4 +174,6 @@ summary:
   rows:
   - {table: chromosome_pairs/pairs.tsv, value: oe, by: [chrom1, chrom2, condition], label: Chromosome-pair O/E (observed over expected contacts)}
   - {table: chromosome_pairs/chromosomes.tsv, value: trans_fraction, by: [chrom, condition], label: Trans fraction of each chromosome}
+  - {table: chromosome_pairs/blocks.tsv, value: oe_ratio, by: [condition], reason: not_evaluable, unit: 'ratio of mean O/E (inside the block over the pairs with one chromosome inside)', label: Block of chromosomes that contact each other most (mean O/E inside over the mean O/E of the pairs with one chromosome inside)}
+  - {table: chromosome_pairs/blocks.tsv, value: p_selected, by: [condition], beside: true, reason: not_evaluable, unit: 'probability (empirical p, never below 1 / (B + 1))', label: Chance of a block this strong in a matrix with the pair O/E shuffled (clustering and pick repeated)}
   headline: {extremes: [max, min]}

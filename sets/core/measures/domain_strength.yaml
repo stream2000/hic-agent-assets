@@ -414,3 +414,7 @@ id_parts:
     note: 'the fixed domains lie between adjacent positions of the pooled control: domain_ends = the ends of the control
       replicates'' registered domain calls (files.features.tad), called = boundaries called on the pooled control map at
       each window; both depth branches read the same positions; arrowhead_pooled = the control''s Arrowhead domains, called on each replicate''s .hic and pooled (D104)'
+label: alternative
+label_basis:
+  paper: [dixon2012]
+  says: mean intra-domain observed/expected

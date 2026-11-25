@@ -1,7 +1,7 @@
 format: 1
 kind: fragment
 name: loop-length-change
-does: 'Measures loop length change: the median distance between the anchor midpoints of the loops each sample calls itself after deduplication, |log2(L_b / L_a)| for every pair of samples, passed to the replicate-versus-replicate verdict. Secondary reading: the loop size P(s) shows (loop_size_from_decay, the distance where the P(s) log-log derivative peaks, read off the expected table the loop strength computes), |log2(Pb / Pa)| for every pair, judged by the same rule; it does not count called loops, so it depends little on depth.'
+does: 'Measures loop length change: the median distance between the anchor midpoints of the loops each sample calls itself after deduplication, |log2(L_b / L_a)| for every pair of samples, passed to the replicate-versus-replicate verdict. The P(s) loop-size reading (Gassler 2017, Gibcus 2018): the loop size P(s) shows (loop_size_from_decay, the distance where the P(s) log-log derivative peaks, read off the expected table the loop strength computes), |log2(Pb / Pa)| for every pair, judged by the same rule; it does not count called loops, so it depends little on depth.'
 inputs:
   summary: {type: metric_table}
   expected: {type: expected_table}
@@ -10,7 +10,7 @@ parameters:
   depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
 - {id: pairs, operator: sample_pair_difference, in: {values: summary}, params: {value: loop_length_median_bp, difference: abs_log2_ratio, result_key: loop_length}}
-- {id: size, operator: loop_size_from_decay, in: {expected: expected, matrices: matrices}, params: {depth_seed: $depth_seed}, why: 'Secondary reading of loop length: the loop size P(s) shows (Gassler 2017, Gibcus 2018), from the expected table the loop strength computes, so nothing is recomputed; it does not depend on how many long loops a deeper sample calls.'}
+- {id: size, operator: loop_size_from_decay, in: {expected: expected, matrices: matrices}, params: {depth_seed: $depth_seed}, why: 'The P(s) loop-size reading of loop length (Gassler 2017, Gibcus 2018): the loop size P(s) shows, from the expected table the loop strength computes, so nothing is recomputed; it does not depend on how many long loops a deeper sample calls.'}
 - {id: size_pairs, operator: sample_pair_difference, in: {values: size.peaks}, params: {value: peak_bp, difference: abs_log2_ratio, result_key: loop_size_from_decay}}
 outputs:
   pairs: {type: metric_table, from: pairs}

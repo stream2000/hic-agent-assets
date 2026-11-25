@@ -1,6 +1,11 @@
 kind: measure
 measure: boundary_consensus_retention
 title: Retention of replicate-consensus boundaries
+depth_sensitive:
+  sensitive: true
+  compares_depths: true
+  basis: made of called boundaries (a consensus set is the boundaries every selected replicate calls), whose number follows depth (245 -> 288 at 8-fold lower depth in a small-data downsampling test), so a condition with deeper replicates has more consensus boundaries and its share in the other differs with it
+  source: 'Forcato et al. 2017; downsampling on small data: lab report, not public (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
 family: boundary_retention
 says: 'Compare a consensus boundary set from each condition. Within a chromosome, cluster evaluable replicate
   calls starting at the leftmost unused call, with a maximum span of one bin by default. A cluster must have a
@@ -424,3 +429,7 @@ id_parts:
     - when: {registered_sample_boundaries: 'on', boundary_depth_seeds: 'off'}
       kind: registered
     - kind: called
+label: alternative
+label_basis:
+  paper: [crane2015]
+  says: boundaries called on the insulation score of replicate-consensus sets

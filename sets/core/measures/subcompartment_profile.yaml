@@ -1,0 +1,122 @@
+kind: measure
+measure: subcompartment_profile
+family: class_profile
+title: Profile of each class on the data's own marks, and its name where the profile earns one
+computes: 'Per class and registered mark: the class median over the genome-wide median, the rank-sum of the class against all other intervals, the class overlap with each interval set (NADs, LADs) against a circular-shift null, the Benjamini-Hochberg q over class x mark, and the provenance of the mark; and a name A1, A2, B1, B2 or B3 only where a stated rule matches.'
+says: 'What each class of a labelled partition (for example the subcompartment classes of subcompartment_states) looks like on the marks the dataset provides, and whether that profile is enough to give the class a name. For each signal track (histone marks, replication timing, lamin) the class median over the genome-wide median and the two-sided rank-sum of the class against all other intervals; for each interval set (NADs, LADs) the bases the class shares with it over the same count when the class is moved at random along the genome (circular shift); a Benjamini-Hochberg q over every class x mark of a partition; the direction of the class on the mark (up, down, none) at q below the threshold. A class is named A1, A2, B1, B2 or B3 only when the profile fits exactly one of the rules taken from the paper''s description of the classes (B1 H3K27me3-rich and H3K36me3-poor; B2 NAD-enriched; B3 NAD-depleted without H3K27me3; A1 and A2 the two A-side classes told apart by H3K9me3 and S2 replication, A2 higher), and no other class fits the same name; otherwise it stays unassigned and the reason says what the data lacked or did not separate. Every mark carries the cell it is declared from beside the cell of the classes: a mark of another cell line is a reference-line measurement (provenance reference_line), not the classes'' own.'
+user_says:
+- name the subcompartment classes from the chromatin marks, lamina and NAD association, not from labels
+- which class is lamina or NAD enriched, and which is depleted
+- profile each cluster by histone marks, replication timing and NADs against the genome-wide median
+unit: class-to-genome median ratio; fold over a circular-shift null; q and p dimensionless
+sample_quantity: one class on one mark
+sample_unit: ratio or fold
+sign: none
+source:
+  paper: [rao2014]
+  tool: 'scipy.stats.mannwhitneyu (class_comparison); regioneR circularRandomizeRegions (association_null); Benjamini-Hochberg 1995'
+fragment: class-profile
+output: names
+secondary_outputs:
+- {fragment: class-profile, output: profile}
+- {fragment: class-profile, output: pairs}
+- {fragment: class-profile, output: tests}
+- {fragment: class-profile, output: class_null}
+bind_inputs:
+  profile_segments: {from: subcompartment_states.class_segments, selector: profile_class_sets, label: classes}
+  profile_mapping: {from: subcompartment_states.subcompartment_mapping, selector: profile_class_sets, label: sides}
+depends: [bin_signal, class_comparison, association_null, class_profile]
+primary: One row per class with its side, its name (or unassigned with the reason) and the evidence and its provenance
+secondary:
+- One row per class and mark with the estimate, p, Benjamini-Hochberg q, direction and provenance
+- The class-with-class rank-sum behind the A1 and A2 split
+- The class-versus-rest table and the overlap null the profile is built from
+baselines: [Median of all intervals of the same signal, and the mean overlap when the class is moved at random]
+verdict: none
+qualifiers: []
+bias: 'Intervals are taken as independent for p, so p is optimistic on a genome-wide partition (almost any difference is significant): the estimate and the rank-sum auc carry the size. A direction needs q below the threshold only, with no effect-size floor, so a class slightly above the genome-wide median on a mark that every class differs on can still be called up. The names follow the paper''s qualitative description of each class; a profile that fits none, or two classes at once, is left unassigned rather than forced.'
+fixed:
+  tests: 'Each class against all other intervals of the partition: the covered-base mean of the class intervals on each track, the two-sided Mann-Whitney U (scipy defaults), the median ratio to the median of all measured intervals of that track (Rao 2014 V.b.2).'
+  overlap: 'Bases of the class inside the interval set over the mean of the same count when the class''s intervals are moved by one random offset per chromosome (circular shift, spacing and widths kept); the empirical two-sided p (1 + b) / (1 + B).'
+  multiple_testing: 'Benjamini-Hochberg over every class x mark of one partition, separately for the rank-sum family and the overlap family.'
+  rules: 'B1: B side, H3K27me3 up, H3K36me3 down. B2: B side, NAD up. B3: B side, NAD down, H3K27me3 not up. A1 and A2: exactly two classes on the A side, told apart by the marks among H3K9me3 and S2 replication that pass q (A2 higher in each; they must agree).'
+golden: [subcompartment_profile]
+parameters:
+  bin_size:
+    level: runtime_slot
+    default: 1
+    source: {library: 'The class intervals are read at their own coordinates; the value is not used.'}
+  profile_class_sets:
+    level: runtime_slot
+    default: []
+    source: {library: 'Caller selects a labelled partition or composes with subcompartment_states.'}
+  profile_annotation_sets:
+    level: runtime_slot
+    default: []
+    source: {library: 'Caller selects the interval sets (NADs, LADs); none = no overlap rows.'}
+  profile_mapping_sets:
+    level: runtime_slot
+    default: []
+    source: {library: 'Caller selects a table giving each class its side; composed with subcompartment_states the side comes from its mapping.'}
+  profile_q_threshold:
+    level: runtime_slot
+    default: 0.05
+    source: {library: 'Rao 2014 V.b.2 names the rank-sum and the permuted NAD ratio but states no threshold; 0.05 is the conventional Benjamini-Hochberg level.'}
+  signal_sets:
+    level: runtime_slot
+    default: []
+    source: {library: 'Caller selects the signal tracks (histone marks, replication timing, lamin) the classes are measured on; none = no signal rows.'}
+  null_draws:
+    level: runtime_slot
+    default: 1000
+    source: {library: 'random placements of the spatial null of each class; 1,000 is the count the sources use (Nakato 2023); the p cannot go below 1/(null_draws + 1)'}
+  null_seed:
+    level: runtime_slot
+    default: 0
+    source: {library: 'seed of the spatial null, for reproducibility'}
+delivers:
+- quantity: Side, name and evidence of each class
+  table: class_profile/names.tsv
+  columns: [sample, condition, class, side, name, name_status, name_reason, evidence, n_evidence, evidence_provenance, runner_up, class_cell]
+  note: 'One row per class. name is A1, A2, B1, B2 or B3 when exactly one stated rule matches and no other class matches the same name; otherwise name is empty, name_status is unassigned and name_reason says what the data lacked (a mark no track measures, a side the class does not have) or did not separate. evidence lists each mark that decided the name with its direction, estimate, q, track, the cell the track declares and its provenance; evidence_provenance is reference_line when any deciding mark is from another cell line than the classes (the name then rests on that reference line, not on the classes'' own measurement), cell_not_declared when a deciding mark declares no cell, same_cell otherwise.'
+- quantity: Each class on each mark
+  table: class_profile/profile.tsv
+  columns: [sample, condition, class, track, track_kind, feature, partition, estimate, estimate_kind, estimate_unit, auc, p, q, q_family, direction, n_class, track_cell, class_cell, provenance]
+  note: 'One row per class and mark. estimate is, for a signal, the class median over the median of all intervals when the track is on a positive scale (estimate_kind says ratio), and the class median minus the median of all intervals in the track''s own units when it is not (a log-ratio or standardised track by its declared unit, a track with values below zero, or a genome-wide median not above zero; estimate_kind says difference and estimate_unit the unit; never called a ratio) or the bases shared with the interval set over their mean when the class is moved at random (partition is the fit). q is Benjamini-Hochberg over every class x mark of the partition, separately for the rank-sum and overlap families. direction is up or down when q passes and the rank-sum side and the ratio agree, none when q does not pass, conflict when they disagree. provenance is same_cell, reference_line (the track declares another cell than the classes) or cell_not_declared.'
+- quantity: A1 against A2 on the separating marks
+  table: class_profile/pairs.tsv
+  columns: [sample, class_x, class_y, track, feature, n_x, n_y, auc_x_above_y, p, q, higher]
+  note: 'Rank-sum of one A-side class against the other on H3K9me3 and S2 replication, q over the pair x mark rows; empty unless exactly two classes are on the A side.'
+- quantity: Class against all other intervals on each signal
+  table: class_comparison/class_profile_tests.tsv
+  columns: [sample, condition, signal, signal_unit, signal_normalization, interval_sample, value, class_a, class_b, n_a, n_b, n_missing, n_unclassified, mean_a, mean_b, median_a, median_b, median_difference, mean_difference, U, p, auc, not_evaluable, spearman_rho, spearman_p, reference_condition, reference_median, median_ratio, median_difference_to_reference, estimate_kind, estimate_unit]
+  note: 'The class-versus-rest table the profile reads: on a positive scale median_ratio is the class median over the median of all measured intervals of the same signal (reference_median); on a signed scale (a log or standardised unit, a value below zero, or a reference median not above zero) median_ratio is empty and median_difference_to_reference gives the class median minus the reference median in the track units (estimate_kind, estimate_unit).'
+- quantity: Overlap of each class with each interval set against a circular-shift null
+  table: association_null/class_profile_overlap.tsv
+  columns: [analysis, statistic, method, alternative, sample, condition, against_sample, against_condition, against, class, partition, tolerance_bins, tolerance_bp, observed, null_mean, null_low, null_high, fold, difference, effect, effect_kind, p, p_above, p_below, p_floor, B, seed, n_observed, n_against, n_dropped_outside_universe, unit, source, not_evaluable]
+  note: 'Bases of the class inside the interval set (observed), the mean when the class is moved at random (null_mean), the fold over it and the empirical p on each side.'
+summary:
+  nulls:
+  - {table: association_null/class_profile_overlap.tsv, condition: sample, reference: against, region: class}
+  rows:
+  - {table: class_profile/names.tsv, value: n_evidence, by: [sample, class, side, name, name_status, evidence_provenance], reason: name_reason, label: 'Class name (evidence count; evidence_provenance says where the deciding marks come from)'}
+  - {table: class_profile/profile.tsv, where: {track_kind: [signal], estimate_kind: ['median ratio to the genome-wide median']}, value: estimate, by: [sample, class, track, direction, provenance], reason: direction, label: Class median over the genome-wide median}
+  - {table: class_profile/profile.tsv, where: {track_kind: [signal], estimate_kind: ['median difference from the genome-wide median, in the track units']}, value: estimate, by: [sample, class, track, estimate_unit, direction, provenance], reason: direction, label: 'Class median minus the genome-wide median, in the track units (a signed track)'}
+  - {table: class_profile/profile.tsv, where: {track_kind: [signal], estimate_kind: ['median ratio to the genome-wide median']}, value: q, by: [sample, class, track, direction, provenance], beside: true, label: 'Class median over the genome-wide median: Benjamini-Hochberg q of the rank-sum'}
+  - {table: class_profile/profile.tsv, where: {track_kind: [signal], estimate_kind: ['median difference from the genome-wide median, in the track units']}, value: q, by: [sample, class, track, estimate_unit, direction, provenance], beside: true, label: 'Class median minus the genome-wide median: Benjamini-Hochberg q of the rank-sum'}
+  - {table: class_profile/profile.tsv, where: {track_kind: [interval_overlap]}, value: estimate, by: [sample, class, track, partition, direction, provenance], label: Class overlap with the interval set over its mean under a random placement}
+  - {table: class_profile/profile.tsv, where: {track_kind: [interval_overlap]}, value: q, by: [sample, class, track, partition, direction, provenance], beside: true, label: 'Class overlap over the random placement: Benjamini-Hochberg q'}
+limits:
+- text: 'A mark or interval set whose declared cell is not the cell of the classes is a reference-line measurement: its rows say reference_line, and a name that rests on one says so in evidence_provenance. A NAD or lamina set from another cell line says where that line''s NAD or lamina lies, not the classes'' own association.'
+  when: {}
+  card: true
+- text: 'A class stays unassigned when the marks the rule needs are not in the data (for example no NAD set for B2 and B3, no H3K27me3 for B1), when its profile fits none of the rules or two classes fit the same one, or when the class has no A or B side. No name is forced; the reason is in names.tsv.'
+  when: {}
+  card: true
+- text: 'p is taken with intervals as independent and the circular shift keeps the class''s spacing but not gaps: read the estimate and the direction with q, not q alone.'
+  when: {}
+applies:
+  when: 'a labelled interval partition (subcompartment classes composed in, or one supplied domain set with a name column, profile_class_sets) with registered signal tracks (signal_sets) and/or interval sets (profile_annotation_sets) on the same assembly'
+  not_needed:
+  - 'the marks need not come from the same cells as the classes: each mark says which cell it declares (provenance)'
+  - 'a supplied partition needs no Hi-C map; its classes then have no side and none is named'

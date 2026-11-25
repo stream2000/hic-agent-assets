@@ -68,3 +68,4 @@ family: registered_loop_count
 golden:
 - loop_measures
 parameters: {}
+label: alternative

@@ -202,3 +202,4 @@ summary:
   - {reading: 'region_window:minus1', optional: true, table: region_contact_counts/samples_shifted.tsv, where: {edge_shift_bins: -1}, value: external_cis_per_million, by: [chrom, start, end, region_source, condition], label: External cis contacts per million map contacts (every region one bin narrower)}
   - {reading: 'region_window:minus1', optional: true, table: region_contact_counts/samples_shifted.tsv, where: {edge_shift_bins: -1}, value: external_trans_per_million, by: [chrom, start, end, region_source, condition], label: External trans contacts per million map contacts (every region one bin narrower)}
   - {reading: 'region_window:minus1', optional: true, table: region_contact_counts/samples_shifted.tsv, where: {edge_shift_bins: -1}, value: internal_over_external, by: [chrom, start, end, region_source, condition], label: Internal over external contacts (every region one bin narrower)}
+label: alternative

@@ -75,21 +75,25 @@ AXIS_RULES = {
     'E1': 'the first eigenvector in cooltools eigs_cis order',
     'gc': 'the eigenvector with the largest absolute Spearman ρ with the orientation track',
     'e1_unless_off_axis': ('the first eigenvector in cooltools eigs_cis order, unless its absolute Spearman ρ with the orientation '
-                           'track is below the floor (axis_floor) and another eigenvector beats it by at least the margin '
-                           '(axis_margin)'),
+                           'track is below the floor (axis_floor) or another eigenvector dominates it (its absolute ρ is at least '
+                           'axis_dominance times E1\'s), and that eigenvector beats E1 by at least the margin (axis_margin)'),
 }
 # axis=e1_unless_off_axis: the floor is the library's PC1 floor (quality.yaml requires.orientation, the pc1_orientation check),
 # the margin is a library choice of the same size; both are declared with their source on the operator (structure_overview.yaml)
 AXIS_FLOOR = 0.1
 AXIS_MARGIN = 0.1
+# the dominance clause (a library choice, stated on the operator): an E1 above the floor is still off-axis when another vector
+# correlates with the orientation track at least this many times as strongly and clears it by the margin. 2 separates the fetal
+# pig rows that must stay on E1 (largest ratio 1.54: 0.341 over 0.222) from the rows that must not (3.3 to 4.6)
+AXIS_DOMINANCE = 2.0
 
 
-def choose_axis(abs_rho, axis, floor=AXIS_FLOOR, margin=AXIS_MARGIN):
+def choose_axis(abs_rho, axis, floor=AXIS_FLOOR, margin=AXIS_MARGIN, dominance=AXIS_DOMINANCE):
     """(index of the vector taken, reason) from the absolute Spearman rho of the vectors in eigenvalue order.
 
     E1: always the first. gc: the largest |rho| (ties and undefined values as cooltools _phase_eigs sorts them).
-    e1_unless_off_axis: the first unless |rho_1| < floor and another vector has |rho_k| - |rho_1| >= margin (then the
-    largest of those); an undefined |rho_1| keeps E1."""
+    e1_unless_off_axis: the first unless another vector has |rho_k| - |rho_1| >= margin and either |rho_1| < floor (E1 off
+    axis) or |rho_k| >= dominance x |rho_1| (E1 dominated); then the largest of those. An undefined |rho_1| keeps E1."""
     if axis == 'E1':
         return 0, 'first_in_eigenvalue_order'
     if axis == 'gc':
@@ -98,28 +102,34 @@ def choose_axis(abs_rho, axis, floor=AXIS_FLOOR, margin=AXIS_MARGIN):
     first = abs_rho[0]
     if not np.isfinite(first):
         return 0, 'e1_not_evaluable'
+    clear = [(abs_rho[k], k) for k in range(1, len(abs_rho)) if np.isfinite(abs_rho[k]) and abs_rho[k] - first >= margin]
     if first >= floor:
-        return 0, 'e1_on_axis'
-    others = [(abs_rho[k], k) for k in range(1, len(abs_rho)) if np.isfinite(abs_rho[k]) and abs_rho[k] - first >= margin]
-    if not others:
+        dominant = [pair for pair in clear if pair[0] >= dominance * first]
+        if not dominant:
+            return 0, 'e1_on_axis'
+        return max(dominant, key=lambda pair: (pair[0], -pair[1]))[1], 'e1_dominated_taken'
+    if not clear:
         return 0, 'e1_off_axis_kept'
-    return max(others, key=lambda pair: (pair[0], -pair[1]))[1], 'e1_off_axis_taken'
+    return max(clear, key=lambda pair: (pair[0], -pair[1]))[1], 'e1_off_axis_taken'
 
 
-def axis_note(reason, abs_rho, best, floor=AXIS_FLOOR, margin=AXIS_MARGIN):
+def axis_note(reason, abs_rho, best, floor=AXIS_FLOOR, margin=AXIS_MARGIN, dominance=AXIS_DOMINANCE):
     """The sentence for a region whose axis the rule did not simply leave at E1, or None."""
     first, taken = abs_rho[0], abs_rho[best]
     if reason == 'strongest_rho':
         return f'axis E{best + 1} taken: its |rho| {taken:.3g} is the strongest (E1 {first:.3g})'
     if reason == 'e1_off_axis_taken':
         return f'axis E{best + 1} taken: E1 |rho| {first:.3g} < floor {floor:g} (E{best + 1} {taken:.3g}, margin {margin:g})'
+    if reason == 'e1_dominated_taken':
+        return (f'axis E{best + 1} taken: E1 |rho| {first:.3g} is dominated by E{best + 1} {taken:.3g} '
+                f'(at least {dominance:g} times E1 and {margin:g} above it)')
     if reason == 'e1_off_axis_kept':
         return (f'axis E1 kept although E1 |rho| {first:.3g} < floor {floor:g}: no other vector is above it by the margin '
                 f'{margin:g}')
     return None
 
 
-def gc_axis(vectors, phase_values, axis, floor=AXIS_FLOOR, margin=AXIS_MARGIN):
+def gc_axis(vectors, phase_values, axis, floor=AXIS_FLOOR, margin=AXIS_MARGIN, dominance=AXIS_DOMINANCE):
     """Phase and select one region of row-oriented eigenvectors as cooltools 0.7.0 does.
 
     Returns the order (the vector taken swaps places with the first), the phased vectors in that order, the chosen-order
@@ -127,7 +137,7 @@ def gc_axis(vectors, phase_values, axis, floor=AXIS_FLOOR, margin=AXIS_MARGIN):
     vector by its own eigenvalue rank, the index taken, the reason and the sentence for a region that was not simply E1."""
     rho = np.array([_spearman(vector, phase_values) for vector in vectors], dtype=float)
     abs_rho = np.abs(rho)
-    best, reason = choose_axis(abs_rho, axis, floor, margin)
+    best, reason = choose_axis(abs_rho, axis, floor, margin, dominance)
     order = np.arange(len(vectors))
     order[[0, best]] = order[[best, 0]]
     phased = vectors * np.sign(rho)[:, None]
@@ -135,7 +145,7 @@ def gc_axis(vectors, phase_values, axis, floor=AXIS_FLOOR, margin=AXIS_MARGIN):
                     for i, j in enumerate(order[:2])}
     choice = dict(chosen=best + 1, reason=reason,
                   abs_rho={f'E{i + 1}': float(r) if np.isfinite(r) else None for i, r in enumerate(abs_rho)},
-                  note=axis_note(reason, abs_rho, best, floor, margin))
+                  note=axis_note(reason, abs_rho, best, floor, margin, dominance))
     return order, phased[order], correlations, choice
 
 
@@ -392,6 +402,7 @@ def cooltools_track(ctx, obj, params, backend, axis, inputs=None):
     chosen = {str(name): 1 for name in view.name}
     correlations, choices = {}, {}
     floor, margin = params.get('axis_floor', AXIS_FLOOR), params.get('axis_margin', AXIS_MARGIN)
+    dominance = params.get('axis_dominance', AXIS_DOMINANCE)
     if backend == 'library':
         # before the seed and the eigsh patch below, which only the try/finally restores
         require_track_coverage(clr, phase, view, params['weight'], matrix_source(obj.facts), basis)
@@ -419,7 +430,7 @@ def cooltools_track(ctx, obj, params, backend, axis, inputs=None):
                 frobenius_squared = None
                 coords, values, vectors = compute(region)
                 phase_values = bioframe.select(phase, coords).value.to_numpy()
-                order, phased, rho, choice = gc_axis(vectors, phase_values, axis, floor, margin)
+                order, phased, rho, choice = gc_axis(vectors, phase_values, axis, floor, margin, dominance)
                 name = str(region[3])
                 chosen[name] = int(order[0]) + 1
                 correlations[name] = rho

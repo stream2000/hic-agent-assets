@@ -67,3 +67,7 @@ parameters:
     level: locked
     default: lowest
     source: {tool: GenomeDISCO, version: 1.0.0, where: 'run_all defaults, subsampling=lowest. data_operations.py seeds the draw with 7.'}
+label: alternative
+label_basis:
+  paper: [ursu2018]
+  says: GenomeDISCO random-walk concordance

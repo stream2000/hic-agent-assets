@@ -79,3 +79,5 @@ outputs:
   chromosome_pairs: {type: metric_table, from: chromosome_pairs.pairs, when: $chromosome_pairs}
   chromosome_trans: {type: metric_table, from: chromosome_pairs.chromosomes, when: $chromosome_pairs}
   chromosome_pair_change: {type: metric_table, from: chromosome_pairs.change, when: $chromosome_pairs}
+  chromosome_pair_blocks: {type: metric_table, from: chromosome_pairs.blocks, when: $chromosome_pairs}
+  chromosome_pair_block_members: {type: metric_table, from: chromosome_pairs.block_members, when: $chromosome_pairs}

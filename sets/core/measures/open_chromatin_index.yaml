@@ -74,3 +74,4 @@ limits:
   when: {}
 - text: Computed on fixed map bins from raw pixel counts, not SeqMonk's read-level rolling windows; the SeqMonk median and smoothing are options of its GUI, applied here as the paper describes. The empty- and extreme-window removal of the paper has no published threshold, so oci_max_count is unset by default.
   when: {}
+label: alternative

@@ -243,3 +243,7 @@ parameters:
         tool: juicer_tools
         version: 1.22.01
         where: hiccups -k, square-root vanilla coverage
+label: alternative
+label_basis:
+  paper: [rao2014]
+  says: loops kept between maps

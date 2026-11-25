@@ -259,3 +259,7 @@ summary:
   rows:
   - {table: decay_bin_values/values.tsv, where: {sample: {not: ''}}, value: probability, by: [low_bp, high_bp, condition], contrast: decay_ratio, label: Contact probability P(s) of each sample in each log distance bin}
   effect: log2_ratio
+label: alternative
+label_basis:
+  paper: [lieberman_aiden2009, open2c2024]
+  says: the P(s) ratio by distance

@@ -249,3 +249,7 @@ parameters:
       tool: cooltools
       version: 0.7.0
       where: logbin_expected bins_per_order_magnitude=10 (the default), bin_layout fixed
+label: alternative
+label_basis:
+  paper: [lieberman_aiden2009, open2c2024]
+  says: the P(s) slope in a distance range

@@ -4,7 +4,7 @@ title: Compartment strength
 computes: 'genome-wide A/B separation from a cis saddle: pooled O/E of the AA and BB corners over the AB corners,
   bins grouped by E1 quantiles, all cis distances beyond the masked diagonals (no minimum distance); not the
   sharpness of compartment boundaries, which is compartment_boundary_sharpness'
-says: 'Compartment strength from a cis saddle. The bins are grouped by quantiles of one E1 track, the GC-oriented
+says: 'How well the A and B compartments are separated, from a cis saddle (not whether the same pattern is kept: that is pc1_correlation, and compartment_switching for the intervals that split or merge). The bins are grouped by quantiles of one E1 track, the GC-oriented
   E1 of the pooled control map at full depth (positive = A), the same track for every sample and both depth branches:
   saddle_groups groups (default 50) of equal size between the 0 and 1 quantiles of the finite E1 values over the
   whole view (cooltools digitize, qrange (0, 1)). Saddle cell (i, j) holds the sum and count of cis O/E pixels between
@@ -12,7 +12,7 @@ says: 'Compartment strength from a cis saddle. The bins are grouped by quantiles
   are the corner_bins most extreme groups on each side (default 10, the outer 20%): BB, AA, and AB with BA. Strength
   = pooled O/E of the AA and BB corners / pooled O/E of the AB and BA corners (cooltools saddle_strength at k =
   corner_bins), one number per sample; samples are compared pairwise as |log2(Sa / Sb)|, pairs across conditions
-  against pairs within. Secondary reading (no verdict of its own): the same saddle and strength with each sample
+  against pairs within. The Schwarzer 2017 own-E1 grouping reading (no verdict of its own): the same saddle and strength with each sample
   grouped by its own GC-oriented E1, as Schwarzer 2017 defined it; the card names both groupings and says when they
   move in opposite directions. Distance range: all cis distances beyond the diagonals the balancing masked; there
   is no minimum distance. It measures genome-wide A/B separation; it does not measure how sharp compartment
@@ -20,7 +20,7 @@ says: 'Compartment strength from a cis saddle. The bins are grouped by quantiles
   compartment_boundary_sharpness: a question saying only "compartments stronger or weaker" names neither by itself,
   and the two can move in opposite directions.'
 user_says:
-- has compartment strength changed after treatment, are the A and B compartments still well separated
+- has compartment strength (how well A and B are separated) changed after treatment; whether the same pattern is kept is pc1_correlation or compartment_switching
 - is compartmentalization stronger
 - genome-wide A/B compartment segregation from a saddle plot, AA and BB against AB contacts
 unit: ratio, higher = stronger compartment segregation; the pair difference is the absolute log2 ratio
@@ -32,7 +32,7 @@ source:
   - flyamer2017
   - open2c2024
   tool: cooltools.saddle and cooltools.saddle_strength (corner ratio (AA + BB) / (AB + BA)); saddle (compartment_strength;
-    grouping=own gives the secondary compartment_strength_own_e1)
+    grouping=own gives the own-E1 grouping compartment_strength_own_e1)
   first: schwarzer2017 methods ("We introduce the genome-wide measure of a Hi-C map compartmentalization", AA and
     BB from the top and bottom 20% of eigenvector values, each map by its own eigenvector); cooltools.api.saddle.saddle_strength
     computes the same ratio for k corner groups
@@ -53,6 +53,18 @@ secondary_outputs:
   output: own_strength_pairs
 - fragment: compartment-strength
   output: own_chrom_strength
+- fragment: compartment-strength
+  output: classes
+- fragment: compartment-strength
+  output: product_pairs
+- fragment: compartment-strength
+  output: sign_strength
+- fragment: compartment-strength
+  output: sign_chrom_strength
+- fragment: compartment-strength
+  output: sign_classes
+- fragment: compartment-strength
+  output: sign_pairs
 - fragment: compartment-strength
   output: cells
   when: plots
@@ -78,7 +90,8 @@ secondary:
 - strength per chromosome (region_strength)
 - per-sample strength and the AA, BB and AB corner blocks
 - 'per-sample strength with each sample grouped by its own E1 (saddle_own_e1/strength.tsv, metric compartment_strength_own_e1):
-  the secondary reading, its direction against the control compared on the card'
+  the Schwarzer 2017 own-E1 grouping reading, its direction against the control compared on the card'
+- 'AA x BB / AB^2, the formula of Gu et al. 2026 (class mean contacts, one value per chromosome), beside the corner ratio on every card, per chromosome and genome-wide, with its own replicate ruler: on the same pooled-control corner classes (saddle/classes.tsv, analysis compartment_strength_product_corners; the measure compartment_strength_product is the same number as a measure of its own) and on the paper''s class rule, A = PC1 > 0 and B = PC1 < 0 of each sample''s own E1 (saddle_sign/classes.tsv, analysis compartment_strength_product_sign); the card says when either moves the other way from the corner ratio'
 verdict:
   by: pair_contrast
   value: difference
@@ -98,8 +111,30 @@ verdict:
     result_key: compartment_strength_own_e1
     split_half_method: {compartment_method: cooltools}
     output: own_strength_pairs
-    note: the secondary reading (each sample grouped by its own E1) judged by the same replicate rule; the card
+    note: the Schwarzer 2017 own-E1 grouping reading (each sample grouped by its own E1) judged by the same replicate rule; the card
       reads the primary verdict and says when the two readings are graded differently (readings)
+  product_corners:
+    by: pair_contrast
+    value: difference
+    direction: distance
+    directional: false
+    within: both
+    result_key: compartment_strength_product_corners
+    split_half_method: {compartment_method: cooltools}
+    output: product_pairs
+    note: AA x BB / AB^2 of the pooled-control corner classes judged by the same replicate rule as the corner ratio; the
+      card reads the primary verdict and says when the two formulas are graded differently or move the other way (readings)
+  product_sign:
+    by: pair_contrast
+    value: difference
+    direction: distance
+    directional: false
+    within: both
+    result_key: compartment_strength_product_sign
+    split_half_method: {compartment_method: cooltools}
+    output: sign_pairs
+    note: AA x BB / AB^2 on the sign classes of each sample's own E1 (the paper's class rule) judged by the same replicate
+      rule; the card reads the primary verdict and says when it is graded differently or moves the other way (readings)
 qualifiers: []
 fixed:
   grouping track: GC-oriented E1 of the pooled control map at full depth (positive = A), one track for every sample
@@ -188,7 +223,32 @@ delivers:
   - value
   note: 'metric: compartment_strength, and AA, BB, AB corner sum, count and mean (AB is the highest-E1 groups x
     the lowest; BA is its mirror and has the same values in a cis saddle).'
-- quantity: Compartment strength per sample, each sample grouped by its own E1 (secondary reading)
+- quantity: 'AA x BB / AB^2 per sample and chromosome, each sample grouped by its own E1 (Gu 2026 formula on the own E1 classes of each sample, the corner means of the quantile groups)'
+  when: saddle_groupings has own
+  table: saddle_own_e1/classes.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - region
+  - low_bp
+  - high_bp
+  - AA_mean
+  - BB_mean
+  - AB_mean
+  - AA_count
+  - BB_count
+  - AB_count
+  - AA_over_AB
+  - BB_over_AB
+  - strength_product
+  - not_evaluable
+  note: 'The Schwarzer 2017 own-E1 grouping reading: the corner groups are the extreme quantile groups of each sample''s own E1 (not the pooled control''s, and
+    not the sign classes of saddle_sign/classes.tsv); region genome = all chromosomes (corner sums added, then divided); low_bp 0
+    and high_bp -1 = every cis distance. strength_product = AA_mean x BB_mean / AB_mean^2; not_evaluable says why a chromosome
+    has no value. No summary row reads it: it is the own-E1 grouping reading''s table, for a script.'
+- quantity: Compartment strength per sample, each sample grouped by its own E1 (Schwarzer 2017 own-E1 grouping)
   when: saddle_groupings has own
   table: saddle_own_e1/strength.tsv
   columns:
@@ -204,7 +264,7 @@ delivers:
     E1 instead of the pooled control E1 (metric compartment_strength_own_e1, and its AA, BB and AB corner blocks).
     Judged by the same replicate rule as the primary (pair_contrast analysis=compartment_strength_own_e1); the card
     reads the primary verdict and says when the two readings are graded differently or move in opposite directions.
-- quantity: Pair differences of the secondary reading
+- quantity: Pair differences of the Schwarzer 2017 own-E1 grouping reading
   when: saddle_groupings has own
   table: sample_pair_difference/pairs.tsv
   columns:
@@ -219,7 +279,7 @@ delivers:
   - difference
   where:
     metric: compartment_strength_own_e1
-- quantity: Verdict of the secondary reading (same replicate rule)
+- quantity: Verdict of the Schwarzer 2017 own-E1 grouping reading (same replicate rule)
   when: saddle_groupings has own
   table: pair_contrast/contrast.tsv
   columns:
@@ -255,7 +315,7 @@ delivers:
   note: 'One row per chromosome (region is the chromosome name, contact_type=cis); the primary reading: bins grouped
     by the pooled control E1, same group edges and expected, each chromosome summed separately; say so when a drop
     comes from only one or two chromosomes.'
-- quantity: Compartment strength per chromosome, each sample grouped by its own E1 (secondary reading)
+- quantity: Compartment strength per chromosome, each sample grouped by its own E1 (Schwarzer 2017 own-E1 grouping)
   when: saddle_groupings has own
   table: saddle_own_e1/region_strength.tsv
   columns:
@@ -270,9 +330,158 @@ delivers:
   - strength
   - n_pixels
   note: 'One row per chromosome (region is the chromosome name, contact_type=cis; a homolog of a phased genome is its own
-    region); the secondary reading: bins grouped by each sample''s own E1, the same edges and expected as
+    region); the Schwarzer 2017 own-E1 grouping reading: bins grouped by each sample''s own E1, the same edges and expected as
     saddle_own_e1/strength.tsv. Read it for whether a chromosome keeps its pattern under the sample''s own compartments;
     compare it with saddle/region_strength.tsv, the primary.'
+- quantity: 'AA x BB / AB^2 per sample and chromosome, with the corner means (the formula of Gu 2026 on the pooled-control corner classes)'
+  when: saddle_groupings has shared
+  table: saddle/classes.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - region
+  - low_bp
+  - high_bp
+  - AA_mean
+  - BB_mean
+  - AB_mean
+  - AA_count
+  - BB_count
+  - AB_count
+  - AA_over_AB
+  - BB_over_AB
+  - strength_product
+  - not_evaluable
+  note: 'region genome = all chromosomes (corner sums added, then divided), otherwise one chromosome (or arm); low_bp 0 and
+    high_bp -1 = every cis distance. strength_product = AA_mean x BB_mean / AB_mean^2, beside the corner ratio of
+    saddle/strength.tsv (the same saddle, the same classes, another formula: they weight AA against BB differently, a sum
+    against a product, so they can move the other way). not_evaluable says why a chromosome has no value (a class with no
+    pair of bins); this table is also the measure compartment_strength_product.'
+- quantity: AA x BB / AB^2 difference per pair (corner classes)
+  when: saddle_groupings has shared
+  table: sample_pair_difference/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - value_a
+  - value_b
+  - difference
+  where:
+    analysis: compartment_strength_product_corners
+  note: value is each sample's genome-wide AA x BB / AB^2 (saddle/classes.tsv, region genome), difference = |log2(b / a)|.
+- quantity: Whether AA x BB / AB^2 (corner classes) changes beyond replicate variation
+  when: saddle_groupings has shared
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: compartment_strength_product_corners
+  note: The replicate ruler of the second formula, on its own (analysis compartment_strength_product_corners); the primary
+    verdict above stays the corner ratio's. The card says when the two disagree.
+- quantity: Compartment classes by the sign of each sample's own E1, per sample and chromosome (the paper's class rule)
+  when: saddle_groupings has sign
+  table: saddle_sign/classes.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - region
+  - low_bp
+  - high_bp
+  - AA_mean
+  - BB_mean
+  - AB_mean
+  - AA_count
+  - BB_count
+  - AB_count
+  - AA_over_AB
+  - BB_over_AB
+  - strength_product
+  - not_evaluable
+  note: 'A = E1 > 0 and B = E1 < 0 of the sample''s own E1 (Gu 2026 Methods), a bin with E1 exactly 0 or none in
+    neither class; AA, BB and AB the mean cis O/E over every pair of A bins, of B bins and of an A with a B bin; region genome =
+    the chromosomes'' sums added, then divided. strength_product = AA x BB / AB^2, the paper''s strength; AA_over_AB and
+    BB_over_AB beside it. not_evaluable says why a chromosome has no value (no A bin, no B bin, no pair).'
+- quantity: Corner ratio on the sign classes, per sample (the class rule changed, the formula not)
+  when: saddle_groupings has sign
+  table: saddle_sign/strength.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - metric
+  - value
+  where:
+    metric: compartment_strength_sign
+  note: '(AA + BB) / (AB + BA) over the sign classes of the sample''s own E1 (two classes, one corner each, pixel-weighted): the
+    corner ratio with only the class rule changed, so it tells apart what the class rule moves from what the formula moves.'
+- quantity: Corner ratio on the sign classes, per chromosome
+  when: saddle_groupings has sign
+  table: saddle_sign/region_strength.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample
+  - condition
+  - contact_type
+  - region
+  - chrom_a
+  - chrom_b
+  - strength
+  - n_pixels
+  note: One row per chromosome, the sign classes of the sample's own E1; compare with saddle_sign/classes.tsv (the product).
+- quantity: AA x BB / AB^2 difference per pair (sign classes)
+  when: saddle_groupings has sign
+  table: sample_pair_difference/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - value_a
+  - value_b
+  - difference
+  where:
+    analysis: compartment_strength_product_sign
+  note: value is each sample's genome-wide AA x BB / AB^2 on its own sign classes (saddle_sign/classes.tsv, region genome), difference
+    = |log2(b / a)|.
+- quantity: Whether AA x BB / AB^2 (sign classes) changes beyond replicate variation
+  when: saddle_groupings has sign
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: compartment_strength_product_sign
+  note: The replicate ruler of the paper's reading (its own samples' replicates, its own analysis); the primary verdict above stays the
+    corner ratio's. The card says when the two disagree.
 - quantity: Saddle matrix
   when: plots,saddle_groupings has shared
   table: saddle/cells.tsv
@@ -304,6 +513,13 @@ limits:
     A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The pc1_orientation check applies its rule to gene density.'
   when:
     orientation_track: gene_density
+- text: 'This measure''s number is the pooled corner ratio (AA + BB) / (AB + BA). The strength the paper Gu et al. 2026 reports is
+    a different formula, AA x BB / AB^2 per chromosome (class mean contacts, each map by its own PC1): it is computed beside, per
+    chromosome and genome-wide with its own replicate ruler, as the measure compartment_strength_product (also the second
+    reading of this card) and on the paper''s own A/B classes (give saddle_groupings with sign); where the two formulas move the
+    other way the card says so. Strength by distance band (the paper''s AA, BB and AB against genomic distance, for example B-B
+    contacts above 30 Mb) is compartment_contact_classes with distance_bands. On the paper''s own A/B classes every bin with an E1 that is not 0 is in a class, however small its |E1|: the paper states no cutoff for weak PC1 bins, and a different treatment of them can change small contrasts.'
+  when: {}
 - text: Only cis contacts are used and the conclusion speaks only for cis; the trans check is another measure, compartment_strength_trans
     (switch trans, off by default; give the trans switch to check), and the two verdicts are read together.
   when: {}
@@ -339,10 +555,15 @@ summary:
   - {table: saddle_own_e1/strength.tsv, where: {metric: compartment_strength_own_e1, sample: {not: ''}}, value: value, by: [condition], reading: 'e1_grouping:own', contrast: compartment_strength_own_e1, label: 'Secondary: each sample''s own compartments (bins grouped by that sample''s own E1, Schwarzer 2017)'}
   - {table: saddle/region_strength.tsv, where: {contact_type: cis, sample: {not: ''}}, value: strength, by: [region, condition], contrast: false, label: 'Compartment strength of each chromosome (bins grouped by the pooled control E1), per sample'}
   - {table: saddle_own_e1/region_strength.tsv, where: {contact_type: cis, sample: {not: ''}}, value: strength, by: [region, condition], reading: 'e1_grouping:own', optional: true, contrast: false, label: 'Compartment strength of each chromosome, secondary: bins grouped by that sample''s own E1, per sample'}
+  - {table: saddle/classes.tsv, where: {region: genome, sample: {not: ''}}, value: strength_product, by: [condition], reading: 'strength_formula:class_product', optional: true, reason: not_evaluable, contrast: compartment_strength_product_corners, label: 'Second formula, AA x BB / AB^2 of each sample (Gu 2026; bins grouped by the pooled control E1, the same corner classes as the corner ratio above)'}
+  - {table: saddle/classes.tsv, where: {region: {not: genome}, sample: {not: ''}}, value: strength_product, by: [region, condition], reading: 'strength_formula:class_product', optional: true, reason: not_evaluable, contrast: false, label: 'Second formula, AA x BB / AB^2 of each chromosome (pooled control E1 corner classes), per sample'}
+  - {table: saddle_sign/classes.tsv, where: {region: genome, sample: {not: ''}}, value: strength_product, by: [condition], reading: 'e1_grouping:sign', optional: true, reason: not_evaluable, contrast: compartment_strength_product_sign, label: 'The paper''s reading, AA x BB / AB^2 of each sample on its own A/B classes (A = E1 > 0, B = E1 < 0 of that sample''s own E1, Gu 2026)'}
+  - {table: saddle_sign/classes.tsv, where: {region: {not: genome}, sample: {not: ''}}, value: strength_product, by: [region, condition], reading: 'e1_grouping:sign', optional: true, reason: not_evaluable, contrast: false, label: 'The paper''s reading, AA x BB / AB^2 of each chromosome on the sample''s own A/B classes (one dot per chromosome in Gu 2026 Fig. 2B), per sample'}
   effect: log2_ratio
 readings:
   e1_grouping:
     kind: school
+    compare_direction: true
     question_names: true
     says: whose E1 groups the bins into A and B
     options:
@@ -373,15 +594,51 @@ readings:
         where: 'methods: AA, BB and AB from each map''s own eigenvector'
       cost: moderate
       computed: beside
+    - name: sign
+      says: the paper's reading, each sample classed by the sign of its own E1 (A = E1 > 0, B = E1 < 0, the axis rule of the call) and strength as AA x BB / AB^2 per chromosome, the class mean being the mean cis O/E over the pairs of bins of the classes
+      short: the paper's reading (sign of own E1, AA x BB / AB^2)
+      sets:
+        saddle_groupings: sign
+      source:
+        paper: gu2026
+        where: 'Methods: PC1 per map by prcomp on the observed/expected map, the intervals with positive PC1 compartment A and negative B (the sign set by Pearson correlation with gene density), strength (AA x BB)/AB2 per chromosome (Fig. 2B)'
+      cost: moderate
+      computed: beside
     disagree: 'give both, each with its own grade and means, the primary first: "with A and B fixed to the control''s compartments
       (bins grouped by the pooled control E1): ..."; "with each sample''s own A/B (its own E1, Schwarzer 2017): ...". The
       two differ only in whose E1 groups the bins, so a disagreement means the A/B calls themselves moved with the treatment
       (read compartment_switching and pc1_correlation beside it): the own-E1 reading says how segregated each sample''s own
       compartments are, the primary how contacts changed between the bins that are A and B in the control. Neither reading
       is an error of the other; the verdict lines above stay the primary, the secondary is said beside them, and the two are
-      not merged into one word.'
+      not merged into one word. The reading with the sign of each sample''s own E1 changes the class rule and the formula together (Gu 2026): read it beside the second formula on the corner classes (strength_formula) to tell what the class rule moves from what the formula moves.'
     agree: 'Both readings (the pooled control E1 and each sample''s own E1) give the same grade and direction for every judged
       condition: the conclusion does not depend on whose E1 groups the bins.'
+  strength_formula:
+    kind: school
+    compare_direction: true
+    question_names: true
+    says: how the A and B contacts are combined into one strength number
+    options:
+    - name: corner_ratio
+      says: primary, the pooled corner ratio (AA + BB) / (AB + BA) of the cooltools saddle (a pixel-weighted mean O/E of the AA and BB corners over that of the AB corners)
+      short: primary (corner ratio)
+      sets: {}
+      source:
+      - {tool: cooltools, version: 0.7.0, where: saddle_strength at k = corner_bins}
+      - {paper: schwarzer2017, where: 'methods: AA and BB from the top and bottom 20% of E1, over AB'}
+      cost: none
+      default: true
+    - name: class_product
+      says: second formula, AA x BB / AB^2 (the product of the two same-class contact levels over the square of the between-class level) on the same pooled-control corner classes, so only the formula changes
+      short: second formula (AA x BB / AB^2)
+      sets: {}
+      source:
+        paper: gu2026
+        where: 'Methods, "Computation of compartmentalization strength": (AA x BB)/AB2, AA and BB the mean levels of interactions between regions of the same compartment status, AB between regions of different compartments; one value per chromosome'
+      cost: none
+      computed: beside
+    disagree: 'give both, the corner ratio first and the second formula after it, each with its own grade and its direction: "corner ratio (AA + BB) / (AB + BA): ..."; "AA x BB / AB^2: ...". The two weight the same-class contacts differently (a sum against a product), so a disagreement means AA and BB moved apart or the A-B level moved while the corner ratio did not follow; read the corner means (saddle/strength.tsv, saddle/classes.tsv: AA, BB, AB) to see which class moved. Neither is an error of the other: the verdict lines above stay the primary and the formulas are not merged into one word.'
+    agree: 'The corner ratio and AA x BB / AB^2 (on the same corner classes) give the same direction for every judged condition: the conclusion does not depend on the strength formula.'
   orientation_track:
     kind: scenario
     says: the track that sets the sign of E1 in each region (positive = A)
@@ -453,7 +710,7 @@ parameters:
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
     - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
-    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor'}
+    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor; axis_dominance 2 is a library choice: an E1 above the floor is also replaced by a vector at least twice as correlated that clears it by the margin (in a pilot pig time course the rows that must stay on E1 have ratios of at most 1.54, the dominated ones 3.3 and more)'}
     alternatives:
     - value: E1
       source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
@@ -546,3 +803,7 @@ id_parts:
     - kind: cooltools_e1
     note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
       eigs_cis on the cooler); compartment_method is cooltools for every input format unless the call names custardpy_juicer'
+label: field_standard
+label_basis:
+  paper: [schwarzer2017, open2c2024]
+  says: the saddle-strength corner ratio of the cooltools saddle recipe, the published reading of A/B segregation

@@ -100,3 +100,4 @@ parameters:
       source: {tool: juicer_tools, version: 1.22.01, where: "dump and pearsons positional <normalization>, square-root vanilla coverage where the map holds VC_SQRT"}
     - value: "NONE"
       source: {tool: juicer_tools, version: 1.22.01, where: "dump and pearsons positional <normalization>, unnormalized contacts"}
+label: alternative

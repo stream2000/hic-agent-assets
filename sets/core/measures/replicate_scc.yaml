@@ -211,3 +211,7 @@ parameters:
     - tool: hicreppy
       version: 0.1.0
       where: genome_scc(subsample=...), one draw of the whole map
+label: field_standard
+label_basis:
+  paper: [yang2017, yardimci2019]
+  says: HiCRep stratum-adjusted correlation, the published reproducibility measure, compared with the others in the benchmark of Yardimci 2019

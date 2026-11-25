@@ -1,0 +1,38 @@
+operators:
+  tadcompare_pairs:
+    conversion_normalization: raw
+    impl: tadcompare_pairs.R
+    sources: [_chrom_guard.R]
+    interpreter: [Rscript]
+    environment: bioconductor-tadcompare-1.20.0
+    execution: {cores: 8}
+    matrix_formats: [cooler]
+    does: 'TADCompare 1.20.0 run on each declared donor pair: the control sample''s raw cis map as Matrix 1 and the compared sample''s raw cis map as Matrix 2, independently per chromosome, for every pair the design table marks paired. Delivers every boundary row of every pair with the pair named; the replicate maps are not pooled.'
+    inputs:
+      design: {type: metric_table, count: {min: 1, max: 1}, basis: 'The pair table of tadcompare_pair_design: which sample is compared with which.'}
+      reference: {type: matrix, count: {min: 1}, basis: 'The control condition''s sample matrices.'}
+      treatment: {type: matrix, count: {min: 1}, basis: 'The compared conditions'' sample matrices.'}
+    outputs:
+      boundaries:
+        type: metric_table
+        files: [result/tadcompare/pair_boundaries.tsv]
+        headline:
+          columns: [pair, chrom, Boundary, Type, Differential, Enriched_In]
+          rows: {}
+          note: 'One row per boundary TADCompare returns for each donor pair'
+    params:
+      chroms: {type: 'list[string]', default: [], basis: Chromosomes analysed.}
+      z_thresh: {type: float, default: 2, basis: TADCompare 1.20.0 default differential boundary score threshold.}
+      window_size: {type: int, default: 15, unit: bins, basis: TADCompare 1.20.0 default sliding window size.}
+      gap_thresh: {type: float, default: 0.2, basis: TADCompare 1.20.0 default nonzero interaction fraction.}
+      pre_tads: {type: [list, 'null'], default: null, basis: 'Optional pair of BED-like row lists for Matrix 1 and Matrix 2. Each row has chr, start and end.'}
+      normalization: {type: string, default: NONE, enum: [NONE], basis: TADCompare 1.20.0 Input_Data vignette reads raw counts.}
+    min_n: {bins: '2 x window_size + 1 per chromosome (the score of a bin reads window_size bins on each side)'}
+    reads_facts: {reference: [sample, condition, binning], treatment: [sample, condition, binning]}
+    reference:
+      source: Cresswell and Dozmorov 2020 (Front Genet 11:158) and Bioconductor TADCompare 1.20.0
+      script: TADCompare::TADCompare
+      same:
+      - Run the package on raw three-column cis pixels at the matrix resolution, once per chromosome (the call of tadcompare_boundaries). Keep the package's TAD_Frame values and class labels.
+      differs:
+      - One call per declared donor pair, the control sample against its own compared sample, in place of one call on the pooled maps of two conditions. The pair and its two samples are added as columns.

@@ -1,6 +1,31 @@
 """Two-sample rank-sum and descriptive statistics used by class and quantile comparisons."""
+import re
+
 import numpy as np
 from scipy import stats
+
+LOG_UNIT = re.compile(r'log|z-?score', re.I)
+RATIO_KIND = 'median ratio to the reference median'
+DIFFERENCE_KIND = 'median difference from the reference median, in the track units'
+
+
+def signed_scale(unit, minimum, reference):
+    """True when a ratio of a class median to the reference median is not a quantity on this track: the declared unit says it is a
+    log or standardised score (the track's own declaration, never its name); or a measured value is below zero; or the reference
+    median is not above zero (the ratio flips sign or is undefined). The shared rule of every reader of a median over a reference
+    median: class_comparison, and through it signal_by_compartment and any measure reading its median_ratio."""
+    if unit is not None and isinstance(unit, str) and LOG_UNIT.search(unit):
+        return True
+    if minimum is not None and np.isfinite(minimum) and minimum < 0:
+        return True
+    return bool(reference is not None and np.isfinite(reference) and reference <= 0)
+
+
+def estimate_unit(signed, unit):
+    """The unit of the estimate: "ratio" on a positive scale, else the declared unit of the track or "track units"."""
+    if not signed:
+        return 'ratio'
+    return unit if isinstance(unit, str) and unit and unit.lower() not in ('nan', 'none') else 'track units'
 
 
 def compare(a, b):

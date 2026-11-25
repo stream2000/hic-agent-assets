@@ -65,3 +65,4 @@ family: registered_tad_count
 golden:
 - registered_tad_count
 parameters: {}
+label: alternative

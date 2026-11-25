@@ -127,7 +127,7 @@ operators:
       when:
         view: arms
   compartment_call:
-    does: 'Computes a cis compartment axis for each chromosome or arm. The default keeps the first vector in cooltools order unless its absolute Spearman correlation with the orientation track (GC or gene density) is below the floor and another vector beats it by the margin (compartment_axis=gc takes the largest absolute correlation whatever its size), and signs it for positive correlation. The E1 column holds the chosen vector, eigval1 its eigenvalue and eigvec_index its original rank. The Juicer path uses the single PC1 written by CustardPy h1d in the lab image from a .hic or registered dense matrix.'
+    does: 'Computes a cis compartment axis for each chromosome or arm. The default keeps the first vector in cooltools order unless its absolute Spearman correlation with the orientation track (GC or gene density) is below the floor or another vector is at least axis_dominance times as correlated, and that vector beats it by the margin (compartment_axis=gc takes the largest absolute correlation whatever its size), and signs it for positive correlation. The E1 column holds the chosen vector, eigval1 its eigenvalue and eigvec_index its original rank. The Juicer path uses the single PC1 written by CustardPy h1d in the lab image from a .hic or registered dense matrix.'
     inputs:
       matrix:
         type: matrix
@@ -313,7 +313,7 @@ operators:
       axis:
         type: string
         default: e1_unless_off_axis
-        basis: 'Axis per region. e1_unless_off_axis keeps the first vector in cooltools order unless its absolute Spearman ρ with the orientation track is below axis_floor and another vector beats it by axis_margin (then that vector). gc selects the largest absolute Spearman ρ with the orientation track whatever its size (the library''s extension of the Open2C 2024 Fig. 3C illustration, which uses GC content; cooltools'' own sort_metric=spearmanr is off by default and its docstring warns it may report non-informative eigenvectors). E1 keeps the first vector in cooltools order (cooltools 0.7.0 sort_metric=None) and never switches. CustardPy Juicer and imported CustardPy products use PC1.'
+        basis: 'Axis per region. e1_unless_off_axis keeps the first vector in cooltools order unless another vector beats it by axis_margin and either its own absolute Spearman ρ with the orientation track is below axis_floor (off axis) or the other vector''s is at least axis_dominance times larger (dominated); then that vector. gc selects the largest absolute Spearman ρ with the orientation track whatever its size (the library''s extension of the Open2C 2024 Fig. 3C illustration, which uses GC content; cooltools'' own sort_metric=spearmanr is off by default and its docstring warns it may report non-informative eigenvectors). E1 keeps the first vector in cooltools order (cooltools 0.7.0 sort_metric=None) and never switches. CustardPy Juicer and imported CustardPy products use PC1.'
       axis_floor:
         type: float
         default: 0.1
@@ -321,7 +321,11 @@ operators:
       axis_margin:
         type: float
         default: 0.1
-        basis: 'Read only with axis=e1_unless_off_axis: when E1 is off-axis, another eigenvector is taken only if its absolute rho beats E1''s by at least this margin, so two noise-level vectors do not swap on a near tie. A library choice of the size of the floor (no source gives one): the alternative reaches at least the floor and clears E1 by a floor.'
+        basis: 'Read only with axis=e1_unless_off_axis: when E1 is off-axis or dominated, another eigenvector is taken only if its absolute rho beats E1''s by at least this margin, so two noise-level vectors do not swap on a near tie. A library choice of the size of the floor (no source gives one): the alternative reaches at least the floor and clears E1 by a floor.'
+      axis_dominance:
+        type: float
+        default: 2.0
+        basis: 'Read only with axis=e1_unless_off_axis: E1 above the floor is still taken as off-axis when another eigenvector''s absolute Spearman rho with the orientation track is at least this many times E1''s and beats it by axis_margin (a dominated E1: in a pilot pig time course one replicate kept E1 at 0.117 against E2 0.539, a ratio of 4.6, an off-axis PC1 that flipped a chromosome''s compartments, and a second replicate kept E1 at 0.24 against 0.78, 3.3). A library choice, no source gives one (Open2C 2024: the first eigenvector typically, but not always, is the compartment signal; cooltools gives no rule). Chosen from the orientation table of that data: the rows that must stay on E1 have ratios of at most 1.54 (1.32, 1.54, 1.19, 1.0), the rows that must switch 3.3 to 14, so 2 separates them; 1 would be the correlation sort of axis=gc.'
       orientation_track:
         type: string
         default: gc
@@ -405,9 +409,9 @@ operators:
         default: '2 when weight metadata is absent (cooltools 0.7.0 eigs_cis and pileup)'
         basis: 'Use the recorded balancing mask when available. For external normalized weights without it, use the library analysis convention and state its source; record a known mask on the weight column of a copy before importing it to choose another value.'
       axis_rule:
-        value: 'By default (axis=e1_unless_off_axis) E1 holds the first vector in eigenvalue order unless its absolute Spearman correlation with the orientation track is below axis_floor and another vector beats it by axis_margin; axis=gc takes the largest absolute correlation whatever its size; axis=E1 never switches. Both CustardPy E1-only paths use PC1.'
+        value: 'By default (axis=e1_unless_off_axis) E1 holds the first vector in eigenvalue order unless another vector beats its absolute Spearman correlation with the orientation track by axis_margin and either E1 is below axis_floor or the other vector is at least axis_dominance times as correlated as E1; axis=gc takes the largest absolute correlation whatever its size; axis=E1 never switches. Both CustardPy E1-only paths use PC1.'
         default: 'cooltools eigs_cis sort_metric=None uses eigenvalue order.'
-        basis: 'cooltools 0.7.0 eigs_cis (sort_metric=None keeps the eigenvalue order; sort_metric=spearmanr is the correlation sort, off by default, whose docstring warns it may report non-informative eigenvectors) and Open2C 2024 Fig. 3C (the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with a phasing track is shown for GC content). The floor and the margin are library choices (axis_floor, axis_margin).'
+        basis: 'cooltools 0.7.0 eigs_cis (sort_metric=None keeps the eigenvalue order; sort_metric=spearmanr is the correlation sort, off by default, whose docstring warns it may report non-informative eigenvectors) and Open2C 2024 Fig. 3C (the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with a phasing track is shown for GC content). The floor, the margin and the dominance ratio are library choices (axis_floor, axis_margin, axis_dominance).'
       balance_scope:
         value: 'Source of the balancing column (from the file, or recomputed by a rebalance step on this matrix''s chromosomes) and mad_max, ignore_diags, min_nnz, cis_only in its weight column metadata'
         default: Reads the named balancing column of the input matrix; the source is not recorded
@@ -576,16 +580,24 @@ operators:
         - result/saddle_trans/depth_seed<seed>/<sample>/cells.tsv
         - result/saddle_own_e1/<sample>/cells.parquet
         - result/saddle_own_e1/depth_seed<seed>/<sample>/cells.parquet
+        - result/saddle_sign/<sample>/cells.parquet
+        - result/saddle_sign/depth_seed<seed>/<sample>/cells.parquet
         - result/saddle_bands/<sample>/cells.parquet
         - result/saddle_bands/depth_seed<seed>/<sample>/cells.parquet
         - result/saddle_bands_own_e1/<sample>/cells.parquet
         - result/saddle_bands_own_e1/depth_seed<seed>/<sample>/cells.parquet
         - result/saddle_own_e1/<sample>/cells.tsv
         - result/saddle_own_e1/depth_seed<seed>/<sample>/cells.tsv
+        - result/saddle_bands_sign/<sample>/cells.parquet
+        - result/saddle_bands_sign/depth_seed<seed>/<sample>/cells.parquet
+        - result/saddle_sign/<sample>/cells.tsv
+        - result/saddle_sign/depth_seed<seed>/<sample>/cells.tsv
         - result/saddle_bands/<sample>/cells.tsv
         - result/saddle_bands/depth_seed<seed>/<sample>/cells.tsv
         - result/saddle_bands_own_e1/<sample>/cells.tsv
         - result/saddle_bands_own_e1/depth_seed<seed>/<sample>/cells.tsv
+        - result/saddle_bands_sign/<sample>/cells.tsv
+        - result/saddle_bands_sign/depth_seed<seed>/<sample>/cells.tsv
       metrics:
         type: compartment_metrics
         files:
@@ -599,16 +611,24 @@ operators:
         - result/saddle_trans/depth_seed<seed>/<sample>/strength.tsv
         - result/saddle_own_e1/<sample>/strength.parquet
         - result/saddle_own_e1/depth_seed<seed>/<sample>/strength.parquet
+        - result/saddle_sign/<sample>/strength.parquet
+        - result/saddle_sign/depth_seed<seed>/<sample>/strength.parquet
         - result/saddle_bands/<sample>/strength.parquet
         - result/saddle_bands/depth_seed<seed>/<sample>/strength.parquet
         - result/saddle_bands_own_e1/<sample>/strength.parquet
         - result/saddle_bands_own_e1/depth_seed<seed>/<sample>/strength.parquet
         - result/saddle_own_e1/<sample>/strength.tsv
         - result/saddle_own_e1/depth_seed<seed>/<sample>/strength.tsv
+        - result/saddle_bands_sign/<sample>/strength.parquet
+        - result/saddle_bands_sign/depth_seed<seed>/<sample>/strength.parquet
+        - result/saddle_sign/<sample>/strength.tsv
+        - result/saddle_sign/depth_seed<seed>/<sample>/strength.tsv
         - result/saddle_bands/<sample>/strength.tsv
         - result/saddle_bands/depth_seed<seed>/<sample>/strength.tsv
         - result/saddle_bands_own_e1/<sample>/strength.tsv
         - result/saddle_bands_own_e1/depth_seed<seed>/<sample>/strength.tsv
+        - result/saddle_bands_sign/<sample>/strength.tsv
+        - result/saddle_bands_sign/depth_seed<seed>/<sample>/strength.tsv
       regions:
         type: compartment_region_strength
         files:
@@ -622,16 +642,24 @@ operators:
         - result/saddle_trans/depth_seed<seed>/<sample>/region_strength.tsv
         - result/saddle_own_e1/<sample>/region_strength.parquet
         - result/saddle_own_e1/depth_seed<seed>/<sample>/region_strength.parquet
+        - result/saddle_sign/<sample>/region_strength.parquet
+        - result/saddle_sign/depth_seed<seed>/<sample>/region_strength.parquet
         - result/saddle_bands/<sample>/region_strength.parquet
         - result/saddle_bands/depth_seed<seed>/<sample>/region_strength.parquet
         - result/saddle_bands_own_e1/<sample>/region_strength.parquet
         - result/saddle_bands_own_e1/depth_seed<seed>/<sample>/region_strength.parquet
         - result/saddle_own_e1/<sample>/region_strength.tsv
         - result/saddle_own_e1/depth_seed<seed>/<sample>/region_strength.tsv
+        - result/saddle_bands_sign/<sample>/region_strength.parquet
+        - result/saddle_bands_sign/depth_seed<seed>/<sample>/region_strength.parquet
+        - result/saddle_sign/<sample>/region_strength.tsv
+        - result/saddle_sign/depth_seed<seed>/<sample>/region_strength.tsv
         - result/saddle_bands/<sample>/region_strength.tsv
         - result/saddle_bands/depth_seed<seed>/<sample>/region_strength.tsv
         - result/saddle_bands_own_e1/<sample>/region_strength.tsv
         - result/saddle_bands_own_e1/depth_seed<seed>/<sample>/region_strength.tsv
+        - result/saddle_bands_sign/<sample>/region_strength.tsv
+        - result/saddle_bands_sign/depth_seed<seed>/<sample>/region_strength.tsv
         headline:
           columns: [sample, strength]
           spread: {column: region, value: strength}
@@ -650,6 +678,10 @@ operators:
         - result/saddle_own_e1/depth_seed<seed>/<sample>/classes.parquet
         - result/saddle_own_e1/<sample>/classes.tsv
         - result/saddle_own_e1/depth_seed<seed>/<sample>/classes.tsv
+        - result/saddle_sign/<sample>/classes.parquet
+        - result/saddle_sign/depth_seed<seed>/<sample>/classes.parquet
+        - result/saddle_sign/<sample>/classes.tsv
+        - result/saddle_sign/depth_seed<seed>/<sample>/classes.tsv
         - result/saddle_bands/<sample>/classes.parquet
         - result/saddle_bands/depth_seed<seed>/<sample>/classes.parquet
         - result/saddle_bands/<sample>/classes.tsv
@@ -658,8 +690,12 @@ operators:
         - result/saddle_bands_own_e1/depth_seed<seed>/<sample>/classes.parquet
         - result/saddle_bands_own_e1/<sample>/classes.tsv
         - result/saddle_bands_own_e1/depth_seed<seed>/<sample>/classes.tsv
+        - result/saddle_bands_sign/<sample>/classes.parquet
+        - result/saddle_bands_sign/depth_seed<seed>/<sample>/classes.parquet
+        - result/saddle_bands_sign/<sample>/classes.tsv
+        - result/saddle_bands_sign/depth_seed<seed>/<sample>/classes.tsv
         headline:
-          columns: [sample, region, low_bp, high_bp, AA_mean, BB_mean, AB_mean, strength_product]
+          columns: [sample, region, low_bp, high_bp, AA_mean, BB_mean, AB_mean, strength_product, not_evaluable]
           rows: {region: genome}
           note: 'Corner classes per region (genome = sum of the regions) and distance band (low_bp 0, high_bp -1 = every cis distance): AA, BB, AB sum, count and mean O/E, AA/AB, BB/AB and AA x BB / AB^2'
     params:
@@ -712,7 +748,8 @@ operators:
       grouping:
         type: string
         default: shared
-        basis: 'shared (default): every sample grouped by the one reference_track given (the pooled control E1), the primary reading of compartment_strength. own: each sample grouped by its own GC-oriented E1 (reference_track matched by sample), cis only; tables under result/saddle_own_e1/, metric compartment_strength_own_e1, the secondary reading (Schwarzer 2017 methods; the cooltools saddle tutorial and CustardPy cooltools_eigs.py also group a map by its own E1).'
+        basis: 'shared (default): every sample grouped by the one reference_track given (the pooled control E1), the primary reading of compartment_strength. own: each sample grouped by its own GC-oriented E1 (reference_track matched by sample), cis only; tables under result/saddle_own_e1/, metric compartment_strength_own_e1, the own-E1 grouping reading (Schwarzer 2017 methods; the cooltools saddle tutorial and CustardPy cooltools_eigs.py also group a map by its own E1). sign: each sample classed by the sign of its own E1 (reference_track matched by sample), A = E1 > 0 and B = E1 < 0, two groups and one corner each, so AA, BB and AB are the mean cis O/E over the pairs of A bins, of B bins and of an A with a B bin of each chromosome and AA x BB / AB^2 is the formula of Gu 2026 (Methods: intervals with positive PC1 are compartment A, negative B; class mean contacts); cis only; tables under result/saddle_sign/, metric compartment_strength_sign. n_groups and corner_bins are not read.'
+        basis: 'shared (default): every sample grouped by the one reference_track given (the pooled control E1), the primary reading of compartment_strength. own: each sample grouped by its own GC-oriented E1 (reference_track matched by sample), cis only; tables under result/saddle_sign/, metric compartment_strength_own_e1, the own-E1 grouping reading (Schwarzer 2017 methods; the cooltools saddle tutorial and CustardPy cooltools_eigs.py also group a map by its own E1).'
       distance_bands:
         type: list
         default: []
@@ -785,6 +822,7 @@ operators:
       - 'Layered set: the three tables carry the branch (main/depth) and depth_seed columns; the depth branch is written to the subdirectory depth_seed<seed>/ (used at equal depth by the compartment family).'
       - 'grouping=own: each sample grouped by its own E1 as CustardPy does, but with this chain''s 50 groups, qrange 0-1, 10 corner groups and per-chromosome accumulation, so the secondary number differs from a CustardPy run only in those parameters.'
       - '2026-11-15: cis and trans merged into one action (contact_type); the former saddle_trans action and compartment_strength.py are merged into saddle.py, values unchanged; the per-chromosome table chrom_strength and the per-chromosome-pair table pair_strength are merged into region_strength (columns contact_type, region, chrom_a, chrom_b, strength, n_pixels). The CustardPy comparison pointed out that cooltools 0.7.0 saddle supports trans; measured on 2026-11-15 on one small test sample at 100 kb: trans saddle 52×52, strength with 10-group corners 1.963 (cis 2.956).'
+      - 'grouping=sign (4b STRP, 2026-11-24): the classes are the sign of each sample''s own E1 (Gu 2026 Methods), two groups; the classes table gains the column not_evaluable (why AA x BB / AB^2 is not a number: no pair of A bins, of B bins or of an A with a B bin).'
       - 'Corner classes (A4/D3, 2026-11-21): the classes table adds per region AA, BB, AB sums, counts, mean O/E, AA/AB, BB/AB and AA x BB / AB^2 (Gu 2026) from the same sums; with distance_bands a second step reads each cis band [low_bp, high_bp) by its own cooltools.saddle with min_diag/max_diag from interval_class_contacts'' band rule. Checked against cooltools 0.7.0 saddle called directly per chromosome and band on nora2017-mini (golden compartment_strength_product, 2e-16 relative).'
       basis: saddle.py; groups by the shared reference E1; switching uses own/shared E1 separately.
       image_sha256: 96a499500332491faf00c4b3bb8530175c6f0ac315909e63480219d390cdf5e3

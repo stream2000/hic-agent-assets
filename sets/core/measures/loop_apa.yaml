@@ -213,3 +213,7 @@ parameters:
     default_from: external_sets.loop_set
     source:
       library: the external loop set used as fixed positions; none = loops called on the pooled control map
+label: field_standard
+label_basis:
+  paper: [rao2014]
+  says: aggregate peak analysis, the published aggregate measure of loop strength at a set of loops

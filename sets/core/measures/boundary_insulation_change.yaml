@@ -79,14 +79,19 @@ delivers:
   - sample_b
   - condition_b
   - positions_from
+  - calling_control
+  - a_measured
   - n_positions
   - level_from
-  - median_a
-  - median_b
+  - level_median_depth
+  - median_depth_b
   - delta_median_depth
-  note: pair=across is the primary number (a is the control replicate that called the positions; median_a is taken
-    over the other control replicates, level_from other_reference_replicates; with a single control replicate it
-    is that replicate on its own calls, level_from calling_replicate); pair=within_reference are the control pairs.
+  note: 'pair=across is the primary number: calling_control (also sample_a) is the control replicate that called the
+    positions and is not measured there (a_measured false); level_median_depth is taken over the other control
+    replicates (level_from other_reference_replicates), median_depth_b is sample_b''s own median; with a single
+    control replicate the level is that replicate on its own calls (level_from calling_replicate, a_measured true).
+    An across row is not a difference of sample_a to sample_b and is not donor-matched; pair=within_reference are
+    the control pairs.'
 - quantity: Insulation depth of each sample at the positions of each control replicate
   table: crossed_insulation_pairs/values.tsv
   columns:
@@ -104,9 +109,9 @@ delivers:
   - joint
   note: 'One row per position of control replicate positions_from and measured sample: insulation depth (-log2 insulation
     score, higher = stronger boundary), whether the position is evaluable in that sample, and joint = evaluable
-    in every measured sample. median_a and median_b of the pair table are the medians of insulation_depth over the
-    rows with joint true (median_a over the other control replicates averaged, or the calling replicate when it
-    is the only one).'
+    in every measured sample. level_median_depth and median_depth_b of the pair table are the medians of insulation_depth
+    over the rows with joint true (level_median_depth over the other control replicates averaged, or the calling
+    replicate when it is the only one).'
 - quantity: Whether boundary insulation change exceeds replicate variation
   table: pair_contrast/contrast.tsv
   columns:
@@ -251,6 +256,14 @@ limits:
     - enabled
 - text: With only two replicates per condition there is a single control pair (R2 at the R1 positions against R1
     at the R2 positions), and the verdict is descriptive only.
+  when: {}
+- text: 'The across rows of the crossed pairs (crossed_insulation_pairs/pairs.tsv) are not donor-matched: sample_a is the
+    control replicate that called the positions and is not measured there, the control level (level_median_depth) is
+    the mean of the other control replicates, and the paired_change of the verdict is left empty for these rows. No
+    donor-matched insulation difference is delivered by this measure; it is each sample''s own median depth minus
+    that of its paired control, which the per-sample medians of compare_positions/summary.tsv and
+    held_out_boundary_depth/summary.tsv (the summary rows below) give, and is not computed here.'
+  card: true
   when: {}
 - text: With a single control replicate there is no other control map to measure its boundaries on, so the control
     level is that replicate on its own calls (level_from calling_replicate). A boundary is strongest in the map
@@ -512,3 +525,7 @@ id_parts:
       kind: called
       why: registered calls were present; same depth called boundaries at full depth
     - kind: called
+label: alternative
+label_basis:
+  paper: [crane2015]
+  says: the insulation depth at boundaries called on the insulation score

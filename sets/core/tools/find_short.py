@@ -215,13 +215,18 @@ def _time_line(data):
               ' from it); every measure marked condition_order in the catalog then also reports its trend.']
 
 
-def _parameter_sets(root):
+def _parameter_sets(root, one_line=False):
     """One line from the vocabulary: the named parameter sets (parameter_sets) and how to apply one (compose(preset=…)).
     verify-custardpy match check (11-15): ss-2 ("with the lab's usual parameters") asked the user back, the first page did not say
     a parameter set exists. (How a user's own file is declared is _dataset's last line.)"""
     sets = _entries(root, 'variants')   # the registered variants (D95 rule 4; formerly vocabulary/parameter_sets)
     if not sets:
         return []
+    if one_line:
+        # presentation layered (audit item 8): a line per set, its name and where the values are
+        return ['Parameter sets (applied as a whole when the user asks for a named pipeline or their usual parameters; '
+                'compose(measures=[…], preset="<name>", plan_only=true); describe(names=["<name>"]) gives the values and their sources):',
+                *(f"- {s['name']}: {s.get('title', s['name'])}" for s in sets)]
     return ['Parameter sets (applied as a whole when the user asks for a named pipeline or their usual parameters): '
             + '; '.join(f"{s.get('title', s['name'])} ({s['name']}): {s['means']}" for s in sets)
             + f" Write compose(measures=[…], preset=\"{sets[0]['name']}\", plan_only=true); the plan page lists each value "
@@ -236,12 +241,17 @@ USAGE_POINTER = ('How to use the library and its three rules: this server\'s ins
 EARLIER = 8
 
 
+REMINDER = ('For each part: where its quantity has more than one measure below, say in your plan review why the one you '
+            'plan suits this question and data; if it is not the one labelled field standard, describe that one first.')
+
+
 def short_page(question, context, tools):
     from hicagent.planning import history_section, previous_section
     root = context['assets']['root']
     data = context['dataset']
-    lines = [USAGE_POINTER, '', 'This dataset (hard facts: what any plan here stands on):',
-             *_dataset(data, root), *_parameter_sets(root), '']
+    layered = getattr(tools, 'layered', None)
+    lines = ([REMINDER, ''] if layered else []) + [USAGE_POINTER, '', 'This dataset (hard facts: what any plan here stands on):',
+             *_dataset(data, root), *_parameter_sets(root, one_line=bool(layered)), '']
     if context['earlier']:
         earlier = history_section(context['earlier'], rows=True, every=True)
         lines += ['Already run in this workspace (latest first; the values the caller set; where delivered):',
@@ -251,7 +261,10 @@ def short_page(question, context, tools):
                     if len(earlier) > EARLIER else []), '']
     if context['history']:
         lines += previous_section(context['history']) + ['']
-    if getattr(tools, 'compact', None):
+    if layered:
+        # presentation layered: the measures that answer the quantities the request names (listing.layered), the rest in library.tsv
+        lines += ['The library (fixed order, nothing ranked; describe(names=[...]) gives any one in full):', *layered()]
+    elif getattr(tools, 'compact', None):
         # every question and measure, one line each, fixed order, never ranked (decision F1, interaction 11-19)
         lines += ['The library (fixed order, nothing ranked; describe(names=[...]) gives any one in full, '
                   'catalog(kind=...) the full rows and filters):', *tools.compact()]

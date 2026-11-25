@@ -58,9 +58,13 @@ def run(ctx, inputs, params):
         rows.append((left, right, count, area, count / area))
     pairs = pd.DataFrame(rows, columns=['chrom1', 'chrom2', 'observed', 'possible_bp2', 'trans_probability'])
     trans_mean = pairs.trans_probability.mean()
-    baselines = {}
+    baselines, partners = {}, {}
     for chrom in scope:
         incident = pairs.loc[pairs.chrom1.eq(chrom) | pairs.chrom2.eq(chrom)]
+        # The partner is named by the trans probability (contacts per bp^2), the quantity of Fig. 2A, never by O/E.
+        other = incident.chrom1.where(incident.chrom2.eq(chrom), incident.chrom2).to_numpy()
+        partners[chrom] = (other[int(np.argmax(incident.trans_probability.to_numpy()))],
+                           other[int(np.argmin(incident.trans_probability.to_numpy()))])
         baselines[chrom] = (incident.trans_probability.max(),
                             sum(map(int, incident.observed)) / sum(map(int, incident.possible_bp2)),
                             incident.trans_probability.min(), trans_mean)
@@ -83,8 +87,9 @@ def run(ctx, inputs, params):
     frames = {
         'probabilities': pd.DataFrame(curve, columns=COLUMNS),
         'trans_pairs': pairs,
-        'trans_baselines': pd.DataFrame([(chrom, *stats) for chrom, stats in baselines.items()],
-                                        columns=['chrom', 'trans_max', 'trans_aggregate', 'trans_min', 'trans_mean']),
+        'trans_baselines': pd.DataFrame([(chrom, *stats, *partners[chrom]) for chrom, stats in baselines.items()],
+                                        columns=['chrom', 'trans_max', 'trans_aggregate', 'trans_min', 'trans_mean',
+                                                 'trans_max_partner', 'trans_min_partner']),
     }
     paths = {}
     for name, frame in frames.items():

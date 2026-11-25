@@ -33,6 +33,7 @@ NOISE_WINDOW = 15        # bins on each side of a maximum for its local noise: a
 CORE = 5                 # bins around a maximum left out of its noise (a stated library choice: a peak is not its own scatter)
 FLANK_MIN = 4            # third differences needed on the flanks
 STEP_SHARE = 0.01        # a chromosome step: regions that stop contributing within three bins hold this share of the valid pairs (a stated library choice)
+NO_PEAK = 'no reliable P(s) peak at this depth'      # what the card says of a sample whose P(s) has no reliable local maximum
 COLUMNS = ['dist_bin_id', 'distance_bp', 'low_bp', 'high_bp', 'n_valid', 'ps', 'step_share']
 PEAK_COLUMNS = ['peak_bp', 'peak_ps', 'search_low_bp', 'search_high_bp', 'n_points', 'not_evaluable', 'n', 'min_n']
 
@@ -131,9 +132,9 @@ def ps_peak(curve, lo, hi, factor=RELIABILITY_FACTOR, window=NOISE_WINDOW, step=
         return {**row, **short}, maxima
     chosen = maxima.loc[maxima.selected]
     if chosen.empty:
-        why = ('no interior local maximum of P(s) in the search range' if maxima.empty else
-               f'no local maximum of P(s) is reliable ({len(maxima)} found, none with prominence at least {factor:g} times its local noise'
-               + (f', {int(maxima.step_share.ge(step).sum())} on a chromosome step of the pool' if maxima.step_share.ge(step).any() else '') + ')')
+        why = (f'{NO_PEAK} (no interior local maximum of P(s) in the search range)' if maxima.empty else
+               f'{NO_PEAK} ({len(maxima)} local maxim' + ('um' if len(maxima) == 1 else 'a') + f' of P(s) found, none with prominence at least {factor:g} times its local noise'
+               + (f', {int(maxima.step_share.ge(step).sum())} of them on a chromosome step of the pool' if maxima.step_share.ge(step).any() else '') + ')')
         return {**row, 'not_evaluable': why}, maxima
     row.update(peak_bp=float(chosen.peak_bp.iloc[0]), peak_ps=float(chosen.peak_ps.iloc[0]))
     return row, maxima

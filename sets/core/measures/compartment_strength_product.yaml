@@ -140,6 +140,8 @@ limits:
 - text: The number of groups and the corner size have no field standard; values compare only within one parameter
     set; a published value made from deciles or from the sign of E1 is not the same number.
   when: {}
+- text: 'The paper''s class rule (Gu 2026 Methods: each map by its own PC1, A = PC1 > 0 and B = PC1 < 0, AA and BB the mean level of interaction between regions of the same status) is not this measure''s classes, which are the corner groups of the pooled control E1. The paper''s classes, with the same formula per chromosome and genome-wide and its own replicate ruler, are the reading e1_grouping=sign of compartment_strength (give saddle_groupings with sign); compartment_strength also gives this measure''s number beside its corner ratio on every card, and says when the two move the other way.'
+  when: {}
 - text: Not comparable in size with compartment_strength ((AA + BB) / (AB + BA)); the two can disagree in the size of a
     change, and in its direction when AA and BB move in opposite directions.
   when: {}
@@ -287,3 +289,7 @@ id_parts:
     - kind: cooltools_e1
     note: 'which recipe made the E1 the measure reads: juicer_pc1 (CustardPy h1d PC1 on the .hic) or cooltools_e1 (cooltools
       eigs_cis on the cooler); compartment_method is cooltools for every input format unless the call names custardpy_juicer'
+label: alternative
+label_basis:
+  paper: [gu2026]
+  says: AA x BB / AB^2, the formula of Gu 2026

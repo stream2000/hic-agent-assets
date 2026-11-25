@@ -300,3 +300,7 @@ id_parts:
       kind: called
       why: registered calls were present; same depth called boundaries at full depth
     - kind: called
+label: alternative
+label_basis:
+  paper: [crane2015]
+  says: counts of insulation-score boundary calls

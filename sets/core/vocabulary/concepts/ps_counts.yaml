@@ -1,3 +1,0 @@
-name: ps_counts
-type: string
-means: The P(s) read for the local peak of P(s) itself (the second diagonal). balanced is the balanced contact over valid pairs, as the rest of the measure reads it; raw is the raw count over possible pairs, as Gibcus et al. 2018 describe.

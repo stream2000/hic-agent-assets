@@ -2,6 +2,7 @@ operators:
   tadcompare_boundaries:
     conversion_normalization: raw
     impl: tadcompare_boundaries.R
+    sources: [_chrom_guard.R]
     interpreter: [Rscript]
     environment: bioconductor-tadcompare-1.20.0
     execution: {cores: 1}
@@ -20,6 +21,7 @@ operators:
       gap_thresh: {type: float, default: 0.2, basis: TADCompare 1.20.0 default nonzero interaction fraction.}
       pre_tads: {type: [list, 'null'], default: null, basis: 'Optional pair of BED-like row lists for Matrix 1 and Matrix 2. Each row has chr, start and end.'}
       normalization: {type: string, default: NONE, enum: [NONE], basis: TADCompare 1.20.0 Input_Data vignette reads raw counts.}
+    min_n: {bins: '2 x window_size + 1 per chromosome (the score of a bin reads window_size bins on each side)'}
     reads_facts: {first: [condition, binning], second: [condition, binning]}
     reference:
       source: Cresswell and Dozmorov 2020 (Front Genet 11:158) and Bioconductor TADCompare 1.20.0
