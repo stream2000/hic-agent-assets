@@ -385,28 +385,84 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
     donut = donut_size(size) if p.get('donut') else None
     if donut and donut[0] > width // 2:
         donut = None
-    donut_values = np.full((len(maps), len(anchors)), np.nan)
-    if donut:
-        for i, x in enumerate(parts):
-            ex = expected_stack(anchors, x['expected'], x['view'], size, width, p['expected_value_col'])
-            donut_values[i] = donut_oe(S[i], ex, *donut)
+    col = p['expected_value_col']
+    # the aggregate (Juicer APA / coolpup.py --not_ooe): balanced observed and expected summed over the loops and
+    # pixels, then divided; observed = O/E x E at the pixels cooltools.pileup cut
+    n_loops = len(anchors)
+    centre_obs = np.full((len(maps), n_loops), np.nan)
+    centre_exp = np.full((len(maps), n_loops), np.nan)
+    donut_obs = np.full((len(maps), n_loops), np.nan)
+    donut_exp = np.full((len(maps), n_loops), np.nan)
+    donut_values = np.full((len(maps), n_loops), np.nan)
+    obs_sums = np.zeros((len(maps), width, width))
+    exp_sums = np.zeros((len(maps), width, width))
+    ctrl_obs = np.zeros(len(maps))
+    ctrl_exp = np.zeros(len(maps))
+    ring = donut_mask(width, *donut) if donut else None
+    step = 4000
+    for i, x in enumerate(parts):
+        for lo in range(0, n_loops, step):
+            sl = slice(lo, min(lo + step, n_loops))
+            ex = expected_stack(anchors.iloc[sl], x['expected'], x['view'], size, width, col)
+            Si = S[i, sl]
+            with np.errstate(invalid='ignore'):
+                ob = Si * ex
+            use = joint[sl] & np.isfinite(ob)
+            obs_sums[i] += np.where(use, ob, 0).sum(axis=0)
+            exp_sums[i] += np.where(use, ex, 0).sum(axis=0)
+            k = keep[sl]
+            centre_obs[i, sl] = np.where(k, ob[:, c, c].sum(axis=(1, 2)), np.nan)
+            centre_exp[i, sl] = np.where(k, ex[:, c, c].sum(axis=(1, 2)), np.nan)
+            if donut:
+                fin = np.isfinite(Si) & np.isfinite(ex) & ring
+                o = np.where(fin, ob, 0).sum(axis=(-2, -1))
+                e = np.where(fin, ex, 0).sum(axis=(-2, -1))
+                has = e > 0
+                donut_obs[i, sl] = np.where(has, o, np.nan)
+                donut_exp[i, sl] = np.where(has, e, np.nan)
+                with np.errstate(invalid='ignore', divide='ignore'):
+                    donut_values[i, sl] = np.where(has, o / e, np.nan)
+            del ex, ob, use
+        if controls is not None:
+            cex = expected_stack(controls, x['expected'], x['view'], size, cw, col)
+            with np.errstate(invalid='ignore'):
+                cob = C[i] * cex
+            cuse = ckeep[:, None, None] & np.isfinite(cob)
+            ctrl_obs[i] = float(np.where(cuse, cob, 0).sum())
+            ctrl_exp[i] = float(np.where(cuse, cex, 0).sum())
     rows = []
     for i, m in enumerate(maps):
         valid = int(n_valid.sum())
-        row = dict(sample=m['label'], condition=m.get('group'), n_loops=int(len(anchors)), n_eligible=int(keep.sum()),
-                   center_oe=float(np.where(keep, central[i].sum(axis=(1, 2)), 0).sum() / valid) if valid else np.nan)
+        loop_mean = float(np.where(keep, central[i].sum(axis=(1, 2)), 0).sum() / valid) if valid else np.nan
+        e_sum = float(np.nansum(centre_exp[i][keep]))
+        aggregate = float(np.nansum(centre_obs[i][keep]) / e_sum) if keep.any() and e_sum > 0 else np.nan
+        row = dict(sample=m['label'], condition=m.get('group'), n_loops=int(n_loops), n_eligible=int(keep.sum()),
+                   center_oe=aggregate,
+                   center_oe_median=float(np.median(centre[i][keep])) if keep.any() else np.nan,
+                   center_oe_loop_mean=loop_mean)
         if controls is not None:
-            control = float(ctrl_sum[i].sum() / ctrl_valid.sum()) if ctrl_valid.sum() else np.nan
+            control = float(ctrl_obs[i] / ctrl_exp[i]) if ctrl_exp[i] > 0 else np.nan
+            plain = float(ctrl_sum[i].sum() / ctrl_valid.sum()) if ctrl_valid.sum() else np.nan
             row.update(center_oe_shifted_control=control,
-                       center_oe_over_shifted_control=row['center_oe'] / control if control else np.nan,
-                       n_control_eligible=ctrl_eligible)
+                       center_oe_over_shifted_control=aggregate / control if control else np.nan,
+                       n_control_eligible=ctrl_eligible, center_oe_shifted_control_loop_mean=plain,
+                       center_oe_over_shifted_control_loop_mean=loop_mean / plain if plain else np.nan)
         if p.get('donut'):
-            both = keep & np.isfinite(donut_values).all(axis=0) if donut else np.zeros(len(anchors), bool)
-            ring = donut_values[i][both]
-            mean_ring = ring.mean() if both.any() else np.nan
-            row.update(donut_oe=mean_ring,
-                       center_over_donut=(centre[i][both].mean() / mean_ring) if both.any() and mean_ring > 0 else np.nan,
-                       n_donut=int(both.sum()))
+            both = keep & np.isfinite(donut_values).all(axis=0) if donut else np.zeros(n_loops, bool)
+            if both.any():
+                d_agg = float(donut_obs[i][both].sum() / donut_exp[i][both].sum())
+                c_agg = float(centre_obs[i][both].sum() / centre_exp[i][both].sum())
+                ratio = centre[i][both] / donut_values[i][both]
+                ring_mean = donut_values[i][both].mean()
+                row.update(donut_oe=d_agg, donut_oe_loop_mean=float(ring_mean),
+                           center_over_donut=c_agg / d_agg if d_agg > 0 else np.nan,
+                           center_over_donut_median=float(np.median(ratio[np.isfinite(ratio)]))
+                           if np.isfinite(ratio).any() else np.nan,
+                           center_over_donut_loop_mean=float(centre[i][both].mean() / ring_mean) if ring_mean > 0
+                           else np.nan, n_donut=int(both.sum()))
+            else:
+                row.update(donut_oe=np.nan, donut_oe_loop_mean=np.nan, center_over_donut=np.nan, center_over_donut_median=np.nan,
+                           center_over_donut_loop_mean=np.nan, n_donut=0)
         if p.get('p2ll'):
             apa, n_apa = parts[i]['apa']
             row.update(apa_p2ll=p2ll(apa, apa_corner(size)) if n_apa else np.nan, n_p2ll=n_apa)
@@ -424,10 +480,12 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
         v = anchors[['feature_id'] + BEDPE].copy()
         v['sample'], v['condition'] = m['label'], m.get('group')
         v['center_oe'], v['n_valid'] = centre[i], n_valid
+        v['center_obs'], v['center_exp'] = centre_obs[i], centre_exp[i]
         if controls is not None:
             v['center_oe_shifted_control'], v['n_valid_control'] = ctrl_mean[i], ctrl_valid
         if p.get('donut'):
             v['donut_oe'] = donut_values[i]
+            v['donut_obs'], v['donut_exp'] = donut_obs[i], donut_exp[i]
         values.append(v)
     values = pd.concat(values, ignore_index=True)
     yy, xx = np.mgrid[-(width // 2):width // 2 + 1, -(width // 2):width // 2 + 1]
@@ -435,12 +493,19 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
     for i, m in enumerate(maps):
         with np.errstate(invalid='ignore', divide='ignore'):
             mean = sums[i] / counts[i]
+            agg = np.where(exp_sums[i] > 0, obs_sums[i] / exp_sums[i], np.nan)
         cells.append(pd.DataFrame(dict(sample=m['label'], offset_x=xx.ravel(), offset_y=yy.ravel(),
-                                       value_sum=sums[i].ravel(), n_valid=counts[i].ravel(), value_mean=mean.ravel())))
+                                       value_sum=sums[i].ravel(), n_valid=counts[i].ravel(), value_mean=mean.ravel(),
+                                       observed_sum=obs_sums[i].ravel(), expected_sum=exp_sums[i].ravel(),
+                                       value_aggregate=agg.ravel())))
     cells = pd.concat(cells, ignore_index=True)
     facts = {'bin_size': int(size), 'window_bins': int(width), 'center_window': int(cw),
              'near_diagonal_mask': sorted({x['mask_source'] for x in parts}),
-             'common_support': 'a loop counts where its centre is finite in every map; equal weight per loop',
+             'common_support': 'a loop counts where its centre is finite in every map',
+             'aggregate': ('center_oe = sum of balanced observed / sum of expected over the centre pixels of the '
+                           'eligible loops (Juicer APA and coolpup.py --not_ooe sum before dividing); center_oe_median '
+                           '= median of the per-loop centre O/E; center_oe_loop_mean = their plain mean (one loop with '
+                           'a near-zero expected can dominate it)'),
              'shifted_controls': ({'n_shifts': n_shifts, 'min_shift': p['min_shift'], 'max_shift': p['max_shift'],
                                    'seed': p['shift_seed'], 'n_control_windows': int(len(controls))} if n_shifts else None),
              'donut_kernel': list(donut) if donut else None}

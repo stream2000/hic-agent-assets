@@ -10,18 +10,23 @@ Steps (old measure_features loop mode, unchanged numerics; see _loops.py):
    on the analysed chromosomes within the distance range;
 2. per map: cooltools expected_cis (unsmoothed), O/E pileup at the loops (+-flank), shifted controls, donut and Juicer
    APA P2LL;
-3. joint support: a loop counts where its centre_window^2 centre is finite in every map; each map's center_oe = mean
-   over those loops of the loop's mean centre O/E (equal weight per loop).
+3. joint support: a loop counts where its centre_window^2 centre is finite in every map; each map's center_oe = the
+   pileup aggregate over those loops: sum of balanced observed over sum of expected at their centre pixels (Juicer APA
+   and coolpup.py --not_ooe sum before dividing), so a loop weighs by its expected count; center_oe_median = median of
+   the per-loop centre O/E; center_oe_loop_mean = their plain mean (the old headline: a few loops tens of Mb long, with
+   an expected near zero, can carry it). The donut, shifted-control and centre-over-donut readings aggregate the same
+   way.
 
 4. who called the loops: when the loops table names its callers (a `samples` column, as reference_loops writes), each
    map is flagged self_called when it called any of them, and held out: for every caller other than the map, the
-   map's center_oe and center_over_donut over that caller's loops (same common support), averaged over those callers
+   map's aggregate center_oe and center_over_donut over that caller's loops (same common support), averaged over those callers
    (held_out_center_oe, held_out_center_over_donut; by_caller.tsv). A map that is the only caller is read at its own
    calls (held_out_self_called). The values add no pileup: they are subsets of values.tsv.
 
 Outputs: summary.tsv (one row per map: held-out readings when the callers are known, center_over_donut, center_oe,
-n_eligible, shifted control and centre over it, donut_oe, apa_p2ll); values.tsv (per loop and map); pileup.tsv (the
-aggregate O/E window per map over the jointly finite pixels); loops.tsv (the measured loops with their identities and
+n_eligible, shifted control and centre over it, donut_oe, apa_p2ll, the medians and the plain means); values.tsv (per loop
+and map, with the summed observed and expected at its centre and donut); pileup.tsv (the O/E window per map over the
+jointly finite pixels: value_aggregate = summed observed / summed expected per pixel, value_mean = mean O/E); loops.tsv (the measured loops with their identities and
 callers); by_caller.tsv (held out: one row per caller and map)."""
 import numpy as np
 import pandas as pd
@@ -52,17 +57,21 @@ def callers_of(path, kept, mapping):
 
 
 def mean_over(values, mask, ids):
-    """center_oe and center_over_donut of every map over the loops `ids` (the common support as in the summary)."""
+    """center_oe and center_over_donut of every map over the loops `ids` (the common support as in the summary), as
+    the summary aggregates them: summed observed over summed expected."""
     sub = values[values.feature_id.isin(ids)]
     out = {}
     for s, g in sub.groupby('sample', sort=False):
         g = g.set_index('feature_id')
-        centre = g.center_oe[mask.reindex(g.index).fillna(False).to_numpy(bool)]
+        ok = mask.reindex(g.index).fillna(False).to_numpy(bool)
         both = g.index.isin(mask.index[mask & mask.attrs['donut']]) if 'donut_oe' in g else np.zeros(len(g), bool)
-        ring = g.donut_oe[both] if both.any() else pd.Series(dtype=float)
-        out[s] = dict(n=int(len(centre)), center_oe=float(centre.mean()) if len(centre) else np.nan,
-                      center_over_donut=float(g.center_oe[both].mean() / ring.mean()) if len(ring) and ring.mean() > 0
-                      else np.nan)
+        e = g.center_exp[ok].sum()
+        centre = float(g.center_obs[ok].sum() / e) if ok.any() and e > 0 else np.nan
+        ratio = np.nan
+        if both.any():
+            d = g.donut_obs[both].sum() / g.donut_exp[both].sum()
+            ratio = float(g.center_obs[both].sum() / g.center_exp[both].sum() / d) if d > 0 else np.nan
+        out[s] = dict(n=int(ok.sum()), center_oe=centre, center_over_donut=ratio)
     return out
 
 
@@ -153,7 +162,7 @@ def main():
                      'favoured; give reference_loops\' table (it names the callers) for held-out readings')
     summary = pd.DataFrame(rows)
     lead = [c for c in ('sample', 'condition', 'held_out_center_over_donut', 'held_out_center_oe', 'center_over_donut',
-                        'center_oe') if c in summary.columns]
+                        'center_over_donut_median', 'center_oe', 'center_oe_median') if c in summary.columns]
     summary = summary[lead + [c for c in summary.columns if c not in lead]]
     summary.to_csv(out / 'summary.tsv', sep='\t', index=False)
     values.to_csv(out / 'values.tsv', sep='\t', index=False)
@@ -167,6 +176,16 @@ def main():
     if 'donut' in backgrounds and facts.get('donut_kernel') is None:
         notes.append(f'no HiCCUPS donut at {size} bp bins (cooltools recommends kernels for 4-28 kb bins only, and the '
                      f'donut must fit in the +-{p["flank"]} bp window); donut columns are missing')
+    order = summary.sort_values('center_oe')['sample'].tolist()
+    if len(summary) > 1 and order != summary.sort_values('center_oe_loop_mean')['sample'].tolist():
+        piv = values.pivot_table(index='feature_id', columns='sample', values='center_oe', aggfunc='first').dropna()
+        top = piv.max(axis=1).sort_values(ascending=False).head(max(1, len(piv) // 100)).index
+        span = kept.set_index('feature_id').loc[top]
+        length = ((span.start2 + span.end2 - span.start1 - span.end1) / 2).median()
+        notes.append('the plain mean of per-loop centre O/E (center_oe_loop_mean) orders the maps differently from '
+                     f'the aggregate center_oe: its top 1 % of loops ({len(top)}, median length {length / 1e6:.1f} Mb, '
+                     f'centre O/E up to {piv.max().max():.0f}) carry it; center_oe and center_oe_median weigh them by '
+                     'their expected count or not at all')
     if facts['n_measured'] and summary.n_eligible.iloc[0] < 0.5 * facts['n_measured']:
         notes.append(f'only {summary.n_eligible.iloc[0]} of {facts["n_measured"]} loops have a centre valid in every '
                      'map; the value is over those loops')

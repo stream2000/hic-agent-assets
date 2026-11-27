@@ -21,6 +21,19 @@ What is tested, per contrast (condition vs reference), and why (STATS-DESIGN, sc
   contrasts' primary tests of this call (one family per call).
 - every row's p_counts names what its n and permutations count (units and their basis, or registered pairs), so a p
   over libraries (no unit registered) is not read as a p over biological units.
+- within strata (param within: a batch or series field the caller chose, or automatically when the rows above give no
+  test): each stratum with both sides gives one effect (condition minus reference over that stratum's units), shown per
+  stratum (design stratum_effect) and combined (design within_stratum: their mean, range and how many share its
+  sign). The combined row has the exact sign-flip over strata (floor 2 / 2**k) when k >= 3 strata hold distinct
+  units; a unit present in several strata (one cell line read with two enzymes) makes the strata technical, and k <= 2
+  gives no p. With `within` the combined row is the primary row.
+- factors (two factors, each the set of conditions in which it is altered): the 2 x 2 cells reference, A, B, AB; the
+  simple effects of each factor in the other's altered background (AB vs B, AB vs A; design simple_effect) and the
+  interaction (AB - B) - (A - reference) of the unit means (design interaction), tested by exact permutation of units
+  within each background (A vs reference, AB vs B): exact when a factor has no effect, conservative when it has the
+  same effect in both backgrounds; its floor is 2 / (number of assignments). No parametric p.
+- `design` names each row's kind: unpaired, strata, stratum, pairs, pairs_blocks, within_stratum, stratum_effect,
+  simple_effect, interaction.
 No verdict words: the table gives the numbers, the reader judges."""
 import json
 from collections import defaultdict
@@ -119,6 +132,18 @@ def per_unit(frame, kind='difference'):
     return grouped
 
 
+def design_of(test, scope):
+    if 'sign-flip on pair' in test or 'with pairs' in test or 'units with pairs' in test:
+        return 'pairs'
+    if 'pairs as blocks' in test:
+        return 'pairs_blocks'
+    if 'van Elteren' in test:
+        return 'strata'
+    if scope.startswith('stratum '):
+        return 'stratum'
+    return 'unpaired'
+
+
 def p_counts(test, ref_u, cond_u):
     """What n and the permutations of a row count: units (registered or, when none is registered, libraries), or
     registered pairs of units. Named per row so a p over libraries is not read as a p over biological units."""
@@ -128,6 +153,123 @@ def p_counts(test, ref_u, cond_u):
     if 'pairs as blocks' in test:
         return f'registered pairs as blocks and unmatched units ({basis})'
     return f'units: {basis}'
+
+
+def within_strata(contrast, data, ref_name, cond, kind, field, explicit):
+    """Per-stratum effects (condition minus reference over the units of that stratum) and their combination."""
+    rows = []
+    part = data[data.condition.isin([ref_name, cond]) & data.stratum.ne('')]
+    effects, spans = {}, False
+    for s, g in part.groupby('stratum', sort=True):
+        u = per_unit(g, kind)
+        r, c = u.loc[u.condition == ref_name, 'value'].to_numpy(float), u.loc[u.condition == cond, 'value'].to_numpy(float)
+        if not (r.size and c.size):
+            continue
+        res = st.describe_small(r, c, effect_kind=kind)
+        effects[s] = res['effect']
+        rows.append(_row(contrast, f'stratum {s}', f'effect within {field} {s} (no test)', res, design='stratum_effect',
+                         samples_reference='+'.join(g.loc[g.condition == ref_name, 'sample']),
+                         samples_condition='+'.join(g.loc[g.condition == cond, 'sample'])))
+    if not effects:
+        return []
+    basis = '; '.join(sorted(set(part.unit_basis)))
+    for r in rows:
+        r['p_counts'] = f'units within {field} {r["scope"][len("stratum "):]} ({basis})'
+    units_in = part.groupby('unit')['stratum'].nunique()
+    spans = bool((units_in > 1).any())
+    d = np.array(list(effects.values()), float)
+    k = d.size
+    mean = float(d.mean())
+    extra = dict(design='within_stratum', stratum_effects=json.dumps({s: round(float(v), 6) for s, v in effects.items()}),
+                 n_strata=k, n_same_sign=int(np.sum(np.sign(d) == np.sign(mean))) if mean else 0,
+                 effect_min=float(d.min()), effect_max=float(d.max()))
+    scope = f'within {field} ({k} strata: {", ".join(effects)})'
+    extra['p_counts'] = f'{field} strata, one effect per stratum ({basis})'
+    if spans:
+        shared_units = ', '.join(sorted(units_in.index[units_in > 1]))
+        rows.append(_row(contrast, scope, 'no test (one unit in several strata: technical strata)',
+                         {'effect': mean, 'effect_kind': kind, 'n': {'reference': k, 'condition': k}},
+                         note=f'the unit(s) {shared_units} appear in several {field} strata, so the {k} per-stratum effects '
+                              'are repeated readings of the same units (their agreement shows robustness to the '
+                              f'{field}, not biological replication)', **extra))
+        return rows
+    try:
+        res = st.sign_flip(differences=d, effect_kind=kind)
+        res['unit'] = f'{field} strata'
+        rows.append(_row(contrast, scope, f'exact sign-flip over {field} strata (one effect per stratum)', res, **extra))
+    except st.TooSmallForTest:
+        rows.append(_row(contrast, scope, f'no test ({k} {field} strata; n <= 2)',
+                         {'effect': mean, 'effect_kind': kind, 'p_floor': st.sign_flip_floor(max(k, 1)),
+                          'n': {'reference': k, 'condition': k}}, **extra))
+    return rows
+
+
+def interaction_rows(units, ref_name, factors, kind):
+    """Two factors {name: [conditions where it is altered]}: simple effects in the altered background and the 2 x 2
+    interaction (AB - B) - (A - ref) of unit means, by exact permutation of units within each background."""
+    (fa, ca), (fb, cb) = list(factors.items())[:2]
+    ca, cb = set(ca), set(cb)
+    cell_of = {}
+    for c in units.condition.unique():
+        cell_of[c] = (c in ca, c in cb)
+    cells = {key: [c for c, v in cell_of.items() if v == key] for key in [(False, False), (True, False), (False, True), (True, True)]}
+    cells[(False, False)] = [ref_name] if ref_name in units.condition.values else []
+    if any(len(v) != 1 for v in cells.values()):
+        return [_row(f'{fa} x {fb}', 'factorial', 'none', design='interaction',
+                     error='two factors need one condition per cell (reference, ' + f'{fa} only, {fb} only, both): '
+                           + '; '.join(f'{k}: {v}' for k, v in cells.items()))]
+    name = {k: v[0] for k, v in cells.items()}
+    val = {k: units.loc[units.condition == name[k], 'value'].to_numpy(float) for k in name}
+    if kind == 'log2_ratio':
+        val = {k: np.log2(v) for k, v in val.items()}
+    rows = []
+    for (bg, alt, label) in (((False, True), (True, True), f'{fa} in the {fb} background'),
+                             ((True, False), (True, True), f'{fb} in the {fa} background')):
+        r, c = units.loc[units.condition == name[bg], 'value'].to_numpy(float), units.loc[units.condition == name[alt], 'value'].to_numpy(float)
+        contrast = f'{name[alt]} vs {name[bg]}'
+        try:
+            res = st.rank_sum_samples(r, c, effect_kind=kind)
+            rows.append(_row(contrast, label, 'exact rank-sum (Mann-Whitney) over units', res, design='simple_effect'))
+        except st.TooSmallForTest:
+            rows.append(_row(contrast, label, 'no test (n <= 2 on a side)', st.describe_small(r, c, effect_kind=kind),
+                             design='simple_effect'))
+    def stat(v):
+        return (v[(True, True)].mean() - v[(False, True)].mean()) - (v[(True, False)].mean() - v[(False, False)].mean())
+    observed = float(stat(val))
+    n = {k: v.size for k, v in val.items()}
+    contrast = f'({name[(True, True)]} - {name[(False, True)]}) - ({name[(True, False)]} - {name[(False, False)]})'
+    extra = dict(design='interaction', cell_means=json.dumps({name[k]: float(np.mean(v)) for k, v in val.items()}),
+                 cell_n=json.dumps({name[k]: int(v.size) for k, v in val.items()}))
+    if min(n.values()) < 1 or n[(True, False)] + n[(False, False)] < 3 or n[(True, True)] + n[(False, True)] < 3:
+        rows.append(_row(contrast, f'{fa} x {fb} interaction', 'no test (too few units)',
+                         {'effect': observed, 'effect_kind': kind}, **extra))
+        return rows
+    from itertools import combinations
+    import math
+    def splits(a, b):
+        pool = np.concatenate([a, b])
+        for idx in combinations(range(pool.size), b.size):
+            mask = np.zeros(pool.size, bool)
+            mask[list(idx)] = True
+            yield pool[~mask].mean(), pool[mask].mean()
+    total = math.comb(n[(True, False)] + n[(False, False)], n[(True, False)]) * \
+        math.comb(n[(True, True)] + n[(False, True)], n[(True, True)])
+    if total > 200000:
+        rows.append(_row(contrast, f'{fa} x {fb} interaction', 'no test (too many assignments for the exact test)',
+                         {'effect': observed, 'effect_kind': kind}, **extra))
+        return rows
+    d0 = np.array([alt - base for base, alt in splits(val[(False, False)], val[(True, False)])])
+    d1 = np.array([alt - base for base, alt in splits(val[(False, True)], val[(True, True)])])
+    T = (d1[:, None] - d0[None, :]).ravel()
+    tol = 1e-9 * max(abs(observed), 1e-300)
+    p = min(1.0, 2 * min(np.mean(T >= observed - tol), np.mean(T <= observed + tol)))
+    res = {'effect': observed, 'effect_kind': kind, 'p': float(p), 'p_floor': min(1.0, 2.0 / T.size),
+           'method': 'permutation within background (exact)', 'unit': 'units',
+           'n': {'reference': n[(False, False)] + n[(False, True)], 'condition': n[(True, False)] + n[(True, True)]}}
+    rows.append(_row(contrast, f'{fa} x {fb} interaction',
+                     'exact permutation of units within each background (conservative when the factor acts in both)',
+                     res, n_assignments=int(T.size), **extra))
+    return rows
 
 
 def main():
@@ -230,14 +372,31 @@ def main():
                 rows.append(_row(contrast, scope, 'no test (n <= 2 units with pairs)', error=str(exc), **extra,
                                  n_condition=len(groups), effect=float(np.mean(du)),
                                  same_direction=int(np.sum(np.sign(du) == np.sign(np.mean(du))))))
+        within = p.get('within')
+        field = p.get('strata_field') or 'stratum'
+        chosen = paired_primary if paired_primary is not None else unpaired_primary
+        if data.stratum.ne('').any() and (within or chosen is None):
+            have = {str(r.get('scope', '')) for r in rows[first_row:] if str(r.get('scope', '')).startswith('stratum ')}
+            extra_rows = [r for r in within_strata(contrast, data, ref_name, cond, kind, field, bool(within))
+                          if not (r.get('design') == 'stratum_effect' and r['scope'] in have)]
+            start = len(rows)
+            rows += extra_rows
+            combined = [i for i in range(start, len(rows)) if rows[i].get('design') == 'within_stratum']
+            if within and combined and rows[combined[0]].get('p') is not None:
+                chosen = combined[0]
         for row in rows[first_row:]:
+            row.setdefault('design', design_of(str(row.get('test', '')), str(row.get('scope', ''))))
             scope = str(row.get('scope', ''))
             r_part = ref_u[ref_u.stratum == scope[len('stratum '):]] if scope.startswith('stratum ') else ref_u
             c_part = cond_u[cond_u.stratum == scope[len('stratum '):]] if scope.startswith('stratum ') else cond_u
-            row['p_counts'] = p_counts(str(row.get('test', '')), r_part, c_part)
-        chosen = paired_primary if paired_primary is not None else unpaired_primary
+            if 'p_counts' not in row:
+                row['p_counts'] = p_counts(str(row.get('test', '')), r_part, c_part)
         if chosen is not None:
             primary.append(chosen)
+    if p.get('factors'):
+        rows += interaction_rows(units, ref_name, p['factors'], kind)
+        for row in rows:
+            row.setdefault('p_counts', 'units: ' + '; '.join(sorted(set(map(str, units.unit_basis)))))
     table = pd.DataFrame(rows)
     if primary:
         ps = [table.loc[i, 'p'] for i in primary]
@@ -253,6 +412,7 @@ def main():
     table.to_csv(out / 'comparison.tsv', sep='\t', index=False, float_format='%.6g')
     units.to_csv(out / 'units.tsv', sep='\t', index=False, float_format='%.6g')
     facts = {'reference': ref_name, 'conditions': p['conditions'], 'effect_kind': kind,
+             'within': p.get('strata_field') if p.get('within') else None, 'factors': p.get('factors'),
              'units': {c: int((units.condition == c).sum()) for c in units.condition.unique()},
              'family': 'the primary tests of this call (BH)', 'seconds': timer.seconds()}
     write_result(job, tables={'comparison': out / 'comparison.tsv', 'units': out / 'units.tsv'}, facts=facts)

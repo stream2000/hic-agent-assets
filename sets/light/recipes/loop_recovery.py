@@ -3,8 +3,9 @@ per-loop table (loop_strength's values.tsv) or one per-sample table (loop_streng
 
 Per sample and condition (old loop_recovery: recovery_range operator):
     recovered_fraction = (mean of V - mean of D) / (mean of B - mean of D)
-with B the reference, D the treated and V a recovery condition, the means of the samples' own values (loop_strength's
-center_oe: the equal-weight mean over the common loops). One fraction per combination of one sample of each of the three
+with B the reference, D the treated and V a recovery condition, the means of the samples' own values. From a per-loop
+table a sample's value is read over the loops with a value in every sample as loop_strength reads center_oe: the
+pileup aggregate (summed observed / summed expected) when the table has the sums, else the median (per_sample). One fraction per combination of one sample of each of the three
 conditions (combinations.tsv), its range per recovery condition (range.tsv, with the denominator beside the largest
 difference between two reference samples), and per sample the fraction of its own value against the condition means
 (summary.tsv, for compare).
@@ -23,6 +24,9 @@ import pandas as pd
 
 from _hic import Timer, read_job, write_result
 from _loops import BEDPE
+
+# a per-loop ratio and the summed observed / expected it is read from (loop_strength values.tsv)
+SUMS = {'center_oe': ('center_obs', 'center_exp'), 'donut_oe': ('donut_obs', 'donut_exp')}
 
 
 def fraction(v, d, b):
@@ -119,14 +123,32 @@ def main():
     facts = {'value': col, 'reference': ref, 'treated': treated, 'recovery': recovery,
              'input': 'per loop' if looped else 'per sample'}
     notes = []
-    # per-sample value: the equal-weight mean over the loops with a value in every sample (loop_strength's center_oe)
+    # per-sample value over the loops with a value in every sample: the pileup aggregate (summed observed / summed
+    # expected, as loop_strength's center_oe) when the table carries the value's two sums, else the median
     if looped:
         wide = values.pivot_table(index='feature_id', columns='sample', values=col, aggfunc='mean')
         common = wide.dropna()
         if not len(common):
             raise ValueError(f'no loop has a {col} value in every sample')
-        sample_value = common.mean()
+        how = p.get('per_sample') or 'aggregate'
+        sums = SUMS.get(col)
+        if how not in ('aggregate', 'median', 'mean'):
+            raise ValueError(f'per_sample is aggregate, median or mean, got {how!r}')
+        if how == 'aggregate' and not (sums and set(sums) <= set(values.columns)):
+            how = 'median'
+            notes.append(f'{col} has no observed and expected sums in the table: the per-sample value is the median '
+                         'over the common loops')
+        if how == 'aggregate':
+            ob = values.pivot_table(index='feature_id', columns='sample', values=sums[0], aggfunc='sum').loc[common.index]
+            ex = values.pivot_table(index='feature_id', columns='sample', values=sums[1], aggfunc='sum').loc[common.index]
+            sample_value = ob.sum() / ex.sum()
+        else:
+            sample_value = common.median() if how == 'median' else common.mean()
         facts['n_common_loops'] = int(len(common))
+        facts['per_sample'] = (f'{how}: ' + {'aggregate': f'sum of {sums[0]} / sum of {sums[1]} over the common loops '
+                                                         '(loop_strength center_oe)' if sums else '',
+                                             'median': 'median over the common loops',
+                                             'mean': 'plain mean over the common loops (the former reading)'}[how])
     else:
         sample_value = values.groupby('sample', sort=False)[col].mean()
     cond_of = values.drop_duplicates('sample').set_index('sample').condition

@@ -21,7 +21,7 @@ image: custardpy-3.6.1
 inputs:
   values: "loop_strength's values (strength.table('values'): per loop, gives both readings) or its result / summary (per sample only); any table with sample, condition and the value column (and feature_id for per loop)"
 outputs:
-  summary: {file: summary.tsv, columns: {sample: the sample, condition: its condition, value: its loop strength (mean over the loops valid in every sample), recovered_fraction: (value - mean D) / (mean B - mean D)}}
+  summary: {file: summary.tsv, columns: {sample: the sample, condition: its condition, value: 'its loop strength over the loops valid in every sample (from a per-loop table: per_sample, the pileup aggregate by default, as loop_strength center_oe)', recovered_fraction: (value - mean D) / (mean B - mean D)}}
   range: {file: range.tsv, columns: {recovery_condition: V, n_combinations: B x D x V sample combinations with a finite fraction, recovered_fraction_min/max: their range, recovered_fraction_of_means: from the condition means, denominator: mean B - mean D, reference_pair_max: the largest difference between two B samples, n_reference_pairs: B sample pairs}}
   combinations: {file: combinations.tsv, columns: {reference_sample/treated_sample/recovery_sample: 'one sample of each, with their values', recovered_fraction: 'of the three'}}
   scores: {file: scores.tsv, columns: {chrom1..end2: the loop, feature_id: its identity, reference_value/treated_value: the loop's mean over the B / D samples, loss: B - D, score: summed difference from the median recovery over rank_conditions, rank_fraction: 0-1 rank of the score, group: upper_tail / lower_tail / middle (empty = not ranked), not_evaluable: why a loop is not ranked}}
@@ -32,6 +32,12 @@ depth_sensitive: {draws: 0, source: 'asked by the caller (old lab-archive loop_r
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
   value: {default: center_oe, type: str, level: convention, source: 'loop_strength center_oe (old loop_recovery: loop_pileup center_oe); any per-loop or per-sample column of the table (center_over_donut, apa_p2ll from the summary)'}
+  per_sample:
+    default: aggregate
+    choices: [aggregate, median, mean]
+    level: convention
+    source: 'aggregate = summed observed / summed expected over the common loops, as loop_strength center_oe (Juicer APA and coolpup.py sum before dividing; fix batch 11-27, NEW-ISSUES #92); for a value without the two sums in the table (center_obs/center_exp, donut_obs/donut_exp) the median is used and the note says so'
+    alternatives: {median: the median of the per-loop values, mean: 'the plain mean of the per-loop values (old loop_recovery; a few loops with an expected near zero can carry it)'}
   reference: {default: null, type: str, level: question, source: 'the caller names the untreated condition B (old: reference_condition; never guessed from names)'}
   treated: {default: null, type: str, level: question, source: 'the caller names the treated condition D (old: treated_condition)'}
   recovery: {default: null, type: list, level: question, source: 'the caller names the recovery conditions V in time order (old: recovery_condition / recovery_conditions)'}
@@ -55,6 +61,7 @@ migrated_from:
     - 'the per-loop recovery of the old feature_recovery is carried in the same measure (it reads the same per-loop table); its groups fast / slow are named upper_tail / lower_tail (they are tails of a score, not a kind of loop)'
     - 'the old count scaling (value_kind counts, scaled to the shallowest sample) is not carried: loop_strength gives ratios, where the old operator never scaled either'
     - 'equal-depth draws off by default, as the old measure (depth_sensitive sensitive false: a ratio at fixed positions); depth_draws=1 redoes a loop_strength result at equal depth; the per-loop table path is read at full depth (review 11-27: the migration had set draws 1 citing a default_draws the old measure did not have)'
+    - 'changed (fix batch 11-27, NEW-ISSUES #92): from a per-loop table the per-sample value is the pileup aggregate (summed observed / summed expected over the common loops), as loop_strength center_oe now is, instead of the plain mean of per-loop values (per_sample=mean gives the old reading)'
     - 'the groups_set output for a genome-shift null (old association_null) is not carried; scores.tsv carries the loop coordinates and group for any later test'
 golden:
   - graduation/core-set/C/references/loop_measures (recovery.tsv)
