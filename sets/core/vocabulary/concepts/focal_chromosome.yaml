@@ -1,5 +1,0 @@
-name: focal_chromosome
-type: [string, 'null']
-unit: chromosome
-means: The row chromosome when the focal subcompartment recipe is selected. Choose an autosome from chroms.
-defaults: {default: null}

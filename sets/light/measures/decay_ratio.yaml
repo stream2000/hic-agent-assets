@@ -52,4 +52,4 @@ migrated_from:
     - 'resolution default 10000 (static) instead of the dataset''s finest shared layer (REQUESTS-decay-maps-trans-qc.md)'
     - 'chroms default all_nuclear; the old fragment left chroms to the caller'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/decay_measures
+  - graduation/core-set/C/references/decay_measures

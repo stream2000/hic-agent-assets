@@ -34,4 +34,4 @@ limits:
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293
 migrated_from: {file: sets/core/measures/expression_change_by_compartment_switch.yaml, tag: compile-final-20261126, changes: ['the same classes and test; the count-to-change step is pseudobulk_expression (its log2FoldChange is the value)']}
-golden: [/work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/gene_compartment, /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/sn_expression_logcpm]
+golden: [graduation/core-set/C/references/gene_compartment, graduation/core-set/C/references/sn_expression_logcpm]

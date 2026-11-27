@@ -49,4 +49,4 @@ sources:
   - Lazic S.E. et al. 2018, PLoS Biol 16:e2005282 (the biological unit as the replicate: libraries of one unit averaged)
 migrated_from: {file: none, note: new measure (dev-set request R4; old library had no per-object change)}
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/object_change
+  - post-release/decompile-plan/migration/golden/object_change

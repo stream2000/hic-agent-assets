@@ -1,5 +1,0 @@
-name: profile_flank_bins
-type: int
-unit: bins
-means: Number of bins on each side of segment midpoint, default 20 = 500 kb at the paper 25 kb resolution (the authors' PC1 heatmap notebook); override
-  with resolution.

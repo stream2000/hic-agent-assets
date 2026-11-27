@@ -1,3 +1,0 @@
-cite: 'Ursu O et al. GenomeDISCO: a concordance score for chromosome conformation capture experiments using random walks on contact map graphs. Bioinformatics 34:2701–2707 (2018).'
-doi: 10.1093/bioinformatics/bty164
-defines: Random-walk smoothing of Hi-C contact graphs and concordance from their normalized L1 distance. The paper uses 50 kb Hi-C bins.

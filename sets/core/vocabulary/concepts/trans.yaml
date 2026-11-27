@@ -1,9 +1,0 @@
-name: trans
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], also computes trans (between-chromosome) compartment strength to check the cis
-  conclusion; the default [] does not (on a full 19-chromosome data set it adds about 85% wall clock, see QC-RETIRE.md).
-  Needs at least two chromosomes.'
-defaults:
-  default: []
-switch: true

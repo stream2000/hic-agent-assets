@@ -47,4 +47,4 @@ migrated_from:
     - 'the rows hold each unordered pair once; the old table also held the self pairs (SCC 1) and both orders'
     - 'image hicagent-assets (hicreppy is not in the custardpy image); the image the golden reference ran in'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/replicate_scc
+  - graduation/core-set/C/references/replicate_scc

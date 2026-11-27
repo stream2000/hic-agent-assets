@@ -1,9 +1,0 @@
-name: class_sets
-means: The one or two registered interval sets whose bins are the classes of interval_class_contacts (interval_class_sets).
-spec:
-  type: [peak_set, domain_set]
-  select:
-    external_sets: $interval_class_sets
-  count:
-    min: 0
-    max: 2

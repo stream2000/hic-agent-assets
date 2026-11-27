@@ -1,8 +1,0 @@
-name: peak_set
-list: peak_sets
-type: string
-unit: external set name
-means: Peak sets used to see whether positions (boundaries, loop anchors) have a peak nearby; an empty list =
-  peaks not looked at.
-defaults:
-  default_from: external_sets.peak_set

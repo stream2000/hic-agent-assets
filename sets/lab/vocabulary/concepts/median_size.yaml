@@ -1,4 +1,0 @@
-name: median_size
-type: int
-unit: pixels
-means: Odd square filter width; CustardPy make3dmatrixRatio default 3, scipy reflect endpoints.

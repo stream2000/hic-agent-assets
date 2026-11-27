@@ -1,3 +1,0 @@
-name: fold_epsilon
-type: float
-means: Original BoundaryPeakPermute notebook adds 0.0001 after observed/random_mean before log2.

@@ -1,9 +1,0 @@
-name: tested_genes
-means: External tested gene set (the denominator of the differential gene fraction), optional.
-spec:
-  type: gene_set
-  select:
-    external_sets: $tested_gene_sets
-  count:
-    min: 0
-    max: 1

@@ -1,6 +1,0 @@
-name: lab
-version: lab-1
-format: 1
-# The lab's own analyses on top of core: the six registered questions and the DRF, boundary-multifactor,
-# compartment-domain, recovery-status and factor-comparison families (core-set phase A).
-requires: [core]

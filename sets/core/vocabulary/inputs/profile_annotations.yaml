@@ -1,6 +1,0 @@
-name: profile_annotations
-means: Interval sets (NADs, LADs, other domains) whose overlap with each class is read.
-spec:
-  type: [boundary_set, domain_set, gene_set, motif_set, peak_set, tad_set]
-  select: {external_sets: $profile_annotation_sets}
-  count: {min: 0}

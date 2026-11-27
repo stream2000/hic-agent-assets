@@ -57,5 +57,5 @@ migrated_from:
     - 'equal-depth draws off by default, as the old measure (depth_sensitive sensitive false: a ratio at fixed positions); depth_draws=1 redoes a loop_strength result at equal depth; the per-loop table path is read at full depth (review 11-27: the migration had set draws 1 citing a default_draws the old measure did not have)'
     - 'the groups_set output for a genome-shift null (old association_null) is not carried; scores.tsv carries the loop coordinates and group for any later test'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_measures (recovery.tsv)
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/loop_recovery
+  - graduation/core-set/C/references/loop_measures (recovery.tsv)
+  - post-release/decompile-plan/migration/golden/loop_recovery

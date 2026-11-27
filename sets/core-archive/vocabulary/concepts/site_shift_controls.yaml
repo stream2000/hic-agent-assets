@@ -1,5 +1,0 @@
-name: site_shift_controls
-type: int
-unit: draws
-means: Number of control positions per site, each site moved along the genome by one random distance; 0 turns them
-  off.

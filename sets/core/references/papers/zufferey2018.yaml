@@ -1,6 +1,0 @@
-cite: Zufferey M, Tavernari D, Oricchio E, Ciriello G. Comparison of computational methods for the identification
-  of topologically associating domains. Genome Biol 19:217 (2018)
-doi: 10.1186/s13059-018-1596-9
-pmid: '30526631'
-defines: comparing TAD boundary sets with a tolerance radius of 0-5 bins (10 kb bins); a boundary counted as
-  shared within 2 bins (the tolerance for matching boundary positions)

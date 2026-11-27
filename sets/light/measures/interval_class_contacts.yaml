@@ -67,4 +67,4 @@ sources:
   - Quinlan A.R. and Hall I.M. 2010, Bioinformatics 26:841-842 (bedtools intersect)
 migrated_from: {file: none, note: new measure (dev-set design block C)}
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/interval_class_contacts
+  - post-release/decompile-plan/migration/golden/interval_class_contacts

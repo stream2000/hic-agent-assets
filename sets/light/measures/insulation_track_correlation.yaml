@@ -39,4 +39,4 @@ migrated_from:
     - 'reads the shared insulation_track results; window and resolution are the tracks'' (old default window 200 kb)'
     - 'a spearman option added (the old measure named Spearman as another reading not given)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_profile
+  - graduation/core-set/C/references/insulation_profile

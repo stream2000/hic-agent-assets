@@ -56,4 +56,4 @@ migrated_from:
     - 'the per-pair |log2 ratio| table and the replicate-ruler verdict are dropped (D151); per-sample values go to hicrun.compare'
     - 'equal-depth draws are dropped; depth not matched (limits)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/domain_score
+  - graduation/core-set/C/references/domain_score

@@ -1,8 +1,0 @@
-key: insulation_domain
-en: Insulation domain
-note: Output of call_domains; HiCExplorer hicFindTADs also calls the interval between boundaries a TAD. "Insulation
-  domain" is a descriptive term; unsure whether it is in common use
-match: domain
-aliases:
-- domain
-- insulation domain

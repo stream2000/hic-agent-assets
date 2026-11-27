@@ -1,5 +1,0 @@
-name: comparison_design
-type: mapping
-means: 'The design of each comparison a measure''s summary makes: {comparisons: [{reference, condition, design, n_ref, n_cond, strata?, pairs?, floor}], steps?}. design is replicated, paired (every treated sample has one declared control, none serving two) or time_step (two conditions consecutive in condition_order); strata map a sample to its registry cohort where the compared samples show two or more; floor is the smallest p the exact test can give. The `design` rule fills it from the registry and the bound conditions; a caller may give it whole. Empty: every other condition against the reference condition, replicated.'
-unit: '{comparisons, steps}'
-defaults: {default: {}}

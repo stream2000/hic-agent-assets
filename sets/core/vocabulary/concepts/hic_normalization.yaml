@@ -1,4 +1,0 @@
-name: hic_normalization
-type: string
-unit: Juicer normalization
-means: 'Normalization of .hic contact maps: NONE or a Juicer normalization the file holds (VC, VC_SQRT, KR, SCALE).'

@@ -1,8 +1,0 @@
-key: compartment_strength
-en: Compartment strength
-note: Corner-block mean of (AA+BB)/(AB+BA), same as cooltools saddle_strength; GENOVA's compartment score is defined
-  differently
-match: saddle
-aliases:
-- compartment strength
-- saddle strength

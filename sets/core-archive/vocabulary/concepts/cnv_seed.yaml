@@ -1,4 +1,0 @@
-name: cnv_seed
-type: int
-means: Random seed of NeoLoopFinder segmentation.
-basis: Fixed seed for repeatable HMM initialization and CBS permutations.

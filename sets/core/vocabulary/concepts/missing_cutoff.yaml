@@ -1,4 +1,0 @@
-name: missing_cutoff
-type: float
-unit: fraction
-means: Largest fraction of undefined or zero contacts allowed in each original row and column before fitting subcompartments.

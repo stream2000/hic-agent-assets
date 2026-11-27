@@ -1,8 +1,0 @@
-name: region_windows
-type: list[string]
-unit: region window reading list
-means: 'Which readings of the region window are counted: midpoint (the regions as given), and beside it plus1 / minus1 (every region grown / shrunk by one bin on each side), the sensitivity of the bin-membership rule. Both shifts are read together, so the choices are [midpoint] and [midpoint, plus1, minus1].'
-choices: [[midpoint], [midpoint, plus1, minus1]]
-defaults:
-  default: [midpoint]
-switch: true

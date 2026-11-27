@@ -1,9 +1,0 @@
-name: motifs
-means: External motif site set (with strand), optional.
-spec:
-  type: motif_set
-  select:
-    external_sets: $motif_sets
-  count:
-    min: 0
-    max: 1

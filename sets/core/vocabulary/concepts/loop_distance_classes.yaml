@@ -1,6 +1,0 @@
-name: loop_distance_classes
-type: list
-unit: bp or [low_bp, high_bp]
-means: 'Optional loop length classes (anchor-midpoint span in bp) the anchor motif orientation is also read in, beside each whole loop set: scalar target lengths (for example [300000, 600000], each within +-loop_distance_class_tolerance_bp) or explicit closed intervals [[low_bp, high_bp], ...] (-1 = no upper bound; Wutz 2017 Fig. 9D-E). Empty (default) reads no classes; classes are a value the caller gives, never a default.'
-defaults:
-  default: []

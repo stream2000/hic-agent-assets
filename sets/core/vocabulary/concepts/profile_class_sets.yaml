@@ -1,5 +1,0 @@
-name: profile_class_sets
-type: "list[string]"
-unit: external set names
-means: "One registered or declared labelled domain set whose classes are profiled. To read a measure output, compose with subcompartment_states or bind profile_segments to its domain_set port."
-defaults: {default: []}

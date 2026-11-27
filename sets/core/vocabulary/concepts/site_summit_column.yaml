@@ -1,3 +1,0 @@
-name: site_summit_column
-type: [string, 'null']
-means: Column holding a zero-based summit offset. Null uses the interval midpoint.

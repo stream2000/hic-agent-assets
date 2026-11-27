@@ -1,7 +1,0 @@
-name: di_boundary_profile_correlation
-switch: true
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], correlate the directionality-index profiles around each supplied boundary between samples, with the Dixon 2012 random-bin null.'
-report_off: boundary_correlation
-defaults: {default: []}

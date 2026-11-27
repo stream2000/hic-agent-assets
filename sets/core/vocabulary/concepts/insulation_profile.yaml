@@ -1,9 +1,0 @@
-name: insulation_profile
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], gives the mean insulation-score profile of each sample around the control boundaries (and
-  around the site set named in profile_site_sets): the 1D track profile at -profile_flank to +profile_flank, not the
-  on-diagonal Hi-C pileup; on when insulation_profile is named, otherwise off.'
-defaults:
-  default: []
-switch: true

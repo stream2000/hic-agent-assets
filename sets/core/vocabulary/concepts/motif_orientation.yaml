@@ -1,7 +1,0 @@
-name: motif_orientation
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], reads the motif orientation (for example CTCF) at both anchors of the fixed loops and of each sample''s own calls, and the shares of convergent, tandem and divergent loops against 25/50/25 (needs peak_sets; the motif sites come from motif_sets or a FIMO scan of the peaks); naming the measure anchor_motif_orientation turns it on.'
-defaults:
-  default: []
-switch: true

@@ -77,4 +77,4 @@ migrated_from:
     - 'generality audit item 4, 11-27: summary.tsv no longer carries block_chroms, block_oe_ratio and block_p_selected (the block uses two library constants); they are in blocks.tsv'
     - 'fix round 2, 11-27: in-map interval, one-sided p and BH q (enriched and depleted) for every pair O/E from a genomic block bootstrap that refits the expected model in every draw (10 Mb blocks, 1000 draws, with p at 5 and 20 Mb), and the per-read Poisson SE beside it; the existing columns and their values are unchanged'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/trans_contacts
+  - graduation/core-set/C/references/trans_contacts

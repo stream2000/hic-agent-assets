@@ -69,5 +69,5 @@ migrated_from:
     - 'the loop_list_check findings (merged resolutions, loops beyond 10 Mb) are not carried; the anchor widths are in the facts'
     - 'the distance filter of the old positions is not applied here: loop_strength applies its own (Juicer APA 30 bins)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_domains
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/reference_loops
+  - graduation/core-set/C/references/loop_domains
+  - post-release/decompile-plan/migration/golden/reference_loops

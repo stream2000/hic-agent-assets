@@ -1,6 +1,0 @@
-cite: Leek JT, et al. Tackling the widespread and critical impact of batch effects in high-throughput data.
-  Nat Rev Genet 11:733-739 (2010)
-doi: 10.1038/nrg2825
-pmid: '20838408'
-defines: batch effects and their confounding with the biological groups compared (a batch that coincides with
-  a condition cannot be told apart from it)

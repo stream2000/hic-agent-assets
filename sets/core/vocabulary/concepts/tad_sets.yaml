@@ -1,6 +1,0 @@
-name: tad_sets
-type: list[string]
-means: Optional TAD interval set from a pooled caller reference; empty calls reference boundaries on the pooled
-  matrix.
-unit: external set names
-switch: true

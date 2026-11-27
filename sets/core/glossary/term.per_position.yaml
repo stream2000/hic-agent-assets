@@ -1,9 +1,0 @@
-key: term.per_position
-en: Per position
-match: per_position
-aliases:
-- individual
-- per-boundary
-- per-loop
-- per boundary
-- per loop

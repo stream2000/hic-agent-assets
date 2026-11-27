@@ -1,6 +1,0 @@
-name: value_column
-type: string
-unit: column name
-means: Column of the oriented reference or sample eigenvector. By default reads the E1 column, which holds the selected compartment axis.
-defaults:
-  default: E1

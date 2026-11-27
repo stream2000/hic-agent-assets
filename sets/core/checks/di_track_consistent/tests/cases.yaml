@@ -1,8 +1,0 @@
-objects:
-  tracks: [di-a, di-b]
-params: {}
-facts:
-  di-a: {window: 2000000, weight: NONE}
-  di-b: {window: 2000000, weight: NONE}
-trap:
-  di-b: {window: 1000000, weight: NONE}

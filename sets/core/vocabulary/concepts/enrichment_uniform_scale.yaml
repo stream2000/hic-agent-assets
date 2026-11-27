@@ -1,4 +1,0 @@
-name: enrichment_uniform_scale
-type: "bool"
-unit: switch
-means: "Use the ChromHMM -uniformscale option. The native text table omits Genome %, so the operator computes its genome share from the segmentation grid."

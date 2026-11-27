@@ -1,6 +1,0 @@
-description: quality report of one matrix — per resolution whether weights exist and the valid-bin fraction
-storage: json
-prefix: qc
-identity_fields:
-- usable_resolutions
-combine_checks: []

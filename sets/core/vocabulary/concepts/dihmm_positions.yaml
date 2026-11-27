@@ -1,7 +1,0 @@
-name: dihmm_positions
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], use Dixon directionality-index HMM domains.'
-defaults:
-  default: []
-switch: true

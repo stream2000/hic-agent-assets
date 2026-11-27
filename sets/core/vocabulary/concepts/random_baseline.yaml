@@ -1,8 +1,0 @@
-name: random_baseline
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], run the random-position chance baseline for boundary retention. Off by default.'
-defaults:
-  default: []
-choices: [[], [enabled]]
-switch: true

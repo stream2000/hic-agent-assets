@@ -98,4 +98,4 @@ migrated_from:
     - 'fix round 2, 11-27: read_first points to decay_slope far_near_ratio for a change of shape'
     - 'fix round 2, 11-27: P(s) maxima are found and their prominence and local noise measured on the whole curve; peak_range only chooses which are listed. Before, the curve was cut to peak_range first, so the noise flanks and prominence bases stopped at the range ends and one maximum passed or failed the 3 x noise rule with the range (8.43 Mb raw maximum of one 100 kb map: prominence over noise 2.98 with 1-40 Mb, 5.04 with 2-25 Mb; 3.27 now with either)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/decay_curve
+  - graduation/core-set/C/references/decay_curve

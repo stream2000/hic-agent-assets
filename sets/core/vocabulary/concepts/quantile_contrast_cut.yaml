@@ -1,4 +1,0 @@
-name: quantile_contrast_cut
-type: [float, 'null']
-unit: fraction
-means: 'Each tail of the ranked x values has this fraction before ties are excluded. Give a value strictly between 0 and 0.5 with quantile_contrast.'

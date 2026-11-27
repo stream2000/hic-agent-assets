@@ -1,7 +1,0 @@
-name: insulation_variance_bin_size
-family: insulation-variance-family
-says: Genome-wide variance across finite insulation scores.
-type: int
-unit: bp
-means: Resolution of the insulation track used for variance.
-basis: The stored resolution nearest 25 kb, as used by the boundary family's insulation track.

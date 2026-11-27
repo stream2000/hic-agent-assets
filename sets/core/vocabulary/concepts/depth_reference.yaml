@@ -1,4 +1,0 @@
-name: depth_reference
-type: list[sample]
-unit: sample list
-means: Target sample for equal depth; empty = downsample to the shallowest of the selected samples.

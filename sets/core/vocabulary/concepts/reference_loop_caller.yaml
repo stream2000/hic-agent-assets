@@ -1,6 +1,0 @@
-name: reference_loop_caller
-type: string
-unit: caller
-means: HiCCUPS at 5/10/25 kb on the control map where available, or cooltools dots at the analysis resolution.
-defaults:
-  default_from: loops.reference_caller

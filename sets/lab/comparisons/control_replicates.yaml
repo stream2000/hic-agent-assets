@@ -1,3 +1,0 @@
-title: Compare each change with the variation between control replicates
-extends: ordered_series
-contrast: {within: reference}

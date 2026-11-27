@@ -63,8 +63,8 @@ migrated_from:
     - 'tolerance_sweep_bins is gone: call the measure once per tolerance'
     - 'another caller''s calls (calls=) are compared beside the insulation calls, as in boundary_consensus_retention (fix round 2, 11-27)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_window_500kb
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/boundary_family
+  - graduation/core-set/C/references/insulation_window_500kb
+  - graduation/core-set/C/references/boundary_family
 depth_sensitive:
   draws: 1
   source: 'old library same_depth default for counts of called boundaries (registry default_draws: one draw, seed 0, when the compared depths differ, full depth beside it); Yardimci et al. 2019 Genome Biol 20:57 (match depth before comparing maps); Forcato et al. 2017 Nat Methods 14:679 (TAD-call reproducibility grows with reads for every caller)'

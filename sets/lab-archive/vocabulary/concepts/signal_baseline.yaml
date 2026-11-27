@@ -1,6 +1,0 @@
-name: signal_baseline
-type: string
-unit: condition name
-means: 'The condition whose processed-signal samples are the baseline of the signal changes; empty = the signal
-  samples are read on their own (class distributions and tests only, no change against a baseline), as for a processed
-  signal that already is an effect against its control. Default: the reference condition.'

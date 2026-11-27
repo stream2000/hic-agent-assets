@@ -1,5 +1,0 @@
-name: drf_reader
-type: string
-unit: reader name
-means: Read reference-relative DRF with the existing reader (dense) or hictkpy sparse tiles in the registered image (sparse_tiles).
-choices: [dense, sparse_tiles]

@@ -1,4 +1,0 @@
-name: cis_chroms
-type: list[string]
-unit: chromosome list
-means: Focal chromosomes for cis curves. They must be in chroms. Empty uses every chromosome in scope.

@@ -1,9 +1,0 @@
-name: loop_domain_loop_sets
-type: list[string]
-unit: external set names
-means: 'The one registered or declared loop set (e.g. HiCCUPS calls) whose peaks make a domain a loop domain in the
-  domain measures (loop_domain_positions); empty = the loops loop_apa and loop_strength call by default (cooltools
-  dots on the pooled control map, reference-loops), at the domain family''s bin size.'
-defaults:
-  default: []
-switch: true

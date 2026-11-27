@@ -1,8 +1,0 @@
-name: plots
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], draws the registered default plot of every named measure (png and the plotted
-  data tables under result/plots/); an empty list does not.'
-defaults:
-  default: []
-switch: true

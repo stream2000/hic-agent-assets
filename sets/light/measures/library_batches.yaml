@@ -42,4 +42,4 @@ migrated_from:
     - 'max_replicate groups samples by the registered condition; the old engine split a condition by a registered time axis first, which hicrun has none of (the golden registry registers those split conditions)'
     - 'the gap factor 2 is a parameter (gap_factor) at the convention level instead of a constant'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/library_batches
+  - graduation/core-set/C/references/library_batches

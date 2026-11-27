@@ -1,7 +1,0 @@
-name: loop_anchor_pair_contacts
-switch: true
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], measures centre O/E from fixed 5′ loop anchors to alternate distal 3′ anchors. Naming loop_anchor_pair_contacts turns it on.'
-defaults:
-  default: []

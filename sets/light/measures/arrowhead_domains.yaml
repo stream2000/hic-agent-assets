@@ -81,5 +81,5 @@ migrated_from:
     - 'the pooled method (Arrowhead on each control replicate, duplicates read once) is dropped: call it on each replicate, or on a merged .hic as the lab pipeline and Rao 2014 do'
     - 'equal-depth draws are dropped; depth not matched (limits)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/domain_calls_arrowhead
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_domains
+  - graduation/core-set/C/references/domain_calls_arrowhead
+  - graduation/core-set/C/references/loop_domains

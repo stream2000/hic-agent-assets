@@ -1,4 +1,0 @@
-name: gene_flank_max
-type: int
-unit: bp
-means: Upper limit of the extension on each side when looking at genes near boundaries (from 0 in steps).

@@ -1,7 +1,0 @@
-name: fdr
-type: float
-unit: false discovery rate
-means: 'False discovery rate (Benjamini-Hochberg) at which a tested item is counted as significant.'
-defaults:
-  default: 0.05
-in_question: the FDR at which a change is called significant

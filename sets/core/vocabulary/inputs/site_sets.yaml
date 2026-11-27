@@ -1,9 +1,0 @@
-name: site_sets
-means: The external site set whose cis pairs are piled up (site_pair_sets), optional.
-spec:
-  type: peak_set
-  select:
-    external_sets: $site_pair_sets
-  count:
-    min: 0
-    max: 1

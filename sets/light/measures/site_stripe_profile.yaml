@@ -84,5 +84,5 @@ migrated_from:
     - 'the old site_insulation measure (sets/core-archive/measures/site_insulation.yaml, the same on-diagonal O/E pileup at 1D sites) is this measure''s insulation_strength column: coolpuppy.lib.numutils.get_insulation_strength(aggregate, ignore_central=0, ignore_diags=2), as before'
     - 'site_insulation changes: (1) each sample averages its own finite pixels, not the pixels finite in every sample (one pileup per sample; the cross-sample support would need a group measure, and the windows are the same anchors); (2) only anchors with a complete window are piled (cooltools.pileup kept edge windows padded with NaN); (3) the resolution default is this measure''s (finest, at least 5 kb) instead of the shared resolution nearest 10 kb: one pileup gives both readouts; give resolution=10000 for the old scale; (4) the pair table |log2 ratio| and the verdict are dropped (D151)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/site_stripe_profile_long_flank
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/site_insulation
+  - graduation/core-set/C/references/site_stripe_profile_long_flank
+  - graduation/core-set/C/references/site_insulation

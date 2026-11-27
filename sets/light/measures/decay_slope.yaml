@@ -70,4 +70,4 @@ migrated_from:
     - 'view chrom stays locked (RULES R33); the slope logic is the old contact_decay.slopes'
     - 'fix round 2, 11-27: far/near ratio (balanced contacts per valid pixel, 2-10 Mb over 0.2-1 Mb by default) in the summary beside the slopes and per chromosome in ratios.tsv; the slopes are unchanged'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/decay_measures
+  - graduation/core-set/C/references/decay_measures

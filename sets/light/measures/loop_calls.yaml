@@ -97,7 +97,7 @@ migrated_from:
     - 'hicrun keys this step by substance (run.py HEAVY, heavy version 1, user decision 11-27): inputs, parameters, image, backend; recipe and helper edits do not redo calls, and the version is bumped when the calls would change'
     - 'the P(s) loop-size reading of the old loop-length fragment (loop_size_from_decay) is not carried here: it reads the decay curve, not the calls (decay family)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_calls_hiccups
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/juicer_calls_kr_hg19
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_measures
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/loop_calls
+  - graduation/core-set/C/references/loop_calls_hiccups
+  - graduation/core-set/C/references/juicer_calls_kr_hg19
+  - graduation/core-set/C/references/loop_measures
+  - post-release/decompile-plan/migration/golden/loop_calls

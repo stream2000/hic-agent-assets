@@ -38,5 +38,5 @@ sources:
   - h1d 0.2.10 DirectionalityIndex.getDI and Ren lab domaincall 2012-10-18 DI_from_matrix.pl
 migrated_from: {file: sets/core/measures/directionality_index.yaml, tag: compile-final-20261126}
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/fix-round/methods/golden/di
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/fix-round/methods/golden/di-cut
+  - post-release/decompile-plan/migration/fix-round/methods/golden/di
+  - post-release/decompile-plan/migration/fix-round/methods/golden/di-cut

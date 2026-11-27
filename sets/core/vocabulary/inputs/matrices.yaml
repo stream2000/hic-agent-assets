@@ -1,9 +1,0 @@
-name: matrices
-means: Matrices of the control and of every compared condition.
-spec:
-  type: matrix
-  select:
-    conditions:
-    - $reference_condition
-    - $conditions
-    bin_size: $bin_size

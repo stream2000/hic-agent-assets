@@ -93,8 +93,8 @@ migrated_from:
     - 'the random-position baseline (random_baseline, off by default) is not carried over; the circular-shift null (on by default) is'
     - 'equal-depth draws: one draw (seed 0) when the compared depths differ, beside full depth (the old default_draws), done by hicrun (depth_draws) rather than inside the recipe'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_window_500kb
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/boundary_consensus_retention
+  - graduation/core-set/C/references/insulation_window_500kb
+  - graduation/core-set/C/references/boundary_consensus_retention
 depth_sensitive:
   draws: 1
   source: 'old library same_depth default for counts of called boundaries (registry default_draws: one draw, seed 0, when the compared depths differ, full depth beside it); Yardimci et al. 2019 Genome Biol 20:57 (match depth before comparing maps); Forcato et al. 2017 Nat Methods 14:679 (TAD-call reproducibility grows with reads for every caller)'

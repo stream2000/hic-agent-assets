@@ -1,4 +1,0 @@
-name: fixed_tad_sets
-type: list[string]
-means: Caller fixed TAD set names; exactly one set, reused in all samples.
-unit: external set names

@@ -1,3 +1,0 @@
-name: exclude_partner
-type: bool
-means: Exclude all coordinate pairs already present in the primary loop set.

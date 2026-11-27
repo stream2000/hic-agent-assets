@@ -1,7 +1,0 @@
-name: transition_tolerance_bp
-type: int
-unit: bp
-means: A boundary whose start is within this many bp of an A/B transition (inclusive) counts as at the transition. A distance
-  in bp, not a number of compartment bins, so it does not move with the compartment bin size the caller picks.
-defaults:
-  default: 100000

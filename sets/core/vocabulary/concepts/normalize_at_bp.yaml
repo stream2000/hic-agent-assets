@@ -1,4 +1,0 @@
-name: normalize_at_bp
-type: int
-unit: bp
-means: Optional genomic separation at which the interpolated P(s) is scaled to one.

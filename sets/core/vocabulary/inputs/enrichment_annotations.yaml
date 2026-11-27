@@ -1,6 +1,0 @@
-name: enrichment_annotations
-means: One or more interval annotations for the class enrichment.
-spec:
-  type: [boundary_set, domain_set, gene_set, motif_set, peak_set, tad_set]
-  select: {external_sets: $enrichment_annotation_sets}
-  count: {min: 1}

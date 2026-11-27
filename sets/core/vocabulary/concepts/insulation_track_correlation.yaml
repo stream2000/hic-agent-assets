@@ -1,8 +1,0 @@
-name: insulation_track_correlation
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], gives the Pearson correlation between the insulation tracks of every pair of samples; on
-  when insulation_track_correlation is named, otherwise off.'
-defaults:
-  default: []
-switch: true

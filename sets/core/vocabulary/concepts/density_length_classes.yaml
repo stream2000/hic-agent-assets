@@ -1,8 +1,0 @@
-name: density_length_classes
-type: int
-unit: classes
-means: The number of equal-count length classes of the loops inside which loops are split by annotation density
-  and the group labels are shuffled; 0 = no length matching. Five follows the length quintiles of the permutation
-  of the Rao 2017 reference.
-defaults:
-  default: 5

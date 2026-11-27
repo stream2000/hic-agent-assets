@@ -68,4 +68,4 @@ migrated_from:
     - 'scaled_contacts (a list switch [enabled]) became scaled_total (the number; null turns it off); same default, on'
     - 'resolution default finest (the finest layer shared by the maps, at least 5 kb), as the old library'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_anchor_pair_contacts
+  - graduation/core-set/C/references/loop_anchor_pair_contacts

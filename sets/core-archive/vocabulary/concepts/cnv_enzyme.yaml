@@ -1,4 +1,0 @@
-name: cnv_enzyme
-type: string
-means: Restriction enzyme used for the Hi-C map supplied to NeoLoopFinder.
-basis: Use the map enzyme. NeoLoopFinder defaults to MboI and supports uniform for sequence-independent cleavage.

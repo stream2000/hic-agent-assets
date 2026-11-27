@@ -1,4 +1,0 @@
-name: oci_max_count
-type: [int, 'null']
-unit: raw contacts
-means: Optional upper count limit for raw contacts of a focal bin.

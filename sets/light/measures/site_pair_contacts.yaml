@@ -22,7 +22,7 @@ inputs:
   sites: 'the 1D sites: BED, narrowPeak (header-less; columns take the narrowPeak names) or a headed table with chrom start end; the same for every map'
   partners: 'optional: a second site set; then every pair is one site of each set'
   domains: 'optional: domains (an interval table, nested allowed, or a boundary table) for domain_relation'
-  genome: "optional: the assembly FASTA with its .fai (e.g. /work/Database/UCSC/mm10/genome.fa); the sites are scanned for the motif and each gets its motif strand, for motif_class"
+  genome: "optional: the assembly FASTA with its .fai (e.g. the UCSC mm10 genome.fa); the sites are scanned for the motif and each gets its motif strand, for motif_class"
 outputs:
   summary: {file: summary.tsv, columns: {pooled_observed_over_shifted_control: coolpup.py enrichment of the pairs over their shifted copies (pooled balanced observed centre), n_pairs: pairs piled up, n_eligible: pairs whose centre is finite in every map, center_oe: equal-weight mean centre O/E over the eligible pairs, center_oe_shifted_control: the same over the copies finite in every map, center_oe_over_shifted_control: their ratio, n_control_windows: copies, n_control_eligible: copies finite in every map, n_pooled_pixels: pair centre pixels pooled in this map}}
   values: {file: values.tsv, columns: {feature_id: the pair, distance_bp: midpoint separation, center_oe: the pair's mean centre O/E (missing outside the common support), center_oe_shifted_control: mean centre O/E of its copies, n_valid_control: copy pixels}}
@@ -88,5 +88,5 @@ migrated_from:
     - 'equal-depth draws are dropped; depth not matched (limits)'
     - 'shares the pileup primitives of loop_anchor_pair_contacts (_loops.py), which pairs loop anchors instead of 1D sites'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/site_pair_contacts
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/site_pair_contacts/motif
+  - graduation/core-set/C/references/site_pair_contacts
+  - post-release/decompile-plan/migration/golden/site_pair_contacts/motif

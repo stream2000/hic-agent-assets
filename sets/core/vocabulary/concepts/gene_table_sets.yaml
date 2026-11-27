@@ -1,7 +1,0 @@
-name: gene_table_sets
-type: list[string]
-means: 'Caller gene tables (gene_set: BED or GTF/GFF3 imported with gene_gtf, with strand and a value column, e.g. TPM or a DESeq2 log2 fold change), each declared with its condition and source.'
-unit: external set names
-defaults: {default: []}
-takes:
-  features: sets

@@ -1,6 +1,0 @@
-name: loop_distance_class_tolerance_bp
-type: int
-unit: bp
-means: 'Half-width (bp) around each scalar target length in loop_distance_classes (for example 50000 gives 250-350 kb for 300000 and 550-650 kb for 600000). Ignored when loop_distance_classes gives explicit [low, high] intervals or is empty.'
-defaults:
-  default: 50000

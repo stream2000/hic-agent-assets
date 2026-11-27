@@ -41,4 +41,4 @@ migrated_from:
     - 'new: a signal file (bigWig / bedGraph) is averaged over the span (the old step counted interval sets only), with the light _tracks covered-base mean'
     - 'equal-depth draws are not made (the old fragment passed depth_seed to the strength split); depth not matched'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/loop_span_features
+  - post-release/decompile-plan/migration/golden/loop_span_features

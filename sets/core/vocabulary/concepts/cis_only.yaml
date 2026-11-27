@@ -1,7 +1,0 @@
-name: cis_only
-type: bool
-unit: yes/no
-means: Rebalancing uses cis contacts only.
-family_notes:
-  qc-family: The merged map takes it from the replicates' weight records when they record it, and then the value
-    given here does not apply.

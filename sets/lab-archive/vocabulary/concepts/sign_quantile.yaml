@@ -1,4 +1,0 @@
-name: sign_quantile
-type: float
-means: Split quantile of positive PC1 and complementary quantile of negative PC1 for the optional signed rule.
-unit: fraction

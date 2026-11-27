@@ -1,4 +1,0 @@
-name: reference_condition
-type: condition
-unit: condition
-means: The control condition (the other conditions are compared with it).

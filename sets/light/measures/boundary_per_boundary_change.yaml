@@ -56,7 +56,7 @@ migrated_from:
     - 'the fixed set is an input (reference_boundaries or any table); registered calls are not read; equal depth is on request (depth_draws=1): the old library flagged this measure only for its replicate-noise cutoff, which is dropped'
     - 'units: with no unit registered each library is a unit (the old engine counted libraries; the light runtime pooled them until 11-27)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_window_500kb
+  - graduation/core-set/C/references/insulation_window_500kb
 depth_sensitive:
   draws: 0
   source: 'asked by the caller (old library: no default draws for this measure)'

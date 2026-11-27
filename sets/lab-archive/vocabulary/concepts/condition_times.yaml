@@ -1,7 +1,0 @@
-name: condition_times
-type: mapping
-unit: '{condition: time}'
-means: Mapping from conditions to real times (the dataset's experimental time axis; empty when the dataset gives
-  none); when present, conditions are ordered by time and times are delivered, overriding condition_order.
-defaults:
-  default_from: dataset.condition_times

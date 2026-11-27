@@ -1,8 +1,0 @@
-name: tested_gene_set
-list: tested_gene_sets
-type: string
-unit: external set name
-means: All genes tested in the differential analysis (an external gene set, the denominator of the fraction);
-  give one.
-defaults:
-  default: []

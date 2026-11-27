@@ -1,7 +1,0 @@
-name: open_chromatin_index_bin_size
-family: open-chromatin-index-family
-says: Open chromatin index window scale
-type: int
-unit: bp
-means: Resolution of the open chromatin index track.
-basis: Use the shared input layer nearest 200000 bp.

@@ -1,7 +1,0 @@
-name: expression_reference_counts
-means: Reference RNA sample tables with declared count_archive records for no-replicate contrasts.
-file_kind: count_archive
-spec:
-  type: metric_table
-  select: {external_sets: $expression_reference_count_sets}
-  count: {min: 0}

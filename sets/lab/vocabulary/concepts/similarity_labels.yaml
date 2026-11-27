@@ -1,5 +1,0 @@
-name: similarity_labels
-type: mapping
-unit: '{label: sample}'
-means: Display labels for the similarity table (label -> sample); the sample behind each label is written beside
-  it.

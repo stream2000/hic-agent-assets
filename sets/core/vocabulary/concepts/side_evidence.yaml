@@ -1,8 +1,0 @@
-name: side_evidence
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], compose the side evidence registered for the named measures. A measure named directly is computed independently of this switch.'
-defaults:
-  default: []
-  dataset_default: false
-switch: true

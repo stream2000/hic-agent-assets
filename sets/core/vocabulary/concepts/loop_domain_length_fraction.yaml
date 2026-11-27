@@ -1,7 +1,0 @@
-name: loop_domain_length_fraction
-type: float
-unit: fraction of the domain length
-means: 'Loop domains: the corner tolerance as a fraction of the domain length, the smaller of this and
-  loop_domain_max_offset being used (Rao 2017 STAR Methods, 0.2).'
-defaults:
-  default: 0.2

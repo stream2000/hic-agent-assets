@@ -1,4 +1,0 @@
-name: gene_flank_step
-type: int
-unit: bp
-means: Step of the extension when looking at genes near boundaries.

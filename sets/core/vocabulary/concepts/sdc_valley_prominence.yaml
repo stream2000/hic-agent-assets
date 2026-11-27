@@ -1,4 +1,0 @@
-name: sdc_valley_prominence
-type: float
-unit: Spearman r
-means: Prominence a valley of the sliding derivative correlation (SDC) track needs to count as a compartment boundary.

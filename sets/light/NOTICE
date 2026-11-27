@@ -1,0 +1,24 @@
+HiCAgent asset library (light set)
+Copyright 2026 The HiCAgent Authors
+
+This asset set is distributed under the Apache License, Version 2.0.
+The third-party resources below retain their own terms.
+
+CustardPy
+---------
+HiCAgent references and invokes CustardPy to reproduce methods for
+compartment analysis, insulation, loop and domain calls, and directional
+relative frequency. The measure definitions describe the correspondence
+between HiCAgent and the reference workflows. CustardPy is a separate
+GPL-3.0 project by its authors (Nakato et al. 2023, doi:10.1038/s41467-023-41316-4).
+
+https://github.com/rnakato/CustardPy
+https://github.com/rnakato/CustardPy/blob/master/LICENSE
+
+JASPAR
+------
+recipes/motifs/MA0139.1.jaspar is the JASPAR CTCF matrix MA0139.1, and
+MA0139.1.meme is the same matrix converted with the MEME suite. JASPAR
+data are distributed under the CC BY 4.0 licence.
+
+https://jaspar.elixir.no/

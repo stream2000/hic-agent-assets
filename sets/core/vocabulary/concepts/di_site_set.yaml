@@ -1,8 +1,0 @@
-name: di_site_set
-list: di_site_sets
-type: string
-unit: external set name
-means: 'The name of the one external position set (TAD boundaries, promoters, TSS, CTCF peaks) around which the directionality-index profile is drawn; an empty list = no profile.'
-defaults:
-  default: []
-switch: true

@@ -80,5 +80,5 @@ migrated_from:
     - 'control_mean and difference (each sample minus the mean of the control samples) are dropped (D151); per-sample values go to hicrun.compare; site_track_profile''s condition-mean difference table is there with reference_condition'
     - 'equal-depth draws are dropped; depth not matched (limits)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_profile
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/insulation_profile
+  - graduation/core-set/C/references/insulation_profile
+  - post-release/decompile-plan/migration/golden/insulation_profile

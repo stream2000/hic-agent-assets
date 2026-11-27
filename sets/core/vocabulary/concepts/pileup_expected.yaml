@@ -1,4 +1,0 @@
-name: pileup_expected
-type: string
-unit: expected model
-means: 'What the rescaled pileup is divided by: cis_expected (the cooltools cis expected of the sample, each window by its own expected) or shifted_controls (coolpup.py''s own randomly shifted control windows).'

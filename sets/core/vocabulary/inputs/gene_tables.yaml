@@ -1,8 +1,0 @@
-name: gene_tables
-means: Registered gene tables (BED or GTF/GFF3 imported with gene_gtf, with strand and the gene's value in a named column), for the gene classes.
-spec:
-  type: gene_set
-  select:
-    external_sets: $gene_table_sets
-  count:
-    min: 0

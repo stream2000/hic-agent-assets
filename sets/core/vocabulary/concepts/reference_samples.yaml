@@ -1,6 +1,0 @@
-name: reference_samples
-type: list[sample]
-unit: sample list
-means: Exactly one DRF reference matrix sample; may be a previously pooled matrix. It is distinct from the interval
-  comparison group. A template with standard roles takes the one merged map the registry lists for the reference
-  condition; otherwise the caller names it.

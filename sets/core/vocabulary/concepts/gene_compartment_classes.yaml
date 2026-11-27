@@ -1,7 +1,0 @@
-name: gene_compartment_classes
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], a gene value (expression ...) of the genes whose TSS is in A against those in B, per Hi-C sample (Mann-Whitney U); on when expression_by_compartment is named, otherwise off.'
-defaults:
-  default: []
-switch: true

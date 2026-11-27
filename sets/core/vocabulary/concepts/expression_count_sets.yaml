@@ -1,6 +1,0 @@
-name: expression_count_sets
-type: list[string]
-unit: external set names
-means: 'Switch: RNA sample tables with a declared count_archive, one single-nucleus archive per sample. Empty leaves this calculation off and uses the supplied gene table.'
-defaults: {default: []}
-switch: true

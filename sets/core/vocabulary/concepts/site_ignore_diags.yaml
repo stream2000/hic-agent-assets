@@ -1,3 +1,0 @@
-name: site_ignore_diags
-type: int
-means: Minimum number of near-diagonals to mask, including the main diagonal.

@@ -1,9 +1,0 @@
-cite: Schwarzer W, et al. Two independent modes of chromatin organization revealed by cohesin removal. Nature
-  551:51-56 (2017)
-doi: 10.1038/nature24281
-pmid: '29094699'
-defines: compartment strength from saddle plots compared across conditions; P(s) read by its scaling over a
-  distance regime (full text checked 2026-11-15)
-note: the methods introduce the saddle-plot compartment strength (AA+BB)/(AB+BA) ("We introduce the genome-wide
-  measure of a Hi-C map compartmentalization"), AA and BB from the top and bottom 20% of each map's own eigenvector
-  values; whether an earlier paper defined it is not settled here (expert review)

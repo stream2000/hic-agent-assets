@@ -1,4 +1,0 @@
-name: recovery_metric
-type: string
-unit: metric name
-means: The metric of the per-feature readings that the recovery is computed on; empty is allowed when the readings hold one metric.

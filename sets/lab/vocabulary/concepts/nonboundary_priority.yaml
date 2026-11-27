@@ -1,3 +1,0 @@
-name: nonboundary_priority
-type: string
-means: after_rules reproduces public classifier precedence; before_rules applies reference-score exclusion first.

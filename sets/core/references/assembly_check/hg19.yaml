@@ -1,5 +1,0 @@
-species: Homo sapiens
-lengths: {chr1: 249250621, chr2: 243199373, chr3: 198022430, chr4: 191154276, chr5: 180915260, chr6: 171115067, chr7: 159138663, chr8: 146364022, chr9: 141213431, chr10: 135534747, chr11: 135006516, chr12: 133851895, chr13: 115169878, chr14: 107349540, chr15: 102531392, chr16: 90354753, chr17: 81195210, chr18: 78077248, chr19: 59128983, chr20: 63025520, chr21: 48129895, chr22: 51304566, chrX: 155270560, chrY: 59373566, chrM: 16571}
-lengths_source: Lab copy of the UCSC hg19 table (sha256 996a373585807b82f1ff0919f3a37b0e3c674d904efd41e16a202630faf91405). Primary lengths match UCSC chrom.sizes.
-tss: {path: known_loci/hg19.refseq_tss.tsv.gz, size: 149048, sha256: 458993a109b215d668da6afb091a27c250e8d58f4b0b188cb0fa817baaab7fc6, positions: 32922}
-tss_source: UCSC hg19 RefSeq whole-gene BED (sha256 7ef5cdce7f8d08224edd21a17aedec1725c32ea9edb935a66b86ea5784113d87)

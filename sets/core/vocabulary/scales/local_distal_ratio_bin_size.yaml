@@ -1,7 +1,0 @@
-name: local_distal_ratio_bin_size
-family: local-distal-ratio-family
-says: Local/distal ratio window scale
-type: int
-unit: bp
-means: Resolution of the local distal ratio track.
-basis: Use the shared input layer nearest 200000 bp.

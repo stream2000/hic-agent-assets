@@ -53,8 +53,8 @@ migrated_from:
     - 'the fixed set is an input (reference_boundaries or any table) rather than an internal pooled-control step; registered boundary calls are not read; equal depth is on request (depth_draws=1), off by default as in the old library'
     - 'boundary pileups (boundary_pileup, off by default) are not carried over'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_window_500kb
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/boundary_family
+  - graduation/core-set/C/references/insulation_window_500kb
+  - graduation/core-set/C/references/boundary_family
 depth_sensitive:
   draws: 0
   source: 'asked by the caller (old library: equal depth on request only)'

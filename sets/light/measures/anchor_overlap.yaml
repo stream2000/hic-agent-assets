@@ -55,4 +55,4 @@ sources:
   - Fisher R.A. 1922, J R Stat Soc 85:87-94 (exact test of a 2x2 table); Virtanen P. et al. 2020, Nat Methods 17:261-272 (scipy.stats.fisher_exact)
 migrated_from: {file: none, note: new measure (dev-set design block F)}
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/anchor_overlap
+  - post-release/decompile-plan/migration/golden/anchor_overlap

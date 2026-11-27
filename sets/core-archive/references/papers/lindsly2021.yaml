@@ -1,4 +1,0 @@
-cite: 'Lindsly S et al. 4DNvestigator: time series genomic data analysis toolbox. Nucleus 12:58–64 (2021).'
-doi: 10.1080/19491034.2021.1910437
-pmid: '33794739'
-defines: 'Structural order through network entropy of Hi-C contacts. The accompanying MATLAB expanded example uses Pearson correlations of log2 O/E and natural-log entropy of the normalized eigenvalues.'

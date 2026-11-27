@@ -50,5 +50,5 @@ migrated_from:
     - 'new (fix round 11-27, review 5.3): frac_calls_in_fixed, the other direction (the sample''s calls found in the set) beside frac_retained'
     - 'the matching rule is unchanged (Juicer, all four endpoints within 10 kb)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_measures
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/reference_loops
+  - graduation/core-set/C/references/loop_measures
+  - post-release/decompile-plan/migration/golden/reference_loops

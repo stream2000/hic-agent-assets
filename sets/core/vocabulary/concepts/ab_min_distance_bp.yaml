@@ -1,4 +1,0 @@
-name: ab_min_distance_bp
-type: int
-unit: bp
-means: Minimum cis contact separation for the A/B ratio, inclusive.

@@ -1,9 +1,0 @@
-name: reference_loop_matrices
-means: Raw 5 kb matrices of the control condition for the fixed HiCCUPS loop calls.
-spec:
-  type: matrix
-  select:
-    conditions: [$reference_condition]
-    bin_size: 5000
-    require_balance: false
-  count: {min: 0}

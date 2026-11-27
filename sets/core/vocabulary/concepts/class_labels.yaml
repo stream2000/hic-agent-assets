@@ -1,3 +1,0 @@
-name: class_labels
-type: list[string]
-means: Classes annotated and summarized; empty = every accepted observed class.

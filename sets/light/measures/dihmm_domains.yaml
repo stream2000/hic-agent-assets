@@ -46,4 +46,4 @@ sources:
   - Ren lab domaincall 2012-10-18 and hmmlearn 0.2.2 GMMHMM
 migrated_from: {file: sets/core/measures/dihmm_domains.yaml, tag: compile-final-20261126}
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/fix-round/methods/golden/dihmm
+  - post-release/decompile-plan/migration/fix-round/methods/golden/dihmm

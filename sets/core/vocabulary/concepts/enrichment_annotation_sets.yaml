@@ -1,4 +1,0 @@
-name: enrichment_annotation_sets
-type: "list[string]"
-unit: external set names
-means: "Registered or declared interval sets in which to measure the enrichment of each class."

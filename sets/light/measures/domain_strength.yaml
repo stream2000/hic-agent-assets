@@ -53,4 +53,4 @@ migrated_from:
     - 'the domains are an input; the old internal choices (pooled-control boundaries by default, each condition''s own domains, DI-HMM, Arrowhead, loop domains, registered domain ends) become: give reference_boundaries domains, or any table'
     - 'the per-pair change table and the replicate-ruler verdict are dropped (D151)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/domain_strength
+  - graduation/core-set/C/references/domain_strength

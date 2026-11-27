@@ -1,6 +1,0 @@
-name: drf_range
-type: list
-unit: '[bp, bp]'
-means: 'Distance range [lower, upper] directionality reads: the ratio of each bin''s contacts with downstream
-  and upstream bins within this range.'
-in_question: distance range [lo, hi] in bp that directionality reads

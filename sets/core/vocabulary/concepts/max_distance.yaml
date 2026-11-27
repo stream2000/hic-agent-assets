@@ -1,5 +1,0 @@
-name: max_distance
-type: int
-unit: bp
-means: Only cis loops whose anchor midpoints are at most this far apart are measured (bp, closed interval).
-in_question: only loops whose anchors are at most this far apart, bp

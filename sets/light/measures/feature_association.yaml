@@ -65,6 +65,6 @@ migrated_from:
     - 'chromosome names of y are respelled to x''s when they differ only by a chr prefix (old align_chromosomes used the assembly lengths); no object matched is an error, as before'
     - 'a per-sample result as x is stacked with sample and condition, so by: [sample] gives one row per sample for compare'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/feature_association
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/feature_association_quantile_contrast
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/feature_association
+  - graduation/core-set/C/references/feature_association
+  - graduation/core-set/C/references/feature_association_quantile_contrast
+  - post-release/decompile-plan/migration/golden/feature_association

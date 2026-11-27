@@ -49,4 +49,4 @@ migrated_from:
     - 'window default 500 kb on the bin grid (Crane et al. 2015 Methods; cworld matrix2insulation --is 500000), was 200 kb (as insulation_track, the old primary window); pool_maps reads the chosen chroms only; 200 kb stays an alternative. As in Crane 2015 through insulation_track: the mean signal of the square (cooltools diamond), the log2 ratio to the chromosome mean, no score within one window of a chromosome end. Differs and kept, with the reason on insulation_track: boundary calling (Crane: zero crossings of a 100 kb delta, strength < 0.1 removed = threshold crane_delta; default Li), the valid-pixel rule (cooltools 0.66; Crane states none), the matching radius (Crane: +-30 kb zones at 10 kb; here tolerance_bins); fix round 2, 11-27 (user decision)'
     - 'a measure of its own (the old engine pooled the control inside each plan); one window per call'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_window_500kb
+  - graduation/core-set/C/references/insulation_window_500kb

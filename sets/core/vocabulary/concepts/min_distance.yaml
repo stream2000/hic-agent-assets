@@ -1,5 +1,0 @@
-name: min_distance
-type: int
-unit: bp
-means: Only cis loops whose anchor midpoints are at least this far apart are measured (bp, closed interval).
-in_question: only loops whose anchors are at least this far apart, bp

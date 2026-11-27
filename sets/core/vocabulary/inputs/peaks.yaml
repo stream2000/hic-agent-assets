@@ -1,8 +1,0 @@
-name: peaks
-means: External peak sets, optional.
-spec:
-  type: peak_set
-  select:
-    external_sets: $peak_sets
-  count:
-    min: 0

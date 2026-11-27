@@ -1,7 +1,0 @@
-name: cis_trans_probability_bin_size
-family: cis-trans-probability-family
-says: Compare cis contact probabilities by distance with trans chromosome-pair baselines.
-type: int
-unit: bp
-means: Matrix resolution for the cis and trans contact probabilities.
-basis: ' Uses the finest shared grid by default, as in decay_curve. Use a grid at or below 1 Mb to support the 1 Mb distance bands.'

@@ -1,4 +1,0 @@
-cite: 'Grant CE, Bailey TL, Noble WS. FIMO: scanning for occurrences of a given motif. Bioinformatics 27:1017-1018 (2011)'
-doi: 10.1093/bioinformatics/btr064
-pmid: '21330290'
-defines: FIMO motif scanning (per-position log-likelihood ratio score and p-value; default threshold p < 1e-4)

@@ -36,4 +36,4 @@ limits:
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A compartments gene-rich and active)
 migrated_from: {file: sets/core/measures/expression_by_compartment.yaml, tag: compile-final-20261126, changes: ['the same classes and test; single-nucleus CPM is pseudobulk_expression; labelled partitions by classes=labels']}
-golden: [/work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/gene_compartment]
+golden: [graduation/core-set/C/references/gene_compartment]

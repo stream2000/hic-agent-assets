@@ -1,9 +1,0 @@
-name: chroms
-type: list[string]
-unit: chromosome list
-means: Chromosomes analysed.
-limits:
-- text: When chroms takes only some chromosomes, the results speak only for those chromosomes.
-  when: {}
-defaults:
-  default_from: assembly.autosomes

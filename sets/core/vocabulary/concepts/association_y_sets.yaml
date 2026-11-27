@@ -1,7 +1,0 @@
-name: association_y_sets
-type: list[string]
-unit: external set names
-means: 'The registered per-object table (a processed_table external set, one row per object) holding the
-  second quantity of a table association.'
-defaults:
-  default: []

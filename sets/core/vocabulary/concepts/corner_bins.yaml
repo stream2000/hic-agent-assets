@@ -1,5 +1,0 @@
-name: corner_bins
-type: int
-unit: groups
-means: How many of the most extreme E1 groups on each side form the AA, BB and AB corners of the compartment strength
-  (cooltools saddle_strength index k).

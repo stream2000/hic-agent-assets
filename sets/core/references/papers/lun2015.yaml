@@ -1,6 +1,0 @@
-cite: 'Lun ATL, Smyth GK. diffHic: a Bioconductor package to detect differential genomic interactions in Hi-C data.
-  BMC Bioinformatics 16:258 (2015)'
-doi: 10.1186/s12859-015-0683-0
-pmid: '26283514'
-defines: differential interactions of Hi-C bin pairs across replicates (edgeR negative-binomial GLM, quasi-likelihood
-  F-test, FDR); count filters and loess normalisation of bin-pair counts

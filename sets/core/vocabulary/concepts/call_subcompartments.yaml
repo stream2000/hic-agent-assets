@@ -1,6 +1,0 @@
-name: call_subcompartments
-type: list[string]
-unit: switch
-means: Fit the trans Gaussian HMM when subcompartment_states is requested.
-defaults: {default: []}
-switch: true

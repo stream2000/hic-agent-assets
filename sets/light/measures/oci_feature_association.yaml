@@ -56,4 +56,4 @@ migrated_from:
     - 'new per-sample reading (old issue #18: no per-sample line): Spearman rho of each sample''s own corrected OCI with the feature, in by_sample for compare (a leave-one-out change was tried first and dropped: with two reference samples their two changes are mirror images, so the reference spread is fake)'
     - 'features are named files (several in one call); the old single signal_track slot is replaced'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/oci_feature_association
+  - post-release/decompile-plan/migration/golden/oci_feature_association

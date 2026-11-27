@@ -1,5 +1,0 @@
-name: expression_reference_count_sets
-type: list[string]
-unit: external set names
-means: 'Reference RNA sample tables with a declared count_archive for no-replicate contrasts. Supply one shared reference or a reference at each position of expression_change_count_sets. An archive can appear on either side of different contrasts.'
-defaults: {default: []}

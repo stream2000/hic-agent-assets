@@ -1,4 +1,0 @@
-name: region2
-type: string
-unit: region
-means: A second region for a region-pair map, in the same form; null = the region against itself.

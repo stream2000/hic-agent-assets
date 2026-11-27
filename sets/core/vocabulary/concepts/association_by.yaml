@@ -1,6 +1,0 @@
-name: association_by
-type: list[string]
-unit: column names
-means: 'Columns giving separate associations (e.g. condition); empty = one.'
-defaults:
-  default: []

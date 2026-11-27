@@ -1,6 +1,0 @@
-name: anchor_set
-list: anchor_sets
-type: string
-unit: external set name
-means: External loop set used as fixed positions; empty = called on the pooled control map (or the reference replicates'
-  registered loops with registered_positions).

@@ -1,4 +1,0 @@
-name: site_reach_level
-type: float
-unit: observed over expected (O/E)
-means: O/E level at which a directional stripe profile counts as having ended; the reach is the first distance past the profile's peak where its running mean is at or below this level.

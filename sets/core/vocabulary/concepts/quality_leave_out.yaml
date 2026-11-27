@@ -1,7 +1,0 @@
-name: quality_leave_out
-type: list[sample]
-unit: sample list
-means: 'Off by default. List samples to request one companion summary per named sample with that sample left out.'
-defaults:
-  default: []
-  dataset_default: false

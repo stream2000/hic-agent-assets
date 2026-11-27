@@ -1,6 +1,0 @@
-name: ps_distance
-list: ps_distances
-type: int
-unit: bp
-means: Distances of the P(s) point readings; an empty list reads none.
-in_question: genomic distance(s) at which P(s) is read, bp

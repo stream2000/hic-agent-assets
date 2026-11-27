@@ -1,9 +1,0 @@
-key: term.peak
-en: Peak (ChIP-seq)
-note: peak_sets; does not refer to loops
-match: peak
-aliases:
-- peak
-- chip-seq
-- chip
-- binding site

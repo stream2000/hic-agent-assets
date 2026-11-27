@@ -1,6 +1,0 @@
-name: profile_mapping
-means: 'The A or B side of each class (a table with class and side columns, as subcompartment_states delivers it). Optional: without it no class has a side and none is named.'
-spec:
-  type: metric_table
-  select: {external_sets: $profile_mapping_sets}
-  count: {min: 0}

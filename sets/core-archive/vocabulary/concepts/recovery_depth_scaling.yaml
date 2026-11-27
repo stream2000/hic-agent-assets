@@ -1,4 +1,0 @@
-name: recovery_depth_scaling
-type: string
-unit: shallowest or none
-means: For count readings of the per-feature recovery, shallowest scales each sample to the contact total of the shallowest sample (Rao 2017) and none uses the counts as given; a ratio reading is never scaled.

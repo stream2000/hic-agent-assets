@@ -1,5 +1,0 @@
-name: expression_deseq2_gene_id_column
-type: [string, int]
-unit: count matrix column
-means: Header name or one-based position of the gene ID column in the bulk count matrix.
-defaults: {default: gene_id}

@@ -1,9 +1,0 @@
-key: apa
-en: APA (aggregate peak analysis) plot
-note: Rao et al. 2014; refers only to the aggregate plot plot_apa
-match: loop
-aliases:
-- apa
-- aggregate peak analysis
-whole:
-- aggregate peak analysis

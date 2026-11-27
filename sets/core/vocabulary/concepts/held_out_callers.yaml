@@ -1,7 +1,0 @@
-name: held_out_callers
-type: mapping
-unit: '{reference sample: [calling samples]}'
-means: 'Which samples call the boundaries each sample of the reference condition is measured at, when the boundaries are held out: the other samples of the reference condition (its replicates) and, when the registry declares a series fact, the samples of the other series at the same registered time. A reference sample with no calling sample is mapped to [] and keeps its self-called boundaries, flagged self_called_boundaries. Give {} to name none.'
-defaults:
-  default_from: dataset.held_out_callers
-  dataset_default: false

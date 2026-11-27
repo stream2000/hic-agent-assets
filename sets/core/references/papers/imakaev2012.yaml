@@ -1,5 +1,0 @@
-cite: Imakaev M, et al. Iterative correction of Hi-C data reveals hallmarks of chromosome organization. Nat
-  Methods 9:999-1003 (2012)
-doi: 10.1038/nmeth.2148
-pmid: '22941365'
-defines: iterative correction (ICE matrix balancing); eigenvector decomposition of cis maps (E1)

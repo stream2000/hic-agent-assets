@@ -1,4 +1,0 @@
-name: subcompartment_n_states
-type: int
-unit: states
-means: Number of states fitted by the trans Gaussian HMM.

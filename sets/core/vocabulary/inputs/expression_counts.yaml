@@ -1,7 +1,0 @@
-name: expression_counts
-means: RNA sample tables with a declared count_archive, one single-nucleus archive per sample.
-file_kind: count_archive
-spec:
-  type: metric_table
-  select: {external_sets: $expression_count_sets}
-  count: {min: 0}

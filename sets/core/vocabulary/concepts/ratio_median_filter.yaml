@@ -1,4 +1,0 @@
-name: ratio_median_filter
-type: int
-unit: bins
-means: Side of a square median filter on the log2 ratio map; 1 = none.

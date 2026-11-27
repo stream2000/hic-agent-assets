@@ -1,4 +1,0 @@
-name: max_dist
-type: int
-unit: bp
-means: Maximum distance compared by SCC.

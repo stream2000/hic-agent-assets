@@ -76,5 +76,5 @@ migrated_from:
     - 'fix round 11-27: by_chrom.tsv (per-chromosome strength from the sum of its regions'' own saddles); grouping label pooled; first screen says which track picks the corners'
     - 'fix round 2, 11-27: says and read first name strength_product beside strength and point to distance_bands for class contacts by distance (the depth caution stays in limits); no change to the computation'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/compartment_measures
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/compartment_strength_product
+  - graduation/core-set/C/references/compartment_measures
+  - graduation/core-set/C/references/compartment_strength_product

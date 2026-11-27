@@ -1,6 +1,0 @@
-name: profile_segments
-means: One labelled domain set. The name column gives the class, and sample and fit identify each partition when present.
-spec:
-  type: domain_set
-  select: {external_sets: $profile_class_sets}
-  count: {min: 1}

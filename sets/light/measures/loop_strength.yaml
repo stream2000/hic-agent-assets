@@ -74,5 +74,5 @@ migrated_from:
     - 'resolution default finest (the finest layer shared by the maps, at least 5 kb), as the old library'
     - 'the old sensitivity options (distance range, centre footprint) are alternatives of their parameters; their default options are the defaults here'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_measures
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/loop_apa
+  - graduation/core-set/C/references/loop_measures
+  - post-release/decompile-plan/migration/golden/loop_apa

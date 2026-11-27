@@ -1,9 +1,0 @@
-name: domain_retention
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], the fraction of each sample''s own domains (the domains between its adjacent insulation
-  boundaries) that have a domain of another sample overlapping reciprocally by at least overlap_fraction, for every
-  ordered pair of samples (domain_retention_overlap); on when domain_retention_overlap is named, otherwise off.'
-defaults:
-  default: []
-switch: true

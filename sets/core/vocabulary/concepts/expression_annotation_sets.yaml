@@ -1,7 +1,0 @@
-name: expression_annotation_sets
-type: list[string]
-unit: external set names
-means: 'One gene annotation with coordinates and strand, joined by stable gene ID.'
-defaults: {default: []}
-takes:
-  features: sets

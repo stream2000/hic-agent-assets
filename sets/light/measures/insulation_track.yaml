@@ -73,6 +73,6 @@ migrated_from:
     - 'weight NONE reads maps without a weight column (corrected-observed mcools such as Q16''s), as directionality_index does; a missing weight column is an error that names NONE'
     - 'resolution nearest 25 kb among the layers every sample stores (the old rule; the light default had been a fixed 25000, which fails on maps with 10, 40 and 50 kb layers; they get 10 kb, the finer of the two nearest)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_window_500kb
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/boundary_family
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_profile
+  - graduation/core-set/C/references/insulation_window_500kb
+  - graduation/core-set/C/references/boundary_family
+  - graduation/core-set/C/references/insulation_profile

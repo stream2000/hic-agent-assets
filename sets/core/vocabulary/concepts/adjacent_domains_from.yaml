@@ -1,6 +1,0 @@
-name: adjacent_domains_from
-type: list[string]
-choices: [[control], [each_condition], [control, each_condition], [each_condition, control]]
-accepts_scalar: true
-unit: domain source reading list
-means: 'Boundary source for adjacent-domain O/E on called insulation boundaries, as a list of readings like domains_from: control measures every sample on the pooled control map''s domains, which tends to inflate increases in between-domain O/E in the other conditions; each_condition uses each condition''s own pooled map. [control, each_condition] gives both, the control rows first and the each_condition rows beside them. If omitted, domains_from applies here too (its default is [control]).'

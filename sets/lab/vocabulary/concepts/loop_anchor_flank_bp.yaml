@@ -1,4 +1,0 @@
-name: loop_anchor_flank_bp
-type: int
-unit: bp
-means: "Extension around boundaries for loop-anchor overlap; 0 = either anchor overlapping the boundary, as the authors' permute_boundary_loop.sh (bedtools pairtobed -type either); a loop is counted once."

@@ -1,7 +1,0 @@
-name: rank_conditions
-type: list[condition]
-unit: condition list
-means: The recovery conditions whose recovery the per-feature score sums over; empty means every recovery condition.
-defaults:
-  default: []
-in_question: the recovery time points that rank the features by how fast they recover (for example 40 and 60 min)

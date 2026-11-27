@@ -1,3 +1,0 @@
-name: site_strand_column
-type: [string, 'null']
-means: Column holding motif strands (+ or -). Null uses genomic orientation.

@@ -1,6 +1,0 @@
-path: genomedisco.1.0.0.sif
-sha256: ddd1c229db38de8f2414c92a45916b36d1d25d8ba37e91b1cbe2c25baf235b33
-size: 129921024
-source: https://github.com/kundajelab/genomedisco/tree/1e60ee1c3f163ff96f7541a25b55a52d5f5b4c2d
-base: docker://python@sha256:b68d40df862ac07e8955ea0fc0c5454cb4245b6165e79bc8ea2cc69170d9ba62
-checked: 'Built and checked 2026-11-21. Contains upstream GenomeDISCO 1.0.0, Python 2.7.18, NumPy 1.16.6, SciPy 1.2.3 and scikit-learn 0.20.4. Definition and deployment evidence are in the replicate_genomedisco golden reference.'

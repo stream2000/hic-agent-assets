@@ -1,3 +1,0 @@
-name: depth_branch
-means: Set to [enabled] by the generated wiring on a family's same-depth include; the family's steps not redone
-  at same depth read it. Not a caller's parameter.

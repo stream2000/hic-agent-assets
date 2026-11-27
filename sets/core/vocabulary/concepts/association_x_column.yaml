@@ -1,6 +1,0 @@
-name: association_x_column
-type: string
-unit: column name
-means: 'Column of table association_x holding the first per-object quantity of a table association.'
-defaults:
-  default: ''

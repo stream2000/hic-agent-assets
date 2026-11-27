@@ -1,3 +1,0 @@
-name: filtered_label
-type: string
-means: Caller-visible label for failed evaluability or mean-score filter.

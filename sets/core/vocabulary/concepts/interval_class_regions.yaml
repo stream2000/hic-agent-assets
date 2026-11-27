@@ -1,8 +1,0 @@
-name: interval_class_regions
-type: list[string]
-unit: region
-means: 'Classes given as named regions instead of interval sets: one entry per class (one or two), each chrom:start-end in
-  bp (0-based, half-open; commas allowed) or a whole chromosome, several regions of one class joined by ";" (two loci,
-  two clusters, a locus against a set of loci). An empty list = the classes come from interval_class_sets.'
-defaults:
-  default: []

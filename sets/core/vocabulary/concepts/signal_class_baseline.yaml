@@ -1,6 +1,0 @@
-name: signal_class_baseline
-type: string
-means: The median ratio uses the same class in the reference condition (reference_class), or all measured intervals in the reference condition (reference_all, the Rao et al. 2014 recipe for a single reference track). A selection containing only reference signal tracks defaults to reference_all and requires that mode.
-unit: reference scope
-choices: [reference_class, reference_all]
-defaults: {default: reference_class}

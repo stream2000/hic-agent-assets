@@ -1,9 +1,0 @@
-name: boundaries
-means: External boundary set, optional.
-spec:
-  type: boundary_set
-  select:
-    external_sets: $boundary_sets
-  count:
-    min: 0
-    max: 1

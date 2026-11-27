@@ -1,9 +1,0 @@
-name: registered_boundary_source
-type: string
-unit: source name
-means: 'Which registered calls registered_sample_boundaries reads as each sample''s boundaries: boundaries (the dataset''s
-  files.boundaries, e.g. CustardPy insulation strong boundaries at the window; the default) or domain_ends (the ends of
-  its registered domain calls, files.features.tad, e.g. Juicer Arrowhead TADs: every domain start and end as a boundary
-  bin). Read only with registered_sample_boundaries [enabled].'
-defaults:
-  default: boundaries

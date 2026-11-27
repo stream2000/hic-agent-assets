@@ -1,4 +1,0 @@
-name: boundary_pileup_shift_controls
-type: int
-unit: count
-means: 'Number of shifted control positions per boundary for the boundary pileup (each boundary moved along the genome by one random distance; 0 = none): with controls the table also gives the strength over the shifted control.'

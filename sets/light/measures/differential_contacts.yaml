@@ -63,4 +63,4 @@ sources:
   - Lun A.T.L., Chen Y. and Smyth G.K. 2016, Methods Mol Biol 1418:391-416 (edgeR quasi-likelihood)
 migrated_from: {file: sets/core/measures/differential_contacts.yaml, tag: compile-final-20261126}
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/differential_contacts_genome
+  - post-release/decompile-plan/migration/golden/differential_contacts_genome

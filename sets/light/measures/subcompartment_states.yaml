@@ -79,5 +79,5 @@ migrated_from:
     - 'restarts and sweep fits run in parallel over the job''s cores, as the old operator did (the eval runs that hung had the restarts serial)'
     - 'output columns renamed: state -> class; the joint label and the fit''s hmm_index are both in bins.tsv'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/subcompartment_states
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/subcompartment_states/cross-fit-matching
+  - graduation/core-set/C/references/subcompartment_states
+  - graduation/core-set/C/references/subcompartment_states/cross-fit-matching

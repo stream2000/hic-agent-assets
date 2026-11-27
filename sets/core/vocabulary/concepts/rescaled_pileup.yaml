@@ -1,7 +1,0 @@
-name: rescaled_pileup
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], also gives the aggregate map of the domains each rescaled with its flanks to one size (coolpup.py --local --rescale) per sample, with the domain-block mean of it (and the mean of its central 3 x 3 pixels, two of them unmasked) and their change against the control condition; the default [] does not.'
-defaults:
-  default: []
-switch: true

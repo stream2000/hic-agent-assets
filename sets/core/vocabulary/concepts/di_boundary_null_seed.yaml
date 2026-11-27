@@ -1,4 +1,0 @@
-name: di_boundary_null_seed
-type: int
-unit: integer
-means: 'Seed for the random directionality-index bins.'

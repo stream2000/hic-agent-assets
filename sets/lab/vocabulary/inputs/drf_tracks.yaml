@@ -1,7 +1,0 @@
-name: drf_tracks
-means: Caller-provided processed oriented sample PC1 tracks, otherwise computed.
-spec:
-  type: pc1_track
-  count:
-    min: 0
-  replaces: full.chain.pc1

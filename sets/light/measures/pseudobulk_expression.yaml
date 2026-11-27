@@ -26,4 +26,4 @@ limits:
 sources:
   - Robinson M.D. et al. 2010, Bioinformatics 26:139-140 (edgeR); edgeR 4.8.2 cpm
 migrated_from: {file: sets/core/measures/expression_change_by_compartment_switch.yaml (expression_change_count_sets), tag: compile-final-20261126, changes: ['the count-archive pseudobulk step is its own measure; the DESeq2 bulk-count route is not carried over (no question of the ten uses it)']}
-golden: [/work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/sn_expression_logcpm]
+golden: [graduation/core-set/C/references/sn_expression_logcpm]

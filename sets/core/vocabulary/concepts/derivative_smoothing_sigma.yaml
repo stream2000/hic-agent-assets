@@ -1,4 +1,0 @@
-name: derivative_smoothing_sigma
-type: float
-unit: log bins
-means: Gaussian smoothing sigma for log P and log s before the combined derivative. Zero disables smoothing.

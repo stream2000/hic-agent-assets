@@ -1,4 +1,0 @@
-name: oci_distal_scope
-type: string
-unit: scope
-means: Genome uses all cis over trans. Cis uses near cis over far cis and requires local_distance_bp.

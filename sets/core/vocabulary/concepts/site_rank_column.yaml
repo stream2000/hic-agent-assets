@@ -1,3 +1,0 @@
-name: site_rank_column
-type: [string, 'null']
-means: Numeric column used to rank the anchor set when site_top_n is given.

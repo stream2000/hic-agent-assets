@@ -1,3 +1,0 @@
-name: peak_mode
-type: string
-means: Which derivative bins qualify for the P(s) peak. Local requires a strict interior maximum. Global includes endpoints and ties.

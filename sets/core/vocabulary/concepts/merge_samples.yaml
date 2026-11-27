@@ -1,8 +1,0 @@
-name: merge_samples
-type: list[sample]
-unit: sample list
-means: 'Switch: same-condition samples to pool after the user confirms (raw counts summed, then rebalanced); empty
-  = no pooling.'
-defaults:
-  default: []
-switch: true

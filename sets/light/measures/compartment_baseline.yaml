@@ -54,4 +54,4 @@ migrated_from:
     - 'fix round 2, 11-27: axes.tsv lists every region''s GC rho and gene rho for each leading vector (gc_rho_E*, gene_rho_E*, best_gc_vector, best_gene_vector, chosen); a note and the summary column regions_off_gene_axis name regions where another vector follows gene density better than the axis used. The axis is unchanged'
     - 'fix round 2, 11-27: the orientation is also read against the track it did not use (as compartment_eigenvector: facts orientation_check_track, per-region check_rho, regions_opposite_sign_on_check_track); the always-empty regions_negative_gc_rho is gone'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/compartment_measures
+  - graduation/core-set/C/references/compartment_measures

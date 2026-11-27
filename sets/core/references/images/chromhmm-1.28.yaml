@@ -1,6 +1,0 @@
-path: docker://quay.io/biocontainers/chromhmm@sha256:b30690a173deb3f065e66340c8d0c13f47041b544ae17889ec29b43107955822
-local: chromhmm-1.28.sif
-sha256: 4bd65342aafa6c15cf1c2034e5a79298b1dae0ddda79a330b08397c6265ab752
-size: 220438528
-source: https://quay.io/repository/biocontainers/chromhmm (tag 1.28--hdfd78af_1, BioContainers)
-checked: 'Built and verified 2026-11-21 with Apptainer 1.5.5 and OpenJDK 25.0.2-internal. The image JAR ran OverlapEnrichment on synthetic segments and the registered HeLa NAD BED.'

@@ -1,9 +1,0 @@
-name: di_sites
-means: The external position set around which the directionality-index profile is drawn (di_site_sets), optional.
-spec:
-  type: peak_set
-  select:
-    external_sets: $di_site_sets
-  count:
-    min: 0
-    max: 1

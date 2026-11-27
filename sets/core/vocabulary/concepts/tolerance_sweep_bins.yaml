@@ -1,6 +1,0 @@
-name: tolerance_sweep_bins
-type: list[int]
-unit: bins
-means: Further match tolerances (bins) at which boundary retention and gained boundaries are also given and judged,
-  beside the main tolerance match_tolerance_bins (the main reading); empty = the main tolerance only.
-in_question: other match tolerances to read retention at, in bins (the main one stays match_tolerance_bins)

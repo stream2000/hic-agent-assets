@@ -1,8 +1,0 @@
-name: library_qc
-type: list[string]
-unit: switch
-means: 'Read the registered alignment or library statistics and sequencing batches for the selected samples. Give [enabled] to run it. Off by default.'
-defaults:
-  default: []
-  dataset_default: false
-switch: true

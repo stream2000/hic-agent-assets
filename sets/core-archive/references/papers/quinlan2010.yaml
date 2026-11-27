@@ -1,6 +1,0 @@
-cite: Quinlan AR, Hall IM. BEDTools - a flexible suite of utilities for comparing genomic features. Bioinformatics
-  26:841-842 (2010)
-doi: 10.1093/bioinformatics/btq033
-pmid: '20110278'
-defines: bedtools intersect with a minimum overlap fraction of A (-f) and the reciprocal rule (-r), the usual way two
-  sets of genomic intervals (for example TAD calls of two conditions) are matched by overlap

@@ -62,4 +62,4 @@ migrated_from:
     - 'resolution default finest (the finest shared layer), as the old library'
     - 'fix round 11-27: internal split into the diagonal (same bin) and off-diagonal parts, and the map''s cis and trans totals with same-kind rates, from the same pass; the old columns are unchanged. In a recorded analysis the same-bin part grew while contacts between positions of the domain fell, and the trans direction flipped with the denominator; both splits are what analysts built by hand'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/region_contact_counts
+  - graduation/core-set/C/references/region_contact_counts

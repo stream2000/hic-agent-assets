@@ -1,4 +1,0 @@
-name: domain_insulation_windows
-type: list[int]
-unit: bp
-means: 'The insulation windows the domain call computes: the one window of domain_insulation_window, as the list the boundary calls read; read only with domain_windows.'

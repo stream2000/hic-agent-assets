@@ -44,9 +44,9 @@ migrated_from:
     - 'boundaries_per_mb added (counts per evaluable Mb), for samples whose evaluable span differs'
     - 'registered boundary calls are not read (see insulation_track)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_window_500kb
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/boundary_count_change
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/boundary_family
+  - graduation/core-set/C/references/insulation_window_500kb
+  - graduation/core-set/C/references/boundary_count_change
+  - graduation/core-set/C/references/boundary_family
 depth_sensitive:
   draws: 1
   source: 'old library same_depth default for counts of called boundaries (registry default_draws: one draw, seed 0, when the compared depths differ, full depth beside it); Yardimci et al. 2019 Genome Biol 20:57 (match depth before comparing maps); Forcato et al. 2017 Nat Methods 14:679 (TAD-call reproducibility grows with reads for every caller)'

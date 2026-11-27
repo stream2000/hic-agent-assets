@@ -1,4 +1,0 @@
-name: di_boundary_null_draws
-type: int
-unit: draws
-means: 'Number of random-bin Spearman correlations for each sample pair.'

@@ -1,7 +1,0 @@
-name: loop_domain_max_offset
-type: int
-unit: bp
-means: 'Loop domains: the largest distance between a domain corner and the loop peak on each axis, as the smaller of
-  this and loop_domain_length_fraction x domain length (Rao 2017 STAR Methods, 50 kb).'
-defaults:
-  default: 50000

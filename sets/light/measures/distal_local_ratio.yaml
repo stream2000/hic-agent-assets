@@ -49,4 +49,4 @@ sources:
   - HOMER analyzeHiC documentation and source (SeqTag.cpp, SeqTag.h), in the custardpy-3.6.1 image
 migrated_from: {file: none, note: new measure (dev-set design block B); the old library had no DLR or ICF}
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/distal_local_ratio
+  - post-release/decompile-plan/migration/golden/distal_local_ratio

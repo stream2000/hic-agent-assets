@@ -1,7 +1,0 @@
-name: groups
-type: mapping
-unit: '{group: [samples]}'
-means: Groups given by the caller, group names used as condition names; empty = group by the dataset's conditions.
-defaults:
-  default: {}
-  dataset_default: false

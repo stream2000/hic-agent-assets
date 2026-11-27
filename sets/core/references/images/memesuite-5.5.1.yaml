@@ -1,6 +1,0 @@
-path: docker://memesuite/memesuite:5.5.1
-local: MEMEsuite.5.5.1.sif
-sha256: 342369cb021121d227aee586495693cd9ecb33ab9c443d1faf0e1c9c5b5d2cf5
-size: 616017920
-source: https://hub.docker.com/r/memesuite/memesuite (the MEME suite's own image; the local SIF was built from it on 2023-12-07, Singularity 3.8.5, label deffile.from memesuite/memesuite:5.5.1)
-checked: 'Hashed 2026-11-21 (sha256 of the SIF above). Inside: RHEL 9.1, fimo --version 5.5.1 at /opt/meme/bin/fimo, jaspar2meme at /opt/meme/libexec/meme-5.5.1/jaspar2meme, python3 3.9.14; no bedtools, samtools or twoBitToFa (sequences are extracted outside the image). The docker tag is the label of the build; the local SIF and its sha256 are the identity.'

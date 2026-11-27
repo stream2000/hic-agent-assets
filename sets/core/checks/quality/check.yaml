@@ -1,9 +1,0 @@
-format: 1
-kind: check
-name: quality
-title: A product meets the requirement its consumer declares
-requires: The quality fact the consumer's requirement names (quality.yaml requires:) meets its criterion for each unit
-reads: []
-unit: object × unit of the fact
-hint: 'See the requirement in the asset set''s quality.yaml for the fact, its criterion, its source and what to do.'
-none_applicable: pass

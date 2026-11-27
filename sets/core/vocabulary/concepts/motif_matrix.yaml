@@ -1,4 +1,0 @@
-name: motif_matrix
-type: string
-unit: motif id
-means: 'The registered motif matrix scanned with FIMO when no motif set is given (references/motifs/<id>.jaspar; MA0139.1 is CTCF in JASPAR).'

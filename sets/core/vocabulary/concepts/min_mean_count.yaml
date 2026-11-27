@@ -1,8 +1,0 @@
-name: min_mean_count
-type: float
-unit: contacts (mean count per bin pair)
-means: 'Count filter of a differential test of bin pairs (diffHic User''s Guide 4.1.1): a bin pair is tested only
-  when its average abundance is at least that of a mean count of this many contacts at the average library size.'
-defaults:
-  default: 5
-in_question: the minimum mean count of a bin pair to be tested

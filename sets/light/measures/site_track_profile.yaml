@@ -75,4 +75,4 @@ sources:
   - Ramirez F. et al. 2016, Nucleic Acids Res 44:W160-W165 (deepTools2 computeMatrix, plotProfile)
 migrated_from: {file: none, note: new measure (dev-set design block A); the old library had no site meta-profile of a per-bin track}
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/site_track_profile
+  - post-release/decompile-plan/migration/golden/site_track_profile

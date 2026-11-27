@@ -1,4 +1,0 @@
-name: site_reach_window_bins
-type: int
-unit: bins
-means: Odd number of bins of the centred running mean read before the stripe reach is taken.

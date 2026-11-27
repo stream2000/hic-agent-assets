@@ -1,8 +1,0 @@
-cite: Nakato R, et al. Context-dependent perturbations in chromatin folding and the transcriptome by cohesin
-  and related factors. Nat Commun 14:5647 (2023)
-doi: 10.1038/s41467-023-41316-4
-pmid: '37726281'
-defines: CustardPy, the published workflow these defaults and scripts come from; the directional relative frequency
-  (DRF) as CustardPy computes it (DirectionalRelativeFreq.py); the RPE cohesin-depletion dataset
-note: DRF is cited as described with CustardPy; whether an earlier paper first defined it is not settled here
-  (expert review)

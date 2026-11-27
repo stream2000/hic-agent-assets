@@ -1,7 +1,0 @@
-name: drf_similarity
-type: string
-unit: definition name
-means: 'Which similarity is the headline of the selected-region similarity table: cosine_then_pearson (the default:
-  what the authors'' notebook for Nakato 2023 Fig. 7e computes, the Pearson correlation between the columns of
-  the region''s matrix of pairwise sample cosines) or cosine (the pairwise cosine the paper text describes). Both
-  are written to the pairs table either way.'

@@ -1,6 +1,0 @@
-name: association_strata_sign
-type: bool
-unit: switch value
-means: 'Strata are the sign of the numeric strata column (> 0, < 0, = 0) instead of its values.'
-defaults:
-  default: false

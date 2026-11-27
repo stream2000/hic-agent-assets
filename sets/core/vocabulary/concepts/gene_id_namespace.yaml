@@ -1,7 +1,0 @@
-name: gene_id_namespace
-type:
-- string
-- 'null'
-means: Stable gene-ID namespace; required only when gene, tested-gene or processed-DE inputs are used.
-defaults:
-  default: null

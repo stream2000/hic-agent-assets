@@ -1,6 +1,0 @@
-name: association_x_name
-type: string
-unit: name
-means: 'Name of the first quantity in the delivered association table; empty = its column name.'
-defaults:
-  default: ""

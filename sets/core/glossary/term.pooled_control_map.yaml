@@ -1,4 +1,0 @@
-key: term.pooled_control_map
-en: Pooled control map
-note: Raw counts summed across control replicates, then rebalanced; use this in place of "pooled reference map"
-  throughout

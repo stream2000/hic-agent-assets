@@ -1,8 +1,0 @@
-name: correlation_map
-type: list[string]
-unit: switch
-switch: true
-means: 'Switch: given [enabled], the Pearson correlation map of each condition from the cooler/mcool matrices
-  (Lieberman-Aiden et al. 2009); on when contact_correlation_map is named, otherwise off.'
-defaults:
-  default: []

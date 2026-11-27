@@ -1,7 +1,0 @@
-name: anchor_pair_use_union
-type: list[string]
-unit: switch
-switch: true
-means: 'Switch: given [enabled], enumerate extended pairs from the union of the full-depth sample loop calls, then use the same pairs on every map. Give sample_loop_calls=[enabled] when starting from external fixed positions.'
-defaults:
-  default: []

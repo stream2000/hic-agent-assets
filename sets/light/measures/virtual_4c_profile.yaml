@@ -62,4 +62,4 @@ migrated_from:
     - 'the O/E expected is per view region (arms by default, as the other domain-scale measures); the old measure used the sample''s expected table'
     - 'the figure is dropped (the profile table holds the values); the summary keeps the old window mean O/E'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/virtual_4c_profile
+  - graduation/core-set/C/references/virtual_4c_profile

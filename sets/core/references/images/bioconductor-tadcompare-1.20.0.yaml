@@ -1,6 +1,0 @@
-path: docker://quay.io/biocontainers/bioconductor-tadcompare@sha256:3866bad1d245ef9b68c97e80165a61e92c9e11d4a175da5ad758020104d3dad8
-local: bioconductor-tadcompare-1.20.0.sif
-sha256: 1b575b32c6bfea174e682029741997cbc98f0e2e8c34ad6cc90b54356deb3c3f
-size: 649940992
-source: https://quay.io/repository/biocontainers/bioconductor-tadcompare (tag 1.20.0--r45hdfd78af_0, BioContainers)
-checked: 'R 4.5.2, TADCompare 1.20.0, jsonlite and rhdf5. Verified against the 1.20.0 reference on registered maps.'

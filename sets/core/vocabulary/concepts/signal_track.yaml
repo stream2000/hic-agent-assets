@@ -1,4 +1,0 @@
-name: signal_track
-type: string
-means: Registered signal sets or one assembly composition track on the Hi-C bin grid (gc, at or cpg_oe).
-unit: track kind

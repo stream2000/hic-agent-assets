@@ -1,6 +1,0 @@
-cite: Rosencrance CD, Ammouri HN, Yu Q, Ge T, Rendleman EJ, Marshall SA, Eagen KP. Chromatin hyperacetylation impacts chromosome
-  folding by forming a nuclear subcompartment. Mol Cell 78:112-126.e12 (2020)
-doi: 10.1016/j.molcel.2020.03.018
-pmid: '32243828'
-defines: aggregate domain analysis of a called domain set, each domain rescaled to 90 x 90 pixels with one domain length on each
-  side, as log2 observed over the distance expected, per treatment (DMSO, MZ1, washout)

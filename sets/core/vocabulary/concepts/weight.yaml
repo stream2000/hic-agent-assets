@@ -1,6 +1,0 @@
-name: weight
-type:
-- string
-- bool
-unit: column name
-means: Name of the balancing weight column; false uses raw counts.

@@ -1,6 +1,0 @@
-name: compartment_axis
-type: string
-unit: axis name
-means: 'E1 (default) keeps the first cooltools eigenvector in eigenvalue order and uses the orientation track to set its sign (Open2C 2024). spearmanr sorts by absolute Spearman correlation (cooltools sort_metric=spearmanr). gc selects the same leading vector and swaps it with E1. e1_unless_off_axis reproduces the pilot rule using a 0.1 floor, a 0.1 margin and a 2-fold ratio.'
-defaults:
-  default: E1

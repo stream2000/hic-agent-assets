@@ -1,9 +1,0 @@
-name: hic_map_resolution
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], the map resolution is read from each sample''s .hic (Juicer dump of every chromosome
-  pair at each resolution the .hic stores, in the CustardPy image) instead of its cooler/mcool; an empty list reads
-  the cooler/mcool.'
-defaults:
-  default: []
-switch: true

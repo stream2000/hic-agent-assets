@@ -1,4 +1,0 @@
-name: di_window
-type: int
-unit: bp
-means: Half-width of the upstream and the downstream region of a bin in the directionality index (bp), whole bins; A is the contacts to the window upstream, B to the window downstream.

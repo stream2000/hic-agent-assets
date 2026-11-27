@@ -1,4 +1,0 @@
-name: profile_q_threshold
-type: float
-unit: Benjamini-Hochberg q
-means: "q below which the direction of a class on a mark (up, down) is called; above it the direction is none. Rao 2014 states no threshold for its annotation."

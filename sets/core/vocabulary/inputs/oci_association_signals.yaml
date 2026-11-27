@@ -1,6 +1,0 @@
-name: oci_association_signals
-means: One registered signal to correlate with OCI change.
-spec:
-  type: signal_track
-  select: {external_sets: $signal_sets}
-  count: {min: 0, max: 1}

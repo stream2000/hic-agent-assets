@@ -1,4 +1,0 @@
-name: enrichment_start_offset
-type: "int"
-unit: bp
-means: "Subtract this offset from staged annotation starts (ChromHMM -s). Canonical BED uses 0 for the inclusive start."

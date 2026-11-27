@@ -1,6 +1,0 @@
-name: orientation_signal
-means: The registered signal track named in orientation_signal_sets.
-spec:
-  type: signal_track
-  select: {external_sets: $orientation_signal_sets}
-  count: {min: 0, max: 1}

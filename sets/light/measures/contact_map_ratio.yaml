@@ -50,4 +50,4 @@ migrated_from:
     - 'the .hic route is not carried over'
     - 'the old summary row (mean log2 ratio of the region''s pixels per condition) is dropped; the ratios are in ratios.tsv'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/contact_map
+  - graduation/core-set/C/references/contact_map

@@ -1,7 +1,0 @@
-name: selection_conditions
-type: list[condition]
-unit: condition list
-means: Which groups select segments; [] screens all groups except reference_condition. Selection and similarity
-  share samples and are descriptive, not independent validation.
-defaults:
-  default: []

@@ -1,8 +1,0 @@
-name: contact_fractions
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], gives each sample''s trans fraction and its cis contacts split at 20 kb, from the
-  matrix and from the registered statistics reports side by side; on when trans_fraction is named, otherwise off.'
-defaults:
-  default: []
-switch: true

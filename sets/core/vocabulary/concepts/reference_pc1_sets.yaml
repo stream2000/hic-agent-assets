@@ -1,9 +1,0 @@
-name: reference_pc1_sets
-type: list[string]
-unit: external set names
-means: 'Switch: the name of a registered PC1 track (a bedGraph registered as a signal set, one PC1 value per bin,
-  nan where missing, e.g. the HiC1Dmetrics PC1 of the merged control) used as the reference compartment track
-  in place of computing E1 from the reference matrix; empty = computed. The pc1_orientation check applies to it.'
-defaults:
-  default: []
-switch: true

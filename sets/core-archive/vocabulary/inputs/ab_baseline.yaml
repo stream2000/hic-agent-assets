@@ -1,7 +1,0 @@
-name: ab_baseline
-means: One baseline compartment table on the same assembly and grid as the contact maps.
-spec:
-  type: metric_table
-  select:
-    external_sets: $ab_baseline_sets
-  count: {min: 1, max: 1}

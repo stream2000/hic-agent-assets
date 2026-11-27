@@ -1,4 +1,0 @@
-name: ratio_pseudocount
-type: float
-unit: contacts per 10 million on the chromosome (observed) or O/E (oe)
-means: Pseudocount added to both maps before their log2 ratio, in contacts per 10 million on the region's chromosome for observed or in O/E units for oe.

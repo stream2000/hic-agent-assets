@@ -1,7 +1,0 @@
-cite: Flyamer IM, Illingworth RS, Bickmore WA. Coolpup.py - versatile pile-up analysis of Hi-C data. Bioinformatics
-  36:2980-2985 (2020)
-doi: 10.1093/bioinformatics/btaa073
-pmid: '32003791'
-defines: coolpup.py pile-ups, local (on-diagonal) pile-ups at 1D features, shifted controls, strand flipping and the
-  insulation strength of a local pile-up; pile-ups of all pairs of 1D sites within a distance range, normalised by the
-  chromosome-wide expected or by randomly shifted control regions of the same separation

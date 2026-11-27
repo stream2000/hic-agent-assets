@@ -1,4 +1,0 @@
-name: lambda_bin_fdr
-type: float
-unit: fraction
-means: FDR threshold within each lambda bin when calling loops (cooltools dots, not a differential contact test).

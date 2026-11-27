@@ -1,4 +1,0 @@
-name: ends
-type: string
-unit: chromosome end rule
-means: Use full windows on both sides (none) or use the available bins at chromosome ends (cut_window).

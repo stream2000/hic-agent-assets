@@ -1,8 +1,0 @@
-name: boundary_callers
-type: list[string]
-unit: boundary caller list
-means: 'Which boundary callers the consensus retention is read with. Give [insulation] for the boundary family''s insulation calls (the first reading), [dihmm] for Dixon''s DI-HMM boundaries (one for each gap between domains), or [insulation, dihmm] for both. The first one is the primary reading; the DI-HMM reading is computed beside it as a school reading (readings axis boundary_caller).'
-choices: [[insulation], [dihmm], [insulation, dihmm], [dihmm, insulation]]
-defaults:
-  default: [insulation]
-switch: true

@@ -1,7 +1,0 @@
-name: replicate_genomedisco_bin_size
-family: replicate-genomedisco-family
-says: Pairwise GenomeDISCO concordance.
-type: int
-unit: bp
-means: Matrix resolution for GenomeDISCO.
-basis: The nearest shared layer to 50 kb, the bin size in the GenomeDISCO paper.

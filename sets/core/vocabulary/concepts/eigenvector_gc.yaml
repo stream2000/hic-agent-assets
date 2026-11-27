@@ -1,9 +1,0 @@
-name: eigenvector_gc
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], gives the Spearman correlation of each compartment eigenvector (E1, E2, E3) with GC
-  per sample and region (chromosome or arm), without the pc1_orientation check stopping the run; on when
-  e1_gc_correlation is named, otherwise off.'
-defaults:
-  default: []
-switch: true

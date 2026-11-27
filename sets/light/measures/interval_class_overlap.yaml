@@ -45,4 +45,4 @@ migrated_from:
     - 'one set of random offsets per draw and chromosome is shared by all classes and annotations'
     - 'the null shifts the class along the classified bins of each chromosome, not the whole chromosome: on GM12878 the whole-chromosome shift put the classes onto unclassified, NAD-rich centromere flanks and gave C5 fold 1.14 (q 0.71) against a share fold of 2.95, a contradiction a reader cannot resolve'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/interval_class_enrichment
+  - graduation/core-set/C/references/interval_class_enrichment

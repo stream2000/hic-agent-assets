@@ -1,3 +1,0 @@
-name: delta_threshold
-type: float
-means: Nakato 2023 Methods threshold on CustardPy natural log1p scores; never cooltools log2.

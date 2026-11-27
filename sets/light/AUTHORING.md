@@ -72,6 +72,11 @@ migrated_from: {file: sets/core/measures/<old>.yaml, tag: compile-final-20261126
 golden: [<reference directory>]   # the direct standard-tool run this measure is checked against
 ```
 
+`golden` entries are paths relative to the lab's golden-reference root (for example
+`graduation/core-set/C/references/<name>` or `post-release/decompile-plan/migration/golden/<measure>`). The root is
+lab-side: the lab's runs repository records where it is, and `HICAGENT_GOLDEN` names it in a lab shell. hicrun does
+not read `golden`; it tells a maintainer where the reference run lives. Write no absolute lab path in a measure.
+
 Runtime conventions (hicrun, not the recipe):
 - `resolution` may default to `finest` (finest shared layer, `finest.min`), `coarsest`, or `nearest` with
   `nearest: {target: <bp>}` (the shared layer nearest the target); the card states what it resolved to.

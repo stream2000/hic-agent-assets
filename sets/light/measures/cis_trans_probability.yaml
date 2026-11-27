@@ -59,4 +59,4 @@ migrated_from:
     - 'fix round 11-27: the plateau and crossing counts (library thresholds) leave the summary row; they stay in plateau.tsv and cis_vs_trans.tsv. First screen; no history words'
     - 'generality audit item 4, 11-27: summary.tsv no longer carries n_plateau_reached and n_cis_reaches_trans (the yaml summary had dropped them, the table still wrote them); the plateau and crossing stay in plateau.tsv and cis_vs_trans.tsv'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/cis_trans_probability
+  - graduation/core-set/C/references/cis_trans_probability

@@ -1,7 +1,0 @@
-name: directionality_index_profile
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], gives the mean directionality-index profile of each sample around the position set named in di_site_sets (the 1D track profile at -di_profile_flank to +di_profile_flank); on when directionality_index_profile is named, otherwise off.'
-defaults:
-  default: []
-switch: true

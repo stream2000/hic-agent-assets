@@ -1,5 +1,0 @@
-name: delta_mode
-type: string
-unit: change scale
-means: Difference of condition means or signed log2 ratio of two positive means.
-defaults: {default: difference}

@@ -1,4 +1,0 @@
-name: distance_range
-type: list
-unit: bp
-means: Inclusive lower and upper distances for the delivered bin centers and peak search support.

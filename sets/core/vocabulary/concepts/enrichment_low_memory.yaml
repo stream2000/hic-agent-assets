@@ -1,4 +1,0 @@
-name: enrichment_low_memory
-type: "bool"
-unit: switch
-means: "Read one chromosome’s state array at a time (ChromHMM -lowmem)."

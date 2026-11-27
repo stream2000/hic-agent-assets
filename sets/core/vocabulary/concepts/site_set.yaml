@@ -1,7 +1,0 @@
-name: site_set
-list: site_sets
-type: string
-unit: external set name
-means: 'Names of the external sets of 1D positions (peaks, TSS, boundaries; a registered peak set) at which on-diagonal
-  pileups are made; the sites of every named set are piled up together. Given by the caller: which sites to centre on
-  is the question.'

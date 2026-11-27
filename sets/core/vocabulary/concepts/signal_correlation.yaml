@@ -1,7 +1,0 @@
-name: signal_correlation
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], E1 against each registered 1D signal across the Hi-C bins (Pearson r and Spearman rho, over all bins and within A and B); on when e1_signal_correlation is named, otherwise off.'
-defaults:
-  default: []
-switch: true

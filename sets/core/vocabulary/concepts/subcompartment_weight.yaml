@@ -1,4 +1,0 @@
-name: subcompartment_weight
-type: string
-unit: bin column
-means: Multiplicative bin weight for the trans Gaussian HMM. The default is the Cooler weight column. Select juicer_gw_kr_mult to reproduce the published genome-wide KR recipe.

@@ -1,8 +1,0 @@
-name: tad_annotations
-type: list[string]
-unit: switch
-means: 'Summarize the registered TAD or domain annotations for each selected sample that has them, including count and length. Give [enabled] to run it. Off by default.'
-defaults:
-  default: []
-  dataset_default: false
-switch: true

@@ -1,9 +1,0 @@
-cite: Yang T, et al. HiCRep - assessing the reproducibility of Hi-C data using a stratum-adjusted correlation
-  coefficient. Genome Res 27:1939-1949 (2017)
-doi: 10.1101/gr.220640.117
-pmid: '28855260'
-defines: 'the stratum-adjusted correlation coefficient (SCC) between contact maps; SCC separates biological
-  replicates from non-replicates, and falls with sequencing depth (depth matched by downsampling: the R package''s
-  depth.adj, hicrep --bDownSample); pseudoreplicates (one sample''s reads pooled and split at random into two
-  equal parts) "only reflect sampling variation, without biological or technical variation" and are the most
-  reproducible pairs, above real replicates (section Distinguishing pseudo, real, and nonreplicates)'

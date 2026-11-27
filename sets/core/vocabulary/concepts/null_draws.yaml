@@ -1,4 +1,0 @@
-name: null_draws
-type: int
-unit: draws
-means: Number of random placements of a spatial null (the observed set moved along the genome); the p cannot go below 1/(null_draws + 1).

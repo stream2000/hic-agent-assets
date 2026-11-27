@@ -1,9 +1,0 @@
-name: caller_matrices
-means: Maps of the samples that call held-out boundaries without being selected (held_out_samples), read only to call boundaries on and measured nowhere; empty when every calling sample is selected.
-spec:
-  type: matrix
-  select:
-    samples: $held_out_samples
-    bin_size: $bin_size
-  count:
-    min: 0

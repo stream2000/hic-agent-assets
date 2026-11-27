@@ -1,4 +1,0 @@
-name: view
-type: string
-unit: view name
-means: 'Analysis view: arms (each chromosome arm) or chrom (whole chromosome).'

@@ -1,4 +1,0 @@
-name: pileup_nshifts
-type: int
-unit: windows
-means: Random shifted control windows per domain that give the expected of the pileup (coolpup.py --nshifts).

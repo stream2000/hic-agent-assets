@@ -1,7 +1,0 @@
-name: contact_von_neumann_entropy_bin_size
-family: contact-von-neumann-entropy-family
-says: Von Neumann entropy of Hi-C chromosome contact maps.
-type: int
-unit: bp
-means: Matrix resolution for chromosome entropy.
-basis: The nearest shared layer to 100 kb, the bin size in the 4DNvestigator example.

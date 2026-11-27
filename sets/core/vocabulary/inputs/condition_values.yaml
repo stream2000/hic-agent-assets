@@ -1,4 +1,0 @@
-name: condition_values
-means: Registered per-object sample tables holding the value to compare across conditions.
-spec:
-  type: [metric_table, pc1_track, insulation_track, custard_insulation_track]

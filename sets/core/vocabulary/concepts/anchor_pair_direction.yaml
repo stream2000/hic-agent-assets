@@ -1,3 +1,0 @@
-name: anchor_pair_direction
-type: string
-means: Which downstream 3′ loop anchors qualify as alternate targets.

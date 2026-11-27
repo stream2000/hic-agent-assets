@@ -1,4 +1,0 @@
-name: chunk_bins
-type: int
-unit: bins
-means: Rows per bounded dense tile; computational choice only, halo ensures identical finite-matrix filtering.

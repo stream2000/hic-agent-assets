@@ -1,9 +1,0 @@
-name: boundary_sharpness
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], also measures compartment-boundary sharpness at boundaries that loops span (Rao 2017
-  STAR Methods: edge score and sliding derivative correlation at 25 kb, the dip at boundaries inside loops and at
-  loop anchors); the default [] does not. Needs the analysis bin size 25 kb.'
-defaults:
-  default: []
-switch: true

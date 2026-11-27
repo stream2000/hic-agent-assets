@@ -1,6 +1,0 @@
-path: hicagent-assets.sif
-sha256: a4b055fe797b08ffdec5394b0631acdf4e0c505a23af198fb7a7a490247cc484
-size: 1003769856
-python: /opt/hicagent-assets/bin/python
-environment_sha256: 7cf3fe1a9361a344d5cb735e7fdb9c5d9d121bddc4c21fe0b78930a363e090a0
-base: docker://ubuntu@sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8

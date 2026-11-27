@@ -1,6 +1,0 @@
-path: docker://quay.io/biocontainers/bioconductor-diffhic@sha256:993db3e8e7f8448a3629728d5ca8e53bfdf659436319096a06c99f5b8799c691
-local: bioconductor-diffhic-1.42.0.sif
-sha256: 3f580a8fe022620e5ca9e5820e7c0a3bc6b5f9567caadb5b898262b5c6e83454
-size: 511578112
-source: https://quay.io/repository/biocontainers/bioconductor-diffhic (tag 1.42.0--r45ha27e39d_0, BioContainers build of Bioconductor diffHic)
-checked: 'Pulled 2026-11-19 with apptainer pull of the digest above. Inside: R 4.5.2 (Rscript on PATH), diffHic 1.42.0, edgeR 4.8.2, csaw 1.44.0, InteractionSet 1.38.0, limma 3.66.0, jsonlite 2.0.0 (reads job.json). The diffHic User''s Guide of this version is in the image (diffHic/doc/diffHicUsersGuide.pdf).'

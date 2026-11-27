@@ -59,4 +59,4 @@ migrated_from:
     - 'the .hic route (Juicer dump per sample, hic_maps) is not carried over: hicrun reads cooler maps'
     - 'dev-set P6, 11-27: region genome (every chosen chromosome, cis and trans, observed values) with chroms; other regions unchanged'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/contact_map
+  - graduation/core-set/C/references/contact_map

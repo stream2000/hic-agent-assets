@@ -1,7 +1,0 @@
-name: class_profile_bin_size
-family: class-profile-family
-says: 'Profile of the classes of a labelled partition on registered signal tracks and interval sets (NADs, LADs), and their names from the profile.'
-type: int
-unit: bp
-means: Grid of the class intervals; the class profile reads the intervals as they are, so the value is not used.
-basis: ' The class intervals are read at their own coordinates (the covered-base mean of each interval); no bin size is applied.'

@@ -1,7 +1,0 @@
-name: label_check
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], checks sample grouping, merge suitability and condition separation with original-depth SCC and, by default for this check, same-depth SCC. Off by default. The plan recommends it when at least two conditions are selected, at least one has replicates, and the plan pools replicates or names sample_grouping, condition_separation, replicate_scc or merge_suitability.'
-defaults:
-  default: []
-switch: true

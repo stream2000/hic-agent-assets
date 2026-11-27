@@ -1,7 +1,0 @@
-name: classification_mode
-type: string
-means: 'paper (default): Nakato 2023 / classify_boundaries.py, one comparison per factor (that factor''s registered
-  map, merged or single, against the reference; delta > delta_threshold), the authors'' seven ordered classes,
-  no vote; factor_groups must be exactly loader, cohesin and architectural, each naming one condition, class_rules
-  empty. replicate_vote: your class_rules, with a majority vote over the samples (or condition means) of each
-  factor.'

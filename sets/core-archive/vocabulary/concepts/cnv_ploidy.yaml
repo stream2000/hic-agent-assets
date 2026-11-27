@@ -1,4 +1,0 @@
-name: cnv_ploidy
-type: int
-means: Ploidy and neutral copy-number state of NeoLoopFinder segmentation.
-basis: NeoLoopFinder segment-cnv uses ploidy 2 by default.

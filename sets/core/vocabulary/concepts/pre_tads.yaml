@@ -1,4 +1,0 @@
-name: pre_tads
-type: [list, 'null']
-unit: BED-like rows
-means: Predefined TAD intervals for the two maps in TADCompare, or null to use the package's boundary caller.

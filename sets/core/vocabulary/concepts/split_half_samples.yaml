@@ -1,9 +1,0 @@
-name: split_half_samples
-type: list[sample]
-unit: sample list
-means: 'Off by default. List samples that are alone in their selected condition to request two random halves
-  for the comparisons that read them. The distance between halves describes counting noise at half depth
-  (ENCODE pseudoreplicates, Landt et al. 2012).'
-defaults:
-  default: []
-  dataset_default: false

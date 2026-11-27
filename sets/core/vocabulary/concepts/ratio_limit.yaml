@@ -1,4 +1,0 @@
-name: ratio_limit
-type: float
-unit: log2 ratio
-means: Ends of the fixed symmetric colour scale of a log2 ratio map, -ratio_limit to +ratio_limit.

@@ -1,9 +1,0 @@
-name: reference_pc1
-means: A registered PC1 track used as the reference compartment track, optional.
-spec:
-  type: signal_track
-  select:
-    external_sets: $reference_pc1_sets
-  count:
-    min: 0
-    max: 1

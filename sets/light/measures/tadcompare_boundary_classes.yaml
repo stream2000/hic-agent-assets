@@ -41,4 +41,4 @@ sources:
   - Bioconductor TADCompare 1.20.0, Input_Data and Running TADCompare vignettes
 migrated_from: {file: sets/core/measures/tadcompare_boundary_classes.yaml, tag: compile-final-20261126}
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/fix-round/methods/golden/tadcompare
+  - post-release/decompile-plan/migration/fix-round/methods/golden/tadcompare

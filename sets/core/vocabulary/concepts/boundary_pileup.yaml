@@ -1,8 +1,0 @@
-name: boundary_pileup
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], reads the on-diagonal Hi-C pileup of every sample at the fixed boundary set (insulation strength of the mean pileup and the variance of the per-site strength across the boundaries, per sample and per condition), at the boundaries of the sources named in boundary_sources; off by default.'
-choices: [[enabled], []]
-defaults:
-  default: []
-switch: true

@@ -91,4 +91,4 @@ migrated_from:
     - 'the comparison with the control range is dropped (D151); per-sample values go to hicrun.compare'
     - 'equal-depth draws are dropped; depth not matched (limits)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/domain_rescaled_pileup
+  - graduation/core-set/C/references/domain_rescaled_pileup

@@ -1,6 +1,0 @@
-name: association_y_column
-type: string
-unit: column name
-means: 'Column of table association_y holding the second per-object quantity of a table association.'
-defaults:
-  default: ''

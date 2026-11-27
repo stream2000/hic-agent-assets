@@ -1,5 +1,0 @@
-name: overlap_fraction
-type: float
-unit: fraction
-means: 'Smallest overlap, as a fraction of the length of both domains (reciprocal), for a domain of another sample to
-  keep a domain: bedtools intersect -f <fraction> -r.'

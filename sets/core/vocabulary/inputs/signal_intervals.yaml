@@ -1,7 +1,0 @@
-name: signal_intervals
-means: Labelled intervals for the signal-by-class comparison. Bind a typed output such as subcompartment_states.segments or select a registered interval set.
-spec:
-  type: [boundary_set, domain_set, tad_set, peak_set]
-  select:
-    external_sets: $signal_class_sets
-  count: {min: 0, max: 1}

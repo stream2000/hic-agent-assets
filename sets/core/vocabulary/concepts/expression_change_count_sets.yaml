@@ -1,6 +1,0 @@
-name: expression_change_count_sets
-type: list[string]
-unit: external set names
-means: 'Switch: Treated RNA sample tables with a declared count_archive for no-replicate contrasts. Pair with expression_reference_count_sets by position, or supply one shared reference. Empty leaves this calculation off and uses the supplied gene table.'
-defaults: {default: []}
-switch: true

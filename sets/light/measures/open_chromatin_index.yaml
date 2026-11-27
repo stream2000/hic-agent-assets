@@ -54,5 +54,5 @@ migrated_from:
     - 'new per-sample summary (old issue #18: no reading compare could use): the pooled distal percentage and median raw OCI'
     - 'parameter names lose the oci_ prefix; oci_value is fixed at distal_percent (the local/distal ratio was a separate measure)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/fix/owners/contact-ratio/reference
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/open_chromatin_index
+  - post-release/coverage-wave/fix/owners/contact-ratio/reference
+  - post-release/decompile-plan/migration/golden/open_chromatin_index

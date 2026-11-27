@@ -1,4 +1,0 @@
-name: enrichment_class_sets
-type: "list[string]"
-unit: external set names
-means: "One registered or declared labelled domain set for interval class enrichment. To read a measure output, bind enrichment_segments to its domain_set port."

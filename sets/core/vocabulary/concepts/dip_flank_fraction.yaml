@@ -1,5 +1,0 @@
-name: dip_flank_fraction
-type: float
-unit: fraction
-means: The flank of a boundary-sharpness dip, the outer fraction of each half of the 1 Mb interval around the
-  boundaries; dip = flank mean of the averaged profile minus its centre.

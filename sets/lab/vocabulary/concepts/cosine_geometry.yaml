@@ -1,5 +1,0 @@
-name: cosine_geometry
-type: string
-unit: region geometry
-means: center_window uses source-style segment midpoint plus flank; segment uses only selected bin-aligned segment
-  bounds.

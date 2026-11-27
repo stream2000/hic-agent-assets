@@ -1,5 +1,0 @@
-name: anchor_peaks_from
-type: string
-unit: rule name
-choices: [reference, own, union]
-means: 'Whose peaks loop anchors are read against: reference (the control condition''s, for every loop set), own (each sample''s own calls against the peaks of its own condition; the fixed positions against the control''s), or union (overlapping peaks merged across all registered conditions per factor, Wutz 2017 MULTOVL).'

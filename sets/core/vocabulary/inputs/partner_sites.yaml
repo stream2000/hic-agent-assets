@@ -1,9 +1,0 @@
-name: partner_sites
-means: The second external site set whose sites are paired with those of site_sets (site_pair_partner_sets), optional.
-spec:
-  type: peak_set
-  select:
-    external_sets: $site_pair_partner_sets
-  count:
-    min: 0
-    max: 1

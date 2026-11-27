@@ -1,6 +1,0 @@
-name: expression_intervals
-means: Labelled intervals for assigning genes by TSS. Bind a typed output such as subcompartment_states.segments or select a registered interval set.
-spec:
-  type: [boundary_set, domain_set, tad_set, peak_set]
-  select: {external_sets: $expression_class_sets}
-  count: {min: 0, max: 1}

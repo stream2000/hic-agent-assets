@@ -1,5 +1,0 @@
-name: proposal
-type: mapping
-unit: '{group: {members, excluded, reason}}'
-means: Grouping proposal filled in by the caller after seeing the results; empty = the dataset's conditions, no
-  sample excluded. Changes only the proposal table and does not recompute SCC.

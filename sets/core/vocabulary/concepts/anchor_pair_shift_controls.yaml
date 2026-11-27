@@ -1,4 +1,0 @@
-name: anchor_pair_shift_controls
-type: int
-unit: shifts per pair
-means: Number of optional random same-separation shifted control positions per extended pair. Zero turns it off.

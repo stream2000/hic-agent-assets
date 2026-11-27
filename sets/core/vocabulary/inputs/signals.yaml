@@ -1,8 +1,0 @@
-name: signals
-means: Processed continuous signal sets, independently named samples.
-spec:
-  type: signal_track
-  select:
-    external_sets: $signal_sets
-  count:
-    min: 1

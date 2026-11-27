@@ -1,7 +1,0 @@
-key: term.external
-en: External file
-match: external
-aliases:
-- external
-- bed
-- bedpe

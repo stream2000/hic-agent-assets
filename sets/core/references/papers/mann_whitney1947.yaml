@@ -1,6 +1,0 @@
-cite: Mann HB, Whitney DR. On a test of whether one of two random variables is stochastically larger than the
-  other. Ann Math Stat 18:50-60 (1947)
-doi: 10.1214/aoms/1177730491
-defines: the U statistic of two independent samples and its test (equivalent to Wilcoxon's rank-sum test); U / (n_a
-  n_b) estimates the probability that a value of the first sample exceeds one of the second
-note: not indexed in PubMed (statistics); scipy.stats.mannwhitneyu implements it

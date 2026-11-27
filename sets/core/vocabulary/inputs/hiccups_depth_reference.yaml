@@ -1,9 +1,0 @@
-name: hiccups_depth_reference
-means: Raw 5 kb map of the sample chosen as the equal-depth target for HiCCUPS.
-spec:
-  type: matrix
-  select:
-    samples: $depth_reference
-    bin_size: 5000
-    require_balance: false
-    count: {min: 0, max: 1}

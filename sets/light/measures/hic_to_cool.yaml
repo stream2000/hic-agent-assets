@@ -36,4 +36,4 @@ migrated_from:
   tag: compile-final-20261126
   changes: ['the same commands and column handling; hicrun runs it when a measure needs a cooler of a .hic sample']
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/hic_to_cooler
+  - graduation/core-set/C/references/hic_to_cooler

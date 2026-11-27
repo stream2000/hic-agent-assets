@@ -87,5 +87,5 @@ migrated_from:
     - 'fix round 2, 11-27: unconverged weights are retried genome-wide with the contigs outside the nuclear chromosomes masked and up to 1000 iterations before the cis-only retry; balance_scope cis-only (set by hicrun when a compared map has only cis-only weights) gives every map one balancing; facts weight_scope'
     - 'fix round 2, 11-27: the orientation is also read against the track it did not use (genes per bin under gc, GC under gene_density): facts orientation_check_track, per-region check_rho, regions_opposite_sign_on_check_track; without one the facts say the check used only the selection track and cannot fail. The always-empty regions_negative_gc_rho is gone. A reading, not a gate'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/compartment_measures
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/compartment_eigenvector_noweight
+  - graduation/core-set/C/references/compartment_measures
+  - post-release/decompile-plan/migration/golden/compartment_eigenvector_noweight

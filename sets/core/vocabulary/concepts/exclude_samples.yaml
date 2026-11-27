@@ -1,6 +1,0 @@
-name: exclude_samples
-type: list[sample]
-unit: sample list
-means: Samples left out of the analysis.
-defaults:
-  default: []

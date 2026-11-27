@@ -61,5 +61,5 @@ migrated_from:
     - 'fix round 11-27: replicate-consistent switching (consensus_bins, consensus_switches with retention by starting class, consistent vs weak bins, mixed shares; switching_by_strength). In recorded analyses both arms built the replicate-consistent switch table by hand and it changed the conclusions drawn from switched bins'
     - 'depth: the old measures were declared depth-sensitive and read at equal depth when depths differ; here no draws are made, the limit says it, and the sample depths are in the registry (open point: an equal-depth variant if a question needs it)'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/compartment_measures
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/compartment_switch_classes
+  - graduation/core-set/C/references/compartment_measures
+  - graduation/core-set/C/references/compartment_switch_classes

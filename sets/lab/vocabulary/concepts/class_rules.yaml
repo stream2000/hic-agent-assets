@@ -1,4 +1,0 @@
-name: class_rules
-type: list
-means: 'Ordered rules {label, when}; all/any/not of {factor, op: gt/ge/lt/le, quantity: delta/value, threshold,
-  negative}. All predicate evidence is exported. Used by classification_mode=replicate_vote; leave empty for paper.'

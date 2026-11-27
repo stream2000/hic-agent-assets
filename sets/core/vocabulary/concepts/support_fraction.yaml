@@ -1,5 +1,0 @@
-name: support_fraction
-type: float
-unit: fraction
-means: Lower limit of the share of valid pixels for an evaluable bin (one rule shared by boundary calling, random
-  positions and measurement).

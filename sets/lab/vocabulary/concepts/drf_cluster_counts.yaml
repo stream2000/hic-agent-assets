@@ -1,5 +1,0 @@
-name: drf_cluster_counts
-type: list[int]
-unit: cluster count list
-means: Optional cluster counts on 1-median segment cosine using average linkage; [] gives pair distributions without
-  clustering. This is descriptive grouping, not a significance test.

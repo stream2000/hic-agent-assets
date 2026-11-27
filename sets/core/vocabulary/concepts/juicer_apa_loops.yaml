@@ -1,9 +1,0 @@
-name: juicer_apa_loops
-type: list[string]
-unit: switch
-means: 'Switch: given [enabled], runs Juicer APA (juicer_tools 1.22.01 apa, loop_pileup method juicer_apa) on each
-  sample''s .hic at the fixed loops and compares the P2LL between samples (loop_apa); on when loop_apa is named,
-  otherwise off. Full depth only; samples without a .hic are not read.'
-defaults:
-  default: []
-switch: true

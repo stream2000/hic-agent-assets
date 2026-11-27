@@ -1,8 +1,0 @@
-name: saddle_groupings
-type: list[string]
-unit: E1 grouping list
-means: 'Cis saddle groupings to compute. Give [shared] for the pooled control E1, [own] for each sample’s E1, [sign] for each sample classed by the sign of its own E1 (A = E1 > 0, B = E1 < 0, the class rule of Gu 2026; AA, BB and AB per chromosome and AA x BB / AB^2), or several of them. The default is [shared]. When only own runs, it supplies the main verdict.'
-choices: [[shared], [own], [sign], [shared, own], [shared, sign], [own, shared], [own, sign], [sign, shared], [sign, own], [shared, own, sign], [shared, sign, own], [own, shared, sign], [own, sign, shared], [sign, shared, own], [sign, own, shared]]
-defaults:
-  default: [shared]
-switch: true

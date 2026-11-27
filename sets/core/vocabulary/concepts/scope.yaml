@@ -1,4 +1,0 @@
-name: scope
-type: string
-unit: scope name
-means: 'Downsampling scope: chromosome_cis (per-chromosome cis quota, trans dropped) or genome (whole map).'

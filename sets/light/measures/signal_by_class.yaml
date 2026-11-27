@@ -43,4 +43,4 @@ migrated_from:
     - 'the median ratio is against the median of all labelled bins (Rao V.b.2), not a reference condition; comparing conditions belongs to compare'
     - 'class names from marks (the old subcompartment_profile name rules) are not given: the table gives the marks, the reader names the classes'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/compartment_signal
+  - graduation/core-set/C/references/compartment_signal

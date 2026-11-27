@@ -1,9 +1,0 @@
-key: term.gene
-en: Genes and expression
-match: gene
-aliases:
-- gene
-- expression
-- deg
-- differentially expressed
-- rna-seq

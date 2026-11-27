@@ -34,4 +34,4 @@ migrated_from:
     - 'reads the shared insulation_track instead of computing insulation inside the measure; window and resolution come from the track (old default window 200 kb, the insulation_track default)'
     - 'per-chromosome values added (by_chrom); the genome-wide number is the old one'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/fix/owners/variance-readouts/reference
+  - post-release/coverage-wave/fix/owners/variance-readouts/reference

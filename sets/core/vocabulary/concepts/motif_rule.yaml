@@ -1,5 +1,0 @@
-name: motif_rule
-type: string
-unit: rule name
-means: 'How orientation is set when an anchor has several motif sites: unanimous (only when all are on one strand),
-  best_score (the highest-scoring site) or single (only an anchor whose peaks hold exactly one site).'

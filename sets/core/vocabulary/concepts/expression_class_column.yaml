@@ -1,5 +1,0 @@
-name: expression_class_column
-type: string
-means: The column holding the class label of each interval. Headerless BED column 4 is name.
-unit: column name
-defaults: {default: name}

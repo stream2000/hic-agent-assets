@@ -42,4 +42,4 @@ migrated_from:
     - 'resolution default 100000 (the old measure had no default)'
     - 'the .hic route (contact_correlation_map_juicer) is not carried over'
 golden:
-  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/contact_correlation_map
+  - graduation/core-set/C/references/contact_correlation_map

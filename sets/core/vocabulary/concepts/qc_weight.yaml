@@ -1,5 +1,0 @@
-name: qc_weight
-type: string
-unit: column name
-means: Named balancing column checked by QC; rebalancing after downsampling or pooling also writes this column;
-  the original matrix is not changed.

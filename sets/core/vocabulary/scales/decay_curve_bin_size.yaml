@@ -1,7 +1,0 @@
-name: decay_curve_bin_size
-family: decay-curve-family
-says: Balanced contact-decay curve, log-log derivative and derivative peak of each sample.
-type: int
-unit: bp
-means: Analysis resolution for the per-sample contact-decay curve.
-basis: ' Uses the finest shared layer unless a resolution is supplied.'
