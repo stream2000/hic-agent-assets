@@ -1,0 +1,4 @@
+name: collapse_tolerance_bins
+type: int
+unit: bins
+means: Optional distance for collapsing distinct loops within one list by both anchor starts. By default only identical BEDPE coordinates are combined.

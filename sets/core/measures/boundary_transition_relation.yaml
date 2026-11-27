@@ -208,6 +208,7 @@ delivers:
   - fold_over_random
   - p_above_random
   - p_below_random
+  - p_floor
   - universe
   - tolerance_bp
   note: One row per sample and window. observed is the share of the sample's retained boundaries at an A/B transition
@@ -233,6 +234,7 @@ delivers:
   - fold_over_random
   - p_above_random
   - p_below_random
+  - p_floor
   - universe
   - tolerance_bp
   note: The same for the sample's gained boundaries (analysis new_near_transitions).
@@ -288,7 +290,7 @@ readings:
       sets:
         window: 200000
       source:
-        library: insulation windows of the boundary family (cooltools insulation window)
+        library: 'a library choice (no single paper source): a window smaller than Crane 2015''s 500 kb square, which resolves boundaries closer together; cooltools insulation window=200000'
       cost: none
       default: true
     - name: w500k
@@ -296,9 +298,10 @@ readings:
       sets:
         window: 500000
       source:
-        library: insulation windows of the boundary family (cooltools insulation window)
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): a 500 kb x 500 kb square (50 x 50 bins at 10 kb) slid along the diagonal; cooltools insulation window=500000 sums the same square (window/bin_size bins on each side of the bin)'
       cost: moderate
-      computed: beside
+      computed: listed
   threshold_rule:
     kind: school
     says: the rule that turns the insulation track into boundaries
@@ -325,11 +328,9 @@ readings:
 parameters:
   window:
     level: runtime_slot
-    default:
-    - 200000
-    - 500000
+    default: [200000]
     source:
-      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+      library: 'insulation windows of the boundary family (cooltools insulation window); swept, part of the id. 200 kb is a library choice; 500 kb is Crane 2015''s insulation square (Methods, TAD Calling (Insulation Square Analysis))'
     alternatives:
     - value:
       - 100000
@@ -394,9 +395,11 @@ parameters:
     source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): boundary strength < 0.1 were removed; used only with threshold crane_delta'}
   random_draws:
     level: runtime_slot
-    default: 100
-    source:
-      library: draws of the random baseline (also the label shuffles)
+    default: 1000
+    source: {library: Draw count follows Crane et al. 2015 (PMC4498965) and Nakato et al. 2023 (PMC10509244).}
+    alternatives:
+    - value: 100
+      source: {library: Original short run. One tenth as many draws and a one-sided p floor of 1/101.}
   random_seed:
     level: runtime_slot
     default: 0
@@ -404,9 +407,11 @@ parameters:
       library: seed of the random baseline, for reproducibility
   match_tolerance_bins:
     level: runtime_slot
-    default: 1
-    source:
-      library: two boundaries are one when their starts are at most this many bins apart; part of the id
+    default: 2
+    source: {paper: zufferey2018, where: 'Results and Figure 4a. A boundary counts as shared within 2 bins. The radius sweep covers 0–5 bins.'}
+    alternatives:
+    - value: 1
+      source: {library: The original boundary_change matching rule.}
   transition_tolerance_bp:
     level: runtime_slot
     default: 100000

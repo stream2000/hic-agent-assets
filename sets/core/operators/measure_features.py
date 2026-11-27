@@ -1,4 +1,5 @@
 """Measure fixed loops, boundary tracks, or domains without calling features."""
+from collections import OrderedDict
 from contextlib import ExitStack, contextmanager
 from copy import copy
 from functools import cached_property, lru_cache, partial
@@ -8,6 +9,7 @@ import json
 from mmap import mmap
 from multiprocessing import get_context
 from types import SimpleNamespace
+import warnings
 
 import cooler
 import cooltools
@@ -169,8 +171,18 @@ class TiledCooler(cooler.Cooler):
         return SimpleNamespace(fetch=self.fetch)
 
 
+SNIPPING = ("oe_tiles", "cooltools")
+
+
 class BatchSnipper:
-    """Reuse the selected O/E regions for one map across feature and control batches."""
+    """Reuse the selected O/E regions for one map across feature and control batches.
+
+    snipping="cooltools" calls ObsExpSnipper.snip once per window. snipping="oe_tiles" (tiled maps only) applies the
+    same per-pixel operations of ObsExpSnipper.snip (balanced pixel, NaN for the weight's masked rows and columns and
+    for diagonals below min_diag, divided by the expected of the pixel's diagonal) once to a whole tile, and cuts every
+    window of the batch out of that O/E tile. No value is summed or reordered, so the stacks are identical."""
+
+    OE_TILES = 16   # dense O/E tiles kept per map across batches (about 9 MB each at 1024 + halo bins)
 
     def __init__(self, clr, expected, view, params, *, tiled=False):
         self.clr = clr
@@ -178,6 +190,11 @@ class BatchSnipper:
         self.view, self.expected = aliased_view_and_expected(view, expected)
         self.params = params
         self.selected = {}
+        snipping = params.get("snipping") or "oe_tiles"
+        if snipping not in SNIPPING:
+            raise ValueError(f"snipping must be one of {', '.join(SNIPPING)}, not {snipping!r}")
+        self.oe_tiles = tiled and snipping == "oe_tiles"
+        self.tiles = OrderedDict()
 
     @cached_property
     def snipper(self):
@@ -231,10 +248,83 @@ class BatchSnipper:
             features[["lo1", "lo2"]] += trim
             features[["hi1", "hi2"]] -= trim
         _ = self.snipper  # Validate the cooler and expected even when a whole batch is outside the view.
-        stack = _pileup(features, self.select, partial(self.snip, trim=trim))
+        if self.oe_tiles:
+            stack = self.tile_pileup(features, trim)
+        else:
+            stack = _pileup(features, self.select, partial(self.snip, trim=trim))
         if kind == "bed":
             stack = np.fmax(stack, np.transpose(stack, axes=(0, 2, 1)))
         return np.asarray(stack, dtype=float) / 1.
+
+    def oe_tile(self, region, selected, r0, c0):
+        """ObsExpSnipper.snip's per-pixel steps on the tile TiledMatrix serves for windows starting in tile (r0, c0)."""
+        key = (region, r0, c0)
+        if key in self.tiles:
+            self.tiles.move_to_end(key)
+            return self.tiles[key]
+        snipper, matrix = selected
+        side = TiledMatrix.TILE_BINS
+        r1 = min(r0 + side + matrix.halo, matrix.shape[0])
+        c1 = min(c0 + side + matrix.halo, matrix.shape[1])
+        # the same cached CSR tile TiledMatrix.__getitem__ slices for a window in this tile
+        tile = matrix.tile(matrix.rows[0] + r0, matrix.rows[0] + r1, matrix.cols[0] + c0, matrix.cols[0] + c1)
+        snippet = tile.toarray().astype("float")
+        snippet[snipper._isnan1[r0:r1], :] = np.nan
+        snippet[:, snipper._isnan2[c0:c1]] = np.nan
+        expected = snipper._expected[r0:r1, c0:c1]
+        if snipper.min_diag is not None:
+            snippet[snipper.diag_indicators[region][r0:r1, c0:c1] < snipper.min_diag] = np.nan
+        oe = snippet / expected
+        self.tiles[key] = oe
+        if len(self.tiles) > self.OE_TILES:
+            self.tiles.popitem(last=False)
+        return oe
+
+    def tile_pileup(self, features, trim):
+        """_pileup with ObsExpSnipper.snip, from per-tile O/E: same windows, masks, values and order."""
+        if features["region"].isnull().any():
+            warnings.warn("Some features do not have view regions assigned! Some snips will be empty.")
+        if "start" in features:
+            s1, e1 = features["start"].to_numpy(), features["end"].to_numpy()
+            s2, e2 = s1, e1
+            lo, hi = features["lo"].to_numpy(), features["hi"].to_numpy()
+            shape = (len(features), int(hi[0] - lo[0]) if len(lo) else 0, int(hi[0] - lo[0]) if len(lo) else 0)
+        else:
+            s1, e1 = features["start1"].to_numpy(), features["end1"].to_numpy()
+            s2, e2 = features["start2"].to_numpy(), features["end2"].to_numpy()
+            lo1, hi1 = features["lo1"].to_numpy(), features["hi1"].to_numpy()
+            lo2, hi2 = features["lo2"].to_numpy(), features["hi2"].to_numpy()
+            shape = (len(features), int(hi1[0] - lo1[0]) if len(lo1) else 0, int(hi2[0] - lo2[0]) if len(lo2) else 0)
+        # Windows of unassigned features are empty, as _extract_stack gives them.
+        stack = np.full(shape, np.nan)
+        side = TiledMatrix.TILE_BINS
+        size = self.clr.binsize
+        regions = features["region"].fillna("").to_numpy()
+        for region in pd.unique(regions):
+            if region == "":
+                continue
+            rows = np.flatnonzero(regions == region)
+            selected = self.select(region, region)
+            snipper, matrix = selected
+            offset = snipper.offsets[region]
+            # ObsExpSnipper.snip: region-relative bins of the window; out of the region -> all NaN
+            a1, b1 = s1[rows] // size - offset, e1[rows] // size - offset
+            a2, b2 = s2[rows] // size - offset, e2[rows] // size - offset
+            assert (b1 >= 0).all() and (b2 >= 0).all()
+            m, n = matrix.shape
+            inside = (a1 >= 0) & (a2 >= 0) & (b1 <= m) & (b2 <= n)
+            # BatchSnipper.snip with trim: the full window decides the mask, then the window shrinks by trim
+            a1, b1, a2, b2 = a1 + trim, b1 - trim, a2 + trim, b2 - trim
+            h, w = int(b1[0] - a1[0]), int(b2[0] - a2[0])
+            if h != shape[1] or w != shape[2]:
+                raise AssertionError("Pileup accepts only windows of the same size")
+            rows, a1, a2 = rows[inside], a1[inside], a2[inside]
+            t1, t2 = a1 // side * side, a2 // side * side
+            tiles = pd.DataFrame(dict(t1=t1, t2=t2)).groupby(["t1", "t2"], sort=False).indices
+            for (r0, c0), at in tiles.items():
+                windows = np.lib.stride_tricks.sliding_window_view(self.oe_tile(region, selected, int(r0), int(c0)), (h, w))
+                stack[rows[at]] = windows[a1[at] - r0, a2[at] - c0]
+        return stack
 
 
 def _snip_worker(connection, inherited, snippers, buffer):
@@ -611,22 +701,32 @@ def run(ctx, inputs, params):
         lineage = anchors.join(source[LOOP_PAIR_LINEAGE])
         anchors = anchors.drop_duplicates("feature_id")
     del source
-    distance = (anchors.start2 + anchors.end2 - anchors.start1 - anchors.end1) / 2
-    cis = anchors.chrom1.eq(anchors.chrom2)
-    analysed = anchors.chrom1.isin(params["chroms"] or cooler.Cooler(matrices[0].uri).chromnames)
-    shorter, longer = distance < params["min_distance"], distance > params["max_distance"]
-    # how many of the given positions each rule removed, in this order (a position is counted under the first rule it
-    # fails), so a reply can say 127 -> 7 longer than max_distance -> 120 (R5 11-19 said only "120 candidates")
-    filtered = dict(what="loops", before=len(anchors), by=[
-        dict(rule=rule, removed=int(hit.sum()), **({"parameter": name, "value": params[name]} if name else {}))
-        for rule, name, hit in (("on two chromosomes", None, ~cis), ("not on the analysed chromosomes", "chroms", cis & ~analysed),
-                                ("shorter than", "min_distance", cis & analysed & shorter),
-                                ("longer than", "max_distance", cis & analysed & longer))])
-    anchors = anchors.loc[cis & analysed & distance.between(params["min_distance"], params["max_distance"])].reset_index(drop=True)
-    filtered["after"] = len(anchors)
-    expected = {o.facts["source_matrix"]: o for o in inputs["expecteds"]}
     clrs = [cooler.Cooler(o.uri) for o in matrices]
     size = clrs[0].binsize
+    min_bp, max_bp = params["min_distance"], params["max_distance"]
+    distance = ((anchors.start2 + anchors.end2 - anchors.start1 - anchors.end1) / 2).abs()
+    cis = anchors.chrom1.eq(anchors.chrom2)
+    analysed = anchors.chrom1.isin(params["chroms"] or clrs[0].chromnames)
+    if min_bp is None:
+        # Juicer APA rounds the midpoint separation to the nearest bin before applying -n.
+        mid1 = (anchors.start1 + anchors.end1) // 2
+        mid2 = (anchors.start2 + anchors.end2) // 2
+        shorter = (((mid2 - mid1).abs() / size).round() < 30)
+    else:
+        shorter = distance < min_bp
+    longer = (distance > max_bp) if max_bp is not None else pd.Series(False, index=anchors.index)
+    low_label = "30 bins (rounded midpoint separation)" if min_bp is None else f"{min_bp:,} bp"
+    high_label = "no upper limit" if max_bp is None else f"{max_bp:,} bp"
+    eligible = cis & analysed
+    filtered = dict(what="loops", before=len(anchors), by=[
+        dict(rule="on two chromosomes", removed=int((~cis).sum())),
+        dict(rule="not on the analysed chromosomes", removed=int((cis & ~analysed).sum())),
+        dict(rule="shorter than", removed=int((eligible & shorter).sum()), parameter="min_distance", value=low_label),
+        dict(rule="longer than", removed=int((eligible & ~shorter & longer).sum()), parameter="max_distance", value=high_label),
+    ])
+    anchors = anchors.loc[eligible & ~shorter & ~longer].reset_index(drop=True)
+    filtered["after"] = len(anchors)
+    expected = {o.facts["source_matrix"]: o for o in inputs["expecteds"]}
     if params["flank"] % size or params["center_window"] % 2 != 1 or not 0 < params["center_window"] <= 2 * (params["flank"] // size) + 1:
         raise ValueError("flank must align to bins and center_window must be odd and fit inside the window")
     views = [view_for(clr, ctx, obj, params) for clr, obj in zip(clrs, matrices)]
@@ -682,7 +782,7 @@ def run(ctx, inputs, params):
     center_finite = np.empty_like(center_valid)
     # equal-total scaled contacts (scaled_total, GENOVA's practice: contacts scaled to one total per sample): the balanced
     # observed centre pixels (O/E x the expected) of the pairs the centre O/E reads, over the sample's balanced cis total
-    scaled_total = params.get("scaled_total")
+    scaled_total = params.get("scaled_total") if params.get("scaled_contacts", ["enabled"]) else None
     scaled_sum, scaled_n = np.zeros(len(matrices)), np.zeros(len(matrices), dtype=np.int64)
     pooled_sum = {k: np.zeros((len(matrices), cw, cw)) for k in ("pairs", "controls")}
     pooled_n = {k: np.zeros((len(matrices), cw, cw), dtype=np.int64) for k in ("pairs", "controls")}
@@ -886,6 +986,7 @@ def run(ctx, inputs, params):
                     facts, tsv=True)
     scopes = "; ".join(dict.fromkeys(pileup_balance_scope(clr, o, params["weight"]) for clr, o in zip(clrs, matrices)))
     return outputs(files, facts={name: facts for name in files},
-                   stats={"n_features": len(anchors), "n_samples": len(matrices), "filtered": filtered, "settings": {"balance_scope": scopes,
+                   stats={"n_features": len(anchors), "n_samples": len(matrices), "filtered": filtered,
+                          "settings": {"balance_scope": scopes, "loop distance range": f"{low_label} to {high_label}",
                               "diagonal mask source": "; ".join(dict.fromkeys(diagonal_mask(clr, params["weight"], params.get("min_diag"))[1] for clr in clrs))},
                           "unused_params": UNUSED["loop"]})

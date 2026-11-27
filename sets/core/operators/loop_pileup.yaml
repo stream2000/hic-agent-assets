@@ -76,13 +76,13 @@ operators:
           recorded, the diagonals the balancing left out (as the original loop-pileup-diff did), and 2 (the cooltools pileup
           default) when the weight records none.
       min_distance:
-        type: int
-        default: 100000
-        basis: Lower limit of the cis anchor midpoint distance (bp, closed interval).
+        type: [int, 'null']
+        default: null
+        basis: Null selects the Juicer APA minimum of 30 bins (rounded midpoint separation). An integer supplies a lower limit in bp.
       max_distance:
-        type: int
-        default: 2000000
-        basis: Upper limit of the cis anchor midpoint distance (bp, closed interval).
+        type: [int, 'null']
+        default: null
+        basis: Null allows all longer loops. An integer supplies an upper limit on midpoint separation in bp.
       batch_size:
         type: int
         default: 2000
@@ -141,6 +141,7 @@ operators:
           over the shifted controls'' pileup pixel by pixel, the centre center_window x center_window averaged (coolpuppy
           get_enrichment). Pooled observed weights each loop by its contact frequency, so short separations count more than
           in center_oe_over_shifted_control. Off by default (the loop measures keep their readings).'
+      scaled_contacts: {type: 'list[string]', default: [enabled], basis: 'Whether to compute equal-total scaled contacts when scaled_total is given.'}
       scaled_total:
         type:
         - int
@@ -171,6 +172,15 @@ operators:
         type: int
         default: 0
         basis: Random seed of the shifts, to reproduce them; not a biological parameter.
+      snipping:
+        type: string
+        default: oe_tiles
+        enum: [oe_tiles, cooltools]
+        basis: 'How the O/E windows are cut, not what they are: oe_tiles (default) applies cooltools 0.7.0
+          ObsExpSnipper.snip''s per-pixel steps (balanced pixel; NaN on the weight''s masked bins and below min_diag;
+          divided by the expected of the pixel''s diagonal) once per 1024-bin tile and cuts each window from it; cooltools
+          calls ObsExpSnipper.snip once per window. The stacks and every table are byte-identical (reference, same:); only
+          the time differs. Not a biological parameter.'
     execution: {cores: 1}
     checks: []
     report: []
@@ -179,8 +189,7 @@ operators:
         impl: loop_pileup.py
         execution: {cores: 16}
         does: 'Measures each sample''s strength at fixed loops. The O/E at the centre of each loop, with a shifted control
-          at the same distance; nothing is called again and no threshold is applied. Rules: cis, anchor midpoint distance
-          within [min_distance, max_distance]; pileup ±flank, centre of center_window² pixels; common_support=center uses
+          at the same distance; nothing is called again and no threshold is applied. Cis loops at least 30 bins apart by default. Explicit bounds apply to anchor midpoint separation in bp; pileup ±flank, centre of center_window² pixels; common_support=center uses
           only loops whose centre is finite in every sample, equal-weight mean. The control shifts both ends in the same direction
           by one random distance within [min_shift, max_shift); center_oe_over_shifted_control = apa / control. With backgrounds,
           the loop over its own surroundings as well: donut (HiCCUPS / cooltools dots: centre O/E over sum O / sum E of the
@@ -236,6 +245,10 @@ operators:
           - called_on
           - derivation
         settings:
+          loop distance range:
+            value: The distance filter applied to the input positions.
+            default: 30 bins to no upper limit
+            basis: The cis midpoint distance range used for loop strength.
           diagonal mask source:
             value: Weight metadata ignore_diags; if absent, analysis default 2 as cooltools 0.7.0 eigs_cis (attrs.get("ignore_diags",
               2)); external balancing mask remains unknown
@@ -288,9 +301,30 @@ operators:
           lines: 12-58
           script_sha256: 3e5c22cdb8046b1567fa53d7a1b87339b4fecd7335cda53191d936d32bc714d4
           same:
+          - Juicer Tools 1.22.01 APA defaults to a minimum of 30 bins and an unlimited maximum.
+          - The 3 by 3 centre uses the GENOVA quantify(size=3) footprint of van Ruiten et al. 2022 (doi:10.1038/s41594-022-00773-z). Juicer APA uses a single pixel. Ten shifted controls follow coolpup.py 1.1.0 --nshifts.
           - 'Calls the loop mode of measure_features.run directly (feature_kind=loop); algorithm, columns and values unchanged:
             reuses snip, common_support and edge_flags; the equal-weight loop mean over the complete common centre; in independent
             mode the mean of all finite centre pixels.'
+          - 'The output does not change with the job''s cores: the shared snipper splits chromosome x map shards over
+            ctx.nproc and reassembles each batch in its original order. Q02 site-pair contacts on the r1 coolers and
+            expected tables (14 Bonev maps at 5 kb, chr19, 47,433 convergent pairs, 10 shifted controls): every TSV and
+            Parquet byte-identical at nproc 3 and 16 (507 s vs 204 s; slow-five/work/T4-conv/REPORT.md); 1 vs 16 cores
+            likewise in coverage-wave/fix/owners/q02-sitepair-fanout/REPORT.md.'
+          - 'snipping=oe_tiles (default) computes the same windows as cooltools 0.7.0 pileup (Open2C, Venev et al. 2024,
+            PLoS Comput Biol 20:e1012067: ObsExpSnipper.select/snip; the aggregate peak analysis of Rao et al. 2014, Cell
+            159:1665): for each pixel the balanced contact of the cooler''s weight column, NaN on rows and columns the
+            weight masks and on diagonals below min_diag, divided by the expected of its diagonal (expected_cis). It
+            applies these per-pixel steps once to each 1024-bin tile instead of once per window and cuts the windows
+            from it, with the same out-of-view masking; no value is summed or reordered, so the values are the same
+            floats. snipping=cooltools keeps the per-window ObsExpSnipper.snip. Checked on the Q02 r1 inputs (14 Bonev
+            2017 5 kb maps, convergent CTCF site pairs, 10 shifted controls, pooled controls and site summary, nproc 16):
+            chr19 (47,433 pairs) and chr1 (79,086 pairs) separately, every Parquet table''s columns and values identical
+            and every TSV byte-identical (the Parquet files differ only by the snipping value in their parameter
+            metadata). Time: chr19 178 s vs 459 s (14 maps, nproc 16, euphonium); one map, chr19, nproc 1: 199 s vs 816 s;
+            chr1 600 s vs 692 s on a shared host. Synthetic: tests/core/library/test_loop_batch_reuse.py compares both
+            paths with per-batch cooltools.pileup, including windows across a tile edge and the chromosome end.
+            slow-five/work/T4-conv/REPORT.md.'
           differs:
           - 'The loop part split out of measure_features (redesign-layers 4.3, item 7): the input slot renamed loops, the
             track, boundaries and domains slots and the feature_kind, window and support_fraction parameters, meaningful only
@@ -408,6 +442,10 @@ operators:
             - '{loops}'
             - '{out}'
         settings:
+          loop distance range:
+            value: The distance filter applied to the input positions.
+            default: 30 bins to no upper limit
+            basis: The cis midpoint distance range used for Juicer APA.
           threads:
             value: --threads 1
             default: juicer_tools 1.22.01 apa exits IllegalArgumentException (a thread pool of 0) without --threads

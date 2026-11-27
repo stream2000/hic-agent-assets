@@ -146,8 +146,11 @@ def score_readout(ctx, inputs, params):
         total += np.bincount(a[a >= 0], weights=v[a >= 0], minlength=len(domains))
         other = (b >= 0) & ~same
         total += np.bincount(b[other], weights=v[other], minlength=len(domains))
-    with np.errstate(invalid='ignore', divide='ignore'):
-        score = np.where(total > 0, intra / total, np.nan)
+    score = np.full(len(domains), np.nan)
+    np.divide(intra, total, out=score, where=(valid > 0) & (total > 0))
+    reasons = np.select([valid == 0, total <= 0],
+                        ['no finite intra-domain pixels after the diagonal mask', 'no positive incident cis contact sum'],
+                        default='')
     size = clr.binsize
     lengths = ((domains.end.to_numpy() + size - 1) // size - domains.start.to_numpy() // size)
     unmasked = np.maximum(0, lengths - min_diag)
@@ -158,12 +161,15 @@ def score_readout(ctx, inputs, params):
                       domains=('provided domain intervals within expected view regions' if reference.type in ('domain_set', 'tad_set')
                                else 'adjacent reference boundary starts within each expected view region; no terminal domains'),
                       score='balanced contacts with both bins in the domain / balanced cis contacts with at least one bin in it, whole chromosome, upper triangle, each pixel once',
-                      aggregation='mean of finite per-domain scores; equal domain weight')
+                      aggregation='mean of finite per-domain scores; equal domain weight',
+                      evaluable='a finite intra-domain pixel after the diagonal mask and a positive incident cis contact sum')
     return write_readout(ctx, obj, reference, params, anchors, domains.region.to_numpy(), 'domain_score',
-                         score, valid, potential, definition, {'domain score diagonal mask': min_diag}, view)
+                         score, valid, potential, definition, {'domain score diagonal mask': min_diag}, view,
+                         reasons=reasons)
 
 
-def write_readout(ctx, obj, reference, params, anchors, regions, metric, measured, valid, totals, definition, settings, view):
+def write_readout(ctx, obj, reference, params, anchors, regions, metric, measured, valid, totals, definition, settings, view,
+                  *, reasons=None):
     anchors = anchors.copy()
     anchors['feature_id'] = measure_features.feature_ids(anchors)
     sample = obj.facts['sample']
@@ -172,20 +178,25 @@ def write_readout(ctx, obj, reference, params, anchors, regions, metric, measure
                 region_id=regions, common_support_id='')
     measured = np.asarray(measured, dtype=float)
     values = pd.DataFrame(dict(**base, metric=metric, value=measured, n_valid=valid, n_total=totals))
+    finite = np.isfinite(measured)
     summary = pd.DataFrame([dict(sample=sample, condition=obj.facts.get('condition'),
                                  replicate=obj.facts.get('replicate'), metric=metric,
-                                 value=float(np.nanmean(measured)) if np.isfinite(measured).any() else np.nan,
+                                 value=float(measured[finite].mean()) if finite.any() else np.nan,
                                  set_id=reference.object_id, n_features=len(anchors),
-                                 n_eligible=int(np.isfinite(measured).sum()), n_valid=int(np.sum(valid)),
+                                 n_eligible=int(finite.sum()), n_valid=int(np.sum(valid)),
                                  n_total=int(np.sum(totals)), common_support_id='')])
     facts = safe(dict(sample=sample, reference_set=reference.object_id, parameters=params,
                       feature_kind='domain', readout=params.get('readout'), definition=definition))
     where = f"result/measure_domains/{params['result_key']}_{sample}/"
     (ctx.staging / where).mkdir(parents=True, exist_ok=True)
     ident = identity(params)
+    values = values[measure_features.VALUE_COLUMNS]
+    summary = summary.reindex(columns=measure_features.SUMMARY_COLUMNS)
+    if reasons is not None:
+        values = values.assign(not_evaluable=reasons)
+        summary = summary.assign(n_not_evaluable=int((~finite).sum()), bin_size_bp=definition['bin_size'])
     files = {name: write_table(ctx, where + name + '.parquet', with_identity(frame, ident), facts, tsv=True)
-             for name, frame in (('values', values[measure_features.VALUE_COLUMNS]),
-                                 ('summary', summary.reindex(columns=measure_features.SUMMARY_COLUMNS)))}
+             for name, frame in (('values', values), ('summary', summary))}
     write_table(ctx, where + 'anchors.parquet', with_identity(anchors, ident), facts, tsv=True)
     stats = {'n_features': len(anchors), 'n_samples': 1, 'settings': safe(settings)}
     if notes := measure_features.interval_notes(obj, anchors, view):

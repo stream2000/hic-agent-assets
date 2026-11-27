@@ -1,6 +1,7 @@
 operators:
   reference_drf_custardpy:
     impl: reference_drf_custardpy.py
+    execution: {cores: 16}
     matrix_formats: [cooler, juicer_dense, juicer_hic]
     does: 'Differential DRF segments called by CustardPy''s own custardpy_differential_DRF, run unchanged in the lab CustardPy image on the sample maps (Juicer dense matrices, .hic or cooler): the first map is the reference, the control conditions'' samples are the negative-control group, the treated conditions'' samples (pooled into one group, as the script has one) are tested per bin by disjoint 99% t intervals and |group mean DRF| > threshold, touching bins joined. Outputs the segment table with the script''s own columns (maxval, maxval_abs) and the raw DifferentialDRFregions tsv. The per-bin group means and intervals are the reference_drf_intervals / reference_drf_screen tables of the same template.'
     inputs:
@@ -15,6 +16,11 @@ operators:
         type: metric_table
         files: [result/reference_drf_custardpy]
     params:
+      dense_gzip_level:
+        type: int
+        enum: [1, 9]
+        default: 1
+        basis: Gzip compression level for generated temporary dense TSVs. Use 9 for the original converter command.
       selection_conditions:
         type: list[condition]
         default: []
@@ -56,7 +62,7 @@ operators:
         default: 10000000.0
         basis: 'Fixed in the library (JuicerMatrix RPM 10000000 / nansum); another value is refused.'
     cost:
-      basis: 'One call runs the whole script over every map at once: the dense log matrices of all maps and the 3-d ratio array of one chromosome are held together, so the time grows with the number of maps and with the squared bin count of the largest chromosome, and a .hic input adds one dump and one dense conversion per chromosome and map before the script starts. Measured for the Nakato 2023 RPE set (27 maps, 25 kb, chr19-22, VC_SQRT dense matrices): 2 min 38 s on one thread; one engine run of the same call took 29 min, and the same script took 227-236 s under memory pressure on the host (container.memory.basis holds the measurement and its memory-state caveat). A whole-genome call (chr1 has 9959 bins at 25 kb) was not timed; give chroms to bound it.'
+      basis: 'For .hic input, up to 16 maps of the current chromosome are prepared at once as the grant allows. One call runs the whole script over every map at once: the dense log matrices of all maps and the 3-d ratio array of one chromosome are held together, so the time grows with the number of maps and with the squared bin count of the largest chromosome, and a .hic input adds one dump and one dense conversion per chromosome and map before the script starts. Measured for the Nakato 2023 RPE set (27 maps, 25 kb, chr19-22, VC_SQRT dense matrices): 2 min 38 s on one thread; one engine run of the same call took 29 min, and the same script took 227-236 s under memory pressure on the host (container.memory.basis holds the measurement and its memory-state caveat). A whole-genome call (chr1 has 9959 bins at 25 kb) was not timed; give chroms to bound it.'
       observations:
         - wall_s: [158, 158]
           cores: 1
@@ -85,7 +91,9 @@ operators:
         java_heap_gb: 4
         gb: 0.5
         dense_copies: 4
+        per_matrix_gb: 0.5
         basis: >-
+          Allow 0.5 GiB per map beside the dense arrays for concurrent Juicer preparation.
           4 dense float64 copies of the largest chromosome read, for every map at once, beside the worker: 5.9 GB for the
           measurement below (27 maps, 2578 bins), 95 GB genome-wide on 32 maps at 25 kb (refused before the run starts
           under a 16 GiB limit: give chroms). Measured 2026-11-17 on the benchmark host: the 27 maps of the Nakato 2023 RPE set (reference, 10 treated, 16 control),
@@ -109,6 +117,7 @@ operators:
         dump: [java, -Xms512m, '-Xmx{java_heap_mb}m', -jar, /opt/juicer/juicer_tools.1.22.01.jar, dump, observed, '{normalization}', '{hic}',
                '{chrom}', '{chrom}', BP, '{resolution}', '{dump}']
         dense: [/opt/micromamba/bin/convert_JuicerDump_to_dense.py, '{dump}', '{matrix}', '{genometable}', '{dense_chrom}', '{dense_chrom}', -r, '{resolution}']
+        dense_fast: [/opt/micromamba/bin/python, '{gzip_wrapper}', /opt/micromamba/bin/convert_JuicerDump_to_dense.py, '{dump}', '{matrix}', '{genometable}', '{dense_chrom}', '{dense_chrom}', -r, '{resolution}']
     reference:
       source: CustardPy 3.6.1 (the script and the library files it uses are byte-identical to 3.5.1); Nakato 2023 doi:10.1038/s41467-023-41316-4 Fig. 7 and Methods
       script: /opt/micromamba/bin/custardpy_differential_DRF (image)
@@ -120,6 +129,7 @@ operators:
         HiCmodule.py: 976e3b63b6265e215a48ad4cb86b86ec18440f470642e45efaee5ff7723ebf6b
         loadData.py: da421e495f2dd1040aed42b86307fabcd11f16859392f9213e2ef9b756502cb8
       same:
+      - 'Temporary .hic preparations use the registered CustardPy 3.6.1 convert_JuicerDump_to_dense.py (to_csv on lines 50 and 52) in the same image. The original compression="gzip" uses Python gzip level 9. The level-1 wrapper changes only the compressor setting. The decompressed TSV and the delivered tables are byte-identical in the paired Q04 scope. Level 9 selects the original command.'
       - 'The same program in the same image, called with the authors'' arguments: --type VC_SQRT --gt <genome table> --thre 0.7 -r 25000 --distance_min 500000 --distance_max 2000000 -c <control labels> --odir <dir> <reference>:<label> <treated and control maps>:<label>. On the chr19-22 inputs of the Nakato 2023 RPE set its 31 segments equal the authors'' saved DFRdiff.chr19-22 tables (chromosome, start, end identical; the means differ in the 16th digit).'
       - 'Treated and control groups as in the authors'' notebook (DRF_analysis.ipynb): the cohesin and loader samples against the others; samples that are in neither group (cohesin unloaders, Mau2KD) are not given to the script, because the script treats every label that is not named control as treated.'
       differs:

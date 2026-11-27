@@ -296,14 +296,12 @@ parameters:
       library: 'Optional selection of the classes from anchor_motif_orientation (Rao 2014 and Wutz 2017). Empty keeps the usual all-pair pileup.'
   min_distance:
     level: runtime_slot
-    default: 100000
-    source:
-      library: pairwise distance range of the site pairs (coolpup.py pairwise mode, flyamer2020)
+    default: null
+    source: {library: Site-pair generation applies a 100 kb minimum when this shared slot is null.}
   max_distance:
     level: runtime_slot
-    default: 2000000
-    source:
-      library: pairwise distance range of the site pairs (coolpup.py pairwise mode, flyamer2020)
+    default: null
+    source: {library: Site-pair generation applies a 2 Mb maximum when this shared slot is null.}
   flank:
     level: runtime_slot
     multiple_of: bin_size

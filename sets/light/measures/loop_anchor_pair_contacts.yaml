@@ -1,0 +1,71 @@
+name: loop_anchor_pair_contacts
+title: Contacts from fixed loop anchors to alternate distal anchors (extended loops)
+says: >-
+  From one primary loop set, each loop's 5' anchor is paired with every other 3' anchor of the set on its chromosome
+  beyond its partner, the target midpoint 100 kb - 3 Mb from the 5' anchor's, leaving out pairs that are primary loops
+  themselves (van Ruiten et al. 2022 extended loops). Every distinct pair is piled up the same way on every map: the mean
+  observed/expected (O/E) of its 3 x 3 central pixels, the expected being the map's own unsmoothed per-chromosome cis
+  expected at that distance. A map's center_oe is the equal-weight mean over the pairs whose centre is valid in every map;
+  1 = the average contact at that distance, higher = more contact between the anchors than expected. Beside it,
+  scaled_contacts: the balanced contacts at the same pixels with every map scaled to 100 million balanced cis contacts
+  (the paper's unit), which keeps a change of the contact decay that O/E divides out. The per-map columns go to compare.
+user_says: [extended loops, contacts beyond the original loop partner, loop anchor to distal anchors, alternate 3' anchors,
+  loop extension, cohesin extrudes further, contacts from 5' loop anchors to other 3' anchors, APA at extended loops]
+per: group
+recipe: loop_anchor_pairs.py
+image: custardpy-3.6.1
+inputs: {maps: the samples' balanced maps (one resolution), loops: 'the primary loop set as BEDPE (first six columns; header and # lines skipped), the same for every map'}
+outputs:
+  summary: {file: summary.tsv, columns: {center_oe: equal-weight mean over eligible pairs of the pair's mean centre O/E, n_links: primary-to-target links, n_pairs: distinct coordinate pairs piled up, n_eligible: pairs whose centre is finite in every map, scaled_contacts: mean balanced contacts per centre pixel scaled to scaled_total balanced cis contacts, balanced_cis_total: the map's balanced cis contacts on the analysed chromosomes, n_scaled_pixels: centre pixels in the scaled reading}}
+  values: {file: values.tsv, columns: {feature_id: the pair's coordinate identity, primary_loop_id: identity of the primary loop, primary_start2/primary_end2: its partner anchor, distance_bp: midpoint separation of the pair, target_rank: near-to-far rank among the primary's targets, center_oe: the pair's mean centre O/E (missing outside the common support)}}
+  pairs: {file: pairs.tsv, columns: {feature_id: the pair, primary_loop_id: its primary loop, target_rank: near-to-far rank}}
+  pileup: {file: pileup.tsv, columns: {offset_x/offset_y: bins from the centre, value_mean: mean O/E over the pairs at pixels finite in every map}}
+summary: {table: summary, columns: [center_oe, n_eligible, scaled_contacts, balanced_cis_total]}
+cost: {cores: 4, minutes_per_sample_100kb: 1}
+parameters:
+  resolution: {default: finest, finest: {min: 5000}, type: int, level: question, source: 'finest = the finest layer every map has, at least 5 kb (old library); loops are called at 5/10 kb (Rao et al. 2014 HiCCUPS); the golden reference at 10 kb'}
+  chroms: {default: all, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'all = every chromosome of the map (old library default); primary loops elsewhere are not used'}
+  weight: {default: weight, type: str, level: convention, source: stored ICE weights}
+  min_distance: {default: 100000, type: int, level: convention, source: 'coolpup.py 1.1.0 CoordCreator mindist, the 100 kb of site_pair_contacts (old library); van Ruiten et al. 2022 give no lower bound'}
+  max_distance: {default: 3000000, type: int, level: convention, source: 'van Ruiten et al. 2022 Methods (Hi-C analysis): 5'' anchor combined with every 3'' anchor in a 3-Mb region'}
+  direction:
+    default: beyond_partner
+    choices: [beyond_partner, downstream]
+    level: convention
+    source: 'van Ruiten et al. 2022 Fig. 1e and Results: the alternate 3'' anchor lies beyond the primary partner'
+    alternatives: {downstream: 'every 3'' anchor downstream of the 5'' anchor (including those between the anchors)'}
+  exclude_partner: {default: true, type: bool, level: locked, source: 'van Ruiten et al. 2022 Methods: an extended loop is not the primary loop itself (any pair already in the primary set is left out)'}
+  flank: {default: 100000, type: int, level: convention, source: 'van Ruiten et al. 2022 (GENOVA APA, 100 kb) and the old library; a multiple of the bin size'}
+  center_window: {default: 3, type: int, level: convention, source: 'van Ruiten et al. 2022 (GENOVA quantify size 3)', alternatives: {1: 'single centre pixel (Juicer APA)'}}
+  shift_controls: {default: 0, type: int, level: convention, source: 'off (old library; coolpup.py --nshifts 0); the paper compares conditions, not shifted controls'}
+  min_shift: {default: 100000, type: int, level: convention, source: coolpup.py 1.1.0 --mindist default (used when shift_controls > 0)}
+  max_shift: {default: 1000000, type: int, level: convention, source: coolpup.py 1.1.0 --maxdist default}
+  shift_seed: {default: 0, type: int, level: convention, source: old library seed 0}
+  scaled_total:
+    default: 100000000
+    type: float
+    level: convention
+    source: 'van Ruiten et al. 2022 Hi-C methods (ICE-scaled maps normalized to 100 million contacts; GENOVA, van der Weide et al. 2021); computed beside the centre O/E by default as in the old library (core cleanup 2026-11-26: O/E and the scaled reading moved apart in a recorded analysis)'
+    alternatives: {null: centre O/E only}
+limits:
+  - The pairs come from one primary loop set; loops called on one sample favour that sample at the primary loops, less so at the extended pairs. Say where the primary set comes from.
+  - Only pairs whose centre is valid in every map count; a sparse map reduces the shared support for every map.
+  - center_oe divides each pair by the map's expected at its distance, so a broad gain of long-range contacts (a decay change) cancels; scaled_contacts keeps it. When they move apart, report both.
+  - scaled_contacts scales to the balanced cis contacts of the analysed chromosomes only (the paper scaled the whole map); compare it between maps of one run.
+  - Depth is not matched; O/E cancels a constant depth factor but sparser maps give noisier pairs and a smaller valid set.
+sources:
+  - van Ruiten M.S. et al. 2022, Nat Struct Mol Biol 29:586-591 (extended loops, 3-Mb region, GENOVA APA)
+  - van der Weide R.H. et al. 2021, Cell Rep Methods 1:100040 (GENOVA scaling)
+  - Flyamer I.M. et al. 2020, Bioinformatics 36:2980-2985 (coolpup.py BEDPE pileups)
+  - Open2C et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis, pileup)
+migrated_from:
+  file: sets/core/measures/loop_anchor_pair_contacts.yaml (fragment loop-anchor-pair-contacts; operators site_pairs loop_anchors mode, measure_features loop mode)
+  tag: compile-final-20261126
+  changes:
+    - 'numerics carried over unchanged: pair enumeration and lineage, expected, pileup, centre common support, scaled contacts'
+    - 'the pair table |log2(b/a)| and the replicate verdicts (O/E and scaled) are dropped (D151); every per-map column goes to compare'
+    - 'equal-depth draws are not made (old: off unless requested); the union-of-calls primary set is not built here: give the union BEDPE as loops'
+    - 'scaled_contacts (a list switch [enabled]) became scaled_total (the number; null turns it off); same default, on'
+    - 'resolution default finest (the finest layer shared by the maps, at least 5 kb), as the old library'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_anchor_pair_contacts

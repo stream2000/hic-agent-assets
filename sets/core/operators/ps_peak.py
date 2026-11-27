@@ -106,7 +106,7 @@ def local_noise(y, k, window=NOISE_WINDOW):
     return float(np.median(np.abs(steps - np.median(steps))) / (0.6745 * np.sqrt(20))) if len(steps) else 0.0
 
 
-def ps_maxima(curve, lo, hi, factor=RELIABILITY_FACTOR, window=NOISE_WINDOW, step=STEP_SHARE):
+def ps_maxima(curve, lo, hi, factor=RELIABILITY_FACTOR, window=NOISE_WINDOW, step=STEP_SHARE, select_peak=True):
     """(maxima table, n bins) of every strict interior local maximum of log10 P(s) for the bins of `curve` in [lo, hi]. `selected` marks
     the most prominent reliable maximum, none when no maximum is reliable. `peak_ps` is P(s) at the maximum's vertex (a parabola through
     the bin and its two neighbours in log10 distance). `step_share` is the curve's own column at the maximum's bin: a maximum whose
@@ -116,7 +116,7 @@ def ps_maxima(curve, lo, hi, factor=RELIABILITY_FACTOR, window=NOISE_WINDOW, ste
     shape = pd.DataFrame({'mid': inside.distance_bp, 'slope': np.log10(inside.ps)})
     share = inside.step_share.fillna(0).to_numpy() if 'step_share' in inside else np.zeros(len(inside))
     table = maxima_table(inside.distance_bp.to_numpy(), shape.slope.to_numpy(), lambda k: vertex(shape, k), factor,
-                         select='reliable_only', noise_at=lambda y, k: local_noise(y, k, window), rank_by='prominence',
+                         select='reliable_only' if select_peak else 'none', noise_at=lambda y, k: local_noise(y, k, window), rank_by='prominence',
                          veto=share >= step)
     table['peak_slope'] = 10 ** table.peak_slope          # P(s) at the vertex, not its logarithm
     table = table.rename(columns={'peak_slope': 'peak_ps'})

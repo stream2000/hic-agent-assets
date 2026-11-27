@@ -25,15 +25,12 @@ there is no threshold: the verdict is `no_replicates`, the across values are giv
 single sample of it is still weak evidence (one sample's difference from the controls, its own variation not seen):
 `evidence` says so whenever a condition has one sample, counted from the sample columns (from its within rows when
 the table has none), whichever within the judgment uses. `evidence` is empty when every side has replicates.
-Whenever a side has one sample (`single_sides` names it; split halves or not) the strength is at most `weak`, never
-`clear`: a clear change on weak evidence contradicts itself.
+Whenever a side has one sample `single_sides` names it (split halves or not).
 
 Split-half noise ruler (input `halves`; operator split_half; template parameter split_half_samples). One interface
 for every family:
-- When: a condition with a single sample in its selected group. split_half_samples defaults to those samples
-  (dataset.single_samples) that a verdict of the plan reads the halves of (compiler.halves_read: the verdict's
-  reference, and with within=both every condition it compares); [] leaves the split out and the verdicts are as
-  before (no_replicates on that side).
+- When: a condition with a single sample in its selected group and the caller lists the sample in split_half_samples.
+  The default [] leaves the split out (no_replicates on that side).
 - Where the split is made: the sample's raw contact counts at the run's bin size, before any measure. Each pixel's
   count n goes k ~ Binomial(n, 1/2) to half 1 and n - k to half 2, cis and trans; each half is balanced with the
   settings the source's weight column records (split_half). This is the sample's read pairs split at random, as the
@@ -50,7 +47,7 @@ for every family:
   largest within distance, the smallest within similarity).
 - Where it applies: only to a side with no within pair of its own (or both sides: Rao, every condition one sample),
   only at full depth (branch main; a group with depth seeds takes no halves, the halves are full-depth maps). With
-  no across value the row stays no_replicates. The strength's `noise` reads the half pair only when there are fewer
+  no across value the row stays no_replicates. The within-pair spread `noise` reads the half pair only when there are fewer
   than two replicate pairs: a half pair is not a replicate pair of the same scale.
 - What it means: the halves have half the depth, so their difference is the counting noise at half depth (at least
   the full-depth counting noise), and it does not see the variation between biological replicates, which is usually
@@ -59,35 +56,27 @@ for every family:
   Res 27:1939); their scores are an upper bound of reproducibility, not a stand-in for replicates (Yardimci et al.
   2019 Genome Biol 20:57). So when the threshold reads no real replicate pair (every side it reads a single sample),
   the verdict says what was exceeded: `beyond_split_half_noise` / `within_split_half_noise`, not replicate variation,
-  and its strength is at most `weak` (never `clear`; `marginal` when the margin is below the noise, `not_clear`
-  within). When a real replicate pair is in the threshold (the other side has replicates) the verdict and strength
-  are those of the replicate rule, except that a clear one is weak: the single side's own biological variation is
+  and the card prints it as split-half counting noise. When a real replicate pair is in the threshold (the other side
+  has replicates) the verdict is that of the replicate rule: the single side's own biological variation is
   still not seen (as for every single-sample condition, below), and `split_sides` names the side judged on split
   halves only. With real replicates on every side nothing changes.
-- What the card says: the numbers as usual, marked weak evidence, with the note "split halves: the noise ruler of X
-  is the difference between two random halves of its sample's reads (split-half pseudoreplicates: half depth,
-  counting noise only, not the variation between biological replicates)". The `evidence` column says the same.
+- What the card says: on the halves alone, a described line of its own after the comparison line, never on it:
+  "split-half counting noise of X: d_h (two random halves of one sample's reads: half depth, counting noise only, not
+  replicate variation); closest cross-condition pair d_x" (T8b R04). The `evidence` column names the split side.
 - How a family joins: nothing in the family fragment changes (its verdicts are pair_contrast on its pair tables).
   Add the family to HALVES_FAMILIES in tools/render.py and regenerate: the template gets the halves_draw block
   (split_half for half 1 and 2 of each split_half_samples), the family included once more as `halves` on the full
   matrices and the halves, and `halves` on each verdict. The boundary, decay and compartment families have joined; the loop family joins
   when its redefinition is in the trunk.
 
-Every row also says how clear the verdict is (`strength`), by one rule for every replicate-variation verdict:
-the threshold the margin is measured against (the largest within-condition distance, or the smallest similarity) is
-an extreme of a handful of replicate pairs, and moves when one more replicate pair is added. Its own variation,
-`noise`, is the range of the within-condition pairs (both within sets, whatever `within` uses: they are replicate
-pairs of one scale); over depth seeds, the larger of that and the spread of the seeds' margins. With fewer than two
-within pairs and one seed there is no noise to read (empty): the strength then follows the verdict alone (clear /
-not_clear) and the card says it is not graded. A margin whose size is below the noise could be undone by one more replicate pair
-of a size already seen: `marginal` (just beyond or just within). Otherwise `clear` (beyond) or `not_clear` (within),
-and `weak` for beyond split-half noise (the ruler is counting noise only, above);
-`not_clear` too when not evaluable or the seeds disagree. Basis: the range of a few observations as the measure of
-their spread (Tippett 1925, Biometrika 17:364; the range chart of Shewhart 1931), applied to the
-threshold's own replicate pairs; no number is chosen.
+Every row also gives the within-pair spread (`noise`): the range of the within-condition pairs (both within sets,
+whatever `within` uses: they are replicate pairs of one scale); over depth seeds, the larger of that and the spread of
+the seeds' margins; empty with fewer than two within pairs and one seed. It is a number beside the margin, never a grade:
+no word says how clear a margin is (D151 (3); Tippett 1925 and Shewhart 1931 use the range to estimate a spread, not to
+grade a difference between groups).
 
 Declared pairs (`pairs`: {sample: its paired control sample or a list of them}, by default the registry's
-paired_control or shared batch, template parameter paired_controls; every pair_contrast step of the generated
+paired_control or shared biological unit, template parameter paired_controls; every pair_contrast step of the generated
 templates takes it, so every judged measure can be paired, and a new measure wired by tools/render.py gets it too):
 a condition every one of whose samples has a declared pair among the reference samples of the table is judged on
 those pairs alone (paired = `paired`; `pairs` lists them): the across set is the declared pairs, the within sets and
@@ -99,12 +88,12 @@ paired_log2_ratio its log2 ratio (both positive) and paired_direction whether th
 up / all down / mixed): the columns the old overview gave per sample against its paired control
 (difference_vs_paired, log2_ratio_vs_paired), now beside a verdict. A condition with a declared pair for only some
 samples is judged on every across pair, and paired says which samples have none. Basis: comparing each treated
-sample with the control of its own batch removes the batch from the cross-condition difference (the paired design,
+sample with the control of its own donor or culture removes the batch from the cross-condition difference (the paired design,
 batch as a blocking factor: Lun & Smyth 2015 BMC Bioinformatics 16:258, diffHic; measures/batch_pairing.yaml); a
 cross-batch across pair carries the batch difference too.
 
 How the pairs were made (`pair_by`, template parameter pair_by): `registry` (default) for pairs the registry states
-(paired_control, shared batch) or the caller gives; `replicate` for pairs made from the registered replicate numbers
+(paired_control, shared biological unit) or the caller gives; `replicate` for pairs made from the registered replicate numbers
 (each compared sample with the control sample of the same number; compiler.replicate_pairs), an assumption the
 registry does not state. Every row carries it (pair_by), and with `replicate` a sample left without a pair is said
 to have no pair by replicate number, so the card names the pairs as assumed and names the samples left out.
@@ -116,9 +105,9 @@ has none left. An infinite pair value (a log ratio against a count of 0) is a va
 
 The input tables are read together. Rows are judged within each analysis (the identity columns branch, analysis,
 window_bp, tolerance_bp, flank_bp the tables carry). When an analysis has several depth seeds, every seed is judged
-on its own and one more row (depth_seed empty) combines them: beyond only when every seed is beyond, within only
-when every seed is within, not_evaluable when every seed is, `uncertain` when the seeds disagree; its margin is the
-smallest seed margin and margin_max the largest, the per-seed margins stay in the seed rows. Every table has the
+on its own and one more row (depth_seed empty) gives their range: margin is the smallest seed margin and margin_max
+the largest; its verdict code is the one every seed shares, else `margin_sign_varies_over_seeds` (a fact about the range,
+not a verdict on the seeds; T8b R03), the per-seed margins stay in the seed rows. Every table has the
 n_seeds and margin_max columns (empty on rows that combine nothing), so the tables of several analyses merge into
 one delivered table. The `analysis` column is the result_key, unless the pairs hold several analyses: then each
 keeps its own label.
@@ -138,9 +127,10 @@ from .replicate_noise import NO_REPLICATES
 COLUMNS = ['metric', 'reference_condition', 'condition', 'direction', 'within', 'orientation', 'n_within_reference',
            'within_reference_min', 'within_reference_max', 'n_within_condition', 'within_condition_min',
            'within_condition_max', 'n_across', 'across_min', 'across_mean', 'across_max', 'margin', 'verdict', 'noise',
-           'strength', 'n_missing', 'missing', 'evidence', 'paired', 'pairs', 'paired_change', 'paired_log2_ratio',
+           'n_missing', 'missing', 'evidence', 'paired', 'pairs', 'paired_change', 'paired_log2_ratio',
            'paired_direction', 'unpaired_verdict', 'unpaired_margin', 'single_sides', 'split_sides', 'pair_by',
-           'ruler_depth_ratio_min', 'ruler_depth_ratio_max', 'across_depth_ratio_min', 'across_depth_ratio_max', 'ruler_depth_ratios']
+           'ruler_depth_ratio_min', 'ruler_depth_ratio_max', 'across_depth_ratio_min', 'across_depth_ratio_max', 'ruler_depth_ratios',
+           'cross_closest', 'within_farthest', 'n_within']
 # Each sample's own value in a pair table, as (column of sample_a, column of sample_b): sample_pair_difference writes
 # value_a/value_b, crossed_insulation_pairs level_median_depth/median_depth_b (the median insulation of each sample on the
 # positions; a row whose a_measured is false has no own value of sample_a: its level is the mean of other samples)
@@ -160,6 +150,8 @@ BEYOND, WITHIN = 'beyond_replicate_variation', 'within_replicate_variation'
 # is the split-half noise, the counting noise of half the reads, not the variation between replicates
 BEYOND_HALVES, WITHIN_HALVES = 'beyond_split_half_noise', 'within_split_half_noise'
 ON_HALVES = {BEYOND: BEYOND_HALVES, WITHIN: WITHIN_HALVES}
+# the code of a row over depth seeds whose margins do not share one sign (their range is given; no seed verdict)
+VARIES = 'margin_sign_varies_over_seeds'
 
 
 def samples_of(table, a, b, condition, rows):
@@ -199,16 +191,6 @@ def noise_of(within):
     """The within-condition threshold's own variation: the range of the replicate pairs (empty with fewer than two)."""
     within = [float(x) for x in within if np.isfinite(x)]
     return max(within) - min(within) if len(within) > 1 else np.nan
-
-
-def strength_of(verdict, margin, noise):
-    """clear / marginal / not_clear of one verdict (module docstring); a verdict on the split halves alone is at most
-    weak (beyond split-half noise is not a clear change: the ruler is counting noise only)."""
-    if verdict not in (BEYOND, WITHIN, BEYOND_HALVES, WITHIN_HALVES) or np.isnan(margin):
-        return 'not_clear'
-    if np.isfinite(noise) and abs(margin) < noise:
-        return 'marginal'
-    return {BEYOND: 'clear', BEYOND_HALVES: 'weak'}.get(verdict, 'not_clear')
 
 
 class MixedPairs(ValueError):
@@ -337,7 +319,7 @@ def contrast(table, value, reference, direction, directional, within='both', ori
                   else (a == reference) & (b == condition))
         if not directional:
             across |= (a == condition) & (b == reference)
-        # pairs declared (registry paired_control or batch, or the caller): the across set is the declared pairs,
+        # pairs declared (registry paired_control or a shared biological unit, or the caller): the across set is the declared pairs,
         # when every sample of the condition has one; the all-pairs verdict stays beside it
         paired, pair_text, unpaired, change, ratio, way = '', '', {}, '', '', ''
         if pairs and not {'sample_a', 'sample_b'} <= set(table):
@@ -410,30 +392,29 @@ def contrast(table, value, reference, direction, directional, within='both', ori
         if split and not real_pool:
             # the threshold is the split halves alone (every side it reads a single sample, Rao): the verdict says what
             # was exceeded, split-half noise (counting noise of half the reads), not replicate variation; the
-            # strength is at most weak (strength_of). With a real replicate pair in the threshold it is as before.
+            # With a real replicate pair in the threshold it is as before.
             verdict = ON_HALVES.get(verdict, verdict)
             if unpaired:
                 unpaired['verdict'] = ON_HALVES.get(unpaired['verdict'], unpaired['verdict'])
         span = lambda s, f: float(f(s)) if len(s) else np.nan
         # the threshold's own variation reads replicate pairs of one scale: the split halves (half depth, counting
         # noise only) only when there are fewer than two replicate pairs (every side a single sample)
-        # within = reference: the ruler is the reference condition's pairs, so is the noise (the strength grade): the compared
+        # within = reference: the ruler is the reference condition's pairs, so is the within-pair spread: the compared
         # condition's own pairs (a shallow replicate, say) stay out of it as they stay out of the threshold
         noise_pairs = list(within_ref) if within == 'reference' and len(within_ref) > 1 and reference not in split else replicate_pairs
         noise = noise_of(noise_pairs if len(noise_pairs) > 1 else list(within_ref) + list(within_c))
-        strength = strength_of(verdict, float(margin), noise)
-        if alone and strength == 'clear':
-            # a side of the comparison has one sample (split halves or not): its own biological variation is not seen,
-            # so the grade is weak at most, never clear (lead 11-15: "clear (weak evidence)" contradicts itself); the
-            # card names the single side (single_sides) and which of them is on split halves only (split_sides)
-            strength = 'weak'
+        # the described reading "condition separation" (replicate_rule.yaml): the closest cross-condition pair and the
+        # farthest within-condition pair of the threshold, n pairs each; margin = their difference (positive: apart)
+        closest = span(across, np.min if direction == 'distance' else np.max)
+        farthest = span(pooled, np.max if direction == 'distance' else np.min)
         rows.append(dict(metric=value, reference_condition=reference, condition=condition, direction=direction,
+                         cross_closest=closest, within_farthest=farthest, n_within=len(pooled),
                          within=within, orientation=orientation if directional else '', n_within_reference=len(within_ref), within_reference_min=span(within_ref, np.min),
                          within_reference_max=span(within_ref, np.max), n_within_condition=len(within_c),
                          within_condition_min=span(within_c, np.min), within_condition_max=span(within_c, np.max),
                          n_across=len(across), across_min=span(across, np.min), across_mean=span(across, np.mean),
                          across_max=span(across, np.max), margin=float(margin), verdict=verdict, noise=noise,
-                         strength=strength, n_missing=int(absent.sum()), single_sides=', '.join(map(str, alone)),
+                         n_missing=int(absent.sum()), single_sides=', '.join(map(str, alone)),
                          split_sides=', '.join(map(str, split)),
                          missing=missing, evidence=evidence, paired=paired, pairs=pair_text, paired_change=change,
                          paired_log2_ratio=ratio, paired_direction=way, unpaired_verdict=unpaired.get('verdict', ''),
@@ -487,16 +468,15 @@ def first_of(rows, key):
 
 
 def combine(seed_rows):
-    """One row over the seeds of one condition: the verdict all seeds share, else uncertain."""
+    """One row over the seeds of one condition: the range of the margin, and the code every seed shares, else
+    margin_sign_varies_over_seeds (no seed verdict)."""
     verdicts = {row['verdict'] for row in seed_rows}
     # an infinite seed margin (a log ratio against a count of 0) is a margin; the seeds' spread is over the finite ones
     margins = [row['margin'] for row in seed_rows if not np.isnan(row['margin'])]
     finite = [x for x in margins if np.isfinite(x)]
     first = seed_rows[0]
-    verdict = verdicts.pop() if len(verdicts) == 1 else 'uncertain'
+    verdict = verdicts.pop() if len(verdicts) == 1 else VARIES
     single = first_of(seed_rows, 'single_sides')
-    # strength reads the seed margin nearest the threshold (beyond: the smallest; within: the largest)
-    near = (max(margins) if verdict in (WITHIN, WITHIN_HALVES) else min(margins)) if margins else np.nan
     noises = [row['noise'] for row in seed_rows if np.isfinite(row['noise'])]
     noise = max(noises + ([max(finite) - min(finite)] if len(finite) > 1 else [])) if noises or len(finite) > 1 else np.nan
     missing = '; '.join(dict.fromkeys(row['missing'] for row in seed_rows if row.get('missing')))
@@ -506,16 +486,14 @@ def combine(seed_rows):
                   paired_log2_ratio='',
                   paired_direction=(seed_rows[0].get('paired_direction', '')
                                     if len({row.get('paired_direction') for row in seed_rows}) == 1 else 'mixed'),
-                  unpaired_verdict=unpaired.pop() if len(unpaired) == 1 else 'uncertain',
+                  unpaired_verdict=unpaired.pop() if len(unpaired) == 1 else VARIES,
                   unpaired_margin=min((row['unpaired_margin'] for row in seed_rows
                                        if not np.isnan(row.get('unpaired_margin', np.nan))), default=np.nan))
     return dict({k: first[k] for k in ('metric', 'reference_condition', 'condition', 'direction', 'within', 'orientation')},
                 verdict=verdict, n_seeds=len(seed_rows), margin=min(margins) if margins else np.nan,
                 n_missing=sum(row.get('n_missing', 0) for row in seed_rows), missing=missing, evidence=evidence, **paired,
                 margin_max=max(margins) if margins else np.nan, noise=noise, single_sides=single,
-                split_sides=first_of(seed_rows, 'split_sides'),
-                strength=('weak' if single and strength_of(verdict, near, noise) == 'clear'
-                          else strength_of(verdict, near, noise)))
+                split_sides=first_of(seed_rows, 'split_sides'))
 
 
 def judge(table, params, halves=None):
@@ -552,7 +530,7 @@ def between_rows(part, params, split):
     """Rows of two conditions compared with each other, neither the control: for every two of params['between'] (in
     the order given, each pair once) the same judge as against the control, the first condition as the reference and the
     second as the compared one, on the pair table's own pairs: the replicate pairs of each condition and the pairs
-    across them, so the ruler, the rule, the strength and the words are those of the verdict against the control.
+    across them, so the ruler, the rule, the spread and the words are those of the verdict against the control.
     Declared pairs (paired controls) are the control's and are not used. Nothing for a pair none of whose conditions the
     table has; a table that holds no pair across the two (crossed insulation measures only against the control's
     positions) gives not_evaluable for it."""

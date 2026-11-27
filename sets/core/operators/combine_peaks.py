@@ -49,6 +49,7 @@ def series_of(objects):
     series = []
     for factor, group in by_factor.items():
         values = [o.facts['replicate'] for o in group]
+        # library choice [A580]
         if len(group) > 1 and len(set(values)) == len(values):
             series.append(group)
         else:   # one set, or the same replicate number twice: not replicates of one another

@@ -271,7 +271,8 @@ limits:
     replicates the calling replicate is not measured.
   when:
     replicates: 1
-- text: 'The depth of a control sample at the pooled control map''s boundaries (compare_positions/summary.tsv) is read where the boundaries were called, in a map that holds that sample, so it reads high; the held-out depth (held_out_boundary_depth/summary.tsv) calls the boundaries in another sample instead. A control sample with no other sample to call its boundaries (no replicate, and no sample of another series at the same time) keeps its own calls there, flagged self_called_boundaries.'
+# source: dispatcher decision U2 (D151, 2026-11-26): the standard self-called depth stays the default, the held-out depth beside it with its bias; self_called_boundaries is a fact flag (which sample called the positions) [A433]
+- text: 'The depth of a control sample at the pooled control map''s boundaries (compare_positions/summary.tsv) is read where the boundaries were called, in a map that holds that sample, so it reads high and the treated-minus-control contrast leans toward a loss of insulation in treatment; the held-out depth (held_out_boundary_depth/summary.tsv) calls the boundaries in another sample instead. A control sample with no other sample to call its boundaries (no replicate, and no sample of another series at the same time) keeps its own calls there, flagged self_called_boundaries.'
   when: {}
 plots:
 - operator: plot_pairs
@@ -308,7 +309,7 @@ readings:
       sets:
         window: 200000
       source:
-        library: insulation windows of the boundary family (cooltools insulation window)
+        library: 'a library choice (no single paper source): a window smaller than Crane 2015''s 500 kb square, which resolves boundaries closer together; cooltools insulation window=200000'
       cost: none
       default: true
     - name: w500k
@@ -316,9 +317,10 @@ readings:
       sets:
         window: 500000
       source:
-        library: insulation windows of the boundary family (cooltools insulation window)
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): a 500 kb x 500 kb square (50 x 50 bins at 10 kb) slid along the diagonal; cooltools insulation window=500000 sums the same square (window/bin_size bins on each side of the bin)'
       cost: moderate
-      computed: beside
+      computed: listed
   boundary_source:
     kind: sensitivity
     says: whose boundaries the depth at a fixed boundary set is read at
@@ -339,6 +341,7 @@ readings:
         library: 'selection bias of measuring where a set was selected (double dipping): call in one sample, measure in another (the held-out half of a split)'
       cost: moderate
       computed: beside
+      why: 'Computed beside the self-called default (dispatcher decision U2, D151, 2026-11-26): the self-called depth of a control sample reads high, so its contrast leans toward a loss in treatment; the held-out depth is the reading without that bias. With no other sample to call a control sample''s boundaries the row keeps its own calls, flagged self_called_boundaries.'
   threshold_rule:
     kind: school
     says: the rule that turns the insulation track into boundaries
@@ -365,11 +368,9 @@ readings:
 parameters:
   window:
     level: runtime_slot
-    default:
-    - 200000
-    - 500000
+    default: [200000]
     source:
-      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+      library: 'insulation windows of the boundary family (cooltools insulation window); swept, part of the id. 200 kb is a library choice; 500 kb is Crane 2015''s insulation square (Methods, TAD Calling (Insulation Square Analysis))'
     alternatives:
     - value:
       - 100000
@@ -423,16 +424,13 @@ parameters:
           those of Arrowhead. Here the input is the dataset’s registered domain calls.'
   boundary_sources:
     level: runtime_slot
-    default:
-    - self_called
-    - held_out
+    default: [self_called]
     source:
-      library: 'the pooled control map''s boundaries stay the primary (first); the held-out reading is computed beside it because a depth measured where the boundaries were selected is biased high'
+      library: 'the pooled control map supplies the primary boundary set; the readings rule adds held_out beside it unless the call gives boundary_sources'
     alternatives:
-    - value:
-      - self_called
+    - value: [self_called, held_out]
       source:
-        library: 'only the pooled control map''s boundaries (the held-out reading is left out)'
+        library: 'also measure at held-out boundaries to assess selection bias'
     - value:
       - held_out
       source:
@@ -453,14 +451,13 @@ parameters:
       library: 'the calling samples that are not selected: their maps are read only to call boundaries on'
   boundary_pileup:
     level: runtime_slot
-    default:
-    - enabled
+    default: []
     source:
-      library: 'the boundary-centred insulation pileup and its variance at the fixed boundary set are read beside the depth (a magnitude of insulation at the boundaries, not only a median depth)'
+      library: 'leave the pileup out (the depth tables stay)'
     alternatives:
-    - value: []
+    - value: [enabled]
       source:
-        library: 'leave the pileup out (the depth tables stay)'
+        library: 'the boundary-centred insulation pileup and its variance at the fixed boundary set are read beside the depth (a magnitude of insulation at the boundaries, not only a median depth)'
   boundary_pileup_flank:
     level: runtime_slot
     default: 500000

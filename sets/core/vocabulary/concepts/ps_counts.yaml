@@ -1,0 +1,8 @@
+name: ps_counts
+type: list[string]
+unit: P(s) count basis
+means: The counts P(s) is made of, balanced contacts over valid pairs or raw mapped counts over possible pairs.
+choices: [[balanced], [balanced, raw], [raw, balanced], [raw]]
+defaults:
+  default: [balanced]
+switch: true

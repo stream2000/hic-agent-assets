@@ -1,0 +1,46 @@
+name: signal_by_class
+title: 1D signals (ChIP-seq, replication timing, lamin, ATAC) of compartment or subcompartment bins
+says: >-
+  Whether a signal track (bigWig or bedGraph, averaged over each map bin) differs between compartment classes: with
+  classes=sign, A bins (E1 > 0) against B bins (medians, means, A - B, Mann-Whitney U, auc); with classes=labels
+  (for example subcompartment bins), each class against all other labelled bins (median over the median of all,
+  Spearman rho with a class indicator, rank-sum test, BH q). Units are bins.
+read_first:
+  - 'Bins are taken as independent for p and q; neighbouring bins are correlated, so on a genome-wide table p and q are almost always tiny. Read the estimate, auc and rho for the size; a spatial null (interval_class_overlap for intervals) for whether it exceeds the tracks'' own structure.'
+  - 'A track from another cell type measures that cell type, not the sample''s.'
+robust: 'estimate, median_difference and auc.'
+user_says: [is H3K27ac higher in A than in B, chromatin marks by subcompartment, histone marks by compartment, replication timing by subcompartment, lamin by subcompartment, signal enrichment per class, Repli-seq by class]
+per: sample
+recipe: signal_classes.py
+image: custardpy-3.6.1
+inputs: {track: 'the sample''s E1 table (compartment_eigenvector, classes=sign) or a class table (subcompartment_states bins, classes=labels)', signals: 'named files: {name: bigWig or bedGraph}, the same tracks for every sample'}
+outputs:
+  tests: {file: tests.tsv, columns: {signal: track name, class_a: class, class_b: B or all other classes, n_a: bins with a value, estimate: 'labels: class median / median of all labelled bins (or the difference, estimate_kind)', median_difference: 'sign: median A - median B', spearman_rho: 'labels: rho with the +1/-1 class indicator', auc: U / (n_a n_b), p: two-sided Mann-Whitney U (bins as units), q: Benjamini-Hochberg over the table}}
+  bin_signal: {file: bin_signal.tsv, columns: {class: the bin's class, '<signal>': its value on the bin}}
+summary: {table: tests, columns: [signal, class_a, class_b, n_a, estimate, median_difference, auc]}
+cost: {cores: 4, minutes_per_sample_100kb: 2}
+parameters:
+  classes:
+    default: sign
+    choices: [sign, labels]
+    level: question
+    source: 'sign: A = E1 > 0, B = E1 < 0 (Lieberman-Aiden et al. 2009)'
+    alternatives: {labels: 'when the bins carry more than two classes (subcompartments, chromatin states): each class against the rest'}
+  track_column: {default: E1, type: str, level: convention, source: 'compartment_eigenvector output; class for subcompartment_states bins'}
+limits:
+  - Bins are taken as independent for p; neighbouring bins are correlated, so p is optimistic on a genome-wide table. Read the estimate, auc and rho for the size.
+  - A track from another cell type (lamin, NADs here often are) measures that cell type, not the sample's.
+  - A bin's value is the mean over the bases the track covers; a bin the track does not cover has no value and is left out.
+sources:
+  - Rao S.S.P. et al. 2014, Cell 159:1665-1680, Extended Experimental Procedures V.b.2 (100 kb bin means, class median over the genome-wide median, Spearman with a +1/-1 class track, rank-sum against the rest)
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293
+  - pyBigWig 0.3 stats (exact mean); scipy.stats.mannwhitneyu
+migrated_from:
+  file: sets/core/measures/signal_by_compartment.yaml (operators bin_signal and class_comparison) and the class-on-signal part of sets/core/measures/subcompartment_profile.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'one measure for A/B and labelled classes; the labelled classes use bins as units (Rao V.b.2 bins), where the old measure used merged intervals'
+    - 'the median ratio is against the median of all labelled bins (Rao V.b.2), not a reference condition; comparing conditions belongs to compare'
+    - 'class names from marks (the old subcompartment_profile name rules) are not given: the table gives the marks, the reader names the classes'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/compartment_signal

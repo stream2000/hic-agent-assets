@@ -1,7 +1,7 @@
 """Which donor pairs TADCompare is run on: each compared sample with its one control sample.
 
 A pair is a compared sample and the one control sample the dataset declares for it (`pairs`: the registry's
-paired_control, else the shared batch, or the replicate number when the caller asked for it; the same mapping the
+paired_control, else a shared biological unit, or the replicate number when the caller asked for it; the same mapping the
 library's paired tests read). A condition is paired when every one of its samples has exactly one control among the
 selected control samples and no control is shared by two of its samples. Any other condition has no pair: its samples
 are listed with the reason, and the per-pair route runs nothing for it (the pooled route still compares its conditions).

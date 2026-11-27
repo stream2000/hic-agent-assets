@@ -1,12 +1,23 @@
 """Dixon DI-HMM domains using the gap-fill hmmlearn reference fit."""
 import json
+import os
 from pathlib import Path
 import sys
+
+if __name__ == "__main__":
+    # The fit's parallelism is one process per candidate fit (see call_track): each process does its linear algebra on one
+    # thread, as the serial operator did when the engine gave it one core.
+    os.environ.update({name: "1" for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
+                                              "NUMEXPR_NUM_THREADS")})
 
 import numpy as np
 import pandas as pd
 from scipy.special import logsumexp
 from sklearn.cluster import KMeans
+
+
+class InvalidCandidate(ValueError):
+    """A mixture fit returned unusable numerical parameters or predictions."""
 
 
 def initialize_mixture(observations, components, rng, max_iter):
@@ -24,7 +35,9 @@ def initialize_mixture(observations, components, rng, max_iter):
     # Use PMTK's positive MAP prior variance for singleton or constant clusters.
     for component, count in enumerate(counts):
         sample = observations[labels == component]
+        # library choice [A217]
         spread = np.var(sample, ddof=1) if count > 1 else 0.0
+        # library choice [A218]
         variances[component] = spread if spread > 0 else 0.1
     weights = (counts + 1) / (len(observations) + components)
 
@@ -53,8 +66,8 @@ def initialize_mixture(observations, components, rng, max_iter):
     return means, variances, weights
 
 
-def fit_states(di, params):
-    """Fit the Dixon reference's chromosome HMM and select a mixture count by relative AIC."""
+def _model_class():
+    """Dixon's GMM-HMM on hmmlearn 0.2.2, with HMMall's convergence rule and covariance update."""
     from hmmlearn.base import ConvergenceMonitor, _BaseHMM
     from hmmlearn.hmm import GMMHMM
 
@@ -68,6 +81,7 @@ def fit_states(di, params):
             previous, current = self.history
             difference = current - previous
             average = (abs(current) + abs(previous) + np.finfo(float).eps) / 2
+            # library choice [A215]
             return difference >= -1e-3 and abs(difference) < self.tol * average
 
     class DixonGMMHMM(GMMHMM):
@@ -86,9 +100,36 @@ def fit_states(di, params):
             # the fitted mean, then apply HMMall's additive 0.01 variance ridge.
             shift_squared = (old_means - self.means_)**2
             self.covars_ = np.maximum(self.covars_ - shift_squared[..., None], 0.0) + 0.01
+            for field in ("startprob_", "transmat_", "weights_", "means_", "covars_"):
+                if not np.isfinite(getattr(self, field)).all():
+                    raise InvalidCandidate(f"non-finite {field.rstrip('_')} after the EM update")
 
-    def fit_candidate(mixtures):
-        means, variances, weights = initialize_mixture(di, states * mixtures, rng, max_iter)
+    return DixonGMMHMM, MurphyConvergence
+
+
+def candidate_failure(error):
+    """The recorded reason when `error` makes one mixture candidate unusable; None when it is a real error to raise."""
+    if isinstance(error, (InvalidCandidate, np.linalg.LinAlgError, FloatingPointError)):
+        return str(error)
+    message = str(error)
+    if isinstance(error, ValueError) and any(problem in message for problem in (
+        "infs or NaNs", "contains NaN", "contains infinity", "must sum to 1",
+        "positive-definite", "positive definite",
+    )):
+        return message
+    return None
+
+
+def fit_candidate(di, mixtures, start, params):
+    """(AIC, posterior) of one mixture count fitted from its initial mixture `start`, or the reason it is unusable.
+    No random draw happens here, so candidates can be fitted in any order or process with the same result."""
+    try:
+        means, variances, weights = start
+        states, max_iter = params["n_states"], params["hmm_iterations"]
+        observations = di[:, None]
+        # hmmlearn 0.2.2 uses this legacy NumPy alias in sufficient statistics.
+        np.float = float
+        DixonGMMHMM, MurphyConvergence = _model_class()
         model = DixonGMMHMM(n_components=states, n_mix=mixtures, covariance_type="full",
                              n_iter=max_iter, tol=params['hmm_tolerance'], init_params="")
         model.monitor_ = MurphyConvergence(model.tol, model.n_iter, False)
@@ -101,25 +142,66 @@ def fit_states(di, params):
         model.weights_ = weights / weights.sum(axis=1, keepdims=True)
         model.fit(observations)
         log_likelihood, posterior = model.score_samples(observations)
-        # MATLAB counts every entry in the five parameter arrays.
-        num_params = states + states**2 + 3 * states * mixtures
-        return -2 * log_likelihood + 2 * num_params, posterior
+        if not np.isfinite(log_likelihood) or not np.isfinite(posterior).all():
+            raise InvalidCandidate("the fitted likelihood or posteriors are non-finite")
+    except Exception as error:   # noqa: BLE001 - candidate_failure re-raises what is not a candidate failure
+        reason = candidate_failure(error)
+        if reason is None:
+            raise
+        return reason
+    # MATLAB counts every entry in the five parameter arrays.
+    num_params = states + states**2 + 3 * states * mixtures
+    return -2 * log_likelihood + 2 * num_params, posterior
 
-    # hmmlearn 0.2.2 uses this legacy NumPy alias in sufficient statistics.
-    np.float = float
-    observations = di[:, None]
+
+def submit_fit(di, params, pool=None):
+    """Start the chromosome fit of Dixon's reference; returns a function giving (posterior, mixtures chosen, failures).
+
+    The initial mixtures are drawn here, in the reference's order from one generator per chromosome. The EM fits of the
+    candidates run in `pool` when one is given (they draw nothing), else here and now; either way the result is the same."""
     states = params["n_states"]
     max_iter = params["hmm_iterations"]
     rng = np.random.RandomState(params["hmm_seed"])
     # Initialization samples distinct bin indices without replacement.
     max_mixtures = min(params["max_mixtures"], len(di) // states)
-    fits = [fit_candidate(m) for m in range(1, max_mixtures + 1)]
-    aics = np.array([aic for aic, _ in fits])
-    minimum = aics.min()
-    scale = 10 ** (np.floor(np.log10(abs(minimum))) - 1) if minimum else 1.0
-    relative_likelihood = np.exp((minimum - aics) / (2 * scale))
-    chosen = np.flatnonzero(relative_likelihood >= params["relative_aic"])[0]
-    return fits[chosen][1], int(chosen + 1)
+    outcomes = {}
+    for mixtures in range(1, max_mixtures + 1):
+        try:
+            start = initialize_mixture(di, states * mixtures, rng, max_iter)
+            if not all(np.isfinite(x).all() for x in start):
+                raise InvalidCandidate("the Gaussian mixture initializer returned non-finite parameters")
+        except Exception as error:   # noqa: BLE001 - candidate_failure re-raises what is not a candidate failure
+            reason = candidate_failure(error)
+            if reason is None:
+                raise
+            outcomes[mixtures] = reason
+            continue
+        outcomes[mixtures] = (pool.submit(fit_candidate, di, mixtures, start, params) if pool is not None
+                              else fit_candidate(di, mixtures, start, params))
+
+    def collect():
+        fits, failures = {}, {}
+        for mixtures, outcome in outcomes.items():
+            outcome = outcome.result() if hasattr(outcome, "result") else outcome
+            if isinstance(outcome, str):
+                failures[mixtures] = outcome
+            else:
+                fits[mixtures] = outcome
+        if not fits:
+            return None, None, failures
+        aics = np.array([aic for aic, _ in fits.values()])
+        minimum = aics.min()
+        scale = 10 ** (np.floor(np.log10(abs(minimum))) - 1) if minimum else 1.0
+        relative_likelihood = np.exp((minimum - aics) / (2 * scale))
+        chosen = np.flatnonzero(relative_likelihood >= params["relative_aic"])[0]
+        mixtures = list(fits)[chosen]
+        return fits[mixtures][1], mixtures, failures
+    return collect
+
+
+def fit_states(di, params):
+    """Fit the Dixon reference's chromosome HMM and select a mixture count by relative AIC."""
+    return submit_fit(di, params)()
 
 
 UPSTREAM, NEUTRAL, DOWNSTREAM = 1, 2, 3
@@ -130,6 +212,7 @@ def correct_states(di, posterior, widths, bin_size, params):
     """Rank posterior winners by observed DI, then correct short runs."""
     native = posterior.argmax(axis=1)
     occupied = np.unique(native)
+    # source: Dixon 2012 (PMID 22495300) 3-state HMM (upstream / neutral / downstream bias, ordered by mean DI); with fewer occupied states the states cannot be named, so no domains are called and call_track records why (chroms_not_called) [A644]
     if len(occupied) < 3:
         return np.full(len(di), NEUTRAL)
     order = sorted(occupied, key=lambda state: di[native == state].mean())
@@ -147,6 +230,7 @@ def correct_states(di, posterior, widths, bin_size, params):
         if run == 0 or run == len(run_states) - 1:
             if count <= params["terminal_run_bins"]:
                 corrected[left:right] = run_states[1 if run == 0 else run - 1]
+        # library choice [A216]
         elif count < params["min_run_bins"]:
             # The Perl script reads posteriors serialized in the reference's ASCII format.
             probability = np.median([float(f"{value:.8e}") for value in confidence[left:right]])
@@ -188,10 +272,11 @@ def gap_boundaries(domains, max_gap_bp):
     return pd.DataFrame(rows, columns=["chrom", "start"]).astype({"chrom": str, "start": "int64"})
 
 
-def call_track(track, bin_size, params, not_called=None):
+def call_track(track, bin_size, params, not_called=None, failed_fits=None, pool=None):
     """(domains, mixtures chosen by chromosome). A chromosome with too few bins for the fit, or with no varying
-    directionality index, is not called; `not_called`, when given, gets {chromosome: the reason in words} for each."""
-    domains, mixtures = [], {}
+    directionality index, is not called; `not_called`, when given, gets {chromosome: the reason in words} for each.
+    With a `pool`, the candidate fits of all chromosomes run in it side by side (largest chromosomes first)."""
+    domains, mixtures, prepared = [], {}, []
     for chrom, bins in track.groupby("chrom", sort=False, observed=True):
         values = bins.di.to_numpy(dtype=float)
         defined = np.flatnonzero(np.isfinite(values))
@@ -201,14 +286,32 @@ def call_track(track, bin_size, params, not_called=None):
             continue
         first = defined[0]
         bins = bins.iloc[first:]
-        di = np.nan_to_num(values[first:], nan=0.0)
-        if len(di) < params["n_states"] or np.ptp(di) == 0:
+        # Preserve the reference gap-fill convention, including for infinite values. Do not turn infinity into
+        # the largest representable float (np.nan_to_num's default), which overflows the initial variance.
+        di = np.where(np.isfinite(values[first:]), values[first:], 0.0)
+        if len(defined) < params["n_states"] or np.ptp(di) == 0:
             if not_called is not None:
                 not_called[str(chrom)] = (
-                    f"{params['n_states']} bins needed for a {params['n_states']}-state fit, {len(di)} given"
-                    if len(di) < params["n_states"] else "the directionality index is constant")
+                    f"{params['n_states']} bins needed for a {params['n_states']}-state fit, {len(defined)} given"
+                    if len(defined) < params["n_states"] else "the directionality index is constant")
             continue
-        posterior, mixtures[str(chrom)] = fit_states(di, params)
+        prepared.append([chrom, bins, di, None])
+    for entry in sorted(prepared, key=lambda entry: -len(entry[2])):
+        entry[3] = submit_fit(entry[2], params, pool)
+    for chrom, bins, di, collect in prepared:
+        posterior, chosen, failures = collect()
+        if failures and failed_fits is not None:
+            failed_fits[str(chrom)] = failures
+        if chosen is None:
+            if not_called is not None:
+                not_called[str(chrom)] = "no Gaussian-mixture candidate yielded a valid HMM fit"
+            continue
+        mixtures[str(chrom)] = chosen
+        occupied = len(np.unique(posterior.argmax(axis=1)))
+        if not_called is not None and occupied < 3:
+            # correct_states makes such a chromosome all neutral: say so instead of returning no domains silently
+            not_called[str(chrom)] = (f"the fitted HMM occupies {occupied} of its states; upstream, neutral and downstream "
+                                      "bias cannot be named by mean DI, so no domains are called")
         widths = (bins.end - bins.start).to_numpy()
         domains.append(call_domains(bins[COORDS], correct_states(di, posterior, widths, bin_size, params)))
     frame = pd.concat(domains, ignore_index=True) if domains else call_domains(track[COORDS].iloc[:0], [])
@@ -219,8 +322,17 @@ def run(job):
     obj = job["inputs"]["track"][0]
     facts = obj["facts"]
     track = pd.read_parquet(obj["path"])
-    not_called = {}
-    domains, mixtures = call_track(track, int(facts["bin_size"]), job["params"], not_called)
+    not_called, failed_fits = {}, {}
+    workers = int(job.get("nproc") or 1)
+    if workers > 1:
+        import multiprocessing
+        from concurrent.futures import ProcessPoolExecutor
+
+        _model_class()   # import hmmlearn once, before the workers fork
+        with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("fork")) as pool:
+            domains, mixtures = call_track(track, int(facts["bin_size"]), job["params"], not_called, failed_fits, pool)
+    else:
+        domains, mixtures = call_track(track, int(facts["bin_size"]), job["params"], not_called, failed_fits)
     domains = domains.assign(set_id="dihmm", feature_id=[f"dihmm_{i}" for i in range(len(domains))],
                              score=np.nan, parent_id=None, level=0, method_id="dihmm", region=domains.chrom)
     if job["params"].get("boundaries_as", "domain_edges") == "gap_regions":
@@ -247,12 +359,13 @@ def run(job):
         )
         files[slot] = str(file.relative_to(output))
     identity = {key: facts[key] for key in ("sample", "condition") if key in facts}
-    identity.update(called_on=facts.get("matrix", obj["object_id"]), derivation="Dixon 2012 DI-HMM")
+    identity.update(called_on=facts.get("matrix", obj["object_id"]), derivation="Dixon 2012 DI-HMM",
+                    failed_fits_by_chrom=failed_fits)
     Path(job["result"]).write_text(json.dumps({
         "files": files,
         "facts": {slot: identity for slot in files},
         "stats": {"n_domains": len(domains), "n_boundaries": len(boundaries), "mixtures_by_chrom": mixtures,
-                  "chroms_not_called": not_called},
+                  "chroms_not_called": not_called, "failed_fits_by_chrom": failed_fits},
     }))
 
 

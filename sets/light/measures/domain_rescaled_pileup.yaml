@@ -1,0 +1,94 @@
+name: domain_rescaled_pileup
+title: Aggregate rescaled map of a set of domains (observed/expected)
+says: >-
+  One map's aggregate domain picture: every domain of the set, with rescale_flank domain sizes of flank on each side,
+  rescaled to one square of rescale_size bins and the windows averaged as observed over expected (coolpup.py 1.1.0
+  --local --rescale). By default each window is divided by the cooltools cis expected of its view region (a
+  chromosome arm where the assembly has an arm table, else the chromosome; balanced.avg, smooth off) before the windows
+  are averaged; a domain whose flanked window leaves its region is not piled (n_windows). The matrix is delivered with
+  two readouts: domain_oe, the mean of the central block that is the domain, and flank_oe, the mean of the blocks
+  between the domain and its flanks (contacts of the domain with its neighbourhood); the near-diagonal band coolpuppy
+  masks is left out. The domains are given: an interval table (arrowhead_domains calls, reference_boundaries domains,
+  a TAD list; nested domains are fine) or a boundary table. Per-sample values on the same domains; compare conditions
+  with hicrun.compare.
+user_says: [aggregate TAD map, aggregate domain analysis, ADA, rescaled TAD pileup, average TAD, meta-TAD plot,
+  domains rescaled to one size with their flanks, averaged O/E over TADs, average domain map after treatment]
+per: sample
+recipe: domain_pileup.py
+image: custardpy-3.6.1
+references: [arms]
+inputs:
+  map: the sample's balanced map at `resolution`
+  domains: the domains (an interval table, or a boundary table with an `evaluable` or `is_boundary` column)
+outputs:
+  summary: {file: summary.tsv, columns: {domain_oe: mean O/E of the domain block of the rescaled matrix, flank_oe: mean O/E of the upper-triangle blocks between the domain and its two flanks, n_domains: distinct domains given, n_windows: domains coolpuppy piled}}
+  pileup: {file: pileup.tsv, columns: {row: matrix row, col: matrix column, value: O/E (NaN in the masked band)}}
+summary: {table: summary, columns: [domain_oe, flank_oe, n_windows]}
+cost: {cores: 1, minutes_per_sample_100kb: 2}
+parameters:
+  resolution:
+    default: 25000
+    type: int
+    level: question
+    source: 'old library: the stored resolution nearest 25 kb (domain_rescaled_pileup bin_size default_from dataset.shared_resolution_near:25000)'
+  chroms: {default: autosomes, type: str, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: 'light set convention; a list of names selects them'}
+  view:
+    default: arms
+    type: str
+    choices: [arms, chrom]
+    level: convention
+    source: 'old domain_rescaled_pileup view (assembly.view): the cis expected over the arms where the assembly has an arm table, else whole chromosomes'
+    alternatives: {chrom: 'whole chromosomes'}
+  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (cooler balance)'}
+  ignore_diags: {default: 2, type: int, level: locked, source: 'cooler balance default ignore_diags=2; coolpup.py --ignore_diags 2 in the old operator and the golden reference run.sh'}
+  pileup_expected:
+    default: cis_expected
+    type: str
+    choices: [cis_expected, shifted_controls]
+    level: convention
+    source: 'old pileup_expected default cis_expected: coolpup.py --local --rescale --expected <cooltools expected-cis over the view>, each window divided by its own expected (coolpup.py default ooe); most aggregate domain analyses divide by a distance expected (Rosencrance 2020 aggregate domain analysis)'
+    alternatives: {shifted_controls: 'coolpup.py 1.1.0 documented default without --expected: nshifts randomly shifted control windows per domain, 100 kb to 1 Mb away; averaged windows over averaged controls'}
+  rescale_size:
+    default: 99
+    type: int
+    level: convention
+    source: 'coolpup.py 1.1.0 --rescale_size default 99 (old pileup_size)'
+    alternatives: {90: 'Rosencrance et al. 2020 aggregate domain analysis, 90 x 90 pixels'}
+  rescale_flank:
+    default: 1.0
+    type: float
+    level: convention
+    source: 'coolpup.py 1.1.0 --rescale_flank default 1.0: a flank of one domain size on each side (old pileup_flank)'
+  nshifts:
+    default: 10
+    type: int
+    level: convention
+    source: 'coolpup.py 1.1.0 --nshifts default 10 (old pileup_nshifts); read only with pileup_expected shifted_controls'
+  seed:
+    default: 42
+    type: int
+    level: convention
+    source: 'old pileup_seed 42, for reproducibility only (arbitrary); read only with pileup_expected shifted_controls; the pileup runs with one process so the seed fixes it'
+limits:
+  - The value depends on the domains; read every sample on the same set. Domains called on one sample favour that sample.
+  - Every domain counts once whatever its length; short and long domains are stretched to the same grid, so the matrix is the average shape of the set, not a number per domain (domain_strength, domain_score).
+  - domain_oe is a mean of per-window O/E on a resampled grid with the near-diagonal band masked, the same kind of quantity as domain_strength but not equal to it.
+  - With shifted_controls the expected comes from random windows of the same map; the seed fixes it, another seed gives a slightly different value.
+  - One domain set per call; for classes of domains (by size, by compartment) call once per class.
+  - Depth not matched.
+sources:
+  - Flyamer I.M. et al. 2020, Bioinformatics 36:2980-2985 (coolpup.py, rescaled local pileups)
+  - Flyamer I.M. et al. 2017, Nature 544:110-114 (average rescaled TAD)
+  - Rosencrance C.D. et al. 2020, Genes Dev 34:1351-1364 (aggregate domain analysis, O/E)
+  - Bonev B. et al. 2017, Cell 171:557-572 (Fig. 3A, S4A: contacts within TADs against their flanks across differentiation)
+migrated_from:
+  file: sets/core/measures/domain_rescaled_pileup.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'the domains are an input (as domain_strength); the old internal domain choices (pooled-control boundaries, tad_sets, Arrowhead, DI-HMM, loop domains) become: give the table'
+    - 'center_oe (the mean of the central 3 x 3 pixels) is dropped: at flank 1 only two of its pixels lie outside the masked band, and the old YAML itself called it a check of the pileup centre, not a readout of the domain'
+    - 'flank_oe is added: the mean of the blocks between the domain and its flanks, the domain-to-neighbourhood contacts that Bonev 2017 Fig. 3A and S4A read beside the inside of the domain; the old map held it but no readout did'
+    - 'the comparison with the control range is dropped (D151); per-sample values go to hicrun.compare'
+    - 'equal-depth draws are dropped; depth not matched (limits)'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/domain_rescaled_pileup

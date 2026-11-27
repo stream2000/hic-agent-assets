@@ -1,11 +1,4 @@
-"""Per-sample balanced P(s), local derivative and its interior peak, and the second diagonal as a local peak of P(s) itself.
-
-The derivative peak is selected THROUGH its reliability (4b DECAY): `peak_selection=reliable` (the default) reports the highest
-reliable local maximum of the derivative and, when none is reliable, the highest one with reliable=False beside it (the card says so);
-`highest` is the earlier rule (the highest maximum, reliable or not). The P(s)-peak reading (ps_peak.py) is the paper's own reading of
-the second diagonal (Gibcus 2018) and the card's headline (4b PS); the derivative peak is a remark beside it. It is delivered on two
-counts, balanced contacts over valid pairs and raw counts over possible pairs (the `counts` column): ps_curve.tsv, ps_peaks.tsv,
-ps_maxima.tsv."""
+"""Per-sample contact decay and local maxima, with opt-in P(s) and derivative peak interpretations."""
 from dataclasses import replace
 
 import cooler
@@ -19,7 +12,7 @@ from ._common import chrom_view, one, outputs, write_table
 from .derivative_maxima import (MAXIMA_COLUMNS, MIN_POINTS, RELIABILITY_FACTOR, empty_maxima, maxima_table,  # noqa: F401
                                 reliability_of_selected, too_few_points)
 from .loop_size_from_decay import peak
-from .ps_peak import MIN_NVALID, NOISE_WINDOW, RATIO, STEP_SHARE, binned_ps, ps_peak
+from .ps_peak import MIN_NVALID, NOISE_WINDOW, RATIO, STEP_SHARE, PEAK_COLUMNS, binned_ps, ps_maxima, ps_peak
 
 
 def local_maxima(derivative, lo, hi, factor=RELIABILITY_FACTOR, select='reliable'):
@@ -59,31 +52,34 @@ def global_maximum(derivative, lo, hi):
     return inside.distance_bp.iloc[top], y[top], len(y), ''
 
 
-PS_COUNTS = ('balanced', 'raw')      # the P(s) the card reads first (balanced: cooltools' practice) and the paper's counts beside it
-
-
 def second_diagonal(ctx, clr, view, expected, params, bounds, peak_range, factor):
-    """The P(s)-peak reading (ps_peak.py) on both counts, one row of each in every table (the `counts` column): `balanced` reuses the
+    """The P(s)-peak reading (ps_peak.py) on the requested counts, one row of each in every table (the `counts` column): `balanced` reuses the
     balanced expected of the run (balanced contacts over valid pairs: the library's reading, cooltools' practice); `raw` reads the
     raw counts over the POSSIBLE pairs (Gibcus 2018), a second pass of expected_cis without the balancing weights, where cooltools
-    masks no bad bin so n_valid is the number of possible pairs of the diagonal. The card prints the balanced peak as the
-    reading and the raw one beside it, so it carries its own evidence of what the counts do to the peak."""
+    masks no bad bin so n_valid is the number of possible pairs of the diagonal. The raw pass runs only when requested."""
     ratio = params.get('ps_bin_ratio', RATIO)
+    interpret = params.get('peak_reading', 'local_maxima') == 'ps_peak'
     rows, all_maxima, curves = [], [], []
-    for counts in PS_COUNTS:
+    for counts in params.get('ps_counts') or ('balanced',):
         table = expected if counts == 'balanced' else cooltools.expected_cis(
             clr, view_df=view, clr_weight_name=None, ignore_diags=params['ignore_diags'], nproc=ctx.nproc)
         curve = binned_ps(table, clr.binsize, params['ignore_diags'], ratio, counts, params.get('ps_min_nvalid', MIN_NVALID))
         if bounds is not None:
             curve = curve.loc[curve.distance_bp.between(*bounds)].reset_index(drop=True)
         lo, hi = peak_range if peak_range is not None else ((curve.distance_bp.min(), curve.distance_bp.max()) if len(curve) else (np.nan, np.nan))
-        row, maxima = ps_peak(curve, lo, hi, factor, params.get('ps_noise_window', NOISE_WINDOW), params.get('ps_step_share', STEP_SHARE))
-        row.update(reliability_of_selected(maxima), counts=counts, bin_ratio=ratio)
-        row['selected_reliability'] = 'reliable' if np.isfinite(row['peak_bp']) else 'no_peak'
-        rows.append(row)
+        window, step = params.get('ps_noise_window', NOISE_WINDOW), params.get('ps_step_share', STEP_SHARE)
+        if interpret:
+            row, maxima = ps_peak(curve, lo, hi, factor, window, step)
+            row.update(reliability_of_selected(maxima), counts=counts, bin_ratio=ratio)
+            row['selected_reliability'] = 'reliable' if np.isfinite(row['peak_bp']) else 'no_peak'
+            rows.append(row)
+        else:
+            maxima, _ = ps_maxima(curve, lo, hi, factor, window, step, select_peak=False)
         all_maxima.append(maxima.assign(counts=counts))
         curves.append(curve.assign(counts=counts))
-    return pd.DataFrame(rows), pd.concat(all_maxima, ignore_index=True), pd.concat(curves, ignore_index=True)
+    columns = [*PEAK_COLUMNS, 'prominence', 'noise', 'prominence_over_noise', 'reliable',
+               'counts', 'bin_ratio', 'selected_reliability']
+    return pd.DataFrame(rows, columns=columns), pd.concat(all_maxima, ignore_index=True), pd.concat(curves, ignore_index=True)
 
 
 def run(ctx, inputs, params):
@@ -150,21 +146,28 @@ def run(ctx, inputs, params):
     selection = params.get('peak_selection', 'reliable')
     if selection not in ('reliable', 'highest'):
         raise ValueError("peak_selection is 'reliable' or 'highest'")
-    is_global = params.get('peak_mode') == 'global'
-    pick_peak = global_maximum if is_global else (lambda d, a, b: local_maximum(d, a, b, factor, selection))
-    bp, height, n, reason = pick_peak(supported, lo, hi)
-    maxima = local_maxima(supported, lo, hi, factor, 'highest' if is_global else selection)
-    if is_global and maxima.selected.any() and not np.isclose(bp, float(maxima.loc[maxima.selected, 'peak_bp'].iloc[0])):
-        maxima['selected'] = False       # the global maximum sits at an end or on a tie: no interior maximum is the reported peak
-    beside = reliability_of_selected(maxima)
-    status = 'no_peak' if not np.isfinite(bp) else ('reliable' if beside['reliable'] else 'not_reliable')
-    peaks = pd.DataFrame([dict(peak_bp=bp, peak_slope=height, search_low_bp=lo, search_high_bp=hi,
-                               n_points=n, not_evaluable=reason, n=n,
-                               min_n=1 if is_global else MIN_POINTS, **beside, selected_reliability=status,
-                               selected_by=('the highest local maximum (peak_mode global)' if is_global else
-                                            'the highest local maximum (peak_selection highest)' if selection == 'highest' else
-                                            'the highest reliable local maximum' if beside['reliable'] else
-                                            'the highest local maximum: none is reliable' if len(maxima) else ''))])
+    columns = ['peak_bp', 'peak_slope', 'search_low_bp', 'search_high_bp', 'n_points', 'not_evaluable', 'n',
+               'min_n', 'prominence', 'noise', 'prominence_over_noise', 'reliable', 'selected_reliability', 'selected_by']
+    reason = ''
+    if params.get('peak_reading', 'local_maxima') == 'local_maxima':
+        maxima = local_maxima(supported, lo, hi, factor, 'none')
+        peaks = pd.DataFrame(columns=columns)
+    else:
+        is_global = params.get('peak_mode') == 'global'
+        pick_peak = global_maximum if is_global else (lambda d, a, b: local_maximum(d, a, b, factor, selection))
+        bp, height, n, reason = pick_peak(supported, lo, hi)
+        maxima = local_maxima(supported, lo, hi, factor, 'highest' if is_global else selection)
+        if is_global and maxima.selected.any() and not np.isclose(bp, float(maxima.loc[maxima.selected, 'peak_bp'].iloc[0])):
+            maxima['selected'] = False       # the global maximum sits at an end or on a tie: no interior maximum is the reported peak
+        beside = reliability_of_selected(maxima)
+        status = 'no_peak' if not np.isfinite(bp) else ('reliable' if beside['reliable'] else 'not_reliable')
+        peaks = pd.DataFrame([dict(peak_bp=bp, peak_slope=height, search_low_bp=lo, search_high_bp=hi,
+                                   n_points=n, not_evaluable=reason, n=n,
+                                   min_n=1 if is_global else MIN_POINTS, **beside, selected_reliability=status,
+                                   selected_by=('the highest local maximum (peak_mode global)' if is_global else
+                                                'the highest local maximum (peak_selection highest)' if selection == 'highest' else
+                                                'the highest reliable local maximum' if beside['reliable'] else
+                                                'the highest local maximum: none is reliable' if len(maxima) else ''))])
     ps_row, ps_max, ps_curve = second_diagonal(ctx, clr, view, expected, params, bounds, peak_range, factor)
     sample = matrix.facts['sample']
     facts = dict(sample=sample, normalization_bp=anchor, normalization_divisor=divisor)
@@ -175,7 +178,8 @@ def run(ctx, inputs, params):
         frame.insert(0, 'sample', sample)
         frame.insert(1, 'condition', matrix.facts['condition'])
         paths[name] = write_table(dest, f'{name}.parquet', frame, facts, tsv=True)
+    peak_stats = {'ps_peak' if row.counts == 'balanced' else 'ps_peak_raw': row.not_evaluable or 'measured'
+                  for row in ps_row.itertuples(index=False)}
     return outputs(paths, facts={name: facts for name in paths},
-                   stats={'n_curve_bins': len(curve), 'n_slope_bins': len(derivative), 'peak': reason or 'measured',
-                          'ps_peak': ps_row.loc[ps_row.counts.eq('balanced')].not_evaluable.iloc[0] or 'measured',
-                          'ps_peak_raw': ps_row.loc[ps_row.counts.eq('raw')].not_evaluable.iloc[0] or 'measured'})
+                   stats={'n_curve_bins': len(curve), 'n_slope_bins': len(derivative),
+                          **({'peak': reason or 'measured'} if len(peaks) else {}), **peak_stats})

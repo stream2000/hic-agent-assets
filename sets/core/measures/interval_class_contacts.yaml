@@ -13,8 +13,8 @@ says: 'How strongly regions of one kind contact each other and regions of anothe
   parts; for loci on two chromosomes, the trans row). XX, XY and YY are the pixel-weighted mean O/E (balanced observed / the
   sample''s own expected balanced.avg: cis at the pixel''s diagonal over the whole chromosome, trans of the chromosome
   pair) over every bin pair of the two classes with both bins valid; cis is read in distance bands (default below and
-  above 2 Mb), diagonals below the balancing ignore_diags masked; trans (class_trans) is its own reading. Beside each
-  value, the same at random_draws shuffled positions (HOMER SIMA control: each class put on as many bins of each
+  above 2 Mb), diagonals below the balancing ignore_diags masked; trans (class_trans) is its own reading. On request,
+  read the same value at random_draws shuffled positions (HOMER SIMA control: each class put on as many bins of each
   chromosome, drawn uniformly, the same draws for every sample) and observed / shuffled, which removes what any bins of
   that number and chromosome would show. Pairs of samples are compared as |log2(Xa / Xb)|, cross-condition pairs
   against within-condition pairs, one verdict per class pair and range; the conditions table gives log2 of each
@@ -187,6 +187,7 @@ delivers:
   - n_draws
   - n_draws_at_least
   - shuffle_p
+  - p_floor
   note: metric is the class pair (XX, XY, YY), value its mean O/E over n_pairs bin pairs; contact cis (in the band
     low_bp-high_bp, high_bp -1 = no end) or trans; class_a and class_b name the classes; oe_of_sums is the summed
     observed over the summed expected (SIMA's block score without its +1); observed_over_shuffled is value over the
@@ -275,15 +276,13 @@ parameters:
     - {library: 'the classes are a design choice of the request (regions or interval_class_sets)'}
   random_draws:
     level: runtime_slot
-    default: 100
-    source:
-    - {library: '100 draws give p down to 1/101 at about a tenth of the cost of SIMA.pl''s default'}
+    default: 1000
+    source: {tool: HOMER, version: 4.11.1, where: SIMA.pl -N defaults to 1000 randomizations}
     alternatives:
-    - value: 1000
-      source:
-        tool: HOMER
-        version: 4.11.1
-        where: SIMA.pl -N (number of randomizations per domain, default 1000)
+    - value: 100
+      source: {library: Original short run. One tenth as many draws and a one-sided p floor of 1/101.}
+    - value: 0
+      source: {library: Observed contacts only. Skips the shuffled-position control.}
   random_seed:
     level: runtime_slot
     default: 0

@@ -1,11 +1,15 @@
 operators:
   trans_gaussian_hmm:
     cost:
-      basis: Wall time depends on the size of the trans profiles, the number of restarts and state counts fitted, and how many iterations each model runs. The model sweep (on by default) adds one restart at each of the 12 other state counts from 2 to 14, about 1.5 times the wall time of the requested count's ten restarts with the read and preprocessing.
+      basis: Wall time depends on the size of the trans profiles, the core grant, and how many iterations each model runs. Restarts and sweep counts share the worker pool. The measure's default sweep adds one fit at each of the 12 other state counts from 2 to 14.
     impl: trans_gaussian_hmm.py
     interpreter: [/opt/micromamba/envs/python_base/bin/python3.10]
     environment: hmmlearn-0.2.2
-    execution: {cores: 1}
+    execution: {cores: 16}
+    memory:
+      gb: 3
+      per_core_gb: 1.6
+      basis: 'Measured on the Q15 GM12878 map at 100 kb with all autosomes and two concurrent 14-state fits per parity (guitar, 2026-11-26). The parent peaked at 2.37 GiB RSS and each worker at up to 1.23 GiB private resident memory and 2.48 GiB RSS including shared pages. See slow-five/work/T6-hmm/REPORT.md.'
     matrix_formats: [cooler]
     does: Fit a diagonal Gaussian HMM to balanced trans contact profiles. Give disjoint row and column chromosome sets for one fit, or use the Rao odd/even or focal recipe. Retain the best likelihood seed for each fit, match odd and even classes by trans contacts, and emit merged labelled intervals.
     inputs:
@@ -15,6 +19,7 @@ operators:
       bins: {type: metric_table, files: [result/subcompartments/<sample>/bins.tsv]}
       states: {type: metric_table, files: [result/subcompartments/<sample>/states.tsv]}
       fits: {type: metric_table, files: [result/subcompartments/<sample>/fits.tsv]}
+      retention: {type: metric_table, files: [result/subcompartments/<sample>/retention.tsv]}
       matching: {type: metric_table, files: [result/subcompartments/<sample>/matching.tsv]}
       model_choice: {type: metric_table, files: [result/subcompartments/<sample>/model_choice.tsv]}
       segments:
@@ -31,7 +36,7 @@ operators:
       missing_cutoff: {type: float, default: 0.30, basis: Rao 2014 minimum coverage as a maximum missing fraction per original axis.}
       floor_fraction: {type: float, default: 0.5, basis: The gap-fill reference floors residual missing entries at this fraction of the smallest retained positive contact before natural log.}
       zscore_ddof: {type: int, default: 0, basis: Population standard deviation as in the gap-fill reference.}
-      weight: {type: string, default: by_input, converted_hic_weight: juicer_gw_kr_mult, basis: Multiplicative balance column. By input uses the converted Juicer GW_KR reciprocal or the Cooler weight column.}
+      weight: {type: string, default: weight, converted_hic_weight: juicer_gw_kr_mult, basis: 'Multiplicative balance column. The default is the Cooler weight column. The by_input option uses the converted Juicer GW_KR reciprocal or the Cooler weight column.'}
       n_states: {type: int, default: 5, basis: Rao 2014 five states by visual inspection.}
       seeds: {type: 'list[int]', default: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], basis: Gap-fill restart seeds. The largest final likelihood wins and the lowest seed breaks ties.}
       covariance_type: {type: string, default: diag, basis: Rao 2014 and hmmlearn 0.2.2 diagonal Gaussian covariance.}
@@ -49,6 +54,7 @@ operators:
     reference:
       source: Rao et al. 2014 Extended Experimental Procedures V.a.2–4 and hmmlearn 0.2.2
       script: /opt/micromamba/envs/python_base/lib/python3.10/site-packages/hmmlearn/hmm.py (GaussianHMM)
+      basis: 'On bagpipe (2026-11-26), the Q15 GM12878 100 kb map restricted to autosomes 17–22 with its recorded GW_KR and E1 took 38.53 s before, 38.29 s after at one core, and 10.30 s after at 16 cores. The ten restarts and the full 2–14 sweep ran for each parity. All eight output files and result.json had identical SHA-256 hashes across the three runs. See slow-five/work/T6-hmm/REPORT.md.'
       same:
       - Calls GaussianHMM fit, score and Viterbi predict with the numerical stack of the gap-fill reference.
       - Matches odd and even clusters one-to-one using their preferred trans contacts (Rao V.a.2).

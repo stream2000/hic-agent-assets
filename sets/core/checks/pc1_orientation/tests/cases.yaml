@@ -4,8 +4,7 @@ params: {}
 facts:
   track:
     correlation_metric: spearman
-    axis_candidates: 3
-    eigvec_index: {chrToy: 2}
+    axis: external
     gc_correlation:
       chrToy: {E1: 0.42, E2: 0.1}
 trap:

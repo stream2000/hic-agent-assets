@@ -70,7 +70,7 @@ def read_dense(path):
     return data.to_numpy(dtype=float), data.index.to_numpy(dtype='int64')
 
 
-def make_dense(ctx, obj, chrom, norm, base):
+def make_dense(ctx, obj, chrom, norm, base, *, fast_gzip=False, allow_empty=False):
     """The dense text matrix of one chromosome of a .hic, made with CustardPy's own two commands (makeMatrix_intra.sh
     :67 and :73) in the image; returns (path, the commands as run). Registered commands: dump, dense."""
     base.mkdir(parents=True, exist_ok=True)
@@ -85,10 +85,17 @@ def make_dense(ctx, obj, chrom, norm, base):
                   dump=base / 'dump.txt', matrix=base / 'observed.matrix.gz', genometable=genometable)
     commands = {}
     for name in ('dump', 'dense'):
-        log, command = ctx.container.run(name, fields, read=[obj.path], log_name=f'{name}.{chrom}')
+        command_name, read = name, [obj.path]
+        if name == 'dense' and fast_gzip:
+            command_name = 'dense_fast'
+            fields['gzip_wrapper'] = Path(__file__).with_name('juicer_dense_fast_gzip.py')
+            read.append(fields['gzip_wrapper'])
+        log, command = ctx.container.run(command_name, fields, read=read, log_name=f'{name}.{base.parent.name}.{chrom}')
         if 'java.lang.OutOfMemoryError' in log.read_text(errors='replace'):
             raise ctx.container.error(f'{name} of {chrom} ran out of Java heap (OutOfMemoryError in the log)', log)
         if name == 'dump' and (not fields['dump'].exists() or fields['dump'].stat().st_size == 0):
+            if allow_empty:
+                return None, {}
             raise ctx.container.error(f"juicer_tools dump of {chrom} is empty: the .hic of {obj.facts['sample']} has no "
                                       f'{norm}-normalized contacts there at {resolution(obj)} bp', log)
         commands[name] = command
@@ -104,7 +111,7 @@ class DenseMap:
     .hic, which must hold it); empty and unmeasurable bins are 0.0 in the file, so there is no weight-based support
     mask. A .hic needs `ctx` (the image step and its scratch directory)."""
 
-    def __init__(self, obj, ctx=None, normalization=None):
+    def __init__(self, obj, ctx=None, normalization=None, *, fast_gzip=False):
         fmt = format_of(obj)
         if fmt == DENSE:
             self.normalization = obj.facts['matrix_normalization']
@@ -114,6 +121,7 @@ class DenseMap:
             raise ValueError(f"{obj.facts.get('sample')} is not a Juicer dense matrix"
                              + (' (a .hic is read with the operator context)' if fmt == HIC else ''))
         self.obj, self.ctx, self.format = obj, ctx, fmt
+        self.fast_gzip = fast_gzip
         self.sizes = chrom_sizes(obj)
         self.chromnames = list(self.sizes)
         self.binsize = resolution(obj)
@@ -127,7 +135,8 @@ class DenseMap:
             if chrom not in self.sizes:
                 raise ValueError(f"the .hic of {self.obj.facts.get('sample')} has no {chrom}; it has {self.chromnames}")
             base = self.ctx.tmp / 'dense' / str(self.obj.facts.get('sample')) / chrom
-            self._dumped[chrom], made = make_dense(self.ctx, self.obj, chrom, self.normalization, base)
+            options = {'fast_gzip': True} if self.fast_gzip else {}
+            self._dumped[chrom], made = make_dense(self.ctx, self.obj, chrom, self.normalization, base, **options)
             self.commands.update(made)
         return self._dumped[chrom]
 

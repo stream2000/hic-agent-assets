@@ -13,6 +13,7 @@ This file only arranges the inputs the way the script reads them and reads its t
 - a cooler: the .mcool path itself, which the script reads as raw counts (balance=False).
 PYTHONHASHSEED is fixed: the script orders the treated samples through a Python set, and the order changes the last
 digit of the group means."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
@@ -27,6 +28,7 @@ SCRIPT_FIXED = {'confidence': 0.99, 'median_size': 3, 'rpm_target': 10000000.0} 
 RESULT = 'DifferentialDRFregions.thre{thre}.tsv'
 SEGMENT_COLUMNS = ['chrom', 'start', 'end', 'condition', 'segment_id', 'n_bins', 'maxval', 'maxval_abs', 'direction',
                    'selection_samples']
+DUMP_WORKERS = 16
 EXCLUDED = ('Y', 'M')   # (chromnames keys) the script skips chrY and chrM whatever the genome table says
 
 
@@ -82,7 +84,14 @@ def script_name(chrom):
     return f'chr{chrom}' if str(chrom).isdigit() else chrom
 
 
-def _arrange(ctx, obj, label, chroms, norm, base, sizes):
+def script_scope(chroms, sizes):
+    """Genome table names and the subset the CustardPy executable actually processes."""
+    named = _chromnames.spell(chroms, sizes) or [c for c in sizes if _chromnames.key(c) not in EXCLUDED]
+    called = [c for c in named if script_name(c) not in ('chrY', 'chrM')]
+    return named, called
+
+
+def _arrange(ctx, obj, label, chroms, norm, base, sizes, fast_gzip):
     """The argument `<map>:<label>` the script gets for this map, and what to bind into the image (read-only). A Juicer
     map is linked under the genome table's chromosome names whatever it calls them itself (a merged reference may
     spell 1 where a sample spells chr1); a cooler is read by the script under its own names, so it must spell them as
@@ -99,7 +108,8 @@ def _arrange(ctx, obj, label, chroms, norm, base, sizes):
     if fmt == _juicer.HIC:
         norm = _juicer.normalization_of(obj, norm)
         for chrom in chroms:
-            matrix, made = _juicer.make_dense(ctx, obj, own[chrom], norm, base.parent / 'dense' / label / chrom)
+            options = {'fast_gzip': True} if fast_gzip else {}
+            matrix, made = _juicer.make_dense(ctx, obj, own[chrom], norm, base.parent / 'dense' / label / chrom, **options)
             commands.update(made)
             _link(base, label, res, norm, script_name(chrom), matrix)
         return str(base / label), [Path(obj.path)], norm, commands
@@ -119,10 +129,21 @@ def _arrange(ctx, obj, label, chroms, norm, base, sizes):
 
 def _run_batch(ctx, maps, chroms, sizes, norm, fields, tmp, log_name, commands):
     arguments, binds, used = [], [], set()
-    for obj in maps:
+    def arrange(obj):
         label = obj.facts['sample']
-        path, read, used_norm, made = _arrange(ctx, obj, label, chroms, norm, tmp / 'maps', sizes)
-        arguments.append(f'{path}:{label}')
+        return _arrange(ctx, obj, label, chroms, norm, tmp / 'maps', sizes, fields['dense_gzip_level'] == 1)
+
+    # A .hic batch holds one chromosome. Its maps can be prepared side by side.
+    # Keep the argument and provenance order even when commands finish out of order.
+    workers = min(DUMP_WORKERS, ctx.nproc, ctx.job_cores or ctx.nproc,
+                  sum(_juicer.format_of(obj) == _juicer.HIC for obj in maps))
+    if workers > 1:
+        with ThreadPoolExecutor(workers) as pool:
+            arranged = list(pool.map(arrange, maps))
+    else:
+        arranged = [arrange(obj) for obj in maps]
+    for obj, (path, read, used_norm, made) in zip(maps, arranged):
+        arguments.append(f"{path}:{obj.facts['sample']}")
         binds.extend(read)
         commands.update(made)
         if used_norm:
@@ -159,8 +180,7 @@ def run(ctx, inputs, params):
     resolution = resolution.pop()
     sizes = _juicer.chrom_sizes(reference)
     # the genome table spells the chromosomes as the reference map does; each map is read under its own names
-    chroms = [own_names(reference, [c], None)[c] for c in params['chroms']] or [
-        c for c in sizes if _chromnames.key(c) not in EXCLUDED]
+    chroms, called = script_scope(params['chroms'], sizes)
     for chrom in chroms:
         absent = [o.facts['sample'] for o in maps if own_names(o, [chrom], sizes)[chrom] not in _juicer.chrom_sizes(o)]
         if chrom not in sizes or absent:
@@ -171,10 +191,10 @@ def run(ctx, inputs, params):
     norm = params['normalization']
     control_labels = [o.facts['sample'] for o in control]
     fields = dict(effect_threshold=params['effect_threshold'], resolution=resolution,
+                  dense_gzip_level=params.get('dense_gzip_level', 9),
                   distance_min=params['drf_range'][0], distance_max=params['drf_range'][1],
                   control_args=['-c', ','.join(control_labels)] if control_labels else [])
     # The script processes the rows of --gt in order and skips these two spellings.
-    called = [chrom for chrom in chroms if script_name(chrom) not in ('chrY', 'chrM')]
     batches = [[chrom] for chrom in called] if _juicer.HIC in formats and called else [chroms]
     dest = ctx.staging / 'result/reference_drf_custardpy'
     dest.mkdir(parents=True, exist_ok=True)

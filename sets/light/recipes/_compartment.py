@@ -1,0 +1,312 @@
+"""GC- or gene-phased cis eigenvectors shared by the sample and pooled compartment recipes."""
+import cooler
+import cooltools
+import numpy as np
+import pandas as pd
+from scipy.stats import spearmanr
+
+from _hic import _bare, arms_view, gc_track, select_chroms, weight_facts, weight_ignore_diags
+
+SEED = 42    # scipy's iterative eigensolver uses the numpy RNG
+
+
+def peak_density(path, bins):
+    """Peaks per bin, each peak counted in the bin holding its midpoint: a per-bin phasing track for cooltools'
+    Spearman sign rule (HOMER runHiCpca.pl -active sets the sign from how the peaks fall in positive and negative
+    regions). Chromosome names matched with or without a chr prefix."""
+    head = pd.read_csv(path, sep='\t', nrows=1, header=None, comment='#')
+    has_header = not str(head.iloc[0, 1]).lstrip('-').isdigit()
+    peaks = pd.read_csv(path, sep='\t', header=0 if has_header else None, comment='#', usecols=[0, 1, 2])
+    peaks.columns = ['chrom', 'start', 'end']
+    mid = (peaks.start.to_numpy(np.int64) + peaks.end.to_numpy(np.int64)) // 2
+    pchrom = np.array([_bare(c) for c in peaks.chrom.astype(str)])
+    counts = np.zeros(len(bins))
+    bchrom = np.array([_bare(c) for c in bins.chrom.astype(str)])
+    for c in np.unique(bchrom):
+        rows = np.flatnonzero(bchrom == c)
+        starts = bins.start.to_numpy(np.int64)[rows]
+        ends = bins.end.to_numpy(np.int64)[rows]
+        m = mid[pchrom == c]
+        i = np.searchsorted(starts, m, side='right') - 1
+        ok = (i >= 0) & (m < ends[np.clip(i, 0, None)])
+        np.add.at(counts, rows[i[ok]], 1.0)
+    return counts
+
+
+def _phase_track(clr, chroms, orientation, references, genes_path, peaks_path=None):
+    gc, sources = gc_track(clr, references.get('gc'), chroms, references.get('fasta'))
+    gc['phase'] = gc.GC
+    if orientation == 'gene_density' and not genes_path:
+        raise ValueError('orientation gene_density needs a gene annotation: give genes=<GTF or gene table>')
+    if orientation == 'peaks' and not peaks_path:
+        raise ValueError('orientation peaks needs a peak set: give peaks=<BED of peaks of an active mark>')
+    if genes_path and len(gc):
+        # genes per bin whenever an annotation is given: the phasing track for gene_density, and the gene rho of
+        # every vector (facts gene_rhos) under either orientation
+        from _genes import gene_density, read_genes
+        gc['genes'] = gene_density(read_genes(genes_path), gc[['chrom', 'start', 'end']]).genes
+        if orientation == 'gene_density':
+            gc['phase'] = gc.genes
+    if peaks_path and len(gc):
+        gc['peaks'] = peak_density(peaks_path, gc)
+        if orientation == 'peaks':
+            gc['phase'] = gc.peaks
+    return gc, sources
+
+
+def _track_rhos(part, raw, track='genes'):
+    """Signed Spearman rho of a per-bin track (genes per bin, GC) with each vector as phased (so sign(rho) x vector
+    rises with the track), None with 10 or fewer bins or a constant track; and the vector with the largest |rho|."""
+    rhos = {}
+    for col in raw:
+        ok = np.isfinite(part[col]) & np.isfinite(part[track])
+        rho = None
+        if ok.sum() > 10 and part[track][ok].nunique() > 1 and part[col][ok].nunique() > 1:
+            corr = float(spearmanr(part[track][ok], part[col][ok]).statistic)
+            rho = corr if np.isfinite(corr) else None
+        rhos[col] = rho
+    finite = {k: abs(v) for k, v in rhos.items() if v is not None}
+    return rhos, (max(finite, key=finite.get) if finite else None)
+
+
+def _fmt(rho):
+    return 'n/a' if rho is None else f'{rho:+.2f}'
+
+
+def _gene_rhos(part, raw):
+    return _track_rhos(part, raw, 'genes')
+
+
+def axis_table(table, regions, raw):
+    """One row per region: the chosen vector, each vector's signed Spearman rho with GC and with genes per bin (when an
+    annotation was given), and the vector each track follows best: the GC and gene-density axis checks side by side."""
+    rows = []
+    for r in regions:
+        part = table.loc[(table.chrom == r['chrom']) & (table.start >= r['start']) & (table.start < r['end'])]
+        tracks = [t for t in ('GC', 'genes') if t in part]
+        part = part[[f'{c}_raw' for c in raw] + tracks].rename(columns={f'{c}_raw': c for c in raw})
+        row = {'region': r['region'], 'chrom': r['chrom'], 'start': r['start'], 'end': r['end'], 'chosen': r['chosen']}
+        for track, name in (('GC', 'gc'), ('genes', 'gene')):
+            if track in part:
+                rhos, best = _track_rhos(part, raw, track)
+                row.update({f'{name}_rho_{c}': rhos[c] for c in raw})
+                row[f'best_{name}_vector'] = best
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def _source_notes(sources):
+    notes = []
+    fasta = [chrom for chrom, info in sources.items() if info['source'] == 'fasta']
+    if fasta:
+        notes.append('GC computed from indexed FASTA for ' + ', '.join(fasta) + '.')
+    aliases = [f'{chrom} → {info["contig"]}' for chrom, info in sources.items() if chrom != info['contig']]
+    if aliases:
+        notes.append('GC reference contig aliases at equal length: ' + ', '.join(aliases) + '.')
+    return notes
+
+
+def _phase_region(part, raw, axis):
+    """Phase by Spearman as in cooltools 0.7.0. An unphased vector's first largest |loading| sets its sign."""
+    vectors = part[raw].copy()
+    rhos = {}
+    e1_phased = False
+    for col in raw:
+        values = vectors[col]
+        ok = np.isfinite(values) & np.isfinite(part.phase)
+        rho = None
+        if ok.sum() > 1 and part.phase[ok].nunique() > 1 and values[ok].nunique() > 1:
+            corr = float(spearmanr(part.phase[ok], values[ok]).statistic)
+            if np.isfinite(corr) and corr != 0:
+                rho = corr
+        if rho is not None:
+            vectors[col] *= np.sign(rho)
+        elif values.notna().any():
+            peak = values.abs().idxmax()
+            if values.loc[peak] < 0:
+                vectors[col] *= -1
+        rhos[col] = abs(rho) if rho is not None and ok.sum() > 10 else None
+        if col == 'E1':
+            e1_phased = rho is not None
+    finite = {k: v for k, v in rhos.items() if v is not None}
+    best = max(finite, key=finite.get) if finite else None
+    chosen = (best or 'E1') if axis == 'gc' else 'E1'
+    n_bins = int(vectors[chosen].notna().sum())
+    return vectors, {'chosen': chosen if n_bins else None, 'rho': rhos[chosen], 'rhos': rhos,
+                     'best_gc_vector': best, 'n_bins': n_bins,
+                     'phased': bool(n_bins and (chosen != 'E1' or e1_phased)),
+                     'fallback_axis': axis == 'gc' and best is None and n_bins > 0}
+
+
+def _summary(table, regions):
+    n = int(table.E1.notna().sum())
+    rhos = [abs(r['rho']) for r in regions if r['rho'] is not None]
+    return {'bins_with_E1': n, 'A_fraction': float((table.E1 > 0).sum() / n) if n else np.nan,
+            'regions': len(regions), 'regions_without_E1': sum(r['chosen'] is None for r in regions),
+            'regions_off_axis': sum(bool(r['best_gc_vector']) and r['best_gc_vector'] != r['chosen'] for r in regions),
+            'regions_weak': sum(rho < 0.2 for rho in rhos),
+            'median_gc_rho': float(np.median(rhos)) if rhos else np.nan}
+
+
+def stored_value_eigs(clr, view, n_eigs, ignore_diags, clip_percentile):
+    """cooltools eigs_cis on the stored pixel values (weight NONE): eigs_cis refuses clr_weight_name=None (0.7.0), so
+    each view region's stored matrix goes to cooltools cis_eig, the routine eigs_cis runs per region, unphased (the
+    sign is set afterwards as for balanced maps)."""
+    from cooltools.api.eigdecomp import cis_eig
+    bins = clr.bins()[:][['chrom', 'start', 'end']]
+    raw = [f'E{i + 1}' for i in range(n_eigs)]
+    parts = []
+    for region in view.itertuples():
+        span = (region.chrom, int(region.start), int(region.end))
+        lo, hi = clr.extent(span)
+        _, vecs = cis_eig(clr.matrix(balance=False).fetch(span).astype(float), n_eigs=n_eigs,
+                          ignore_diags=ignore_diags, clip_percentile=clip_percentile)
+        part = bins.iloc[lo:hi].copy()
+        part[raw] = np.asarray(vecs).T
+        parts.append(part)
+    return pd.concat(parts, ignore_index=True)
+
+
+def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_path=None):
+    """Return per-bin vectors, facts, first-screen notes and aggregate readings."""
+    chroms = select_chroms(clr, p['chroms'])
+    notes = []
+    if not chroms:
+        notes.append('The chromosome selection is empty. Give chroms=all or select contigs by name to read this map.')
+    view = arms_view(clr, references.get('arms'), chroms, p['view'], notes=notes)
+    whole = view.loc[view.name.eq(view.chrom), 'chrom'].tolist()
+    view_used = 'chrom' if p['view'] == 'chrom' or len(whole) == len(chroms) else 'arms'
+    orientation = p.get('orientation', 'gc')
+    if orientation not in ('gc', 'gene_density', 'peaks'):
+        raise ValueError(f'orientation is gc, gene_density or peaks, got {orientation!r}')
+    gc, sources = _phase_track(clr, chroms, orientation, references, genes_path, peaks_path)
+    notes += _source_notes(sources)
+    n_eigs = int(p['n_eigs'])
+    if n_eigs < 1:
+        raise ValueError('n_eigs must be at least 1')
+    raw = [f'E{i + 1}' for i in range(n_eigs)]
+    weight = None if str(p['weight']).upper() == 'NONE' else p['weight']
+    ignore_diags = p.get('ignore_diags')
+    if ignore_diags is None:
+        # cooler balance default 2 for stored values (cooltools eigs_cis reads it from the weight column otherwise)
+        ignore_diags = weight_ignore_diags(clr, weight) if weight else 2
+    no_gc, usable = [], []
+    for region in view.itertuples():
+        phase = gc.loc[(gc.chrom == region.chrom) & (gc.start >= region.start) & (gc.start < region.end), 'phase']
+        # In an otherwise matched sequence, skip arms whose phasing track has too few covered bins.
+        if orientation == 'gc' and region.name != region.chrom and region.chrom in sources and phase.notna().sum() < 10:
+            no_gc.append(region.name)
+        else:
+            usable.append(region.Index)
+    view = view.loc[usable].reset_index(drop=True)
+    np.random.seed(SEED)
+    table = gc.copy()
+    if len(view):
+        if weight:
+            _, eigvecs = cooltools.eigs_cis(clr, view_df=view, n_eigs=n_eigs, clr_weight_name=weight,
+                                            ignore_diags=int(ignore_diags), clip_percentile=p['clip_percentile'],
+                                            sort_metric=None)
+        else:
+            eigvecs = stored_value_eigs(clr, view, n_eigs, int(ignore_diags), p['clip_percentile'])
+        table = table.merge(eigvecs[['chrom', 'start', 'end'] + raw], on=['chrom', 'start', 'end'], how='left')
+    else:
+        table[raw] = np.nan
+    chosen_track = pd.Series(np.nan, index=table.index)
+    phased = pd.Series(pd.NA, index=table.index, dtype='boolean')
+    regions = []
+    check = 'genes' if orientation == 'gc' else 'GC'      # the track the orientation did not use
+    for region in view.itertuples():
+        within = (table.chrom == region.chrom) & (table.start >= region.start) & (table.start < region.end)
+        vectors, info = _phase_region(table.loc[within], raw, p['axis'])
+        table.loc[within, raw] = vectors
+        if info['chosen']:
+            chosen_track.loc[within] = vectors[info['chosen']]
+            phased.loc[vectors.index[vectors[info['chosen']].notna()]] = info['phased']
+        entry = {'region': region.name, 'chrom': region.chrom, 'start': int(region.start), 'end': int(region.end), **info}
+        if 'genes' in table:
+            entry['gene_rhos'], entry['best_gene_vector'] = _gene_rhos(
+                vectors.assign(genes=table.loc[within, 'genes']), raw)
+        if check in table and table.loc[within, check].notna().any():
+            # the track the sign and the vector choice did not use: this reading can disagree with the axis
+            check_rhos, _ = _track_rhos(vectors.assign(**{check: table.loc[within, check]}), raw, check)
+            entry['check_rho'] = check_rhos[info['chosen']] if info['chosen'] else None
+        regions.append(entry)
+    table = table.drop(columns='phase').rename(columns={col: f'{col}_raw' for col in raw})
+    table['E1'] = chosen_track
+    table['orientation_phased'] = phased
+    table['ice_nonconverged'] = table.chrom.isin(bad_chroms)
+    extra = [c for c in ('genes', 'peaks') if c in table]
+    table = table[['chrom', 'start', 'end', 'E1', *[f'{col}_raw' for col in raw], 'GC', *extra, 'orientation_phased', 'ice_nonconverged']]
+
+    unphased = [r['region'] for r in regions if r['chosen'] and not r['phased']]
+    fallback_axis = [r['region'] for r in regions if r['fallback_axis']]
+    if unphased:
+        notes.append(f'No usable {orientation} sign for ' + ', '.join(unphased) +
+                     '. The first bin with the largest absolute loading is set positive. Its sign has no A/B assignment.')
+    if fallback_axis:
+        notes.append('Axis E1 used because the reference could not rank the axes for ' + ', '.join(fallback_axis) + '.')
+    if no_gc:
+        notes.append('Arms skipped because fewer than 10 bins have GC values: ' + ', '.join(no_gc) + '.')
+    off_axis = [r['region'] for r in regions if r['best_gc_vector'] and r['best_gc_vector'] != r['chosen']]
+    if off_axis:
+        notes.append(f'Another leading vector follows {orientation} better in ' + ', '.join(off_axis) + '.')
+    weak = [r['region'] for r in regions if r['rho'] is not None and abs(r['rho']) < 0.2]
+    if weak:
+        notes.append(f'Absolute Spearman rho is below 0.2 for ' + ', '.join(weak) + '.')
+    unchecked = [r['region'] for r in regions if r['chosen'] and r['rho'] is None]
+    off_genes = []
+    if 'genes' in table:
+        off_genes = [r for r in regions if r['chosen'] and r.get('best_gene_vector') and r['best_gene_vector'] != r['chosen']]
+        if off_genes:
+            notes.append('By genes per bin, another leading vector follows gene density better than the axis used in '
+                         + ', '.join(f"{r['region']} ({r['chosen']} rho {_fmt(r['gene_rhos'][r['chosen']])}, "
+                                     f"{r['best_gene_vector']} {_fmt(r['gene_rhos'][r['best_gene_vector']])})"
+                                     for r in off_genes[:12])
+                         + (f' and {len(off_genes) - 12} more' if len(off_genes) > 12 else '')
+                         + '; axes.tsv has the GC and gene rho of every vector per region.')
+    checked = [r for r in regions if r['chosen'] and r.get('check_rho') is not None]
+    check_name = {'genes': 'genes per bin (TSS)', 'GC': 'GC'}[check] if checked else None
+    orientation_track = {'gc': 'GC', 'gene_density': 'genes per bin (TSS)', 'peaks': 'peaks per bin (midpoint)'}[orientation]
+    opposite = [r for r in checked if r['check_rho'] < 0]
+    if check_name is None:
+        check_text = (f'orientation checked only against the selection track ({orientation_track}), so it cannot fail'
+                      + ('; give genes= (a gene annotation) for a check against gene density' if orientation == 'gc' else ''))
+        notes.append(check_text[0].upper() + check_text[1:] + '.')
+    else:
+        check_text = (f'the axis read against {check_name}, a track the sign and the vector choice did not use (check_rho '
+                      f'per region: signed Spearman rho with the axis as written)')
+        if opposite:
+            notes.append(f'Against {check_name}, which the orientation did not use, the axis runs the other way in '
+                         + ', '.join(f"{r['region']} (rho {_fmt(r['check_rho'])})" for r in opposite[:12])
+                         + (f' and {len(opposite) - 12} more' if len(opposite) > 12 else '') + '.')
+    summary = _summary(table, regions)
+    summary['regions_off_gene_axis'] = len(off_genes) if 'genes' in table else np.nan
+    summary['regions_opposite_on_check_track'] = len(opposite) if check_name else np.nan
+    if bad_chroms:
+        clean = _summary(table[~table.ice_nonconverged], [r for r in regions if r['chrom'] not in bad_chroms])
+        summary.update({f'{k}_excluding_nonconverged': v for k, v in clean.items()})
+        notes.append(f'E1 bins including / excluding chromosomes with failed ICE: '
+                     f'{summary["bins_with_E1"]:,} / {clean["bins_with_E1"]:,}. '
+                     f'Positive fractions: {summary["A_fraction"]:.4g} / {clean["A_fraction"]:.4g}.')
+    if unphased:
+        notes.append('The summary A_fraction counts positive E1 values, including conventional signs where present.')
+    facts = {'bin_size': clr.binsize, 'chroms': chroms, 'n_regions': len(view),
+             'view': view_used, 'whole_chromosomes': whole, 'orientation': orientation, 'gc_sources': sources,
+             'rho_is_spearman_with': orientation_track,
+             **({'gene_rhos_are': 'signed Spearman rho of genes per bin (TSS) with each E<i>_raw as written in the table'}
+                if 'genes' in table else {}),
+             'regions': regions, 'regions_without_gc': no_gc, 'axis_rule': p['axis'],
+             'regions_where_another_vector_follows_gc_better': off_axis,
+             **({'regions_where_another_vector_follows_genes_better': [r['region'] for r in off_genes]}
+                if 'genes' in table else {}),
+             'regions_not_E1': [r['region'] for r in regions if r['chosen'] not in (None, 'E1')],
+             'regions_abs_gc_rho_below_0.2': weak,
+             'orientation_check_track': check_name, 'orientation_check': check_text,
+             **({'regions_opposite_sign_on_check_track': [r['region'] for r in opposite]} if check_name else {}),
+             'regions_orientation_unchecked': unchecked, 'regions_unphased': unphased,
+             'ignore_diags': int(ignore_diags), 'weights': weight_facts(clr, weight, chroms) if chroms and weight else {},
+             'values': 'balanced (' + weight + ')' if weight else 'stored pixel values (weight NONE, not balanced)',
+             'ice_nonconverged_chromosomes': bad_chroms,
+             'tool': f'cooltools {cooltools.__version__} ' + ('eigs_cis' if weight else 'cis_eig per view region (eigs_cis per-region '
+                     'routine on the stored values)') + f' (eigenvalue order, seed {SEED}), cooler {cooler.__version__}'}
+    return table, facts, notes, summary

@@ -19,6 +19,7 @@ import cooler
 DEFAULTS = dict(cis_only=False, trans_only=False, ignore_diags=2, mad_max=5, min_nnz=10, min_count=0,
                 tol=1e-5, rescale_marginals=True, use_lock=False)
 CHUNKSIZE = 10_000_000
+# library choice [A357]
 MAX_ITERS = 200
 
 

@@ -32,8 +32,8 @@ operators:
       direction: {type: string, default: beyond_partner, enum: [beyond_partner, downstream], basis: 'In loop_anchors mode, require the target midpoint to be beyond the original partner (beyond_partner) or beyond the 5′ anchor (downstream).'}
       exclude_partner: {type: bool, default: true, enum: [true], basis: 'In loop_anchors mode, exclude any coordinate pair that is already a primary loop.'}
       chroms: {type: list, default: [], basis: 'Chromosomes to keep; an empty list keeps every chromosome of the matrix.'}
-      min_distance: {type: int, default: 100000, unit: bp, basis: 'Lower limit of the distance between the two site midpoints (bp, closed). The default as the loop measures (and above the cooltools pileup diagonal mask at common bin sizes); coolpup.py --mindist auto is 2·flank + 2·resolution.'}
-      max_distance: {type: int, default: 2000000, unit: bp, basis: 'Upper limit of the distance between the two site midpoints (bp, closed). This library''s default; coolpup.py --maxdist defaults to none (no upper limit).'}
+      min_distance: {type: [int, 'null'], default: 100000, unit: bp, basis: 'Lower limit of the distance between the two site midpoints (bp, closed). Null uses the same 100 kb default; coolpup.py --mindist auto is 2·flank + 2·resolution.'}
+      max_distance: {type: [int, 'null'], default: 2000000, unit: bp, basis: 'Upper limit of the distance between the two site midpoints (bp, closed). Null also uses the library''s 2 Mb default; coolpup.py --maxdist defaults to none (no upper limit).'}
     reads_facts:
       sites: [source]
       primary_loops: [source]

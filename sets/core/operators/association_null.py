@@ -92,6 +92,7 @@ def interval_statistic(kind, match, bins, bp, fixed, bin_size=None):
             if match == 'start_within':
                 x = a[:, 0]
                 near = np.searchsorted(starts, x + pad, side='right') - np.searchsorted(starts, x - pad, side='left')
+                # library choice [A554]
                 hits += int((near > 0).sum())
             else:
                 lo, hi = a[:, 0] - pad, a[:, 1] + pad

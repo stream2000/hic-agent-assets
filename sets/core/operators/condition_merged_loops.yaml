@@ -41,8 +41,8 @@ operators:
       lambda_bin_fdr: {type: float, default: 0.1, basis: 'FDR threshold within each lambda bin of cooltools dots (its API default), as loop-calls.'}
       flank: {type: int, default: 100000, unit: bp, basis: 'Half-window of the loop pileup, as loop-strength.'}
       center_window: {type: int, default: 3, unit: bins, basis: 'Side of the centre readout, as loop-strength.'}
-      min_distance: {type: int, default: 100000, unit: bp, basis: 'Shortest loop (anchor midpoints) measured, as loop-strength.'}
-      max_distance: {type: int, default: 2000000, unit: bp, basis: 'Longest loop (anchor midpoints) measured, as loop-strength.'}
+      min_distance: {type: [int, 'null'], default: null, unit: bp, basis: 'Shortest loop (anchor midpoints) measured, as loop-strength.'}
+      max_distance: {type: [int, 'null'], default: null, unit: bp, basis: 'Longest loop (anchor midpoints) measured, as loop-strength.'}
     references:
     - {track: arms, when: {view: arms}}
     execution: {cores: all}

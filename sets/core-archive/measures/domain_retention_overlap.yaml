@@ -1,0 +1,326 @@
+kind: measure
+measure: domain_retention_overlap
+title: Domain retention by reciprocal overlap (TADs matched as intervals, not by boundary position)
+computes: 'the fraction of a sample''s own domains that have a domain of another sample overlapping it by at least
+  overlap_fraction of both lengths (bedtools intersect -f -r); domains are matched as intervals, not by the position
+  of their boundaries (boundary_retention)'
+says: Each sample calls its own boundaries on its own insulation track and forms its own domains between adjacent
+  boundaries (the domain family's caller, no pooled map). For every ordered pair of samples, a domain of A is kept in
+  B when some domain of B overlaps it by at least overlap_fraction (0.9 by default) of the length of A and of the
+  length of B (bedtools intersect -f 0.9 -r -u); one number per control sample -> treated sample pair, beside the replicate pairs
+  within the control and within the treated condition. Two other readings of the same overlaps are given beside it, as the study papers also
+  write them, the overlap as a fraction of A only (bedtools -f, no -r) and the best Jaccard index of a domain with the
+  domains of B; they are different numbers and not the primary one. It does not say whether the boundaries moved
+  (boundary_retention matches boundary positions) or whether the domains got weaker (domain_strength).
+user_says:
+- what fraction of the control TADs are still found in the treated cells, TADs matched by overlap (bedtools -f 0.9 -r)
+- how many TADs are shared between two samples or conditions, TAD conservation by reciprocal overlap
+- Jaccard overlap of the TAD sets of two cell types, fraction of TADs with at least 80% overlap
+- Venn diagram of TADs shared between conditions, TADs specific to one condition
+unit: fraction, higher = more domains kept
+sign: none
+source:
+  paper:
+  - quinlan2010
+  - dixon2012
+  tool: domain calls of the domain family (cooltools insulation boundaries through call_boundaries, call_domains
+    adjacent_boundaries); domain_pair_retention (bedtools intersect -f -r -u); pair_contrast
+pair_value: fraction of sample a's domains kept in sample b
+fragment: domain-retention
+output: pairs
+secondary_outputs:
+- fragment: domain-retention
+  output: status
+depends:
+- insulation
+- call_boundaries
+- call_domains
+- domain_pair_retention
+- pair_contrast
+needs:
+  samples: 2
+bias: A domain is kept or not kept by the interval rule alone; a domain split in two in the other sample is not kept
+  at 0.9 although its boundaries did not move. The domains are called by each sample on its own track, so the
+  number of domains (and so how many can be matched) follows depth and the caller's threshold.
+baselines:
+- pairs of replicates within the control and within the treated condition
+primary: Single-sample cross retention, one number per control sample -> treated sample pair, at overlap_fraction
+  (0.9 by default), reciprocal
+secondary:
+- the same number on the other depth branch (when both ran)
+- the same pairs with the overlap as a fraction of A only (frac_a_fraction) and with the best Jaccard index at
+  least the fraction (frac_jaccard)
+not_primary: 'The overlap as a fraction of A only and the Jaccard form are other definitions of "the same domain"
+  (the first is more permissive than the primary reading, the second stricter); they are given beside it, not instead'
+verdict:
+  by: pair_contrast
+  value: frac_retained_in_b
+  direction: similarity
+  directional: true
+  within: both
+  orientation: reference_to_condition
+  result_key: domain_retention_overlap
+qualifiers:
+- overlap_fraction
+- window
+fixed:
+  match: 'a domain of A is kept in B when a domain of B on the same chromosome overlaps it by at least overlap_fraction
+    of A''s length and of B''s length (bedtools intersect -f <fraction> -r -u; half-open intervals)'
+  denominator: all of A's domains
+  domain source: 'each sample''s domains between adjacent boundaries it calls on its own insulation track (the domain
+    family''s domain-calls: cooltools insulation, threshold rule, chromosome ends excluded), at full depth and at equal
+    depth like the other domain measures; not Arrowhead and not the dataset''s registered TADs'
+delivers:
+- quantity: Domain retention per pair
+  table: domain_pair_retention/pairs.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - overlap_fraction
+  - condition_a
+  - sample_a
+  - condition_b
+  - sample_b
+  - n_called_a
+  - n_called_b
+  - n_retained_in_b
+  - frac_retained_in_b
+  - n_a_fraction
+  - frac_a_fraction
+  - n_jaccard
+  - frac_jaccard
+  - not_evaluable
+  note: One row per ordered sample pair; rows with A in the control and B treated are the primary number
+    (frac_retained_in_b, reciprocal overlap). Rows with A and B in the same condition give the replicate baseline
+    for that condition.
+    frac_a_fraction and frac_jaccard are the other two readings of the same overlaps. Read the primary number on the
+    branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).
+- quantity: Whether domain retention exceeds replicate variation
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - condition
+  - within_reference_min
+  - within_condition_min
+  - across_max
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: domain_retention_overlap
+  note: Read the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt
+    depth_reads); at equal depth missing pairs are recorded as not_evaluable.
+- quantity: Each domain of A, kept or not, with its best partner in B
+  table: domain_pair_retention/status.tsv
+  columns:
+  - branch
+  - depth_seed
+  - window_bp
+  - sample_a
+  - condition_a
+  - sample_b
+  - condition_b
+  - domain_index
+  - chrom
+  - start
+  - end
+  - retained
+  - best_start_b
+  - best_end_b
+  - best_jaccard
+  - best_overlap_a
+  - best_overlap_b
+  note: best_* is the domain of B with the largest Jaccard index with this domain among those that keep it when it is
+    kept (reciprocal rule), else among all that overlap it (empty when none overlaps);
+    best_overlap_a and best_overlap_b are the shares of the two lengths the overlap covers.
+limits:
+- text: 'With dihmm_positions [enabled], the DI-HMM is fitted separately to each sample’s raw-count DI. States are ordered by mean observed DI of their assigned bins. Lowest is upstream, highest is downstream, and the middle is neutral. The insulation window is unused.'
+  when: {dihmm_positions: 'on'}
+- text: When a sample with no domain is A, retention has no denominator and is empty, with the reason in the
+    not_evaluable column of domain_pair_retention/pairs.tsv; when it is B, retention is 0.
+  when: {}
+- text: Domains are those between each sample's own adjacent insulation boundaries at the window and threshold of
+    the domain family, not the domains of another caller (Arrowhead, hicFindTADs, TADbit); the study papers use several
+    callers and a different caller gives different domains and so a different kept fraction. The dataset's registered
+    TADs and Arrowhead domains are not matched by this measure yet.
+  when: {}
+- text: Retention has no random baseline (an interval of the length of a domain rarely overlaps another by 0.9 of
+    both lengths by chance, but a baseline of shuffled domains is not wired).
+  when: {}
+- text: Domains of one sample tile the chromosome between adjacent boundaries, so a domain that one sample splits in
+    two is not kept at a high overlap_fraction, and two small domains merged into one are not either.
+  when: {}
+plots:
+- operator: plot_pairs
+summary:
+  rows:
+  - {table: domain_pair_retention/pairs.tsv, value: frac_retained_in_b, by: [window_bp, overlap_fraction], reason: not_evaluable, label: Fraction of one sample's domains kept (reciprocal overlap) in another (a table of sample pairs)}
+  direction: similarity
+  orientation: reference_to_condition
+depth_sensitive:
+  sensitive: true
+  basis: it counts the domains each sample calls on its own, and how many domains a caller finds follows sequencing
+    depth
+  source: Forcato et al. 2017 (caller output depends on depth); this measure's registry bias and limits
+family: domain_retention_overlap
+golden:
+- dihmm_domains
+- domain_retention_overlap/
+parameters:
+  dihmm_positions:
+    level: runtime_slot
+    default: []
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 6–9 for the optional DI-HMM caller.'}
+  dihmm_di_window:
+    level: runtime_slot
+    default: 2000000
+    multiple_of: bin_size
+    applies_with: {domain_source: [dihmm]}
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 6–7 sums contacts over 2 Mb on each side.'}
+  directionality_index.ends:
+    level: locked
+    default: cut_window
+    source: {paper: dixon2012, where: 'DI_from_matrix.pl:48–63 uses available contacts at both chromosome ends.'}
+  directionality_index.weight:
+    level: locked
+    default: NONE
+    source: {paper: dixon2012, where: 'Supplementary Information Eq. 1 defines DI on counts. The raw-count gap-fill reference uses NONE.'}
+  dihmm_domains.n_states:
+    level: locked
+    default: 3
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 7–8 and HMM_calls.m.'}
+  dihmm_domains.max_mixtures:
+    level: locked
+    default: 20
+    source: {paper: dixon2012, where: 'HMM_calls.m fits 1–20 mixtures per state.'}
+  dihmm_domains.hmm_iterations:
+    level: locked
+    default: 500
+    source: {paper: dixon2012, where: 'HMM_calls.m uses 500 iterations.'}
+  dihmm_domains.hmm_tolerance:
+    level: locked
+    default: 0.00001
+    source: {tool: HMMall, version: domaincall 2012-10-18, where: 'em_converged.m relative likelihood stopping rule.'}
+  dihmm_domains.relative_aic:
+    level: locked
+    default: 0.9
+    source: {paper: dixon2012, where: 'HMM_calls.m scaled relative AIC likelihood cutoff.'}
+  dihmm_domains.hmm_seed:
+    level: locked
+    default: 0
+    source:
+    - {paper: dixon2012, where: 'HMM_calls.m leaves the seed unspecified.'}
+    - {library: 'The gap-fill hmmlearn reference fixes seed 0 for repeatability.'}
+  dihmm_domains.min_run_bins:
+    level: locked
+    default: 2
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:60–68 and Domaincalling_README.pdf.'}
+  dihmm_domains.min_run_posterior:
+    level: locked
+    default: 0.99
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:60–68 and Domaincalling_README.pdf.'}
+  dihmm_domains.terminal_run_bins:
+    level: locked
+    default: 3
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:46–56.'}
+  window:
+    applies_with: {domain_source: [null]}
+    level: runtime_slot
+    multiple_of: bin_size
+    default: [200000]
+    source:
+      library: insulation windows of the domain family (cooltools insulation window); swept, part of the id
+    alternatives:
+    - value:
+      - 100000
+      - 500000
+      - 1000000
+      source:
+        tool: CustardPy
+        version: 3.5.1
+        where: cooltools_insulation.py:219
+  threshold:
+    level: profile_overridable
+    default: Li
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'insulation call_boundaries: threshold Li (skimage threshold_li)'
+    alternatives:
+    - value: Otsu
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: call_boundaries threshold Otsu
+  support_fraction:
+    level: runtime_slot
+    default: 0.66
+    source:
+      library: least share of valid pixels for an evaluable bin, one rule shared by boundary calling, random positions and
+        measurement
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source:
+      library: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views)
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000?dihmm_positions:40000
+    source:
+    - {library: 'The domain scale follows the dataset convention or the shared resolution nearest 25 kb, as in the original boundary feature counts.'}
+    - {paper: dixon2012, where: 'With dihmm_positions enabled, use the shared resolution nearest the 40 kb bins in the Supplementary Information.'}
+  insulation.method:
+    level: locked
+    default: cooltools
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: 'insulation: the log2 diamond insulation score (insulation_track); another program is another measure (D96)'
+  insulation.ignore_diags:
+    level: locked
+    default: 2
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance ignore_diags=2, read by cooltools insulation
+  insulation.weight:
+    level: locked
+    default: weight
+    source:
+      tool: cooler
+      version: 0.9.3
+      where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
+  overlap_fraction:
+    level: runtime_slot
+    default: 0.9
+    source:
+    - paper: barutcu2015
+      where: 'TADs of two cell lines matched with bedtools intersect -f 0.90 -r, the reciprocal form with 0.9 (PMC4587679)'
+    - paper: martimarimon2021
+      where: 'TADs of two groups matched with bedtools intersect -f 0.9 -r, the same call and value (PMC8523936)'
+    - tool: bedtools
+      version: 2.31.0
+      where: 'intersect -f <fraction> -r -u, the rule itself; bedtools does not supply the value 0.9'
+    alternatives:
+    - value: 0.8
+      source:
+      - paper: arzatemejia2020
+        where: 'uses 0.8 in the A-only form (bedtools f = 0.8 through Intervene, no -r), which is the column frac_a_fraction here, not the reciprocal rule (PMC7021724)'
+      - paper: rossini2026
+        where: 'uses 80 % in the Jaccard form (TADs paired by highest Jaccard index, fraction overlapping at least 80 %), which is the column frac_jaccard here, not the reciprocal rule (PMC12758403)'
+      - tool: bedtools
+        version: 2.31.0
+        where: 'intersect -f 0.8 -r -u; 0.8 with the reciprocal rule is the library analogue of those two readings, not a value either paper computed'
+id_parts:
+  domain_source:
+    cases:
+    - {when: {dihmm_positions: 'on'}, kind: dihmm}
+    - {kind: null}
+label: alternative
+label_basis:
+  paper: [dixon2012, quinlan2010]
+  says: domains matched as intervals by reciprocal overlap

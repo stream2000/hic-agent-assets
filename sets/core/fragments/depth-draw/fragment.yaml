@@ -20,7 +20,7 @@ parameters:
 steps:
 - {id: balance, operator: rebalance_matrix, when: $baseline, in: {matrix: matrices, like: {from: matrices, match: sample}}, for_each: matrices, params: &balance {chroms: $chroms, chroms_given: false, cis_only: $cis_only, trans_only: $trans_only, max_iters: $max_iters, rescale_marginals: $rescale_marginals, chunksize: $chunksize, weight: $weight}, why: 'Depth baseline: the original map rebalanced with the balancing parameters recorded in its own weight column, the same balancing as the downsampled maps, so a change of normalization does not mix into the depth effect.'}
 - {id: draw, operator: downsample_matrix, when: {not: $baseline}, in: {matrix: matrices, reference: {from: depth_reference, all: true}}, for_each: matrices, params: {seed: $seed, scope: $scope, target_contacts: $target_contacts, chroms: $chroms}}
-- {id: balance, operator: rebalance_matrix, when: {not: $baseline}, in: {matrix: draw.matrix, like: {from: matrices, match: sample}}, for_each: draw.matrix, params: *balance}
+- {id: balance, operator: rebalance_matrix, when: {not: $baseline}, in: {matrix: draw.matrix, like: {from: matrices, match: sample}}, for_each: draw.matrix, params: {<<: *balance, depth_scope: $scope}}
 outputs:
   matrices: {type: matrix, from: balance}
   sampled: {type: matrix, from: draw.matrix, when: {not: $baseline}}

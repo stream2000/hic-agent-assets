@@ -2,5 +2,5 @@ name: depth_seed
 list: depth_seeds
 type: int
 unit: integer
-means: Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as
-  uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.
+means: Seed of equal-depth downsampling; one draw per seed, and the card gives the range of each number over the
+  seeds. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.

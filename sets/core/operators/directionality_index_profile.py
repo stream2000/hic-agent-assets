@@ -27,6 +27,9 @@ from .insulation_profile import position_rows, window_values
 
 COLUMNS = ['positions', 'sample', 'condition', 'replicate', 'offset_bins', 'offset_bp', 'n_positions', 'mean_di',
            'mean_abs_di', 'border_abs_di', 'mean_z', 'n_own', 'mean_own', 'control_mean', 'difference', 'control_mean_z', 'difference_z']
+PAIR_COLUMNS = ['sample_a', 'sample_b', 'condition_a', 'condition_b']
+CORRELATION_COLUMNS = [*COORDS, *PAIR_COLUMNS, 'spearman', 'empirical_p', 'n_null']
+NULL_COLUMNS = [*PAIR_COLUMNS, 'draw', 'spearman']
 
 
 def rank_correlation(a, b):
@@ -50,6 +53,7 @@ def boundary_correlations(tracks, positions, mid, condition, draws, seed):
     boundaries, nulls = [], []
     for a, b in combinations(samples, 2):
         rng = np.random.default_rng(seed)
+        # library choice: no field source found for the random-bin null; 20 bins are drawn per draw, so a pool under 20 finite bins gives no null and the p is NaN (printed) [A676]
         if min(len(pools[a]), len(pools[b])) >= 20:
             random_a = np.empty((draws, 20))
             random_b = np.empty_like(random_a)
@@ -69,12 +73,11 @@ def boundary_correlations(tracks, positions, mid, condition, draws, seed):
         pair = dict(sample_a=a, sample_b=b, condition_a=condition[a], condition_b=condition[b])
         nulls.append(pd.DataFrame(dict(pair, draw=np.arange(1, draws + 1), spearman=null)))
         boundaries.append(positions.assign(**pair, spearman=rho, empirical_p=p, n_null=len(ordered_null)))
-    pair_columns = ['sample_a', 'sample_b', 'condition_a', 'condition_b']
     return (
         pd.concat(boundaries, ignore_index=True) if boundaries else
-        pd.DataFrame(columns=[*COORDS, *pair_columns, 'spearman', 'empirical_p', 'n_null']),
+        pd.DataFrame(columns=CORRELATION_COLUMNS),
         pd.concat(nulls, ignore_index=True) if nulls else
-        pd.DataFrame(columns=[*pair_columns, 'draw', 'spearman']),
+        pd.DataFrame(columns=NULL_COLUMNS),
     )
 
 
@@ -98,6 +101,7 @@ def run(ctx, inputs, params):
     if border_range % bin_size or not bin_size <= border_range <= flank:
         raise ValueError(f'border_range {border_range} must be a multiple of the bin size {bin_size} and lie between one bin and '
                          f'profile_flank {flank}')
+    # library choice [A678]
     in_range = (np.abs(np.arange(-n, n + 1)) >= 1) & (np.abs(np.arange(-n, n + 1)) <= border_range // bin_size)
     names = {str(c): None for c in pd.unique(first.chrom)}
     mapping = reference_spelling(ctx, objs[0], positions.chrom.unique(), 'position set', names=names)
@@ -162,17 +166,21 @@ def run(ctx, inputs, params):
     (ctx.staging / 'result/directionality_index_profile').mkdir(parents=True, exist_ok=True)
     path = write_table(ctx, f"result/directionality_index_profile/{params['positions_name']}.parquet", table, facts, tsv=True)
     files, output_facts = {'profile': path}, {'profile': facts}
-    if params.get('di_boundary_profile_correlation'):
+    enabled = bool(params.get('di_boundary_profile_correlation'))
+    correlation_facts = dict(positions=positions_obj.object_id, tracks=[o.object_id for o in objs],
+                             window=window, bin_size=bin_size, computed=enabled)
+    if enabled:
         draws, seed = params['di_boundary_null_draws'], params['di_boundary_null_seed']
         boundaries, null = boundary_correlations(tracks, positions, mid, condition, draws, seed)
-        correlation_facts = dict(positions=positions_obj.object_id, tracks=[o.object_id for o in objs],
-                                 window=window, bin_size=bin_size, flank_bins=10, null_draws=draws,
-                                 null_seed=seed, null_bins_per_sample=20,
+        correlation_facts.update(flank_bins=10, null_draws=draws, null_seed=seed, null_bins_per_sample=20,
                                  tail='fraction of finite null coefficients greater than or equal to the observed Spearman rho')
-        for name, frame in [('boundary_correlation', boundaries), ('boundary_null', null)]:
-            files[name] = write_table(ctx, f'result/directionality_index_profile/{name}.parquet',
-                                      frame, correlation_facts, tsv=True)
-            output_facts[name] = correlation_facts
+    else:
+        boundaries = pd.DataFrame(columns=CORRELATION_COLUMNS)
+        null = pd.DataFrame(columns=NULL_COLUMNS)
+    for name, frame in [('boundary_correlation', boundaries), ('boundary_null', null)]:
+        directory = 'result/directionality_index_profile' if enabled else name
+        files[name] = write_table(ctx, f'{directory}/{name}.parquet', frame, correlation_facts, tsv=enabled)
+        output_facts[name] = correlation_facts
     return outputs(files, facts=output_facts,
                    stats={'n_positions': n_input, 'n_positions_on_tracks': facts['n_positions_on_tracks'],
                           'n_samples': len(tracks)})

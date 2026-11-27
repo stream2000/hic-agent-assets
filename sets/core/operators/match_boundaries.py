@@ -156,10 +156,18 @@ def run(ctx, inputs, params):
         right = hits.right_id.astype(int).to_numpy()
         # every draw of random positions gets a row, an empty one too (no positions on the evaluable bins)
         n_draws = (query.facts.get('derivation') or {}).get('n_draws')
-        for d in ([None] if draw is None else range(int(n_draws)) if n_draws else np.unique(draw)):
-            rows_in = np.ones(len(other), bool) if d is None else draw == d
-            matched = hits.loc[rows_in[right]].left_id.nunique() if len(hits) else 0
-            n_query, n_hit = int(rows_in.sum()), int((hit & rows_in).sum())
+        if draw is None:
+            counts = [(None, hits.left_id.nunique(), len(other), int(hit.sum()))]
+        else:
+            draw_counts = pd.Series(draw).value_counts()
+            query_hits = pd.Series(draw[hit]).value_counts()
+            # A reference boundary contributes once per draw even if several query boundaries match it.
+            retained = pd.DataFrame({'draw': draw[right], 'left_id': hits.left_id.to_numpy()}).drop_duplicates()
+            retained_counts = retained.draw.value_counts()
+            draw_ids = range(int(n_draws)) if n_draws else np.unique(draw)
+            counts = [(d, int(retained_counts.get(d, 0)), int(draw_counts.get(d, 0)), int(query_hits.get(d, 0)))
+                      for d in draw_ids]
+        for d, matched, n_query, n_hit in counts:
             if near_obj is not None and d is None:
                 retained_ref = np.zeros(len(reference), bool)
                 retained_ref[hits.left_id.astype(int).to_numpy()] = True
@@ -181,7 +189,8 @@ def run(ctx, inputs, params):
                                                      ('condition', 'right_set_id', 'condition'),
                                                      ('left_sample', 'left_set_id', 'sample'),
                                                      ('left_condition', 'left_set_id', 'condition')]):
-        relations.insert(position, column, relations[side].map(lambda s: owners[s].get(fact)))
+        labels = {name: facts.get(fact) for name, facts in owners.items()}
+        relations.insert(position, column, relations[side].map(labels))
     # The window label: the reference's (boundaries called in one window), else the caller's `window` (a reference
     # without one, e.g. A/B transitions, matched against one window's boundaries)
     window = ref.facts.get('derivation', {}).get('window')

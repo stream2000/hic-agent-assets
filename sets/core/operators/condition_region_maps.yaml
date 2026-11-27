@@ -18,7 +18,7 @@ operators:
         21.0 GB at 6211 bins (10 % above the synthetic 19.1, 15 % above the real run), 12.0 GB at 4500 (16 % above 10.4).
         The .hic route binds hic_pixels tables, which count no matrix: it is counted 0.5 GB (not measured).'
     named_in_text: [contact map, Hi-C heatmap, ratio map, log2 ratio map, differential contact map]
-    does: 'One contact map per condition of a region (or region pair), and the log2 ratio of each condition''s map over the control''s. cooler/mcool: per condition, two or more replicates have their raw counts added and the sum rebalanced like them (raw merge, then rebalance_matrix on the requested regions with like bound and max_iters 2000, as condition_merged_loops and the pooled control map); a condition with one sample is its own map. With two or more conditions and equal_depth on (default), every map is also drawn per chromosome (cis) to the lowest cis contacts among the maps on the region''s chromosomes (downsample_matrix, scope chromosome_cis, one seed) and rebalanced like the map it came from (rebalance_matrix, cis, max_iters 2000): branch=depth beside the full-depth branch=main. pixels: the region''s pixel table of every map (cooler_region_matrix: raw counts for NONE, balanced values for a weight column, or O/E over the map''s own cis expected with values=oe), with the map''s sample, condition, members, how it was made and its cis contacts. ratios (values=observed, a reference_condition given): on the depth-matched maps (full depth when only one condition or equal_depth off), each map scaled to contacts per 10 million on the first region''s chromosome (CustardPy RPM), then log2((a + p) / (b + p)) per pixel, a = the condition, b = the control, p = pseudocount in those units; cooler''s dense fetch, so an empty pixel is 0 and a masked bin NaN. .hic: the samples'' hic_region_matrix tables bound to hic_pixels are the maps (one per sample); a condition with two or more .hic replicates has no merged map, and there is no equal-depth draw and no ratio (both need a cooler''s counts): maps rows say so. Converted .hic maps: a condition with one sample is read under the stored vector the plan names (juicer_kr_mult, juicer_scale_mult); merged and drawn maps are re-balanced with ICE and read as weight, because the stored vector does not survive merging or drawing (the maps row says "read with the ICE weight"). Nothing is judged.'
+    does: 'One contact map per condition of a region (or region pair), and the log2 ratio of each condition''s map over the control''s. cooler/mcool: per condition, two or more replicates have their raw counts added and the sum rebalanced like them (raw merge, then rebalance_matrix on the requested regions with like bound and max_iters 2000, as condition_merged_loops and the pooled control map); a condition with one sample is its own map. With two or more conditions and equal_depth on (default), every map is also drawn per chromosome (cis) to the lowest cis contacts among the maps on the region''s chromosomes (downsample_matrix, scope chromosome_cis, one seed) and rebalanced like the map it came from (rebalance_matrix, cis, max_iters 2000): branch=depth beside the full-depth branch=main. pixels: the region''s pixel table of every map (cooler_region_matrix: raw counts for NONE, balanced values for a weight column, or O/E over the map''s own cis expected with values=oe), with the map''s sample, condition, members, how it was made and its cis contacts. ratios (observed or oe, with a reference_condition): log2((a + p) / (b + p)) per pixel on the selected depth branch, a = the condition and b = the control. Observed maps use contacts per 10 million on the first region''s chromosome (CustardPy RPM). O/E maps use each map''s own cis expected. The pseudocount is in the selected map units. An empty contact is 0 where the map is defined. A masked bin or unavailable expected gives NaN. .hic: the samples'' hic_region_matrix tables bound to hic_pixels are the maps (one per sample); a condition with two or more .hic replicates has no merged map, and there is no equal-depth draw and no ratio (both need a cooler''s counts): maps rows say so. Converted .hic maps: a condition with one sample is read under the stored vector the plan names (juicer_kr_mult, juicer_scale_mult); merged and drawn maps are re-balanced with ICE and read as weight, because the stored vector does not survive merging or drawing (the maps row says "read with the ICE weight"). Nothing is judged.'
     inputs:
       matrices:
         type: matrix
@@ -47,7 +47,7 @@ operators:
         headline:
           columns: [branch, condition, reference_condition, chrom1, start1, chrom2, start2, value, value_a, value_b]
           rows: {}
-          note: 'value = log2((value_a + pseudocount) / (value_b + pseudocount)); value_a, value_b are the condition''s and the control''s map in contacts per 10 million on the chromosome.'
+          note: 'value = log2((value_a + pseudocount) / (value_b + pseudocount)); value_a, value_b are the condition''s and the control''s maps in contacts per 10 million on the chromosome for observed, or in O/E units for oe.'
     params:
       region:
         type: string
@@ -91,7 +91,7 @@ operators:
       pseudocount:
         type: float
         default: 1.0
-        unit: contacts per 10 million on the chromosome
+        unit: contacts per 10 million on the chromosome (observed) or O/E (oe)
         basis: 'Added to both maps before the ratio. CustardPy drawSquareRatioPair (make3dmatrixRatio: log1p of each JuicerMatrix("RPM") map, the map scaled to 10 million contacts on the chromosome) adds 1 in these units; it keeps an empty pixel finite and damps the ratio of sparse pixels.'
       median_filter:
         type: int
@@ -115,4 +115,4 @@ operators:
       differs:
       - 'log2 instead of CustardPy''s natural log (log1p difference): the log2 ratio of the study rows (PMC10948358, PMC5591081, PMC7021724) and of HiCExplorer hicCompareMatrices --operation log2ratio; 1 = twofold.'
       - 'No median filter by default (median_filter 1; CustardPy 3): a pixel''s ratio is its own; the filter is a parameter.'
-      - 'The ratio is read on maps drawn to equal depth (CustardPy compares RPM-scaled maps at their own depth); RPM scaling is kept so the pseudocount has the same meaning for raw and balanced maps.'
+      - 'The caller can request equal-depth maps. For observed maps, RPM scaling gives the pseudocount the same units for raw and balanced inputs. For O/E maps, the ratio uses each map''s own cis expected.'

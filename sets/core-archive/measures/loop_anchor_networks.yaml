@@ -1,0 +1,85 @@
+kind: measure
+measure: loop_anchor_networks
+family: loop
+title: Loop anchor degrees and networks
+says: 'Treat each anchor bin as a graph node and each loop as an undirected edge. Count the loops using each anchor, and report the connected components and their sizes.'
+user_says:
+- how many loops share an anchor and how large are loop networks
+unit: loops per anchor and anchors or loops per connected component
+sign: none
+source:
+  paper: [wutz2017]
+  tool: scipy.sparse.csgraph.connected_components
+fragment: loop-anchor-networks
+output: summary
+secondary_outputs:
+- {fragment: loop-anchor-networks, output: anchors}
+- {fragment: loop-anchor-networks, output: components}
+- {fragment: loop-anchor-networks, output: distribution}
+- {fragment: loop-anchor-networks, output: loops}
+switches: [loop_anchor_networks]
+needs: {samples: 1}
+bias: Anchor multiplicity and component sizes depend on which loops the input list resolves.
+baselines: []
+primary: Median number of loops per anchor and the largest component by number of anchors, per loop list.
+verdict: none
+qualifiers: []
+depends: [reference_loops, loop_anchor_networks]
+id_parts:
+  loop_source:
+    cases:
+    - {when: {anchor_sets: 'on'}, kind: external}
+    - {when: {registered_positions: 'on'}, kind: registered_control}
+    - {when: {registered_sample_loops: 'on'}, kind: registered_sample}
+    - {when: {hiccups_sample_loops: 'on'}, kind: hiccups_sample}
+    - {kind: dots_sample}
+fixed:
+  anchors: Group anchors on the same bin of their loop list. In a mixed-resolution list the bin coordinates include the native width.
+  components: Connected components of undirected loop edges. Component size counts anchors and n_loops counts edges as in Wutz et al. Appendix Fig. S5A.
+delivers:
+- quantity: Loop degree per anchor and connected component
+  table: loop_anchor_networks/anchors.tsv
+  columns: [loop_set, sample, condition, chrom, start, end, degree, component_id, component_size]
+- quantity: Connected components with anchor and loop counts
+  table: loop_anchor_networks/components.tsv
+  columns: [loop_set, sample, condition, component_id, component_size, n_loops]
+- quantity: Distribution of component sizes
+  table: loop_anchor_networks/distribution.tsv
+  columns: [loop_set, sample, condition, component_size, n_components]
+- quantity: Component membership and size for every loop
+  table: loop_anchor_networks/loops.tsv
+  columns: [loop_set, sample, condition, chrom1, start1, end1, chrom2, start2, end2, component_id, component_size]
+- quantity: Median anchor degree and largest network
+  table: loop_anchor_networks/summary.tsv
+  columns: [loop_set, sample, condition, n_anchors, n_components, median_degree, largest_component]
+summary:
+  rows:
+  - {table: loop_anchor_networks/summary.tsv, value: median_degree, by: [loop_set], label: Median loops per anchor}
+  - {table: loop_anchor_networks/summary.tsv, value: largest_component, by: [loop_set], beside: true, label: 'Median loops per anchor: Largest component (anchors)'}
+golden: [loop_anchor_networks]
+parameters:
+  anchor_merge_tolerance_bp:
+    level: runtime_slot
+    default: 0
+    source: {library: 'Exact native anchor bins, matching the shared-anchor graph definition in Wutz 2017 Appendix Fig. S5A.'}
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution:mcool:5000
+    source: {library: 'Use the finest shared cooler resolution for the loop caller and the existing loop-family fallback for .hic.'}
+  view:
+    level: runtime_slot
+    default: chrom
+    source: {paper: open2c2024, where: 'Cis dots can be called on whole chromosomes or view regions.'}
+  lambda_bin_fdr:
+    level: profile_overridable
+    default: 0.1
+    source: {tool: cooltools, version: 0.7.0, where: dots lambda_bin_fdr}
+  match_tolerance_bins:
+    level: runtime_slot
+    default: null
+    source: {tool: Juicer, version: 1.22.01, where: 'Juicer Tools 1.22.01 CompareLists.java constructor line 52 and compareTwoLists lines 139–153. Feature2DList.java getIntersection lines 137–158 delegates to Feature2D.java equals lines 463–468, which require matching chromosomes and at most 10,000 bp difference at all four endpoints by default.'}
+
+  hic_normalization:
+    level: runtime_slot
+    default_from: dataset.hic_vector:SCALE,KR
+    source: {tool: Juicer, version: '1.22.01', where: 'HiCCUPS normalization vector'}

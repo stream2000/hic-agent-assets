@@ -21,8 +21,7 @@ def run(ctx, inputs, params):
     seed = params.pop('depth_seed', None)
     if seed is not None:
         params.update(depth_seed=seed, result_key=f"{params['result_key'] or 'match'}/depth_seed{seed}")
-    # The tolerance is tolerance_bp when given, else match_tolerance_bins x bin_size (interval_relations' rule).
-    tolerance = (dict(match_tolerance_bins=None) if params['tolerance_bp'] is not None else dict(tolerance_bp=0))
+    tolerance = dict(interval_relations.loop_match_options(params), match_tolerance_bins=None)
     query = {'right_loops': [o for o in inputs['query'] if o.type == 'loop_set'],
              'right_registered_loops': [o for o in inputs['query'] if o.type == 'matrix']}
     result = interval_relations.run(ctx, {'left_loops': inputs['reference'], **query},

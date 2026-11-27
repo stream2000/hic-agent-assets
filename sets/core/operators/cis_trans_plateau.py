@@ -12,10 +12,10 @@ between different chromosomes". The two statements are about two different thing
   is still falling) up to the longest measurable band (the last band with `min_band_contacts` contacts; the thinner bands past it
   say nothing), over a span of at least `min_level_span` in distance. A rise after the plateau (the ends of a chromosome can
   rise) does not move it; the largest slope after it is in `max_slope_after`, so a rising tail is not hidden.
-- cis_vs_trans.tsv, cis reaches trans: the first band whose cis probability is at most the chromosome's pooled trans probability,
-  and the cis / trans ratio at the longest band that holds at least `min_band_contacts` contacts. A chromosome whose cis curve
-  stays above the trans level has no crossing (`reason` says so); that is the paper's territory finding, not a failure. The ratio has
-  its own `ratio_reason`, empty when the ratio has a value.
+- cis_vs_trans.tsv, cis reaches trans: the first measurable band whose cis probability is at or below the chromosome's pooled
+  trans probability. A measurable band has at least `min_band_contacts` contacts. The same bands supply the crossing count and
+  the cis / trans ratio at the longest measurable distance. `reason` explains a missing crossing distance and `ratio_reason`
+  explains a missing ratio.
 
 Neither reading is tuned to a distance the paper names."""
 import numpy as np
@@ -90,30 +90,29 @@ def plateau(part, factor, decay, span, minimum):
 
 
 def crossing(part, minimum):
-    """One row: where cis first reaches the trans level, and cis / trans at the longest band with `minimum` contacts."""
+    """Read the crossing and the longest-distance ratio from bands with at least `minimum` contacts."""
     part = part.sort_values('distance_mid_bp').reset_index(drop=True)
     aggregate = float(part['trans_aggregate'].iloc[0])
     row = dict(trans_aggregate=aggregate, cis_reaches_trans=False, cis_reaches_trans_distance_bp=np.nan,
                cis_contacts_at_crossing=np.nan, last_distance_bp=np.nan, last_cis_contacts=np.nan, last_cis_over_trans=np.nan,
                bands_at_or_below_trans=0, n_bands=len(part), min_band_contacts=minimum, n=len(part), reason='', ratio_reason='')
     measurable = part.loc[part['cis_contacts'] >= minimum]
-    reasons = []
-    if len(measurable) and aggregate > 0:
-        last = measurable.iloc[-1]
-        row.update(last_distance_bp=float(last['distance_mid_bp']), last_cis_contacts=int(last['cis_contacts']),
-                   last_cis_over_trans=float(last['cis_probability']) / aggregate,
-                   bands_at_or_below_trans=int((measurable['cis_probability'] <= aggregate).sum()))
-    else:
-        row['ratio_reason'] = f"no distance band holds {minimum} contacts" if not len(measurable) else 'the trans probability is 0'
-    below = part.loc[part['cis_probability'] <= aggregate] if aggregate > 0 else part.iloc[0:0]
+    if measurable.empty or not aggregate > 0:
+        reason = (f"no distance band holds {minimum} contacts" if measurable.empty else
+                  'the pooled trans probability is unavailable or nonpositive')
+        row.update(reason=reason, ratio_reason=reason)
+        return row
+    last = measurable.iloc[-1]
+    below = measurable.loc[measurable['cis_probability'] <= aggregate]
+    row.update(last_distance_bp=float(last['distance_mid_bp']), last_cis_contacts=int(last['cis_contacts']),
+               last_cis_over_trans=float(last['cis_probability']) / aggregate, bands_at_or_below_trans=len(below))
     if len(below):
         first = below.iloc[0]
         row.update(cis_reaches_trans=True, cis_reaches_trans_distance_bp=float(first['distance_mid_bp']),
                    cis_contacts_at_crossing=int(first['cis_contacts']))
-    elif aggregate > 0:
-        reasons.append(f"the cis probability stays above the trans probability over all {len(part)} distance bands "
-                       f"(up to {part['distance_mid_bp'].iloc[-1] / 1e6:g} Mb): it never reaches the trans level")
-    row['reason'] = '; '.join(reasons)
+    else:
+        row['reason'] = (f"the cis probability stays above the trans probability over all {len(measurable)} measurable "
+                         f"distance bands (up to {last['distance_mid_bp'] / 1e6:g} Mb) and never reaches the trans level")
     return row
 
 

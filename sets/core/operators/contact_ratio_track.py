@@ -73,6 +73,7 @@ def ab_track(matrix, chrom, bins, baseline, params, baseline_lengths=None):
     min_distance = params["ab_min_distance_bp"]
     min_lag = (min_distance + matrix.binsize - 1) // matrix.binsize
     # Respect the balancing mask even if the caller asks for a shorter separation.
+    # library choice [A184]
     min_lag = max(min_lag, int(matrix._load_attrs(f"bins/{params['weight']}").get("ignore_diags", 2)))
     opportunities = np.rint(correlate(valid.astype(float), valid.astype(float), mode="full")[size - 1:])
     totals = np.zeros(size)
@@ -132,6 +133,7 @@ def local_distal_track(matrix, chrom, bins, params):
             local_pixels, distal_pixels = cis, ~cis
         else:
             separation = np.abs(block.row + lo - block.col) * matrix.binsize
+            # library choice [A175]
             local_pixels = cis & (separation < cutoff)
             distal_pixels = cis & (separation >= cutoff)
         rows = block.row + lo - begin

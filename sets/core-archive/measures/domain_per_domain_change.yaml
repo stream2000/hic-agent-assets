@@ -1,0 +1,260 @@
+kind: measure
+measure: domain_per_domain_change
+family: domain_strength
+title: Weakened, within noise, or strengthened per domain
+says: Each fixed domain's log2 intra-domain contact O/E is compared between a control replicate and a treated sample.
+  The cutoff is a quantile of absolute differences between control replicates over domains with finite positive O/E
+  in every sample. The per-pair table gives counts and fractions. A separate table gives each domain's delta and class.
+user_says:
+- which TADs weakened or strengthened after treatment
+- class each domain by change in intra-domain contact enrichment
+unit: Number and fraction of domains. The per-domain delta is a log2 fold change in intra-domain O/E.
+sample_unit: weakened domain-pair calls
+sign:
+  positive: stronger domain (higher intra-domain O/E)
+  of: [delta, delta_q25, delta_median, delta_q75]
+source:
+  paper: [dixon2012, crane2015, rao2014, open2c2024]
+  tool: cooltools.expected_cis and measure_domains (intra_domain_oe), pair_classes and replicate_noise (as in loop_per_loop_change and boundary_per_boundary_change)
+fragment: domain-per-domain-change
+output: pairs
+secondary_outputs:
+- {fragment: domain-per-domain-change, output: positions}
+- {fragment: domain-per-domain-change, output: reading}
+- {fragment: domain-strength, output: values}
+depends: [pooled-reference, insulation, call_boundaries, expected, measure_domains, pair_classes]
+needs:
+  samples: 2
+primary: One set of three class fractions per cross-condition pair.
+baselines:
+- Fraction outside the cutoff between replicates of the same treated condition.
+bias: Selecting domains on the pooled control can favor higher control O/E. The cutoff is descriptive and can vary when few domains are evaluable.
+verdict:
+  by: rule
+  rule: A direction is reported beyond replicate variation when its fraction in every cross-condition pair exceeds the
+    fraction outside the cutoff in every within-condition pair. Otherwise the reading is uncertain.
+  reading:
+  - label: Per-domain change
+    table: pair_classes/reading.tsv
+    where: {analysis: domain_per_domain_change}
+    column: reading
+    rows_by: [window_bp, condition]
+    words:
+      weakened_beyond_replicates: more weakened domains than the differences between replicates
+      strengthened_beyond_replicates: more strengthened domains than the differences between replicates
+      uncertain: uncertain
+      not_evaluable: not evaluable
+qualifiers: [window]
+delivers:
+- quantity: Per-pair counts and fractions by domain class
+  table: pair_classes/pairs.tsv
+  where: {analysis: domain_per_domain_change}
+  columns: [branch, depth_seed, window_bp, pair, sample_a, condition_a, sample_b, condition_b, n_evaluable, noise_cutoff,
+            n_weakened, frac_weakened, n_within_noise, frac_within_noise, n_strengthened, frac_strengthened, frac_beyond,
+            delta_scale, delta_q25, delta_median, delta_q75]
+  note: Across pairs put the control replicate first. Within-reference pairs set the cutoff. Within-condition pairs give the treated replicate comparison.
+- quantity: Per-domain change class
+  table: pair_classes/positions.tsv
+  where: {analysis: domain_per_domain_change}
+  columns: [branch, depth_seed, window_bp, feature_id, region_id, sample_a, sample_b, value_a, value_b, delta, noise_cutoff, class]
+  note: Values are log2 O/E, and delta is b minus a. Join feature_id and window_bp to measure_domains/anchors.tsv for domain coordinates.
+- quantity: Per-condition reading
+  table: pair_classes/reading.tsv
+  where: {analysis: domain_per_domain_change}
+  columns: [branch, depth_seed, window_bp, condition, across_frac_weakened_min, across_frac_strengthened_min, within_condition_frac_beyond_max, reading]
+- quantity: Coordinates of the fixed domains
+  table: measure_domains/anchors.tsv
+  where: {analysis: domain_strength}
+  columns: [branch, depth_seed, window_bp, feature_id, sample, chrom1, start1, end1]
+  note: The same fixed intervals are measured in every sample.
+limits:
+- text: 'With dihmm_positions [enabled], the DI-HMM uses raw counts from the pooled control map for the fixed domain positions. States are ordered by mean observed DI of their assigned bins. Lowest is upstream, highest is downstream, and the middle is neutral. The insulation window is unused.'
+  when: {dihmm_positions: 'on'}
+# library choice [A326]
+- text: Two control replicates give one pair for estimating the descriptive cutoff.
+  when: {}
+summary:
+  rows:
+  - {table: pair_classes/pairs.tsv, where: {analysis: domain_per_domain_change, pair: across}, value: n_weakened, by: [window_bp, condition_b], label: 'Domains by change class in cross-condition pairs: weakened'}
+  - {table: pair_classes/pairs.tsv, where: {analysis: domain_per_domain_change, pair: across}, value: n_within_noise, by: [window_bp, condition_b], unit: within-noise domain-pair calls, label: 'Domains by change class in cross-condition pairs: within noise'}
+  - {table: pair_classes/pairs.tsv, where: {analysis: domain_per_domain_change, pair: across}, value: n_strengthened, by: [window_bp, condition_b], unit: strengthened domain-pair calls, label: 'Domains by change class in cross-condition pairs: strengthened'}
+  - {table: pair_classes/pairs.tsv, where: {analysis: domain_per_domain_change, pair: across}, value: n_evaluable, by: [window_bp, condition_b], beside: true, unit: evaluable domain-pair calls, label: 'Domains by change class in cross-condition pairs: total'}
+golden: [domain_per_domain_change, dihmm_domains]
+parameters:
+  dihmm_positions:
+    level: runtime_slot
+    default: []
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 6–9 for the optional DI-HMM caller.'}
+  dihmm_di_window:
+    level: runtime_slot
+    default: 2000000
+    multiple_of: bin_size
+    applies_with: {domain_source: [dihmm]}
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 6–7 sums contacts over 2 Mb on each side.'}
+  directionality_index.ends:
+    level: locked
+    default: cut_window
+    source: {paper: dixon2012, where: 'DI_from_matrix.pl:48–63 uses available contacts at both chromosome ends.'}
+  directionality_index.weight:
+    level: locked
+    default: NONE
+    source: {paper: dixon2012, where: 'Supplementary Information Eq. 1 defines DI on counts. The raw-count gap-fill reference uses NONE.'}
+  dihmm_domains.n_states:
+    level: locked
+    default: 3
+    source: {paper: dixon2012, where: 'Supplementary Information pp. 7–8 and HMM_calls.m.'}
+  dihmm_domains.max_mixtures:
+    level: locked
+    default: 20
+    source: {paper: dixon2012, where: 'HMM_calls.m fits 1–20 mixtures per state.'}
+  dihmm_domains.hmm_iterations:
+    level: locked
+    default: 500
+    source: {paper: dixon2012, where: 'HMM_calls.m uses 500 iterations.'}
+  dihmm_domains.hmm_tolerance:
+    level: locked
+    default: 0.00001
+    source: {tool: HMMall, version: domaincall 2012-10-18, where: 'em_converged.m relative likelihood stopping rule.'}
+  dihmm_domains.relative_aic:
+    level: locked
+    default: 0.9
+    source: {paper: dixon2012, where: 'HMM_calls.m scaled relative AIC likelihood cutoff.'}
+  dihmm_domains.hmm_seed:
+    level: locked
+    default: 0
+    source:
+    - {paper: dixon2012, where: 'HMM_calls.m leaves the seed unspecified.'}
+    - {library: 'The gap-fill hmmlearn reference fixes seed 0 for repeatability.'}
+  dihmm_domains.min_run_bins:
+    level: locked
+    default: 2
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:60–68 and Domaincalling_README.pdf.'}
+  dihmm_domains.min_run_posterior:
+    level: locked
+    default: 0.99
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:60–68 and Domaincalling_README.pdf.'}
+  dihmm_domains.terminal_run_bins:
+    level: locked
+    default: 3
+    source: {paper: dixon2012, where: 'hmm_probablity_correcter.pl:46–56.'}
+  domains_from:
+    level: locked
+    default: [control]
+    source:
+    - tool: HiCAgent
+      version: core-1
+      where: 'pair_classes compares readings at fixed positions as in loop_per_loop_change.'
+    - library: 'Choose the same control domains for every sample, as in domain_strength.'
+    alternatives:
+    - value: [each_condition]
+      source:
+        paper: bonev2017
+        where: 'Fig. 3A and S4A, STAR Methods: TADs called per stage before averaging intra- and inter-TAD contacts.'
+  window:
+    level: runtime_slot
+    default: [200000]
+    multiple_of: bin_size
+    applies_with: {boundary_source: [called]}
+    source: {library: 'The insulation windows of domain_strength.'}
+    alternatives:
+    - value:
+      - 100000
+      - 500000
+      - 1000000
+      source:
+        tool: CustardPy
+        version: 3.5.1
+        where: cooltools_insulation.py:219, window sizes passed to cooltools insulation
+  threshold:
+    level: profile_overridable
+    default: Li
+    source: {tool: cooltools, version: 0.7.0, where: "insulation threshold Li. Li applied; Crane's delta rule is the `crane_delta` option"}
+    alternatives:
+    - value: Otsu
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: insulation threshold=Otsu (Otsu on boundary prominence)
+    - value: crane_delta
+      source:
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): the delta vector of the insulation score (100 kb to the left minus 100 kb to the right), boundaries at its positive-to-negative zero crossings, boundary strength below 0.1 removed'
+  support_fraction:
+    level: runtime_slot
+    default: 0.66
+    source: {library: 'The minimum valid-pixel share of domain_strength.'}
+  registered_boundary_source:
+    level: runtime_slot
+    default: boundaries
+    source: {library: 'The boundary source of domain_strength when registered boundary calls are used.'}
+    alternatives:
+    - value: domain_ends
+      source:
+        paper: zufferey2018
+        where: 'Results, Comparison of TADs identified by different callers (Fig. 4): compares TAD endpoints including
+          those of Arrowhead. Here the input is the dataset’s registered domain calls.'
+  view:
+    level: runtime_slot
+    default_from: assembly.view
+    source: {library: 'The domain_strength expected uses arms if registered and whole chromosomes otherwise.'}
+    alternatives:
+    - value: chrom
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: expected_cis uses whole chromosomes with view_df=None
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.shared_resolution_near:25000?dihmm_positions:40000
+    source: {library: 'The resolution default of domain_strength.'}
+  arrowhead_resolution:
+    level: profile_overridable
+    default: 25000
+    applies_with: {boundary_source: [arrowhead_pooled]}
+    source: {tool: CustardPy, version: 3.6.1, where: juicer_callTAD.sh at the domain_strength default}
+    alternatives:
+    - value: 10000
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: Arrowhead -r 10000, one of the two recommended resolutions in the Arrowhead wiki
+  expected.weight:
+    level: locked
+    default: weight
+    source: {tool: cooler, version: 0.9.3, where: The weight column used by domain_strength}
+  expected.ignore_diags:
+    level: locked
+    default: 0
+    source: {tool: cooltools, version: 0.7.0, where: 'expected_cis call of domain_strength. The effective mask follows the recorded balance weights.'}
+    alternatives:
+    - value: 2
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: expected_cis ignore_diags=2 is the API default. The HiCAgent effective mask can follow the balancing
+          metadata.
+  expected.smooth:
+    level: locked
+    default: false
+    source: {tool: cooltools, version: 0.7.0, where: The unsmoothed expected_cis call of domain_strength}
+  domain_noise_quantile:
+    level: runtime_slot
+    default: 0.95
+    source: {library: 'The descriptive quantile used in loop_per_loop_change and boundary_per_boundary_change.'}
+id_parts:
+  domain_source:
+    cases:
+    - {when: {dihmm_positions: 'on'}, kind: dihmm}
+    - {kind: null}
+  boundary_source:
+    cases:
+    - {when: {dihmm_positions: 'on'}, kind: null}
+    - {when: {loop_domain_positions: 'on'}, kind: loop_domains}
+    - {when: {arrowhead_positions: 'on'}, kind: arrowhead_pooled}
+    - {when: {registered_sample_boundaries: 'on', registered_boundary_source: domain_ends}, kind: domain_ends}
+    - {kind: called}
+    note: Every sample is measured on the same domains selected by the domain family.
+label: alternative
+label_basis:
+  paper: [dixon2012]
+  says: each fixed domain against replicate noise

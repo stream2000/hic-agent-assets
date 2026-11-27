@@ -1,0 +1,44 @@
+name: tadcompare_boundary_classes
+title: TADCompare boundary classes between two contact maps
+says: >-
+  Runs Bioconductor TADCompare on raw cis contacts and reports the package class and spectral scores for each
+  returned boundary. Counts and shares use the returned rows as the denominator. Select two maps in order
+  or select maps of two conditions to sum their raw pixels within each condition before classification. It says how
+  boundaries change between the two maps: non-differential, shifted, merged, split, strength changed or complex
+  (Cresswell and Dozmorov 2020), where boundary_retention and boundary_consensus_retention say only kept or not.
+read_first:
+  - 'The classes are of one ordered map pair (two maps, or two conditions'' maps summed). Replicate support is not part of them: run it on registered replicate pairs too, or read the kept/condition-specific counts over replicates in boundary_consensus_retention beside it.'
+user_says: [TADCompare, differential TAD boundary classes, shifted split merged complex boundaries, boundary strength classes,
+  how boundaries change, boundary changes between conditions, TAD boundary changes, compare TAD boundaries between conditions,
+  boundary comparison between conditions, differential boundaries, gained and lost boundaries, boundary gains and losses,
+  shifted boundaries, merged TADs, split TADs, boundary strength change]
+per: group
+recipe: tadcompare_boundary_classes.py
+image: bioconductor-tadcompare-1.20.0
+inputs: {maps: "two registered maps in order or registered maps from two conditions"}
+outputs:
+  boundaries:
+    file: boundaries.tsv
+    columns: {condition_a: matrix 1 condition, condition_b: matrix 2 condition, chrom: chromosome, Boundary: package boundary coordinate in bp, Type: package class, Differential: package label, Enriched_In: package map label, Gap_Score: package gap score, TAD_Score1: matrix 1 score, TAD_Score2: matrix 2 score}
+  counts: {file: type_counts.tsv, columns: {Type: package class, Count: returned rows, share: fraction of all returned rows, n_boundaries: all returned rows}}
+summary: null
+cost: {cores: 1, minutes_per_sample_100kb: 2}
+parameters:
+  resolution: {default: nearest, nearest: {target: 50000}, type: int, level: question, source: 'TADCompare 1.20.0 vignette, 50 kb worked example and the old library target: the shared layer nearest 50 kb'}
+  chroms: {default: all, level: question, source: 'old pooled operator uses the intersection of map chromosomes when no list is given'}
+  reference_condition: {default: null, type: str, level: question, source: 'the old tadcompare fragment uses the control as matrix 1. With no reference specified, matrix 1 follows the selected sample order'}
+  z_thresh: {default: 2, type: float, level: convention, source: 'TADCompare 1.20.0 TADCompare() default'}
+  window_size: {default: 15, type: int, level: convention, source: 'TADCompare 1.20.0 TADCompare() default, in bins'}
+  gap_thresh: {default: 0.2, type: float, level: convention, source: 'TADCompare 1.20.0 TADCompare() default'}
+  pre_tads: {default: null, type: list, level: question, source: 'TADCompare() default calls its own boundaries. To supply intervals, give two lists of chr/start/end records in matrix order'}
+limits:
+  - Each shifted boundary contributes two rows when the package returns both positions. Missing package classes count toward the denominator.
+  - A single call gives classes for one ordered map pair. For replicate-level readings, run the measure on the registered pairs separately. Put condition-level comparisons of counts on independent units through hicrun.compare.
+  - Raw depth and pooling can affect scores. The pooled reading has one map per condition. Chromosomes the method cannot score are listed in the job notes.
+reference: 'Port of sets/core/operators/tadcompare_boundaries.R at compile-final-20261126. Calls Bioconductor TADCompare 1.20.0 TADCompare() on upper-triangle raw cis pixels and uses TAD_Frame rows. Pooling sums raw pixels as in the old tadcompare fragment. Counts now include zero rows for known absent classes.'
+sources:
+  - Cresswell K.G. and Dozmorov M.G. 2020, Frontiers in Genetics 11:158
+  - Bioconductor TADCompare 1.20.0, Input_Data and Running TADCompare vignettes
+migrated_from: {file: sets/core/measures/tadcompare_boundary_classes.yaml, tag: compile-final-20261126}
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/fix-round/methods/golden/tadcompare

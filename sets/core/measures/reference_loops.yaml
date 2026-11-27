@@ -3,8 +3,8 @@ measure: reference_loops
 title: Fixed loop set
 says: 'The one set of loop positions at which strength is measured in every sample. An external loop set is used
   when given; without one, merged 5/10/25 kb HiCCUPS loops on the control condition''s pooled map (Rao 2014, Rao 2017), with cooltools dots as the single-resolution alternative, or, given registered_positions, the union of the
-  reference replicates'' registered loop calls. Each loop appears once (same chromosome pair and both starts within
-  the tolerance count as one), intrachromosomal loops only; for strength only loops whose anchor midpoints are within
+  reference replicates'' registered loop calls. Each distinct BEDPE coordinate appears once by default,
+  intrachromosomal loops only; for strength only loops whose anchor midpoints are within
   [min_distance, max_distance] are then kept. With union_strength and sample_loop_calls enabled, the union of
   full-depth calls is delivered as a parallel source of positions. Both sets use full-depth calls.'
 user_says:
@@ -56,7 +56,8 @@ qualifiers:
 - view
 - match_tolerance_bins
 fixed:
-  deduplication: same chromosome pair and both starts within the tolerance (ends included) count as one loop; the
+  # library choice [A300]
+  deduplication: identical BEDPE coordinates count as one loop by default; the
     first in input order is kept
   used: intrachromosomal loops only
   loop source: 'The dataset''s registered loop calls when every selected sample has them (default, registered_sample_loops);
@@ -241,22 +242,28 @@ parameters:
       tool: cooltools
       version: 0.7.0
       where: 'dots lambda_bin_fdr=0.1 (the default): FDR within each lambda bin'
+  collapse_tolerance_bins:
+    level: runtime_slot
+    default: null
+    source: {library: Fixed positions use exact BEDPE coordinate identity.}
+    alternatives:
+    - value: 1
+      source: {library: Former collapse of starts within one bin can reduce the number of fixed positions.}
   match_tolerance_bins:
     level: runtime_slot
-    default: 1
-    source:
-      library: two loops count as one when both starts are at most this many bins apart (ends included); one bin is the
-        precision of a call; part of the id
+    default: null
+    source: {tool: Juicer, version: 1.22.01, where: 'Juicer Tools 1.22.01 CompareLists.java constructor line 52 and compareTwoLists lines 139–153. Feature2DList.java getIntersection lines 137–158 delegates to Feature2D.java equals lines 463–468, which require matching chromosomes and at most 10,000 bp difference at all four endpoints by default.'}
+    alternatives:
+    - value: 1
+      source: {library: Former matching radius. At 25 kb resolution this matches starts up to 25 kb apart.}
   min_distance:
     level: runtime_slot
-    default: 100000
-    source:
-      library: distance range of the loops measured (closed interval between the anchor midpoints); no field standard
+    default: null
+    source: {tool: Juicer, version: 1.22.01, where: APA -n defaults to 30 bins at the measured resolution}
   max_distance:
     level: runtime_slot
-    default: 2000000
-    source:
-      library: distance range of the loops measured (closed interval between the anchor midpoints); no field standard
+    default: null
+    source: {tool: Juicer, version: 1.22.01, where: APA has no upper distance by default}
   loop_domain_max_offset:
     level: profile_overridable
     default: 50000

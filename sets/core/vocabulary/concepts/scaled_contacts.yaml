@@ -1,0 +1,8 @@
+name: scaled_contacts
+type: list[string]
+unit: switch
+means: Equal-total scaled contacts at the same pairs.
+choices: [[], [enabled]]
+defaults:
+  default: []
+switch: true

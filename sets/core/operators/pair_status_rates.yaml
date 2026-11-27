@@ -14,7 +14,7 @@ operators:
         type: metric_table
         files: [result/pair_status_rates]
         headline:
-          columns: [sample_a, sample_b, flagged, frac_retained, frac_lost, retained_minus_lost, p_retained_above_lost]
+          columns: [sample_a, sample_b, flagged, frac_retained, frac_lost, retained_minus_lost, p_retained_above_lost, p_floor]
           rows: {flagged: both}
           note: 'One row per sample pair and reading'
     params:
@@ -37,3 +37,5 @@ operators:
       differs:
       - 'Positions are A''s own calls, not calls on the pooled control map; counted per loop (both ends / either end), not per anchor.'
       - 'No random-position floor (the random expectation from shifting both loop ends in the same direction is not connected yet).'
+      notes:
+      - One thousand randomizations follows Crane et al. 2015 (PMC4498965) and Nakato et al. 2023 (PMC10509244). The one-sided empirical p floor is 1/(B+1) for B draws (Phipson and Smyth 2010).

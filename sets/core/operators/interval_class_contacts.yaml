@@ -34,7 +34,7 @@ operators:
         count: {min: 0}
         basis: 'Each sample''s trans expected (contact_type trans), needed with trans.'
       class_sets:
-        type: peak_set
+        type: [peak_set, domain_set]
         count: {min: 0, max: 2}
         basis: 'The one or two interval sets whose bins are the classes, in the order named (first X, second Y).'
     outputs:
@@ -42,7 +42,7 @@ operators:
         type: metric_table
         files: [result/interval_class_contacts/*/summary.parquet, result/interval_class_contacts/*/summary.tsv]
         headline:
-          columns: [sample, metric, contact, low_bp, high_bp, value, observed_over_shuffled, shuffle_p]
+          columns: [sample, metric, contact, low_bp, high_bp, value, observed_over_shuffled, shuffle_p, p_floor]
           note: 'value is the mean O/E of the class pair (metric) in that range; observed_over_shuffled is the same over
             its shuffled-position mean'
       regions:
@@ -103,3 +103,5 @@ operators:
         SIMA''s column 13 is r / n.'
       - 'The draws are numpy default_rng(random_seed) and the same for every sample, so the controls of two samples are
         the same positions; SIMA draws with Perl rand() per domain pair and run.'
+      notes:
+      - One thousand randomizations follows Crane et al. 2015 (PMC4498965) and Nakato et al. 2023 (PMC10509244). The one-sided empirical p floor is 1/(B+1) for B draws (Phipson and Smyth 2010).

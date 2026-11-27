@@ -155,11 +155,9 @@ parameters:
   window:
     level: runtime_slot
     multiple_of: bin_size
-    default:
-    - 200000
-    - 500000
+    default: [200000]
     source:
-      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+      library: 'insulation windows of the boundary family (cooltools insulation window); swept, part of the id. 200 kb is a library choice; 500 kb is Crane 2015''s insulation square (Methods, TAD Calling (Insulation Square Analysis))'
     alternatives:
     - value:
       - 100000

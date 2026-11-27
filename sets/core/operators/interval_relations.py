@@ -23,12 +23,15 @@ def content_name(obj):
 # test as a bool and is gone.
 def match_counts(query, reference, tolerance):
     counts = np.zeros(len(query), dtype=np.int64)
-    for chrom in query.chrom.unique():
-        ids = np.flatnonzero(query.chrom.to_numpy() == chrom)
-        starts = np.sort(reference.loc[reference.chrom == chrom, "start"].to_numpy())
-        x = query.iloc[ids].start.to_numpy()
-        counts[ids] = (np.searchsorted(starts, x + tolerance, side="right")
-                       - np.searchsorted(starts, x - tolerance, side="left"))
+    reference_starts = {chrom: np.sort(rows.to_numpy())
+                        for chrom, rows in reference.groupby('chrom', observed=True, sort=False).start}
+    query_starts = query.start.to_numpy()
+    for chrom, ids in query.groupby('chrom', observed=True, sort=False).indices.items():
+        if chrom in reference_starts:
+            starts = reference_starts[chrom]
+            x = query_starts[ids]
+            counts[ids] = (np.searchsorted(starts, x + tolerance, side="right")
+                           - np.searchsorted(starts, x - tolerance, side="left"))
     return counts
 
 
@@ -119,6 +122,7 @@ def boundary_outputs(ctx, lefts, rights, operation, tolerance, facts, key, flank
                                         'classification': name}
                 for side, frame, counts in [('reference', reference, r_counts), ('query', queried, q_counts)]:
                     tables['matches'].append(named(frame, query).assign(boundary_index=np.arange(len(frame)),
+                        # library choice [A373]
                         side=side, n_matches=counts, classification=np.where(counts > 0,
                             'retained', 'lost' if side == 'reference' else 'new')))
                 for name, value in dict(n_reference=len(reference), n_query=len(queried),
@@ -139,10 +143,49 @@ def boundary_outputs(ctx, lefts, rights, operation, tolerance, facts, key, flank
 PAIR_BLOCK = 4_000_000
 
 
-def loop_pairs(reference, query, tolerance_bp):
+def loop_match_tolerance(params):
+    """Return the inclusive distance used when comparing two lists of loops."""
+    if params.get('tolerance_bp') is not None:
+        return params['tolerance_bp']
+    if params.get('match_tolerance_bins') is not None:
+        return params['match_tolerance_bins'] * params['bin_size']
+    return 10_000
+
+
+def loop_match_options(params):
+    """CompareLists 1.22.01 uses all four endpoints. Explicit tolerances retain start-distance matching."""
+    return dict(tolerance_bp=loop_match_tolerance(params),
+                match_ends=params.get('tolerance_bp') is None and params.get('match_tolerance_bins') is None)
+
+
+def loop_anchor_widths(frames):
+    return {int(width) for frame in frames for side in (1, 2)
+            for width in (frame[f'end{side}'] - frame[f'start{side}']).unique() if width > 0}
+
+
+def loop_matching_reading(widths, tolerance_bp, match_ends):
+    """Say what the distance means on the anchor grids actually present in the compared lists."""
+    widths = sorted(widths)
+
+    def size(value):
+        return f'{value // 1000} kb' if value % 1000 == 0 else f'{value} bp'
+
+    radius = size(tolerance_bp)
+    geometry = 'starts and ends' if match_ends else 'starts'
+    clauses = [f'Loop matching allows {radius} at the {geometry} of both anchors.']
+    if widths:
+        clauses.append('Anchor widths in the compared lists are ' + ', '.join(map(size, widths)) + '.')
+        for width in widths:
+            bins = tolerance_bp // width
+            reading = 'identical starts' if bins == 0 else f'up to {bins} bin{"s" if bins != 1 else ""} apart'
+            clauses.append(f'{radius} = {reading} at {size(width)} on the same grid.')
+    return ' '.join(clauses)
+
+
+def loop_pairs(reference, query, tolerance_bp, *, match_ends=False):
     """Loop index pairs: same chrom1 and chrom2, both anchor starts within tolerance (inclusive), all matches.
 
-    Rows (i, j, distance) sorted by (i, j), the Chebyshev distance of the two start pairs, on a RangeIndex. Per
+    Rows (i, j, distance) sorted by (i, j). Distance is the largest compared endpoint difference. Per
     (chrom1, chrom2) the query loops are sorted by start1 and each reference loop is compared only with those whose
     start1 lies within the tolerance (a searchsorted window), then the start2 condition is applied: memory follows
     the pairs that are near on start1, not the square of the loops on a chromosome pair (the join on the chromosomes
@@ -154,6 +197,7 @@ def loop_pairs(reference, query, tolerance_bp):
     r_start1, r_start2, q_start1, q_start2 = (frame[column].to_numpy() for frame, column in
                                               [(reference, 'start1'), (reference, 'start2'),
                                                (query, 'start1'), (query, 'start2')])
+    ends = [(reference[column].to_numpy(), query[column].to_numpy()) for column in ('end1', 'end2')] if match_ends else ()
     found = []
     for g in np.intersect1d(np.unique(r_group), np.unique(q_group)):
         r_ids, q_ids = np.flatnonzero(r_group == g), np.flatnonzero(q_group == g)
@@ -173,6 +217,8 @@ def loop_pairs(reference, query, tolerance_bp):
             offset = np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n) + np.repeat(low[a:b], n)
             j = q_ids[offset]
             distance = np.maximum(np.abs(r_start1[i] - q_start1[j]), np.abs(r_start2[i] - q_start2[j]))
+            for ref_end, query_end in ends:
+                distance = np.maximum(distance, np.abs(ref_end[i] - query_end[j]))
             near = distance <= tolerance_bp
             found.append((i[near], j[near], distance[near]))
     if not found:
@@ -184,7 +230,7 @@ def loop_pairs(reference, query, tolerance_bp):
     return pd.DataFrame({'i': i[order].astype(np.int64), 'j': j[order].astype(np.int64), 'distance': distance[order]})
 
 
-def loop_outputs(ctx, lefts, rights, tolerance, facts, key, chroms=(), n_classes=0, ident=None):
+def loop_outputs(ctx, lefts, rights, tolerance, facts, key, chroms=(), n_classes=0, ident=None, *, match_ends=False):
     """Retained/new loops by query, lost by reference; rows and columns copied from the input loop sets.
     Also the retention of the reference loops by length class (length_classes)."""
     tables = {name: [] for name in LOOP_SETS}
@@ -194,7 +240,7 @@ def loop_outputs(ctx, lefts, rights, tolerance, facts, key, chroms=(), n_classes
     for ref in lefts:
         for query in rights:
             reference, queried = (loop_table(obj, chroms) for obj in (ref, query))
-            pairs = loop_pairs(reference, queried, tolerance)
+            pairs = loop_pairs(reference, queried, tolerance, match_ends=match_ends)
             classes += [dict(left_sample=ref.facts.get('sample'), left_condition=ref.facts.get('condition'),
                              sample=query.facts.get('sample'), condition=query.facts.get('condition'),
                              tolerance_bp=tolerance, **row)
@@ -242,20 +288,26 @@ def features(obj, chroms=()):
 def relation_pairs(left, right, operation, tolerance_bp=0, min_overlap_bp=1):
     """Return indices and geometric measurements, including unmatched left rows."""
     rows = []
+    right_groups = right.groupby('chrom', observed=True, sort=False).indices if operation == 'match' else {}
     for chrom, group in left.groupby('chrom', sort=False):
-        candidates = right.loc[right.chrom.eq(chrom)]
+        candidates = (right.iloc[right_groups.get(chrom, [])] if operation == 'match'
+                      else right.loc[right.chrom.eq(chrom)])
         if candidates.empty:
             rows.extend((i, None, None, None) for i in group.index)
             continue
         if operation == 'match':
             ordered = candidates.sort_values('start', kind='stable')
             starts = ordered.start.to_numpy()
-            for i, row in group.iterrows():
-                lo = np.searchsorted(starts, row.start - tolerance_bp, side='left')
-                hi = np.searchsorted(starts, row.start + tolerance_bp, side='right')
-                hits = ordered.iloc[lo:hi]
-                rows.extend((i, j, None, abs(int(row.start - hit.start))) for j, hit in hits.iterrows())
-                if hits.empty:
+            ids = ordered.index.to_numpy()
+            # Python scalars keep the distance bounds from wrapping at the coordinate dtype's limit.
+            x = group.start.to_numpy(dtype=object)
+            first = np.searchsorted(starts, x - tolerance_bp, side='left')
+            last = np.searchsorted(starts, x + tolerance_bp, side='right')
+            for i, start, lo, hi in zip(group.index, x, first, last):
+                if lo < hi:
+                    rows.extend((i, j, None, abs(int(start - other)))
+                                for j, other in zip(ids[lo:hi], starts[lo:hi]))
+                else:
                     rows.append((i, None, None, None))
         elif operation == 'overlap':
             pairs = bioframe.overlap(group, candidates, how='left', return_index=True,
@@ -336,6 +388,8 @@ def run(ctx, inputs, params):
                        stats={'n_intervals': len(frame), 'unused_params': unused(operation, False)})
     loop_match = operation == 'match' and bool(inputs.get('left_loops') or inputs.get('right_loops')
                                                or inputs.get('right_registered_loops'))
+    match_ends = params.get('match_ends', False)
+    loop_widths = set()
     n_right_loops = len(inputs.get('right_loops', [])) + len(inputs.get('right_registered_loops', []))
     if loop_match and (len(inputs.get('left_loops', [])) != len(lefts) or n_right_loops != len(rights)):
         raise ValueError('match pairs loop sets only with loop sets (both anchors); '
@@ -360,7 +414,9 @@ def run(ctx, inputs, params):
                 reference, queried = (loop_table(obj, chroms) for obj in (left, right))
                 require_shared_chroms(reference.rename(columns={'chrom1': 'chrom'}),
                                       queried.rename(columns={'chrom1': 'chrom'}), describe(left), describe(right))
-                pairs = loop_pairs(reference, queried, tolerance)
+                if 'match_ends' in params:
+                    loop_widths.update(loop_anchor_widths((reference, queried)))
+                pairs = loop_pairs(reference, queried, tolerance, match_ends=match_ends)
                 hits = pairs.groupby('i')
                 for i in range(len(reference)):
                     found = hits.get_group(i) if i in hits.groups else pairs.iloc[:0]
@@ -403,8 +459,8 @@ def run(ctx, inputs, params):
                  tolerance_bp=tolerance,
                  retained_universe='query loops' if loop_match else 'query boundaries',
                  lost_universe='reference loops' if loop_match else 'reference boundaries',
-                 matching=('same chrom1/chrom2; both anchor starts within inclusive tolerance; all matches; '
-                           'distance_bp is the larger anchor distance') if loop_match else
+                 matching=('same chrom1/chrom2; both anchor ' + ('starts and ends' if match_ends else 'starts') +
+                           ' within inclusive tolerance; all matches; distance_bp is the largest endpoint distance') if loop_match else
                           'same chromosome; inclusive start-distance; all matches' if operation == 'match'
                           else 'BED0 half-open intervals; all overlaps / closest interval')
     key = params.get('result_key') or f"{operation}_d{tolerance}_f{params['flank_bp']}"
@@ -422,10 +478,12 @@ def run(ctx, inputs, params):
                                                 operation, tolerance, facts, key, params['flank_bp'], ident)
     loop_files, loop_identities, loop_stats = loop_outputs(
         ctx, lefts if loop_match else [], rights if loop_match else [], tolerance, facts, key,
-        chroms, params.get('length_classes', 0), ident)
+        chroms, params.get('length_classes', 0), ident, match_ends=match_ends)
     return outputs(files={'relations': path, 'intervals': intervals, **files, **loop_files},
                    facts={'relations': facts, 'intervals': facts, **identities, **loop_identities},
                    stats={'n_relations': len(result), **stats, **loop_stats,
                           # match_tolerance_bins replaces tolerance_bp: the delivered row gives the bp used.
                           **({'effective_params': {'tolerance_bp': tolerance}} if tolerance != params['tolerance_bp'] else {}),
-                          'unused_params': unused(operation, loop_match)})
+                          'unused_params': unused(operation, loop_match),
+                          **({'settings': {'Loop matching': loop_matching_reading(loop_widths, tolerance, match_ends)}}
+                             if loop_match and 'match_ends' in params else {})})

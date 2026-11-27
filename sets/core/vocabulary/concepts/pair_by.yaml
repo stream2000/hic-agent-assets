@@ -2,7 +2,7 @@ name: pair_by
 type: string
 unit: rule name
 means: 'How compared samples are paired with control samples when paired_controls is not given: registry (the
-  default) reads the registry''s paired_control, else the shared batch; replicate pairs each compared sample with
+  default) reads the registry''s paired_control, else a shared biological unit; replicate pairs each compared sample with
   the selected control sample of the same registered replicate number. replicate is an assumption the registry
   does not state (replicate 1 of a treatment need not have been made with replicate 1 of the control), so it is
   used only when asked, and the plan page and the cards say the pairs are assumed. A sample whose replicate number

@@ -1,0 +1,48 @@
+name: interval_class_overlap
+title: Overlap of interval annotations (NADs, LADs, peaks) with each class of a partition
+says: >-
+  How much of an interval annotation (a BED: lamina- or nucleolus-associated domains, a peak set) falls in each
+  class of a partition (subcompartments, or A/B by the sign of E1): the bases in the class, fold_share = the class's
+  share of the annotation over its share of the covered genome, and fold_null = the bases over their mean when the
+  class labels are rotated by a random offset along each chromosome, with an empirical two-sided p and BH q.
+read_first:
+  - 'fold_null and its p keep the classes'' own runs along the chromosome; fold_share treats bases as independent and is larger whenever both are clustered.'
+  - 'An annotation from another cell type describes that cell type, not the sample.'
+robust: 'fold_null with its p (spatial structure kept).'
+user_says: [NAD enrichment by subcompartment, lamina association by class, LAD overlap per compartment, OverlapEnrichment, fold enrichment of NADs, nucleolus association]
+per: sample
+recipe: interval_classes.py
+image: custardpy-3.6.1
+inputs: {track: 'a class table (subcompartment_states bins or segments; classes=labels) or the sample''s E1 table (classes=sign)', annotations: 'named files: {name: BED}, the same intervals for every sample'}
+outputs:
+  overlap: {file: overlap.tsv, columns: {annotation: name, class: class, class_bp: bases of the class, genome_share: class bases / all class bases, covered_bp: annotation bases in the class, fold_share: ChromHMM fold, null_mean: mean covered bases over the random placements, fold_null: covered_bp / null_mean, p: two-sided empirical, q: Benjamini-Hochberg over the table}}
+  class_intervals: {file: class_intervals.tsv}
+summary: {table: overlap, columns: [annotation, class, covered_bp, fold_share, fold_null, q]}
+cost: {cores: 1, minutes_per_sample_100kb: 2}
+parameters:
+  classes:
+    default: labels
+    choices: [labels, sign]
+    level: question
+    source: 'labels: the classes in track_column (subcompartment_states class)'
+    alternatives: {sign: 'A = E1 > 0, B = E1 < 0 from an E1 table'}
+  track_column: {default: class, type: str, level: convention, source: 'subcompartment_states bins; E1 for an E1 table'}
+  null_draws: {default: 1000, type: int, level: convention, source: 'library: 1,000 placements (regioneR permTest default ntimes is 100), two-sided p floor 2/1001', alternatives: {100: 'for a quick look (p floor 2/101)'}}
+  seed: {default: 0, type: int, level: convention, source: 'seed of the random placements, for reproducibility'}
+limits:
+  - The random placement shifts each class along the classified rows of each chromosome (runs kept), so the null is the rest of the partition; annotation bases in unclassified bins (sparse trans rows, centromere flanks) count on neither side.
+  - An annotation from another cell type (HeLa NADs, fibroblast LADs) describes that cell type, not the sample.
+  - fold_share counts only the annotation bases inside some class; annotation bases in unclassified bins are left out of both sides.
+sources:
+  - Ernst J. and Kellis M. 2012, Nat Methods 9:215-216 (ChromHMM OverlapEnrichment)
+  - Gel B. et al. 2016, Bioinformatics 32:289-291 (regioneR circularRandomizeRegions)
+  - Rao S.S.P. et al. 2014, Cell 159:1665-1680, Extended Experimental Procedures V.b.2
+migrated_from:
+  file: sets/core/measures/interval_class_enrichment.yaml (operators chromhmm_overlap_enrichment and association_null) and the overlap part of sets/core/measures/subcompartment_profile.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'the ChromHMM fold is computed directly (covered-base arithmetic) instead of running ChromHMM 1.28; checked against its golden output'
+    - 'one set of random offsets per draw and chromosome is shared by all classes and annotations'
+    - 'the null shifts the class along the classified bins of each chromosome, not the whole chromosome: on GM12878 the whole-chromosome shift put the classes onto unclassified, NAD-rich centromere flanks and gave C5 fold 1.14 (q 0.71) against a share fold of 2.95, a contradiction a reader cannot resolve'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/interval_class_enrichment

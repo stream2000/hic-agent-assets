@@ -1,0 +1,8 @@
+name: pc1_label_sets
+type: list[string]
+unit: external set names
+means: 'The registered compartment label sets read as the profiled samples'' tracks (pc1_samples) with
+  compartment_source=registered_labels and the profiles on: one per sample, as for reference_label_sets. Empty
+  otherwise.'
+defaults:
+  default_from: compartment_labels.for:pc1_samples

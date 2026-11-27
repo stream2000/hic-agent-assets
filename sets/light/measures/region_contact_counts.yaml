@@ -1,0 +1,65 @@
+name: region_contact_counts
+title: Raw Hi-C contacts within a region and across its borders (cis and trans)
+says: >-
+  Raw contacts of a region (for example a domain) per sample: inside it, from it to the rest of its chromosome
+  (external cis) and from it to other chromosomes (external trans), each contact counted once. Inside is split into
+  contacts between different positions (off-diagonal) and contacts within one bin (the diagonal). Every count is given
+  per million of all map contacts (the TAD-as-a-probe normalisation) and per million of the map's contacts of its own
+  kind (cis or trans), with the map's cis share beside them.
+read_first:
+  - 'The diagonal (contacts inside one bin) is the largest and least specific part of "inside"; it can move the other way from the off-diagonal part. Read internal_off_diagonal for contacts between positions of the region.'
+  - 'Per million of all contacts, every rate moves when the map''s trans share moves (a library property as well as biology); a direction that holds per million of the same kind (cis or trans) does not come from that share.'
+robust: 'internal_off_diagonal and the same-kind rates (per million cis, per million trans), read beside cis_share; region_windows plus1 / minus1 for the edge bins.'
+user_says: [contacts inside a domain, contacts within and across a TAD, internal versus external contacts of a region,
+  contacts per million within a region, intra-domain contacts, TAD as a probe, region contact counts]
+per: sample
+recipe: region_counts.py
+image: custardpy-3.6.1
+inputs: {map: 'the sample''s map (raw counts are read)', region_set: 'optional: a BED file of regions counted beside the regions parameter'}
+outputs:
+  counts: {file: counts.tsv, columns: {region: chrom:start-end as given, region_window: midpoint (as given) / plus1 / minus1 (edges one bin out / in), internal: raw contacts with both ends in the region (diagonal included), internal_diagonal: both ends fewer than off_diagonal_from bins apart, internal_off_diagonal: the rest of internal, external_cis: one end in it and one elsewhere on its chromosome, external_trans: one end on another chromosome, total / total_cis / total_trans: the map's contacts, cis_share: total_cis / total, '*_per_million': per million of total, '*_per_million_cis': per million of total_cis, external_trans_per_million_trans: per million of total_trans, internal_over_external: internal / (external cis + external trans), internal_off_diagonal_over_external: the same without the diagonal, n_bins: bins in the region}}
+  summary: {file: summary.tsv, columns: {region: the summary region}}
+summary: {table: summary, columns: [internal_off_diagonal_per_million_cis, internal_off_diagonal_per_million, internal_per_million, external_cis_per_million_cis, external_cis_per_million, external_trans_per_million_trans, external_trans_per_million, cis_share, internal_off_diagonal_over_external, internal_over_external]}
+cost: {cores: 1, minutes_per_sample_100kb: 3}
+parameters:
+  resolution: {default: finest, type: int, level: question, source: 'finest = the finest layer every sample has: the finest grid is closest to counting read ends', alternatives: {40000: 'when the finest layer is very sparse or slow for a large region: a domain-scale layer; the edge bins then weigh more (read plus1 / minus1)'}}
+  regions: {default: [], type: list, level: question, source: 'the caller''s regions, chrom:start-end in bp (or [chrom, start, end])'}
+  off_diagonal_from:
+    default: 1
+    type: int
+    level: convention
+    source: 'contacts with both ends in one bin are the diagonal; any two different bins are off-diagonal (the smallest split a binned map allows)'
+    alternatives: {2: 'when the first off-diagonal is also dominated by short-range ligation products at a fine layer: the diagonals cooler balance and cooltools leave out by default (ignore_diags 2)'}
+  membership:
+    default: midpoint
+    choices: [midpoint, any_overlap]
+    level: convention
+    source: 'Chandra et al. 2015 Supplement p. 2 (TAD as a probe): bin midpoints approximate read-end membership'
+    alternatives: {any_overlap: 'when the region is only a few bins long and should keep its partial edge bins'}
+  region_windows:
+    default: [midpoint]
+    type: list
+    level: convention
+    source: 'the regions as given'
+    alternatives: {'[midpoint, plus1, minus1]': 'when a change is small or the region is short: every region also one bin wider and one bin narrower, the sensitivity to the edge bins'}
+  summary_region: {default: null, type: str_or_null, level: question, source: 'null = the first region; the region whose per-sample values go to compare'}
+limits:
+  - Raw counts at bins approximate counting read ends; the edge bins decide part of the internal and external counts (read region_windows plus1 / minus1 when a change is small).
+  - The rates depend on which contacts the map kept (filters, duplicates); compare maps made the same way.
+  - Counts are raw, so a region's coverage (mappability, copy number) moves them; nothing is balanced or divided by an expected.
+  - One region's counts per sample go to compare; other regions are in counts.tsv (call once per region to compare them).
+sources:
+  - Chandra T. et al. 2015, Cell Rep 10:471-483 (Supplemental Information p. 2, TAD as a probe; normalisation to total reads)
+  - Abdennur N. & Mirny L. 2020, Bioinformatics 36:311-316 (cooler raw pixels)
+migrated_from:
+  file: sets/core/measures/region_contact_counts.yaml (operator region_contact_counts)
+  tag: compile-final-20261126
+  changes:
+    - 'numerics carried over unchanged: membership, the one pass over stored pixels, rates and ratio, the one-bin edge windows'
+    - 'all windows in one counts table with a region_window column (was two tables: samples and samples_shifted)'
+    - 'the condition-mean table is dropped (D151): compare reads the per-sample summary; the domain branch (insulation domains called inside windows) is not carried over'
+    - 'regions can also come from a BED file (region_set input)'
+    - 'resolution default finest (the finest shared layer), as the old library'
+    - 'fix round 11-27: internal split into the diagonal (same bin) and off-diagonal parts, and the map''s cis and trans totals with same-kind rates, from the same pass; the old columns are unchanged. In a recorded analysis the same-bin part grew while contacts between positions of the domain fell, and the trans direction flipped with the denominator; both splits are what analysts built by hand'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/region_contact_counts

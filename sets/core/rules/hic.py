@@ -48,7 +48,7 @@ def declared(value):
         if problem:
             raise ValueError(f'depth_rule compares: {problem}')
     return {'sensitive': bool(value.get('sensitive')), 'basis': value.get('basis'), 'compares': compares,
-            'default_draws': value.get('default_draws', True)}
+            'default_draws': bool(value.get('default_draws'))}
 
 
 def pairs(groups, reference, values, compares=()):
@@ -195,43 +195,60 @@ def _beyond(c):
             f"{' (' + c['baseline'] + ')' if c.get('baseline') else ''} ({_ratio(c, 'within')})")
 
 
-def _no_baseline_gap(c):
-    """A measured gap in a comparison without a replicate depth baseline."""
-    cross = c['cross']
-    if c['within'] is not None or cross is None or cross <= 1:
-        return None
-    if not c['stored']:
-        ratio = _x(cross) if _x(cross) != '1.00x' else f'{cross}x'
-    elif c.get('cross_value') is not None:
-        ratio = f"{c['cross_value']:.1f}x ({STORED})"
-    else:
-        ratio = f'at least {_x(cross)} (a bound from the stored .hic cis matrix sums)'
-    return f"for {c['what']}, compared depths differ by {ratio} and there is no replicate pair to measure depth variation"
+def _contacts(samples, depths, bases):
+    """'C1 1,200,000, T1 400,000' of the samples, in order: the raw cis contacts, or the stored .hic cis matrix sums (said so);
+    a depth that could not be read says unknown."""
+    def one(s):
+        n = depths.get(s)
+        if n is None:
+            return f'{s} unknown'
+        return f'{s} {n:,}' + ('' if bases.get(s, RAW_CIS) == RAW_CIS else ' (stored .hic cis matrix sum)')
+    return ', '.join(one(s) for s in samples)
 
 
-def reason(param, d, requested, off, checked, no_baseline):
+def differ(c):
+    """Whether the compared pairs of one comparison (coverage()) certainly differ in depth: the ratio of the numbers the maps
+    store, else its lower bound, above 1. Unread depths do not differ as far as the rule knows."""
+    if c['unknown'] and c['cross'] is None:
+        return False
+    ratio = c['cross_value'] if c.get('cross_value') is not None else c['cross']
+    return ratio is not None and ratio > 1
+
+
+def depth_facts(param, values, compared, depths, bases, checked, drawn=False):
+    """The facts a card prints for a depth-sensitive measure (D151): the cis contacts of the samples its verdict compares, the
+    largest depth ratio of the compared pairs against the replicate pairs (coverage()), and how the call turns equal depth on,
+    or off when the measure reads it by default (drawn). No threshold decides anything here: the agent reads the numbers and
+    the measure's basis and chooses."""
+    samples = list(dict.fromkeys(s for _, base, comp, *_ in compared for pair in base + comp for s in pair))
+    ratios = '; '.join(dict.fromkeys(_beyond(c) if c['covered'] is False else _cover(c) for c in checked))
+    head = f"cis contacts of the compared samples: {_contacts(samples, depths, bases)}; {ratios}; "
+    if drawn:
+        return head + (f"one equal-depth draw (seed 0) down to the shallowest selected sample, full depth beside it; give "
+                       f"{param}=[] to read full depth only")
+    also = ' or depth_seeds=[0] for every family' if 'depth_seeds' in values and param != 'depth_seeds' else ''
+    return head + f"to read it at equal depth give {param}=[0]{also} (one draw; more seeds, e.g. [0, 1, 2], draw more)"
+
+
+def reason(param, d, requested, off, checked, facts, drawn=False):
     """(branch, reason) of one measure: main (full depth) or depth (same depth), and why in one clause a card prints
     verbatim ("reads same depth (why: <reason>)", "full depth only this time (same depth not computed: <reason>)");
-    checked: its coverage (coverage(): one entry per comparison its verdict makes).
-    no_baseline: the reason for default draws for this measure, if applicable."""
+    checked: its coverage (coverage(): one entry per comparison its verdict makes); facts: depth_facts() of the measure;
+    drawn: a count of called features read at equal depth by default because the compared depths differ.
+    Otherwise same depth is computed only when the call asks for it (D151)."""
     basis = f" (registry basis: {d['basis']})" if d.get('basis') else ''
-    beyond = [c for c in checked if c['covered'] is False]
+    if drawn:
+        return 'depth', (f'this measure counts called features, read at equal depth by default when the compared depths '
+                         f'differ{basis}; {facts}')
     if off:
-        why = f'the call turned same depth off ({param}=[])'
-        return 'main', f'{why}. {no_baseline}' if no_baseline else why
-    if no_baseline:
-        return 'depth', no_baseline
+        return 'main', f'the call turned same depth off ({param}=[])'
     if requested and d['sensitive']:
         return 'depth', f'the call requested a same-depth reading and this measure is declared depth-sensitive{basis}'
-    if not d['default_draws']:
-        return 'main', f"full depth is this measure's default, with matched depth available on request{basis}"
     if not checked:
         return 'main', 'there is no cross-condition pair, so no depth difference enters a change'
-    if beyond and d['sensitive']:
-        return 'main', '; '.join(_beyond(c) for c in beyond)
     if not d['sensitive']:
         return 'main', f'this measure is not declared depth-sensitive{basis}'
-    return 'main', '; '.join(_cover(c) for c in checked)
+    return 'main', f'this measure is declared depth-sensitive{basis}; {facts}'
 
 
 def _has_layers(entry, required):
@@ -713,9 +730,6 @@ def hiccups_cooler_calls(args, given):
             why += (f"; {', '.join(rebalanced)} is in rebalance_samples, which changes the steps that read cooler weights: its "
                     "HiCCUPS calls use Juicer KR from its raw counts like every other sample's, so the panel keeps one caller "
                     "and one normalization")
-        if any(params.get(key) for key in ('loop_depth_seeds', 'depth_seeds')):
-            why += (". The same-depth request is not applied: HiCCUPS here reads full depth only. For the matched-depth reading "
-                    f"give hiccups_cooler_loops=[] with the seeds (cooltools dots at {bin_size} bp for every sample)")
     else:
         why = 'Per-sample cooler HiCCUPS is off for this measure, selection or view.'
         if requested and samples:
@@ -763,12 +777,14 @@ def depth_seeds(args, given):
     depth-sensitive (`rule`, the template's depth_rule). `measured`: per seeds parameter, the engine's read of each selected
     sample's cis contacts (`depths`, with the `bases` they are counted on) and the depth ratios of the reference replicate pairs
     (`within`) and of the cross-condition pairs (`cross`), None when some depth is unknown. A measure is checked on the sample
-    pairs its own verdict compares (pairs()); the branch runs for a caller request, or for an asked depth-sensitive measure with
-    a measured gap and no replicate baseline (D119), and never when the call turned it off. `called`: the parameters the call
-    itself sets."""
+    pairs its own verdict compares (pairs()). The branch runs when the call asks for it (the family's seeds parameter or
+    depth_seeds given non-empty: those seeds, one draw [0] or more), and by default (one draw, `seeds`) only for an asked
+    count of called features (registry default_draws) whose compared depths differ (D151, 19:4x: the field compares such
+    counts at equal depth). Otherwise it is not computed: for each depth-sensitive measure the reason states the depths and
+    the ratios as facts (depth_facts), and a depth gap beyond the replicate pairs is a hint, never a trigger. `called`: the
+    parameters the call itself sets."""
     inputs = given['inputs']
     values, groups, reference, called = inputs['values'], inputs['groups'], inputs['reference'], set(inputs['called'])
-    seed_list = inputs['seeds']
     asked = set(values.get('measures') or [])
     plan, chosen = {}, {}
     for param, listed in inputs['rule'].items():
@@ -778,19 +794,20 @@ def depth_seeds(args, given):
         family, depths, bases = measured['family'], measured['depths'], measured['bases']
         within, cross = measured['within'], measured['cross']
         every = {m: declared(v) for m, v in listed.items()}
-        checked = {m: coverage(depths, pairs(groups, reference, values, d['compares']), bases) for m, d in every.items()}
+        compared = {m: pairs(groups, reference, values, d['compares']) for m, d in every.items()}
+        checked = {m: coverage(depths, compared[m], bases) for m in every}
         named = {m: d for m, d in every.items() if not asked or m in asked}
         supplied = next((key for key in (param, 'depth_seeds') if key in called), None)
         off = supplied is not None and not values.get(supplied)
-        no_baseline = {}
-        for m, d in named.items():
-            if d['sensitive'] and d['default_draws']:
-                gaps = dict.fromkeys(gap for c in checked[m] if (gap := _no_baseline_gap(c)))
-                if gaps:
-                    no_baseline[m] = '. '.join((f'{m} is declared depth-sensitive', *gaps))
-        default_reason = '. '.join(no_baseline.values())
         requested = bool(named and supplied and not off)
-        seeds = seed_list if requested or (no_baseline and not off) else []
+        # a count of called features (registry default_draws, Rao 2014 / Forcato 2017 / Zufferey 2018 on the measure) reads
+        # equal depth by default whenever the compared depths differ: one draw, seed 0 (D151, 19:4x); nothing else draws unasked
+        counts = sorted(m for m, d in named.items() if d['sensitive'] and d['default_draws'] and any(map(differ, checked[m])))
+        seeds = list(values[supplied]) if requested else list(inputs['seeds']) if counts and not off else []
+        automatic = bool(seeds and not requested)
+        drawn = set(counts) if automatic else set()
+        facts = {m: depth_facts(supplied or param, values, compared[m], depths, bases, checked[m], m in drawn)
+                 for m, d in every.items() if d['sensitive'] and checked[m]}
         comparisons = [c for m in named for c in checked[m]]
         hit = sorted(m for m, d in named.items() if d['sensitive'] and
                      any(c['covered'] is False for c in checked[m]))
@@ -798,42 +815,40 @@ def depth_seeds(args, given):
         if hit and supplied is None and not seeds:
             gap = '; '.join(dict.fromkeys(_beyond(c) for m in hit for c in checked[m] if c['covered'] is False))
             hint = gap + ', and ' + ', '.join(hit) + (' is' if len(hit) == 1 else ' are') + ' declared depth-sensitive'
+        sensitive = sorted(m for m, d in named.items() if d['sensitive'] and m in facts)
         if requested:
-            why = f'the call set {supplied}={seed_list}'
+            why = f'the call set {supplied}={seeds}'
         elif off:
             why = f'the call set {supplied}=[]'
-        elif seeds:
-            why = default_reason
+        elif automatic:
+            why = (', '.join(counts) + (' counts' if len(counts) == 1 else ' count') + ' called features and '
+                   + ('reads' if len(counts) == 1 else 'read') + ' equal depth by default, the compared depths differing; '
+                   + '; '.join(dict.fromkeys(facts[m] for m in counts)))
         elif not named:
             why = 'no asked measure of this family has a same-depth reading'
         elif not comparisons:
             why = 'no sample of another condition is compared with the reference'
-        elif hint:
-            why = hint
-        elif named and all(not d['default_draws'] for d in named.values()):
-            why = 'the named measures default to full depth and offer matched depth on request'
+        elif sensitive:
+            why = (', '.join(sensitive) + (' is' if len(sensitive) == 1 else ' are') + ' declared depth-sensitive; '
+                   + '; '.join(dict.fromkeys(facts[m] for m in sensitive)))
         elif any(c['unknown'] for c in comparisons):
             why = '; '.join(dict.fromkeys(_cover(c) for c in comparisons if c['unknown']))
             unknown = ', '.join(s for s, count in depths.items() if count is None)
             if unknown:
                 why += f' ({unknown})'
-        elif any(c['covered'] is False for c in comparisons):
-            why = 'no asked measure with a depth gap beyond the baseline is declared depth-sensitive'
         else:
-            why = '; '.join(dict.fromkeys(_cover(c) for c in comparisons))
-        if supplied and default_reason:
-            why = f'{why}. {default_reason}'
+            why = 'no asked measure of this family is declared depth-sensitive'
         chosen[param] = seeds
         # every measure the family lists (a composer's added measure is computed though not asked); `asked` marks
         # the ones the seeds decision and the plan page went by
         measures = {}
         for m, d in every.items():
-            b, r = reason(supplied or param, d, requested, off, checked[m], no_baseline.get(m))
+            b, r = reason(supplied or param, d, requested, off, checked[m], facts.get(m), m in drawn)
             measures[m] = {'sensitive': d['sensitive'], 'reads': 'same depth' if b == 'depth' else 'full depth',
                            'branch': b, 'reason': r, 'asked': m in named,
                            'covered': all(c['covered'] is not False for c in checked[m]),
                            'compared': [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in c.items()} for c in checked[m]]}
-        plan[param] = {'family': family, 'seeds': seeds, 'why': why, 'automatic': bool(seeds and not requested),
+        plan[param] = {'family': family, 'seeds': seeds, 'why': why, 'automatic': automatic,
                        'covered': not any(c['covered'] is False for m in named for c in checked[m]), 'off': off,
                        'within': [round(x, 3) for x in within] if within is not None else None,
                        'cross_max': round(max(cross), 3) if cross else None,
@@ -904,11 +919,11 @@ RULES = {
         fn=registered_boundaries),
     'depth_seeds': dict(
         kind='switch', by='request',
-        says='which depth branch each family computes: fixed seeds for a requested or needed same-depth reading, else none',
+        says='which depth branch each family computes: the seeds the call gives, one draw for a count of called features whose compared depths differ, else none',
         reads=dict(facts=['cis_contacts']), fn=depth_seeds),
     'loops.hiccups_cooler_calls': dict(
         kind='switch', by='default_from', says="on when every selected sample's raw layers are in one .mcool and the loop view is chrom",
-        reads=dict(params=['measures', 'rebalance_samples', 'loop_depth_seeds', 'depth_seeds',
+        reads=dict(params=['measures', 'rebalance_samples',
                            'reference_condition', 'conditions', 'confirmed_groups', 'groups', 'exclude_samples'],
                    inputs=['selected_samples', 'mcool_layers', 'hiccups_resolutions', 'measure_parameters'],
                    facts=['registry.files.mcool.resolutions']),

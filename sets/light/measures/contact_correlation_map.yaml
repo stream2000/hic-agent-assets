@@ -1,0 +1,45 @@
+name: contact_correlation_map
+title: Pearson correlation map of a region per condition
+says: >-
+  The correlation map of one region, one map per condition (replicates merged and rebalanced): the observed/expected
+  of the region's whole chromosome and the Pearson correlation between each two of its rows; +1 means two bins have
+  the same contact profile (same compartment), -1 opposite profiles.
+read_first:
+  - 'The correlation of sparse rows rises with depth: when the maps'' cis contacts differ (maps.tsv), draw them to equal depth (equal_depth true) before comparing patterns.'
+  - 'A merged map per condition hides the replicates'' spread; draw replicates as their own maps to see it.'
+robust: 'equal-depth maps of each condition, read beside each replicate''s own map.'
+user_says: [correlation map, Pearson correlation matrix, compartment checkerboard, correlation of O/E, plaid pattern, row-by-row correlation of an O/E map]
+per: group
+recipe: correlation_map.py
+image: custardpy-3.6.1
+inputs: {maps: the maps of the conditions to draw (samples=...); group = condition}
+outputs:
+  pixels: {file: pixels.tsv, columns: {map: map label, condition: condition, chrom1/start1/end1/chrom2/start2/end2: the entry, value: Pearson r}}
+  maps: {file: maps.tsv, columns: {correlated_rows: rows of the chromosome O/E with a finite value, expected_ignore_diags: diagonals the expected masks}}
+  draws: {file: draws.tsv}
+summary: null
+cost: {cores: 2, minutes_per_sample_100kb: 2}
+parameters:
+  region: {default: null, type: str, level: question, source: 'as contact_map; required (a whole chromosome gives the whole correlation map)'}
+  region2: {default: null, type: str, level: question, source: 'a second region on the same chromosome; null = the region against itself'}
+  resolution: {default: 100000, type: int, level: question, source: 'the usual compartment resolution', alternatives: {1000000: 'for a whole-chromosome overview of a large chromosome (fewer, denser rows)'}}
+  normalization: {default: weight, choices: [weight, NONE], level: convention, source: as contact_map}
+  max_pearson_bins: {default: 6000, type: int, level: convention, source: 'memory guard: the whole chromosome is held dense, about 0.12 GB x (bins / 1000)^2 (4.4 GB at 6000 bins)'}
+  equal_depth: {default: false, type: bool, level: convention, source: 'off: the maps at full depth; maps.tsv gives each map''s cis contacts and a note says when they differ', alternatives: {true: 'when the maps'' cis contacts differ: every map drawn to the lowest cis contacts before they are compared, since a correlation of sparse rows rises with depth'}}
+  depth_seed: {default: 0, type: int, level: convention, source: library seed of the equal-depth draw}
+  figure: {default: true, type: bool, level: convention, source: 'every map on the fixed range -1 to 1'}
+limits:
+  - The correlation of sparse rows rises with depth; maps of different depth are compared at equal depth (equal_depth=true).
+  - Rows of bins the balancing masked have no correlation; entries next to the diagonal the expected masks are left out of each row.
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (Fig. 3, correlation maps)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis)
+migrated_from:
+  file: sets/core/measures/contact_correlation_map.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'equal_depth off by default (D119); the old default drew every map to the lowest cis contacts. maps.tsv gives each map''s cis contacts and equal_depth=true gives the old reading'
+    - 'resolution default 100000 (the old measure had no default)'
+    - 'the .hic route (contact_correlation_map_juicer) is not carried over'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/contact_correlation_map

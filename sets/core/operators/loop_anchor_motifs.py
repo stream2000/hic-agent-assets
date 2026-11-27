@@ -128,6 +128,7 @@ def _summarize_one(label, condition, peak_rule, distance_class, n_peaks, left, r
                n_draws=len(chance),
                random_mean=float(chance.mean()) if len(chance) else np.nan,
                random_high=float(np.quantile(chance, 0.975)) if len(chance) else np.nan,
+               random_p_floor=1 / (1 + len(chance)) if len(chance) else np.nan,
                p_above_random=float((1 + (chance >= frac).sum()) / (1 + len(chance))) if len(chance) else np.nan)
     row['reading'] = ('not_evaluable' if not n else 'convergent_beyond_random'
                       if frac > row['random_high'] else 'within_random')

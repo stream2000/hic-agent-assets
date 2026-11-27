@@ -133,14 +133,14 @@ parameters:
   site_reach_level:
     level: runtime_slot
     default: 1.0
-    source: {library: 'O/E of one is the expectation itself, no enrichment over the distance expectation, and the baseline of this measure. Neither coolpup.py nor the paper reads a stripe reach (the paper compares the traces by eye), so no standard level exists; this is a library choice.'}
+    source: {library: 'O/E of one is the expectation itself, no enrichment over the distance expectation, and the baseline of this measure. Neither coolpup.py nor the paper reads a stripe reach (the paper compares the traces by eye), so no standard level exists; this is a library choice. Searched: Vian 2018 (Zebra, STAR Methods, Automated identification of stripes) ends a stripe where its pixels stop being enriched over the flanking pixels (Poisson P < 0.05 and fold change > 1.1 against the median of the pixels 3-6 bins to either side, gaps under 5 pixels bridged, at least 9 pixels), a local-contrast rule, not a level of O/E against the distance expectation; Stripenn (Yoon 2022, Methods) finds stripe extent by image edge detection. Neither gives this level. The reading a hand-written script copies: take each direction''s mean O/E profile by distance, smooth it with a centred running mean of site_reach_window_bins bins (all bins finite), start at the highest smoothed bin, and take the first later distance whose smoothed value is at or below site_reach_level; none later = censored, the last supported distance.'}
     alternatives:
     - value: 1.05
       source: {library: 'A margin of 5 percent over the expectation; the reach is then read where the stripe is still clearly enriched and is less sensitive to a profile that drifts around one.'}
   site_reach_window_bins:
     level: runtime_slot
     default: 5
-    source: {library: 'A single bin scatters by a few percent around the trend, so the first raw bin at or below the level would follow the scatter. Five bins is a short odd window that smooths it without moving a reach far. No standard window exists; this is a library choice.'}
+    source: {library: 'A single bin scatters by a few percent around the trend, so the first raw bin at or below the level would follow the scatter. Five bins is a short odd window that smooths it without moving a reach far. No standard window exists (the 5-pixel local binning of Vian 2018 Zebra sums a pixel with 2 on each side across the stripe, a different operation); this is a library choice.'}
     alternatives:
     - value: 1
       source: {library: 'Raw bins, no smoothing.'}

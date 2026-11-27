@@ -12,8 +12,8 @@ parameters:
   lambda_bin_fdr: {type: float, basis: 'FDR threshold within each lambda bin when calling loops (cooltools dots, not a differential contact test).'}
   flank: {type: int, basis: Half-window of the loop pileup (bp).}
   center_window: {type: int, basis: 'Side length of the loop center readout (bins, odd).'}
-  min_distance: {type: int, basis: 'Only cis loops whose anchor midpoints are at least this far apart are measured (bp, closed interval).'}
-  max_distance: {type: int, basis: 'Only cis loops whose anchor midpoints are at most this far apart are measured (bp, closed interval).'}
+  min_distance: {type: [int, 'null'], default: null, basis: 'Only cis loops whose anchor midpoints are at least this far apart are measured (bp, closed interval).'}
+  max_distance: {type: [int, 'null'], default: null, basis: 'Only cis loops whose anchor midpoints are at most this far apart are measured (bp, closed interval).'}
   anchor_sets: {type: 'list[string]', basis: 'External loop set used as fixed positions; empty = called on the pooled control map (or the reference replicates'' registered loops with registered_positions).'}
   registered_positions: {type: 'list[string]', default: [], basis: 'Switch: given [enabled] and no anchor_sets, the fixed positions are the union of the reference replicates'' registered loop calls (the dataset''s files.features.loop) instead of the loops cooltools dots calls on the pooled control map; an empty list (default) calls them on the pooled map, as the old library and Rao 2014 call loops on one combined map.'}
 steps:

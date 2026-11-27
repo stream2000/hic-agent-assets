@@ -2,6 +2,7 @@
 from hicagent.asset_api import Verdict
 
 
+# source: HMMall em_converged.m relative log-likelihood tolerance and HMM_calls.m 500 iterations (Dixon 2012, PMID 22495300); the check reports, it does not withhold a fit [A430]
 REQUIRES = "The selected restart reaches the HMM log-likelihood tolerance"
 
 

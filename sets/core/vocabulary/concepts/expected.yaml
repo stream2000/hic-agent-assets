@@ -1,0 +1,4 @@
+name: expected
+type: string
+unit: expected model
+means: 'Chromosome-pair expected contacts: product of the two trans-end shares scaled by 2N, or quasi_independence, a fit to the trans margins with structural zeros on the diagonal.'

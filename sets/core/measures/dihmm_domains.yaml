@@ -43,7 +43,7 @@ delivers:
 - quantity: Unique DI-HMM boundary positions
   table: dihmm_domains/boundaries.tsv
   columns: [chrom, position, sample, condition]
-  note: Each distinct start or end coordinate of a completed domain counts once, including a chromosome end if called.
+  note: 'Each distinct start or end coordinate of a completed domain counts once, including a chromosome end if called (a domain starts at the first bin of a downstream-biased HMM state and ends at the end of the last upstream-biased state, Dixon 2012 Supplementary Information p. 9). Dixon''s own boundaries are the regions between consecutive domains under 400 kb; boundary_consensus_retention with boundary_caller dihmm reads them, one position per region at its middle.'
 limits:
 - text: Cooler and mcool provide raw pixels directly. The engine converts Juicer .hic to cooler before computing raw DI.
   when: {}

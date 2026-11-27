@@ -74,7 +74,7 @@ def region_bins(clr, bins, regions, membership, lengths, shift=0):
 
 def sample_counts(clr, regions, membership, lengths, shift=0):
     """(region, the row of its counts) for every region. With a `shift` every region is read at its edges moved by that many bins,
-    in the same pass of the pixels; a region with no bin left reads as missing, not as zero."""
+    in a separate pass over the pixels; a region with no bin left reads as missing."""
     bins = clr.bins()[["start", "end"]][:]
     selected = region_bins(clr, bins, regions, membership, lengths, shift)
     sums = {region: [0, 0, 0] for region in selected}
@@ -153,11 +153,11 @@ def run(ctx, inputs, params):
     conditions["n_ratios"] = grouped[RATIO].count()
     # the shifted readings: one table of the samples and one of the condition means, only when asked (otherwise nothing is delivered)
     beside = bool(shifted)
+    keys = ["condition", *COORDS, "bin_size", "membership", "region_window", "edge_shift_bins", "used_start", "used_end", SOURCE]
     side = pd.DataFrame(shifted, columns=["sample", "condition", "bin_size", "membership", "region_window", "edge_shift_bins",
-                                          *COORDS, *VALUES, "used_start", "used_end", SOURCE]) if beside else pd.DataFrame()
-    side_conditions = pd.DataFrame()
+                                          *COORDS, *VALUES, "used_start", "used_end", SOURCE])
+    side_conditions = pd.DataFrame(columns=[*keys, *VALUES, "n_samples", "n_ratios"])
     if beside:
-        keys = ["condition", *COORDS, "bin_size", "membership", "region_window", "edge_shift_bins", "used_start", "used_end", SOURCE]
         grouped = side.groupby(keys, sort=False, dropna=False)
         side_conditions = grouped[VALUES].mean()
         side_conditions["n_samples"] = grouped.size()

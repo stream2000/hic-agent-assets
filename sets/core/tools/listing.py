@@ -1,6 +1,4 @@
 """The layered set's pages for choosing what to compute (user 2026-11-16: three layers, nothing ranked):
-- USAGE: how to choose and the rules, rules first. One text for the server instructions and describe(names=["usage"]);
-  the first page (find_short.short_page) points to it.
 - listing(): the list of measures and the list of questions, everything by default, in a fixed order (family, then
   name), never ranked or scored. A row holds only what choosing needs; how to switch, parameters, fixed choices, bias,
   baselines, limits, delivered tables and steps are on the describe page or the plan. What this dataset lacks is said
@@ -9,8 +7,8 @@
   one line per family, and family= opens one.
 - search(): the measures whose entries match the words of a phrase, ranked by how many of its words (and glossary
   concepts) they match; the engine's coverage lists them as candidates for a part no measure answers.
-- compact(): the same two lists as find's first page shows them, one line per question and per measure, while both
-  fit in COMPACT_BUDGET; above it one line per family.
+- compact(): the lists used by describe(names=["lists"]), one line per question and measure while both fit in
+  COMPACT_BUDGET, then one line per family.
 - same_measures(): the compose plan's check that a question computes the same measures (or these and more) and gives
   something more.
 Registered in assetset.yaml (`listing: tools/listing.py`); the engine calls it from finding.listing."""
@@ -25,78 +23,6 @@ TOOLS = Path(__file__).resolve().parent
 SET = TOOLS.parent
 MARK = '# ---- generated below by'
 KINDS = ('measures', 'questions')
-
-# I-text (attitude, 2026-11-24): facts and routes, not orders. Three hard rules, each with its reason; the rest is
-# information. The library is the lab's standard prior, not the boundary of the analysis.
-USAGE = '\n'.join([
-    'How to use this library.',
-    'What it is: the lab\'s standard, defined way to compute these things. Each measure names its method and source, '
-    'its parameters with where each value comes from and the standard alternatives, and what it cannot judge on given '
-    'data. Use it where it fits; change it with params or the alternatives it offers; where it lacks something, compute '
-    'that part with your own method in the same workspace (a script step in a flow, or a workspace operator), so supplied '
-    'files, receipts and checks stay together. A part of the question the library does not cover is work to do, not a '
-    'result to report.',
-    'Hard rules (three, each for a reason):',
-    '- Pass the user\'s request to find(question=...) word for word, every time: the request is recorded as given and '
-    'the analysis is judged against it.',
-    '- Use only names that appear in a list or on a describe page, and report only numbers a run produced: a guessed '
-    'name or an invented number traces to no receipt. A compiled plan (plan_only=true) shows a name is real.',
-    '- Do not change a definition after seeing an asked result in order to move it toward a conclusion; if you change '
-    'one, report both.',
-    'No one will supply new or replacement files during this session; work with the files given (a damaged file can be read in part, or the part reported as not done with the reason).',
-    'Ways in (nothing is ranked; take any that fits):',
-    '- find(question=...) gives this dataset\'s facts and every question and measure, one line each, in a fixed order '
-    '(over 25,000 characters one line per family; a later find says when they are unchanged, describe(names=["lists"]) '
-    'gives them again). catalog(kind="questions") and catalog(kind="measures") give the full rows (what each delivers '
-    'and how it is judged, inputs, verdict, the questions that use a measure); catalog(kind=..., keywords=[...]) searches '
-    'them with the glossary\'s synonyms.',
-    '- A question that fits brings its defaults, endpoints and limits. describe(names=[its name]) shows the calls that '
-    'plan it, the values to give and when it does not judge; ask(question=..., request=the user\'s words, query=its '
-    'name) and explain(request_id=..., query=its name, params=...) give its plan, run(plan_id=...) runs it. '
-    'params.measures=[those names] keeps only some of its measures; compose(base=its name, add=[...], drop=[...]) adds '
-    'measures and keeps what it gives beyond them (composing its measures by name loses that; the plan says what).',
-    '- Measures without a question: compose(measures=[...], params=...). With plan_only=true it returns the plan '
-    'without running (measures, switches, each parameter\'s value and origin, the coverage of each part, cost); '
-    'run(plan_id=...) runs that plan.',
-    '- A part no measure answers, or a method the library does not have: a script step in a flow (describe(names='
-    '["script"]) has a template), or a workspace operator when it must compose with library operators '
-    '(register_operator; its tool text has a manifest example). It runs your Python in the worker image (numpy, pandas, '
-    'scipy, scikit-learn, cooler, cooltools); a method that needs another tool can add its image, pinned by digest, in '
-    'the same manifest (images:). It stays in this workspace, the run page names it as your step, and it is not added to '
-    'the library. In the answer say what it computes and how it differs from a published method where you know one.',
-    '- A file the user brings (a table, a count matrix, peaks, loops): describe(names=["external_sets"]) says how to '
-    'declare it; once declared it is an input like the dataset\'s own.',
-    'Facts to read as facts: "cannot be evaluated on this data" says that one measure, on these inputs, lacks what it '
-    'names; the part it was for may still be answered by another measure, a switch, or your own step. A plan states its '
-    'units, what it cannot judge on this data and its hints. When the request leaves open a scientific choice that the '
-    'question and the data do not settle (which samples, what against what, which order), ask the user where one is present; otherwise choose, and say which choice and why.',
-    'Ways to fetch: describe(names=[...]) any name in full (a question: how to use it; a measure; an operator; '
-    '"external_sets"; "script"; "usage": this text); catalog(kind=...) whole (folded to one line per family when longer '
-    'than a page; family= opens one). A reply longer than 40,000 characters is kept whole in a file and the reply names '
-    'it, with an index and the start. detail reads results.'])
-
-
-# presentation layered (LAYERED-PROMPT-REVIEW §3): the find bullet of "Ways in" says what the layered find gives and where the whole
-# library is; the wording is fixed by the review and also replaces the find tool description's clause on the lists (mcp_server.py).
-LAYERED_FIND = ("find(question=...) gives this dataset's facts, the questions, and the measures whose quantity matches the request; "
-                "it names the quantities and the words that matched. `library.tsv` in the workspace holds every measure, one row "
-                "each, in a fixed order (nothing is ranked), with its quantity, method, label and the other methods for the same "
-                "quantity; grep it.")
-
-
-def _layered_usage():
-    start = USAGE.index("- find(question=...) gives this dataset's facts and every question and measure, one line each")
-    end = USAGE.index("them with the glossary's synonyms.", start) + len("them with the glossary's synonyms.")
-    return USAGE[:start] + '- ' + LAYERED_FIND + USAGE[end:]
-
-
-USAGE_LAYERED = _layered_usage()
-
-
-def usage():
-    """The usage text: today's under classic, byte for byte; under layered the find bullet is LAYERED_FIND."""
-    from hicagent.catalog import presentation
-    return USAGE_LAYERED if presentation() == 'layered' else USAGE
 
 
 def sizes(lib, dataset, budget=None):
@@ -117,14 +43,12 @@ def sizes(lib, dataset, budget=None):
     return out
 
 
-# The first page's lists (find): one line per question and per measure while both fit in this many characters; above
-# it the first page gives one line per family. Basis: the page budget is 40k (client cliff ~49k); the data facts and
-# the runs already made need room beside the lists (decision F1, interaction 11-19: revisit ranking only past this).
+# The compact lists give one line per question and measure up to this budget.
 COMPACT_BUDGET = 25000
 
 
 def compact(lib, dataset, budget=None):
-    """The lists as find's first page shows them: every question, then every measure by family, one line each, in the
+    """The lists for describe(names=["lists"]): every question, then every measure by family, one line each, in the
     catalog's fixed order, never ranked; over budget, one line per family (catalog(family=) opens one)."""
     budget = budget or COMPACT_BUDGET
     out, fit = [], 0
@@ -656,9 +580,25 @@ def _once(rows):
     return [r for r in rows if not (r[1] in seen or seen.add(r[1]))]
 
 
-def _matches(row, names):
-    text = _norm(row[3])
-    return any(_norm(name).strip() and _norm(name) in text for name in names)
+def _stem(word):
+    """Normalize regular English plurals while keeping a singular word's terminal e."""
+    if len(word) <= 3:
+        return word
+    if word.endswith('ies'):
+        return word[:-3] + 'y'
+    if word.endswith(('ches', 'shes', 'sses', 'xes', 'zzes')):
+        return word[:-2]
+    if word.endswith('s') and not word.endswith(('ss', 'us', 'is')):
+        return word[:-1]
+    return word
+
+
+def _search_text(text):
+    return re.sub(r'[a-z][a-z0-9]*', lambda match: _stem(match[0]), _norm(text))
+
+
+def _matches(text, names):
+    return any((normalized := _search_text(name)).strip() and normalized in text for name in names)
 
 
 STOP_WORDS = {'the', 'and', 'for', 'with', 'from', 'into', 'over', 'between', 'among', 'per', 'its', 'their', 'than',
@@ -675,13 +615,15 @@ def search(lib, dataset, words):
     fs = _find_short()
     glossary = fs._concepts(SET)
     _, info = glossary
-    units = [{w} for w in dict.fromkeys(re.findall(r'[a-z][a-z0-9]{2,}', _norm(text))) if w not in STOP_WORDS]
+    words = re.findall(r'[a-z][a-z0-9]{2,}', _norm(text))
+    units = [{word} for word in dict.fromkeys(_stem(w) for w in words if w not in STOP_WORDS)]
     units += [{alias for alias, (concept, _) in info.items() if concept == c} for c in sorted(fs.terms(text, glossary))]
     scored = []
     for order, row in enumerate(_once(_rows(lib, dataset, 'measures'))):
         if 'NOT IMPLEMENTED' in row[6]:
             continue
-        score = sum(1 for names in units if _matches(row, names))
+        search_text = _search_text(row[3])
+        score = sum(1 for names in units if _matches(search_text, names))
         if score:
             missing = next((f[len('missing: '):].split(', ') for f in row[6].split(' | ') if f.startswith('missing: ')), None)
             scored.append((-score, order, row[1], missing))
@@ -763,7 +705,7 @@ def listing(lib, dataset, kind, family=None, needs=None, verdict=None, keywords=
         lines = [_head_line(rows, kind, chosen, filters) + ' Keyword groups (a row may be in several):']
         for word in keywords:
             names = _expanded(word)
-            hits = [r for r in chosen if _matches(r, names)]
+            hits = [r for r in chosen if _matches(_search_text(r[3]), names)]
             hits = _once(hits)   # a row in several groups counts once
             looked = ', '.join(f'"{n}"' for n in names[:12]) + (' …' if len(names) > 12 else '')
             if hits:
@@ -901,10 +843,6 @@ def write_library(lib, dataset, root):
     return str(path)
 
 
-def _stem(word):
-    return re.sub(r'(ies|es|s)$', lambda m: 'y' if m.group(1) == 'ies' else '', word) if len(word) > 3 else word
-
-
 def matching_words(question, phrase):
     """The words of the request that match one asked-quantity phrase (English only): an object word the two share
     (compared without a plural s), or a glossary concept both name (TADs and domains). [] when none."""
@@ -919,24 +857,26 @@ def matching_words(question, phrase):
 
 
 def layered(lib, dataset, question, library_path):
-    """The layered find's lists: every question as in the classic page, then the measures that answer the quantities the
-    request names, grouped by quantity, in the catalog's fixed order, each with its method and its label; a line says that it
-    filtered, which quantities and which request words matched, and where the full list is. Nothing is ranked or scored:
-    a quantity matches or does not, and what matches comes in catalog order. A request that matches no quantity gets the
-    families, one line each. Plain strings, one per line."""
+    """The layered find's lists: the measures that answer the quantities the request names, grouped by quantity, in the
+    catalog's fixed order, each with its method and its label (the label's papers; the basis sentence is in library.tsv),
+    each group with the request words that matched it; then every registered question, one line each. Nothing is ranked
+    or scored: a quantity matches or does not, and what matches comes in catalog order. A request that matches no quantity
+    gets the families, one line each. Plain strings, one per line."""
     render = _render()
     reg = render.registry()
     quantities = render.quantities()
     questions = _rows(lib, dataset, 'questions')
-    lines = []
+    tail = []
     if questions:
         by = []
         for f in dict.fromkeys(r[0] for r in questions):
             by += [f'[{f}]', *(r[6] for r in questions if r[0] == f)]
-        lines += [f'Questions ({sum(len(r[7]) for r in _once(questions))}; ' + COMPACT_HEAD['questions'] + '):', *by, '']
+        tail = ['', f'Registered questions ({sum(len(r[7]) for r in _once(questions))}; ' + COMPACT_HEAD['questions'] + '):', *by]
     rows = _once(_rows(lib, dataset, 'measures'))
     place = {r[1]: i for i, r in enumerate(rows)}
     where = library_path or 'library.tsv'
+    whole = (f'every measure of the library, one row each with its quantity, method, label and its basis, and the other '
+             f'methods for the same quantity: {where} ({len(rows)} rows); describe(names=[...]) gives any one in full')
     matched = []
     for quantity, members in quantities.items():
         words = matching_words(question, quantity)
@@ -944,25 +884,23 @@ def layered(lib, dataset, question, library_path):
             matched.append((min(place[n] for n in members if n in place), quantity, words))
     if not matched:
         says = _family_says()
-        lines += [f'Measures ({len(rows)}): no asked quantity of the library matches the words of the request (English only), '
-                  f'so here are the families, one line each; the full list of {len(rows)} measures, with the quantity each '
-                  f'answers, its method, its label and the other methods for the same quantity, is in {where}.',
-                  *(f'[{f}] {sum(1 for r in rows if r[0] == f)}: ' + (says.get(f) or FAMILY_SAYS.get(f, ''))
-                    for f in dict.fromkeys(r[0] for r in rows))]
-        return lines
+        return [f'Measures ({len(rows)}): no asked quantity of the library matches the words of the request (English only), '
+                f'so here are the families, one line each; {whole}.',
+                *(f'[{f}] {sum(1 for r in rows if r[0] == f)}: ' + (says.get(f) or FAMILY_SAYS.get(f, ''))
+                  for f in dict.fromkeys(r[0] for r in rows))] + tail
     matched.sort()
-    lines += [f'Measures filtered by the asked quantity (not a ranking: a quantity matches or not, and what matches is in '
-              f'catalog order). Quantities matched: '
-              + '; '.join(f'"{q}" (request words: {", ".join(w)})' for _, q, w in matched)
-              + f'. The full list of {len(rows)} measures is in {where} (columns: {", ".join(LIBRARY_COLUMNS)}).']
-    for _, quantity, _ in matched:
-        lines.append(f'[{quantity}]')
+    lines = [f'Measures by the quantity the request names (catalog order, nothing ranked; a quantity matches by the request '
+             f'words shown beside it, or not at all); {whole}.']
+    for _, quantity, words in matched:
+        lines.append(f'[{quantity}] (request words: {", ".join(words)})')
         for r in sorted((r for r in rows if r[1] in quantities[quantity]), key=lambda r: place[r[1]]):
             m = reg[r[1]]
-            label, basis = _label_text(m)
+            label, _ = _label_text(m)
+            papers = (m.get('label_basis') or {}).get('paper') or []
+            papers = [papers] if isinstance(papers, str) else list(papers)
             method = quantities[quantity][r[1]]
             lines.append(' | '.join([f'- {r[1]}', _clean(m.get('title') or '')]
                                     + ([f'method: {method}'] if method else [])
-                                    + ([f'label: {label}' + (f' ({_clean(basis)})' if basis else '')] if label else [])
+                                    + ([f'label: {label}' + (f' ({", ".join(papers)})' if papers else '')] if label else [])
                                     + (['missing: ' + ', '.join(r[8]['missing'])] if r[8]['missing'] else [])))
-    return lines
+    return lines + tail

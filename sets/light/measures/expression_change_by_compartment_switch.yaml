@@ -1,0 +1,37 @@
+name: expression_change_by_compartment_switch
+title: Expression change of genes in bins that switch compartment against genes in stable bins
+says: >-
+  Whether genes in bins that switch compartment change their expression more than genes in bins that keep it: each
+  bin's class is the pair of signs of the two conditions' mean E1 (A-to-A, A-to-B, B-to-A, B-to-B), and the per-gene
+  change (a log2 fold change) of A-to-B genes is compared with A-to-A genes and B-to-A with B-to-B: n, medians,
+  means, differences, two-sided Mann-Whitney U and auc.
+read_first:
+  - 'A bin''s class is the sign of condition means, so bins with E1 near 0 flip with sampling noise and dilute the switch classes; e1_concordance consensus_bins.tsv gives the classes replicates agree on (class_<condition>), to check a result on them.'
+  - 'Genes are counted as independent for p; a switched region holds few genes and neighbours share a bin, so p is optimistic.'
+robust: 'auc and the median differences, checked on the replicate-consistent switches.'
+user_says: [expression change of switched genes, do genes in switching regions change expression, A to B genes downregulated, compartment switch expression]
+per: group
+recipe: gene_classes.py
+image: custardpy-3.6.1
+inputs: {tracks: compartment_eigenvector results of both conditions, genes: GTF/GFF or gene BED/TSV with strand, values: 'optional: a table with id_column and value_column (the change)'}
+outputs:
+  tests: {file: tests.tsv, columns: {class_a: A-to-B or B-to-A, class_b: A-to-A or B-to-B, median_difference: median switched - median stable, auc: U / (n_a n_b)}}
+  gene_classes: {file: gene_classes.tsv}
+summary: null
+cost: {cores: 1, minutes_per_group: 0.5}
+parameters:
+  mode: {default: by_switch, choices: [by_switch], level: locked, source: this measure}
+  classes: {default: sign, choices: [sign], level: locked, source: 'sign of the complete-replicate mean E1 of each condition'}
+  reference: {default: null, type: str, level: question, source: the reference condition}
+  condition: {default: null, type: str, level: question, source: the compared condition}
+  value_column: {default: value, type: str, level: question, source: "the column of the values table (or the genes table) with the per-gene number: TPM, RPKM, log2FoldChange ..."}
+  id_column: {default: gene_id, type: str, level: convention, source: "gene id column joining genes and values (a version suffix is ignored when needed)"}
+  track_column: {default: E1, type: str, level: convention, source: compartment_eigenvector output (or the label column of a class table)}
+limits:
+  - Genes are counted as independent for p; a switched region holds few genes and neighbours share a bin, so p is optimistic.
+  - A bin's class is the sign of condition means, not a per-replicate consensus; bins with E1 near 0 flip with sampling noise.
+  - With pseudobulk changes (one library per condition) the value has no replicate variance.
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293
+migrated_from: {file: sets/core/measures/expression_change_by_compartment_switch.yaml, tag: compile-final-20261126, changes: ['the same classes and test; the count-to-change step is pseudobulk_expression (its log2FoldChange is the value)']}
+golden: [/work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/gene_compartment, /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/sn_expression_logcpm]

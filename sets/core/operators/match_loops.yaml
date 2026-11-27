@@ -2,7 +2,7 @@ operators:
   match_loops:
     impl: match_loops.py
     actions: [interval_relations]
-    does: 'Pairs a loop set with fixed loops by both anchors. The loop set is called loops or loop annotations provided with the dataset. Criterion: same chromosome pair, and both start positions differ by at most the tolerance (tolerance_bp when given, otherwise match_tolerance_bins × bin_size; inclusive, many-to-many allowed), compared only in the original BEDPE order (anchor1 to anchor1). Delivers the pairwise relations, retained and gained loops (per called set), lost loops (per position set), the retained fraction by fixed-loop length class, and for each called set the number of positions, retained, fraction, lost and gained.'
+    does: 'Pairs a loop set with fixed loops by both anchors. The loop set is called loops or loop annotations provided with the dataset. Criterion: same chromosome pair, and every start and end differs by at most 10,000 bp by default (inclusive, many-to-many allowed). An explicit tolerance_bp or match_tolerance_bins × bin_size compares starts only. Pairs follow the original BEDPE order (anchor1 to anchor1). Delivers the pairwise relations, retained and gained loops (per called set), lost loops (per position set), the retained fraction by fixed-loop length class, and for each called set the number of positions, retained, fraction, lost and gained.'
     inputs:
       reference:
         type: loop_set
@@ -28,10 +28,10 @@ operators:
         files: [result/match_loops]
     params:
       match_tolerance_bins:
-        type: int
+        type: [int, 'null']
         unit: bins
-        default: 1
-        basis: 'How many bins each start position may differ for two loops to count as the same loop (inclusive). Same name and meaning as match_tolerance_bins of boundary pairing; 1 is the starting value.'
+        default: null
+        basis: Former bin-scaled matching option. Null uses 10,000 bp at starts and ends when tolerance_bp is also null.
       bin_size:
         type: [int, 'null']
         default: null
@@ -40,7 +40,7 @@ operators:
         type: [int, 'null']
         unit: bp
         default: null
-        basis: 'Two loops are the same when each start position differs by at most this many bp (inclusive). When given, it replaces match_tolerance_bins × bin_size; null uses the bin tolerance.'
+        basis: 'Two loops are the same when each start position differs by at most this many bp (inclusive). When given, it replaces match_tolerance_bins × bin_size; null uses an explicit bin tolerance or the 10,000 bp default.'
       length_classes:
         type: int
         default: 4
@@ -77,6 +77,7 @@ operators:
     combine_checks:
     - reference_consistent
     settings:
+      Loop matching: {value: 'Resolved matching distance and the anchor widths in the compared lists', default: '—', basis: 'CompareLists 1.22.01 for the default; an explicit override uses the starts-only distance.'}
       replicate_rule.relations:
         value: 'One set of counts per called set (usually one sample), not merged across replicates; n_retained_any is the number of fixed loops with at least one loop of this set within the tolerance (many-to-one allowed), and frac_retained_any divides it by the number of fixed loops'
         default: —
@@ -85,9 +86,10 @@ operators:
     checks: []
     report: []
     reference:
-      source: 'The criterion of bedtools pairtopair -type both (both ends must match), with the distance between start positions in place of interval overlap after slop'
+      source: 'Juicer Tools 1.22.01 CompareLists for the default endpoint predicate. This operator retains all qualifying pairs.'
       script: assets/operators/interval_relations.py
       same:
+      - Juicer Tools 1.22.01 CompareLists.java constructor line 52 and compareTwoLists lines 139–153. Feature2DList.java getIntersection lines 137–158 delegates to Feature2D.java equals lines 463–468, which require matching chromosomes and at most 10,000 bp difference at all four endpoints by default.
       - 'Calls the loop-set match of interval_relations.run directly (loop_outputs, loop_pairs, length_classes); the algorithm and values of pairwise relations, retained, lost, gained and length classes are unchanged; the counts call the relations section of feature_summary.run directly, with the same definitions.'
       differs:
       - 'The loop pairing split out of interval_relations (redesign-layers 4.3 item 10): takes only loop sets (the called set can also be loop annotations provided with the dataset, the former right_registered_loops slot); the tolerance is tolerance_bp or match_tolerance_bins × bin_size (the original rule); the empty boundary tables retained/lost/new/matches are not delivered; the counts are delivered with this step in summary, no longer as a separate feature_summary step. Delivery directory result/match_loops/.'

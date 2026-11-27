@@ -34,4 +34,5 @@ operators:
       same:
       - 'The viewpoint bin''s row of the region''s contact matrix along the window, one value per bin, as the matrix holds it.'
       differs:
+      - 'The O/E delivery includes a separate per-sample window summary. Its unweighted mean uses finite O/E at absolute distances larger than the recorded balancing ignore_diags in bins, with a two-bin exclusion for Juicer or unknown masks. It always excludes distance zero.'
       - 'Read from the region pixel table (Juicer dump for .hic as CustardPy does, cooler for cooler/mcool), not from CustardPy''s dense matrix object; with the cooler bound, bins the balancing masked are NaN (see does); no scaling to the sample''s total reads (CustardPy JuicerMatrix scales by the read count of the sample); the table and the figure are separate (plot_viewpoint).'

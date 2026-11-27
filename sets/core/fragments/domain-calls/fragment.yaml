@@ -13,7 +13,7 @@ parameters:
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   threshold: {type: [string, float], basis: 'Threshold rule for calling boundaries (Li, Otsu or a number), used only in the step that calls boundaries.'}
   support_fraction: {type: float, basis: 'Lower limit of the share of valid pixels for an evaluable bin (one rule shared by boundary calling, random positions and measurement).'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and the card gives the range of each number over the seeds. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
 - {id: tracks, when: {not: $dihmm_positions}, operator: insulation, in: {matrix: matrices}, for_each: matrices, params: {window: $windows, chroms: $chroms}}
 - {id: boundaries, when: {not: $dihmm_positions}, operator: call_boundaries, in: {track: tracks.track}, for_each: tracks.track, params: {window: $window, threshold: $threshold, support_fraction: $support_fraction}}

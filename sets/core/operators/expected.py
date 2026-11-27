@@ -18,8 +18,11 @@ def cis(clr, view, params, nproc):
         smooth=params['smooth'], aggregate_smoothed=params['aggregate_smoothed'],
         smooth_sigma=params['smooth_sigma'], intra_only=params['intra_only'],
         chunksize=params['chunksize'], nproc=nproc)
-    mask, source = diagonal_mask(clr, params['weight'])
-    table.loc[table.dist < mask, ['balanced.sum', 'balanced.avg']] = np.nan
+    if params['weight'] is None:
+        mask, source = 0, 'raw counts use no balancing mask'
+    else:
+        mask, source = diagonal_mask(clr, params['weight'])
+        table.loc[table.dist < mask, ['balanced.sum', 'balanced.avg']] = np.nan
     # the balanced values are missing below the larger of the two masks: that is the ignore_diags in effect, one value
     # in the parameter table (R4 11-19: ignore_diags 0 beside a masked 2 read as 0; cooltools dots then gives 137, not 127)
     effective = max(int(params['ignore_diags']), mask)

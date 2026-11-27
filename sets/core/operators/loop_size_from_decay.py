@@ -61,6 +61,7 @@ def maxima_of(local, lo, hi, factor):
     # reading of Gassler 2017), and the reliable flag sits beside it in peaks.tsv. Selecting through the reliability here would move the
     # numbers of loop_length_change's secondary pairs: left open for the 4b lead (REPORT-DECAY.md, class table).
     maxima = maxima_table(inside.mid.to_numpy(), inside.slope.to_numpy(), lambda k: vertex(inside, k), factor, select='highest')
+    # source: a maximum at the end of the searched range is not a local maximum (Gassler 2017 reads the peak of the P(s) derivative, PMID 29217590 [passage unverified]); the why is printed [A784]
     if len(inside) >= 3 and int(inside.slope.idxmax()) in (0, len(inside) - 1):
         maxima['selected'] = False
     return maxima

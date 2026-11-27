@@ -23,8 +23,8 @@ fragment: region-contact-counts
 output: samples
 secondary_outputs:
 - {fragment: region-contact-counts, output: conditions}
-- {fragment: region-contact-counts, output: samples_shifted}
-- {fragment: region-contact-counts, output: conditions_shifted}
+- {fragment: region-contact-counts, output: samples_shifted, when: {contains: [$region_windows, plus1]}}
+- {fragment: region-contact-counts, output: conditions_shifted, when: {contains: [$region_windows, plus1]}}
 depends: [region_contact_counts]
 needs: {samples: 1}
 primary: Internal, external cis and external trans counts and per-million rates, total map count, and the internal-to-external ratio per sample.
@@ -61,24 +61,25 @@ readings:
         region_windows: plus1
       source:
         library: 'sensitivity of the bin-membership approximation to the edge: the bins at the edge of a region decide its internal and external counts, so the region is read one bin wider'
-      cost: cheap
-      computed: beside
+      cost: moderate
+      computed: listed
     - name: minus1
       says: every region shrunk by one bin on each side
       sets:
         region_windows: minus1
       source:
         library: 'sensitivity of the bin-membership approximation to the edge: the bins at the edge of a region decide its internal and external counts, so the region is read one bin narrower'
-      cost: cheap
-      computed: beside
-    disagree: 'say the direction of the change between conditions for the regions as given and for the grown and the shrunk region side by side; a change that reverses its direction when the edges move by one bin rests on the edge bins and is not robust'
+      cost: moderate
+      computed: listed
+    # library choice: no field source found for a one-bin edge sensitivity; the three directions are printed side by side, no robustness word [A439]
+    disagree: 'say the direction of the change between conditions for the regions as given and for the grown and the shrunk region side by side; a change that reverses its direction when the edges move by one bin rests on the edge bins: give the three directions, not one word for them'
 parameters:
   region_windows:
     level: runtime_slot
     default:
     - midpoint
     source:
-      library: 'the regions as given stay the primary reading (first); the same regions grown and shrunk by one bin are computed beside it because the counts at the edge depend on which edge bins belong'
+      library: 'the regions as given stay the primary reading'
     alternatives:
     - value:
       - midpoint
@@ -172,7 +173,7 @@ delivers:
   table: region_contact_counts/samples_shifted.tsv
   when: region_windows has plus1
   columns: [sample, condition, bin_size, membership, region_window, edge_shift_bins, chrom, start, end, internal, external_cis, external_trans, total, internal_per_million, external_cis_per_million, external_trans_per_million, internal_over_external, used_start, used_end, region_source]
-  note: Written only with region_windows [midpoint, plus1, minus1] (the default beside the regions as given). chrom, start and end name the region as given, used_start and used_end the edges read (one bin out for plus1, one bin in for minus1, kept inside the chromosome); a region with no bin left after minus1 reads as missing.
+  note: Written only with region_windows [midpoint, plus1, minus1]. chrom, start and end name the region as given, used_start and used_end the edges read (one bin out for plus1, one bin in for minus1, kept inside the chromosome); a region with no bin left after minus1 reads as missing.
 - quantity: Mean of the shifted per-sample readings for each condition and region
   table: region_contact_counts/conditions_shifted.tsv
   when: region_windows has plus1
@@ -184,9 +185,9 @@ delivers:
   columns: [window_chrom, window_start, window_end, domain_id, chrom, start, end, domain_length, fraction_of_domain_in_window, fraction_of_window_covered, counted]
   note: Written only with domain_windows. counted is true for the domains that get their own rows in samples.tsv (region_source called_domain).
 limits:
-- text: 'The rows are descriptive and have no statistical verdict; the summary beside them gives each region''s change between conditions with the replicate ruler (the values and their ranges, and no p at two samples or fewer).'
+- text: 'The count tables give per-sample values and condition means. With a comparison, the summary gives each region’s change in rates and ratio across independent units. At two or fewer units per side, it gives each unit’s effect and direction and the design’s smallest attainable p.'
   when: {}
-- text: 'The counts at the edge of a region depend on which edge bins belong to it. region_windows reads the same regions one bin wider (plus1) and one bin narrower (minus1) beside the regions as given: a change between conditions that reverses its direction with the edge is not robust to the edge.'
+- text: 'The counts at the edge of a region depend on which edge bins belong to it. region_windows reads the same regions one bin wider (plus1) and one bin narrower (minus1) beside the regions as given: a change between conditions that reverses its direction with the edge rests on the edge bins.'
   when: {}
 summary:
   rows:

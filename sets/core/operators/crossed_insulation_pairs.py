@@ -67,6 +67,7 @@ def run(ctx, inputs, params):
     called_by = params.get('positions_condition') or base
     callers = [s for s in score if condition[s] == called_by]
     # a single reference replicate calling its own positions is also the control level on them (no other control map)
+    # source: dispatcher decision U2 (D151, 2026-11-26): with one control replicate the self-called level is the standard reading; the row says level_from calling_replicate and the measure's limits state the bias toward loss [A640]
     alone = called_by == base and len(reference) == 1
     medians, counts, values = {}, {}, []
     for a in callers:

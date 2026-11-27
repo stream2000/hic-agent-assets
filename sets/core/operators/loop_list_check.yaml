@@ -23,16 +23,19 @@ operators:
           note: 'The loops the long and every_sample checks name.'
     params:
       bin_size: {type: int, unit: bp, basis: 'The analysis resolution the loops are measured at (said in the resolutions line) and the unit of match_tolerance_bins.'}
-      max_distance: {type: int, unit: bp, basis: 'The longest loop the measures read (their max_distance); listed loops beyond it are not measured and are named.'}
-      match_tolerance_bins: {type: int, default: 1, unit: bins, basis: 'How many bins each start may differ for two loops to count as one (inclusive), as in match_loops and fixed_loops.'}
+      max_distance: {type: [int, 'null'], unit: bp, basis: 'Upper distance bound if specified. Otherwise the caller search range is used for the long-loop diagnostic.'}
+      match_tolerance_bins: {type: [int, 'null'], default: null, unit: bins, basis: 'Former bin-scaled matching option for two lists. Null uses 10,000 bp at starts and ends.'}
     reads_facts:
       sets: [sample, condition, name, set]
     checks: []
     report: [n_lists, n_findings]
+    settings:
+      Loop matching: {value: 'Resolved matching distance and the anchor widths in the compared lists', default: '—', basis: 'CompareLists 1.22.01 for the default; an explicit override uses the starts-only distance.'}
     reference:
       source: none
       script: none
       basis: 'Written here. What is checked comes from how the lists are made and read: Juicer HiCCUPS calls loops at 5, 10 and 25 kb and merges the lists (Rao 2014; Durand 2016 Juicer; CustardPy call_HiCCUPS.sh merged_loops.bedpe), so a merged list holds anchors of several widths and each resolution finds loops of its own typical length; cooltools dots searches at most max_loci_separation = 10 Mb apart (cooltools 0.7.0 api/dotfinder.py), and the loops Rao 2014 called are almost all shorter than 2 Mb, so a focal off-diagonal call tens of Mb long, above all one at the same coordinate in several samples or cell lines, is first suspected to be a false point from the reference genome or the alignment. The same pairing rule as fixed_loops (interval_relations.loop_pairs).'
       same:
+      - Juicer Tools 1.22.01 CompareLists.java constructor line 52 and compareTwoLists lines 139–153. Feature2DList.java getIntersection lines 137–158 delegates to Feature2D.java equals lines 463–468, which require matching chromosomes and at most 10,000 bp difference at all four endpoints by default.
       - 'Pairing calls interval_relations.loop_pairs directly; the span is the distance between anchor midpoints, as loop_pileup and loop_length read it.'
       differs: []

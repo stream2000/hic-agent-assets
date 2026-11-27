@@ -1,0 +1,6 @@
+name: orientation_signal_sets
+type: list[string]
+unit: external set name
+means: The single registered signal track whose bin means set the sign of E1 with orientation_track registered_signal.
+defaults:
+  default: []

@@ -1,8 +1,8 @@
 name: boundary_sources
 type: list[string]
 unit: boundary source list
-means: 'Whose boundaries the depth at a fixed boundary set is read at. Give [self_called] for the boundaries called on the pooled control map (the control samples are measured in the map that selected them), [held_out] for boundaries called in another sample of the control condition and measured in the rest, or [self_called, held_out] for both. The default is [self_called, held_out]: the self-called reading stays the primary (it is first) and the held-out reading is computed beside it as a sensitivity reading (readings axis boundary_source). Give [self_called] to leave the held-out reading out.'
+means: 'Whose boundaries the depth at a fixed boundary set is read at. Give [self_called] for the boundaries called on the pooled control map (the control samples are measured in the map that selected them), [held_out] for boundaries called in another sample of the control condition and measured in the rest, or [self_called, held_out] for both. The default is [self_called].'
 choices: [[self_called], [held_out], [self_called, held_out], [held_out, self_called]]
 defaults:
-  default: [self_called, held_out]
+  default: [self_called]
 switch: true

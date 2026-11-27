@@ -2,9 +2,11 @@ format: 1
 kind: check
 name: pc1_orientation
 title: Positive Spearman correlation of the compartment axis with its orientation track
-requires: Positive Spearman ρ of at least the declared minimum size with GC or gene density in each oriented region
+requires: Positive Spearman ρ with the orientation track in each supplied region
 reads:
 - {fact: gc_correlation, of: tracks}
+- {fact: registered_signal_correlation, of: tracks}
+- {fact: orientation_basis, of: tracks}
 - {fact: gene_density_correlation, of: tracks}
 - {fact: correlation_metric, of: tracks}
 - {fact: axis_candidates, of: tracks}
@@ -15,17 +17,9 @@ reads:
 - {fact: e1_withheld, of: tracks}
 - {fact: e1_not_computed, of: tracks}
 unit: track × region
-thresholds:
-  min_abs_rho:
-    value: 0.1
-    source:
-      library: 'No source found gives a number: cooltools eigs_cis (0.7.0) takes the sign of the correlation whatever its size, and a search
-        of the work that orients PC1 by GC or gene density (Lieberman-Aiden 2009, Imakaev 2012, Rao 2014, the cooltools compartments
-        tutorial) found no minimum. A library choice: 0.1 is the conventional lower edge of a small correlation (Cohen 1988). It is a
-        floor against a sign set by noise, not a quality bar: a null Spearman ρ over n bins has a standard deviation of about
-        1/sqrt(n-1), so 0.1 is about 3 of them on a chromosome of 1,000 bins and less than one on an arm of 50.'
 hint: 'Use a supplied PC1 track positively oriented to GC, or remove it to compute a compartment track from the map.'
 if_accepted_params:
+  # library choice: a supplied E1 keeps the caller's sign when the mismatch is accepted (cooltools 0.7.0 _phase_eigs flips only a computed E1, by the sign of its Spearman rho); the rho per region is printed in the gc_correlation fact [A416]
   e1_on_mismatch: keep
 if_accepted: 'The supplied E1 has nonpositive Spearman correlation with GC in these regions. Its sign may give the opposite A/B labels.'
 tests:

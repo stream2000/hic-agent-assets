@@ -1,15 +1,4 @@
-"""The layered set's first page (find(question=<the user's words>)): one line pointing to how to choose and the rules
-(listing.USAGE: the server instructions every client receives at connection, and describe(names=["usage"]); the page
-does not repeat them), this dataset's hard facts, the runs already made (the latest EARLIER), and then every
-registered question and measure, one line each, in the catalog's fixed order and never ranked (listing.compact; one
-line per family once the lists pass listing.COMPACT_BUDGET).
-
-Why the lists are here and unranked (design decision F1, 11-19): without them every
-message read catalog(kind="questions") and part of catalog(kind="measures") before choosing (median 30k characters
-before the first plan in the core-set B sessions); a lexical ranking held the needed measures or question for 20 of 23
-covered requests (the misses: close variants crowding out the measure asked for) and led gap requests with neighbours
-that do not answer them. The user's 11-16 rule (lists in
-a fixed order, never scored) stands.
+"""Find introduces the engine guide and the dataset, lists questions and matching measures, and links to library.tsv.
 
 The hard facts: each condition's samples and their count, a control without replicates, single-sample conditions, the
 registered time axis with each point's samples, the other facts the registry records per sample, the registered external sets with the parameter that takes each kind,
@@ -17,7 +6,7 @@ how a file the user brings is declared, the parameter sets; then the runs alread
 previous request's.
 
 This set's find page, registered in assetset.yaml (`response: tools/find_short.py:short_page`); the engine calls it
-with planning.plan_context(templates=False) and tools.compact (the set's listing.compact for this library and dataset).
+with planning.plan_context(templates=False) and tools.layered (the set's listing.layered for this library and dataset).
 
 The glossary reading (_concepts, terms) stays here: catalog's keyword filter expands a keyword with it."""
 import json
@@ -90,49 +79,26 @@ def terms(text, concepts):
     return {concept for alias in _aliases_in(text, pattern) for concept in (info[alias][0], *info[alias][1])}
 
 
-def _set_params(root):
-    """{external set type: every list parameter that selects sets of that type} from the vocabulary's inputs
-    (e.g. peak_set -> [annotation_density_sets, peak_sets]); each reads the sets for its own analysis, so none is
-    preferred and the order is the inputs' file-name order."""
-    vocab = _vocabulary(root)
-    out = {}
-    for item in vocab.get('inputs') or []:
-        spec = item.get('spec') or {}
-        chosen = (spec.get('select') or {}).get('external_sets')
-        if not (isinstance(chosen, str) and chosen.startswith('$')):
-            continue
-        # an input may take sets of several types (signal_intervals: [boundary_set, domain_set, ...]): it is listed
-        # under each (a list as one key crashed every find, 11-21)
-        kinds = spec.get('type')
-        for kind in (kinds if isinstance(kinds, list) else [kinds]):
-            if chosen[1:] not in out.get(kind, []):
-                out.setdefault(kind, []).append(chosen[1:])
-    return out
-
-
-def _dataset(data, root):
+def _dataset(data):
     sets = {}
     for name, r in data['external_sets'].items():
         # the factor a peak set measures and the condition it comes from (registry declare.factor, a3020c1)
         said = ', '.join(x for x in (r.get('factor'), r.get('condition')) if x)
-        sets.setdefault(r['type'], []).append(name + (f' ({said})' if said else ''))
+        key = (r['type'], tuple(r.get('parameters') or []))
+        sets.setdefault(key, []).append(name + (f' ({said})' if said else ''))
     reference = data['defaults'].get('reference_condition')
     # each kind of set with the parameter that takes its names, so a set is chosen by name (anchor_sets=["…"]),
     # not written as "kind:name"; a file the registry does not have is declared in the same call
-    chooses = _set_params(root)
-    listed = '; '.join(f"{kind} ({' or '.join(p + '=[name]' for p in chooses[kind])}): {', '.join(names)}"
-                       if kind in chooses else f"{kind}: {', '.join(names)}" for kind, names in sets.items())
-    return [f"Dataset {data['name']} ({data['assembly']}); its control condition {reference}; chromosomes {', '.join(data['chroms'])}",
+    listed = '; '.join(f"{kind} ({' or '.join(p + '=[name]' for p in params)}): {', '.join(names)}"
+                       if params else f"{kind}: {', '.join(names)}" for (kind, params), names in sets.items())
+    return [f"Dataset {data['name']} ({data['assembly']}); its control condition {reference}; chromosomes {', '.join(data['chroms'])}. "
+            + GUIDE,
             *_other_datasets(data),
             'Conditions: ' + '; '.join(f"{c} ({_count(info['samples'])}: {', '.join(info['samples'])})" for c, info in data['conditions'].items()),
             *_replicate_lines(data, reference),
             'External sets: ' + (listed or 'none'),
             *_grouping_lines(data),
-            *_other_facts(data),
-            'A file the user gives (BED peaks, BEDPE loops, a boundary table) that the registry does not have: add '
-            'external_sets={name: declaration} to run or compose to import it in the same call, then put the name in the '
-            'matching parameter above; how to write a declaration: describe(names=["external_sets"]); a BED or BEDPE without '
-            'a header needs no options.'] + _time_line(data)
+            *_other_facts(data)] + _time_line(data)
 
 
 # Other datasets named on the page, and conditions named for each; the rest are counted.
@@ -215,43 +181,33 @@ def _time_line(data):
               ' from it); every measure marked condition_order in the catalog then also reports its trend.']
 
 
-def _parameter_sets(root, one_line=False):
+def _parameter_sets(root):
     """One line from the vocabulary: the named parameter sets (parameter_sets) and how to apply one (compose(preset=…)).
     verify-custardpy match check (11-15): ss-2 ("with the lab's usual parameters") asked the user back, the first page did not say
-    a parameter set exists. (How a user's own file is declared is _dataset's last line.)"""
+    a parameter set exists. Names only: a set is passed by its name, and describe gives its values and their sources.
+    (How a user's own file is declared is in the guide, USAGE.md.)"""
     sets = _entries(root, 'variants')   # the registered variants (D95 rule 4; formerly vocabulary/parameter_sets)
     if not sets:
         return []
-    if one_line:
-        # presentation layered (audit item 8): a line per set, its name and where the values are
-        return ['Parameter sets (applied as a whole when the user asks for a named pipeline or their usual parameters; '
-                'compose(measures=[…], preset="<name>", plan_only=true); describe(names=["<name>"]) gives the values and their sources):',
-                *(f"- {s['name']}: {s.get('title', s['name'])}" for s in sets)]
-    return ['Parameter sets (applied as a whole when the user asks for a named pipeline or their usual parameters): '
-            + '; '.join(f"{s.get('title', s['name'])} ({s['name']}): {s['means']}" for s in sets)
-            + f" Write compose(measures=[…], preset=\"{sets[0]['name']}\", plan_only=true); the plan page lists each value "
-              "and where it comes from; values given in params take precedence; every value of each set: describe(names=[\"preset\"])."]
+    return ['Parameter sets (applied as a whole when the user asks for a named pipeline or their usual parameters: '
+            'compose(measures=[…], preset="<name>"); describe(names=["<name>"]) gives the values and their sources): '
+            + ', '.join(s['name'] for s in sets) + '.']
 
 
-# The usage text is the server instructions (mcp_server.instructions); the page names it instead of repeating it.
-USAGE_POINTER = ('How to use the library and its three rules: this server\'s instructions (the same text: '
-                 'describe(names=["usage"])); every name you use comes from a list or a describe page.')
+# The engine's guide (describe(names=["usage"])), one clause of the dataset line: the page names it instead of repeating it.
+GUIDE = 'Guide (how the engine works and how to read its results): describe(names=["usage"]).'
 # The runs already made shown on the first page, latest first; the rest are counted (a long session otherwise grows the
 # page with every run: 4.7k at the first message, 11.6k at the eleventh in the core-set B sessions, 11-19).
 EARLIER = 8
 
-
-REMINDER = ('For each part: where its quantity has more than one measure below, say in your plan review why the one you '
-            'plan suits this question and data; if it is not the one labelled field standard, describe that one first.')
 
 
 def short_page(question, context, tools):
     from hicagent.planning import history_section, previous_section
     root = context['assets']['root']
     data = context['dataset']
-    layered = getattr(tools, 'layered', None)
-    lines = ([REMINDER, ''] if layered else []) + [USAGE_POINTER, '', 'This dataset (hard facts: what any plan here stands on):',
-             *_dataset(data, root), *_parameter_sets(root, one_line=bool(layered)), '']
+    lines = ['This dataset (hard facts: what any plan here stands on):',
+             *_dataset(data), *_parameter_sets(root), '']
     if context['earlier']:
         earlier = history_section(context['earlier'], rows=True, every=True)
         lines += ['Already run in this workspace (latest first; the values the caller set; where delivered):',
@@ -261,13 +217,5 @@ def short_page(question, context, tools):
                     if len(earlier) > EARLIER else []), '']
     if context['history']:
         lines += previous_section(context['history']) + ['']
-    if layered:
-        # presentation layered: the measures that answer the quantities the request names (listing.layered), the rest in library.tsv
-        lines += ['The library (fixed order, nothing ranked; describe(names=[...]) gives any one in full):', *layered()]
-    elif getattr(tools, 'compact', None):
-        # every question and measure, one line each, fixed order, never ranked (decision F1, interaction 11-19)
-        lines += ['The library (fixed order, nothing ranked; describe(names=[...]) gives any one in full, '
-                  'catalog(kind=...) the full rows and filters):', *tools.compact()]
-    elif getattr(tools, 'lists', None):
-        lines += ['The library (decide how to fetch from this):', *tools.lists()]
+    lines += tools.layered()
     return {'page': '\n'.join(lines).rstrip()}

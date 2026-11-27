@@ -5,7 +5,7 @@ means: 'The test a measure''s summary uses for a condition against the reference
   per sample, stratified by the registry cohort when the samples show two or more; the sign-flip over declared pairs; the
   distance permutation where only sample pairs exist). A named test is used where it applies and the summary says it was
   asked for: replicate_permutation (the difference of the two sides'' replicates, permuted over samples), rank_sum_positions
-  (positions of the pooled maps, not replicates), rank_sum_samples (the exact rank-sum over one value per sample). A paper''s
+  (positions (mean of the condition''s samples)), rank_sum_samples (the exact rank-sum over one value per sample). A paper''s
   own test is given here to reproduce it.'
 unit: test name
 choices: [default, replicate_permutation, rank_sum_positions, rank_sum_samples]

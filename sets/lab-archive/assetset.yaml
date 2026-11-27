@@ -1,0 +1,4 @@
+name: lab-archive
+version: lab-archive-1
+format: 1
+requires: [lab, core-archive]

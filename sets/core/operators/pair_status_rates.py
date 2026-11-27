@@ -17,7 +17,7 @@ from .group_rates import reading, shuffled
 from .right_choice import choose
 
 COLUMNS = ['sample_a', 'condition_a', 'sample_b', 'condition_b', 'right_condition', 'flagged', 'n_retained', 'n_lost',
-           'frac_retained', 'frac_lost', 'retained_minus_lost', 'shuffled_low', 'shuffled_high', 'n_shuffles',
+           'frac_retained', 'frac_lost', 'retained_minus_lost', 'shuffled_low', 'shuffled_high', 'n_shuffles', 'p_floor',
            'p_retained_above_lost', 'reading', 'right_condition_note', 'right_definition', 'definitions_not_used', 'n_right_input', 'n_right', 'flank_bp']
 
 
@@ -53,7 +53,7 @@ def run(ctx, inputs, params):
                              frac_retained=float(flag[retained].mean()) if retained.any() else np.nan,
                              frac_lost=float(flag[~retained].mean()) if (~retained).any() else np.nan,
                              retained_minus_lost=observed, shuffled_low=float(low), shuffled_high=float(high),
-                             n_shuffles=len(null),
+                             n_shuffles=len(null), p_floor=1 / (1 + len(null)) if len(null) else np.nan,
                              p_retained_above_lost=float((1 + (null >= observed).sum()) / (1 + len(null))) if len(null) else np.nan,
                              reading=reading(observed, low, high, 'retained_above_lost', 'retained_below_lost',
                                              'within_shuffle'), right_condition_note=condition_note, right_definition=used, definitions_not_used='; '.join(others), **size))

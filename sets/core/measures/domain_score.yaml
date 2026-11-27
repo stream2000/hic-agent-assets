@@ -10,7 +10,8 @@ says: 'The domain score of Krijger 2016, per sample: control boundaries are call
   divided by all balanced cis contacts with at least one bin inside it (the whole chromosome, upper triangle, each
   pixel once; diagonals below the expected''s ignore_diags left out; pixels at masked bins skipped). This is a
   fraction of contacts, not an O/E: no expected enters the number. The domains are averaged with equal weight into
-  one number per sample; pairs of samples are compared as |log2(Sa / Sb)|, cross-condition pairs against
+  one number per sample using finite scores. A domain needs a finite intra-domain pixel after the diagonal mask
+  and a positive incident cis contact sum to be evaluable. Pairs of samples are compared as |log2(Sa / Sb)|, cross-condition pairs against
   within-condition pairs. Not the intra-domain O/E (domain_strength) and not the O/E of the block between adjacent
   domains (adjacent_domain_contacts).'
 user_says:
@@ -128,9 +129,12 @@ delivers:
   - value
   - n_features
   - n_eligible
+  - n_not_evaluable
+  - bin_size_bp
   where:
     metric: domain_score
-  note: n_features is the number of fixed domains, n_eligible those with a finite score in this sample.
+  note: n_features is the number of fixed domains. n_eligible and n_not_evaluable count domains with and without
+    a finite score in this sample at bin_size_bp.
 - quantity: Domain score of each domain
   table: measure_domains/values.tsv
   columns:
@@ -145,10 +149,12 @@ delivers:
   - value
   - n_valid
   - n_total
+  - not_evaluable
   where:
     metric: domain_score
   note: One row per fixed domain (anchors.tsv gives its interval in both anchor columns); n_valid is the number of
-    finite in-domain pixels, n_total the number of in-domain pixels the diagonal mask leaves.
+    finite in-domain pixels read from the cooler, n_total the number of in-domain pixels the diagonal mask leaves.
+    A missing score gives its reason in not_evaluable.
 - quantity: Domain score per sample, on each condition's own domains (beside the readings on the control's domains)
   when: domains_from has each_condition
   table: measure_domains/summary.tsv
@@ -335,9 +341,7 @@ parameters:
       boundary_source:
       - called
       - called_each_condition
-    default:
-    - 200000
-    - 500000
+    default: [200000]
     source:
       library: 'insulation windows of the domain family (cooltools insulation window); swept, part of the id; it chooses
         the pooled positions only when they are called (the fixed domains lie between all of them, with no evaluable
@@ -406,6 +410,7 @@ id_parts:
     - {kind: null}
   boundary_source:
     cases:
+    - {when: {tad_sets: 'on'}, kind: external}
     - {when: {dihmm_positions: 'on'}, kind: null}
     - when:
         loop_domain_positions: 'on'
@@ -421,7 +426,7 @@ id_parts:
         domains_from: each_condition
       kind: called_each_condition
     - kind: called
-    note: 'the fixed domains lie between adjacent positions of the pooled control: domain_ends = the ends of the control
+    note: 'external = the TAD set named in tad_sets. Otherwise the fixed domains lie between adjacent positions of the pooled control: domain_ends = the ends of the control
       replicates'' registered domain calls (files.features.tad), called = boundaries called on the pooled control map at
       each window; both depth branches read the same positions; arrowhead_pooled = the control''s Arrowhead domains, called on each replicate''s .hic and pooled (D104)'
 label: alternative

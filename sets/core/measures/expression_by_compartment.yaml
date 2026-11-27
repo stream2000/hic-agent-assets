@@ -33,10 +33,10 @@ readings:
     kind: scenario
     says: the track that sets the sign of E1 in each region (positive = A)
     options:
-    - name: gc
+    - name: assembly_gc
       says: the GC content of each bin from the assembly's registered GC table
       sets:
-        orientation_track: gc
+        orientation_track: assembly_gc
       source:
       - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
       - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
@@ -93,19 +93,21 @@ parameters:
   compartment_axis:
     applies_with: {e1_recipe: [cooltools_e1, juicer_pc1]}
     level: profile_overridable
-    default: e1_unless_off_axis
+    default: E1
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
     - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
     alternatives:
-    - value: E1
-      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
     - value: gc
       source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
+    - value: spearmanr
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=spearmanr orders the vectors by absolute Spearman rho'}
+    - value: e1_unless_off_axis
+      source: {library: 'Legacy pilot rule set on one pig time-course dataset. An alternative replaces E1 if it gains at least 0.1 in absolute Spearman rho and E1 is below 0.1 or the alternative is at least twice as correlated.'}
   orientation_track:
     applies_with: {e1_recipe: [cooltools_e1, juicer_pc1]}
     level: runtime_slot
-    default: gc
+    default: assembly_gc
     source:
     - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
     - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
@@ -234,7 +236,7 @@ one_school: 'One E1 recipe for every input format: compartment_method is cooltoo
 limits:
 - text: 'orientation_track=gene_density: every E1 here is oriented by the gene density of the named annotation
     (orientation_gene_sets; genes whose TSS falls in the bin), not by GC: positive = the gene-dense side, read as
-    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The pc1_orientation check applies its rule to gene density.'
+    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The orientation table reports rho and the number of finite bin pairs.'
   when:
     orientation_track: gene_density
 - text: 'The gene table and the Hi-C maps are joined by the condition label the registry gives the table (gene_set_condition), not by the cells: when the expression comes from another cohort or experiment than the Hi-C samples (a count matrix whose samples are not the Hi-C samples), the relation between compartment and expression is read across cohorts, not within the same cells, and a difference between cohorts is not separated from a difference between conditions.'
@@ -251,10 +253,10 @@ summary:
   rows:
   - {table: class_comparison/expression_by_compartment.tsv, value: auc, by: [sample, gene_set], reason: not_evaluable, label: 'auc (A above B, ties half)'}
   - {table: class_comparison/expression_by_compartment.tsv, value: median_difference, by: [sample, gene_set], beside: true, reason: not_evaluable, label: 'auc (A above B, ties half): median A - B'}
-  - {table: class_comparison/expression_by_compartment.tsv, value: p, by: [sample, gene_set], beside: true, reason: not_evaluable, label: 'auc (A above B, ties half): p'}
+  - {table: class_comparison/expression_by_compartment.tsv, value: p, by: [sample, gene_set], beside: true, reason: not_evaluable, label: 'gene-level p (unit: genes of one sample, not samples; descriptive)'}
   - {table: class_comparison/expression_by_interval_class.tsv, value: auc, by: [sample, gene_set, class_a], reason: not_evaluable, label: 'auc (class above the other labelled genes, ties half)'}
   - {table: class_comparison/expression_by_interval_class.tsv, value: median_difference, by: [sample, gene_set, class_a], beside: true, reason: not_evaluable, label: 'auc (class above the other labelled genes, ties half): median difference'}
-  - {table: class_comparison/expression_by_interval_class.tsv, value: p, by: [sample, gene_set, class_a], beside: true, reason: not_evaluable, label: 'auc (class above the other labelled genes, ties half): p'}
+  - {table: class_comparison/expression_by_interval_class.tsv, value: p, by: [sample, gene_set, class_a], beside: true, reason: not_evaluable, label: 'gene-level p (unit: genes of one sample, not samples; descriptive)'}
 id_parts:
   expression_source:
     cases:

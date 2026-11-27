@@ -1,0 +1,235 @@
+kind: measure
+measure: loop_recovery
+title: Loop recovery
+says: 'Where the fixed-position loop strength of the recovery (washout) condition ended up, as numbers (no field source defines recovery classes): against the control and against the treated
+  condition, the mean cross-condition difference with its range and the condition-separation margin. Beside them
+  the range of the recovered fraction (recovery - treated) / (control - treated) over replicate combinations.'
+user_says:
+- can loops recover after washout
+unit: difference and margin against the control and the treated condition; recovered fraction (1 = back to control level)
+sign: none
+source:
+  paper:
+  - rao2017
+  - open2c2024
+  tool: loop_pileup (center_oe) against the control and against the treated condition; recovery_status (status);
+    recovery_range (recovery_fraction_min, recovery_fraction_max)
+pair_value: absolute log2 ratio of the loop strengths of two samples
+fragment: loop-strength-change
+output: pairs
+beside:
+- family: loop-family
+  fragment: loop-strength-recovery
+  bind:
+    summary: strength_summary
+needs:
+  samples: 2
+side_evidence:
+- decay_ratio
+depends:
+- loop_pileup
+- sample_pair_difference
+- pair_contrast
+- recovery_status
+- recovery_range
+bias: When positions are chosen on the control the control is stronger, so the denominator of the recovered fraction
+  (control - treated) is inflated and the fraction underestimated. Enable union_strength and sample_loop_calls
+  to compare the fixed-position strength verdict with the union-position verdict.
+baselines:
+- pairs of control replicates, pairs of treated replicates and pairs of recovery replicates
+primary: Difference and margin against the control and against the treated condition
+secondary:
+- range (minimum to maximum) of the recovered fraction over replicate combinations, and the point estimate from
+  condition means
+- equal-depth check
+- fraction of loops that came back per loop (n_not_weakened of loop_per_loop_change on the recovery condition)
+not_primary: A single point estimate of the recovered fraction from the condition means is secondary only; the
+  range over replicate combinations (recovery_range) is given beside it
+verdict:
+  by: recovery_status
+  compares:
+  - kind: second_baseline
+    baseline: treated_condition
+    compared: recovery_condition
+    when: recovery
+    what: the treated condition {baseline} against the recovery {compared}
+  to_reference: loop_strength
+  to_treated:
+    by: pair_contrast
+    value: difference
+    direction: distance
+    directional: false
+    within: both
+    reference: treated_condition
+    result_key: loop_strength_vs_treated
+  condition: recovery_condition
+  result_key: loop_recovery
+qualifiers: []
+fixed:
+  formula: (recovery - treated) / (control - treated), not clipped
+  end points: the caller names the treated and recovery conditions; they are not guessed from names
+delivers:
+- quantity: Loop recovery status
+  table: recovery_status/status.tsv
+  columns:
+  - branch
+  - depth_seed
+  - condition
+  - verdict_to_reference
+  - margin_to_reference
+  - verdict_to_treated
+  - margin_to_treated
+  - mean_to_reference
+  - min_to_reference
+  - max_to_reference
+  - mean_to_treated
+  - min_to_treated
+  - max_to_treated
+  - status
+  note: mean_to_* / min_to_* / max_to_* / margin_to_* give each side as numbers; status is an internal code of the two
+    margins' signs (back_to_reference, partial, none, not_separable, margin_sign_varies_over_seeds, no_replicates,
+    not_evaluable), not printed as a class. Read
+    the primary number on the branch the card head names (chosen by the depth rule of the plan, receipt depth_reads).
+- quantity: Loop strength verdict with the treated condition as baseline
+  table: pair_contrast/contrast.tsv
+  columns:
+  - branch
+  - depth_seed
+  - reference_condition
+  - condition
+  - within_reference_max
+  - within_condition_max
+  - across_min
+  - margin
+  - verdict
+  - n_seeds
+  - margin_max
+  where:
+    analysis: loop_strength_vs_treated
+  note: Read the rows whose condition is the recovery condition.
+- quantity: Range of the recovered fraction over replicate combinations
+  table: recovery_range/summary.tsv
+  columns:
+  - branch
+  - depth_seed
+  - metric
+  - n_combinations
+  - recovery_fraction_min
+  - recovery_fraction_max
+  - recovery_fraction_of_means
+  - denominator
+  - ruler_max
+  - n_ruler_pairs
+  - denominator_vs_ruler
+  - fraction_status
+  where:
+    analysis: loop_strength
+  note: 'denominator = control mean - treated mean; ruler_max = the largest difference between two control replicates
+    (same scale); fraction_status ok / unreliable (the loss is within what two control replicates differ by: the
+    fraction is given, not to be read) / no_ruler. Computed once per combination of control replicate x treated
+    replicate x recovery replicate; recovery_fraction_of_means is the point estimate from condition means (for reference
+    only). Per combination in recovery_range/combinations.tsv.'
+limits:
+- text: The range of the recovered fraction comes from replicate combinations, not a test; when the end points are
+    close the fraction is unstable.
+  when: {}
+plots:
+- operator: plot_pairs
+summary:
+  rows:
+  - {table: recovery_range/summary.tsv, where: {analysis: loop_strength}, value: recovery_fraction_of_means, by: [metric], label: 'Recovered fraction (from condition means; 1 = back to control, 0 = stays at treated)'}
+  - {table: recovery_range/summary.tsv, where: {analysis: loop_strength}, value: denominator, by: [metric], beside: true, label: 'Recovered fraction (from condition means; 1 = back to control, 0 = stays at treated): denominator (control - treated)'}
+  - {table: recovery_range/summary.tsv, where: {analysis: loop_strength}, value: ruler_max, by: [metric], beside: true, label: 'Recovered fraction (from condition means; 1 = back to control, 0 = stays at treated): difference of two control replicates'}
+  - {table: recovery_range/summary.tsv, where: {analysis: loop_strength}, count: fraction_status, by: [metric], label: 'Denominator larger than the difference of every two control replicates (ok: the fraction is to be read; otherwise given but unreliable) (rows per fraction_status; the share of ok is its count over the total)'}
+depth_sensitive:
+  sensitive: false
+  basis: a strength is a ratio read at fixed positions, and depth changes its noise rather than its value (in a
+    small-data downsampling test, equal depth raised the per-loop noise cutoff from 0.39 to 0.69 without changing
+    the readings)
+  source: same_depth.yaml check_basis (user, 2026-11-14) and roles (check)
+family: loop_recovery
+golden:
+- loop_measures
+parameters:
+  bin_size:
+    level: runtime_slot
+    default_from: dataset.finest_shared_resolution:mcool:5000
+    source:
+    - library: 'loop scale (vocabulary/scales/loop_bin_size): the finest resolution shared by the selected mcool data;
+        without a resolution every sample has as cooler/mcool (maps from a .hic or Juicer dense matrices), the finest
+        shared resolution at or above 5 kb'
+    - tool: Juicer Tools
+      version: 1.22.01
+      where: 'hiccups without -r runs its default configurations at 5, 10 and 25 kb (HiCCUPSConfiguration.getDefaultSetOfConfigsForUsers,
+        "Default settings for 5kb, 10kb, and 25kb being used"); CustardPy call_HiCCUPS.sh -r defaults to "5000,10000,25000"'
+    - paper: rao2014
+      where: 'HiCCUPS loop calls at 5 and 10 kb, the two lists merged (Extended Experimental Procedures)'
+  flank:
+    level: runtime_slot
+    default: 100000
+    source:
+      library: half-window of the pileup, bp
+    multiple_of: bin_size
+  center_window:
+    level: runtime_slot
+    default: 3
+    source:
+      library: side of the centre readout, bins, odd
+    alternatives:
+    - value: 1
+      source:
+        tool: juicer_tools
+        version: 1.22.01
+        where: APA reads the single central pixel before dividing by the relevant background. Here this sets the
+          centre footprint.
+  min_distance:
+    level: runtime_slot
+    default: null
+    source: {tool: Juicer, version: 1.22.01, where: APA -n defaults to 30 bins at the measured resolution}
+  max_distance:
+    level: runtime_slot
+    default: null
+    source: {tool: Juicer, version: 1.22.01, where: APA has no upper distance by default}
+  shift_controls:
+    level: profile_overridable
+    default: 10
+    source:
+      tool: coolpuppy
+      version: 1.1.0
+      where: --nshifts
+  loop_pileup.common_support:
+    level: locked
+    default: center
+    source:
+    - paper: rao2014
+      where: the aggregate peak analysis (APA) procedure this value parameterizes; the paper leaves open which loops count
+        when samples differ
+    - library: 'a library choice, not a value from the paper (D98): a loop counts only where its centre pixel is finite
+        in every sample, equal weight per loop; pinned by the golden reference loop_measures'
+    alternatives:
+    - value: independent
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: 'Pileups and CTCF tutorial: aggregate each map’s pileup independently using numpy.nanmean over finite
+          snippets.'
+  loop_pileup.expected_value_col:
+    level: locked
+    default: balanced.avg
+    source:
+      tool: cooltools
+      version: 0.7.0
+      where: expected_cis balanced.avg (the expected of the balanced map)
+    alternatives:
+    - value: balanced.avg.smoothed
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: pileup expected_value_col can select the region-wise log-smoothed expected_cis column when supplied
+    - value: balanced.avg.smoothed.agg
+      source:
+        tool: cooltools
+        version: 0.7.0
+        where: pileup expected_value_col can select the genome-wide log-smoothed expected_cis column when supplied
+switches:
+- recovery

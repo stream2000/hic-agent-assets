@@ -47,3 +47,6 @@ operators:
       - 'The one-versus-rest membership coefficient and p value are scipy.stats.spearmanr on a binary indicator and the finite labeled values.'
       differs:
       - 'Written here: the test is a library call; the class labels by sign follow feature_association.'
+      - 'The unit of U and p is the object (a gene, an interval): where the objects come from one library or sample per
+        condition, p describes how far apart the classes lie and is not a test across libraries or samples (edgeR User''s
+        Guide, "What to do if you have no replicates"); the measure names the unit on its card.'

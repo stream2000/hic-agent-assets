@@ -42,10 +42,10 @@ readings:
     kind: scenario
     says: the track that sets the sign of E1 in each region (positive = A)
     options:
-    - name: gc
+    - name: assembly_gc
       says: the GC content of each bin from the assembly's registered GC table
       sets:
-        orientation_track: gc
+        orientation_track: assembly_gc
       source:
       - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
       - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
@@ -98,18 +98,20 @@ parameters:
         where: eigs_cis; a .hic is converted to a cooler first (hic_to_cooler, the file's stored vector)
   compartment_axis:
     level: profile_overridable
-    default: e1_unless_off_axis
+    default: E1
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
     - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
     alternatives:
-    - value: E1
-      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
     - value: gc
       source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
+    - value: spearmanr
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=spearmanr orders the vectors by absolute Spearman rho'}
+    - value: e1_unless_off_axis
+      source: {library: 'Legacy pilot rule set on one pig time-course dataset. An alternative replaces E1 if it gains at least 0.1 in absolute Spearman rho and E1 is below 0.1 or the alternative is at least twice as correlated.'}
   orientation_track:
     level: runtime_slot
-    default: gc
+    default: assembly_gc
     source:
     - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
     - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
@@ -173,7 +175,8 @@ baselines: []
 primary: auc and the median difference of switched against stable genes (A-to-B against A-to-A, B-to-A against
   B-to-B), per condition and gene table
 secondary:
-- n, mean and median of each class; mean difference; Mann-Whitney U and its two-sided p
+- 'n, mean and median of each class; mean difference; Mann-Whitney U and its two-sided p over genes (descriptive: genes
+  are not replicates of a condition, and no test across RNA libraries is made)'
 verdict: none
 qualifiers: []
 fixed:
@@ -182,8 +185,10 @@ fixed:
   classes: '<reference>-to-<condition> of the signs of the reference condition''s and the condition''s mean E1 at that
     bin (A = E1 > 0, B = E1 < 0; complete-replicate means of compartment_compare); a zero or missing mean is no class'
   comparisons: A-to-B against A-to-A and B-to-A against B-to-B
-  test: scipy.stats.mannwhitneyu(switched, stable, alternative two-sided) with scipy's default method; auc = U / (n_a
-    n_b)
+  test: 'scipy.stats.mannwhitneyu(switched, stable, alternative two-sided) with scipy''s default method; auc = U / (n_a
+    n_b). The unit of this p is the gene: it describes how far apart the two gene classes lie, and is not a test of the
+    condition contrast across RNA libraries (a count-archive contrast has one pseudobulk library per side, where no such
+    test is possible; edgeR User''s Guide, "What to do if you have no replicates")'
   pairing: each gene table with its declared condition and, for count-archive contrasts, its declared reference condition
   map: 'E1 is read from the balanced map: on a cooler the cooltools eigs_cis input is the cooler''s weight column
     (ICE balancing, clr_weight_name weight, diagonals masked as the weight metadata records); on a .hic the Juicer
@@ -219,7 +224,8 @@ delivers:
   - auc
   - not_evaluable
   note: 'Two rows per condition and gene table: class_a A-to-B against class_b A-to-A, and B-to-A against B-to-B. auc
-    = U / (n_a n_b): 0.5 = no difference. p takes genes as independent.'
+    = U / (n_a n_b): 0.5 = no difference. p takes genes as independent units: descriptive, not a test across RNA
+    libraries.'
 - quantity: Each gene with its TSS bin, the two condition-mean E1 values and its switch class, per condition and gene
     table
   table: gene_compartment_class/expression_change_by_switch.tsv
@@ -243,7 +249,7 @@ one_school: 'One E1 recipe for every input format: compartment_method is cooltoo
 limits:
 - text: 'orientation_track=gene_density: every E1 here is oriented by the gene density of the named annotation
     (orientation_gene_sets; genes whose TSS falls in the bin), not by GC: positive = the gene-dense side, read as
-    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The pc1_orientation check applies its rule to gene density.'
+    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The orientation table reports rho and the number of finite bin pairs.'
   when:
     orientation_track: gene_density
 - text: 'The gene table and the Hi-C maps are joined by the condition label the registry gives the table (gene_set_condition), not by the cells: when the expression comes from another cohort or experiment than the Hi-C samples (a count matrix whose samples are not the Hi-C samples), the relation between compartment and expression is read across cohorts, not within the same cells, and a difference between cohorts is not separated from a difference between conditions.'
@@ -253,15 +259,24 @@ limits:
     overlap can give another class for genes crossing a compartment border.'
   when: {}
   card: true
+# source: Dixon 2015 Nature 518:331 (doi:10.1038/nature14222, PMID 25693564) Fig. 1a,d: A/B by the sign of PC1, genes grouped A to B, B to A, stable; the switch rule itself is in its Supplemental Methods [unverified] [A318]
+- text: 'No test across RNA libraries: the p beside auc compares genes, and the genes of one library are not replicates of
+    its condition. A count-archive contrast (expression_change_count_sets) has one pseudobulk library per side, so no
+    test across libraries is possible and auc and the median difference are the reading (edgeR User''s Guide, section "What to do
+    if you have no replicates": no estimate of biological variation without replicates; DESeq2 vignette, FAQ "Can I use
+    DESeq2 to analyze a dataset without replicates?": no longer supported since 1.22). With replicated libraries (expression_change_count_matrix, or a registered DESeq2 or edgeR table) the
+    per-gene test over libraries is in the gene table (DESeq2 padj), not in this p.'
+  when: {}
+  card: true
 - text: 'Switch classes by the signs of condition means only: no per-replicate consensus, no |E1| threshold, no
     subcompartment transitions.'
   when: {}
   card: true
 summary:
   rows:
-  - {table: class_comparison/expression_change_by_switch.tsv, value: auc, by: [reference_condition, condition, gene_set, class_a], reason: not_evaluable, label: auc (switched genes above stable)}
-  - {table: class_comparison/expression_change_by_switch.tsv, value: median_difference, by: [reference_condition, condition, gene_set, class_a], beside: true, reason: not_evaluable, label: 'auc (switched genes above stable): median switched - stable'}
-  - {table: class_comparison/expression_change_by_switch.tsv, value: p, by: [reference_condition, condition, gene_set, class_a], beside: true, reason: not_evaluable, label: 'auc (switched genes above stable): p'}
+  - {table: class_comparison/expression_change_by_switch.tsv, value: auc, by: [reference_condition, condition, gene_set, class_a], reason: not_evaluable, label: 'auc (switched genes above stable; the effect: no test across RNA libraries here, genes are not replicates)'}
+  - {table: class_comparison/expression_change_by_switch.tsv, value: median_difference, by: [reference_condition, condition, gene_set, class_a], beside: true, reason: not_evaluable, label: 'median switched - stable'}
+  - {table: class_comparison/expression_change_by_switch.tsv, value: p, by: [reference_condition, condition, gene_set, class_a], beside: true, reason: not_evaluable, label: 'gene-level p (unit: genes, not libraries; descriptive)'}
 id_parts:
   expression_source:
     cases:

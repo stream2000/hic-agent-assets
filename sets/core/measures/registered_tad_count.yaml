@@ -4,9 +4,8 @@ title: TAD annotations that come with the dataset (e.g. Arrowhead)
 says: The number of TAD annotations (e.g. Arrowhead, recorded as features.tad of the samples in the dataset) that
   come with each sample's matrix in the dataset, with the median, mean, quartiles, log-binned peak and coverage
   of their lengths. Nothing is called again; the caller, resolution and file are the ones the dataset registry records
-  for them (annotation_caller, annotation_resolution_bp, annotation_file in the table). They are listed beside the
-  domains called here (domain_count), never in place of them, and are on by default whenever the dataset ships them;
-  samples without annotations are not counted, and a dataset without any leaves this item out without an error.
+  for them (annotation_caller, annotation_resolution_bp, annotation_file in the table). Request this measure to
+  summarize the annotations for selected samples that have them.
   Same as tad_count (feature-counts) in the main library's multi-condition-overview.
 user_says:
 - how many TAD annotations (e.g. Arrowhead) come with each sample's data, and how long are they
@@ -60,7 +59,7 @@ limits:
   when: {}
 summary:
   rows:
-  - {table: count_features/summary.tsv, where: {analysis: [null, ''], feature_kind: tad, region_id: all, metric: tad_count}, value: value, by: [annotation_caller, annotation_resolution_bp], label: 'TAD annotations that come with the dataset (files.features.tad), beside the domains called here'}
+  - {table: count_features/summary.tsv, where: {analysis: [null, ''], feature_kind: tad, region_id: all, metric: tad_count}, value: value, by: [annotation_caller, annotation_resolution_bp], label: TAD annotations that come with the dataset (files.features.tad)}
 family: registered_tad_count
 golden:
 - registered_tad_count

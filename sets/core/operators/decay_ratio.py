@@ -4,7 +4,7 @@ Reads the per-bin P(s) table of all samples (decay_bin_values). For every bin (a
 - each sample of a non-control condition against the control mean (mean P(s) of the control samples at that bin):
   against = control_mean, log2_ratio = log2(value / reference_value);
 - each such sample against its declared paired control (pairs: {sample: control sample or list}, the registry's
-  paired_control or shared batch by default), in any condition of the table: against = paired:<control>
+  paired_control or shared biological unit by default), in any condition of the table: against = paired:<control>
   (several controls: their mean);
 - each condition (sample empty): against control_mean, log2(mean P(s) of the condition / mean P(s) of the control);
   and, when every sample of the condition has a declared pair, against = paired, the mean of the samples' paired

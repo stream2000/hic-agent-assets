@@ -1,0 +1,42 @@
+name: insulation_track_correlation
+title: Correlation of insulation tracks between samples
+says: >-
+  For every pair of samples, the Pearson r of their insulation scores (one value per bin) over the bins finite in
+  both, every analysed chromosome pooled, with the number of bins and whether the pair is of one condition. It
+  compares whole tracks, not boundaries, and tests nothing.
+read_first:
+  - 'Tracks correlate partly because every map shares large-scale structure and bad bins; a high r does not say two samples agree at the boundaries.'
+  - 'r falls with depth through the noise of the scores; compare r between pairs of similar depth, and read pairs within a condition as the reference for pairs across conditions.'
+robust: 'r of pairs across conditions read against r of pairs within a condition at similar depth.'
+user_says: [insulation correlation, correlation of insulation scores, track similarity, replicate agreement of insulation,
+  insulation profile similarity]
+per: group
+recipe: track_correlation.py
+image: custardpy-3.6.1
+inputs: {tracks: insulation_track results of the samples (one window and resolution)}
+outputs:
+  correlation: {file: correlation.tsv, columns: {r: correlation coefficient, n_bins: bins finite in both, same_condition: the pair is of one condition}}
+  matrix: {file: matrix.tsv}
+  by_chrom: {file: by_chrom.tsv, columns: {chrom: one chromosome (e.g. one homologue of a phased map), r: the pair's r on that chromosome alone}}
+summary: {table: correlation, columns: [sample_a, sample_b, same_condition, n_bins, r]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.1}
+parameters:
+  method:
+    default: pearson
+    choices: [pearson, spearman]
+    level: convention
+    source: 'scipy.stats.pearsonr'
+    alternatives: {spearman: 'when a few deep minima should not dominate r'}
+limits:
+  - Tracks correlate partly because every map shares the large-scale structure and the same bad bins; a high r does not say two samples agree at the boundaries.
+  - r depends on the window and on depth through the noise of the scores; compare r only between pairs of similar depth.
+sources:
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation)
+migrated_from:
+  file: sets/core/measures/insulation_track_correlation.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'reads the shared insulation_track results; window and resolution are the tracks'' (old default window 200 kb)'
+    - 'a spearman option added (the old measure named Spearman as another reading not given)'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_profile

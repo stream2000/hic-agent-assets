@@ -64,8 +64,6 @@ secondary:
 not_primary: 'The condition mean against the range of the control members (tad_strength row of compare_to_reference
   in the main library''s overview, called intra_domain_oe in the new library): ignores the spread of the treated
   condition''s own replicates'
-alongside:
-- registered_tad_count
 verdict:
   by: pair_contrast
   value: difference
@@ -321,9 +319,7 @@ parameters:
       boundary_source:
       - called
       - called_each_condition
-    default:
-    - 200000
-    - 500000
+    default: [200000]
     source:
       library: 'insulation windows of the domain family (cooltools insulation window); swept, part of the id; it chooses
         the pooled positions only when they are called (the fixed domains lie between all of them, with no evaluable
@@ -396,6 +392,7 @@ id_parts:
     - {kind: null}
   boundary_source:
     cases:
+    - {when: {tad_sets: 'on'}, kind: external}
     - {when: {dihmm_positions: 'on'}, kind: null}
     - when:
         loop_domain_positions: 'on'
@@ -411,7 +408,7 @@ id_parts:
         domains_from: each_condition
       kind: called_each_condition
     - kind: called
-    note: 'the fixed domains lie between adjacent positions of the pooled control: domain_ends = the ends of the control
+    note: 'external = the TAD set named in tad_sets. Otherwise the fixed domains lie between adjacent positions of the pooled control: domain_ends = the ends of the control
       replicates'' registered domain calls (files.features.tad), called = boundaries called on the pooled control map at
       each window; both depth branches read the same positions; arrowhead_pooled = the control''s Arrowhead domains, called on each replicate''s .hic and pooled (D104)'
 label: alternative

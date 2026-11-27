@@ -3,7 +3,7 @@ other in class b (XX, XY, YY), cis per distance band and trans, with HOMER SIMA'
 
 Classes. X is the bins overlapping any interval of the first class (half-open, at least 1 bp), Y those of the second;
 with one class, Y is every other bin of the analysed chromosomes ("other"). A class is a registered interval set
-(class_sets, a peak set: peaks, domains, LADs) or a list of regions (class_regions, "chr:start-end[;chr:start-end]"),
+(class_sets: peaks, domains, LADs) or a list of regions (class_regions, "chr:start-end[;chr:start-end]"),
 never both. A bin in both X and Y belongs to both.
 
 O/E. Balanced observed (count x weight1 x weight2) over the sample's expected balanced.avg: cis at the pixel's diagonal
@@ -40,7 +40,7 @@ PAIRS = {'XX': ('X', 'X'), 'XY': ('X', 'Y'), 'YY': ('Y', 'Y')}
 CHUNK = 5_000_000
 SUMMARY = ['sample', 'condition', 'metric', 'value', 'class_a', 'class_b', 'contact', 'low_bp', 'high_bp', 'n_pairs',
            'sum_oe', 'observed_sum', 'expected_sum', 'oe_of_sums', 'shuffled_mean_oe', 'observed_over_shuffled',
-           'n_draws', 'n_draws_at_least', 'shuffle_p']
+           'n_draws', 'n_draws_at_least', 'shuffle_p', 'p_floor']
 
 
 def parse_regions(text, sizes):
@@ -346,7 +346,8 @@ def run(ctx, inputs, params):
                              low_bp=lo, high_bp=hi, n_pairs=int(c[0]), sum_oe=float(s[0]), observed_sum=o, expected_sum=e,
                              oe_of_sums=o / e if e else np.nan, shuffled_mean_oe=shm,
                              observed_over_shuffled=float(mean) / shm if evaluable and shm else np.nan, n_draws=n_draws,
-                             n_draws_at_least=at_least, shuffle_p=(at_least + 1) / (n_draws + 1) if evaluable else np.nan,
+                             n_draws_at_least=at_least, p_floor=1 / (1 + n_draws) if evaluable else np.nan,
+                             shuffle_p=(at_least + 1) / (n_draws + 1) if evaluable else np.nan,
                              trans_pairs_skipped=len(left_out) if contact == 'trans' else np.nan))
         for r in regions:
             r.update(sample=sample, condition=condition, value=r['sum_oe'] / r['n_pairs'] if r['n_pairs'] else np.nan)

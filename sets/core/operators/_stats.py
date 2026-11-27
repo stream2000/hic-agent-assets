@@ -8,7 +8,7 @@ floor `p_floor` where one applies, the `unit` the test counts, `n` per side, and
 goes in or out.
 
 What each test counts (the unit), and what its p is:
-  rank_sum_positions     positions of pooled maps; never replicates. The default (the survey's dominant practice).
+  rank_sum_positions     positions (mean of the condition's samples). The default for a declared per-position table.
   rank_sum_samples       independent samples (replicates): the exact rank-sum over one value per sample, with the
                          Hodges-Lehmann shift. The default for a measure whose table gives one value per sample.
   van_elteren            independent samples inside strata (a registry `cohort`): the stratified rank-sum.
@@ -39,9 +39,10 @@ EXACT_LIMIT = math.comb(24, 12)       # exact enumeration up to 12 vs 12 (DESIGN
 EXACT_SIGN_FLIP_PAIRS = 20            # 2**20 sign vectors
 EXACT_TREND_LIMIT = 500_000           # label arrangements of the Jonckheere-Terpstra test
 EXACT_KENDALL_POINTS = 9              # 9! orderings
+# library choice [A087]
 MC_DRAWS = 9_999
 MIN_N_FOR_TEST = 3                    # n <= 2 on a side, or <= 2 pairs: no p-value (DESIGN §2.2e)
-POSITIONS = 'positions of pooled maps'
+POSITIONS = "positions (mean of the condition's samples)"
 _CHUNK = 20_000
 
 
@@ -91,11 +92,11 @@ def _effect(cond_mean, ref_mean, kind):
 
 def rank_sum_positions(reference, condition, *, effect_kind='difference'):
     """A two-sided rank-sum (Mann-Whitney) test over a measure's positions, between two conditions. The default test of
-    stage 3 (survey sites 1-3: 25 of 79 papers; 0 use the extreme ruler).
+    stage 3. The survey counted 25 of 79 papers testing positions of pooled maps, including about 14 rank-sum, 6 t and
+    3 KS tests. Two of 79 used samples as the unit. Zero used the replicate ruler (science-defaults work/C/survey79.tsv).
 
-    `reference` and `condition` are the values at the positions of the pooled map of each condition (non-finite values
-    are dropped; `n` counts what is left). The unit is `positions of pooled maps`: this p is not replicate evidence. It
-    can be below 1e-180 with two replicates per side.
+    `reference` and `condition` hold one value per position, computed by the caller as the mean over the condition's
+    samples. `n` counts finite position values. The p describes a difference at the position level.
 
     The effect is condition minus reference of the means, or the log2 of their ratio when effect_kind is 'log2_ratio'
     (positive values). `auc` is P(condition > reference) with ties half: the rank-sum's own effect size. p is exact when
@@ -105,13 +106,14 @@ def rank_sum_positions(reference, condition, *, effect_kind='difference'):
     cond = _finite(condition, 'condition')
     effect = _effect(cond.mean(), ref.mean(), effect_kind)
     res = _sp.mannwhitneyu(cond, ref, alternative='two-sided', method='auto')
+    # library choice [A471]
     exact = bool(max(ref.size, cond.size) <= 8 and np.unique(np.concatenate([ref, cond])).size == ref.size + cond.size)
     return {'method': 'rank_sum', 'p_method': 'exact' if exact else 'asymptotic', 'statistic': float(res.statistic),
             'statistic_name': 'U of the condition', 'p': float(res.pvalue),
             'p_floor': exact_floor(ref.size, cond.size) if exact else None,
             'effect': effect, 'effect_kind': effect_kind, 'auc': float(res.statistic / (ref.size * cond.size)),
             'unit': POSITIONS, 'n': {'reference': int(ref.size), 'condition': int(cond.size)},
-            'note': 'the unit is positions of pooled maps, not replicates'}
+            'note': f'the test counts {POSITIONS}'}
 
 
 # -------------------------------------------------------------------------------------- the label permutation
@@ -226,6 +228,7 @@ def replicate_permutation(reference, condition, *, effect_kind='difference', alp
     s = sx + sz
     ntot = C if exact else B + 1
     extra = 0 if exact else 1
+    # library choice [A099]
     p_ge = (extra + int((s >= obs_sum - tol).sum())) / ntot
     p_le = (extra + int((s <= obs_sum + tol).sum())) / ntot
     p = min(1.0, 2.0 * min(p_ge, p_le))
@@ -336,6 +339,7 @@ def rank_sum_samples(reference, condition, *, effect_kind='difference', alpha=0.
     for c in counts:
         running += c
         cum.append(running / C)
+    # library choice [A095]
     k = max([1] + [u + 1 for u, c in enumerate(cum) if c <= alpha / 2])
     level = 1.0 - 2.0 * cum[k - 1]
     u_obs = observed - nc * (nc + 1) / 2.0
@@ -491,11 +495,98 @@ def distance_permutation(values, labels, *, reference, condition, kind='distance
 
 # ------------------------------------------------------------------------------------------------------ sign flip
 
+def partially_paired_permutation(reference, condition, pairs, *, strata, effect_kind='difference', seed=0,
+                                 exact_limit=EXACT_LIMIT):
+    """Restricted randomization of paired blocks and unmatched units (Ernst 2004; Good 2005).
 
-def sign_flip(treated=None, control=None, *, differences=None, effect_kind='difference', alpha=0.05, B=MC_DRAWS, seed=0):
+    Pairs index reference and condition units. Fix the observed cohort counts for unmatched units and the orientation
+    counts of matched units with the same stratum transition. The effect is the weighted mean of within-stratum mean
+    differences, with weights n_ref * n_cond / n_total, on log2 values for a log2 ratio. The two-sided p counts absolute
+    deviations from the conditional randomization mean at least as large as observed.
+    """
+    ref, cond = np.asarray(reference, dtype=float), np.asarray(condition, dtype=float)
+    if effect_kind == 'log2_ratio':
+        ref, cond = np.log2(ref), np.log2(cond)
+    ref_labels, cond_labels = strata
+    used, _ = _strata_sides(_strata_groups(ref, cond, strata))
+    weights = [r.size * c.size / (r.size + c.size) for _, r, c in used]
+    effect = float(np.average([c.mean() - r.mean() for _, r, c in used], weights=weights)) if weights else None
+
+    # Each component contributes a fixed-size subset sum to the treated total. For opposite cross-stratum orientations,
+    # choosing the observed number of canonical orientations keeps the matched cohort counts fixed.
+    transitions = [tuple(sorted(((ref_labels[i], 1), (cond_labels[j], -1))))
+                   if ref_labels[i] != cond_labels[j] else () for i, j in pairs]
+    components = [(ref[i:i + 1], cond[j:j + 1]) for (i, j), transition in zip(pairs, transitions) if not transition]
+    changes = np.array([ref[i] - cond[j] for i, j in pairs])
+    for indices, observed, _ in _cross_stratum_swaps(transitions):
+        changes_in_group = np.where(observed, -changes[list(indices)], changes[list(indices)])
+        components.append((changes_in_group[~observed], changes_in_group[observed]))
+
+    matched_ref, matched_cond = map(set, zip(*pairs))
+    unmatched = _strata_groups(
+        [v for i, v in enumerate(ref) if i not in matched_ref],
+        [v for j, v in enumerate(cond) if j not in matched_cond],
+        ([k for i, k in enumerate(ref_labels) if i not in matched_ref],
+         [k for j, k in enumerate(cond_labels) if j not in matched_cond]),
+    )
+    components.extend((r, c) for _, r, c in _strata_sides(unmatched)[0])
+    total = math.prod(math.comb(r.size + c.size, c.size) for r, c in components)
+    exact = total <= exact_limit
+    draws = 10_000
+    assignments = total if exact else draws + 1
+    result = {'method': 'partially_paired_permutation', 'unit': 'replicates', 'effect': effect,
+              'p_floor': 1 / assignments, 'n': {'reference': ref.size, 'condition': cond.size}}
+    if not weights or min(ref.size, cond.size) < MIN_N_FOR_TEST:
+        return {**result, 'method': 'describe_small', 'p': None}
+
+    rng = np.random.default_rng(seed)
+    distribution, observed_total = np.zeros(1 if exact else draws), 0.0
+    for r, c in components:
+        expected = (r.sum() + c.sum()) * c.size / (r.size + c.size)
+        observed_total += c.sum() - expected
+        if not r.size or not c.size:
+            continue
+        from_ref, from_cond, _ = _subset_sums(r, c, exact, draws, rng)
+        scores = from_ref + from_cond - expected
+        distribution = np.add.outer(distribution, scores).ravel() if exact else distribution + scores
+    tol = 1e-9 * max(float(np.max(np.abs(distribution))), abs(observed_total), 1e-300)
+    extreme = int((np.abs(distribution) >= abs(observed_total) - tol).sum())
+    return {**result, 'p': (extreme + int(not exact)) / assignments, 'exact': exact, 'statistic': effect,
+            'n_assignments': total if exact else None, 'n_draws': None if exact else draws,
+            'seed': None if exact else int(seed)}
+
+
+def _cross_stratum_swaps(transitions):
+    """(unit indices, observation, count) for each pattern of stratum changes from flipping one unit.
+
+    Within each pattern, choose as many positive orientations as observed. Opposite transitions can then swap
+    together while preserving the observed condition counts in each stratum. A zero transition flips freely.
+    """
+    groups = {}
+    for i, transition in enumerate(transitions):
+        if not transition:
+            continue
+        reverse = tuple((label, -change) for label, change in transition)
+        key = min(transition, reverse)
+        groups.setdefault(key, []).append((i, transition == key))
+    return [(tuple(indices), np.array(observed), sum(observed))
+            for indices, observed in (zip(*group) for group in groups.values())]
+
+
+def sign_flip_floor_for_strata(transitions):
+    """Exact floor with the observed orientation count fixed in each stratum-transition group."""
+    groups = _cross_stratum_swaps(transitions)
+    free = len(transitions) - sum(len(indices) for indices, _, _ in groups)
+    assignments = 2 ** free * math.prod(math.comb(len(indices), count) for indices, _, count in groups)
+    return min(1.0, 2 / assignments)
+
+
+def sign_flip(treated=None, control=None, *, differences=None, transitions=None, effect_kind='difference',
+              alpha=0.05, B=MC_DRAWS, seed=0):
     """The paired test: per-pair differences d_i (treated minus its own control, or the log2 ratio), and an exact
     sign-flip test over all 2**n sign vectors (Fisher 1935). Two-sided, floor 2 / 2**n. n above EXACT_SIGN_FLIP_PAIRS
-    uses B seeded random sign vectors.
+    uses B seeded random sign vectors. With `transitions`, a unit's signed changes in stratum counts restrict the
+    randomization to the observed condition counts within each stratum-transition group.
 
     Pass `treated` and `control` (equal length), or `differences` directly. The effect is the mean of d. The interval
     inverts the test for a shift: its bounds are subset means of d (the m-th smallest and largest), at the achieved level
@@ -514,7 +605,11 @@ def sign_flip(treated=None, control=None, *, differences=None, effect_kind='diff
             raise ValueError("effect_kind must be 'difference' or 'log2_ratio'")
     else:
         d = np.asarray(differences, dtype=float).ravel()
-    d = d[np.isfinite(d)]
+    finite = np.isfinite(d)
+    if transitions is not None and len(transitions) != len(d):
+        raise ValueError('sign_flip needs one stratum transition per difference')
+    groups = _cross_stratum_swaps([t for t, keep in zip(transitions, finite) if keep]) if transitions is not None else []
+    d = d[finite]
     n = d.size
     if n < MIN_N_FOR_TEST:
         raise TooSmallForTest(f'{n} pairs: n <= 2 has no p-value; use describe_small')
@@ -522,10 +617,22 @@ def sign_flip(treated=None, control=None, *, differences=None, effect_kind='diff
     if exact:
         flips = np.arange(2 ** n, dtype=np.int64)
         member = ((flips[:, None] >> np.arange(n)) & 1).astype(bool)          # True = the sign of d_i is flipped
-        ntot, extra = 2 ** n, 0
+        if groups:
+            allowed = np.ones(len(member), dtype=bool)
+            for indices, observed, count in groups:
+                allowed &= (member[:, indices] ^ observed).sum(axis=1) == count
+            member = member[allowed]
+        ntot, extra = len(member), 0
     else:
         rng = np.random.default_rng(seed)
+        # library choice [A478]
         member = rng.random((B, n)) < 0.5
+        for indices, observed, count in groups:
+            selected = np.zeros((B, len(indices)), dtype=bool)
+            if count:
+                chosen = np.argpartition(rng.random(selected.shape), count - 1, axis=1)[:, :count]
+                np.put_along_axis(selected, chosen, True, axis=1)
+            member[:, indices] = selected ^ observed
         ntot, extra = B + 1, 1
     subset_sum = member.astype(float) @ d
     size = member.sum(axis=1)
@@ -547,11 +654,11 @@ def sign_flip(treated=None, control=None, *, differences=None, effect_kind='diff
     effect = float(d.mean())
     return {'method': 'sign_flip_exact' if exact else 'sign_flip_mc', 'exact': exact, 'statistic': total,
             'statistic_name': 'sum of the per-pair differences', 'p': float(p),
-            'p_floor': sign_flip_floor(n) if exact else 2.0 / (B + 1),
+            'p_floor': min(1.0, 2.0 / ntot),
             'effect': effect, 'effect_kind': effect_kind, 'ci_low': low, 'ci_high': high,
-            'ci_level': 1.0 - 2.0 * m / ntot, 'ci_level_requested': 1.0 - alpha,
+            'ci_level': 1.0 - 2.0 * m / ntot if ntot > 1 else None, 'ci_level_requested': 1.0 - alpha,
             'ci_method': 'test inversion' + ('' if exact else ', Monte Carlo'),
-            'n_assignments': 2 ** n if exact else None, 'n_draws': None if exact else int(B),
+            'n_assignments': ntot if exact else None, 'n_draws': None if exact else int(B),
             'seed': None if exact else int(seed), 'unit': 'sample pairs', 'n': {'pairs': int(n)}}
 
 

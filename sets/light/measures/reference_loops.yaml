@@ -1,0 +1,73 @@
+name: reference_loops
+title: Fixed loop set from the samples' calls (reference, union, condition-specific, loop domains)
+says: >-
+  Builds the one set of loop positions that is then measured in every sample (loop_strength, loop_retention,
+  loop_recovery, anchor_motif_orientation). From the samples' own calls (loop_calls): set reference = the calls of the
+  reference condition (its samples' union when it has several); union = the calls of every sample; specific = the calls
+  of the named conditions that match no call of the reference condition (Juicer's matching: all four endpoints within
+  10 kb). Each distinct coordinate is one loop, with the samples that called it. Given a domain set (BED, or Juicer
+  Arrowhead blocks), only the loops at a domain corner are kept (loop domains: the loop's anchor bins within the smaller
+  of 50 kb and 0.2 of the domain length of the domain's start and end, Rao 2014). The output is a loop table (BEDPE
+  first) and its size; it measures nothing on a map.
+read_first:
+  - 'set reference is chosen where the reference condition is high: measuring the other conditions on it favours a drop. Measure set union beside it; loop_strength reads held-out values from the samples column this table carries.'
+robust: 'set union (a loop called in any condition) with loop_strength held_out_* readings.'
+user_says: [fixed loop set, reference loops, loops called in the control, union of loop calls, loops gained after depletion,
+  condition-specific loops, loops specific to a depletion, loop domains, loops at domain corners, loops of the untreated map]
+per: group
+recipe: reference_loops.py
+image: custardpy-3.6.1
+inputs:
+  calls: "loop_calls of the samples (each sample's own calls), or {name: BEDPE} of loop lists"
+  domains: 'optional: a domain BED (chrom start end) or a Juicer Arrowhead *_blocks.bedpe; the set is cut to the loops at a domain corner'
+outputs:
+  loops: {file: loops.tsv, columns: {chrom1..end2: 'the loop', feature_id: 'sha256 of the six coordinates (24 hex)', length_bp: 'anchor-midpoint distance', n_sets: 'samples that called these exact coordinates', samples: 'their names', n_domains/domain_start/domain_end: 'with domains: the domains the loop is a corner of, and the nearest'}}
+  summary: {file: summary.tsv, columns: {set: 'how the set was made', reference: 'the reference condition', n_loops: 'loops in the set', loop_length_median_bp: 'their median length', n_loop_domains: 'with domains: the domains with a corner loop'}}
+  domains: {file: domains.tsv, columns: {chrom/start/end: a loop domain, n_loops: its corner loops}}
+  pairs: {file: pairs.tsv, columns: {domain/loop: 'row numbers', offset1_bp/offset2_bp: 'corner to anchor bin', tolerance_bp: 'min(max offset, fraction x length)'}}
+summary: {table: summary, columns: [n_loops, loop_length_median_bp]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.1}
+parameters:
+  set:
+    default: reference
+    choices: [reference, union, specific]
+    level: question
+    source: 'reference = loops called in the untreated condition, measured in every sample (Rao et al. 2017 STAR Methods: HiCCUPS calls of the untreated map as fixed positions; old reference_loops default)'
+    alternatives: {union: 'the union of every sample''s calls (old union_strength positions; favours no condition, leans to deeper samples)', specific: 'loops of the named conditions absent from the reference (old gained_loops; Wutz et al. 2017 Fig. 9D-F reads WAPL-specific loops beside the control loops)'}
+  reference: {default: null, type: str, level: question, source: 'the caller names the reference condition (never guessed from condition names); needed by set reference and specific'}
+  conditions: {default: null, type: list, level: question, source: 'set specific: the conditions whose calls are read; null = every condition other than the reference (old gained_conditions default)'}
+  match_tolerance_bp:
+    default: null
+    type: int_or_null
+    level: convention
+    source: 'null = Juicer Tools 1.22.01 CompareLists / Feature2D.equals: same chromosomes and all four endpoints within 10,000 bp (old default); a number = that bp tolerance at all four endpoints'
+  match_tolerance_bins:
+    default: null
+    type: int_or_null
+    level: convention
+    source: 'null = off; a number = both starts within that many bins of the finest call width (the old library''s former matching; at 25 kb one bin matches starts 25 kb apart)'
+  loop_domain_max_offset: {default: 50000, type: int, level: convention, source: 'Rao et al. 2014 Extended Experimental Procedures and Rao et al. 2017 STAR Methods: the peak within the smaller of 50 kb or 0.2 of the domain length of the domain corner (read only with domains)'}
+  loop_domain_length_fraction: {default: 0.2, type: float, level: convention, source: 'Rao et al. 2014 / 2017, as loop_domain_max_offset (read only with domains)'}
+limits:
+  - 'Loops chosen on the reference condition are stronger there by construction, so another condition''s drop at them is overstated; the union favours no condition but leans to deeper samples, which call more. Say which set was used.'
+  - 'A specific set is defined by the absence of a call, and an absent call is not an absent contact: a loop below the threshold in the reference is still enriched there (read loop_strength on the set in every sample).'
+  - 'One sample per condition: the reference set is that sample''s calls, the same as calls on its pooled map. Several samples: the union of their calls, not calls on a pooled map (more loops, each called at the depth of one sample).'
+  - 'The corner rule measures from the corner coordinate to the anchor bin (0 inside it); the papers state it on the peak pixel without saying which edge. Loop domains depend on the domain caller and its resolution (give the domains used).'
+sources:
+  - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (loop domains, corner rule)
+  - Rao S.S.P. et al. 2017, Cell 171:305-320 (fixed untreated loop positions; loop domains)
+  - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer CompareLists matching)
+  - Wutz G. et al. 2017, EMBO J 36:3573-3599 (condition-specific loop sets)
+migrated_from:
+  file: sets/core/measures/reference_loops.yaml (fragment loop-positions; operators fixed_loops, loop_domains); the gained_loops and union_strength switches of the loop family
+  tag: compile-final-20261126
+  changes:
+    - 'the default set is the reference condition''s own calls; with several samples per condition it is the union of their calls instead of calls on the pooled reference map (the old default): hicrun has no pooled-sample input for a per-sample caller, and the old library''s registered_positions option was the same union. With one sample per condition (both coverage questions) the two are the same set'
+    - 'an external loop set is not routed through here: give it directly as loops to loop_strength or the others'
+    - 'the gained set (old gained_loops switch) is set specific; the union (old union_strength) is set union'
+    - 'loop domains take the domains as a file (the old library could call Arrowhead on the control''s pooled map; Arrowhead belongs to the domain family)'
+    - 'the loop_list_check findings (merged resolutions, loops beyond 10 Mb) are not carried; the anchor widths are in the facts'
+    - 'the distance filter of the old positions is not applied here: loop_strength applies its own (Juicer APA 30 bins)'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_domains
+  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/reference_loops

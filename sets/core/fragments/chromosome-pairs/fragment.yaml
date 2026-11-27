@@ -1,15 +1,16 @@
 format: 1
 kind: fragment
 name: chromosome-pairs
-does: 'Contacts between whole chromosomes (chromosome_pair_contacts): per sample the raw contacts between every two analysed chromosomes and their observed / expected (Lieberman-Aiden et al. 2009 Fig. 2B: expected from each chromosome''s share of the trans contacts, T_i T_j / 2N), each chromosome''s trans fraction, and per sample the block of chromosomes that contact each other most (chromosome_pair_blocks over the pairs table: average-linkage clustering of the O/E, the block''s within / between O/E ratio, two label-permutation nulls; no map reread), per condition the pooled O/E against the control''s (chromosome_pair_change over the pairs table: log2 ratio, descriptive; without a control only this step is left out). Raw counts, summed over every pixel of the coarsest resolution the file stores, so no bin size and no balancing enter.'
+does: 'Contacts between whole chromosomes (chromosome_pair_contacts): per sample the raw contacts between every two analysed chromosomes and their observed / expected (Lieberman-Aiden et al. 2009 Fig. 2B: expected from each chromosome''s share of the trans contacts, T_i T_j / 2N by default, with quasi-independence as an option), each chromosome''s trans fraction, and per sample the block of chromosomes that contact each other most (chromosome_pair_blocks over the pairs table: average-linkage clustering of the O/E, the block''s within / between O/E ratio, two label-permutation nulls; no map reread), per condition the pooled O/E against the control''s (chromosome_pair_change over the pairs table: log2 ratio, descriptive; without a control only this step is left out). Raw counts, summed over every pixel of the coarsest resolution the file stores, so no bin size and no balancing enter.'
 inputs:
   matrices: {type: matrix}
 parameters:
+  expected: {type: string, enum: [product, quasi_independence], default: product, basis: The chromosome-pair expected model.}
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
 steps:
-- {id: pairs, operator: chromosome_pair_contacts, in: {matrices: matrices}, params: {chroms: $chroms}}
-- {id: change, operator: chromosome_pair_change, in: {pairs: pairs.pairs}, params: {reference_condition: $reference_condition}}
+- {id: pairs, operator: chromosome_pair_contacts, in: {matrices: matrices}, params: {chroms: $chroms, expected: $expected}}
+- {id: change, operator: chromosome_pair_change, in: {pairs: pairs.pairs}, params: {reference_condition: $reference_condition, expected: $expected}}
 - {id: blocks, operator: chromosome_pair_blocks, in: {pairs: pairs.pairs}, params: {}}
 outputs:
   pairs: {type: metric_table, from: pairs.pairs}

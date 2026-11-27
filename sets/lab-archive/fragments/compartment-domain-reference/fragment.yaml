@@ -1,0 +1,37 @@
+format: 1
+kind: fragment
+name: compartment-domain-reference
+does: 'One caller reference map (or pooled reference replicates) to GC-oriented E1, four reference bin classes, and union coverage annotation of caller fixed TADs. Reference selection is independent of measurement samples.'
+inputs:
+  reference_matrices: {type: matrix, count: {min: 1}}
+  fixed_tads: {type: tad_set, count: {min: 1, max: 1}}
+  reference_pc1: {type: signal_track, count: {min: 0, max: 1}}
+parameters:
+  reference_pc1_sets: {type: 'list[string]', default: [], basis: 'Switch: the name of a registered PC1 track (a bedGraph registered as a signal set, one PC1 value per bin, nan where missing, e.g. the HiC1Dmetrics PC1 of the merged control) used as the reference compartment track in place of computing E1 from the reference matrix; empty = computed. The pc1_orientation check applies to it.'}
+  reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
+  chroms: {type: 'list[string]', basis: Chromosomes analysed.}
+  view: {type: string, basis: 'Analysis view: arms (each chromosome arm) or chrom (whole chromosome).'}
+  reference_e1_method: {type: string, default: cooltools, basis: 'Where the E1 of the pooled reference map (the control condition''s replicates merged into one map, the track the saddle and the compartment classes bin by) comes from: cooltools (cooltools eigs_cis on a cooler) or custardpy_juicer (CustardPy''s Juicer PC1 on a Juicer dense matrix or a .hic). Two or more control replicates are merged into one cooler (merge_replicates), so cooltools reads the pool whatever format they came in. A single control replicate is used as it is; a .hic is converted to a cooler first (hic_to_cooler, with its stored vector), so cooltools is the default for every input format. custardpy_juicer runs only where the call names it.'}
+  compartment_axis: {type: string, basis: 'E1 (default) keeps the first cooltools eigenvector in eigenvalue order and uses the orientation track to set its sign (Open2C 2024). spearmanr sorts by absolute Spearman correlation (cooltools sort_metric=spearmanr). gc selects the same leading vector and swaps it with E1. e1_unless_off_axis reproduces the pilot rule using a 0.1 floor, a 0.1 margin and a 2-fold ratio.'}
+  weight: {type: string, basis: Name of the balancing weight column; false uses raw counts.}
+  class_method: {type: string, basis: 'Reference PC1 classification: quartile uses all finite regional PC1; signed uses separate positive and negative quantiles.'}
+  missing_class: {type: string, basis: 'Class of a bin without a finite PC1 in the quartile rule: StrongB (what the lab''s classifyCompartment.py in the CustardPy image does, user 2026-11-16: the newest tool''s behaviour) or unclassified (the 2023 version and the authors'' saved class files).'}
+  sign_quantile: {type: float, basis: Split quantile of positive PC1 and complementary quantile of negative PC1 for the optional signed rule.}
+  domain_coverage_fraction: {type: float, basis: Strict minimum fraction of full fixed-domain bases covered by one reference class or the source cumulative classes.}
+steps:
+- {include: pooled-reference, as: pooled, when: {not: $reference_pc1_sets}, bind: {matrices: reference_matrices}}
+- {id: pc1, operator: compartment_call, when: {not: $reference_pc1_sets}, in: {matrix: pooled.matrix}, params: {view: $view, chroms: $chroms, weight: $weight, axis: $compartment_axis, method: $reference_e1_method}}
+- {id: external_pc1, operator: compartment_external_track, when: $reference_pc1_sets, in: {signal: reference_pc1}, params: {view: $view, chroms: $chroms}, why: 'The reference PC1 is the track the caller registered (e.g. HiC1Dmetrics h1d one PC1 of the merged control); it replaces compartment_call for the reference only, and its GC correlation is recorded for the orientation check.'}
+- {id: orientation, operator: compartment_orientation, in: {tracks: [{from: pc1, when: {not: $reference_pc1_sets}}, {from: external_pc1, when: $reference_pc1_sets}]}, params: {depth_seed: null}, why: 'The orientation table records the eigenvalue rank of the axis taken (chosen_index) and the Spearman ρ of the vectors by their own rank (abs_rho_e1 to abs_rho_e3) per region before classification. The user confirmed the GC-chosen axis by default on 2026-11-21 (D129). Fixed E1 remains an option, and the Juicer route uses E1.'}
+- {id: classes, operator: compartment_reference_classes, in: {track: [{from: pc1, when: {not: $reference_pc1_sets}}, {from: external_pc1, when: $reference_pc1_sets}]}, params: {class_method: $class_method, sign_quantile: $sign_quantile, missing_class: $missing_class}}
+- {id: coverage, operator: compartment_domain_coverage, in: {domains: fixed_tads, bins: classes.bins}, params: {chroms: $chroms}}
+- {id: annotation, operator: compartment_domain_annotation, in: {coverage: coverage.coverage}, params: {support_fraction: $domain_coverage_fraction}}
+outputs:
+  track: {type: pc1_track, from: pc1, when: {not: $reference_pc1_sets}}
+  external_track: {type: pc1_track, from: external_pc1, when: $reference_pc1_sets}
+  orientation: {type: metric_table, from: orientation}
+  bins: {type: pc1_track, from: classes.bins}
+  cutoffs: {type: metric_table, from: classes.cutoffs}
+  annotations: {type: metric_table, from: annotation.annotations}
+  coverage: {type: metric_table, from: coverage.coverage}
+  domains: {type: domain_set, from: coverage.domains}

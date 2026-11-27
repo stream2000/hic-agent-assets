@@ -22,6 +22,7 @@ def sign_agreement(reference, other, strata, **label):
     other bins of the same count (opposite sign, A/B switched): frac_switched = 1 - frac_same_sign."""
     reference, other = np.asarray(reference, float), np.asarray(other, float)
     valid = np.isfinite(reference) & np.isfinite(other) & (reference != 0) & (other != 0)
+    # library choice [A168]
     size, same = np.abs(reference[valid]), (reference[valid] > 0) == (other[valid] > 0)
     groups = [('all', np.ones(len(size), bool))]
     if len(size):
@@ -46,6 +47,7 @@ def class_switches(start, end, **label):
     divides by every shared bin; these divide by the bins of one starting class."""
     start, end = np.asarray(start, float), np.asarray(end, float)
     valid = np.isfinite(start) & np.isfinite(end) & (start != 0) & (end != 0)
+    # library choice [A166]
     a, b = start[valid] > 0, end[valid] > 0
     n_a, n_ab, n_b, n_ba = int(a.sum()), int((a & ~b).sum()), int((~a).sum()), int((~a & b).sum())
     return dict(label, n_valid=int(valid.sum()), n_from_A=n_a, n_A_to_B=n_ab, frac_A_to_B=n_ab / n_a if n_a else np.nan,

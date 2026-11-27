@@ -5,4 +5,5 @@ course:
   operator: trajectory_steps
   params: {order: $condition_order, ruler_condition: $reference_condition, result_key: $analysis, quantity: $quantity, value_unit: $unit}
   outputs: [summary, steps, endpoints, endpoint_summary, sample_values]
+# library choice: no field source; which tables a comparison prints [A3126]
 readings: [steps, summary, sample_values, endpoints, endpoint_summary]

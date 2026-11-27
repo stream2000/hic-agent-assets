@@ -15,7 +15,7 @@ parameters:
   threshold: {type: [string, float], basis: 'Threshold rule for calling the boundaries of calling samples that are not selected (Li, Otsu or a number); the selected samples'' calls are the family''s own.'}
   support_fraction: {type: float, basis: 'Lower limit of the share of valid pixels for an evaluable bin (one rule shared by boundary calling, random positions and measurement).'}
   reference_condition: {type: condition, basis: The control condition (the samples whose depth is read at held-out boundaries).}
-  boundary_sources: {type: 'list[string]', basis: 'Whose boundaries the depth at a fixed boundary set is read at: [self_called] (the pooled control map''s boundaries, the family''s own number), [held_out] or both; this fragment computes the held-out reading when the list holds held_out. The plan adds held_out beside the default as a sensitivity reading (readings axis boundary_source).'}
+  boundary_sources: {type: 'list[string]', basis: 'Whose boundaries the depth at a fixed boundary set is read at: [self_called] (the pooled control map''s boundaries, the family''s own number), [held_out] or both; this fragment computes the held-out reading when the list holds held_out.'}
   held_out_callers: {type: mapping, basis: 'Which samples call each reference sample''s boundaries, set by the plan from the registry (the replicates of the control condition, and with a series fact the same-time samples of other series).'}
   held_out_samples: {type: 'list[string]', basis: 'The calling samples that are not selected, set by the plan; their maps are the caller_matrices.'}
   boundary_pileup: {type: 'list[string]', basis: 'x'}

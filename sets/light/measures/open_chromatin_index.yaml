@@ -1,0 +1,58 @@
+name: open_chromatin_index
+title: Open chromatin index (OCI) per window, distal percentage
+says: >-
+  Per bin of one map, from raw counts, the distal contacts as a percentage of local plus distal contacts (by default
+  local = cis, distal = trans), minus the chromosome median and minus the mean within a 20 Mb neighbourhood (the
+  corrected OCI of Chandra et al. 2015, `ratio`); higher = more distal contacts. Per sample, the map's pooled distal
+  percentage and the median raw percentage go to compare.
+read_first:
+  - 'The corrected OCI is relative within each chromosome and neighbourhood: a genome-wide shift of distal contacts shows only in the summary (distal_percent), not in the track.'
+  - 'With the default scope distal_percent is the map''s trans share, which also rises with random ligation (library quality), not only with chromatin opening.'
+robust: 'the corrected per-bin track for where distal contacts change; distal_percent compared over replicates of similar library quality.'
+user_says: [open chromatin index, OCI, local versus distal contacts, loss of local interactions, distal contact percentage per window,
+  OCI per 200 kb window, share of trans contacts per window, chromatin opening seen as more distal contacts]
+per: sample
+recipe: oci.py
+image: custardpy-3.6.1
+inputs: {map: 'the sample''s map (raw counts are read)'}
+outputs:
+  track: {file: track.tsv, columns: {local_count: raw local contacts of the bin, distal_count: raw distal contacts, total_count: all raw contacts of the bin (the cap filter), raw_ratio: 100 x distal / (local + distal) (missing for an empty or capped bin), ratio: corrected OCI (raw minus chromosome median minus neighbourhood mean)}}
+  summary: {file: summary.tsv, columns: {distal_percent: 100 x the summed distal / (local + distal) over the kept bins, median_raw_ratio: median raw OCI over the kept bins, n_kept: bins with a value}}
+summary: {table: summary, columns: [distal_percent, median_raw_ratio, n_kept]}
+cost: {cores: 1, minutes_per_sample_100kb: 2}
+parameters:
+  resolution: {default: 200000, type: int, level: question, source: 'Chandra et al. 2015 Supplemental Information p. 2, Calculation of OCI: windows of 200 kb (part of the index''s definition)'}
+  chroms:
+    default: all_nuclear
+    choices: [all_nuclear, autosomes, autosomes+X]
+    level: question
+    source: 'the focal chromosomes: every nuclear chromosome (no chrY, chrM); their trans partners are every other chromosome of the map'
+  distal_scope:
+    default: genome
+    choices: [genome, cis]
+    level: convention
+    source: 'Chandra et al. 2015 main result (Fig. 1E-G: local = cis, distal = genome-wide trans); SeqMonk 11e720b9 HiCCisTransQuantitation.java, far-cis reclassification off'
+    alternatives: {cis: 'when trans contacts should not enter (karyotype differences, trans dominated by random ligation): trans discarded, cis contacts at least local_distance_bp away are distal (the index''s cis variant, 20 Mb)'}
+  local_distance_bp: {default: null, type: int_or_null, level: convention, source: 'null with distal_scope genome; 20000000 with distal_scope cis (Chandra et al. 2015 Fig. S1E-F)'}
+  max_count: {default: null, type: int_or_null, level: convention, source: 'Chandra et al. 2015 remove extremely high windows but publish no cutoff; null = no cap; a raw total above it gives a missing value'}
+  center_chrom: {default: true, type: bool, level: convention, source: 'Chandra et al. 2015 Supplemental Information p. 2: "The chromosomal median values were subtracted for all windows"'}
+  smoothing_bp: {default: 20000000, type: int, level: convention, source: 'Chandra et al. 2015 Supplemental Information p. 2: smoothing subtraction quantitation with a 20 Mb window (SeqMonk SmoothingSubtractionQuantitation); the mean of finite values within +-10 Mb; 0 turns it off'}
+limits:
+  - Computed on fixed map bins from raw pixel counts, not SeqMonk's read-level rolling windows; the median and smoothing corrections are applied as the paper describes.
+  - The corrected OCI is relative within each chromosome and neighbourhood; a genome-wide shift of distal contacts shows in the summary (distal_percent), not in the corrected track.
+  - distal_percent with the genome scope is the map's trans share; it depends on library quality (random ligation raises trans), not only on chromatin opening.
+  - The paper's removal of extreme windows has no published threshold, so no cap is applied by default.
+sources:
+  - Chandra T. et al. 2015, Cell Rep 10:471-483 (open chromatin index, Supplemental Information p. 2)
+  - SeqMonk (Babraham Bioinformatics) HiCCisTransQuantitation and SmoothingSubtractionQuantitation, commit 11e720b9
+migrated_from:
+  file: sets/core/measures/open_chromatin_index.yaml (operator contact_ratio_track, method oci, oci_value distal_percent)
+  tag: compile-final-20261126
+  changes:
+    - 'numerics carried over unchanged: counts, distal percentage, median, smoothing subtraction'
+    - 'chroms default all_nuclear (was every map chromosome): the old run gave chrM bins an OCI (issue fxQ14a); trans partners stay every other chromosome'
+    - 'new per-sample summary (old issue #18: no reading compare could use): the pooled distal percentage and median raw OCI'
+    - 'parameter names lose the oci_ prefix; oci_value is fixed at distal_percent (the local/distal ratio was a separate measure)'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/post-release/coverage-wave/fix/owners/contact-ratio/reference
+  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/open_chromatin_index

@@ -40,6 +40,7 @@ outputs:
   subcompartment_bins: {type: metric_table, from: hmm.bins}
   subcompartment_states: {type: metric_table, from: hmm.states}
   subcompartment_fits: {type: metric_table, from: hmm.fits}
+  subcompartment_retention: {type: metric_table, from: hmm.retention}
   matching: {type: metric_table, from: hmm.matching}
   model_choice: {type: metric_table, from: hmm.model_choice}
   segments: {type: domain_set, from: hmm.segments}

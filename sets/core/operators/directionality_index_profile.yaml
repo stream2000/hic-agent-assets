@@ -19,8 +19,8 @@ operators:
           columns: [positions, sample, condition, n_positions, border_abs_di, mean_abs_di, mean_di]
           rows: {offset_bp: 0}
           note: 'One row per sample: border_abs_di, the mean absolute DI beside the position (1 <= |offset| <= border_range, raw counts, depends on depth); mean_abs_di and mean_di are the values at the position bin itself, where the DI changes sign and |DI| is lowest. The whole profile is in the table, one row per sample and offset'
-      boundary_correlation: {type: metric_table, files: [result/directionality_index_profile/boundary_correlation.parquet]}
-      boundary_null: {type: metric_table, files: [result/directionality_index_profile/boundary_null.parquet]}
+      boundary_correlation: {type: metric_table, files: [result/directionality_index_profile/boundary_correlation.parquet, boundary_correlation/boundary_correlation.parquet]}
+      boundary_null: {type: metric_table, files: [result/directionality_index_profile/boundary_null.parquet, boundary_null/boundary_null.parquet]}
     params:
       di_boundary_profile_correlation: {type: 'list[string]', default: [], basis: 'Report the optional boundary DI Spearman correlations and the random-bin null.'}
       di_boundary_null_draws: {type: int, default: 10000, basis: 'Number of random Spearman correlations from Dixon 2012 supplementary methods.'}

@@ -295,9 +295,7 @@ parameters:
       domain_source:
       - called
       - called_each_condition
-    default:
-    - 200000
-    - 500000
+    default: [200000]
     source:
       library: 'insulation windows of the domain family (cooltools insulation window); swept, part of the id; it cuts
         the called domains only, so with an external set or the registered domain ends it does not apply: the pileup

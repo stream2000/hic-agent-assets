@@ -30,10 +30,10 @@ bias: As boundary_retention, called in one replicate and measured in another.
 baselines:
 - pairs of control replicates (rows of the same table with A and B both in the control)
 primary: 1 - frac_retained_in_b in the treated replicate -> control replicate direction, at the main match tolerance
-  (match_tolerance_bins, 1 bin by default)
+  (match_tolerance_bins, 2 bins by default)
 secondary:
 - the same number on the other depth branch (when both ran)
-- the same number at each further tolerance of tolerance_sweep_bins (2 and 5 bins by default), each with its own
+- the same number at each further tolerance of tolerance_sweep_bins (when supplied), each with its own
   verdict
 verdict:
   by: pair_contrast
@@ -126,10 +126,12 @@ limits:
   when:
     registered_sample_boundaries:
     - enabled
-- text: 'The gained fraction depends on the match tolerance: the main reading is 1 bin (the original boundary_change);
-    2 and 5 bins are given beside it (tolerance_sweep_bins; Zufferey et al. 2018, TADCompare). A boundary that only
-    moved by a few bins is gained at a small tolerance and not at a large one.'
+- text: 'The gained fraction depends on the match tolerance. The default is 2 bins, the radius Zufferey et al. 2018
+    use to count a boundary as shared. Request other tolerances with tolerance_sweep_bins, for example 1 bin
+    (the original boundary_change rule) or 5 bins (the TADCompare cutoff for a shifted boundary). A stricter
+    tolerance counts more shifted boundaries as gained.'
   card: true
+# library choice [A324]
 - text: The strength of gained boundaries is not checked (a flattened insulation curve gives the threshold extra
     weak minima); only the fraction is reported.
   when: {}
@@ -137,10 +139,9 @@ plots:
 - operator: plot_pairs
 depth_sensitive:
   sensitive: true
-  basis: made of called boundaries, whose number follows depth (245 -> 288 at 8-fold lower depth in a small-data
-    downsampling test)
-  source: 'Forcato et al. 2017; downsampling on small data: lab report, not public
-    (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+  default_draws: true
+  basis: 'made of called boundaries, whose number follows depth (245 -> 288 at 8-fold lower depth in a small-data downsampling test)'
+  source: 'Forcato et al. 2017, Nat Methods 14:679 (PMID 28604721, doi:10.1038/nmeth.4325): the reproducibility of TAD calls between samples grows with the number of reads for every caller, though the number of TADs does not for most callers (Arrowhead excepted); Zufferey et al. 2018, Genome Biol 19:217 (PMID 30526631, doi:10.1186/s13059-018-1596-9): TAD partitions called on subsampled reads of one map depart from the full-depth partition as reads fall; downsampling on small data: lab report, not public (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
 family: new_boundaries
 golden:
 - boundary_family/
@@ -171,11 +172,9 @@ readings:
 parameters:
   window:
     level: runtime_slot
-    default:
-    - 200000
-    - 500000
+    default: [200000]
     source:
-      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+      library: 'insulation windows of the boundary family (cooltools insulation window); swept, part of the id. 200 kb is a library choice; 500 kb is Crane 2015''s insulation square (Methods, TAD Calling (Insulation Square Analysis))'
     alternatives:
     - value:
       - 100000
@@ -252,21 +251,23 @@ parameters:
     source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): boundary strength < 0.1 were removed; used only with threshold crane_delta'}
   match_tolerance_bins:
     level: runtime_slot
-    default: 1
-    source:
-      library: two boundaries are one when their starts are at most this many bins apart; part of the id
+    default: 2
+    source: {paper: zufferey2018, where: 'Results and Figure 4a. A boundary counts as shared within 2 bins. The radius sweep covers 0–5 bins.'}
+    alternatives:
+    - value: 1
+      source: {library: The original boundary_change matching rule.}
   tolerance_sweep_bins:
     level: runtime_slot
-    default:
-    - 2
-    - 5
+    default: []
     source:
       library: further match tolerances read beside the main one
   random_draws:
     level: runtime_slot
-    default: 100
-    source:
-      library: draws of the random baseline (also the label shuffles)
+    default: 1000
+    source: {library: Draw count follows Crane et al. 2015 (PMC4498965) and Nakato et al. 2023 (PMC10509244).}
+    alternatives:
+    - value: 100
+      source: {library: Original short run. One tenth as many draws and a one-sided p floor of 1/101.}
   random_seed:
     level: runtime_slot
     default: 0

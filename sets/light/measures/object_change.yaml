@@ -1,0 +1,52 @@
+name: object_change
+title: Per-object change between conditions (a score per domain, loop, bin or gene, condition minus reference)
+says: >-
+  Takes one value per object from a per-sample result (domain_score per domain, a loop strength per loop, a track per
+  bin) and gives, object by object, the mean of each condition and its change from the reference condition: the
+  difference of the means (or their log2 ratio), with the samples of one biological unit averaged first and the number
+  of units on each side. With registered pairs (a sample and its own control) also the mean paired change. The table
+  of changes is what an association with another per-object quantity, a ranking or a figure reads; it is not a test.
+read_first:
+  - 'n_reference_units and n_condition_units say how many independent units each change rests on; with one unit per side every change is a difference of two numbers and carries no replicate spread.'
+  - 'A per-sample value tested between conditions is compare; this measure gives the per-object table, and the summary row (mean, median, rose, fell) describes it.'
+  - 'Objects are matched by the key columns exactly; tables called on different object sets (domains called per sample) do not match. Call the per-object measure on one shared object set.'
+user_says: [per-domain change between conditions, per-TAD domain score difference, domain score WT minus knockout, per-object difference,
+  change per loop between conditions, per-locus change between conditions, object-wise change, difference per region between conditions,
+  log2 ratio per object, per-object condition means]
+per: group
+recipe: object_change.py
+image: custardpy-3.6.1
+inputs: {tables: 'a per-sample measure result with one row per object (domain_score, loop_strength, a per-bin table); every sample on the same objects'}
+outputs:
+  objects:
+    file: objects.tsv
+    columns: {'<key>': the object's key columns, condition: the compared condition, reference_mean: mean over the reference condition's units, n_reference_units: units with a value,
+      condition_mean: mean over the condition's units, n_condition_units: units with a value, change: 'condition_mean - reference_mean, or log2(condition_mean / reference_mean)',
+      paired_change: 'mean over registered pairs of the sample minus its control (only with pairs)', n_pairs: pairs with a value}
+  units:
+    file: units.tsv
+    columns: {'<key>': key columns, condition: condition, unit: biological unit, unit_mean: mean over its libraries, n_libraries: libraries with a value}
+  summary:
+    file: summary.tsv
+    columns: {condition: compared condition, n_objects: objects in the tables, n_with_change: objects with a change, mean_change: mean over them, median_change: median,
+      n_increased: change above 0, n_decreased: change below 0, n_reference_units/n_condition_units: units on each side}
+summary: {table: summary, columns: [condition, n_with_change, mean_change, median_change, n_increased, n_decreased]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.01}
+parameters:
+  value: {default: null, type: str_or_null, level: question, source: 'the per-object column to compare; no default (domain_score for domain_score, for instance)'}
+  table: {default: null, type: str_or_null, level: question, source: 'null = the result''s first table; a name reads that table of each sample''s result instead'}
+  key: {default: null, type: list, level: convention, source: 'null = chrom, start, end (an interval object); a list names other key columns (a loop: chrom1, start1, end1, chrom2, start2, end2; a gene: gene_id)'}
+  reference_condition: {default: null, type: str_or_null, level: question, source: 'the condition the others are compared with; required'}
+  conditions: {default: null, type: list, level: question, source: 'null = every other condition'}
+  change: {default: difference, choices: [difference, log2_ratio], level: question, source: 'condition mean minus reference mean (with WT as reference, a WT-minus-mutant reading is the negative)',
+    alternatives: {log2_ratio: 'log2(condition mean / reference mean) for positive values (counts, strengths); objects with a mean of 0 or below have none'}}
+limits:
+  - Libraries of one biological unit are averaged before the condition mean (the unit is the independent replicate, as in compare); conditions without registered units count libraries.
+  - No test per object; with few units a per-object p would rest on two or three numbers, and the objects are not independent of each other.
+  - paired_change uses the registered pair_with only (a sample and its own control in the reference condition).
+reference: 'arithmetic means and differences; the golden recomputes them with R base (aggregate, merge) from the same per-sample tables.'
+sources:
+  - Lazic S.E. et al. 2018, PLoS Biol 16:e2005282 (the biological unit as the replicate: libraries of one unit averaged)
+migrated_from: {file: none, note: new measure (dev-set request R4; old library had no per-object change)}
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/object_change

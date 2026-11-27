@@ -97,7 +97,8 @@ frame <- do.call(rbind, lapply(seq_along(others), function(i) {
 # diffHic stores bin pairs anchor1 >= anchor2; written as the pixel table orders them (start1 <= start2)
 swap <- frame$start1 > frame$start2
 frame[swap, c("start1", "end1", "start2", "end2")] <- frame[swap, c("start2", "end2", "start1", "end1")]
-frame$direction <- ifelse(frame$FDR <= fdr, ifelse(frame$logFC > 0, "up", "down"), "ns")
+frame$direction <- ifelse(frame$FDR <= fdr & frame$logFC > 0, "up",
+                          ifelse(frame$FDR <= fdr & frame$logFC < 0, "down", "ns"))
 frame <- frame[order(match(frame$condition, others), frame$start1, frame$start2), ]
 counts <- lapply(setNames(others, others), function(cn) list(
   n_up = sum(frame$direction == "up" & frame$condition == cn), n_down = sum(frame$direction == "down" & frame$condition == cn)))

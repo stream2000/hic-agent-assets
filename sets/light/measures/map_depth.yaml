@@ -1,0 +1,53 @@
+name: map_depth
+title: Contacts per sample and the finest bin size the map supports
+says: >-
+  One row per sample: total, cis and trans raw contacts of its map, and its map resolution as Rao et al. 2014 define
+  it: the smallest bin size at which at least 80 % of the bins hold at least 1,000 contacts (each contact counted in the
+  bin of each of its two ends, cis and trans, as Juicer's calculate_map_resolution.sh counts read ends), searched over
+  the bin sizes the file stores, coarse to fine. hicrun runs it by itself for every measure that reads maps and puts
+  the numbers on the card's first screen (Depth line) and cis_contacts into values.tsv; call it directly for the full
+  search and the per-size table.
+user_says: [sequencing depth, how deep is each library, number of contacts, cis contacts, total contacts, coverage,
+  map resolution, is the depth enough for this resolution, depth ratio between samples]
+per: sample
+recipe: map_depth.py
+image: custardpy-3.6.1
+inputs: {map: the sample's map (an mcool's other stored resolutions are searched too)}
+outputs:
+  depth: {file: depth.tsv, columns: {total_contacts: raw contacts (cooler info sum), cis_contacts: raw contacts within chromosomes, trans_contacts: total - cis, cis_share: cis / total, layer_bp: the layer read, map_resolution_bp: smallest examined stored bin size that passes (NaN when none), finest_examined_bp: where the search stopped, fraction_enough_at_finest_examined: share of bins with >= min_contacts there, map_resolution_note: how the search ended}}
+  resolutions: {file: resolutions.tsv, columns: {bin_size: stored bin size, n_bins: bins counted (mitochondria left out), n_bins_enough: bins with >= min_contacts read ends, fraction_enough: their share, passes: share >= min_fraction, median_contacts: median read ends per bin}}
+  chroms: {file: chroms.tsv, columns: {cis_contacts: raw cis contacts of the chromosome}}
+summary: {table: depth, columns: [total_contacts, cis_contacts, cis_share, map_resolution_bp, finest_examined_bp]}
+cost: {cores: 2, minutes_per_sample_100kb: 0.5}
+depth_line: false
+parameters:
+  resolution:
+    default: coarsest
+    type: int
+    level: convention
+    source: 'the layer whose contacts are counted: the coarsest layer every sample stores (counting is fastest there, and the layers of one mcool hold the same contacts); the search for the map resolution reads the finer stored layers of the same file'
+  min_contacts: {default: 1000, type: int, level: locked, source: 'Rao et al. 2014, Cell 159:1665, Results "In situ Hi-C methodology and maps" (a locus needs at least 1,000 contacts); Juicer calculate_map_resolution.sh'}
+  min_fraction: {default: 0.8, type: float, level: locked, source: 'Rao et al. 2014 (80 % of loci)'}
+  search_to_bp:
+    default: 0
+    type: int
+    level: convention
+    source: 'old map_resolution searched every stored size, coarse to fine, stopping at the first that fails (0 = the same); the first-screen Depth line stops at the layer the reading measure reads, which bounds its cost by that measure''s own'
+  map_resolution: {default: true, type: bool, level: convention, source: 'old map_resolution (always computed); false counts contacts only'}
+limits:
+  - 'The map resolution is the smallest stored bin size that passes, an upper bound: the true value lies between it and the next finer stored size (Juicer''s script steps by 50 bp). A .hic sample is read through its conversion at one bin size, so only that size is examined.'
+  - 'Every bin of the chromosomes in the map (mitochondria excepted) is in the denominator, unmappable ones too (centromeres, acrocentric p arms, Y in a female sample), as Juicer counts genome size / bin size; read fraction_enough and median_contacts beside the value.'
+  - 'Contacts are the matrix''s own, after the pipeline''s filters (duplicates, MAPQ); Juicer''s script also drops pairs within one restriction fragment.'
+  - 'The numbers are given, not judged: no layer is refused for failing the 80 % rule.'
+sources:
+  - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (map resolution)
+  - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer; misc/calculate_map_resolution.sh)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools coverage)
+migrated_from:
+  file: sets/core/measures/map_resolution.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'one per-sample measure with the contact counts beside the map resolution; the same rule (1,000 read ends in 80 % of the bins, stored sizes coarse to fine, stop at the first failure)'
+    - 'mitochondria are left out of the denominator (the old operator counted every bin of the analysed chromosomes; chrM bins are a handful and always pass, so the share moves by < 0.1 %)'
+    - 'search_to_bp lets the automatic Depth line stop at the layer it needs'
+golden: []

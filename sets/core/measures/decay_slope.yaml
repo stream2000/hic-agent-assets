@@ -118,11 +118,10 @@ delivers:
   - n_seeds
   - margin_max
   - noise
-  - strength
   where:
     analysis: decay_slope
   note: noise is not a difference between two replicates; it is the range (largest minus smallest) of the
-    within-condition replicate-pair differences, the ruler strength is read from (marginal when |margin| < noise),
+    within-condition replicate-pair differences, the within-pair spread printed beside the margin (a number, no grade),
     and the difference of each replicate pair is in sample_pair_difference/pairs.tsv. One verdict per distance range and depth branch; with several seeds the row with depth_seed empty is the
     verdict across seeds. Says only whether the difference exceeds variation; whether the slope got steeper or shallower
     is read from value_a and value_b (or slope in band_slopes).

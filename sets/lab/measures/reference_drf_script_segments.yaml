@@ -75,6 +75,10 @@ family: reference_drf_script_segments
 golden:
 - reference_drf
 parameters:
+  drf_reader:
+    level: runtime_slot
+    default: dense
+    source: {library: 'Implementation of the native reference DRF read. Both readers use the same RPM, filtering and directional offsets.'}
   bin_size:
     level: runtime_slot
     default_from: dataset.shared_resolution_near:25000
@@ -171,18 +175,33 @@ parameters:
       tool: cooltools
       version: 0.7.0
       where: 'eigs_cis: the E1 column holds the selected compartment axis that the transitions and profiles read'
+  compartment_source:
+    # D153 (user 2026-11-26) replaces D136 (Juicer eigenvector fixed in the chain): the default is a recompute with the
+    # library's general compartment method, on the samples the analysis reads; flipping the default is this one line.
+    level: profile_overridable
+    default: cooltools
+    source:
+    - {paper: open2c2024, where: 'cooltools eigs_cis (cooltools 0.7.0): the first eigenvectors of the observed/expected cis map per chromosome, phased by GC'}
+    - {paper: lieberman_aiden2009, where: 'the eigenvector method: the first principal component of the Pearson matrix of the observed/expected map, its sign set by a genomic feature'}
+    - {tool: cooltools, version: 0.7.0, where: 'eigs_cis, sort_metric=None, phasing_track GC; against the saved Juicer VC_SQRT vector of the 2023 merged control map, 62 of the 241 Fig. 7 segments overlap a transition with Juicer and 61 with cooltools (per-segment changes and transition counts in the compartment_call reference)'}
+    alternatives:
+    - value: juicer_eigenvector
+      source: {paper: nakato2023, where: 'the paper exactly: Juicer Tools 1.22.01 eigenvector -p VC_SQRT on the .hic (JuicerResults_merged_20210517/makeEigen.sh:40, eigen.sh:19), the producer of the saved PC1 the Fig. 7 notebooks read; 10 of 10 saved vectors reproduced byte for byte and 0 of 49 Fig. 7 relations changed (D136); hours per 25 kb map'}
+    - value: registered_labels
+      source: {paper: nakato2023, where: 'the authors'' own compartment classes (CustardPy classifyCompartment.py on the Juicer VC_SQRT eigenvector, Analysis/05_Eigen/<map>_merge/Compartment.VC_SQRT.genome.All.bed); A/B is the per-chromosome median split of PC1, not its sign: 65 of 241 Fig. 7 segments overlap a transition (62 with the saved vector)'}
   compartment_axis:
     level: runtime_slot
-    default: e1_unless_off_axis
+    default: E1
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
     - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
-    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor; axis_dominance 2 is a library choice: an E1 above the floor is also replaced by a vector at least twice as correlated that clears it by the margin (in a pilot pig time course the rows that must stay on E1 have ratios of at most 1.54, the dominated ones 3.3 and more)'}
     alternatives:
-    - value: E1
-      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
     - value: gc
       source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
+    - value: spearmanr
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=spearmanr orders the vectors by absolute Spearman rho'}
+    - value: e1_unless_off_axis
+      source: {library: 'Legacy pilot rule set on one pig time-course dataset. An alternative replaces E1 if it gains at least 0.1 in absolute Spearman rho and E1 is below 0.1 or the alternative is at least twice as correlated.'}
   view:
     level: runtime_slot
     default: chrom

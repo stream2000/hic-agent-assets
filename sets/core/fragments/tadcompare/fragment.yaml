@@ -13,7 +13,7 @@ parameters:
   window_size: {type: int, basis: TADCompare sliding window in bins.}
   gap_thresh: {type: float, basis: TADCompare nonzero interaction fraction.}
   pre_tads: {type: [list, 'null'], basis: Optional predefined BED-like TAD intervals.}
-  paired_controls: {type: mapping, basis: 'Which control sample each compared sample is paired with (the control of its own batch): a condition whose every sample has exactly one, with no control shared, is run per donor pair. By default the registry''s paired_control, else the control samples of the same batch; empty when the registry gives neither; with pair_by=replicate, by replicate number. Give {} to run the pooled route only.'}
+  paired_controls: {type: mapping, basis: 'Which control sample each compared sample is paired with (the control of its own donor or culture): a condition whose every sample has exactly one, with no control shared, is run per donor pair. By default the registry''s paired_control, else the control samples of the same biological unit (donor, animal); empty when the registry gives neither; with pair_by=replicate, by replicate number. Give {} to run the pooled route only.'}
   pair_by: {type: string, default: registry, basis: 'How the declared pairs were made: registry or replicate (an assumption the registry does not state).'}
 steps:
 - id: control

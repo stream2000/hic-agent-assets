@@ -1,6 +1,7 @@
 operators:
   reference_drf:
     impl: reference_drf.py
+    execution: {cores: 2}
     matrix_formats:
     - cooler
     - juicer_dense
@@ -18,7 +19,10 @@ operators:
         count:
           min: 1
           max: 1
-    outputs:
+      prepared_reference:
+        type: drf_dense_reference
+        count: {min: 0, max: 1}
+    outputs: &drf_outputs
       values:
         type: feature_values
         files:
@@ -26,7 +30,31 @@ operators:
         identity:
           reference: inherit
           binning: inherit
+    methods:
+      dense:
+        impl: reference_drf.py
+        outputs: *drf_outputs
+      sparse_tiles:
+        impl: reference_drf.py
+        outputs: *drf_outputs
+        execution: {cores: all}
+        memory:
+          peak_gb: 0.35
+          per_core_gb: 0.5
+          basis: One sparse chromosome task per granted core, capped by the chromosome count. On the Q04 25 kb pair,
+            peak process-tree RSS was 0.60 GiB at one core and 5.57 GiB at a 32-core grant (24 active chromosome tasks).
+            The per-core allowance covers the measured peak with headroom.
     params:
+      method:
+        type: string
+        enum: [dense, sparse_tiles]
+        default: dense
+        basis: Dense uses the original format-specific reader. Sparse tiles read native .hic and fixed-bin symmetric cooler maps in the registered image.
+      dense_gzip_level:
+        type: int
+        enum: [1, 9]
+        default: 1
+        basis: Gzip compression level for generated temporary dense TSVs. Use 9 for the original converter command.
       median_size: &id001
         type: int
         basis: Odd square filter width; CustardPy make3dmatrixRatio default 3, scipy reflect endpoints.
@@ -72,6 +100,7 @@ operators:
         - 500000
         - 2000000
     reads_facts:
+      prepared_reference: [source_hash, normalization, prepared_chromosomes]
       matrix:
       - sample
       - condition
@@ -87,6 +116,7 @@ operators:
       - dense_names
       - normalizations
       reference_matrix:
+      - content_hash
       - sample
       - members
       - reference
@@ -98,9 +128,9 @@ operators:
     cost:
       basis: One call is one sample against the reference map, over every chromosome in the window set. A cooler input reads
         bounded dense tiles in the engine; a .hic input is first dumped and made dense one chromosome at a time in the CustardPy
-        image, which dominates the wall time and grows with the bin count of the chromosome, and both maps are held at once.
-        No wall time of this operator alone has been measured and none is extrapolated here; the whole-map time of a DRF run
-        is carried by reference_drf_custardpy, which calls the same script over all maps.
+        image. The sample and reference can be prepared concurrently with a two-core grant. Preparation dominates the wall time and grows with the bin count of the chromosome, and both maps are held at once.
+        Sparse tiles read the whole chromosome for RPM and keep the band needed for DRF. Each granted core can read
+        and filter an independent chromosome.
     container:
       image: custardpy-3.6.1
       memory:
@@ -110,10 +140,11 @@ operators:
             gb: 1.0
             dense_copies: 4.5
             matrices_at_once: 2
-        basis: 'Only a .hic input runs in the image: its dump, one chromosome at a time, with the 4G heap the insulation and
-          script operators use for the same dump. The DRF itself runs in the engine environment.'
+        basis: 'The dense reader uses the image for its .hic dump with the same 4G heap as the insulation and
+          script operators. The sparse reader executes inside this image and uses its own memory declaration.'
       commands:
-        dump:
+        sparse_tiles: [/opt/micromamba/bin/python, -B, '{script}', '{request}', '{result}']
+        dump: &drf_dump
         - java
         - -Xms512m
         - -Xmx{java_heap_mb}m
@@ -128,7 +159,7 @@ operators:
         - BP
         - '{resolution}'
         - '{dump}'
-        dense:
+        dense: &drf_dense
         - /opt/micromamba/bin/convert_JuicerDump_to_dense.py
         - '{dump}'
         - '{matrix}'
@@ -137,6 +168,7 @@ operators:
         - '{dense_chrom}'
         - -r
         - '{resolution}'
+        dense_fast: [/opt/micromamba/bin/python, '{gzip_wrapper}', /opt/micromamba/bin/convert_JuicerDump_to_dense.py, '{dump}', '{matrix}', '{genometable}', '{dense_chrom}', '{dense_chrom}', -r, '{resolution}']
     checks: []
     report: []
     reference:
@@ -144,9 +176,27 @@ operators:
       script: PyPI/custardpy/DirectionalRelativeFreq.py:make3dmatrixRatio/getDirectionalRelativeFreq; HiCmodule.py:JuicerMatrix.getlog
       lines: make3dmatrixRatio 11-24; getDirectionalRelativeFreq 26-43; JuicerMatrix 37-38,64-67; getCI/getDifferentialDRFregions/getBedfromList
       same:
+      - 'Temporary .hic preparations use the registered CustardPy 3.6.1 convert_JuicerDump_to_dense.py (to_csv on lines 50 and 52) in the same image. The original compression="gzip" uses Python gzip level 9. The level-1 wrapper changes only the compressor setting. The decompressed TSV and the delivered tables are byte-identical in the paired Q04 scope. Level 9 selects the original command.'
       - Natural log1p; reference log median then sample-minus-reference median; downstream minus upstream offset means; per-chromosome
         symmetric matrix sum scaled to 1e7; source endpoints zero; strict disjoint 99% t intervals and absolute mean >0.7;
         touching selected bins merged regardless of sign.
+      - The optional hictkpy 1.4.0 reader uses the sparse approach from the Q04 coding run. It streams upper-triangle
+        cis row tiles for RPM and retains only pixels within the offsets plus the two median-filter halos. For .hic,
+        the stored Juicer vector supplies the divisors. Normalized contacts are rounded to float32 as in Juicer Tools
+        and promoted to float64 before RPM. Both readers use the same tile filtering and endpoint rules.
+      - 'Q04 25 kb, Control_1, Control_2, Rad21KD_1 and Rad21KD_2 against Control_merged on chr1, chr21 and chr22:
+        over 55,444 DRF bins the maximum absolute difference was 2.154e-8 against both the dense reader and the shipped
+        CustardPy 3.6.1 JuicerMatrix RPM/getlog, make3dmatrixRatio and DirectionalRelativeFreq. Zero bins differed by
+        more than 1e-6, all masks matched and all signs matched for absolute DRF above 1e-6. The two readers delivered
+        identical aligned profile positions and masks at 106 saved Q04 loci, with maximum difference 1.875e-8. The
+        dense reader agreed with CustardPy to 4.441e-16. See slow-five/work/T7/t7.iS4g7FPa/evidence/identity/identity.tsv
+        and profile-readout.log, 2026-11-26.'
+      - 'Measured on the 25 kb human RPE whole-genome pair (22 autosomes plus X and Y), with the same host for each
+        before/after comparison. 1-core dense timing not measured (run stopped at wrap-up). The sparse run on bagpipe took 263.6 s and used 0.60 GiB peak process-tree RSS.
+        With a 32-core grant on cornet, wall fell from 1467.2 s to 58.6 s and peak RSS
+        from 7.83 to 5.57 GiB. Existing timings include shared reference preparation. Whole-genome maximum
+        DRF difference was 2.402e-8 across 123,541 bins with equal masks and signs. See
+        slow-five/work/T7/t7.iS4g7FPa/REPORT.md (2026-11-26).'
       differs:
       - Bounded dense tiles with halos of sparse cooler maps; all numerical choices explicit. Invalid weighted central bins
         and endpoints excluded from screening. Pooled/derived samples excluded from n; finite independent units only; singleton
@@ -252,6 +302,7 @@ operators:
         custardpy_differential_DRF: 12b1fadc7853d1253faf5f96b9149c6f9a20d4641d697827e43b9ca677d3cc7d
   reference_drf_cosine:
     impl: reference_drf_cosine.py
+    execution: {cores: 8}
     matrix_formats:
     - cooler
     - juicer_dense
@@ -273,6 +324,9 @@ operators:
         type: matrix
         count:
           min: 1
+      prepared_reference:
+        type: drf_dense_reference
+        count: {min: 0, max: 1}
     outputs:
       pairs:
         type: metric_table
@@ -283,6 +337,11 @@ operators:
         files:
         - result/reference_drf_cosine
     params:
+      dense_gzip_level:
+        type: int
+        enum: [1, 9]
+        default: 1
+        basis: Gzip compression level for generated temporary dense TSVs. Use 9 for the original converter command.
       normalization:
         type:
         - string
@@ -324,11 +383,13 @@ operators:
       rpm_target: *id002
       weight: *id003
     reads_facts:
+      prepared_reference: [source_hash, normalization, prepared_chromosomes]
       segments:
       - selection_samples
       - selection_sources
       - selection_conditions
       reference_matrix:
+      - content_hash
       - sample
       - reference
       - binning
@@ -351,8 +412,13 @@ operators:
       image: custardpy-3.6.1
       memory:
         java_heap_gb: 4
-        basis: 'Only a .hic input runs in the image: its dump, one chromosome at a time, with the 4G heap the insulation and
-          script operators use for the same dump. The DRF itself runs in the engine environment.'
+        by_format:
+          juicer_hic:
+            gb: 1.0
+            dense_copies: 4.5
+        basis: For all-.hic jobs, reserve the loaded chromosome maps and transient dense allocations while up to eight
+          sample maps are prepared and read at once. Each map uses the same Juicer dump and CustardPy conversion, with
+          one chromosome in scope. Window computations run in the engine environment.
       commands:
         dump:
         - java
@@ -378,6 +444,7 @@ operators:
         - '{dense_chrom}'
         - -r
         - '{resolution}'
+        dense_fast: [/opt/micromamba/bin/python, '{gzip_wrapper}', /opt/micromamba/bin/convert_JuicerDump_to_dense.py, '{dump}', '{matrix}', '{genometable}', '{dense_chrom}', '{dense_chrom}', -r, '{resolution}']
     checks: []
     report: []
     reference:
@@ -385,6 +452,7 @@ operators:
       script: Nakato2023 Fig.7e; PyPI/custardpy/DirectionalRelativeFreq.py:make3dmatrixRatio
       lines: make3dmatrixRatio 11-24; getDirectionalRelativeFreq 26-43; JuicerMatrix 37-38,64-67; getCI/getDifferentialDRFregions/getBedfromList
       same:
+      - 'Temporary .hic preparations use the registered CustardPy 3.6.1 convert_JuicerDump_to_dense.py (to_csv on lines 50 and 52) in the same image. The original compression="gzip" uses Python gzip level 9. The level-1 wrapper changes only the compressor setting. The decompressed TSV and the delivered tables are byte-identical in the paired Q04 scope. Level 9 selects the original command.'
       - Natural log1p; reference log median then sample-minus-reference median; downstream minus upstream offset means; per-chromosome
         symmetric matrix sum scaled to 1e7; source endpoints zero; strict disjoint 99% t intervals and absolute mean >0.7;
         touching selected bins merged regardless of sign.
@@ -505,3 +573,57 @@ operators:
         HiCmodule.py: 976e3b63b6265e215a48ad4cb86b86ec18440f470642e45efaee5ff7723ebf6b
         loadData.py: da421e495f2dd1040aed42b86307fabcd11f16859392f9213e2ef9b756502cb8
         custardpy_differential_DRF: 12b1fadc7853d1253faf5f96b9149c6f9a20d4641d697827e43b9ca677d3cc7d
+  prepare_drf_reference:
+    impl: prepare_drf_reference.py
+    execution: {cores: 4}
+    matrix_formats: [cooler, juicer_dense, juicer_hic]
+    does: Prepare the chromosome scope of a .hic reference once for native DRF and selected cosine.
+    inputs:
+      reference_matrix:
+        type: matrix
+        count: {min: 1, max: 1}
+      matrices:
+        type: matrix
+        count: {min: 0}
+      cosine_matrices:
+        type: matrix
+        count: {min: 0}
+    outputs:
+      reference:
+        type: drf_dense_reference
+        files: [prepared-reference.json, "reference-*.matrix.gz"]
+    params:
+      chroms:
+        type: list[string]
+        default: []
+        basis: Chromosomes the DRF fragment will read. Empty derives the scope from the native and cosine matrices.
+      normalization:
+        type: [string, 'null']
+        default: VC_SQRT
+        basis: The Juicer vector used by the corresponding DRF readers.
+      weight:
+        type: [string, bool]
+        default: false
+        basis: The readers' weight choice. Only .hic without a cooler weight needs preparation.
+    reads_facts:
+      reference_matrix: [sample, content_hash, reference, binning, matrix_format, normalizations]
+      matrices: [reference, matrix_format, normalizations]
+      cosine_matrices: [reference, matrix_format, normalizations]
+    container:
+      image: custardpy-3.6.1
+      memory:
+        gb: 4.0
+        dense_copies: 16
+        matrices_at_once: 1
+        java_heap_gb: 4
+        basis: Up to four conversions of the reference at once, each with up to four dense copies of its chromosome.
+          The other matrices supply chromosome axes. Completed gzip files move to staging without remaining in memory.
+      commands:
+        dump: *drf_dump
+        dense: *drf_dense
+    reference:
+      source: Nakato 2023 (doi:10.1038/s41467-023-41316-4), Methods, directional relative frequency.
+      script: CustardPy 3.6.1 makeMatrix_intra.sh, lines 67 and 73.
+      same:
+      - Uses the DRF readers' Juicer Tools 1.22.01 dump observed and CustardPy 3.6.1 convert_JuicerDump_to_dense.py,
+        preserving the dense text and the converter's gzip level. A zero gzip timestamp makes the internal bundle repeatable.

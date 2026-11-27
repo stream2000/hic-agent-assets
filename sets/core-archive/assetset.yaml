@@ -1,0 +1,4 @@
+name: core-archive
+version: core-archive-1
+format: 1
+requires: [core]

@@ -26,7 +26,7 @@ import pandas as pd
 from . import _juicer, custardpy_pc1
 from ._common import COORDS, one, outputs, write_table
 from ._limits import DataUnavailable
-from .eigs_cis import AXIS_RULES, ORIENTATION_TRACKS, phase_juicer, phasing_track
+from .eigs_cis import AXIS_RULES, ORIENTATION_TRACKS, orientation_mode, phase_juicer, phasing_track
 
 METHOD = 'juicer_eigenvector'
 DECIMALS = 6       # fixEigendir.py writes np.savetxt(..., fmt="%0.6f")
@@ -97,7 +97,9 @@ def run(ctx, inputs, params):
     track, commands = compute(ctx, source, view, sizes, params['n_eigs'])
     phase, phase_source = phasing_track(ctx, obj, resolution, track, params, inputs)
     correlations = phase_juicer(track, phase, view)
-    orientation_track = params.get('orientation_track', 'gc')
+    orientation_track = orientation_mode(params)
+    if orientation_track == 'registered_signal':
+        raise ValueError('Choose cooltools or custardpy_juicer to orient E1 using a registered signal track')
     basis = ORIENTATION_TRACKS[orientation_track]
     provenance = dict(
         image=ctx.container.registration, normalization=norm, resolution=resolution, input='hic', hic=obj.object_id,
@@ -111,7 +113,7 @@ def run(ctx, inputs, params):
         'phasing_scope': f"per chromosome (view=chrom): {len(view)} regions, each oriented on its own: {','.join(map(str, view.name))}",
         'phasing_track_source': phase_source}
     track = track.loc[track.chrom.isin(view.chrom), COORDS + [f'E{i + 1}' for i in range(params['n_eigs'])]]
-    facts = dict(sample=obj.facts['sample'], source_hic=obj.object_id,
+    facts = dict(sample=obj.facts['sample'], bin_size_bp=int(resolution), source_hic=obj.object_id,
                  source_matrix=(inputs['matrix'][0].object_id if inputs.get('matrix') else None),
                  members=obj.facts.get('members', [obj.facts['sample']]), orientation_basis='GC',
                  correlation_metric='spearman', axis_candidates=1,
@@ -129,7 +131,7 @@ def run(ctx, inputs, params):
         facts.update(orientation_basis='gene_density', orientation_track=orientation_track,
                      orientation_genes={'object_id': genes.object_id, 'sample': genes.facts.get('sample')},
                      gene_density_correlation=facts.pop('gc_correlation'))
-    effective = {**({'axis': 'E1'} if params.get('axis', 'e1_unless_off_axis') != 'E1' else {}),
+    effective = {**({'axis': 'E1'} if params.get('axis', 'E1') != 'E1' else {}),
                  **({'normalization': norm} if norm != params.get('normalization') else {})}
     files = {'track': write_table(ctx, 'pc1.parquet', track, facts)}
     stats_unused = {

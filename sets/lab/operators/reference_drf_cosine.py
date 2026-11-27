@@ -1,17 +1,21 @@
 """Descriptive cosine of local relative contact matrices on a declared selected set."""
+from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
 
 import numpy as np
 import pandas as pd
 
+from . import _juicer
 from ._common import one, outputs, read_table, write_table
-from .reference_drf import bins_of, image_commands, load_cis, open_map, own_name, relative_tile, same_bins, sizes_of, unused
+from ._drf_tiles import relative_tile
+from .reference_drf import bins_of, chromosome_pairs, image_commands, load_cis, open_map, prepared_reference, same_bins, sizes_of, unused
 
 PAIR_COLUMNS = ['segment_id', 'selection_condition', 'chrom', 'start', 'end', 'level', 'sample_a', 'sample_b',
     'label_a', 'label_b', 'condition_a', 'condition_b', 'cosine', 'pearson_of_cosine', 'similarity', 'n_pixels',
     'norm_a', 'norm_b', 'status', 'same_condition', 'selection_sample_overlap', 'selection_samples']
 SUMMARY_COLUMNS = ['level', 'sample_a', 'sample_b', 'label_a', 'label_b', 'n_segments', 'n_estimable', 'median_cosine',
     'q25', 'q75', 'median_pearson_of_cosine', 'median_similarity']
+MAP_WORKERS = 8
 SIMILARITIES = ('cosine', 'cosine_then_pearson')
 
 
@@ -75,8 +79,15 @@ def run(ctx, inputs, params):
     if params['similarity'] not in SIMILARITIES:
         raise ValueError(f'similarity must be one of {SIMILARITIES}')
     norm = params.get('normalization')
-    rclr = open_map(ref, 'reference_drf_cosine', ctx, norm)
-    samples = [(o, open_map(o, 'reference_drf_cosine', ctx, norm)) for o in pick(inputs['matrices'], params['similarity_samples'])]
+    fast_gzip = params.get('dense_gzip_level', 9) == 1
+    rclr = open_map(ref, 'reference_drf_cosine', ctx, norm, fast_gzip=fast_gzip)
+    prepared_reference(rclr, inputs)
+    samples = [(o, open_map(o, 'reference_drf_cosine', ctx, norm, fast_gzip=fast_gzip)) for o in pick(inputs['matrices'], params['similarity_samples'])]
+    # Only parallelize the .hic path, whose concurrent dense reads are
+    # covered by the format-specific memory declaration.
+    all_hic = all(isinstance(m, _juicer.DenseMap) and m.format == _juicer.HIC
+                  for m in (rclr, *(clr for _, clr in samples)))
+    workers = min(MAP_WORKERS, ctx.nproc, ctx.job_cores or ctx.nproc, len(samples)) if all_hic else 1
     rsizes = sizes_of(rclr)
     facts['chrom_spelling'] = 'as the segments table spells them; each map read under its own name'
     names = [o.facts['sample'] for o, _ in samples]
@@ -99,20 +110,29 @@ def run(ctx, inputs, params):
     rows = []
     halo = 2*(params['median_size']//2)
     for chrom, segs in segments.groupby('chrom', sort=False, observed=True):
-        rchrom = own_name(chrom, rclr)
+        (rchrom, _), = chromosome_pairs(rsizes, {}, [chrom], from_reference=True)
         if rchrom not in rsizes:
             raise ValueError(f'segments on {chrom}, which the reference matrix does not have')
         refmat, refgood, _ = load_cis(rclr, rchrom, params['weight'], params['rpm_target'])
         n, res = refmat.shape[0], rclr.binsize
         ref_bins = bins_of(rclr, rchrom).reset_index(drop=True)
         # Sparse chromosome maps live only while this chromosome's windows are read.
-        maps = []
-        for o, clr in samples:
-            schrom = own_name(rchrom, clr, rsizes[rchrom])
-            if clr.binsize != res or schrom not in sizes_of(clr) or not same_bins(bins_of(clr, schrom), ref_bins):
+        def load_sample(entry):
+            o, clr = entry
+            sizes = sizes_of(clr)
+            (_, schrom), = chromosome_pairs(rsizes, sizes, [rchrom], from_reference=True)
+            if clr.binsize != res or schrom not in sizes or not same_bins(bins_of(clr, schrom), ref_bins):
                 raise ValueError('cosine sample/reference matrices must share exact genomic bins')
             mat, good, _ = load_cis(clr, schrom, params['weight'], params['rpm_target'])
-            maps.append((o, mat, good & refgood))
+            return o, mat, good & refgood
+
+        maps = []
+        if workers > 1:
+            # Preserve sample order for condition means, pair rows and summaries.
+            with ThreadPoolExecutor(workers) as pool:
+                maps.extend(pool.map(load_sample, samples))
+        else:
+            maps.extend(map(load_sample, samples))
         for segment in segs.itertuples():
             if params['cosine_geometry'] == 'segment':
                 if segment.start % res or segment.end % res:

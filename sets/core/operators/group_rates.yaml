@@ -27,7 +27,7 @@ operators:
         type: metric_table
         files: [result/group_rates]
         headline:
-          columns: [sample, condition, right_condition, frac_retained, frac_lost, retained_minus_lost, p_retained_above_lost]
+          columns: [sample, condition, right_condition, frac_retained, frac_lost, retained_minus_lost, p_retained_above_lost, p_floor]
           rows: {replicate_rule: this_replicate}
           note: 'Flagged share of the retained group minus the lost group, against shuffled labels'
       set_rates:
@@ -70,3 +70,5 @@ operators:
       differs:
       - 'Status comes from the per-position table of set_retention (the same matching rule), no longer from the match relation table of interval_relations; flags come from overlap_intervals.flags.'
       - 'Layered set: the random expectation gains the fold and two one-sided p (random_positions.baseline_row); adds the difference table (shuffled retained/lost labels, the verdict of quantity 5 in MEASURES; the label permutation has no direct source and is set by reasoning); both tables gain a reading column (the wording rule of the quantity written as a column).'
+      notes:
+      - One thousand randomizations follows Crane et al. 2015 (PMC4498965) and Nakato et al. 2023 (PMC10509244). The one-sided empirical p floor is 1/(B+1) for B draws (Phipson and Smyth 2010).

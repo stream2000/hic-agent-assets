@@ -297,6 +297,7 @@ readings:
       cost: moderate
       computed: listed
     disagree: 'give both: "on the control''s domains: ..."; "on each condition''s own domains: ...". The second one mixes a change of contacts with a change of which domains are read (a deeper pooled map calls more boundaries), so a difference in direction says the change is in the domain positions or sizes as much as in the contacts.'
+    # library choice: no field source for the agreement rule; both domain sets are printed with their effects and the direction compared is the sign of each effect (Bonev 2017 reads each stage on its own TADs, doi:10.1016/j.cell.2017.09.043) [A426]
     agree: 'both domain sets give the same direction of change'
 depth_sensitive:
   sensitive: false
@@ -391,9 +392,7 @@ parameters:
       boundary_source:
       - called
       - called_each_condition
-    default:
-    - 200000
-    - 500000
+    default: [200000]
     source:
       library: 'insulation windows of the domain family (cooltools insulation window); swept, part of the id; it chooses
         the pooled positions only when they are called (the fixed domains lie between all of them, with no evaluable

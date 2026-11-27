@@ -9,7 +9,7 @@ insulation grew. The form of the test is written in the `test` column:
   welch_t   unpaired Welch t-test (unequal variances, Welch-Satterthwaite df): the default when the samples are not paired.
   paired_t  paired t-test on each treated sample against its declared control(s): used when every sample of the condition
             has a declared control among the control samples and no control is shared (`pairs`, the registry's
-            paired_control or batch, or the caller's).
+            paired_control or a shared biological unit, or the caller's).
 
 A bin is tested when it is evaluable (the call_boundaries rule at support_fraction) in at least two samples of each side
 (two pairs, when paired). A bin that is not tested keeps its row with the reason in `not_evaluable`. Below two replicates
@@ -24,6 +24,7 @@ from scipy import stats
 
 from ._common import COORDS, evaluable_bins, identity, outputs, read_table, short_of, with_identity, write_table
 
+# source: Welch 1947 t-test (scipy.stats.ttest_ind equal_var=False) needs two values per side for a variance; a forced minimum, the summary row prints n and min_n [A253]
 MIN_REPLICATES = 2
 POSITION_COLUMNS = ['chrom', 'start', 'end', 'reference_condition', 'condition', 'test', 'n_ref', 'n_cond', 'mean_ref',
                     'mean_cond', 'delta', 't', 'df', 'p', 'q', 'direction', 'in_control_boundary', 'control_boundary_id',
@@ -173,6 +174,7 @@ def run(ctx, inputs, params):
             nx, ny, mx, my, t, df, p, reason = welch(grid[ref_samples].to_numpy(float), y)
         q = benjamini_hochberg(p)
         delta = my - mx
+        # source: Benjamini & Hochberg 1995 (doi:10.1111/j.2517-6161.1995.tb02031.x) at the declared q_threshold, printed in the summary row [A271]
         significant = np.isfinite(q) & (q < threshold)
         direction = np.where(significant, np.where(delta > 0, 'stronger', 'weaker'), '')
         table = pd.DataFrame({

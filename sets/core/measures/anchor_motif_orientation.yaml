@@ -94,7 +94,9 @@ delivers:
   - not_evaluable
   - random_mean
   - random_high
+  - random_p_floor
   - p_above_random
+  - random_p_floor
   - reading
   note: 'positions is loops or site_pairs; loop_set is fixed (the fixed positions or the site pairs), the sample whose
     own calls these are, or the gained loops (gained_loops); peaks_condition is whose peaks the anchors were read against
@@ -127,6 +129,7 @@ delivers:
   - not_evaluable
   - random_mean
   - random_high
+  - random_p_floor
   - reading
   note: 'Rows of the rules after the first of anchor_peak_rule; the same columns as the primary table. Written only when
     anchor_peak_rule lists more than one rule.'
@@ -150,6 +153,7 @@ delivers:
     both strands), several (rule single, more than one site) or none (no peak or no site); motif_class is convergent,
     divergent, tandem_forward, tandem_reverse or not_oriented.'
 limits:
+# source checked: Rao 2014 (doi:10.1016/j.cell.2014.11.021, PMID 25497547) Results: orientation read over the 4322 peaks whose two loci each hold a single CTCF motif (92% convergent); anchors without one are left out, as here [A311]
 - text: 'A motif in a peak is not proof that the factor binds that site, and an anchor without a peak or with sites on
     both strands is left out, not counted as random; condition-specific loop sets (gained after a depletion) are built
     only when gained_loops is given (loops called in the other conditions with no loop of the fixed positions within the
@@ -321,9 +325,11 @@ parameters:
         used is not stated)'
   random_draws:
     level: runtime_slot
-    default: 100
-    source:
-      library: draws of the shuffled-label baseline
+    default: 1000
+    source: {library: Draw count follows Crane et al. 2015 (PMC4498965) and Nakato et al. 2023 (PMC10509244).}
+    alternatives:
+    - value: 100
+      source: {library: Original short run. One tenth as many draws and a one-sided p floor of 1/101.}
   random_seed:
     level: runtime_slot
     default: 0

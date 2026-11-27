@@ -1,0 +1,9 @@
+name: reference_labels
+means: The reference map's registered compartment label set, read with compartment_source=registered_labels.
+spec:
+  type: boundary_set
+  select:
+    external_sets: $reference_label_sets
+  count:
+    min: 0
+    max: 1

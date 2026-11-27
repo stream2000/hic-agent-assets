@@ -13,7 +13,7 @@ source: {paper: [chandra2015, johnstone2020], tool: condition_delta}
 fragment: condition-delta
 output: delta
 depends: [condition_delta]
-needs: {samples: 2}
+needs: {samples: 2, samples_from: inputs}
 primary: Signed change of condition means per object.
 baselines: []
 verdict: none

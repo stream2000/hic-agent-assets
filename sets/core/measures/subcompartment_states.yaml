@@ -17,6 +17,7 @@ output: subcompartment_bins
 secondary_outputs:
 - {fragment: subcompartment-states, output: subcompartment_states}
 - {fragment: subcompartment-states, output: subcompartment_fits}
+- {fragment: subcompartment-states, output: subcompartment_retention}
 - {fragment: subcompartment-states, output: matching}
 - {fragment: subcompartment-states, output: model_choice}
 - {fragment: subcompartment-states, output: segments}
@@ -27,7 +28,7 @@ needs: {samples: 1}
 primary: Per-bin states from the best log-likelihood restart at the requested k.
 secondary:
 - Bins per state and mean oriented E1 and A/B side where available.
-- Bin retention and convergence for each fit, and log likelihood, AIC, and BIC for each restart.
+- Bin retention and convergence for each fit, and log likelihood, AIC, and BIC for each restart. retention.tsv gives retained bins, eligible bins and their fraction for each chromosome after the Rao 2014 missing-contact mask and the constant-row mask.
 - Odd–even class preferences, the one-to-one assignment and mutual-best agreement.
 - Labelled intervals formed by merging adjacent retained bins of the same class.
 - Each class on the A or B side from its E1 (mean E1 and the correlation of E1 with its membership, which must agree), and, only when a reference partition is registered for the assembly, its name by the greatest base overlap with that partition (Jaccard score, runner-up).
@@ -76,15 +77,13 @@ parameters:
       source: {paper: rao2014, where: 'Extended Procedures V.a.4 focal fit'}
   subcompartment_weight:
     level: profile_overridable
-    default_from: dataset.matrix_format_choice:bin_size:mcool=weight,hic=juicer_gw_kr_mult,mixed=by_input
+    default: weight
     source:
-    - {paper: rao2014, where: 'Extended Procedures II.b.4 and V.a.2, genome-wide KR when the input is Juicer .hic'}
-    - {tool: cooler, version: 0.9.3, where: 'balance, genome-wide ICE in the weight column of cooler and mcool inputs'}
+    - {paper: imakaev2012}
+    - {tool: cooler, version: 0.9.3, where: 'balance, genome-wide ICE in the weight column for both Cooler and converted .hic inputs'}
     alternatives:
     - value: "juicer_gw_kr_mult"
       source: {paper: rao2014, where: "Extended Experimental Procedures II.b.4 and V.a.2, genome-wide Knight–Ruiz balancing"}
-    - value: "weight"
-      source: {tool: cooler, version: 0.9.3, where: "balance --name weight, genome-wide ICE when --cis-only and --trans-only are omitted"}
   subcompartment_n_states:
     level: profile_overridable
     default: 5

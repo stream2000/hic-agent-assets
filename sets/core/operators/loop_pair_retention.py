@@ -2,8 +2,8 @@
 and each sample's loop count and median length.
 
 calls: each sample's own loop set (one per sample; deduplicated with fixed_loops). For every ordered pair (A, B) of
-samples: a loop of A is retained in B when B has a loop with the same chromosomes and both anchor starts within
-match_tolerance_bins x bin_size (inclusive; interval_relations.loop_pairs, the match_loops rule). frac_retained_in_b
+samples: a loop of A is retained in B when B has a loop with the same chromosomes and both anchors within
+the inclusive matching distance (10 kb at starts and ends by default, or a supplied starts-only tolerance). frac_retained_in_b
 = retained / A's loops. Read with pair_contrast (similarity, directional): A in the reference and B in another
 condition is the retention of the reference's loops; A in the other condition and B in the reference is the
 reverse (1 - frac is the share of A's loops that are new). When A has no loops the share is undefined (NaN, reason in
@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from ._common import identity, outputs, read_table, with_identity, write_table
-from .interval_relations import loop_length, loop_pairs
+from .interval_relations import loop_anchor_widths, loop_length, loop_match_options, loop_matching_reading, loop_pairs
 from .measure_features import feature_ids
 from .overview_science import BEDPE
 
@@ -43,7 +43,8 @@ STATUS_COLUMNS = ['sample_a', 'condition_a', 'sample_b', 'condition_b', 'loop_in
 
 
 def run(ctx, inputs, params):
-    tolerance = params['match_tolerance_bins'] * params['bin_size']
+    match = loop_match_options(params)
+    tolerance = match['tolerance_bp']
     calls, condition_of, source, depths = {}, {}, {}, {}
     for obj in inputs['calls']:
         frame = read_table(obj.path)[0][BEDPE].copy()
@@ -83,7 +84,7 @@ def run(ctx, inputs, params):
     rows, status = [], []
     for a, b in permutations(calls, 2):
         own, other = calls[a], calls[b]
-        hit = np.isin(np.arange(len(own)), loop_pairs(own, other, tolerance)['i']) if len(own) and len(other) else \
+        hit = np.isin(np.arange(len(own)), loop_pairs(own, other, **match)['i']) if len(own) and len(other) else \
             np.zeros(len(own), bool)
         reason = f'{a}: {empty}' if own.empty else ''
         rows.append(dict(condition_a=condition_of[a], sample_a=a, condition_b=condition_of[b], sample_b=b,
@@ -109,4 +110,5 @@ def run(ctx, inputs, params):
                                with_identity(frame, summary_ident if name in ('summary', 'resolution') else ident), facts, tsv=True)
              for name, frame in frames.items()}
     return outputs(files, facts={name: facts for name in files},
-                   stats={'n_pairs': len(rows), 'n_samples_without_loops': int(sum(f.empty for f in calls.values()))})
+                   stats={'n_pairs': len(rows), 'n_samples_without_loops': sum(f.empty for f in calls.values()),
+                          **({'settings': {'Loop matching': loop_matching_reading(loop_anchor_widths(calls.values()), **match)}} if rows else {})})

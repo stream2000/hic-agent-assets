@@ -1,0 +1,9 @@
+name: hiccups_depth_matrices
+means: Raw 5 kb maps of the compared samples for equal-depth HiCCUPS calls.
+spec:
+  type: matrix
+  select:
+    conditions: [$reference_condition, $conditions]
+    bin_size: 5000
+    require_balance: false
+  count: {min: 0}

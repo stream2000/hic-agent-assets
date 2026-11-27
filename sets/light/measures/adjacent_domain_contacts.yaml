@@ -1,0 +1,61 @@
+name: adjacent_domain_contacts
+title: Observed/expected contact between adjacent domains
+says: >-
+  One map's contacts across domain boundaries, on the scale of domain_strength: for each two consecutive domains of a
+  view region (a chromosome arm where the assembly has an arm table, else the chromosome) the block of pixels with
+  one bin in the first domain and the other in the next, balanced contacts divided by the cooltools cis expected of
+  the region at that diagonal (balanced.avg, smooth off; j - i >= ignore_diags), averaged over the finite pixels; then
+  the mean over the pairs, each block weighted equally, and beside it the pooled mean of all the blocks' pixels. The
+  domains are given and must not overlap: an interval table (reference_boundaries domains, a TAD tiling) or a boundary
+  table (reference_boundaries boundaries, one sample's insulation_track). Per-sample values on the same domains;
+  compare conditions with hicrun.compare; read beside domain_strength for the contacts inside the domains.
+user_says: [contacts between adjacent domains, inter-TAD contacts, contacts between neighbouring TADs, cross-boundary
+  contacts, between-domain O/E, do neighbouring domains mix, inter-domain interactions]
+per: sample
+recipe: adjacent_domains.py
+image: custardpy-3.6.1
+references: [arms]
+inputs:
+  map: the sample's balanced map at `resolution`
+  domains: the fixed domains, not overlapping (an interval table, or a boundary table with an `evaluable` or `is_boundary` column)
+outputs:
+  pairs: {file: pairs.tsv, columns: {start1: first domain start, end1: first domain end, start2: next domain start, end2: next domain end, region: the view region, adjacent_domain_oe: mean finite O/E of the block, n_valid: finite pixels}}
+  summary: {file: summary.tsv, columns: {adjacent_domain_oe: equal-weight mean over the pairs with a value, median_adjacent_domain_oe: median over them, pooled_adjacent_domain_oe: mean over all finite block pixels together, n_pairs: adjacent pairs, n_eligible: pairs with a value, n_pixels: finite pixels pooled}}
+summary: {table: summary, columns: [adjacent_domain_oe, pooled_adjacent_domain_oe, n_pairs]}
+cost: {cores: 2, minutes_per_sample_100kb: 1}
+parameters:
+  resolution:
+    default: 25000
+    type: int
+    level: question
+    source: 'old library: the stored resolution nearest 25 kb (the domain family scale, as domain_strength)'
+  chroms: {default: autosomes, type: str, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: 'light set convention; a list of names selects them'}
+  view:
+    default: arms
+    type: str
+    choices: [arms, chrom]
+    level: convention
+    source: 'old adjacent_domain_contacts view (assembly.view): arms where the assembly has an arm table, else whole chromosomes; the expected and the pairs are per region (no pair across a centromere)'
+    alternatives: {chrom: 'cooltools 0.7.0 expected_cis on whole chromosomes (view_df=None)'}
+  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (cooler balance)'}
+  ignore_diags: {default: 2, type: int, level: locked, source: 'cooler balance default ignore_diags=2 (old measure_domains; the golden reference ref_classes_domains.py blocks)'}
+limits:
+  - The value depends on the domains; read every sample on the same set. Domains fixed on the control raise the apparent between-domain contacts of other conditions where their boundaries moved.
+  - Pairs are consecutive domains in start order; if the domain list has gaps (a filtered TAD list), the block spans no contact of the gap but the two domains need not touch.
+  - Overlapping or nested domains are refused; Arrowhead calls nest and need a tiling first (reference_boundaries domains).
+  - O/E is per map; a global loss of distance decay structure changes the expected too.
+  - Depth not matched.
+sources:
+  - Bonev B. et al. 2017, Cell 171:557-572 (Fig. 3A, S4A: contacts inside and between adjacent TADs across differentiation)
+  - Nora E.P. et al. 2017, Cell 169:930-944 (inter-TAD contacts after CTCF depletion)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis)
+migrated_from:
+  file: sets/core/measures/adjacent_domain_contacts.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'the domains are an input (as domain_strength); the old adjacent_domains_from control / each_condition and the other domain sources become: give the table'
+    - 'the old pooling reading (equal_weight default, pooled alternative) is written as two summary columns, adjacent_domain_oe and pooled_adjacent_domain_oe, so no parameter is needed'
+    - 'the per-pair |log2 ratio| table and the replicate-ruler verdict are dropped (D151)'
+    - 'equal-depth draws are dropped; depth not matched (limits)'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/adjacent_domain_contacts

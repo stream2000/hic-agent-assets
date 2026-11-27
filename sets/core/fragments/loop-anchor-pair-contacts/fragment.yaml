@@ -16,8 +16,9 @@ parameters:
   anchor_pair_max_distance: {type: int, basis: Maximum midpoint separation of an alternate loop anchor pair.}
   anchor_pair_direction: {type: string, basis: Which downstream 3′ loop anchors qualify as alternate targets.}
   exclude_partner: {type: bool, basis: Exclude all coordinate pairs already present in the primary loop set.}
+  scaled_contacts: {type: 'list[string]', default: [], basis: 'Equal-total scaled contacts at the same pairs.'}
   anchor_pair_shift_controls: {type: int, basis: Number of optional random same-separation shifted control positions per extended pair. Zero turns it off.}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and the card gives the range of each number over the seeds. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
 - id: pairs
   operator: site_pairs
@@ -31,12 +32,12 @@ steps:
 - id: measure
   operator: loop_pileup
   in: {matrices: matrices, expecteds: expected, loops: pairs.loops}
-  params: {chroms: $chroms, flank: $flank, center_window: $center_window, min_distance: $anchor_pair_min_distance, max_distance: $anchor_pair_max_distance, weight: weight, expected_value_col: balanced.avg, common_support: center, shift_controls: $anchor_pair_shift_controls, scaled_total: 100000000, result_key: loop_anchor_pair_contacts, depth_seed: $depth_seed}
-  why: 'Read centre O/E at the same pairs in every sample. Each evaluable coordinate pair has one vote in the sample mean. The same pixels are also read as equal-total scaled contacts (scaled_total: GENOVA''s practice, maps scaled to 100 million contacts as in van Ruiten 2022), which keeps a change of the contact decay that O/E divides out.'
+  params: {chroms: $chroms, flank: $flank, center_window: $center_window, min_distance: $anchor_pair_min_distance, max_distance: $anchor_pair_max_distance, weight: weight, expected_value_col: balanced.avg, common_support: center, shift_controls: $anchor_pair_shift_controls, scaled_total: 100000000, scaled_contacts: $scaled_contacts, result_key: loop_anchor_pair_contacts, depth_seed: $depth_seed}
+  why: 'Read centre O/E at the same pairs in every sample. Each evaluable coordinate pair has one vote in the sample mean. The same pixels can also be read as equal-total scaled contacts (scaled_total: GENOVA''s practice, maps scaled to 100 million contacts as in van Ruiten 2022), which keeps a change of the contact decay that O/E divides out.'
 - {id: difference, operator: sample_pair_difference, in: {values: measure.summary}, params: {value: center_oe, difference: abs_log2_ratio, result_key: loop_anchor_pair_contacts}}
-- {id: scaled_difference, operator: sample_pair_difference, in: {values: measure.summary}, params: {value: scaled_contacts, difference: abs_log2_ratio, result_key: loop_anchor_pair_contacts_scaled}, why: 'The scaled-contacts reading beside the O/E one, judged by the same replicate rule on the same pairs, so a change that O/E cancels is still graded.'}
+- {id: scaled_difference, when: $scaled_contacts, operator: sample_pair_difference, in: {values: measure.summary}, params: {value: scaled_contacts, difference: abs_log2_ratio, result_key: loop_anchor_pair_contacts_scaled}, why: 'The scaled-contacts reading beside the O/E one, judged by the same replicate rule on the same pairs, so a change that O/E cancels is still graded.'}
 outputs:
   summary: {type: metric_table, from: measure.summary}
   values: {type: feature_values, from: measure.values}
   pairs: {type: metric_table, from: difference}
-  scaled_pairs: {type: metric_table, from: scaled_difference}
+  scaled_pairs: {type: metric_table, from: scaled_difference, when: $scaled_contacts}

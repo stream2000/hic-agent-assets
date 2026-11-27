@@ -36,6 +36,8 @@ operators:
       normalization: {type: string, default: raw, basis: Raw map counts.}
       ignore_diags: {type: int, default: 0, basis: Include same-bin contacts.}
       depth: {type: string, default: full, basis: Every raw contact retained in the map contributes to the total.}
+    preconditions:
+    - {parameters: [contact_regions, domain_windows], otherwise: refuse}
     reads_facts:
       matrices: [sample, condition, reference]
     reference:

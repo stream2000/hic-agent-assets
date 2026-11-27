@@ -59,7 +59,8 @@ def maxima_table(distance_bp, slope, place, factor=RELIABILITY_FACTOR, select='h
     - 'highest': the highest maximum (the rule before 4b DECAY, kept as an option);
     - 'reliable': the highest reliable maximum when there is one, otherwise the highest maximum (it then carries reliable=False,
       which the caller shows on its card line: a selected peak never hides its reliability);
-    - 'reliable_only': the highest reliable maximum, none when no maximum is reliable.
+    - 'reliable_only': the highest reliable maximum, none when no maximum is reliable;
+    - 'none': list maxima without selecting a peak.
 
     "Highest" is by `rank_by`: 'height' (the value of the curve at the maximum: the derivative peak) or 'prominence' (how far the
     maximum stands above its valley: a bump on a falling curve such as P(s) itself, whose highest point is always its start).
@@ -84,12 +85,13 @@ def maxima_table(distance_bp, slope, place, factor=RELIABILITY_FACTOR, select='h
         noise = noise_at(y, int(k)) if noise_at else whole
         bp, top = place(int(k))
         rows.append(dict(peak_bp=bp, peak_slope=top, observed_bp=float(x[k]), prominence=float(height), noise=noise,
+                         # library choice: no field source found for factor x local noise (RELIABILITY_FACTOR 3); prominence, noise and prominence_over_noise are printed; RULES R31 (owner, step 4) [A758]
                          prominence_over_noise=float(height / noise) if noise > 0 else np.nan, reliable=bool(height >= factor * noise) and not (veto is not None and veto[k]),
                          selected=False, height=float(y[k])))
     frame = pd.DataFrame(rows).sort_values('observed_bp', kind='stable').reset_index(drop=True)
     frame['reliable_rank'] = pd.array(frame.reliable.cumsum().where(frame.reliable), dtype='Int64')
     pool = frame.loc[frame.reliable] if select in ('reliable', 'reliable_only') and frame.reliable.any() else frame
-    if not (select == 'reliable_only' and not frame.reliable.any()):
+    if select != 'none' and (select != 'reliable_only' or frame.reliable.any()):
         frame.loc[pool['prominence' if rank_by == 'prominence' else 'height'].idxmax(), 'selected'] = True
     return frame[MAXIMA_COLUMNS]
 

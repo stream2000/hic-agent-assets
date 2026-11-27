@@ -2,7 +2,7 @@ operators:
   chromosome_pair_contacts:
     conversion_normalization: raw
     impl: chromosome_pair_contacts.py
-    does: 'Contacts between whole chromosomes from each sample''s raw counts: the raw contacts between every two chromosomes in scope (summed over every pixel of the coarsest resolution the file stores; the sums do not depend on the bin size), and their observed / expected (Lieberman-Aiden et al. 2009 Fig. 2B, the expected as restated in Wang et al. 2013): T_i = the trans contacts of chromosome i with the other chromosomes in scope, N = all trans contacts in scope, expected_ij = T_i T_j / 2N (= 2N f_i f_j with f_i = T_i / 2N, the share of trans read ends on i), O/E = observed / expected and its log2. Per chromosome the cis and trans contacts and the trans fraction trans / (cis + trans). Each condition against the control: chromosome_pair_change, over the pairs table. Raw counts throughout: the marginals carry coverage and each chromosome''s overall trans propensity, so the O/E is a pair''s preference beyond them.'
+    does: 'Contacts between whole chromosomes from each sample''s raw counts: the raw contacts between every two chromosomes in scope (summed over every pixel of the coarsest resolution the file stores; the sums do not depend on the bin size), and their observed / expected (Lieberman-Aiden et al. 2009 Fig. 2B, the expected as restated in Wang et al. 2013): T_i = the trans contacts of chromosome i with the other chromosomes in scope, N = all trans contacts in scope, expected_ij = T_i T_j / 2N (= 2N f_i f_j with f_i = T_i / 2N, the share of trans read ends on i), O/E = observed / expected and its log2. The quasi_independence option fits the off-diagonal trans margins by iterative proportional fitting. Per chromosome the cis and trans contacts and the trans fraction trans / (cis + trans). Each condition against the control: chromosome_pair_change, over the pairs table. Raw counts throughout: the marginals carry coverage and each chromosome''s overall trans propensity, so the O/E is a pair''s preference beyond them.'
     inputs:
       matrices:
         type: matrix
@@ -19,23 +19,28 @@ operators:
         type: list[string]
         default: []
         basis: 'Chromosomes whose pairs are counted (chr9 and 9 are one chromosome); the trans marginals and N are taken over these chromosomes only. Empty = every chromosome of the file. At least two.'
+      expected:
+        type: string
+        enum: [product, quasi_independence]
+        default: product
+        basis: 'Product of trans-end shares (Lieberman-Aiden et al. 2009, Wang et al. 2013), or an off-diagonal fit matching each chromosome’s trans total (Goodman 1968, Bishop, Fienberg & Holland 1975).'
     reads_facts:
       matrices: [sample, condition, reference, binning]
     checks: []
     settings:
-      expected_model:
-        value: 'Lieberman-Aiden 2009: expected_ij = T_i T_j / 2N over the chromosomes in scope, raw counts'
-        default: —
-        fixed: true
-        basis: 'The expected of the observed / expected chromosome-pair matrix of Lieberman-Aiden et al. 2009 (Fig. 2B), "the fractions of inter-chromosomal reads associated with i and j" times "the total number of inter-chromosomal reads" (Wang et al. 2013, Methods, "As in [13]"). The factor 2N (shares of read ends, summing to 1, for an unordered pair) makes the expected of all pairs add up to N (1 - sum f_i^2), 0.95 N over the 22 autosomes of the lab maps (median O/E 1.05), so the O/E sits near 1 as the figure''s two-fold colour scale is. The balanced block mean over the genome-wide trans mean (the cooltools expected_trans quantity) is another quantity: on the lab maps it ranks the pairs differently (core-set D references trans_contacts, compare.tsv).'
       resolution_read:
         value: 'the coarsest resolution of an mcool; the matrix itself otherwise'
         default: —
         fixed: true
         basis: 'Chromosome sums are sums over every pixel, the same at every resolution of one file (checked at 1 Mb and 10 Mb on the lab maps); the coarsest is the cheapest to scan.'
+      Expected contact coverage:
+        value: 'the share of the observed interchromosomal total the expected of each model covers, per sample'
+        default: —
+        fixed: true
+        basis: 'Printed beside the expected so the reader sees what the model spends on pairs the table does not list: the product model also gives mass to same-chromosome pairs, the quasi-independence fit matches each chromosome''s trans total (Goodman 1968; Bishop, Fienberg & Holland 1975, ch. 5).'
     report: []
     reference:
-      source: 'Lieberman-Aiden et al. 2009 (Fig. 2B), Wang et al. 2013 (Methods: the expected restated); cooler 0.9.3 pixel table'
+      source: 'Lieberman-Aiden et al. 2009 (Fig. 2B), Wang et al. 2013 (Methods: the expected restated); Goodman 1968 (JASA 63:1091–1131); Bishop, Fienberg & Holland 1975 (ch. 5); cooler 0.9.3 pixel table'
       script: none
       basis: 'Neither cooltools nor Juicer has a chromosome-pair O/E command; cooltools expected_trans gives a balanced mean per chromosome pair, which is the denominator of the trans saddle, not this quantity. Written here from the formula; checked against a standalone cooler sum and against juicer_tools 1.22.01 dump observed NONE of every chromosome pair of the .hic (core-set D references trans_contacts).'
       same:
@@ -44,3 +49,4 @@ operators:
       differs:
       - 'The share f_i is written as the share of trans read ends (T_i / 2N) and the unordered pair takes 2N f_i f_j; the sources do not spell out the factor 2. With it the O/E sits near 1 (median 1.05 on the lab autosomes; the figure''s scale); without it every O/E is half or double, the order of the pairs unchanged.'
       - 'The chromosomes in scope are the analysis chromosomes (by default the autosomes): the marginals and N are over them, so a different scope changes every O/E a little.'
+      - 'The optional quasi-independence model applies structural-zero IPF to the symmetric table, matching the trans endpoint margins while assigning zero mass to the diagonal.'

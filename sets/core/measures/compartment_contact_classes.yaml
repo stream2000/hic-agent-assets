@@ -224,7 +224,7 @@ delivers:
 limits:
 - text: 'orientation_track=gene_density: every E1 here is oriented by the gene density of the named annotation
     (orientation_gene_sets; genes whose TSS falls in the bin), not by GC: positive = the gene-dense side, read as
-    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The pc1_orientation check applies its rule to gene density.'
+    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The orientation table reports rho and the number of finite bin pairs.'
   when:
     orientation_track: gene_density
 - text: 'cooler/mcool only: saddle reads the cooler (no Juicer path); a .hic dataset needs its .mcool.'
@@ -245,11 +245,9 @@ summary:
   - {table: saddle/strength.tsv, where: {metric: AB_mean, sample: {not: ''}}, value: value, by: [condition], contrast: compartment_contacts_ab, label: 'AB, mean cis O/E between the most-A and most-B bins'}
   effect: log2_ratio
 depth_sensitive:
-  sensitive: true
-  basis: read from the same saddle as compartment_strength, which drifts a little with depth (+0.9% at 8-fold lower
-    depth in a small-data downsampling test)
-  source: 'downsampling on small data: lab report, not public (one sample of nora2017-mini and rao2017-mini binomially
-    downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+  sensitive: false
+  basis: 'read from the same saddle as compartment_strength, which moved +0.9% / -0.8% at 8-fold lower depth on two small data sets; the class readings themselves were not downsampled. Library choice: no source found that this measure depends on depth'
+  source: 'downsampling on small data: lab report, not public (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
 family: compartment_contact_classes
 golden:
 - compartment_contact_classes
@@ -259,10 +257,10 @@ readings:
     kind: scenario
     says: the track that sets the sign of E1 in each region (positive = A)
     options:
-    - name: gc
+    - name: assembly_gc
       says: the GC content of each bin from the assembly's registered GC table
       sets:
-        orientation_track: gc
+        orientation_track: assembly_gc
       source:
       - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
       - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
@@ -281,7 +279,7 @@ parameters:
     level: runtime_slot
     default: 50
     source:
-      library: 50 equal E1 quantile groups, the old library default (demo-v1 compartment-strength); no field standard
+      library: The library uses 50 equal E1 quantile groups to set the resolution of the saddle (the demo-v1 compartment-strength setting).
     alternatives:
     - value: 38
       source:
@@ -316,19 +314,20 @@ parameters:
         where: eigs_cis; a .hic is converted to a cooler first (hic_to_cooler, the file's stored vector)
   compartment_axis:
     level: runtime_slot
-    default: e1_unless_off_axis
+    default: E1
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
     - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
-    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor; axis_dominance 2 is a library choice: an E1 above the floor is also replaced by a vector at least twice as correlated that clears it by the margin (in a pilot pig time course the rows that must stay on E1 have ratios of at most 1.54, the dominated ones 3.3 and more)'}
     alternatives:
-    - value: E1
-      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
     - value: gc
       source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
+    - value: spearmanr
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=spearmanr orders the vectors by absolute Spearman rho'}
+    - value: e1_unless_off_axis
+      source: {library: 'Legacy pilot rule set on one pig time-course dataset. An alternative replaces E1 if it gains at least 0.1 in absolute Spearman rho and E1 is below 0.1 or the alternative is at least twice as correlated.'}
   orientation_track:
     level: runtime_slot
-    default: gc
+    default: assembly_gc
     source:
     - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
     - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}

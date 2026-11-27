@@ -69,6 +69,7 @@ def best_cut(dist, noise, z):
             continue
         max_within = float(within.max()) if len(within) else 0.0
         min_across = float(across.min())
+        # library choice: no field source found for the cut (gap >= 2x, > counting_z x noise); max_within, min_across, max_replicate and the definition are printed with the status [A274]
         if min_across > max_within and min_across >= 2 * max_within and min_across > z * float(noise[~same].max()):
             gap = min_across - max_within
             if best is None or gap > best[3]:
@@ -86,6 +87,7 @@ def run(ctx, inputs, params):
     z = float(params.get('counting_z', 1.96))
     conditions = {s: data[s][0] for s in samples}
     status, cut, dist = 'too_few_samples', None, None
+    # library choice: a cut into groups needs three samples; n_samples is printed beside too_few_samples [A699]
     if len(samples) >= 3:
         dist, noise = distances(samples, features, data)
         cut = best_cut(dist, noise, z)
@@ -104,6 +106,7 @@ def run(ctx, inputs, params):
         for s in samples:
             by_group.setdefault(group[s], set()).add(conditions[s])
             by_condition.setdefault(conditions[s], set()).add(group[s])
+        # library choice: no field source found; the detail line says which condition sits in which library group [A698]
         split = sorted(c for c, g in by_condition.items() if len(g) > 1)
         merged = sorted(g for g, c in by_group.items() if len(c) > 1)
         # Only a condition split across library groups is a mismatch: its samples are as different in how they were made

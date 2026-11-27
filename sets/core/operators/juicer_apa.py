@@ -106,4 +106,6 @@ def run(ctx, inputs, params):
     files = {name: write_table(ctx, where + name + '.parquet', frame, run_facts, tsv=True)
              for name, frame in (('summary', summary), ('cells', cells))}
     return outputs(files, facts={name: run_facts for name in files},
-                   stats={'n_features': len(loops), 'n_eligible': n, 'container_commands': {'apa': ' '.join(map(str, command))}})
+                   stats={'n_features': len(loops), 'n_eligible': n,
+                          'settings': {'loop distance range': f"{params['min_peak_distance']} bins to no upper limit"},
+                          'container_commands': {'apa': ' '.join(map(str, command))}})

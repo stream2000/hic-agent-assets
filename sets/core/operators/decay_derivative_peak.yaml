@@ -1,7 +1,7 @@
 operators:
   decay_derivative_peak:
     impl: decay_derivative_peak.py
-    does: 'Per-sample balanced cis P(s), its log-log derivative and the highest RELIABLE interior local maximum of the derivative (the loop-size reading; when no maximum is reliable, the highest one, with reliable=False beside it); maxima.tsv lists every strict interior local maximum with its prominence, the noise of the slope and whether the prominence is at least reliability_factor times that noise (reliable). The global mode also admits endpoints and ties. Beside the derivative, ps_curve.tsv, ps_peaks.tsv and ps_maxima.tsv give the second diagonal as a local peak of P(s) itself (Gibcus et al. 2018), once on the balanced contacts over the valid pairs and once on the raw counts over the possible pairs (the `counts` column): P(s) in geometric distance bins of ratio ps_bin_ratio, every strict interior local maximum of log P(s) with the same reliability rule (prominence over the local noise), and the most prominent reliable one as the selected peak. The three cooltools 0.7.0 calls use the selected whole chromosomes and run in the registered hicagent-assets execution environment. The compiler converts Juicer .hic input through hic_to_cooler. It reads a matrix and writes the curve, the derivative and the peak under result/contact_decay_balanced/; the distance expected, the slopes and the log-bin P(s) of the same matrix are contact_decay, and the peak read off an existing expected table is loop_size_from_decay.'
+    does: 'Per-sample cis P(s), its log-log derivative and strict interior local maxima with their prominence. P(s) is delivered in geometric bins on the requested balanced or raw counts. Opt in to the mitotic P(s)-peak reading of Gibcus et al. 2018 or the selected derivative maximum with peak_reading. The compiler converts Juicer .hic input through hic_to_cooler.'
     inputs:
       matrix:
         type: matrix
@@ -36,6 +36,7 @@ operators:
       ignore_diags: {type: int, default: 2, unit: bins, basis: cooltools 0.7.0 expected_cis}
       derivative_smoothing_sigma: {type: float, default: 1.3, basis: 'cooltools 0.7.0 combine_binned_expected sigma in log bins, 0 disables smoothing'}
       distance_range: {type: [list, 'null'], default: null, basis: 'Inclusive bp range for reported bin centers and eligible peak neighbors, null keeps full support'}
+      peak_reading: {type: string, default: local_maxima, enum: [local_maxima, ps_peak, derivative_remark], basis: 'Which peak interpretation to report. local_maxima gives distances and prominences. ps_peak enables the mitotic second-diagonal reading plus the derivative peak. derivative_remark enables only the selected derivative peak.'}
       peak_range: {type: [list, 'null'], default: null, basis: 'Inclusive bp window for the peak. Null searches the full supported derivative.'}
       peak_mode: {type: string, default: local, enum: [local, global], basis: 'Abramo et al. 2019 Fig. 5b reads interior local maxima. Global admits every finite bin, including endpoints and ties.'}
       reliability_factor: {type: float, default: 3.0, basis: 'A local maximum of the derivative is reliable when its prominence is at least this many times the noise of the slope (the median absolute deviation of its first differences in the search range). A stated library choice with scipy.signal.find_peaks prominence as the method (the derivative peaks of Gassler 2017 and Gibcus 2018 come with no reliability rule): 3 is the usual multiple of a robust noise scale. It marks maxima in maxima.tsv and moves no selected peak.'}
@@ -44,6 +45,7 @@ operators:
         default: reliable
         enum: [reliable, highest]
         basis: 'Which local maximum of the derivative is the reported peak. reliable: the highest reliable one (prominence at least reliability_factor times the noise); when none is reliable, the highest one, written with reliable=False so its card line says so. highest: the highest maximum, reliable or not (the rule before 4b DECAY). A selected value does not ignore the reliability computed beside it. peak_mode global keeps its literal rule.'
+      ps_counts: {type: 'list[string]', default: [balanced], basis: "The counts P(s) is made of, balanced contacts over valid pairs or raw mapped counts over possible pairs."}
       ps_bin_ratio: {type: float, default: 1.12, basis: 'Ratio of consecutive distance-bin edges of the P(s)-peak reading: exponentially spaced edges of ratio 1.12 (Gibcus et al. 2018, as registered in the library and in decay_curve says:; the Methods supplement was not fetchable in 4b, so the value is not re-quoted from it).'}
       ps_min_nvalid: {type: int, default: 200, basis: 'cooltools 0.7.0 logbin_expected min_nvalid: a P(s) bin with fewer valid pairs is not reported.'}
       ps_step_share: {type: float, default: 0.01, basis: 'A local maximum of P(s) on a chromosome step of the pool is never reliable: the share of the valid pairs, at the start of the three bins around the maximum, that belongs to chromosomes with no valid pair at their end is this or more. A pooled P(s) (cooltools combine_binned_expected weights chromosomes by valid pairs) steps where a chromosome ends, because its last diagonals are edge pairs. A stated library choice; the share is in ps_curve.tsv and ps_maxima.tsv.'}
@@ -59,10 +61,11 @@ operators:
       script: cooltools/api/expected.py
       lines: expected_cis, logbin_expected, combine_binned_expected
       same:
+      - 'Gibcus et al. 2018 (doi:10.1126/science.aao6135), Fig. 3A, read the second diagonal from a local P(s) peak in mitotic time-course maps. Structural readings are opt-in.'
       - 'The balanced combined P(s), weighted distance and adjacent derivative come from the cooltools Python API.'
       differs:
       - 'Reports the highest interior local maximum in the selected window, with three-point parabolic interpolation in log distance as in loop_size_from_decay.'
       - 'The optional global mode selects the highest finite bin, with ties going to the shortest distance. It applies the same interpolation if that bin is a strict interior maximum.'
       - 'Optional log-log interpolation at an anchor rescales P(s) only. The reported derivative and peak use the original scale.'
-      - 'The selected derivative peak is the highest reliable maximum (peak_selection=reliable, the default), not the highest maximum; peak_selection=highest restores the earlier rule.'
-      - 'The P(s)-peak reading bins P(s) itself at ratio ps_bin_ratio from the cooltools expected table (both the balanced one and a second pass with raw counts over possible pairs, each in its own rows), pools chromosomes by valid pairs and selects the most prominent reliable local maximum of log10 P(s); the paper gives no reliability rule, the library applies derivative_maxima.'
+      - 'When requested, the selected derivative peak is the highest reliable maximum (peak_selection=reliable, the default), not the highest maximum; peak_selection=highest restores the earlier rule.'
+      - 'The P(s)-peak reading bins P(s) itself at ratio ps_bin_ratio from the cooltools expected table (the balanced one and, when requested, a second pass with raw counts over possible pairs, each in its own rows), pools chromosomes by valid pairs and selects the most prominent reliable local maximum of log10 P(s); the paper gives no reliability rule, the library applies derivative_maxima.'

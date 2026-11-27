@@ -12,7 +12,7 @@ parameters:
   chroms: {type: 'list[string]', basis: Chromosomes analysed.}
   saddle_groups: {type: int, basis: 'Number of equal-size E1 quantile groups of the saddle (cooltools digitize n_bins, qrange (0, 1)); no domain standard, the strength changes with it.'}
   corner_bins: {type: int, basis: 'How many of the most extreme E1 groups on each side form the AA, BB and AB corners of the compartment strength (cooltools saddle_strength index k).'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and the card gives the range of each number over the seeds. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
   distance_bands: {type: list, basis: 'Cis distance bands [[low_bp, high_bp], ...] of the contacts between classes of bins (interval classes, compartment corner classes): a bin pair enters a band when low_bp <= its separation (diagonal x bin size) < high_bp; high_bp -1 = no upper end. One reading per band.'}
 steps:
 - {id: aa_pairs, operator: sample_pair_difference, in: {values: strength}, params: {value: AA_mean, difference: abs_log2_ratio, result_key: compartment_contacts_aa}, why: 'Mean cis O/E of the AA corner (A with A), every pair of samples.'}

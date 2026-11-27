@@ -5,7 +5,7 @@ means: 'Switch: [enabled] calls each sample''s loops with Juicer HiCCUPS on its 
   1.22.01 hiccups, 5/10/25 kb merged, as the lab pipeline calls it) instead of cooltools dots, when the samples
   have no registered loop calls to use (registered_sample_loops off). On by default when every selected sample
   registers a .hic and the files hold SCALE or KR in common (the vector HiCCUPS reads, hic_normalization); a .hic with
-  no vectors leaves it off; give [] to call with cooltools dots. Full depth only (the .hic is the full-depth map).'
+  no vectors leaves it off; give [] to call with cooltools dots. Equal-depth loop counts use HiCCUPS on .hic files built from raw 5 kb draws.'
 defaults:
   default_from: dataset.hic_files:SCALE,KR
 switch: true

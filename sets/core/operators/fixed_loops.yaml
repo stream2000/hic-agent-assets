@@ -4,7 +4,7 @@ operators:
     memory:
       peak_gb: 1.0
       basis: 'Reads loop tables only (no matrix), and its pairing (interval_relations.loop_pairs) is a windowed join on start1, so the peak follows the loops, not their square. Measured: 0.32 GB (the worker and its imports) for 116 loops, 0.36 GB for a 10,960-loop cooltools-dots list, 0.36-0.39 GB for per-sample lists of 16,000-37,000 loops (stand-ins built from a 26,236-loop HiCCUPS list), 0.47 GB for the union of seven such lists (190,000 loops in, 121,478 kept). The cartesian merge it replaced needed 4.1-20.7 GB for the same 16,000-37,000 loop lists (7 at once: about 84 GB, which the memory watchdog killed). The 1.0 GB covers the largest measured job twice over; no declared unit (matrices, bins, pixels) follows the number of loops.'
-    does: 'Each loop appears only once in a loop set (loop deduplication); given several sets, their union with each loop kept once. Reads in input order and concatenates; a loop is not kept again when it is on the same chromosome pair as an already kept loop and both start positions differ by at most match_tolerance_bins × bin_size (inclusive; the same pairing rule as match_loops and union_loops). Only intra-chromosomal loops are kept. Each kept loop records how many input sets have it within the tolerance (n_sets) and which samples (samples). Optionally filters input sets by condition (include_conditions, leave_out_condition), subtracts any loop matching an optional exclude loop set within the same tolerance (gained / condition-specific sets: called in B, not in A; Wutz 2017 Fig. 9D-F), and classifies/filters loops by anchor-midpoint span into declared distance_classes (for example 300 kb and 600 kb). Kept loops stay in input order (not sorted): the shifted controls of loop_pileup are drawn one by one in table row order, so a different order gives different controls.'
+    does: 'Keeps each distinct cis BEDPE coordinate once, in input order. An optional collapse_tolerance_bins combines nearby starts. When an exclusion list is provided, compare the two lists using the matching tolerance.'
     inputs:
       sets:
         type: loop_set
@@ -12,13 +12,14 @@ operators:
       exclude:
         type: loop_set
         count: {min: 0}
-        basis: 'Optional loop set(s) subtracted from the deduplicated sets: a loop matching any loop in exclude within match_tolerance_bins x bin_size at both ends is removed (called in sets, not in exclude — a gained / condition-specific loop set).'
+        basis: 'Optional loop set(s) subtracted from the deduplicated sets: a loop matching any loop in exclude within the matching tolerance (10,000 bp by default) at both ends is removed (called in sets, not in exclude — a gained / condition-specific loop set).'
     outputs:
       loops:
         type: loop_set
         files: [result/fixed_loops]
     params:
-      match_tolerance_bins: {type: int, default: 1, unit: bins, basis: 'How many bins each start position may differ for two loops to count as the same loop (inclusive); as in match_loops.'}
+      match_tolerance_bins: {type: [int, 'null'], default: null, unit: bins, basis: 'Former bin-scaled matching option for two lists. Null uses 10,000 bp at starts and ends.'}
+      collapse_tolerance_bins: {type: [int, 'null'], default: null, unit: bins, basis: 'Optional proximity collapse within a list or union. Null keeps distinct BEDPE coordinates. 1 restores the former one-bin collapse by anchor starts.'}
       bin_size: {type: int, unit: bp, basis: 'Distance unit of match_tolerance_bins, usually the resolution at which the loops were called.'}
       include_conditions: {type: list, default: [], basis: 'Optional condition names to keep from sets before deduplication (for example a treated condition for gained loops). Empty keeps every input set (default).'}
       leave_out_condition: {type: string, default: '', basis: 'Optional condition whose sets are left out of sets before deduplication (the control, when building gained loops from the per-sample calls of every other condition). Empty leaves none out (default).'}
@@ -31,12 +32,15 @@ operators:
       exclude: [sample, condition, detector, derivation, source]
     checks: []
     report: []
+    settings:
+      Loop matching: {value: 'Resolved matching distance and the anchor widths in the compared lists', default: '—', basis: 'CompareLists 1.22.01 for the default; an explicit override uses the starts-only distance.'}
     reference:
       source: none
       script: assets/operators/interval_relations.py
       lines: 108-114
-      basis: 'Two loops are the same by the rule of match_loops and union_loops (the both-ends criterion of bedtools pairtopair -type both, with the distance between start positions in place of interval overlap after slop); greedy deduplication in input order. Written here. Fixed positions must be deduplicated; set subtraction (exclude) and distance classes use the same loop_pairs and loop_length helpers.'
+      basis: 'Exact BEDPE deduplication and optional greedy proximity collapse in input order. Set subtraction uses the same cross-list predicate as match_loops.'
       same:
+      - Juicer Tools 1.22.01 CompareLists.java constructor line 52 and compareTwoLists lines 139–153. Feature2DList.java getIntersection lines 137–158 delegates to Feature2D.java equals lines 463–468, which require matching chromosomes and at most 10,000 bp difference at all four endpoints by default.
       - 'Pairing calls interval_relations.loop_pairs directly; the n_sets and samples columns as in union_loops.'
       differs:
       - 'union_loops only deduplicates between different sets and keeps duplicate loops within one set; here those within one set are removed too.'

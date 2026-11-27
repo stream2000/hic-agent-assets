@@ -14,7 +14,7 @@ matrix_slots:
 trans_draw:
   scope: genome
   cis_only: false
-sample_scope: [reference_condition, conditions, groups, exclude_samples, rebalance_samples, converted_balance]
+sample_scope: [reference_condition, conditions, groups, exclude_samples, rebalance_samples, converted_balance, quality_leave_out]
 # Measures the catalog and find also list under another group than their family (catalog.py _catalog_groups: {measure: [group, ...]};
 # the measure's own family stays). For a measure whose question belongs to that group though its method has a family of its own.
 also_in:
@@ -72,7 +72,6 @@ same_quantity:
   domain count per sample:
     arrowhead_domain_count: Arrowhead
     dihmm_domains: DI-HMM
-    registered_tad_count: dataset annotations
   loop count per sample:
     loop_count_change: merged maps
     loop_count_per_sample: own calls
@@ -105,6 +104,7 @@ same_quantity:
   compartment boundary sharpness: {compartment_boundary_sharpness: null}
   compartment eigenvalues: {compartment_eigenvalues: null}
   contact map entropy: {contact_von_neumann_entropy: null}
+  count and length of dataset TAD annotations: {registered_tad_count: null}
   contacts between adjacent domains: {adjacent_domain_contacts: null}
   contacts between chromosome pairs: {chromosome_pair_enrichment: null}
   copy-number profile from Hi-C: {hic_cnv_profile: null}
@@ -169,9 +169,9 @@ course:
   order_param: condition_order
   suffix: _course
   step_columns: [branch, depth_seed, step, from_condition, to_condition, mean_from, mean_to, change, change_log2, verdict,
-    margin, noise, strength, call, difference_unit, step_difference, step_difference_min, step_difference_max, n_step_pairs,
+    margin, noise, call, difference_unit, step_difference, step_difference_min, step_difference_max, n_step_pairs,
     ruler_condition, ruler_min, ruler_max, n_ruler_pairs, step_vs_ruler]
-  summary_columns: [branch, order, n_steps, calls, course, shape, strength]
+  summary_columns: [branch, order, n_steps, calls, course, shape]
   sample_columns: [sample, condition, position, value, quantity, value_unit, sample_set]
 endpoint:
   columns: [time_point, n_samples, reference_condition, scale, scale_unit, mean_value, reference_mean, effect, effect_pairs,
@@ -198,8 +198,9 @@ summaries:
   outputs: [levels, contrasts]
   inputs: {tables: tables, contrast: contrast, nulls: nulls, judged: judged}
   params: {measure: measure, summary: summary, reference: reference_condition, design: design, test: test, unit: unit,
-    readings: reading_values, requirements: requirements, scopes: scopes}
-  reads: {reference: reference_condition, design: comparison_design, test: comparison_test, scopes: part_scopes}
+    readings: reading_values, requirements: requirements, scopes: scopes, leave_out: quality_leave_out}
+  reads: {reference: reference_condition, design: comparison_design, test: comparison_test, scopes: part_scopes,
+    leave_out: quality_leave_out}
 plots:
   pairs_verb: plot_pairs
   slots:

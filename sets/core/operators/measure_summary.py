@@ -6,27 +6,35 @@ for every quantity); the step reads those rows, so a card never reads a delivere
 the tables, the declaration and the parameters (no workspace, no engine import); `run` reads the step's inputs and writes
 `levels` and `contrasts` (parquet and tsv).
 
-The test follows the table, not a per-measure choice (DESIGN-IMPL §3.1):
-- `positions:` declared: a rank-sum over the positions of the pooled maps (`rank_sum_positions`, unit "positions of pooled
-  maps", never replicate evidence), with `unit_positions_not_replicates` on the row. A position's condition value is the mean
-  over the condition's samples where the position is finite in all of them (library choice D1). When every side has three or
-  more samples, `replicate_permutation` is delivered beside it, as a companion row `reading = test:replicate_permutation`.
-- one value per sample: the exact rank-sum over samples (`rank_sum_samples`); with a stratum per sample (the design's strata,
-  a registry `cohort`) one row per stratum and a combined `van_elteren` row.
-- a table of sample pairs (`sample_a`, `sample_b`): `distance_permutation`. A condition's level is the mean of the pairs inside it;
-  when the table holds only cross-condition pairs (`where: {pair: across}`), the mean of the pairs that end in it (second end,
-  `condition_b`), flagged `across_pairs`; a condition with no pair of either kind has a blank level flagged `no_pairs_of_this_condition`.
-- a `paired` design: `sign_flip` on the per-pair differences.
-- n <= 2 on a side (or <= 2 pairs): no p; `describe_small` flags. Never a p-value at n <= 2 over samples.
+The test counts the design's independent units and follows the table (DESIGN-IMPL §3.1; science-defaults D151, R09-R12). The
+order: the units (the design's `units`: a unit's samples averaged on the measure's scale, on log2 for a log2-ratio effect; a
+pooled map beside its members left out) -> paired -> strata -> one value per unit -> a table of pairs -> positions:
+- declared matches alongside unmatched units: a restricted permutation across all units, keeping patient blocks and
+  cohort counts. The matched-only sign-flip is a companion. Fully paired designs use sign-flips on the pair differences.
+- strata (the design's: a registry `cohort`, a batch that holds both conditions): one row per stratum and a combined
+  `van_elteren` row.
+- one value per unit: the exact rank-sum over units (`rank_sum_samples`), unit as the design names it (donors, samples).
+- a table of sample pairs (`sample_a`, `sample_b`): `distance_permutation` over the units (two units' value is the mean of
+  their samples' pairs; pairs inside one unit are left out, flag same_unit_pairs). A condition's level is the mean of the pairs
+  inside it; when the table holds only cross-condition pairs (`where: {pair: across}`), the mean of the pairs that end in it
+  (second end, `condition_b`), flagged `across_pairs`; a condition with no pair of either kind has a blank level flagged
+  `no_pairs_of_this_condition`.
+- `positions:` declared: the unit-level row above stays the primary; a rank-sum over the positions (`rank_sum_positions`, unit
+  "positions (mean of the condition's samples)", flag `unit_positions_not_replicates`) is a reading beside it,
+  `reading = test:rank_sum_positions`. A position's condition value is the mean over the condition's samples where the
+  position is finite in all of them (library choice D1). A log2 ratio also requires a positive condition mean.
+  Both kinds of exclusions are counted in `n_ref_positions_dropped` / `n_cond_positions_dropped`.
+- n <= 2 units on a side (or <= 2 unit pairs): no p (the gate); the row gives each unit's effect (`unit_effects`), the
+  direction count (`directions`) and the design's floor in `p_floor` (2 vs 2: 1/3; 2 pairs: 0.5). Every primary row carries
+  `unit_effects` and `directions`.
 `$comparison_test` / `summary.test.pin` names one test instead (`test_chosen_by` says who chose).
 
 Readings: a row spec tagged `reading: <axis>:<option>` is a companion; its rows carry that tag, the untagged rows are
-`primary`. On the primary row a companion that moves the other way, or is graded differently by today's verdict, sets
-`reading_direction_differs:<tag>` / `reading_verdict_differs:<tag>` / `not_robust:<tag>` (today's card rule, moved here; both
-readings within replicate variation say nothing). Quality: `requirements` (the consumer's, with `sensitivity`) and
+`primary`. On the primary row a companion whose effect has the opposite sign sets `reading_direction_differs:<tag>` (a fact
+about the sign; no flag is read from the ruler's verdict, T8b R07). Quality: `requirements` (the consumer's) and
 `quality` ({sample: {requirement id: [{unit, result, measured}]}}, what the executor judged) give `units_ok` / `units_total`,
-`quality_unchecked:<fact>:<k>/<n>`, `evaluable_fraction` from a `finite_fraction` fact, and for a requirement with
-`sensitivity: leave_out` one companion `leave_out:without_<sample>` per flagged sample: the summary recomputed without it.
+`quality_unchecked:<fact>:<k>/<n>` and `evaluable_fraction` from a `finite_fraction` fact.
+`quality_leave_out` requests one companion `leave_out:without_<sample>` per named sample: the summary recomputed without it.
 Every row of a summary whose requirements include the orientation of E1 says `rests_on:orientation:<k>/<n>` (k of n oriented units
 meet the minimum |rho|; `0/0` where no unit was judged), whether or not a unit failed: a number built on the sign of E1 never reads
 as orientation-checked when it was not. The units judged on objects that belong to no sample of the tables (a pooled reference
@@ -73,6 +81,7 @@ from __future__ import annotations
 
 import math
 import numbers
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -82,8 +91,10 @@ from . import _stats as st
 from ._common import outputs, read_table, write_table
 
 SCOPE_COLUMNS = ('branch', 'analysis', 'window_bp', 'tolerance_bp', 'flank_bp', 'low_bp', 'high_bp', 'motif_class', 'chroms')
-WITHINS = ('within_replicate_variation', 'within_split_half_noise')
-TODAY = {'today_verdict': 'verdict', 'today_strength': 'strength', 'today_margin': 'margin', 'today_noise': 'noise'}
+TODAY = {'today_verdict': 'verdict', 'today_margin': 'margin', 'today_noise': 'noise',
+         # the described reading condition separation (pair_contrast; replicate_rule.yaml): printed after the primary row
+         'today_cross_closest': 'cross_closest', 'today_within_farthest': 'within_farthest', 'today_n_across': 'n_across',
+         'today_n_within': 'n_within'}
 # the verdicts `pair_contrast` writes when the only ruler is the split halves of a single-sample side: what was exceeded (or not)
 # is the counting noise at half depth, not the variation between replicates (L11)
 SPLIT_HALF_VERDICTS = ('beyond_split_half_noise', 'within_split_half_noise')
@@ -95,10 +106,12 @@ IDENTITY = ['measure', 'reading', 'target', 'row_kind', 'quantity', 'region', *S
 LEVEL_COLUMNS = [*IDENTITY, 'condition', 'n', 'samples', 'sample_values', 'value', 'statistic', 'value_low', 'value_high', 'unit',
                  'n_positions', 'units_ok', 'units_total', 'evaluable_fraction', 'left_out', 'reason', 'flags', 'inputs']
 CONTRAST_COLUMNS = [*IDENTITY, 'reference', 'condition', 'design', 'effect', 'effect_kind', 'ci_low', 'ci_high', 'ci_level',
-                    'ci_level_requested', 'test', 'unit', 'statistic', 'p', 'p_floor', 'n_ref', 'n_cond', 'n_assignments',
+                    'ci_level_requested', 'test', 'unit', 'statistic', 'p', 'p_floor', 'n_ref', 'n_cond',
+                    'n_matched_pairs', 'n_unmatched_samples', 'unit_effects',
+                    'directions', 'n_ref_positions_dropped', 'n_cond_positions_dropped', 'n_assignments',
                     'n_draws', 'exact', 'seed', 'family', 'm', 'q', 'test_source', 'test_chosen_by',
                     *TODAY, 'units_ok', 'units_total', 'flags', 'inputs']
-POSITIONS_UNIT = 'positions of pooled maps'
+POSITIONS_UNIT = st.POSITIONS
 PER_REPLICATE = 'per_replicate'   # the `test` of a row that reads one replicate of a condition against the reference's replicates
 
 
@@ -238,14 +251,17 @@ def _effect_values(ref, cond, effect_kind):
 
 
 def _position_means(frame, samples, key, value):
-    """(one value per position, {sample: finite positions}) for one condition: the mean over the condition's samples at the
-    positions finite in all of them (D1)."""
+    """Per-position means, finite counts per sample, and number of observed positions dropped for one condition (D1)."""
     sub = frame.loc[frame['sample'].isin(samples)]
     if sub.empty:
-        return np.array([]), {s: 0 for s in samples}
+        return np.array([]), {s: 0 for s in samples}, 0
     wide = sub.assign(**{value: _numbers(sub[value])}).pivot_table(
         index=key, columns='sample', values=value, aggfunc='mean').reindex(columns=list(samples))
-    return wide[wide.notna().all(axis=1)].mean(axis=1).to_numpy(), {s: int(wide[s].notna().sum()) for s in samples}
+    finite = wide.notna()
+    means = wide.loc[finite.all(axis=1)].mean(axis=1).to_numpy()
+    # Pivoting drops positions missing in every sample. They still belong to the observed set.
+    n_observed = len(sub[key].dropna().drop_duplicates())
+    return means, {s: int(finite[s].sum()) for s in samples}, n_observed - means.size
 
 
 # ------------------------------------------------------------------------------------------------ the summary
@@ -257,7 +273,7 @@ class _Run:
     def __init__(self, tables, summary, p):
         self.tables, self.summary, self.p = tables, summary, p
         self.alpha = float(p.get('alpha', 0.05))
-        self.B, self.seed = int(p.get('B', 1000)), int(p.get('seed', 0))
+        self.B, self.seed = int(p.get('B', st.MC_DRAWS)), int(p.get('seed', 0))
         self.measure = p.get('measure', '')
         self.design = p.get('design') or {}
         self.quality = p.get('quality') or {}
@@ -421,111 +437,297 @@ def _replicate_rows(run, ident, comparison, values, cond_of):
     return rows
 
 
+def _unit_values(values, units, kind):
+    """{unit: value} of one side: the mean of the unit's samples on the measure's own scale (on log2 for a log2-ratio effect,
+    so the unit's value is the geometric mean of its samples). A sample the design maps to no unit is its own."""
+    grouped = {}
+    for s, v in values.items():
+        grouped.setdefault(units.get(s, s), []).append(v)
+    if kind == 'log2_ratio' and all(v > 0 for vs in grouped.values() for v in vs):
+        return {u: float(2 ** np.mean(np.log2(vs))) for u, vs in grouped.items()}
+    return {u: float(np.mean(vs)) for u, vs in grouped.items()}
+
+
+def _pair_differences(pairs, rv, cv, units, kind):
+    """{unit: difference} of a paired design: each pair's difference (treated minus its control, or the log2 of their ratio),
+    then the mean of the differences of the pairs of one unit (the treated sample's unit)."""
+    grouped = {}
+    for t, k in pairs:
+        d = np.log2(cv[t]) - np.log2(rv[k]) if kind == 'log2_ratio' else cv[t] - rv[k]
+        grouped.setdefault(units.get(t, t), []).append(float(d))
+    return {u: float(np.mean(ds)) for u, ds in grouped.items()}
+
+
+def _pair_transitions(pairs, units, strata, differences):
+    """Changes to the treated stratum counts if each matched unit is flipped."""
+    transitions = {unit: Counter() for unit in differences}
+    for treated, control in pairs:
+        change = transitions[units.get(treated, treated)]
+        change[strata.get(control, '(none)')] += 1
+        change[strata.get(treated, '(none)')] -= 1
+    return [tuple(sorted((label, delta) for label, delta in change.items() if delta))
+            for change in transitions.values()]
+
+
+def _matched_pairs(declared, rv, cv, units):
+    """Use one-to-one matches. Repeated pairs of the same biological unit can be averaged."""
+    candidates = [(t, k) for t in sorted(cv) for k in declared.get(t, ()) if k in rv]
+    treated = Counter(t for t, _ in candidates)
+    controls = Counter(k for _, k in candidates)
+    owners = {}
+    for t, k in candidates:
+        owners.setdefault(units.get(k, k), set()).add(units.get(t, t))
+    return [(t, k) for t, k in candidates
+            if treated[t] == controls[k] == len(owners[units.get(k, k)]) == 1]
+
+
+def _pair_unit(unit):
+    """The unit a paired test counts: 'donors' -> 'donor pairs', 'samples' -> 'sample pairs'."""
+    return (unit[:-1] if unit.endswith('s') else unit) + ' pairs'
+
+
 def _compare(run, ident, comparison, values, cond_of, positions_frame, pos_spec, pair_frame):
     """The contrast rows of one comparison in one group: [row] (one, or one per stratum plus the combined row, plus the
-    replicate-permutation companion beside a positions test)."""
+    position-level reading beside it when the summary declares positions). The test counts the design's independent units
+    (`comparison.units`, `unit`): a unit's samples are averaged first, a paired unit's pair differences are averaged, and a
+    pooled map compared beside its members (`comparison.pooled`) is left out (flag pooled_map_left_out:<map>)."""
     ref, cond = comparison['reference'], comparison['condition']
-    rv = {s: v for s, v in values.items() if cond_of.get(s) == ref}
-    cv = {s: v for s, v in values.items() if cond_of.get(s) == cond}
+    pooled = set(comparison.get('pooled') or {})
+    units = comparison.get('units') or {}
+    unit_name = comparison.get('unit') or ''
+    rv = {s: v for s, v in values.items() if cond_of.get(s) == ref and s not in pooled}
+    cv = {s: v for s, v in values.items() if cond_of.get(s) == cond and s not in pooled}
     design = comparison.get('design') or 'replicated'
     strata = comparison.get('strata') or {}
+    if design != 'paired' and not comparison.get('pairs') and pair_frame is None and run.test in (None, 'sign_flip'):
+        pairs = _matched_pairs(run.p.get('declared_pairs', {}).get(ref, {}), rv, cv, units)
+        if pairs:
+            comparison = {**comparison, 'pairs': pairs}
+            design = 'paired'
+    paired = pair_frame is None and (design == 'paired' or run.test == 'sign_flip')
+    pairs = [(t, k) for t, k in comparison.get('pairs') or [] if t in cv and k in rv] if paired else []
+    unit_pairs = sorted({(units.get(t, t), units.get(k, k)) for t, k in pairs})
+    unique_matches = len(unit_pairs) == len({t for t, _ in unit_pairs}) == len({k for _, k in unit_pairs})
+    mixed = (run.test is None and unit_pairs and unique_matches and
+             2 * len(unit_pairs) < len({units.get(s, s) for s in rv}) + len({units.get(s, s) for s in cv}))
+    if mixed:
+        design = 'partially_paired'
     base = dict(ident, reference=ref, condition=cond, design=design, test_source=run.test_source,
                 test_chosen_by=run.chosen_by, inputs=run.inputs)
-    ok, total, _, qflags = _quality_of(run, [*rv, *cv])
+    tested = [s for pair in pairs for s in pair] if paired and not mixed else [*rv, *cv]
+    ok, total, _, qflags = _quality_of(run, tested)
     base.update(units_ok=ok, units_total=total)
+    qflags = [*(f'pooled_map_left_out:{s}' for s in sorted(pooled) if s in values), *qflags]
     kind = run.effect_kind
 
     def finish(row, flags, **extra):
+        if unit_name:        # the design names what the test counts: replicates are its units, sample pairs its unit pairs
+            named = {'replicates': unit_name, 'sample pairs': _pair_unit(unit_name),
+                     'replicates (through a table of sample pairs)': f'{unit_name} (through a table of sample pairs)'}
+            row = {**row, 'unit': named.get(row.get('unit'), row.get('unit'))}
         return _blank(**{**base, **row, **extra, 'flags': ';'.join(dict.fromkeys([*flags, *qflags]))})
 
     if len(rv) == 0 or len(cv) == 0:
         return [finish({'test': 'none'}, ['not_evaluable'])]
     if run.test == 'distance_permutation' or pair_frame is not None:
-        return [_distance_row(run, base, rv, cv, pair_frame, finish)]
-    r, c = np.array(list(rv.values())), np.array(list(cv.values()))
-    if kind == 'log2_ratio' and (r.min() <= 0 or c.min() <= 0):
-        return [finish({'test': 'none', 'effect_kind': kind}, ['not_evaluable', 'log2_ratio_needs_positive_values'])]
-    # a paired design (a declared control for every treated sample), or the sign-flip test asked for
-    pairs = [(t, k) for t, k in comparison.get('pairs') or [] if t in cv and k in rv]
-    if design == 'paired' or run.test == 'sign_flip':
-        if len(pairs) < 3:
-            row, flags = _small(r, c, kind, ['declared_pairs_partial'] if comparison.get('pairs') and len(pairs) < len(cv) else [])
-            return [finish(row, flags, n_ref=len(pairs), n_cond=len(pairs))]
-        flags = ['declared_pairs_partial'] if len(pairs) < len(cv) else []
-        a, b = (np.array([cv[t] for t, _ in pairs]), np.array([rv[k] for _, k in pairs]))
-        res = st.sign_flip(a, b, effect_kind=kind, alpha=run.alpha, B=run.B, seed=run.seed)
-        return [finish(_fill(res, kind), [*flags, *_floor_flags(res, run.alpha)])]
+        return [_distance_row(run, base, rv, cv, pair_frame, finish, units)]
+    if paired and not mixed:
+        r, c = np.array([rv[k] for _, k in pairs]), np.array([cv[t] for t, _ in pairs])
+    else:
+        r, c = np.array(list(rv.values())), np.array(list(cv.values()))
+    # the order (R11): the units (aggregated above) -> paired -> strata -> one value per unit -> (pair tables, above) ->
+    # positions. The unit-level row is the primary; the position-level rank-sum is a reading beside it, named by its unit.
     positions = pos_spec is not None and positions_frame is not None and not positions_frame.empty and run.test in (None, 'rank_sum_positions')
     if run.test == 'rank_sum_positions' and not positions:
         raise ValueError('measure_summary: test rank_sum_positions needs the summary `positions:` table')
+    if kind == 'log2_ratio' and ((r <= 0).any() or (c <= 0).any()):
+        rows = [finish({'test': 'none', 'effect_kind': kind}, ['not_evaluable', 'log2_ratio_needs_positive_values'])]
+    else:
+        rows = _unit_rows(run, comparison, rv, cv, units, strata, paired, pairs, kind, finish)
+        if mixed:
+            reading = ident['reading']
+            companion = 'test:matched_pairs' if reading == 'primary' else f'{reading}:matched_pairs'
+            for row in rows:
+                row.update(reading=companion, design='paired')
+            rows.insert(0, _partially_paired_row(run, rv, cv, units, strata, unit_pairs, kind, finish))
     if positions:
-        return _positions_rows(run, base, rv, cv, positions_frame, pos_spec, finish)
-    # one value per sample
+        beside = _positions_rows(run, base, rv, cv, positions_frame, pos_spec, finish)
+        if run.test == 'rank_sum_positions':     # the caller (or a verify query's pin) chose it: it is the row asked for
+            for row in rows:
+                row['reading'] = f"test:{row['test']}" if row['test'] not in ('', 'none') else 'test:unit_level'
+            rows = [*beside, *rows]
+        else:
+            for row in beside:
+                row['reading'] = 'test:rank_sum_positions'
+            rows = [*rows, *beside]
+    return rows
+
+
+def _unit_effects(rv, cv, kind, strata=None, diffs=None):
+    """(text, directions) of the units: each unit's effect against the reference ('unit=effect;...') and how many go up and
+    down ('3 of 3 up', '2 up, 1 down'). Paired: each unit's mean pair difference. Unpaired: the unit's value against the mean
+    of the reference units (of its own stratum when the design has strata and the stratum has reference units), on log2 for
+    a log2-ratio effect (log2 unit value minus the mean of the log2 reference values). A description, never a verdict."""
+    if diffs is None:
+        logs = kind == 'log2_ratio'
+        f = (lambda v: math.log2(v)) if logs else (lambda v: v)
+        ref = [f(v) for v in rv.values()]
+        by_stratum = {}
+        for u, v in rv.items():
+            by_stratum.setdefault((strata or {}).get(u, '(none)'), []).append(f(v))
+        diffs = {}
+        for u, v in cv.items():
+            centre = by_stratum.get((strata or {}).get(u, '(none)')) if strata else None
+            diffs[u] = f(v) - float(np.mean(centre or ref))
+    up = sum(1 for d in diffs.values() if d > 0)
+    down = sum(1 for d in diffs.values() if d < 0)
+    n = len(diffs)
+    flat = n - up - down
+    if up == n or down == n:
+        directions = f"{n} of {n} {'up' if up == n else 'down'}"
+    else:
+        directions = ', '.join(x for x in (f'{up} up' if up else '', f'{down} down' if down else '', f'{flat} unchanged' if flat else '') if x)
+    return ';'.join(f'{u}={diffs[u]:.4g}' for u in sorted(diffs, key=str)), directions      # by name: row order changes nothing
+
+
+def _unit_rows(run, comparison, rv, cv, units, strata, paired, pairs, kind, finish):
+    """The primary rows of one comparison over its units: the paired sign-flip, the stratified rows, or the exact rank-sum
+    over units; with n <= 2 units on a side (or <= 2 unit pairs) no p (the gate, R12) but each unit's effect, the direction
+    count and the design's floor (2 / C(n_ref + n_cond, n_ref), or 2 / 2**pairs) in `p_floor`. Every primary row carries
+    `unit_effects` and `directions` (the units' own effects, what a reviewer looks at first)."""
+    if paired:
+        partial = ['declared_pairs_partial'] if comparison.get('pairs') and len(pairs) < max(len(cv), len(rv)) else []
+        diffs = _pair_differences(pairs, rv, cv, units, kind)
+        each, directions = _unit_effects({}, {}, kind, diffs=diffs)
+        transitions = _pair_transitions(pairs, units, strata, diffs) if strata else None
+        if any(transitions or ()):
+            partial.append('pair_flips_preserve_strata')
+        if not diffs:
+            return [finish({'test': 'none', 'unit': 'sample pairs', 'n_ref': 0, 'n_cond': 0}, [*partial, 'not_evaluable'])]
+        if len(diffs) < 3:
+            row, flags = _small([rv[k] for _, k in pairs], [cv[t] for t, _ in pairs], kind, partial)
+            floor = st.sign_flip_floor_for_strata(transitions) if transitions else st.sign_flip_floor(len(diffs))
+            row.update(effect=_fmt(float(np.mean(list(diffs.values())))), p_floor=floor, unit='sample pairs')
+            return [finish(row, flags, n_ref=len(diffs), n_cond=len(diffs), unit_effects=each, directions=directions)]
+        res = st.sign_flip(differences=list(diffs.values()), transitions=transitions, effect_kind=kind,
+                           alpha=run.alpha, B=run.B, seed=run.seed)
+        return [finish(_fill(res, kind), [*partial, *_floor_flags(res, run.alpha)], unit_effects=each, directions=directions)]
+    rv, cv = _unit_values(rv, units, kind), _unit_values(cv, units, kind)
+    strata = {units.get(s, s): k for s, k in strata.items()}
+    r, c = np.array(list(rv.values())), np.array(list(cv.values()))
+    each, directions = _unit_effects(rv, cv, kind, strata)
     if min(len(r), len(c)) < st.MIN_N_FOR_TEST:
         row, flags = _small(r, c, kind)
-        return [finish(row, flags)]
-    if strata and run.test in (None, 'rank_sum_samples', 'replicate_permutation'):
-        return _strata_rows(run, base, rv, cv, strata, finish)
-    test = run.test or 'rank_sum_samples'
+        return [finish(row, flags, unit_effects=each, directions=directions)]
+    if strata and run.test in (None, 'rank_sum_samples', 'replicate_permutation', 'rank_sum_positions'):
+        rows = _strata_rows(run, None, rv, cv, strata, finish)
+        for row in rows:
+            if row['stratum'] == '':
+                row.update(unit_effects=each, directions=directions)
+        return rows
+    test = run.test if run.test not in (None, 'rank_sum_positions') else 'rank_sum_samples'
     if test == 'replicate_permutation':
         res = st.replicate_permutation(r, c, effect_kind=kind, alpha=run.alpha, seed=run.seed)
     elif test == 'rank_sum_samples':
         res = st.rank_sum_samples(r, c, effect_kind=kind, alpha=run.alpha, seed=run.seed)
     else:
         raise ValueError(f'measure_summary: test {test} does not apply to one value per sample')
-    return [finish(_fill(res, kind), _floor_flags(res, run.alpha))]
+    return [finish(_fill(res, kind), _floor_flags(res, run.alpha), unit_effects=each, directions=directions)]
+
+
+def _partially_paired_row(run, rv, cv, units, strata, pairs, kind, finish):
+    ref, cond = _unit_values(rv, units, kind), _unit_values(cv, units, kind)
+    unit_strata = {units.get(s, s): label for s, label in strata.items()}
+    labels = ([unit_strata.get(u, '(none)') for u in ref], [unit_strata.get(u, '(none)') for u in cond])
+    ref_index = {u: i for i, u in enumerate(ref)}
+    cond_index = {u: i for i, u in enumerate(cond)}
+    indexed_pairs = [(ref_index[k], cond_index[t]) for t, k in pairs]
+    result = st.partially_paired_permutation(list(ref.values()), list(cond.values()), indexed_pairs,
+                                             strata=labels, effect_kind=kind, seed=run.seed)
+    flags = _floor_flags(result, run.alpha)
+    if result['effect'] is None:
+        flags.append('not_evaluable')
+    elif result['p'] is None:
+        flags.append('n_too_small_for_test')
+    matched_cond, matched_ref = map(set, zip(*pairs))
+    unmatched = sum(units.get(s, s) not in matched_ref for s in rv) + sum(units.get(s, s) not in matched_cond for s in cv)
+    return finish(_fill(result, kind), flags, n_matched_pairs=len(pairs), n_unmatched_samples=unmatched)
 
 
 def _floor_flags(res, alpha=0.05):
     return ['p_floor_above_alpha'] if res.get('p_floor') is not None and res['p_floor'] > alpha else []
 
 
-def _distance_row(run, base, rv, cv, pair_frame, finish):
-    """A table that exists only for pairs of samples: the distance permutation (or flags, at n <= 2 on a side)."""
-    samples = [*rv, *cv]
-    n = len(samples)
-    mat = np.full((n, n), np.nan)
-    index = {s: i for i, s in enumerate(samples)}
-    label_of = dict(zip(samples, [base['reference']] * len(rv) + [base['condition']] * len(cv)))
+def _distance_row(run, base, rv, cv, pair_frame, finish, units=None):
+    """A table that exists only for pairs of samples: the distance permutation (or flags, at n <= 2 on a side). With the
+    design's units, the value of two units is the mean of their samples' pairs and the labels permuted are the units'; a
+    pair of two samples of one unit measures technical or culture variation, not the condition's: it leaves the within
+    set and is listed (flag same_unit_pairs:<a>|<b>,...)."""
+    units = units or {}
+    unit = lambda s: units.get(s, s)
+    side = {**{unit(s): base['reference'] for s in rv}, **{unit(s): base['condition'] for s in cv}}
+    names = list(side)
+    index = {u: i for i, u in enumerate(names)}
+    sums, counts = np.zeros((len(names), len(names))), np.zeros((len(names), len(names)))
     across = ((base['reference'], base['condition']) if run.orientation == 'reference_to_condition'
               else (base['condition'], base['reference']))
+    same, samples, kept = [], {*rv, *cv}, {}
     for a, b, v in zip(pair_frame['sample_a'], pair_frame['sample_b'], pair_frame['_v']):
-        if a in index and b in index:
+        if a in samples and b in samples:
+            ua, ub = unit(a), unit(b)
+            if ua == ub:
+                same.append(f'{a}|{b}')
+                continue
             # a directional table holds a pair in both directions (a's features kept in b, and b's in a): the across pairs are
             # read in the declared direction only, never the one written over the other
-            if run.orientation and label_of[a] != label_of[b] and (label_of[a], label_of[b]) != across:
+            if run.orientation and side[ua] != side[ub] and (side[ua], side[ub]) != across:
                 continue
-            mat[index[a], index[b]] = mat[index[b], index[a]] = v
-    labels = [base['reference']] * len(rv) + [base['condition']] * len(cv)
+            kept[frozenset((a, b))] = (ua, ub, v)       # one value per pair of samples (a later row of the pair wins)
+    for ua, ub, v in kept.values():
+        if not _missing(v):
+            for i, j in ((index[ua], index[ub]), (index[ub], index[ua])):
+                sums[i, j] += v
+                counts[i, j] += 1
+    with np.errstate(invalid='ignore', divide='ignore'):
+        mat = np.where(counts > 0, sums / np.where(counts > 0, counts, 1), np.nan)
+    labels = [side[u] for u in names]
+    n_ref, n_cond = labels.count(base['reference']), labels.count(base['condition'])
+    extra = [f"same_unit_pairs:{','.join(sorted(dict.fromkeys(same)))}"] if same else []
     kind = run.direction
-    if min(len(rv), len(cv)) < st.MIN_N_FOR_TEST:
-        return finish({'test': 'none', 'unit': 'sample pairs', 'n_ref': len(rv), 'n_cond': len(cv)},
-                      ['n_too_small_for_test', *(['single_sample_side'] if min(len(rv), len(cv)) == 1 else [])])
+    if min(n_ref, n_cond) < st.MIN_N_FOR_TEST:
+        return finish({'test': 'none', 'unit': 'replicates (through a table of sample pairs)', 'n_ref': n_ref, 'n_cond': n_cond},
+                      ['n_too_small_for_test', *(['single_sample_side'] if min(n_ref, n_cond) == 1 else []), *extra])
     res = st.distance_permutation(mat, labels, reference=base['reference'], condition=base['condition'], kind=kind,
                                   B=run.B, seed=run.seed)
-    return finish(_fill(res, 'difference'), _floor_flags(res, run.alpha))
+    return finish(_fill(res, 'difference'), [*_floor_flags(res, run.alpha), *extra])
 
 
 def _positions_rows(run, base, rv, cv, pframe, pos_spec, finish):
+    """The position-level rank-sum over the samples' positions (`rank_sum_positions`, flagged unit_positions_not_replicates):
+    a reading beside the unit-level primary row, never replicate evidence. `rv`, `cv` are the samples of each side."""
     key = pos_spec.get('by') or [c for c in pframe if c not in ('sample', 'condition', pos_spec['value'], *SCOPE_COLUMNS, 'depth_seed')]
-    pr, counts_r = _position_means(pframe, list(rv), key, pos_spec['value'])
-    pc, counts_c = _position_means(pframe, list(cv), key, pos_spec['value'])
+    pr, counts_r, dropped_r = _position_means(pframe, list(rv), key, pos_spec['value'])
+    pc, counts_c, dropped_c = _position_means(pframe, list(cv), key, pos_spec['value'])
     flags = ['unit_positions_not_replicates']
-    small = min(len(rv), len(cv)) < st.MIN_N_FOR_TEST
-    if small:
-        flags += ['n_too_small_for_test', *(['single_sample_side'] if min(len(rv), len(cv)) == 1 else [])]
-    if pr.size == 0 or pc.size == 0:
-        return [finish({'test': 'none'}, ['not_evaluable', *flags])]
+    if dropped_r or dropped_c:
+        flags.append(f'positions_dropped_nonfinite:{dropped_r}/{dropped_c}')
     kind = run.effect_kind
-    if kind == 'log2_ratio' and (pr.min() <= 0 or pc.min() <= 0):
-        return [finish({'test': 'none', 'effect_kind': kind}, ['not_evaluable', 'log2_ratio_needs_positive_values'])]
+    if kind == 'log2_ratio':
+        keep_r, keep_c = pr > 0, pc > 0
+        nonpositive_r, nonpositive_c = int((~keep_r).sum()), int((~keep_c).sum())
+        if nonpositive_r or nonpositive_c:
+            flags.append(f'positions_dropped_nonpositive:{nonpositive_r}/{nonpositive_c}')
+            dropped_r += nonpositive_r
+            dropped_c += nonpositive_c
+            pr, pc = pr[keep_r], pc[keep_c]
+            if (not pr.size and nonpositive_r) or (not pc.size and nonpositive_c):
+                flags.append('log2_ratio_needs_positive_values')
+    positions = {'unit': POSITIONS_UNIT, 'n_ref_positions_dropped': dropped_r, 'n_cond_positions_dropped': dropped_c}
+    if not pr.size or not pc.size:
+        return [finish({'test': 'none', 'effect_kind': kind, 'n_ref': pr.size, 'n_cond': pc.size, **positions},
+                       ['not_evaluable', *flags])]
     res = st.rank_sum_positions(pr, pc, effect_kind=kind)
-    rows = [finish(_fill(res, kind), flags)]
-    if not small and run.test is None:     # beside the positions test, the only replicate-level evidence (D2)
-        r, c = np.array(list(rv.values())), np.array(list(cv.values()))
-        if kind != 'log2_ratio' or (r.min() > 0 and c.min() > 0):
-            beside = st.replicate_permutation(r, c, effect_kind=kind, alpha=run.alpha, seed=run.seed)
-            rows.append(finish(_fill(beside, kind), _floor_flags(beside, run.alpha), reading='test:replicate_permutation'))
+    rows = [finish(_fill(res, kind, **positions), flags)]
     rows[0]['_positions'] = {**{s: n for s, n in counts_r.items()}, **{s: n for s, n in counts_c.items()}}
     return rows
 
@@ -572,6 +774,7 @@ def _today(contrast, row, scope):
     hit = contrast.loc[keep]
     if hit.empty:
         return {}
+    # library choice [A516]
     if len(hit) > 1 and 'depth_seed' in hit and 'depth_seed' not in scope:
         hit = hit.loc[_text(hit['depth_seed']) == ''] if (_text(hit['depth_seed']) == '').any() else hit
     first = hit.iloc[0]
@@ -581,13 +784,13 @@ def _today(contrast, row, scope):
 def summarize(tables, summary, **params):
     """(levels, contrasts) DataFrames of one measure. tables: {table name: DataFrame} for the tables its row specs name.
     summary: the measure's `summary:` declaration. params: measure, reference_condition, design, test, test_chosen_by,
-    requirements, quality, scopes, contrast (pair_contrast's table, for the `today_*` columns), unit, alpha, B, seed, direction,
+    requirements, quality, scopes, contrast (pair_contrast's table, for the `today_*` columns), declared_pairs (its pairs
+    keyed by reference condition), unit, alpha, B, seed, direction,
     sample_conditions, exclude (samples left out), reading (the tag of every row: the leave-out recursion), inputs. A row spec's
     `contrast: <analysis>` is the analysis of the verdict its rows are graded by (`today_*`); without it the table's `analysis` column is."""
     run = _Run(tables, summary, params)
     exclude = set(params.get('exclude') or ())
     levels, contrasts = [], []
-    flagged = _flagged_samples(run)
     for spec in summary.get('rows') or []:
         tag = params.get('reading') or spec.get('reading') or 'primary'
         frame = tables.get(spec['table'])
@@ -637,17 +840,19 @@ def summarize(tables, summary, **params):
     _reading_flags(contrasts)
     _rank_flags(summary, levels)
     _reading_order_flags(summary, levels)
-    if not params.get('reading'):
-        for req, samples in flagged:
-            for s in samples:
-                if s in {x for lv in levels for x in str(lv['samples']).split(';')}:
-                    sub_l, sub_c = summarize(tables, summary, **{**params, 'exclude': [*exclude, s], 'reading': f'leave_out:without_{s}'})
-                    for row in sub_l.to_dict('records'):
-                        row['left_out'] = s
-                        levels.append(row)
-                    for row in sub_c.to_dict('records'):
-                        row['flags'] = ';'.join(x for x in [row['flags'], f'left_out:{s}'] if x)
-                        contrasts.append(row)
+    if params.get('quality_leave_out') and not params.get('reading'):
+        present = {sample for level in levels for sample in str(level['samples']).split(';')}
+        for sample in dict.fromkeys(params['quality_leave_out']):
+            if sample not in present:
+                continue
+            sub_l, sub_c = summarize(tables, summary, **{**params, 'exclude': [*exclude, sample],
+                                                        'reading': f'leave_out:without_{sample}'})
+            for row in sub_l.to_dict('records'):
+                row['left_out'] = sample
+                levels.append(row)
+            for row in sub_c.to_dict('records'):
+                row['flags'] = ';'.join(x for x in [row['flags'], f'left_out:{sample}'] if x)
+                contrasts.append(row)
     _reading_flags(contrasts)
     contrasts.extend(run.replicates)
     return (pd.DataFrame(levels, columns=LEVEL_COLUMNS).reset_index(drop=True),
@@ -702,16 +907,6 @@ def _from_rows(run, mapped, frame, by):
                               'test_chosen_by': 'declared', 'p': p, 'p_floor': floor, 'q': q, 'flags': ';'.join(flags),
                               'inputs': run.inputs}))
     return rows
-
-
-def _flagged_samples(run):
-    """[(requirement, [samples with a failing unit])] for the requirements that ask for a leave-out sensitivity."""
-    out = []
-    for req in run.requirements:
-        if req.get('sensitivity') == 'leave_out':
-            out.append((req, sorted(s for s, per in run.quality.items()
-                                    if any(u.get('result') != 'pass' for u in per.get(req['id'], [])))))
-    return out
 
 
 def _positions_of(positions, spec):
@@ -920,7 +1115,7 @@ def _stated_verdicts(run, spec, tag, frame):
                  '_contrast': False, **{c: cell(r, c) for c in scope_cols}}
         rows.append(_blank(**ident, reference=cell(r, v['reference']), condition=cell(r, v['condition']), design='stated',
                            test='source', test_source=v.get('source') or 'the verdict the table states', inputs=run.inputs,
-                           today_verdict=cell(r, v['verdict']), today_strength=cell(r, v.get('strength')),
+                           today_verdict=cell(r, v['verdict']),
                            today_margin=_fmt(cell(r, v.get('margin'))), today_noise=_fmt(cell(r, v.get('noise')))))
     return rows
 
@@ -976,12 +1171,8 @@ def _today_and_families(run, contrasts, contrast):
             row['m'], row['q'] = '', ''
 
 
-def _tier(row):
-    return (row.get('today_verdict', ''), row.get('today_strength', ''))
-
-
 def _reading_flags(contrasts):
-    """On every primary row: the companion readings that move the other way or are graded differently (today's card rule)."""
+    """On every primary row: the companion readings whose effect has the opposite sign (reading_direction_differs)."""
     def key(r):     # a reading's own analysis label is not part of what pairs it with the primary
         return tuple(str(r[c]) for c in ('target', 'row_kind', 'quantity', 'region', *(c for c in SCOPE_COLUMNS if c != 'analysis'),
                                          'depth_seed', 'reference', 'condition', 'stratum'))
@@ -1009,14 +1200,7 @@ def _reading_flags(contrasts):
         if main is None:
             continue
         a, b = _num(main['effect']), _num(row['effect'])
-        quiet = main.get('today_verdict') in WITHINS and row.get('today_verdict') in WITHINS
-        found = []
-        if a and b and (a > 0) != (b > 0) and not quiet:
-            found.append(f'reading_direction_differs:{tag}')
-        if main.get('today_verdict') and row.get('today_verdict') and _tier(main) != _tier(row) and not quiet:
-            found.append(f'reading_verdict_differs:{tag}')
-        if found:
-            found.append(f'not_robust:{tag}')
+        found = [f'reading_direction_differs:{tag}'] if a and b and (a > 0) != (b > 0) else []
         flags = [x for x in main['flags'].split(';') if x]
         main['flags'] = ';'.join(dict.fromkeys([*flags, *found]))
 
@@ -1272,15 +1456,22 @@ def run(ctx, inputs, params):
         found = _table_of(inputs.get('nulls') or [], spec['table'])
         if found is not None:
             tables[spec['table']] = found
-    contrast = (pd.concat([read_table(o.path)[0] for o in inputs['contrast']], ignore_index=True)
-                if inputs.get('contrast') else None)
+    contrast_tables = [read_table(o.path) for o in inputs.get('contrast') or []]
+    contrast = pd.concat([frame for frame, _ in contrast_tables], ignore_index=True) if contrast_tables else None
+    declared_pairs = {}
+    for _, facts in contrast_tables:
+        if facts.get('reference_condition') and facts.get('pairs'):
+            pairs = declared_pairs.setdefault(facts['reference_condition'], {})
+            for sample, mates in facts['pairs'].items():
+                pairs.setdefault(sample, set()).update(np.atleast_1d(mates))
     judged = _judged(inputs.get('judged'))
     hashes = ';'.join(str(o.object_id) for o in [*objects, *(inputs.get('contrast') or []), *(inputs.get('nulls') or [])])
     levels, contrasts = summarize(
         tables, summary, measure=params['measure'], reference_condition=params.get('reference_condition'),
         design=params.get('design') or {}, test=params.get('test') or 'default', test_chosen_by=params.get('test_chosen_by'),
-        requirements=params.get('requirements') or [], quality=judged,
-        scopes=params.get('scopes') or [], contrast=contrast, unit=params.get('unit') or '', alpha=params['alpha'],
+        requirements=params.get('requirements') or [], quality=judged, quality_leave_out=params.get('quality_leave_out'),
+        scopes=params.get('scopes') or [], contrast=contrast, declared_pairs=declared_pairs,
+        unit=params.get('unit') or '', alpha=params['alpha'],
         B=params['B'], seed=params['seed'], direction=params.get('direction'), inputs=hashes)
     facts = {'measure': params['measure'], 'alpha': params['alpha'], 'B': params['B'], 'seed': params['seed']}
     if params.get('requirements') and judged:

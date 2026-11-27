@@ -14,7 +14,7 @@ from ._common import identity, outputs, read_table, with_identity, write_table
 from .pair_contrast import GROUPS, judge
 
 STEP_COLUMNS = ['step', 'from_condition', 'to_condition', 'switching_fraction', 'switching_min', 'switching_max', 'n_pairs',
-                'within_from_max', 'within_to_max', 'verdict', 'margin', 'noise', 'strength']
+                'within_from_max', 'within_to_max', 'verdict', 'margin', 'noise']
 VALUE = 'label_difference'
 
 
@@ -39,8 +39,7 @@ def run(ctx, inputs, params):
                               within_from_max=row['within_reference_max'] if row else np.nan,
                               within_to_max=row['within_condition_max'] if row else np.nan,
                               verdict=row['verdict'] if row else 'not_evaluable',
-                              margin=row['margin'] if row else np.nan, noise=row['noise'] if row else np.nan,
-                              strength=row['strength'] if row else 'not_clear'))
+                              margin=row['margin'] if row else np.nan, noise=row['noise'] if row else np.nan))
     facts = {'order': order}
     ident = {k: v for k, v in identity(params).items() if k not in groups}
     where = 'result/adjacent_switching/'

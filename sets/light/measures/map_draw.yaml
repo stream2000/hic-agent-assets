@@ -1,0 +1,35 @@
+name: map_draw
+title: A map drawn per chromosome to given cis contacts (equal-depth draw)
+says: >-
+  One sample's map thinned binomially, chromosome by chromosome, to given cis contact counts (cooltools sample,
+  exact=False), trans left out, then ICE-balanced on cis with the source weight column's settings. hicrun uses it for
+  the equal-depth reading of depth-sensitive measures (depth_draws=): every compared map is drawn to the lowest cis
+  contacts of each chromosome among them and the measure is redone on the drawn maps. Not usually called directly.
+user_says: [downsample, equal depth, subsample contacts, depth matched, downsample to the same depth]
+per: sample
+recipe: map_draw.py
+image: custardpy-3.6.1
+inputs: {map: the sample's map at the reading measure's resolution}
+outputs:
+  draws: {file: draws.tsv, columns: {source: cis contacts before, target: asked, realized: after the draw}}
+summary: null
+cost: {cores: 1, minutes_per_sample_100kb: 0.5}
+depth_line: false
+parameters:
+  resolution: {default: 100000, type: int, level: question, source: the reading measure's resolution}
+  targets: {default: null, type: str, level: question, source: 'hicrun: {chrom: the lowest cis contacts of that chromosome among the compared maps}'}
+  seed: {default: 0, type: int, level: convention, source: 'old same_depth default (one draw, seed 0)'}
+  weight: {default: weight, type: str, level: convention, source: the weight column whose balancing settings are reused}
+limits:
+  - Trans contacts are dropped; equal-depth readings speak for cis only.
+  - A draw is not a biological replicate; several seeds show the spread of the draw alone.
+  - Maps that store fractional counts (a corrected signal) cannot be thinned binomially and are refused.
+sources:
+  - Yardimci G.G. et al. 2019, Genome Biol 20:57 (match depth before comparing maps)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools sample)
+migrated_from:
+  file: sets/core/measures/same_depth.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'the old qualifier''s draw (per chromosome cis to the shallowest, rebalanced cis with the recorded parameters, seed 0) as a measure hicrun calls; depth_reference (draw to a named sample) is not carried over'
+golden: []

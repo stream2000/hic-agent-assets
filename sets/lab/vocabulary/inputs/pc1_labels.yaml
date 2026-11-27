@@ -1,0 +1,8 @@
+name: pc1_labels
+means: The profiled samples' registered compartment label sets, read with compartment_source=registered_labels.
+spec:
+  type: boundary_set
+  select:
+    external_sets: $pc1_label_sets
+  count:
+    min: 0

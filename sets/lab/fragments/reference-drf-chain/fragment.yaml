@@ -28,7 +28,21 @@ inputs:
     type: matrix
     count:
       min: 0
+  reference_labels:
+    type: boundary_set
+    count:
+      min: 0
+      max: 1
+  pc1_labels:
+    type: boundary_set
+    count:
+      min: 0
 parameters:
+  drf_reader:
+    type: string
+    choices: [dense, sparse_tiles]
+    default: dense
+    basis: Read reference-relative DRF with the existing reader (dense) or hictkpy sparse tiles in the registered image (sparse_tiles).
   reference_drf_range:
     type: list
     basis: Distance [lower,upper] in bp. CustardPy differential CLI and Nakato 2023 DRF Methods use 0.5-2 Mb; DirectionalRelativeFreq
@@ -106,7 +120,18 @@ parameters:
   view:
     type: string
     basis: PC1 region view; chrom by default (no chromosome-arm dependency); existing compartment_call GC orientation.
-  compartment_axis: {type: string, basis: 'Axis per region. e1_unless_off_axis (default) keeps the first vector in cooltools order (cooltools 0.7.0 eigs_cis sort_metric=None) unless its absolute Spearman ρ with the orientation track is below axis_floor (0.1, the library PC1 floor) or another vector is at least axis_dominance (2) times as correlated, and that vector beats it by axis_margin (0.1); a switch is named on the card. gc selects the largest absolute Spearman ρ whatever its size (Open2C 2024 Fig. 3C shows it with GC content). E1 never switches. CustardPy Juicer and imported CustardPy products use PC1.'}
+  compartment_source:
+    type: string
+    basis: 'Where the reference and profiled compartment tracks come from, one source for all: cooltools (recomputed, the
+      samples the analysis reads only), juicer_eigenvector (the paper exactly: Juicer 1.22.01 eigenvector -p VC_SQRT) or
+      registered_labels (the registered labels of every map; class codes, A/B as the producer split it).'
+  reference_label_sets:
+    type: list[string]
+    basis: The reference map's registered compartment label set (compartment_source=registered_labels).
+  pc1_label_sets:
+    type: list[string]
+    basis: The profiled samples' registered compartment label sets (compartment_source=registered_labels).
+  compartment_axis: {type: string, basis: 'E1 (default) keeps the first cooltools eigenvector in eigenvalue order and uses the orientation track to set its sign (Open2C 2024). spearmanr sorts by absolute Spearman correlation (cooltools sort_metric=spearmanr). gc selects the same leading vector and swaps it with E1. e1_unless_off_axis reproduces the pilot rule using a 0.1 floor, a 0.1 margin and a 2-fold ratio.'}
   chroms:
     type: list[string]
     basis: Chromosomes selected by caller; [] reads all chromosomes of each matrix.
@@ -119,13 +144,26 @@ parameters:
     type: int
     basis: Analysis/profile resolution in bp.
 steps:
+- id: prepare_reference
+  operator: prepare_drf_reference
+  in:
+    reference_matrix: reference_matrix
+    matrices: matrices
+    cosine_matrices:
+    - {from: matrices, when: {not: $similarity_samples}}
+    - {from: similarity_matrices, when: $similarity_samples}
+  params:
+    chroms: $chroms
+    weight: $weight
 - id: drf
   operator: reference_drf
   in:
     matrix: matrices
     reference_matrix: reference_matrix
+    prepared_reference: {from: prepare_reference.reference, when: {equals: [$drf_reader, dense]}}
   for_each: matrices
   params:
+    method: $drf_reader
     median_size: $median_size
     rpm_target: $rpm_target
     weight: $weight
@@ -152,12 +190,12 @@ steps:
   operator: compartment_call
   in:
     matrix: reference_matrix
+    labels: {from: reference_labels, when: {equals: [$compartment_source, registered_labels]}}
   params:
-    # The manuscript's own PC1 producer and normalization (D136): Juicer eigenvector -p VC_SQRT on the .hic
-    # (makeEigen.sh:40, eigen.sh:19; Fig. 7 notebook norm="VC_SQRT"), not the operator's default h1d with SCALE/KR.
-    # Fixed here, not a call default: a .hic without VC_SQRT is refused at compile, never read with another vector.
-    method: juicer_eigenvector
-    normalization: VC_SQRT
+    # D153 (2026-11-26) replaces D136's fixed Juicer route: the method is compartment_source, cooltools by default
+    # (Open2C 2024 eigs_cis), juicer_eigenvector to reproduce the paper (its own default normalization is the
+    # manuscript's VC_SQRT; a .hic without it is refused at compile), registered_labels to read the producer's labels.
+    method: $compartment_source
     view: $view
     chroms: $chroms
     axis: $compartment_axis
@@ -168,12 +206,14 @@ steps:
     matrix:
     - {from: matrices, when: {not: $pc1_samples}}
     - {from: pc1_matrices, when: $pc1_samples}
+    # one label set per profiled map: the set of its condition (compartment_labels.for picked exactly the sets of
+    # these maps, each its condition's one merged map, or refused)
+    labels: {from: pc1_labels, match: condition, when: {equals: [$compartment_source, registered_labels]}}
   for_each:
   - {from: matrices, when: {not: $pc1_samples}}
   - {from: pc1_matrices, when: $pc1_samples}
   params:
-    method: juicer_eigenvector
-    normalization: VC_SQRT
+    method: $compartment_source
     view: $view
     chroms: $chroms
     axis: $compartment_axis
@@ -210,6 +250,7 @@ steps:
   in:
     segments: script_segments.segments
     reference_matrix: reference_matrix
+    prepared_reference: prepare_reference.reference
     matrices:
     - {from: matrices, when: {not: $similarity_samples}}
     - {from: similarity_matrices, when: $similarity_samples}

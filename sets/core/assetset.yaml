@@ -14,7 +14,3 @@ listing: tools/listing.py
 rules: rules/
 # The quality facts the producing operators declare (engine docs: hicagent/quality.py).
 quality: quality.yaml
-# D95 (measure-schema/DESIGN.md §6.4): the measures registered before the parameter schema. A measure here may
-# go without a parameters map and keeps today's behaviour; a measure not here must declare its parameters
-# (each with its level and source), a family and a golden reference. A migrated measure leaves the list.
-legacy_measures: []

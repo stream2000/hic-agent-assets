@@ -2,7 +2,7 @@ name: map_equal_depth
 type: list[string]
 unit: switch
 means: 'Switch: given [enabled], draws every condition''s map to the lowest cis contacts among the maps (one draw) before maps
-  are compared. On by default. For regional contact maps this uses cooler counts and converts a .hic-only input first. An empty list compares at full depth and allows the native route.'
+  are compared. For regional contact maps this uses cooler counts and converts a .hic-only input first. An empty list compares at full depth and allows the native route.'
 defaults:
   default:
   - enabled

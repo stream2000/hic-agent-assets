@@ -1,0 +1,72 @@
+name: boundary_retention
+title: Retention of one sample's boundaries in another
+says: >-
+  For every ordered pair of samples (A, B): of A's evaluable boundary calls, the fraction that B also calls (an
+  evaluable call of B whose start lies within tolerance_bins bins, inclusive), with both counts. Pairs within one
+  condition show the replicates' reproducibility, pairs across conditions the boundaries kept. Beside it, the same
+  share when A's calls are moved along each chromosome by one random offset (circular shift): the share expected by
+  chance at that boundary density. The insulation calls of the tracks are always compared; another registered caller's
+  calls (calls=, e.g. dihmm_domains) get their own rows (caller column). Pair values only; no verdict.
+read_first:
+  - 'Kept or lost is all this gives. How boundaries change between two maps or two pooled conditions (shifted, merged, split, strength changed) is tadcompare_boundary_classes; shared and condition-specific boundaries reproduced across replicates are boundary_consensus_retention.'
+  - 'The share follows the caller and its cutoff: give calls=<dihmm_domains result> (or another caller''s) for that caller''s rows beside the insulation rows, and read each caller''s shares against its own null. The insulation shares follow the window: this comparison reads domain-scale boundaries at 500 kb on the bin grid (Crane et al. 2015; 520 kb at 40 kb bins), and tracks given at another window (the insulation_track default is 200 kb, which also counts sub-domain boundaries) are made again at it, as the same insulation_track jobs, and the first screen says so; window=200000 here compares at the given 200 kb tracks.'
+user_says: [boundary retention, shared boundaries, conserved boundaries, boundaries kept after treatment, fraction of
+  boundaries retained, lost boundaries, new boundaries, stable boundaries, boundary gains and losses]
+per: group
+recipe: boundary_retention.py
+image: custardpy-3.6.1
+inputs:
+  tracks: insulation_track results of the samples (one resolution; made again at this measure's `window` when given at another)
+  calls: 'optional: the same samples'' calls of another registered caller (a per-sample result such as dihmm_domains or arrowhead_domains, or {sample: table} with chrom and position or start), compared beside the insulation calls'
+inputs_at: {tracks: {window: {param: window, grid: resolution}}}   # tracks given at another window are made again at this measure's window on their bin grid
+outputs:
+  pairs: {file: pairs.tsv, columns: {caller: insulation or the given caller, frac_retained_in_b: share of A's evaluable calls matched in B, n_called_a: A's evaluable calls, n_retained_in_b: matched, kind: within_condition or across_condition, null_mean: share under the circular-shift null, fold_over_null: observed over null mean, p_above_null: '(1 + draws >= observed) / (1 + draws)', p_floor: 1 / (draws + 1)}}
+  matched: {file: matched.tsv, columns: {retained: A's call has a match in B}}
+summary: {table: pairs, columns: [caller, sample_a, sample_b, kind, n_called_a, n_retained_in_b, frac_retained_in_b, null_mean, fold_over_null]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.5}
+parameters:
+  window:
+    default: 500000
+    type: int
+    level: convention
+    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). cworld rounds every non-multiple up, so at other bin sizes the square here can be up to half a bin smaller than cworld''s (45 kb bins: 495 kb here, 540 kb in cworld). The measure owns the tracks'' window (inputs_at): an insulation_track result given at another window is made again at this one, as the same insulation_track jobs (cached and shared), and the first screen says so; tracks given as tables at another window stop the job, which names the window. Departs from the old library, whose primary window was 200 kb (500 kb ran beside it as a sensitivity window until commit 74664b1b, 11-26)'
+    alternatives: {200000: 'sub-domain-scale comparisons: the old primary window and the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
+  tolerance_bins:
+    default: 2
+    type: int
+    level: convention
+    source: 'Zufferey et al. 2018 Genome Biol 19:217, Results and Fig. 4a (a boundary is shared within 2 bins; radii 0-5 bins tested); old match_tolerance_bins default'
+    alternatives: {1: 'the old boundary_change rule (golden boundary_family)', 5: 'TADCompare cutoff for a shifted boundary'}
+  null_draws: {default: 1000, type: int, level: convention, source: 'Crane et al. 2015 and Nakato et al. 2023 (1,000 random placements); old null_draws; 0 skips the null'}
+  null_seed: {default: 0, type: int, level: locked, source: library (reproducibility)}
+  calls_rule: {default: auto, type: str, choices: [auto, gaps, ends], level: convention, source: 'as boundary_consensus_retention calls_rule: a domain table becomes one boundary per gap between consecutive domains (Dixon et al. 2012 Supplementary Information p. 9; the old DI-HMM gap_regions reading), or its domain ends when the domains are nested'}
+  max_gap_bp: {default: 400000, type: int, level: convention, source: 'Dixon et al. 2012 Supplementary Information p. 9; old dihmm_domains.max_gap_bp; calls_rule gaps only'}
+  caller_name: {default: null, type: str, level: question, source: 'library: the label of the calls rows; null = the measure that wrote the calls'}
+limits:
+  - Retention follows the tolerance, the window and the depth of both samples (a shallower B calls fewer boundaries). cis_ratio_a_over_b gives each pair's depth ratio; when depths differ the *_equal_depth columns redo the pairs with every map drawn to the lowest cis contacts (one draw, seed 0).
+  - The circular shift does not avoid gaps and low-coverage regions, so the null share is somewhat low and the fold somewhat high.
+  - The pair table is not tested here, and hicrun.compare does not yet take pair tables (STATS-DESIGN 1.2 names a label permutation of within- vs across-condition pair values for this).
+sources:
+  - Dixon J.R. et al. 2012, Nature 485:376-380 (boundaries shared between replicates and cell types)
+  - Zufferey M. et al. 2018, Genome Biol 19:217 (matching radius)
+  - Crane E. et al. 2015, Nature 523:240-244 (500 kb insulation square for domain-scale boundaries)
+  - Open2C cooltools insulation and boundaries tutorial (windows of 3 to 25 bins; small windows resolve local structure, large ones larger-scale insulation)
+  - Gel B. et al. 2016, Bioinformatics 32:289-291 (regioneR circular randomisation)
+migrated_from:
+  file: sets/core/measures/boundary_retention.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'window default 500 kb on the bin grid (Crane et al. 2015 Methods; cworld matrix2insulation --is 500000), was the tracks'' window (insulation_track default 200 kb, the old primary window); 200 kb stays an alternative. As in Crane 2015 through insulation_track: the mean signal of the square (cooltools diamond), the log2 ratio to the chromosome mean, no score within one window of a chromosome end. Differs and kept, with the reason on insulation_track: boundary calling (Crane: zero crossings of a 100 kb delta, strength < 0.1 removed = threshold crane_delta; default Li), the valid-pixel rule (cooltools 0.66; Crane states none), the matching radius (Crane: +-30 kb zones at 10 kb; here tolerance_bins); fix round 2, 11-27 (user decision)'
+    - 'every ordered pair of samples is given (old: control -> treated pairs plus the within-condition pairs); the replicate-ruler verdict (pair_contrast) is dropped (D151)'
+    - 'the random-position baseline (random_baseline, off by default in the old library) is not carried over; the circular-shift null (on by default) is'
+    - 'the secondary reading at the pooled control map boundaries (set_retention) is not part of this measure: read boundary_insulation_change at reference_boundaries instead'
+    - 'tolerance_sweep_bins is gone: call the measure once per tolerance'
+    - 'another caller''s calls (calls=) are compared beside the insulation calls, as in boundary_consensus_retention (fix round 2, 11-27)'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/insulation_window_500kb
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/boundary_family
+depth_sensitive:
+  draws: 1
+  source: 'old library same_depth default for counts of called boundaries (registry default_draws: one draw, seed 0, when the compared depths differ, full depth beside it); Yardimci et al. 2019 Genome Biol 20:57 (match depth before comparing maps); Forcato et al. 2017 Nat Methods 14:679 (TAD-call reproducibility grows with reads for every caller)'
+p_counts:
+  p_above_null: 'circular shifts of A''s calls along each chromosome (null_draws draws; pairs.tsv), not biological units'

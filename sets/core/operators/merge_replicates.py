@@ -41,7 +41,7 @@ def _chromosome_renames(matrices):
     return renames
 
 
-def run(ctx, inputs, params):
+def run(ctx, inputs, params, *, pixels=None):
     matrices = inputs['matrices']
     renames = _chromosome_renames(matrices)
     path = ctx.staging / 'merged.cool'
@@ -64,8 +64,13 @@ def run(ctx, inputs, params):
                 cooler.rename_chroms(cooler.Cooler(uri), mapping)
                 uris[i] = uri
                 renamed.setdefault(obj.facts['sample'], {}).update(mapping)
-        cooler.merge_coolers(str(path), uris, params['chunksize'],
-                             columns=['count'], dtypes={'count': 'int64'}, metadata=content_facts(facts))
+        if pixels is not None:
+            bins = cooler.Cooler(uris[0]).bins()[:][['chrom', 'start', 'end']]
+            cooler.create_cooler(str(path), bins, pixels, ordered=True, dtypes={'count': 'int64'},
+                                 metadata=content_facts(facts))
+        else:
+            cooler.merge_coolers(str(path), uris, params['chunksize'],
+                                 columns=['count'], dtypes={'count': 'int64'}, metadata=content_facts(facts))
     blank_creation_date(path)
     clr = cooler.Cooler(str(path))
     facts['binning'] = {'bin_size': int(clr.binsize)}

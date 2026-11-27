@@ -58,6 +58,11 @@ operators:
         type: bool
         default: false
         basis: 'Balance with trans contacts only. Default as cooler 0.9.3 balance_cooler. With like bound and inherit_contacts=true, the value recorded in the replicates'' weight column is used instead.'
+      depth_scope:
+        type: [string, 'null']
+        default: null
+        enum: [null, chromosome_cis, genome]
+        basis: 'Scope of the equal-depth draw. When a per-chromosome cis draw is skipped at the target depth, retain only the selected cis blocks before rebalancing, as the draw would.'
       inherit_contacts:
         type: bool
         default: false
@@ -77,7 +82,7 @@ operators:
       max_iters:
         type: int
         default: 2000
-        basis: 'Maximum number of balancing iterations. Uses the library''s shared cap (2000, vocabulary/concepts/max_iters.yaml), adopted after small chromosomes and pooled matrices failed to converge in cooler 0.9.3 balance_cooler''s default 200 iterations.'
+        basis: 'Maximum balancing iterations per region. Automatic input weight repairs take the caller''s rebalance_max_iters if supplied. The library''s shared cap (2000, vocabulary/concepts/max_iters.yaml) was adopted after small chromosomes and pooled matrices failed to converge in cooler 0.9.3 balance_cooler''s default 200 iterations.'
       rescale_marginals:
         type: bool
         default: true

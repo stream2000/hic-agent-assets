@@ -1,9 +1,9 @@
 name: paired_controls
 type: mapping
 unit: '{sample: [control samples]}'
-means: 'Which control sample each compared sample is paired with (the control of its own batch): a condition whose
+means: 'Which control sample each compared sample is paired with (the control of its own donor or culture): a condition whose
   every sample has one is judged on those pairs, the all-pairs verdict beside it. By default the registry''s paired_control,
-  else the control samples of the same batch; empty when the registry gives neither; with pair_by=replicate, by
+  else the control samples of the same biological unit (donor, animal); empty when the registry gives neither; with pair_by=replicate, by
   replicate number. Give {} to compare every pair.'
 defaults:
   default_from: dataset.paired_controls

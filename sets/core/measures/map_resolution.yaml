@@ -38,6 +38,7 @@ secondary:
 verdict: none
 qualifiers: []
 fixed:
+  # source: Rao 2014 (doi:10.1016/j.cell.2014.11.021, PMID 25497547) Results "In situ Hi-C methodology and maps"; Juicer calculate_map_resolution.sh [A305]
   threshold: 1,000 contacts in a bin, in at least 80 % of the bins (Rao et al. 2014, Results "In situ Hi-C methodology
     and maps")
   count: each contact counted once in the bin of each of its two ends, cis and trans, the main diagonal twice (Juicer

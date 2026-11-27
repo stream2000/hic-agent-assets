@@ -4,7 +4,3 @@ format: 1
 # The lab's own analyses on top of core: the six registered questions and the DRF, boundary-multifactor,
 # compartment-domain, recovery-status and factor-comparison families (core-set phase A).
 requires: [core]
-# D95 (measure-schema/DESIGN.md §6.4): the measures registered before the parameter schema. A measure here may
-# go without a parameters map and keeps today's behaviour; a measure not here must declare its parameters
-# (each with its level and source), a family and a golden reference. A migrated measure leaves the list.
-legacy_measures: []

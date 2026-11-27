@@ -3,9 +3,10 @@ measure: boundary_consensus_retention
 title: Retention of replicate-consensus boundaries
 depth_sensitive:
   sensitive: true
+  default_draws: true
   compares_depths: true
-  basis: made of called boundaries (a consensus set is the boundaries every selected replicate calls), whose number follows depth (245 -> 288 at 8-fold lower depth in a small-data downsampling test), so a condition with deeper replicates has more consensus boundaries and its share in the other differs with it
-  source: 'Forcato et al. 2017; downsampling on small data: lab report, not public (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+  basis: 'made of called boundaries (a consensus set is the boundaries every selected replicate calls), whose number follows depth (245 -> 288 at 8-fold lower depth in a small-data downsampling test), so a condition with deeper replicates has more consensus boundaries and its share in the other differs with it'
+  source: 'Forcato et al. 2017, Nat Methods 14:679 (PMID 28604721, doi:10.1038/nmeth.4325): the reproducibility of TAD calls between samples grows with the number of reads for every caller, though the number of TADs does not for most callers (Arrowhead excepted); Zufferey et al. 2018, Genome Biol 19:217 (PMID 30526631, doi:10.1186/s13059-018-1596-9): TAD partitions called on subsampled reads of one map depart from the full-depth partition as reads fall; downsampling on small data: lab report, not public (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
 family: boundary_retention
 says: 'Compare a consensus boundary set from each condition. Within a chromosome, cluster evaluable replicate
   calls starting at the leftmost unused call, with a maximum span of one bin by default. A cluster must have a
@@ -43,7 +44,7 @@ verdict: none
 qualifiers: [window]
 fixed:
   consensus position: Median of the clustered starts, rounded down to the bin grid.
-  depth: Full depth.
+  depth: Full depth, with equal-depth draws when the plan includes them.
 delivers:
 - quantity: Consensus boundaries of each condition
   table: boundary_consensus/boundaries.tsv
@@ -52,13 +53,13 @@ delivers:
 - quantity: Consensus boundary retention in both directions
   table: boundary_consensus/pairs.tsv
   columns: [window_bp, tolerance_bins, condition_a, condition_b, n_replicates_a, n_replicates_b, min_replicates_a, min_replicates_b, n_A, n_B, matched_A_in_B, share_A_in_B, matched_B_in_A, share_B_in_A, only_A, only_B, not_evaluable_A_in_B, not_evaluable_B_in_A, only_A_partial, only_A_none, only_B_partial, only_B_none]
-  note: Each directional match fraction uses all consensus calls in the source condition as its denominator.
+  note: Each directional match fraction uses all consensus calls in the source condition as its denominator. Branch identifies full depth or an equal-depth draw, and depth_seed identifies the draw.
     Its matched, condition-only and unevaluable counts sum to that denominator. An empty source set has an undefined share.
     only_A is the sum of only_A_partial (at least one individual replicate call of the other condition lies within the tolerance, but the consensus rule is not met, so the boundary has partial support there) and only_A_none (no replicate call of the other condition does); only_B likewise.
 - quantity: Random-position baseline for consensus boundary retention
   when: random_baseline
   table: boundary_consensus/random.tsv
-  columns: [window_bp, tolerance_bins, condition_from, condition_to, n, observed, random_mean, random_low, random_high, n_draws, fold_over_random, p_above_random]
+  columns: [window_bp, tolerance_bins, condition_from, condition_to, n, observed, random_mean, random_low, random_high, n_draws, fold_over_random, p_above_random, p_floor]
   note: For each direction, draw as many positions per chromosome as the source condition has consensus boundaries on jointly evaluable bins, then match them against the target consensus.
 - quantity: Consensus boundary retention against a circular-shift null per pair of conditions
   table: association_null/boundary_consensus_retention.tsv
@@ -102,7 +103,7 @@ delivers:
   when: boundary_callers has dihmm
   table: boundary_consensus/dihmm_boundaries.tsv
   columns: [condition, window_bp, chrom, start, end, n_replicates_called, boundary_caller]
-  note: 'The consensus sets formed the same way from the boundaries of Dixon''s directionality-index HMM calls (dihmm_domains) of every replicate: one boundary for each gap of at most 400 kb between consecutive domains, at the middle of the gap (Dixon 2012 Supplementary Information). window_bp is the insulation window of the tracks that tell condition-specific from unevaluable calls; the DI-HMM calls themselves do not depend on it.'
+  note: 'The consensus sets formed the same way from the boundaries of Dixon''s directionality-index HMM calls (dihmm_domains) of every replicate: one boundary for each gap of at most 400 kb between consecutive domains, at the middle of the gap (Dixon 2012 Supplementary Information). The endpoint rule: a domain starts at the first bin of a downstream-biased HMM state and ends at the end of the last upstream-biased state of the run that follows; the region between two consecutive domains of a chromosome is a boundary when it is at most 400 kb long (Dixon: topological boundaries under 400 kb, unorganized chromatin above), its position is the region''s start plus half its length rounded down to a base pair (start of the bin that holds it), two touching domains give their shared coordinate, and a chromosome end is no boundary. Dixon compares boundaries as regions (the overlap Venn diagrams of Supplementary Figure 8); here each region is that one position matched within tolerance_bins, and an overlap comparison of the regions is not computed. window_bp is the insulation window of the tracks that tell condition-specific from unevaluable calls; the DI-HMM calls themselves do not depend on it.'
 - quantity: Consensus boundary retention in both directions, Dixon DI-HMM calls (beside the insulation calls)
   when: boundary_callers has dihmm
   table: boundary_consensus/dihmm_pairs.tsv
@@ -111,7 +112,7 @@ delivers:
 - quantity: Random-position baseline for consensus boundary retention, Dixon DI-HMM calls
   when: random_baseline,boundary_callers has dihmm
   table: boundary_consensus/dihmm_random.tsv
-  columns: [window_bp, tolerance_bins, condition_from, condition_to, n, observed, random_mean, random_low, random_high, n_draws, fold_over_random, p_above_random, boundary_caller]
+  columns: [window_bp, tolerance_bins, condition_from, condition_to, n, observed, random_mean, random_low, random_high, n_draws, fold_over_random, p_above_random, p_floor, boundary_caller]
   note: As random.tsv, for the DI-HMM consensus sets.
 - quantity: Consensus boundary retention against a circular-shift null per pair of conditions, Dixon DI-HMM calls
   when: boundary_callers has dihmm
@@ -119,6 +120,7 @@ delivers:
   columns: [branch, analysis, window_bp, statistic, method, alternative, sample, condition, against_sample, against_condition, against, class, tolerance_bins, tolerance_bp, observed, null_mean, null_low, null_high, fold, difference, effect, effect_kind, p, p_above, p_below, p_floor, B, seed, n_observed, n_against, n_dropped_outside_universe, unit, source, not_evaluable]
   note: As the insulation null (association_null/boundary_consensus_retention.tsv), on the DI-HMM consensus boundaries.
 limits:
+# library choice [A321]
 - text: 'The null moves the consensus boundaries of one condition along the chromosome without regard to where boundaries can be measured: a placement can land in a gap or a low-coverage region, where the other condition has no consensus boundary. The null mean is then somewhat low, the fold somewhat high and the p somewhat small. The random baseline (random_baseline) draws only jointly evaluable bins and avoids this, at the cost of the spacing. The null reads the main tolerance only.'
   when: {}
   card: true
@@ -152,6 +154,7 @@ summary:
   - {table: boundary_consensus/pairs.tsv, value: n_replicates_b, by: [window_bp, condition_a, condition_b], beside: true, label: Replicates in the second}
   - {table: boundary_consensus/pairs.tsv, value: min_replicates_a, by: [window_bp, condition_a, condition_b], beside: true, label: Replicates required in the first}
   - {table: boundary_consensus/pairs.tsv, value: min_replicates_b, by: [window_bp, condition_a, condition_b], beside: true, label: Replicates required in the second}
+  # library choice [A355]
   - {table: boundary_consensus/pairs.tsv, value: tolerance_bins, by: [window_bp, condition_a, condition_b], beside: true, label: Match tolerance in bins}
   - {reading: 'window:w500k', table: boundary_consensus/pairs.tsv, where: {window_bp: 500000}, value: matched_A_in_B, by: [window_bp, condition_a, condition_b], label: Consensus boundaries of the first condition matched in the second (shared) (the w500k window)}
   - {reading: 'window:w500k', table: boundary_consensus/pairs.tsv, where: {window_bp: 500000}, value: only_A, by: [window_bp, condition_a, condition_b], label: Consensus boundaries only in the first condition (the w500k window)}
@@ -166,6 +169,7 @@ summary:
   - {reading: 'window:w500k', table: boundary_consensus/pairs.tsv, where: {window_bp: 500000}, value: n_replicates_b, by: [window_bp, condition_a, condition_b], beside: true, label: Replicates in the second (the w500k window)}
   - {reading: 'window:w500k', table: boundary_consensus/pairs.tsv, where: {window_bp: 500000}, value: min_replicates_a, by: [window_bp, condition_a, condition_b], beside: true, label: Replicates required in the first (the w500k window)}
   - {reading: 'window:w500k', table: boundary_consensus/pairs.tsv, where: {window_bp: 500000}, value: min_replicates_b, by: [window_bp, condition_a, condition_b], beside: true, label: Replicates required in the second (the w500k window)}
+  # library choice [A354]
   - {reading: 'window:w500k', table: boundary_consensus/pairs.tsv, where: {window_bp: 500000}, value: tolerance_bins, by: [window_bp, condition_a, condition_b], beside: true, label: Match tolerance in bins (the w500k window)}
   - {reading: 'boundary_caller:dihmm', optional: true, table: boundary_consensus/dihmm_pairs.tsv, value: matched_A_in_B, by: [window_bp, condition_a, condition_b], label: Consensus boundaries of the first condition matched in the second (shared) (Dixon DI-HMM calls)}
   - {reading: 'boundary_caller:dihmm', optional: true, table: boundary_consensus/dihmm_pairs.tsv, value: only_A, by: [window_bp, condition_a, condition_b], label: Consensus boundaries only in the first condition (Dixon DI-HMM calls)}
@@ -180,6 +184,7 @@ summary:
   - {reading: 'boundary_caller:dihmm', optional: true, table: boundary_consensus/dihmm_pairs.tsv, value: n_replicates_b, by: [window_bp, condition_a, condition_b], beside: true, label: Replicates in the second (Dixon DI-HMM calls)}
   - {reading: 'boundary_caller:dihmm', optional: true, table: boundary_consensus/dihmm_pairs.tsv, value: min_replicates_a, by: [window_bp, condition_a, condition_b], beside: true, label: Replicates required in the first (Dixon DI-HMM calls)}
   - {reading: 'boundary_caller:dihmm', optional: true, table: boundary_consensus/dihmm_pairs.tsv, value: min_replicates_b, by: [window_bp, condition_a, condition_b], beside: true, label: Replicates required in the second (Dixon DI-HMM calls)}
+  # library choice [A353]
   - {reading: 'boundary_caller:dihmm', optional: true, table: boundary_consensus/dihmm_pairs.tsv, value: tolerance_bins, by: [window_bp, condition_a, condition_b], beside: true, label: Match tolerance in bins (Dixon DI-HMM calls)}
   headline: {order: levels}
 golden: [boundary_consensus_retention/]
@@ -193,7 +198,7 @@ readings:
       sets:
         window: 200000
       source:
-        library: insulation windows of the boundary family (cooltools insulation window)
+        library: 'a library choice (no single paper source): a window smaller than Crane 2015''s 500 kb square, which resolves boundaries closer together; cooltools insulation window=200000'
       cost: none
       default: true
     - name: w500k
@@ -201,9 +206,10 @@ readings:
       sets:
         window: 500000
       source:
-        library: insulation windows of the boundary family (cooltools insulation window)
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): a 500 kb x 500 kb square (50 x 50 bins at 10 kb) slid along the diagonal; cooltools insulation window=500000 sums the same square (window/bin_size bins on each side of the bin)'
       cost: moderate
-      computed: beside
+      computed: listed
   boundary_caller:
     kind: school
     question_names: true
@@ -226,8 +232,9 @@ readings:
         paper: dixon2012
         where: 'Figure 3a and the Results paragraph on the boundaries identified in both replicates; Supplementary Information, Directionality Index, Domain and Boundary Calling, pp. 6-9'
       cost: moderate
-      computed: beside
+      computed: listed
     disagree: 'give both, each with its own counts, the insulation reading first: "with boundaries called on the insulation track: ..."; "with boundaries called by Dixon''s DI-HMM: ...". The two callers can call very different numbers of boundaries, so compare each reading''s shares and its chance fold, not the counts across callers.'
+    # library choice: no field source for the agreement rule; both callers are printed with their shares and chance folds (Dixon 2012 DI-HMM, PMID 22495300; Crane 2015 insulation, PMID 26030525) [A434]
     agree: 'both callers give the same ranking of the condition pairs (which pair shares the most boundaries)'
 parameters:
   null_draws:
@@ -242,11 +249,9 @@ parameters:
       library: seed of the spatial null of retention, for reproducibility
   window:
     level: runtime_slot
-    default:
-    - 200000
-    - 500000
+    default: [200000]
     source:
-      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+      library: 'insulation windows of the boundary family (cooltools insulation window); swept, part of the id. 200 kb is a library choice; 500 kb is Crane 2015''s insulation square (Methods, TAD Calling (Insulation Square Analysis))'
     alternatives:
     - value:
       - 100000
@@ -344,8 +349,11 @@ parameters:
       where: balance (ICE), column weight; a .hic is converted and ICE-balanced (DESIGN §10.3)
   match_tolerance_bins:
     level: profile_overridable
-    default: 1
-    source: {paper: zufferey2018, where: 'Figure 4a, radius sweep from zero to five bins. The library uses the one-bin setting.'}
+    default: 2
+    source: {paper: zufferey2018, where: 'Results and Figure 4a. A boundary counts as shared within 2 bins. The radius sweep covers 0–5 bins.'}
+    alternatives:
+    - value: 1
+      source: {library: The original boundary_change matching rule.}
   min_replicates:
     level: profile_overridable
     default: all
@@ -361,8 +369,11 @@ parameters:
     - {library: Take the median of the clustered call starts and round down to the bin grid.}
   random_draws:
     level: runtime_slot
-    default: 100
-    source: {library: Number of draws for the boundary retention chance baseline.}
+    default: 1000
+    source: {library: Draw count follows Crane et al. 2015 (PMC4498965) and Nakato et al. 2023 (PMC10509244).}
+    alternatives:
+    - value: 100
+      source: {library: Original short run. One tenth as many draws and a one-sided p floor of 1/101.}
   random_seed:
     level: runtime_slot
     default: 0

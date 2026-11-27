@@ -1,16 +1,16 @@
 key: verdict.recovery_status
 en: Recovery call
-note: 'Outcome: back to control level / partial recovery / no recovery'
+note: 'Internal codes of the two sides; the card prints the numbers (no field source defines recovery classes)'
 # a combined verdict (core tools/render.py combined()): the card, catalog and listing words of its classes
 classes:
   back_to_reference: back to the reference level
   partial: partial recovery
   none: no recovery
   not_separable: not separable (reference and treated alike on this quantity)
-legend: 'Recovery: back to the reference level / partial recovery / no recovery / not separable, each with the margins against the reference and the treated side it rests on.'
-reads: judged as recovery against replicate variation
-judged: where the recovery ended up, against the replicate variation
+legend: 'A recovery line gives, against the reference and against the treated condition, the mean cross-condition difference with its range over the cross-condition pairs and the condition-separation margin; no class word (no field source defines one). The recovered fraction (recovery - treated) / (reference - treated) with its range over replicate combinations is the recovery_range line beside it.'
+reads: described against the reference and against the treated condition
+judged: where the recovery condition lies, against the reference and the treated condition
 filter: recovery
 switch_words:
   recovery: for a recovery condition
-short_legend: 'Recovery classes are given with their margins against the reference and the treated side.'
+short_legend: 'Recovery lines give the difference and margin against the reference and against the treated side, no class word.'

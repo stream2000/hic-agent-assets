@@ -1,0 +1,8 @@
+name: reference_label_sets
+type: list[string]
+unit: external set names
+means: 'The registered compartment label set read as the reference map''s track with compartment_source=registered_labels:
+  the one set that declares the reference sample, or its condition when the reference is that condition''s one merged map.
+  Empty with another source; the plan then names the labels the registry holds.'
+defaults:
+  default_from: compartment_labels.for:reference_samples

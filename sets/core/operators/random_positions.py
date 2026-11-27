@@ -16,7 +16,7 @@ from ._common import (COORDS, align_chromosomes, data_chroms, match_chromosomes,
 QUANTILES = (0.025, 0.975)
 BASELINE_COLUMNS = ['condition', 'sample', 'metric', 'against', 'observed', 'n',
                     'random_mean', 'random_low', 'random_high', 'n_draws',
-                    'observed_quantile', 'fold_over_random', 'p_above_random', 'p_below_random', 'universe']
+                    'observed_quantile', 'fold_over_random', 'p_above_random', 'p_below_random', 'p_floor', 'universe']
 
 
 def drawn_from(facts):
@@ -39,6 +39,7 @@ def baseline_row(observed, draws, **labels):
                 random_low=float(low), random_high=float(high), n_draws=len(draws),
                 observed_quantile=float((draws < observed).mean()) if len(draws) else np.nan,
                 fold_over_random=float(observed / mean) if mean else np.nan,
+                p_floor=1 / (1 + len(draws)) if len(draws) else np.nan,
                 p_above_random=float((1 + (draws >= observed).sum()) / (1 + len(draws))),
                 p_below_random=float((1 + (draws <= observed).sum()) / (1 + len(draws))))
 

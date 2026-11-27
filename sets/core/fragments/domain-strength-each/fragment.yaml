@@ -8,7 +8,7 @@ inputs:
   domains: {type: [boundary_set, tad_set, domain_set], count: {min: 1, max: 1}, basis: 'The fixed domains: the boundaries called on the pooled control map (domains between adjacent boundaries) or a domain set read as its intervals (the control''s pooled Arrowhead domains).'}
 parameters:
   window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity). Null where the window does not choose the pooled positions (the registered domain ends: window.applies_with of the measure): computed once, and its tables have no window_bp column.'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and the card gives the range of each number over the seeds. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
 - {id: values, operator: measure_domains, in: {matrix: matrices, expected: {from: expected, match: sample}, domains: domains}, for_each: matrices, params: {window: $window, depth_seed: $depth_seed, result_key: domain_strength_each_condition}}
 - {id: pairs, operator: sample_pair_difference, in: {values: values.summary}, params: {value: intra_domain_oe, difference: abs_log2_ratio, result_key: domain_strength_each_condition}}

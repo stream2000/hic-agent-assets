@@ -44,7 +44,7 @@ primary: Each sample’s mean centre O/E at the extended pairs and the replicate
 secondary:
 - Centre O/E per pair and sample with its primary loop and target coordinates.
 - Shifted controls and the equal-depth repeat when requested.
-- Each sample's equal-total scaled contacts at the same pixels (scaled_contacts, GENOVA's practice) beside the O/E, with the sample's balanced cis total (balanced_cis_total).
+- Each sample's equal-total scaled contacts at the same pixels (scaled_contacts, GENOVA's practice) when requested, with the sample's balanced cis total (balanced_cis_total).
 verdict:
   by: pair_contrast
   value: difference
@@ -81,6 +81,7 @@ delivers:
   where: {analysis: loop_anchor_pair_contacts}
   note: n_features counts distinct coordinate pairs and n_eligible counts those with a complete centre in every sample.
 - quantity: Equal-total scaled contacts at the extended pairs, per sample
+  when: scaled_contacts
   table: measure_loops/summary.tsv
   columns: [branch, depth_seed, sample, condition, metric, value, n_features, n_eligible, n_valid]
   where: {analysis: loop_anchor_pair_contacts, metric: scaled_contacts}
@@ -100,11 +101,13 @@ delivers:
   columns: [branch, depth_seed, condition, within_reference_max, within_condition_max, across_min, margin, verdict]
   where: {analysis: loop_anchor_pair_contacts}
 - quantity: Scaled-contacts difference per pair of samples
+  when: scaled_contacts
   table: sample_pair_difference/pairs.tsv
   columns: [branch, depth_seed, sample_a, condition_a, sample_b, condition_b, value_a, value_b, difference]
   where: {analysis: loop_anchor_pair_contacts, metric: scaled_contacts}
   note: The same pairs as the O/E reading, each sample's equal-total scaled contacts; difference = |log2(b / a)|. The rows carry the analysis label of the pileup (loop_anchor_pair_contacts); the metric column tells them from the O/E rows.
 - quantity: Whether the scaled-contacts differences exceed variation among replicates
+  when: scaled_contacts
   table: pair_contrast/contrast.tsv
   columns: [branch, depth_seed, condition, within_reference_max, within_condition_max, across_min, margin, verdict]
   where: {analysis: loop_anchor_pair_contacts_scaled}
@@ -117,7 +120,7 @@ limits:
 summary:
   rows:
   - {table: measure_loops/summary.tsv, where: {analysis: loop_anchor_pair_contacts, metric: center_oe, sample: {not: ''}}, value: value, by: [condition], label: Mean centre O/E per sample from each loop's 5' anchor to other 3' loop anchors within 3 Mb (own partner excluded)}
-  - {table: measure_loops/summary.tsv, where: {analysis: loop_anchor_pair_contacts, metric: scaled_contacts, sample: {not: ''}}, value: value, by: [condition], reading: 'contact_scale:scaled', contrast: loop_anchor_pair_contacts_scaled, unit: 'balanced contacts per pixel, scaled to 1e8 cis contacts per map', label: 'Mean equal-total scaled contacts per sample at the same extended pairs (balanced contacts scaled to the same total per map; O/E divides out a change of the contact decay, this keeps it)'}
+  - {table: measure_loops/summary.tsv, where: {analysis: loop_anchor_pair_contacts, metric: scaled_contacts, sample: {not: ''}}, value: value, by: [condition], reading: 'contact_scale:scaled', optional: true, contrast: loop_anchor_pair_contacts_scaled, unit: 'balanced contacts per pixel, scaled to 1e8 cis contacts per map', label: 'Mean equal-total scaled contacts per sample at the same extended pairs (balanced contacts scaled to the same total per map; O/E divides out a change of the contact decay, this keeps it)'}
   effect: log2_ratio
 depth_sensitive:
   sensitive: false
@@ -134,18 +137,26 @@ readings:
       says: primary, the balanced observed contacts over each sample's own cis expected at the pixel's separation; a change of the contact decay (more or fewer long-range contacts overall) cancels
       sets: {}
       source:
-        library: the library's loop reading (centre O/E at fixed pairs, as loop_strength); the paper's unit is the scaled one beside it
+        library: the library's loop reading (centre O/E at fixed pairs, as loop_strength); the paper uses the scaled unit
       cost: none
       default: true
     - name: scaled
       says: the balanced contacts at the same centre pixels with every map scaled to the same total of balanced cis contacts (GENOVA's practice, 100 million as the paper); keeps a broad gain or loss of long-range contacts that O/E divides out
-      sets: {}
+      sets: {scaled_contacts: enabled}
       source:
         paper: vanruiten2022
         where: 'Hi-C methods: ICE-scaled maps normalized to 100 million contacts, GENOVA 1.0 APA (the measure''s source.differs); van der Weide 2021 (GENOVA) for the scaling'
-      cost: cheap
+      cost: moderate
       computed: beside
+      why: 'Kept computed beside on run evidence (core cleanup 2026-11-26): in a recorded strong-model analysis the scaled reading and O/E went in different directions, the answer reported both, and the review judged that tenable and conclusion-changing.'
 parameters:
+  scaled_contacts:
+    level: runtime_slot
+    default: [enabled]
+    source: {paper: vanruiten2022, where: 'Hi-C analysis used ICE-scaled maps normalized to 100 million contacts; computed beside the centre O/E by default (core cleanup 2026-11-26, run evidence), so a query that pins the measure defaults keeps it'}
+    alternatives:
+    - value: []
+      source: {library: Centre O/E only.}
   anchor_pair_min_distance:
     level: profile_overridable
     default: 100000

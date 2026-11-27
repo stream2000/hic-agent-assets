@@ -2,7 +2,7 @@ format: 1
 kind: fragment
 name: decay-curve-family
 bin_size: follows
-does: One balanced P(s) curve, derivative and peak per input sample.
+does: Per-sample cis P(s), log-log derivative and local maxima with prominence, with opt-in peak readings.
 inputs:
   matrices: {type: matrix, count: {min: 1}}
 parameters:
@@ -11,10 +11,12 @@ parameters:
   ignore_diags: {type: int, default: 2, basis: 'cooltools expected_cis default, in bins'}
   distance_range: {type: [list, 'null'], default: null, basis: Inclusive distance range in bp or full support.}
   derivative_smoothing_sigma: {type: float, default: 1.3, basis: cooltools combine_binned_expected Gaussian sigma in log bins.}
+  peak_reading: {type: string, default: local_maxima, enum: [local_maxima, ps_peak, derivative_remark], basis: 'Which peak interpretation to report. local_maxima gives distances and prominences. ps_peak enables the mitotic second-diagonal reading plus the derivative peak. derivative_remark enables only the selected derivative peak.'}
   peak_range: {type: [list, 'null'], default: null, basis: Inclusive peak search range in bp or full derivative support.}
   peak_mode: {type: string, default: local, enum: [local, global], basis: 'Which derivative bins qualify for the peak. Local requires a strict interior maximum. Global includes endpoints and ties.'}
   peak_selection: {type: string, default: reliable, enum: [reliable, highest], basis: 'Which local maximum of the derivative is the reported peak: the highest reliable one (the highest one with reliable=False when none is), or the highest one whatever its reliability.'}
   normalize_at_bp: {type: [int, 'null'], default: null, basis: Optional normalization distance in bp.}
+  ps_counts: {type: 'list[string]', default: [balanced], basis: "The counts P(s) is made of, balanced contacts over valid pairs or raw mapped counts over possible pairs."}
 steps:
 - {include: balanced-decay-curve, as: balanced, bind: {matrices: matrices}}
 outputs:

@@ -8,7 +8,7 @@ parameters:
   reference_condition: {type: condition, basis: The control condition (the other conditions are compared with it).}
   domain_noise_quantile: {type: float, basis: Quantile of absolute differences between control replicates used for per-domain change classes.}
   window: {type: [int, 'null'], basis: 'Insulation window; with several, the analysis is done once per window (window sensitivity).'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and the card gives the range of each number over the seeds. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
 - id: classes
   operator: pair_classes

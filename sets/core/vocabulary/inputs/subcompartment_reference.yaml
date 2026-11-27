@@ -1,4 +1,6 @@
 name: subcompartment_reference
+role: subcompartment_reference
+required_columns: [name]
 means: 'The registered reference partition the subcompartment classes are named against: an external set of type domain_set whose name column labels its intervals, declared with the role subcompartment_reference for this assembly. Optional: without one the classes get no names.'
 spec:
   type: domain_set

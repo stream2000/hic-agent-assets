@@ -18,13 +18,10 @@ the pair table's rule is abs_difference (change) or abs_log2_ratio (change_log2)
 step_vs_ruler is a reading, not a verdict: the single-sample steps that get no verdict (no_replicates) still show it,
 with the control's replicates as the only ruler there is (their own replicate variation is not seen).
 
-Each step carries pair_contrast's noise and strength (clear / marginal / not_clear). The summary adds the course's
+Each step carries pair_contrast's margin and within-pair spread (noise), numbers with no grade. The summary adds the course's
 shape, one of three classes plus two for no reading: `monotonic` (every step moves, all one way), `plateau` (the
 moving steps all one way, at least one step within variation), `non_monotonic` (steps move both ways),
-`no_clear_change` (every step within variation), `not_evaluable` (a step not judged or seeds disagree); and its
-strength: `marginal` when a step that decides the shape is marginal (a marginal move could be flat, a marginal flat
-step could be a move, so the class could change), `not_clear` for not_evaluable or an all-within course without marginal
-steps, `weak` when a step is weak (a condition with a single sample), else `clear`."""
+`no_clear_change` (every step within variation), `not_evaluable` (a step not judged or seeds disagree)."""
 from itertools import product
 
 import numpy as np
@@ -35,8 +32,8 @@ from .pair_contrast import BEYOND_RULER, WITHIN_RULER, DIFFERENCE_UNITS, GROUPS,
 from .replicate_noise import NO_REPLICATES
 
 STEP_COLUMNS = ['step', 'from_condition', 'to_condition', 'mean_from', 'mean_to', 'change', 'change_log2', 'verdict',
-                'margin', 'noise', 'strength', 'call'] + RULER_COLUMNS
-SUMMARY_COLUMNS = ['order', 'n_steps', 'calls', 'course', 'shape', 'strength']
+                'margin', 'noise', 'call'] + RULER_COLUMNS
+SUMMARY_COLUMNS = ['order', 'n_steps', 'calls', 'course', 'shape']
 # the time points against the reference (endpoints()): one row per time point, and one row per analysis
 ENDPOINT_COLUMNS = ['time_point', 'n_samples', 'reference_condition', 'scale', 'scale_unit', 'mean_value', 'reference_mean',
                     'effect', 'effect_pairs', 'ruler_min', 'ruler_max', 'n_ruler_pairs', 'effect_vs_ruler',
@@ -52,19 +49,19 @@ SAME, DEPENDS, ONE_SCALE, NOT_JUDGED = 'same', 'depends_on_scale', 'one_scale_on
 RELIABLE, UNRELIABLE, NO_RULER = 'ok', 'unreliable', 'no_ruler'
 
 
-def shape_of(calls, strengths):
-    """(shape, strength) of a course from its step calls and the steps' strengths (module docstring)."""
+def shape_of(calls):
+    """The shape of a course from its step calls (module docstring)."""
     moving = {c for c in calls if c in ('up', 'down')}
     if not calls or any(c not in ('up', 'down', 'flat') for c in calls):
-        return 'not_evaluable', 'not_clear'
+        return 'not_evaluable'
     if not moving:
-        return 'no_clear_change', 'marginal' if 'marginal' in strengths else 'not_clear'
+        return 'no_clear_change'
+    # library choice: the shape names are the definition of monotonic over the step calls; the step calls come from pair_contrast's ruler, which the ruler step (R01-R08) demotes [A802]
     elif len(moving) == 2:
         shape = 'non_monotonic'
     else:
         shape = 'monotonic' if all(c in moving for c in calls) else 'plateau'
-    # a step on a single-sample condition is weak at most (pair_contrast): so is the course it decides
-    return shape, 'marginal' if 'marginal' in strengths else 'weak' if 'weak' in strengths else 'clear'
+    return shape
 
 
 def sample_values(table, condition):
@@ -252,7 +249,7 @@ def run(ctx, inputs, params):
     reference = ruler or order[0]
     for key, part in (table.groupby(groups, sort=False, dropna=False) if groups else [((), table)]):
         key = dict(zip(groups, key if isinstance(key, tuple) else (key,)))
-        calls, strengths = [], []
+        calls = []
         for k, (prev, nxt) in enumerate(zip(order, order[1:]), 1):
             sub = part.loc[part.condition_a.isin([prev, nxt]) & part.condition_b.isin([prev, nxt])]
             judged = judge(sub, dict(value='difference', reference_condition=prev, direction='distance',
@@ -266,11 +263,10 @@ def run(ctx, inputs, params):
             call = {'beyond_replicate_variation': 'up' if m_to > m_from else 'down',
                     'within_replicate_variation': 'flat'}.get(verdict, verdict)
             calls.append(call)
-            strengths.append(row['strength'] if row else 'not_clear')
             steps.append(dict(key, step=k, from_condition=prev, to_condition=nxt, mean_from=m_from, mean_to=m_to,
                               change=m_to - m_from, change_log2=log2_change(m_from, m_to), verdict=verdict,
                               margin=row['margin'] if row else np.nan, noise=row['noise'] if row else np.nan,
-                              strength=strengths[-1], call=call, **beside))
+                              call=call, **beside))
         moving = {c for c in calls if c in ('up', 'down')}
         if any(c not in ('up', 'down', 'flat') for c in calls):
             course = NO_REPLICATES if NO_REPLICATES in calls else 'not_evaluable'
@@ -280,9 +276,9 @@ def run(ctx, inputs, params):
             course = 'increasing' if moving == {'up'} else 'decreasing'
         else:
             course = 'not_monotonic'
-        shape, strength = shape_of(calls, strengths)
+        shape = shape_of(calls)
         summary.append(dict(key, order=' > '.join(order), n_steps=len(calls), calls=' '.join(calls), course=course,
-                            shape=shape, strength=strength))
+                            shape=shape))
         units = part['difference_unit'].dropna().unique()
         rows, final = endpoints(part, order, reference, params.get('value_unit') or '')
         points += [dict(key, **r) for r in rows]

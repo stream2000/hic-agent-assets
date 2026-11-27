@@ -1,0 +1,78 @@
+name: site_track_profile
+title: Average of a per-bin track around sets of sites or over sets of intervals (meta-profile)
+says: >-
+  Averages a per-bin track of each sample (any light track: insulation, directionality index, compartment E1,
+  distal/local ratio, OCI, or a bedGraph) around every site of one or more site sets, as deepTools computeMatrix does
+  (Ramirez et al. 2016). reference_point: windows of bin_size bp centred on each site's reference point, from -flank to
+  +flank. scale_regions: the flanks in bin_size windows and each interval's body cut into body_bins equal pieces.
+  A window's value is the mean of the track over the bases it covers. The profile is the mean over sites, per sample
+  and set, with the number of sites that have a value at each position. The summary gives the centre (offset 0, or
+  the body), the outermost flank and their difference per sample and set, and the difference of the condition-mean
+  profiles against a reference condition. It says whether a track is higher or lower at a class of sites than around
+  them, and how a change between conditions is placed along the sites.
+read_first:
+  - 'The value is the track''s own unit (a log2 score, an E1, a ratio). center_minus_flank is a description, not a test; compare the per-sample center over samples (hic.compare on summary, one set at a time) for a condition test.'
+  - 'Windows narrower than the track''s bins average the bins they overlap, weighted by bases; a profile finer than the track is a smoothed track, not more detail.'
+  - 'Sites on chromosomes the track does not have (or that the track measure left out) are left out and counted in the notes; positions where most sites have no value show it in n_sites.'
+user_says: [meta-profile of a track around sites, average insulation around peaks, track around CTCF sites,
+  aggregate profile over intervals, scaled gene-body profile of a Hi-C track, DLR around peaks, ICF around peaks,
+  change of a track around a class of sites, E1 at a set of regions, share of regions in the A compartment,
+  computeMatrix reference-point, computeMatrix scale-regions, profile of a per-bin score over domains,
+  average track at gene bodies with flanks]
+per: group
+recipe: site_track_profile.py
+image: custardpy-3.6.1
+inputs:
+  tracks: "per-bin tables, one per sample (a per-sample track result such as insulation_track or directionality_index), or a path: a table with sample/condition columns or a bedGraph"
+  sites: "named files {set name: BED, narrowPeak or a headed table}; several sets in one call; an insulation_track table gives its is_boundary rows, a reference_boundaries table its evaluable rows"
+outputs:
+  summary:
+    file: summary.tsv
+    columns: {sample: sample, condition: condition, set: site set, n_sites: sites on the track's chromosomes, n_left_out: sites on other chromosomes,
+      n_sites_with_center: sites with a value at the centre, center: profile at offset 0 (reference_point) or the mean over the body positions (scale_regions),
+      flank_mean: mean of the two outermost positions, center_minus_flank: center - flank_mean, share_above: 'share of sites whose centre value is above share_threshold (when set)'}
+  profile:
+    file: profile.tsv
+    columns: {segment: 'site, or upstream/body/downstream', position: position index (5'' to 3'' with use_strand), offset_bp: 'window centre offset from the reference point (or from the interval end for flanks)',
+      body_fraction: 'start of the body piece as a fraction of the body (scale_regions)', set: site set, sample: sample, condition: condition,
+      mean: mean over sites with a value, n_sites: sites with a value}
+  per_site:
+    file: per_site.tsv
+    columns: {set: site set, site: 'name, or chrom:start-end', chrom: chromosome, start: start, end: end, strand: strand, sample: sample, condition: condition,
+      center: 'the site''s value at offset 0, or its mean over the body pieces'}
+  difference:
+    file: difference.tsv
+    columns: {segment/position/offset_bp/body_fraction: as profile, set: site set, condition: condition, reference_condition: control,
+      mean: condition mean of the sample profiles, n_samples: samples with a value, reference_mean: control mean, n_reference_samples: control samples, difference: mean - reference_mean}
+summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+parameters:
+  mode: {default: reference_point, level: question, source: 'deepTools computeMatrix''s two modes (reference-point for sites, scale-regions for intervals with a body)',
+    alternatives: {scale_regions: 'intervals with a body (genes, domains, read-through regions): flank windows plus body_bins pieces of each body'}}
+  flank: {default: 500000, type: int, level: question, source: 'no tool default exists at Hi-C bin sizes (deepTools computeMatrix -b/-a default 500 bp is for base-resolution tracks); 500 kb is the light insulation profile flank. Set it for the question; a multiple of bin_size'}
+  bin_size: {default: null, type: int, level: convention, source: 'deepTools --binSize; null = the track''s bin size (the smallest when the tracks differ)'}
+  reference: {default: center, level: convention, source: 'deepTools computeMatrix reference-point --referencePoint (TSS, TES, center); center for sites with no strand',
+    alternatives: {start: '5'' end by strand (TSS)', end: '3'' end by strand (TES)', summit: 'narrowPeak summit (column 10 offset; center when -1)'}}
+  use_strand: {default: true, type: bool, level: convention, source: 'deepTools uses the region strand (BED column 6) in both modes; sites with no strand read in genome order'}
+  body_bins: {default: 10, type: int, level: question, source: 'deepTools scale-regions body bins = --regionBodyLength / --binSize; at Hi-C bins a body spans a few bins, so 10 pieces; set it for body length (a body shorter than bin_size has no values, as deepTools skips it)'}
+  column: {default: null, type: str, level: question, source: 'the track column to average (log2_insulation_score, di, E1, ratio, ...); null = value of a bedGraph or the only numeric column'}
+  missing: {default: skip, level: convention, source: 'deepTools computeMatrix default: bases without a value are left out of the window mean and sites without a value out of the profile mean',
+    alternatives: {zero: 'deepTools --missingDataAsZero: missing bases count as 0'}}
+  grid: {default: site, level: convention, source: 'deepTools computeMatrix: windows of bin_size centred on the reference point, base-weighted over the track bins they overlap',
+    alternatives: {track_bins: 'the track bin holding the reference point and the whole bins beside it, one bin value each (the old library insulation_profile: the bin holding the interval midpoint); reference_point mode, track bins on one grid'}}
+  support: {default: own, level: convention, source: 'deepTools plotProfile: each sample averages its own sites with a value',
+    alternatives: {every_sample: 'at each position only the sites with a value in every sample of the call (the old library insulation_profile), so the samples are read on the same sites; n_sites is that common count'}}
+  share_threshold: {default: null, type: float_or_null, level: question, source: 'null = no share; 0 on an E1 track gives the share of sites in the A compartment (positive E1, Lieberman-Aiden et al. 2009 sign convention)'}
+  reference_condition: {default: null, type: str_or_null, level: question, source: 'the control the condition-mean profiles are compared with; null = no difference table'}
+limits:
+  - The window grid is anchored at each site, not at the track's bins (deepTools); a window straddling two bins mixes them by bases.
+  - Sites close together share windows; the profile is a mean over sites, not over independent units, and has no interval. Condition tests go over samples (the summary's center).
+  - The difference table subtracts condition means of the sample profiles; with registered pairs the mean of paired differences is the same number when every sample has its pair.
+  - bigWig tracks are not read; give a bedGraph or a per-bin table.
+  - With support every_sample a site missing in one sample is left out of every sample at that position; adding a sample can change the others' profiles.
+reference: 'deepTools computeMatrix 3.5.5 (heatmapper.coverage_from_big_wig and coverage_from_array: per-base values, masked mean per window, body pieces by numpy linspace, minus-strand rows reversed) on a bigWig of the track; the golden runs computeMatrix itself.'
+sources:
+  - Ramirez F. et al. 2016, Nucleic Acids Res 44:W160-W165 (deepTools2 computeMatrix, plotProfile)
+migrated_from: {file: none, note: new measure (dev-set design block A); the old library had no site meta-profile of a per-bin track}
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/site_track_profile

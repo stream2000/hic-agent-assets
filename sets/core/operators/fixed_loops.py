@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from ._common import identity, outputs, read_table, with_identity, write_table
-from .interval_relations import loop_length, loop_pairs
+from .interval_relations import loop_anchor_widths, loop_length, loop_match_options, loop_matching_reading, loop_pairs
 from .loop_detector import detector_of, joined, source_of
 from .measure_features import feature_ids
 from .overview_science import BEDPE
@@ -104,9 +104,9 @@ def _cis_bedpe(obj):
 
 
 def dedup(frame, tolerance):
-    """Rows of frame kept in order: a row is dropped when an earlier kept row lies within the tolerance."""
-    if frame.empty:
-        return frame.reset_index(drop=True)
+    """Keep exact coordinate identities, or collapse nearby starts at an explicit radius."""
+    if tolerance is None or frame.empty:
+        return frame.drop_duplicates(subset=BEDPE).reset_index(drop=True)
     pairs = loop_pairs(frame, frame, tolerance)
     pairs = pairs.loc[pairs.i < pairs.j]
     earlier = {}
@@ -119,7 +119,8 @@ def dedup(frame, tolerance):
 
 
 def run(ctx, inputs, params):
-    tolerance = params['match_tolerance_bins'] * params['bin_size']
+    match = loop_match_options(params)
+    tolerance = match['tolerance_bp']
     include_conds = list(params.get('include_conditions') or [])
     reference = params.get('leave_out_condition')
     exclude_objs = list(inputs.get('exclude') or [])
@@ -140,14 +141,18 @@ def run(ctx, inputs, params):
         every = pd.concat([frame for _, frame in tables], ignore_index=True)
     else:
         every = pd.DataFrame(columns=BEDPE).astype({c: 'int64' for c in BEDPE if c.startswith(('start', 'end'))})
-    kept = dedup(every, tolerance)
+    collapse_bins = params.get('collapse_tolerance_bins')
+    collapse_bp = collapse_bins * params['bin_size'] if collapse_bins is not None else None
+    kept = dedup(every, collapse_bp)
 
     n_excluded = 0
+    matching_reading = None
     if exclude_objs and len(kept):
         excl_frames = [_cis_bedpe(obj) for obj in exclude_objs]
         excl = pd.concat(excl_frames, ignore_index=True)
         if len(excl):
-            matched = loop_pairs(kept, excl, tolerance)['i'].unique()
+            matching_reading = loop_matching_reading(loop_anchor_widths((kept, excl)), **match)
+            matched = loop_pairs(kept, excl, **match)['i'].unique()
             n_excluded = int(len(matched))
             if n_excluded:
                 mask = np.ones(len(kept), dtype=bool)
@@ -162,9 +167,15 @@ def run(ctx, inputs, params):
         kept = kept.loc[kept['distance_class'].ne('')].reset_index(drop=True)
         class_counts = {name: int((kept['distance_class'] == name).sum()) for name, _, _ in parsed_classes}
 
-    found = [loop_pairs(kept, frame, tolerance) for _, frame in tables] if len(kept) else []
-    kept['n_sets'] = [int(sum(np.isin(i, f['i']) for f in found)) for i in range(len(kept))]
-    kept['samples'] = [','.join(str(s) for (s, _), f in zip(tables, found) if np.isin(i, f['i'])) for i in range(len(kept))]
+    membership = (pd.MultiIndex.from_frame(kept[BEDPE]) if collapse_bp is None else None)
+    present = [
+        membership.isin(pd.MultiIndex.from_frame(frame[BEDPE])) if membership is not None else
+        np.isin(np.arange(len(kept)), loop_pairs(kept, frame, collapse_bp)['i'])
+        for _, frame in tables
+    ]
+    kept['n_sets'] = np.sum(present, axis=0) if present else np.zeros(len(kept), dtype=int)
+    kept['samples'] = [','.join(str(sample) for (sample, _), mask in zip(tables, present) if mask[i])
+                       for i in range(len(kept))]
     # Input order is kept (not sorted): measure_loops draws the shifted controls loop by loop in table order, so the
     # same set in the same order gives the same controls as the main library's measure_loops on the raw set.
     kept['feature_id'] = feature_ids(kept) if len(kept) else pd.Series([], dtype=object)
@@ -190,7 +201,7 @@ def run(ctx, inputs, params):
     facts = dict(base_facts,
                  called_on=called_on, detector=joined(detector_of(o.facts) for o in source_objs),
                  loop_source=joined(source_of(o.facts) for o in source_objs),
-                 derivation=dict(method=method, tolerance_bp=tolerance, n_input=len(every), n_kept=len(kept),
+                 derivation=dict(method=method, tolerance_bp=tolerance, collapse_tolerance_bp=collapse_bp, n_input=len(every), n_kept=len(kept),
                                  sets=[s for s, _ in tables], source=first.get('derivation'),
                                  **({'excluded_sets': [o.facts.get('sample') for o in exclude_objs], 'n_excluded': n_excluded}
                                     if exclude_objs else {}),
@@ -212,6 +223,8 @@ def run(ctx, inputs, params):
     stats = {'n_input': len(every), 'n_loops': len(kept), 'n_duplicates': max(0, len(every) - n_before_distance - n_excluded)}
     if exclude_objs:
         stats['n_excluded'] = n_excluded
+    if matching_reading:
+        stats['settings'] = {'Loop matching': matching_reading}
     if parsed_classes:
         stats['distance_classes'] = class_counts
     return outputs({'loops': path}, facts={'loops': facts}, stats=stats)

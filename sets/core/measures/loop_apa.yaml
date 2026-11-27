@@ -119,6 +119,7 @@ limits:
 - text: Reads each sample's .hic; a sample without a registered .hic is not read (Juicer tools cannot read a cooler).
     On cooler data the same P2LL is loop_strength's apa_p2ll reading.
   when: {}
+# library choice [A738]
 - text: Juicer aggregates only loops at least 30 bins apart and has no upper distance by default; n_eligible says how
     many loops the number rests on.
   when: {}

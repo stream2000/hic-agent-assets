@@ -130,11 +130,14 @@ qualifiers:
 fixed:
   pixels: center (the same loops, whose central pixels are valid in every sample)
   mean: equal weight per loop
+  distance range: Juicer APA minimum of 30 bins at analysis resolution with no upper limit by default. The receipt records the range used.
+  shifted controls: 10 per loop by default (coolpup.py 1.1.0 --nshifts).
   O/E denominator: each sample's own distance expected balanced.avg
   deduplication: fixed positions deduplicated first
   primary reading: 'centre O/E (each loop''s centre over the per-chromosome expected at its distance): the old library''s
     default APA reading (demo-v1 loop-pileup-diff and the retired main-set loop templates), kept as the primary;
     it has no source saying it is wrong'
+  # source: Rao 2014 (PMID 25497547) HiCCUPS donut; Durand 2016 Juicer (doi:10.1016/j.cels.2016.07.002, PMID 27467249) APA P2LL; juicer_tools 1.22.01 [A730]
   background readings: 'two readings over the loop''s own surroundings, which the field reports for loop strength:
     the HiCCUPS donut (Rao 2014; cooltools dots) and Juicer APA P2LL (Rao 2014; Durand 2016 Juicer). They cancel
     a change of the contact level around the loop (P(s), the domain), which the centre O/E carries. Donut: cooltools''
@@ -286,6 +289,36 @@ summary:
   positions: {table: measure_loops/values.tsv, where: {analysis: [null, ''], metric: center_oe}, value: value, by: [feature_id]}
   effect: log2_ratio
 readings:
+  loop_distance_range:
+    kind: sensitivity
+    says: Eligible cis loop spans at the measured resolution
+    options:
+    - name: juicer_apa
+      says: Minimum of 30 bins with no upper limit
+      sets: {min_distance: null, max_distance: null}
+      source: {tool: Juicer, version: 1.22.01, where: APA -n 30 and unlimited maximum}
+      default: true
+      cost: none
+    - name: 100kb_to_2mb
+      says: Former inclusive 100 kb to 2 Mb midpoint range
+      sets: {min_distance: 100000, max_distance: 2000000}
+      source: {library: Former library window. At 10 kb resolution it adds loops from 100 to under 300 kb and excludes loops above 2 Mb.}
+      cost: none
+  loop_center:
+    kind: sensitivity
+    says: Footprint used for centre O/E and centre over the donut
+    options:
+    - name: genova_3x3
+      says: Mean of the nine centre pixels with the HiCCUPS donut reported alongside
+      sets: {center_window: 3}
+      source: {paper: vanruiten2022, where: GENOVA APA quantify(size=3) in the Hi-C methods}
+      cost: none
+      default: true
+    - name: juicer_single_pixel
+      says: Single centre pixel footprint, as used in Juicer APA
+      sets: {center_window: 1}
+      source: {tool: Juicer, version: 1.22.01, where: APARegionStatistics centre pixel}
+      cost: none
   loop_background:
     kind: school
     says: 'what the loop''s centre is read against: the per-chromosome expected at its distance, or the loop''s own local
@@ -374,8 +407,7 @@ parameters:
   center_window:
     level: runtime_slot
     default: 3
-    source:
-      library: side of the centre readout, bins, odd
+    source: {paper: vanruiten2022, where: GENOVA APA quantify(size=3) in the Hi-C methods}
     alternatives:
     - value: 1
       source:
@@ -385,14 +417,18 @@ parameters:
           centre footprint.
   min_distance:
     level: runtime_slot
-    default: 100000
-    source:
-      library: distance range of the loops measured (closed interval between the anchor midpoints); no field standard
+    default: null
+    source: {tool: Juicer, version: 1.22.01, where: APA -n defaults to 30 bins at the measured resolution}
+    alternatives:
+    - value: 100000
+      source: {library: Former lower bound in bp. Set max_distance to 2000000 for the full former range.}
   max_distance:
     level: runtime_slot
-    default: 2000000
-    source:
-      library: distance range of the loops measured (closed interval between the anchor midpoints); no field standard
+    default: null
+    source: {tool: Juicer, version: 1.22.01, where: APA has no upper distance by default}
+    alternatives:
+    - value: 2000000
+      source: {library: Former upper bound in bp. Set min_distance to 100000 for the full former range.}
   shift_controls:
     level: runtime_slot
     default: 10

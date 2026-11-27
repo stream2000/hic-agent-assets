@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from ._common import outputs, read_table, write_table
-from .interval_relations import loop_pairs
+from .interval_relations import loop_anchor_widths, loop_match_options, loop_matching_reading, loop_pairs
 from .overview_science import BEDPE
 
 # cooltools 0.7.0 api/dotfinder.py dots(): max_loci_separation=10_000_000
@@ -67,7 +67,8 @@ def run(ctx, inputs, params):
     """One row per list and check (detail, no sentence), and one row per check over all lists carrying the sentence
     the first screen prints (line): the card says each kind of finding once, the table keeps every list's."""
     lists = lists_of(inputs)
-    longest = params['max_distance']
+    limit = params['max_distance']
+    longest = limit if limit is not None else CALLER_RANGE
     rows, flagged = [], []
     # resolutions: the anchor widths of each list, each width's share and median length
     mixes = {}
@@ -89,6 +90,7 @@ def run(ctx, inputs, params):
         spread = {w: {n: float(m.get(w, 0.0)) for n, m in mixes.items()} for w in widths}
         span = {w: max(v.values()) - min(v.values()) for w, v in spread.items()}
         w = max(span, key=span.get)
+        # library choice [A708]
         if len(lists) > 1 and span[w] > 0:
             # said when the lists differ in their mix, read off the shares (no threshold)
             lo, hi = min(spread[w], key=spread[w].get), max(spread[w], key=spread[w].get)
@@ -117,8 +119,9 @@ def run(ctx, inputs, params):
         far = sum(x for _, _, x in out_lists)
         top = max((o.loc[o.span_bp.idxmax()] for _, o, _ in out_lists), key=lambda r: r.span_bp)
         text = (f"Long loops: {sum(n)} listed loops in {len(out_lists)} of {len(lists)} lists "
-                f"({min(n)}-{max(n)} per list) are longer than the measured range ({mb(longest)}, max_distance) and are "
-                f"not measured; the longest {mb(top.span_bp)} at {where(top)}")
+                f"({min(n)}-{max(n)} per list) exceed "
+                f"{'the measured range' if limit is not None else 'the caller search range'} ({mb(longest)}). "
+                f"The longest is {mb(top.span_bp)} at {where(top)}")
         if far:
             text += (f"; {far} are longer than the {mb(CALLER_RANGE)} cooltools dots searches, far beyond cohesin loops: "
                      "such a call, above all one that recurs at the same coordinate in several samples or cell lines, "
@@ -127,14 +130,16 @@ def run(ctx, inputs, params):
                          n_flagged=sum(n), detail=f"{far} above {mb(CALLER_RANGE)}", line=text + '.'))
     # the same long loop in every per-sample list
     per_sample = [l for l in lists if l['sample']]
+    matching = {}
     if len(per_sample) > 1:
-        tolerance = params['match_tolerance_bins'] * params['bin_size']
+        match = loop_match_options(params)
         first = per_sample[0]['frame']
         candidates = first.loc[first.span_bp > longest].reset_index(drop=True)
         if len(candidates):
+            matching = {'Loop matching': loop_matching_reading(loop_anchor_widths(l['frame'] for l in per_sample), **match)}
             found = np.zeros(len(candidates), dtype=int)
             for l in per_sample:
-                pairs = loop_pairs(candidates, l['frame'], tolerance)
+                pairs = loop_pairs(candidates, l['frame'], **match)
                 found += np.isin(np.arange(len(candidates)), pairs['i']).astype(int)
             shared = candidates.loc[found == len(per_sample)]
             for _, r in shared.iterrows():
@@ -154,4 +159,4 @@ def run(ctx, inputs, params):
     files = {'checks': write_table(ctx, 'result/loop_list_check/checks.parquet', checks, facts, tsv=True),
              'flagged': write_table(ctx, 'result/loop_list_check/flagged.parquet', marked, facts, tsv=True)}
     return outputs(files, facts={k: facts for k in files},
-                   stats={'n_lists': len(lists), 'n_findings': len(checks)})
+                   stats={'n_lists': len(lists), 'n_findings': len(checks), **({'settings': matching} if matching else {})})

@@ -28,6 +28,8 @@ run's Data: lines name the draw or half, the chromosomes and "balance did not co
 is the usual cause (measured on small test data at 20 kb: about 22 500 cis contacts do not converge, 34 000 do).
 The step raises DataUnavailable when no chromosome in scope has usable weights. The engine marks steps that need this matrix unavailable and runs
 the rest."""
+import time
+
 import cooler
 import numpy as np
 import pandas as pd
@@ -36,6 +38,18 @@ from ._limits import DataUnavailable
 from ._balance import (BALANCE, INHERITED, POOL_INHERITED, balance_chromosomes, balance_in_memory, balance_like,
                        balance_records)
 from .merge_replicates import run as merge_matrix
+
+
+def _cis_chunks(clr, chroms, chunksize):
+    """Copy the raw cis blocks selected by a chromosome-cis draw."""
+    with clr.open('r') as group:
+        offsets = group['indexes/bin1_offset'][:]
+    pixels = clr.pixels()
+    for chrom in balance_chromosomes(clr, chroms):
+        lo, hi = clr.extent(chrom)
+        for start in range(offsets[lo], offsets[hi], chunksize):
+            chunk = pixels[start:min(start + chunksize, offsets[hi])]
+            yield chunk[chunk['bin2_id'] < hi]
 
 
 def _which(obj, facts):
@@ -52,16 +66,24 @@ def run(ctx, inputs, params):
     obj = one(inputs, 'matrix')
     like = inputs.get('like') or []
     params, inherited = balance_like(params, like, POOL_INHERITED if params.get('inherit_contacts', False) else INHERITED)
-    forced = obj.facts.get('sampling', {}).get('scope') == 'chromosome_cis' and not params['cis_only']
+    sampled_scope = obj.facts.get('sampling', {}).get('scope')
+    cis_draw = params.get('depth_scope') == 'chromosome_cis'
+    forced = (sampled_scope == 'chromosome_cis' or cis_draw) and not params['cis_only']
     if forced:
         params = dict(params, cis_only=True)
-    result = merge_matrix(ctx, {'matrices': [obj]},
-                          dict(sample=obj.facts['sample'], condition=obj.facts['condition'], chunksize=params['chunksize']))
+    merge_params = dict(sample=obj.facts['sample'], condition=obj.facts['condition'], chunksize=params['chunksize'])
+    pixels = None
+    if cis_draw and sampled_scope != 'chromosome_cis':
+        source = cooler.Cooler(obj.uri)
+        pixels = _cis_chunks(source, params['chroms'], params['chunksize'])
+    result = merge_matrix(ctx, {'matrices': [obj]}, merge_params, pixels=pixels)
     facts = result.facts['matrix']
     facts['balance_parameters'] = {key: params[key] for key in BALANCE}
     clr = cooler.Cooler(str(result.files['matrix']))
     scope = params.get('chroms')
+    started = time.monotonic()
     weights, stats = balance_in_memory(clr, params, ctx.nproc, chroms=scope)
+    balance_seconds = time.monotonic() - started
     regions = list(clr.chromnames) if params['cis_only'] else ['ALL']
     converged = np.atleast_1d(stats['converged']).astype(bool)
     chroms = balance_chromosomes(clr, scope)
@@ -89,7 +111,13 @@ def run(ctx, inputs, params):
     flags = [bool(ok) or not a for ok, a in zip(converged, analysed)]
     facts['weights'] = {params['weight']: dict(facts['balance_parameters'], converged=True if all(flags) else
                                                flags if params['cis_only'] else False)}
-    facts['balance_status'] = {params['weight']: balance_records(regions, converged, stats, analysed)}
+    records = balance_records(regions, converged, stats, analysed)
+    facts['balance_status'] = {params['weight']: records}
+    variance = dict(zip(regions, np.atleast_1d(stats['var'])))
+    result.stats['balance_status'] = dict(weight=params['weight'], max_iters=params['max_iters'],
+        wall_seconds=balance_seconds, regions=[
+            dict(row, residual_variance=float(variance[row['chrom']]) if np.isfinite(variance[row['chrom']]) else None,
+                 cap_reached=row['n_iterations'] >= params['max_iters']) for row in records])
     if failed:
         affected = [chrom for chrom in chroms if chrom not in empty] if failed == ['ALL'] else failed
         result.stats['data_notes'] = [
@@ -115,7 +143,7 @@ def run(ctx, inputs, params):
     status = pd.DataFrame(dict(sample=facts['sample'], condition=facts['condition'],
         weight=params['weight'], chrom=regions + skipped,
         converged=pd.array([*converged, *([None] * len(skipped))], dtype='boolean'),
-        variance=[*np.atleast_1d(stats['var']), *([np.nan] * len(skipped))],
+        variance=[*variance.values(), *([np.nan] * len(skipped))],
         analysed=analysed + [False] * len(skipped),
         n_iterations=pd.array([*stats['n_iterations'], *([None] * len(skipped))], dtype='Int64')))
     dest = ctx.staging / 'result/rebalance_matrix' / facts['sample']

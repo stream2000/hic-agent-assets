@@ -13,6 +13,9 @@ share of the trans ends (0.95 N over the 22 autosomes of the lab RPE maps, media
 as the figure's two-fold scale does. Raw counts: the marginals T_i carry each chromosome's coverage and trans propensity, so the O/E is
 the preference of a pair beyond them; no balancing is read.
 
+The quasi-independence option instead fits the off-diagonal margins by iterative proportional fitting
+(Goodman 1968, Bishop, Fienberg & Holland 1975, ch. 5).
+
 The sums are taken over every pixel of one resolution, so they do not depend on the bin size: the coarsest resolution
 the file stores is read (an mcool), else the matrix as given (a single cooler, e.g. one converted from a .hic)."""
 import numpy as np
@@ -25,6 +28,11 @@ from ._juicer import require_cooler
 
 CHUNK = 20_000_000
 FOLDER = 'result/chromosome_pairs'
+PRODUCT = 'product'
+QUASI_INDEPENDENCE = 'quasi_independence'
+EXPECTED_SUM = 'Expected contact coverage'
+PRODUCT_NOTE = 'the product model also gives mass to same-chromosome pairs'
+QUASI_NOTE = 'the quasi-independence fit matches each chromosome’s trans total'
 PAIR_COLUMNS = ['sample', 'condition', 'chrom1', 'chrom2', 'observed', 'trans1', 'trans2', 'trans_total', 'expected',
                 'oe', 'log2_oe']
 CHROM_COLUMNS = ['sample', 'condition', 'chrom', 'cis', 'trans', 'total', 'trans_fraction']
@@ -67,16 +75,63 @@ def scope_of(names, sizes, asked):
     return scope
 
 
-def enrichment(matrix, scope):
+def expected_pairs(trans, total, model):
+    """Symmetric matrix of expected counts. The diagonal is excluded from the pair table."""
+    if model not in (PRODUCT, QUASI_INDEPENDENCE):
+        raise ValueError(f'Unknown chromosome-pair expected model {model!r}')
+    if not total:
+        return np.full((len(trans), len(trans)), np.nan)
+    if model == PRODUCT:
+        return np.outer(trans, trans) / (2 * total)
+    return _fit_trans_margins(trans, total)
+
+
+def _fit_trans_margins(trans, total):
+    """Symmetric IPF for E_ij = a_i a_j, with the diagonal fixed at zero."""
+    hub = int(np.argmax(trans))
+    others = np.arange(len(trans)) != hub
+    if trans[hub] == total:
+        # On this boundary all contacts must touch the largest chromosome.
+        expected = np.zeros((len(trans), len(trans)))
+        expected[hub, others] = expected[others, hub] = trans[others]
+        return expected
+
+    margins = trans / total
+    fitted = np.outer(margins, margins)
+    np.fill_diagonal(fitted, 0)
+    active = np.flatnonzero(trans)
+    peripheral = np.ix_(others, others)
+    peripheral_mass = 2 * (total - trans[hub]) / total
+    for _ in range(10_000):
+        # This redundant margin keeps IPF fast near the boundary where almost all contacts touch the hub.
+        fitted[peripheral] *= peripheral_mass / fitted[peripheral].sum()
+        for i in active:
+            scale = margins[i] / fitted[i].sum()
+            fitted[i, :] *= scale
+            fitted[:, i] *= scale
+        if np.allclose(fitted.sum(axis=1), margins, rtol=1e-10, atol=0):
+            return fitted * total
+    raise RuntimeError('Chromosome-pair quasi-independence did not converge to the trans margins')
+
+
+def expected_sum_note(label, expected, total, model):
+    if not total:
+        return f'{label} has no observed trans contacts in scope.'
+    detail = PRODUCT_NOTE if model == PRODUCT else QUASI_NOTE
+    return f'For {label}, expected sums to {100 * sum(expected) / total:.1f}% of the observed trans contacts ({detail}).'
+
+
+def enrichment(matrix, scope, model=PRODUCT):
     """[(chrom1, chrom2, observed, T1, T2, N, expected, oe)] of every unordered pair of the scope (Lieberman-Aiden 2009)."""
     off = matrix.astype(float)
     np.fill_diagonal(off, 0)
     trans = off.sum(axis=1)
     total = off.sum() / 2
+    fitted = expected_pairs(trans, total, model)
     rows = []
     for a in range(len(scope)):
         for b in range(a + 1, len(scope)):
-            expected = trans[a] * trans[b] / (2 * total) if total else np.nan
+            expected = fitted[a, b]
             observed = int(matrix[a, b])
             oe = observed / expected if expected else np.nan
             rows.append(dict(chrom1=scope[a], chrom2=scope[b], observed=observed, trans1=int(trans[a]),
@@ -87,6 +142,8 @@ def enrichment(matrix, scope):
 
 def run(ctx, inputs, params):
     asked = list(params.get('chroms') or [])
+    model = params.get('expected', PRODUCT)
+    notes = []
     pairs, chroms, read, read_sizes = [], [], {}, {}
     scope0 = None
     for obj in inputs['matrices']:
@@ -104,8 +161,11 @@ def run(ctx, inputs, params):
         if clr.binsize is not None:
             read_sizes.setdefault(sample, set()).add(int(clr.binsize))
         read[sample] = f'{clr.filename}::{clr.root} ({clr.binsize} bp)'
-        for row in enrichment(matrix, scope0):
-            pairs.append(dict(sample=sample, condition=condition, **row))
+        rows = enrichment(matrix, scope0, model)
+        if rows:
+            notes.append(expected_sum_note(f'sample {sample}', (row['expected'] for row in rows),
+                                           rows[0]['trans_total'], model))
+        pairs.extend(dict(sample=sample, condition=condition, **row) for row in rows)
         for i, chrom in enumerate(scope0):
             cis, trans = int(matrix[i, i]), int(matrix[i].sum() - matrix[i, i])
             chroms.append(dict(sample=sample, condition=condition, chrom=chrom, cis=cis, trans=trans, total=cis + trans,
@@ -113,11 +173,13 @@ def run(ctx, inputs, params):
     (ctx.staging / FOLDER).mkdir(parents=True, exist_ok=True)
     pair_path = write_table(ctx, f'{FOLDER}/pairs.parquet', pd.DataFrame(pairs, columns=PAIR_COLUMNS), tsv=True)
     chrom_path = write_table(ctx, f'{FOLDER}/chromosomes.parquet', pd.DataFrame(chroms, columns=CHROM_COLUMNS), tsv=True)
+    model_note = ('expected = trans1 x trans2 / (2 N) (Lieberman-Aiden et al. 2009)'
+                  if model == PRODUCT else 'expected fitted to the trans margins with a zero diagonal (quasi-independence)')
     (ctx.staging / FOLDER / 'README.md').write_text(
         'pairs.tsv: for each sample and each pair of chromosomes in scope, the raw contacts between them (observed), '
         'the trans contacts of each with every other chromosome in scope (trans1, trans2), all trans contacts in scope '
-        '(trans_total, N) and the expected contacts of Lieberman-Aiden et al. 2009: expected = trans1 x trans2 / (2 N) '
-        '(the product of the two chromosomes\' shares of trans read ends times 2N), oe = observed / expected, log2_oe. '
+        f'(trans_total, N), {model_note}, oe = observed / expected, log2_oe. '
+        + ' '.join(notes) + '\n\n'
         'O/E above 1: the two chromosomes contact each other more than their own trans contacts predict. '
         'chromosomes.tsv: per chromosome its cis contacts (both ends on it, the main diagonal included), trans contacts '
         'with the other chromosomes in scope, and trans_fraction = trans / (cis + trans). '
@@ -126,6 +188,7 @@ def run(ctx, inputs, params):
     out = output('pairs', pair_path, facts={'chromosomes': scope0})
     out.files['chromosomes'] = chrom_path
     out.stats['read'] = read
+    out.stats['settings'] = {EXPECTED_SUM: ' '.join(notes)}
     sizes = set().union(*read_sizes.values())
     if len(sizes) == 1:
         out.stats['read_bin_size'] = sizes.pop()

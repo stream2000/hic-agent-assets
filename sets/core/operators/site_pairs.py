@@ -110,6 +110,13 @@ def run(ctx, inputs, params):
     matrix = inputs['matrix'][0]   # any analysed matrix: its chromosome names
     data = {str(c): int(n) for c, n in cooler.Cooler(matrix.uri).chromsizes.items()}
     chroms = [str(c) for c in params['chroms']] or list(data)
+    # Site-pair generation keeps its own interval when the shared loop slots
+    # take their default. Explicit bp bounds still select the generated pairs.
+    params = dict(params)
+    if params['min_distance'] is None:
+        params['min_distance'] = 100_000
+    if params['max_distance'] is None:
+        params['max_distance'] = 2_000_000
     if params['min_distance'] > params['max_distance']:
         raise ValueError('min_distance must not exceed max_distance')
     if params.get('pairing_mode') == 'loop_anchors':

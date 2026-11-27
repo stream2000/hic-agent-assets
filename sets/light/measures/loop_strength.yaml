@@ -1,0 +1,78 @@
+name: loop_strength
+title: Loop strength at a fixed loop set (centre O/E, donut, APA P2LL)
+says: >-
+  On one fixed set of loops (a BEDPE file: loops called on a reference sample, a published set, or the union of calls),
+  every map is piled up the same way: each loop's mean observed/expected (O/E) over its centre_window x centre_window
+  central pixels, the expected being the map's own unsmoothed per-chromosome cis expected at that distance. A map's
+  center_oe is the equal-weight mean over the loops whose centre is valid in every map (common support), so every map
+  is read on the same loops. 1 = the average contact at that distance; higher = a stronger point enrichment. Beside it,
+  readings against the loop's own surroundings: the centre over shifted controls (both anchors moved together by
+  100 kb-1 Mb, coolpup.py), the loop over its HiCCUPS donut (center_over_donut) and Juicer APA's peak to lower left
+  (apa_p2ll, on the summed balanced observed windows). When the loops table names its callers (reference_loops),
+  each map is also read on the loops other samples called (held out). The per-map columns go to compare.
+read_first:
+  - 'Loops called on one condition favour it (they were chosen where it was high): a drop in the other conditions is partly selection. Read the held_out_* columns (each map on loops another sample called; self_called marks a map read at its own calls) and measure the union of the conditions'' calls (reference_loops set=union) beside the reference set.'
+  - 'center_oe moves with the expected at loop distances (cohesin depletion changes the decay); center_over_donut is against the loop''s own neighbourhood.'
+robust: 'held_out_center_over_donut (loops called by another sample, against their donut); then center_over_donut on a union set; center_oe on one condition''s calls is the least robust.'
+user_says: [loop strength, have loops weakened, loop enrichment, APA, aggregate peak analysis, P2LL, APA score, loop pileup,
+  loop over donut, loop strength at fixed positions, loops lost after depletion]
+per: group
+recipe: loop_strength.py
+image: custardpy-3.6.1
+inputs: {maps: the samples' balanced maps (one resolution), loops: 'a BEDPE file of loops (first six columns chrom1 start1 end1 chrom2 start2 end2; header and # lines skipped)'}
+references: [arms]
+outputs:
+  summary: {file: summary.tsv, columns: {held_out_center_over_donut: 'with callers named: centre over donut on the loops of each other caller (as center_over_donut), mean over those callers', held_out_center_oe: 'the same for center_oe', held_out_callers: the callers averaged over, held_out_self_called: 'true when the map is the only caller (read at its own calls)', self_called: the map called some of the loops, center_oe: equal-weight mean over eligible loops of the loop's mean centre O/E, n_loops: loops measured after the distance filter, n_eligible: loops whose centre is finite in every map, center_oe_shifted_control: mean centre O/E of the shifted controls, center_oe_over_shifted_control: centre over the shifted controls, donut_oe: mean O/E of the HiCCUPS donut over loops with a donut in every map, center_over_donut: mean centre O/E / mean donut O/E over the same loops, apa_p2ll: Juicer APA peak to lower left of the summed balanced observed windows, n_p2ll: loops in the APA (at least 30 bins apart)}}
+  values: {file: values.tsv, columns: {feature_id: coordinate identity of the loop, center_oe: the loop's mean centre O/E (missing outside the common support), n_valid: centre pixels used, center_oe_shifted_control: the loop's shifted controls, donut_oe: the loop's donut O/E}}
+  pileup: {file: pileup.tsv, columns: {offset_x/offset_y: bins from the centre, value_mean: mean O/E over the loops at pixels finite in every map, n_valid: loops at that pixel}}
+  loops: {file: loops.tsv, columns: {feature_id: sha256 of the six coordinates (24 hex), chrom1..end2: the measured loop, callers: 'the samples that called it (when named)'}}
+  by_caller: {file: by_caller.tsv, columns: {calling_sample: a caller, sample: the map read, n_called: the caller's loops, n_eligible: of them in the common support, center_oe: 'mean centre O/E there', center_over_donut: 'centre over donut there', self_called: the map is the caller}}
+summary: {table: summary, columns: [held_out_center_over_donut, held_out_center_oe, center_over_donut, center_oe, n_eligible, center_oe_shifted_control, center_oe_over_shifted_control, donut_oe, apa_p2ll]}
+depth_sensitive: {draws: 0, source: 'asked by the caller (old library: equal depth on request only)', why_off: 'a ratio at fixed positions: depth changes its noise, not its expected value (old library downsampling test)'}
+cost: {cores: 4, minutes_per_sample_100kb: 1}
+parameters:
+  resolution: {default: finest, finest: {min: 5000}, type: int, level: question, source: 'finest = the finest layer every sample has, at least 5 kb (old library); loops are read at 5-10 kb (Rao et al. 2014 HiCCUPS at 5/10/25 kb); give the resolution the loops were called at, at most 25 kb for the donut reading'}
+  chroms: {default: all, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'all = every chromosome of the map (old library default: an empty chromosome list); only loops on these chromosomes are measured'}
+  view: {default: chrom, choices: [chrom, arms], level: convention, source: 'per-chromosome expected (old library expected operator; Rao et al. 2014 APA uses the chromosome-wide expected)', alternatives: {arms: per-arm expected (cooltools pileup tutorial)}}
+  weight: {default: weight, type: str, level: convention, source: stored ICE weights, alternatives: {juicer_kr_mult: 'Juicer KR of a converted .hic (1/KR): apa_p2ll is then Juicer APA -k KR (Juicer Tools 1.22.01 apa defaults at 10 kb, as Rao et al. 2017) to 7e-9 relative (old loop_apa measure; golden loop_apa); with ICE it reads 5 % below to 2 % above'}}
+  flank: {default: 100000, type: int, level: convention, source: 'old library and the golden reference (+-100 kb window; cooltools pileup tutorial uses 100 kb); must be a multiple of the bin size'}
+  center_window: {default: 3, type: int, level: convention, source: 'old library: the 3 x 3 central pixels (van Ruiten et al. 2022 Hi-C methods, GENOVA APA quantify size 3); odd', alternatives: {1: 'the single centre pixel, as Juicer APA (APARegionStatistics)'}}
+  min_distance:
+    default: null
+    type: int_or_null
+    level: convention
+    source: 'null = Juicer APA -n 30: loops whose anchor midpoints are at least 30 bins apart (rounded), as the old library; closer loops sit where the near-diagonal decay dominates the window'
+    alternatives: {100000: 'with max_distance 2000000: the former 100 kb - 2 Mb midpoint range (old library sensitivity option; the golden reference); at 10 kb it adds loops of 100-300 kb and drops loops above 2 Mb'}
+  max_distance: {default: null, type: int_or_null, level: convention, source: 'null = no upper limit (old library); a bp limit (closed), e.g. 2 Mb in the golden reference'}
+  shift_controls: {default: 10, type: int, level: convention, source: 'coolpup.py 1.1.0 --nshifts default 10 (random shifted controls); 0 turns them off'}
+  min_shift: {default: 100000, type: int, level: convention, source: coolpup.py 1.1.0 --mindist default 100 kb}
+  max_shift: {default: 1000000, type: int, level: convention, source: coolpup.py 1.1.0 --maxdist default 1 Mb}
+  shift_seed: {default: 0, type: int, level: convention, source: 'old library seed 0 (legacy numpy RandomState draws, as coolpup.py)'}
+  backgrounds: {default: [donut, p2ll], type: list, level: convention, source: 'old loop-strength-change fragment: the two local-background readings beside the centre O/E (HiCCUPS donut, Rao et al. 2014 and cooltools dots kernels; Juicer APA P2LL, Durand et al. 2016); [] turns them off'}
+  expected_value_col: {default: balanced.avg, type: str, level: locked, source: 'cooltools expected_cis balanced.avg, unsmoothed (old library)'}
+limits:
+  - The loop set decides what is read. Loops called on one sample of the comparison favour that sample (their pixels were chosen because they were high there); prefer loops from an independent source or the union of every sample's calls, and say which. The held-out readings need the callers in the table (reference_loops names them; a plain BEDPE does not) and use exact coordinates of each caller's calls.
+  - Only loops whose centre is valid in every map count (common support); a map with many filtered bins removes loops for every map.
+  - O/E cancels a constant depth factor, but sparser maps give noisier loops and a different valid set; depth is not matched (the card's Depth line gives the depths; depth_draws=1 redoes the reading at equal depth).
+  - center_oe also moves when the expected at loop distances moves (for instance when cohesin depletion changes the decay); the donut and P2LL readings are against the loop's own surroundings and tell whether the loop changed relative to its neighbourhood.
+  - The donut reading needs 5-25 kb bins (cooltools kernels); at coarser bins it is missing.
+sources:
+  - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (HiCCUPS donut, APA)
+  - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer APA, P2LL)
+  - Flyamer I.M. et al. 2020, Bioinformatics 36:2980-2985 (coolpup.py shifted controls)
+  - Open2C et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis, pileup)
+migrated_from:
+  file: sets/core/measures/loop_strength.yaml (fragments loop-strength-change, loop-strength; operators measure_features loop mode, loop_backgrounds)
+  tag: compile-final-20261126
+  changes:
+    - 'numerics carried over unchanged: expected, pileup, centre common support, shifted controls (same draws), donut, P2LL'
+    - 'the pileup is cut by cooltools.pileup per chromosome and map (the old operator cut the same windows from per-tile O/E; byte-identical windows, the old operator said so)'
+    - 'the pair table |log2(b/a)| and the replicate-versus-replicate verdicts (centre, donut, P2LL) are dropped (D151); every per-map column goes to compare'
+    - 'equal-depth draws are off by default (depth_sensitive draws 0, as the old measure: depth_sensitive sensitive false, same_depth check_basis 11-14, its downsampling test changed the noise and not the readings); the card''s Depth line gives the depths and depth_draws=1 redoes the reading at equal depth'
+    - 'new (fix round 11-27, review 5.3): the callers named in the loops table give self_called and the held-out readings (no extra pileup: subsets of the per-loop values); the summary leads with the held-out and donut readings'
+    - 'the union-of-calls positions are not built here: give reference_loops set=union as loops'
+    - 'resolution default finest (the finest layer shared by the maps, at least 5 kb), as the old library'
+    - 'the old sensitivity options (distance range, centre footprint) are alternatives of their parameters; their default options are the defaults here'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/loop_measures
+  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/loop_apa

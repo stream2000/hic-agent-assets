@@ -4,7 +4,7 @@ from itertools import combinations
 import numpy as np
 import pandas as pd
 
-from ._common import (COORDS, _chromnames, align_chromosomes, data_chroms, evaluable_bins, outputs, read_table,
+from ._common import (COORDS, _chromnames, align_chromosomes, data_chroms, evaluable_bins, identity, outputs, read_table,
                       select_window, write_table)
 from .interval_relations import match_counts
 from .random_positions import baseline_row, drawn_from, draws, universe
@@ -16,11 +16,12 @@ PAIRS = ['condition_a', 'condition_b', 'n_replicates_a', 'n_replicates_b',
          'only_A', 'only_B', 'not_evaluable_A_in_B', 'not_evaluable_B_in_A',
          'only_A_partial', 'only_A_none', 'only_B_partial', 'only_B_none']
 BASELINE = ['condition_from', 'condition_to', 'n', 'observed', 'random_mean', 'random_low', 'random_high',
-            'n_draws', 'observed_quantile', 'fold_over_random', 'p_above_random', 'p_below_random', 'universe']
+            'n_draws', 'observed_quantile', 'fold_over_random', 'p_above_random', 'p_below_random', 'p_floor', 'universe']
 
 
 def consensus(members, minimum, width, tolerance):
     calls = pd.concat(members, names=['sample', 'row']).reset_index(level='sample')
+    # source: Dixon 2012 (PMID 22495300) reads the boundaries called in both replicates; a single replicate meets a minimum above 1 never, so its consensus is empty; n_replicates and min_replicates are printed in the pairs table [A654]
     if len(members) == 1:
         return calls[COORDS].assign(n_replicates_called=1) if minimum == 1 else calls.iloc[:0][COORDS].assign(
             n_replicates_called=pd.Series(dtype='int64'))
@@ -41,6 +42,7 @@ def consensus(members, minimum, width, tolerance):
 
 
 def compare(a, b, tolerance):
+    # library choice [A257]
     matched = int((match_counts(a, b, tolerance) > 0).sum())
     return matched, matched / len(a) if len(a) else np.nan
 
@@ -66,6 +68,7 @@ def condition_support(ctx, tracks, groups, required, params, grid, lengths):
 def classify(source, target, target_support, tolerance, target_calls):
     """Matched, condition-only and unevaluable counts of the source calls, and the condition-only calls split by their support
     among the individual replicate calls of the target (same tolerance): some replicate matches (partial) or none does."""
+    # library choice [A255]
     matched = match_counts(source, target, tolerance) > 0
     evaluable = match_counts(source, target_support, 0) > 0
     only = ~matched & evaluable
@@ -158,12 +161,14 @@ def run(ctx, inputs, params):
     caller = params.get('boundary_caller') or 'insulation'
     prefix = '' if caller == 'insulation' else f'{caller}_'
     tables = {'boundaries': boundaries, 'pairs': summary, 'random': random}
+    scope = identity({'depth_seed': params.get('depth_seed')}, window_bp=window,
+                     tolerance_bins=params['match_tolerance_bins'])
     paths = {}
     for name, frame in tables.items():
         # The engine expects a file for every operator port. Keep the disabled baseline outside delivery.
         enabled = name != 'random' or use_baseline
         path = f'{folder}/{prefix}{name}.parquet' if enabled else 'random_disabled.parquet'
-        frame = frame.assign(window_bp=window, tolerance_bins=params['match_tolerance_bins'])
+        frame = frame.assign(**scope)
         if prefix:
             frame = frame.assign(boundary_caller=caller)
         paths[name] = write_table(ctx, path, frame, tsv=enabled)

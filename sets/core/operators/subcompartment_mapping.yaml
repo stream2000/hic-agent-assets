@@ -18,7 +18,7 @@ operators:
       segments: [sample, condition, reference]
       bins: [sample, condition]
       e1: [sample, condition]
-      reference: [external_set, role, reference]
+      reference: [external_set, role, reference, derivation]
     checks: []
     report: [n_classes, n_named]
     reference:

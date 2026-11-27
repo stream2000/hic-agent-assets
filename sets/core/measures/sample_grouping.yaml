@@ -165,6 +165,7 @@ verdict:
 qualifiers: []
 fixed:
   readout: genome-wide SCC (chrom=ALL) at equal depth, the draw replicate_scc is defined on (equal_depth_definition)
+  # library choice [A304]
   rule: relative comparisons, no absolute cutoff
 delivers:
 - quantity: Whether replicates can be pooled, and outlier samples

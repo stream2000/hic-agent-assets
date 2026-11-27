@@ -19,9 +19,13 @@ column:
   depth_seed: seed
 full_depth:
   branch: main
-default: 'For an asked depth-sensitive measure, a measured depth ratio above 1 with no replicate
-  baseline starts draws with seeds [0, 1, 2] for measures that opt into automatic draws. With a replicate baseline, a depth gap beyond that
-  baseline prompts a recommendation. Give [] to keep full depth or [0, 1, 2] to request the draws.'
+default: 'One draw (seed 0) by default only for an asked count of called features (registry default_draws: loop and
+  boundary counts, new and retained boundaries) whose compared depths differ, full depth beside it; otherwise not
+  computed unless the call asks (D151): no depth ratio starts draws. For an asked depth-sensitive
+  measure in a comparison the plan and the card state the compared samples'' cis contacts, the largest depth ratio
+  against the replicate pairs and how to turn equal depth on; with a replicate baseline, a depth gap beyond it is also
+  a hint. Give the family seeds parameter (or depth_seeds) [0] for one draw, more seeds such as [0, 1, 2] for more
+  draws, [] or nothing to keep full depth.'
 scope: chromosome_cis
 not_same_as: the equal-depth SCC of sample-qc-grouping downsamples the whole genome and keeps trans (scope genome);
   it is another qualifier, not called by this name

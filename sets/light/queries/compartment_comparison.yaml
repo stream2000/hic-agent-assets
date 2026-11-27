@@ -1,0 +1,53 @@
+name: compartment_comparison
+title: A/B compartments compared between conditions (tracks, concordance, strength, mixing)
+says: >-
+  Compares A/B compartments of a condition with a reference condition, per sample and over the registered design, and
+  places other conditions against both. It reports switching that replicates agree on (retention of bins starting A
+  and starting B, switching among bins consistent in both conditions, the mixed bins as noise floor), how segregated
+  the compartments are (saddle strength and A/B contact ratio, genome-wide and per chromosome) on classes no single
+  condition chose (each sample's own E1; the E1 of one map pooled over both conditions) and on the reference
+  baseline's classes, how alike the tracks are (correlation, clustering), the contact change by class pair, and the
+  tests over independent units.
+read_first:
+  - 'Readings on the reference baseline''s classes favour the reference (its samples are members of that baseline); read them after the own-E1 and pooled-track rows, which no condition chose alone.'
+  - 'A switch counted on one sample or on a condition mean includes the sign noise of bins with E1 near 0; the replicate-consistent switch and the mixed shares beside it separate the two.'
+robust: 'strength_own, strength_pooled and segregation_pooled for segregation; for a change on one fixed class set, segregation (reference classes) beside segregation_pooled (classes neither condition chose) and chr_seg_cond_classes (the condition''s classes), side by side in the REPORT; switched_consistent with the mixed shares, and A_retained / B_retained, for switching.'
+answers:
+  - how do A and B compartments differ between two conditions
+  - are compartments weaker or more mixed in tumours than in normal tissue
+  - is a compartment change consistent across patients, cohorts or replicates
+  - how many regions switch between A and B, and how many A and B regions are retained
+  - which chromosomes lose or gain compartment strength
+  - how do cell lines compare with tissue compartments
+user_says: [compartments differ, compartment change, A/B compartments between, compartment switching, compartment mixing, compartment retention, compartment strength per chromosome]
+code: compartment_comparison.py
+steps:
+  - compartment_eigenvector for every sample of the compared conditions (per arm, E1 phased by GC)
+  - compartment_baseline of the reference condition (E1 of its pooled map), of the compared condition, and of both pooled together (the track no condition chose alone)
+  - compartment_profiles along `profile_chrom` (all samples, baseline on top)
+  - e1_concordance of all samples (pair r and switching; each sample against the reference samples one by one; the replicate-consistent switching table with retention by starting class)
+  - with genes= (the eigenvector facts then carry gene_rhos and best_gene_vector per region), e1_concordance again on tracks whose regions take the vector that follows gene density best where it is not the chosen one; the REPORT gives A->B and B->A switch counts under E1 (the default) and under that vector. Without it, the regions where another vector follows GC better are named beside the switching table
+  - ab_contact_ratio of every sample on the reference baseline (Johnstone et al. 2020) and on the pooled track
+  - compartment_strength of every sample with its own E1, with the pooled track and with the reference baseline (genome-wide and per chromosome; strength and AA x BB / AB^2 per sample in each grouping's card)
+  - class_contact_change on all chosen chromosomes with the reference's and the condition's classes (figure of `contact_chrom`)
+  - compare (condition vs reference; strata and registered pairs from the registry) on both strengths of each grouping, both segregations, |A| and |B| ratios, r and switching against the reference samples, and the class contact ratios; the other conditions are compared with the reference the same way
+parameters:
+  reference: {default: null, source: the reference condition (for instance normal tissue); its mean E1 is the baseline}
+  condition: {default: null, source: the condition compared with the reference}
+  others: {default: all, source: 'other conditions placed against both (all = every other registered condition; [] = none)'}
+  samples: {default: all, source: 'all = every sample of the conditions with a map; or a list of sample names'}
+  resolution: {default: 100000, source: 'the common compartment layer (cooltools eigs_cis tutorial and most compartment analyses use 100 kb)', alternatives: {250000: 'when maps are shallow and 100 kb E1 is noisy (many mixed bins between replicates)', 50000: 'when maps are deep and the question is about small compartment domains'}}
+  chroms: {default: autosomes, source: as compartment_eigenvector}
+  profile_chrom: {default: first, source: 'display only: first = the first chosen chromosome; name the one a question asks for'}
+  contact_chrom: {default: first, source: 'display only: the chromosome of the contact-change figure (the numbers cover every chosen chromosome)'}
+  genes: {default: null, source: 'optional GTF/GFF or gene table (as compartment_eigenvector genes): adds the gene rho of each leading vector and the switch counts with the vector that follows gene density best where it is not the chosen one; E1 and every default reading unchanged'}
+  strata: {default: auto, source: 'registry cohort/batch/series when the samples span several; none to pool'}
+limits:
+  - The reference baseline is the E1 of the reference samples' pooled map; it favours them, and another baseline choice (compartment_track_mean) can move small contrasts.
+  - The pooled track of both conditions is weighted by depth; a much deeper condition sets more of it.
+  - Copy-number changes in tumours and cell lines move E1 and contact frequencies; nothing here corrects for them.
+  - The replicate-consistent class is stricter with more samples per condition; compare switched_consistent between designs of similar size.
+  - Where another leading vector follows GC or gene density better than E1, the switch counts of those chromosomes follow the vector chosen there; the larger switching direction can change with that choice (the axis line under the switching table reads both).
+sources:
+  - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (Fig. 2, S4, STAR Methods)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools)

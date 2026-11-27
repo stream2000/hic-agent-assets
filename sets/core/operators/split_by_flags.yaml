@@ -58,3 +58,5 @@ operators:
       - 'Flags come from overlap_intervals (expansion and half-open overlap as bioframe); a group mean is the equal-weight mean of per-position readings, the same kind of mean as center_oe of loop_pileup (common support of the center).'
       differs:
       - 'group_by density, the length classes and the shuffle inside them are written here: Rao et al. 2017 (Cell 171:305, Methods) stratify loop domains by recovery score and compare the density of punctate features (peaks/Mb) across quantiles, with no statistical test; this operator goes the other way (groups by density, compares the change of loop strength) with a label shuffle that keeps length classes, the length-stratified permutation being the usual remedy when the stratifying variable follows length.'
+      notes:
+      - One thousand randomizations follows Crane et al. 2015 (PMC4498965) and Nakato et al. 2023 (PMC10509244). The one-sided empirical p floor is 1/(B+1) for B draws (Phipson and Smyth 2010).

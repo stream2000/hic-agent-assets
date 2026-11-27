@@ -143,7 +143,7 @@ parameters:
     default: 5000000
     source:
       paper: yang2017
-      where: 'Methods, Data preprocessing: only contacts within 0-5 Mb are used (0-4, 0-5 and 0-6 Mb gave the best results)'
+      where: 'Methods, Data preprocessing: only intra-chromosomal contacts within 0-5 Mb are used (0-4, 0-5 and 0-6 Mb gave the best results of 0-4 to 0-10 Mb); Methods, Stratification by distance: strata (k-1)b < d <= kb up to 5 Mb (K = 125 at 40 kb). A hand-written hicreppy call passes max_dist=5000000; its scc --max-dist default is 100000'
     alternatives:
     - value: 100000
       source:

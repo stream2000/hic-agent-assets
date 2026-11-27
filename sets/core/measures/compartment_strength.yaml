@@ -18,7 +18,7 @@ says: 'How well the A and B compartments are separated, from a cis saddle (not w
   is no minimum distance. It measures genome-wide A/B separation; it does not measure how sharp compartment
   boundaries are where loops used to span them (Rao 2017''s reading of "stronger compartmentalization"), which is
   compartment_boundary_sharpness: a question saying only "compartments stronger or weaker" names neither by itself,
-  and the two can move in opposite directions.'
+  and the two can move in opposite directions. The saddle uses 50 E1 quantile groups by default, a library choice for the resolution of the profile.'
 user_says:
 - has compartment strength (how well A and B are separated) changed after treatment; whether the same pattern is kept is pc1_correlation or compartment_switching
 - is compartmentalization stronger
@@ -501,7 +501,7 @@ delivers:
     cells as the fixed entries say; the table is for drawing the saddle yourself.
 limits:
 - text: 'With compartment_method=custardpy_juicer named (it is not the default), the draws at equal depth are coolers, so each sample''s E1 on a
-    draw is cooltools'' (axis e1_unless_off_axis: the first eigenvector, unless it is off-axis), while at full depth
+    draw is cooltools'' (axis E1 in eigenvalue order by default), while at full depth
     it is CustardPy''s PC1 on the .hic (the first PC as it is). CustardPy cannot read a cooler, so the recipe cannot be kept. The two E1
     are different recipes and can differ strongly on the same data (a first PC that follows the chromosome''s arms or one domain rather
     than the compartments, where the best of three does not), so a difference between the full-depth and the equal-depth reading of a
@@ -510,9 +510,10 @@ limits:
     compartment_method: custardpy_juicer
 - text: 'orientation_track=gene_density: every E1 here is oriented by the gene density of the named annotation
     (orientation_gene_sets; genes whose TSS falls in the bin), not by GC: positive = the gene-dense side, read as
-    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The pc1_orientation check applies its rule to gene density.'
+    A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. The orientation table reports rho and the number of finite bin pairs.'
   when:
     orientation_track: gene_density
+# library choice [A325]
 - text: 'This measure''s number is the pooled corner ratio (AA + BB) / (AB + BA). The strength the paper Gu et al. 2026 reports is
     a different formula, AA x BB / AB^2 per chromosome (class mean contacts, each map by its own PC1): it is computed beside, per
     chromosome and genome-wide with its own replicate ruler, as the measure compartment_strength_product (also the second
@@ -594,6 +595,7 @@ readings:
         where: 'methods: AA, BB and AB from each map''s own eigenvector'
       cost: moderate
       computed: beside
+      why: 'Kept computed beside on run evidence (core cleanup 2026-11-26): in recorded strong-model analyses this reading led an answer, served as its sensitivity, and once reversed the direction of the fixed axis. The own E1 is the call compartment_switching already makes, so in a family run only its saddle is extra.'
     - name: sign
       says: the paper's reading, each sample classed by the sign of its own E1 (A = E1 > 0, B = E1 < 0, the axis rule of the call) and strength as AA x BB / AB^2 per chromosome, the class mean being the mean cis O/E over the pairs of bins of the classes
       short: the paper's reading (sign of own E1, AA x BB / AB^2)
@@ -603,7 +605,7 @@ readings:
         paper: gu2026
         where: 'Methods: PC1 per map by prcomp on the observed/expected map, the intervals with positive PC1 compartment A and negative B (the sign set by Pearson correlation with gene density), strength (AA x BB)/AB2 per chromosome (Fig. 2B)'
       cost: moderate
-      computed: beside
+      computed: listed
     disagree: 'give both, each with its own grade and means, the primary first: "with A and B fixed to the control''s compartments
       (bins grouped by the pooled control E1): ..."; "with each sample''s own A/B (its own E1, Schwarzer 2017): ...". The
       two differ only in whose E1 groups the bins, so a disagreement means the A/B calls themselves moved with the treatment
@@ -611,6 +613,7 @@ readings:
       compartments are, the primary how contacts changed between the bins that are A and B in the control. Neither reading
       is an error of the other; the verdict lines above stay the primary, the secondary is said beside them, and the two are
       not merged into one word. The reading with the sign of each sample''s own E1 changes the class rule and the formula together (Gu 2026): read it beside the second formula on the corner classes (strength_formula) to tell what the class rule moves from what the formula moves.'
+    # library choice: no field source for the agreement rule; both groupings are printed with their effects (Schwarzer 2017, doi:10.1038/nature24281, own E1; Gu 2026 sign rule); the grade in this text goes with the ruler step (R02) [A436]
     agree: 'Both readings (the pooled control E1 and each sample''s own E1) give the same grade and direction for every judged
       condition: the conclusion does not depend on whose E1 groups the bins.'
   strength_formula:
@@ -638,15 +641,16 @@ readings:
       cost: none
       computed: beside
     disagree: 'give both, the corner ratio first and the second formula after it, each with its own grade and its direction: "corner ratio (AA + BB) / (AB + BA): ..."; "AA x BB / AB^2: ...". The two weight the same-class contacts differently (a sum against a product), so a disagreement means AA and BB moved apart or the A-B level moved while the corner ratio did not follow; read the corner means (saddle/strength.tsv, saddle/classes.tsv: AA, BB, AB) to see which class moved. Neither is an error of the other: the verdict lines above stay the primary and the formulas are not merged into one word.'
+    # library choice: no field source for the agreement rule; both formulas are printed (cooltools saddle_strength; Gu 2026 AA x BB / AB^2); the direction compared is the sign of each effect [A440]
     agree: 'The corner ratio and AA x BB / AB^2 (on the same corner classes) give the same direction for every judged condition: the conclusion does not depend on the strength formula.'
   orientation_track:
     kind: scenario
     says: the track that sets the sign of E1 in each region (positive = A)
     options:
-    - name: gc
+    - name: assembly_gc
       says: the GC content of each bin from the assembly's registered GC table
       sets:
-        orientation_track: gc
+        orientation_track: assembly_gc
       source:
         paper: lieberman_aiden2009
         where: compartment A is GC-rich and gene-rich; the sign of E1 set by GC content per region
@@ -677,11 +681,9 @@ per_chromosome:
       metric: compartment_strength
     value: value
 depth_sensitive:
-  sensitive: true
-  basis: the saddle strength drifts with depth, though little (+0.9% at 8-fold lower depth in a small-data downsampling
-    test, beyond the seed spread of 0.1%; -0.8% on a second small data set, about one seed spread)
-  source: 'downsampling on small data: lab report, not public (one sample
-    of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+  sensitive: false
+  basis: 'measured not depth-sensitive at a size that moves a comparison: the saddle strength moved +0.9% at 8-fold lower depth in a small-data downsampling test (seed spread 0.1%) and -0.8% on a second small data set (about one seed spread); read at full depth, equal depth beside it when the call turns the draws on'
+  source: 'downsampling on small data: lab report, not public (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
 family: compartment_strength
 golden:
 - compartment_measures
@@ -706,19 +708,20 @@ parameters:
       source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df with a chromosome-arm view in the Compartments and Saddles tutorial, for the cooltools recipe"}
   compartment_axis:
     level: runtime_slot
-    default: e1_unless_off_axis
+    default: E1
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
     - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
-    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor; axis_dominance 2 is a library choice: an E1 above the floor is also replaced by a vector at least twice as correlated that clears it by the margin (in a pilot pig time course the rows that must stay on E1 have ratios of at most 1.54, the dominated ones 3.3 and more)'}
     alternatives:
-    - value: E1
-      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
     - value: gc
       source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
+    - value: spearmanr
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=spearmanr orders the vectors by absolute Spearman rho'}
+    - value: e1_unless_off_axis
+      source: {library: 'Legacy pilot rule set on one pig time-course dataset. An alternative replaces E1 if it gains at least 0.1 in absolute Spearman rho and E1 is below 0.1 or the alternative is at least twice as correlated.'}
   orientation_track:
     level: runtime_slot
-    default: gc
+    default: assembly_gc
     source:
       paper: lieberman_aiden2009
       where: compartment A is GC-rich and gene-rich; the sign of E1 set by GC content per region
@@ -753,7 +756,7 @@ parameters:
     level: runtime_slot
     default: 50
     source:
-      library: 50 equal E1 quantile groups, the old library default (demo-v1 compartment-strength); no field standard
+      library: The library uses 50 equal E1 quantile groups to set the resolution of the saddle (the demo-v1 compartment-strength setting).
     alternatives:
     - value: 38
       source:

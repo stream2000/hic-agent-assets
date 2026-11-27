@@ -38,10 +38,10 @@ baselines:
 - random positions (each of A's calls replaced by a random bin on the same chromosome, as many, evaluable in every
   track, matched in B with the same rule)
 primary: Single-replicate cross retention, one number per control replicate -> treated replicate pair, at the main
-  match tolerance (match_tolerance_bins, 1 bin by default)
+  match tolerance (match_tolerance_bins, 2 bins by default)
 secondary:
 - the same number on the other depth branch (when both ran)
-- the same number at each further tolerance of tolerance_sweep_bins (2 and 5 bins by default), each with its own
+- the same number at each further tolerance of tolerance_sweep_bins (when supplied), each with its own
   random baseline and verdict
 - retention of the boundaries called on the pooled control map (set_retention frac_retained_any, the main library's
   current number)
@@ -122,6 +122,7 @@ delivers:
   - random_high
   - fold_over_random
   - p_above_random
+  - p_floor
   where:
     analysis: boundary_retention
   note: Retention in B of as many random evaluable bins as A has calls, at each tolerance; whether retention is
@@ -216,6 +217,7 @@ limits:
   card: true
 - text: The random retention baseline was skipped. Give random_baseline as [enabled] to run it.
   when: {random_baseline: []}
+# library choice: no field source found for judging a single-sample side against the other side's replicate pairs; the ruler step (R01-R08) demotes this judgement [A735]
 - text: 'A condition with a single sample has no replicate pair: its retention is given pair by pair and judged against the other side''s replicate pairs only ([single sample side]); when no side has two samples there is no threshold
     at all, and the cross-sample number is read against its chance level at each tolerance (the random baseline),
     which says whether boundaries are retained above chance, not whether the change exceeds replicate variation.'
@@ -232,11 +234,10 @@ limits:
   when:
     registered_sample_boundaries:
     - enabled
-- text: 'Retention depends on the match tolerance. The main reading is 1 bin, the rule of the original boundary_change;
-    2 and 5 bins are given beside it (tolerance_sweep_bins): Zufferey et al. 2018 compare boundary sets with a tolerance
-    of 0-5 bins and count a boundary shared within 2 bins, and TADCompare calls a boundary within 5 bins of the
-    other one shifted rather than changed. Chance retention rises with the tolerance too, so each tolerance is read
-    against its own random baseline.'
+- text: 'Retention depends on the match tolerance. The default is 2 bins, the radius Zufferey et al. 2018 use to count
+    a boundary as shared. Request other tolerances with tolerance_sweep_bins, for example 1 bin (the original
+    boundary_change rule) or 5 bins (the TADCompare cutoff for a shifted boundary). Chance retention rises with the
+    tolerance too, so each tolerance is read against its own random baseline.'
   when: {random_baseline: [enabled]}
 - text: The random baseline's denominator is the number of A's calls on bins evaluable in every track, the observed
     one all of A's evaluable calls; the two are fractions, so the effect is small.
@@ -254,10 +255,9 @@ summary:
   - {table: association_null/boundary_retention.tsv, condition: sample, reference: against_sample, label: "Boundary retention against a random placement of the same boundaries (circular shift)"}
 depth_sensitive:
   sensitive: true
-  basis: made of called boundaries, whose number follows depth (245 -> 288 at 8-fold lower depth in a small-data
-    downsampling test)
-  source: 'Forcato et al. 2017; downsampling on small data: lab report, not public
-    (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
+  default_draws: true
+  basis: 'made of called boundaries, whose number follows depth (245 -> 288 at 8-fold lower depth in a small-data downsampling test)'
+  source: 'Forcato et al. 2017, Nat Methods 14:679 (PMID 28604721, doi:10.1038/nmeth.4325): the reproducibility of TAD calls between samples grows with the number of reads for every caller, though the number of TADs does not for most callers (Arrowhead excepted); Zufferey et al. 2018, Genome Biol 19:217 (PMID 30526631, doi:10.1186/s13059-018-1596-9): TAD partitions called on subsampled reads of one map depart from the full-depth partition as reads fall; downsampling on small data: lab report, not public (one sample of nora2017-mini and rao2017-mini binomially downsampled to 1/2, 1/4, 1/8, three seeds, rebalanced)'
 family: boundary_retention
 golden:
 - boundary_family/
@@ -271,7 +271,7 @@ readings:
       sets:
         window: 200000
       source:
-        library: insulation windows of the boundary family (cooltools insulation window)
+        library: 'a library choice (no single paper source): a window smaller than Crane 2015''s 500 kb square, which resolves boundaries closer together; cooltools insulation window=200000'
       cost: none
       default: true
     - name: w500k
@@ -279,9 +279,10 @@ readings:
       sets:
         window: 500000
       source:
-        library: insulation windows of the boundary family (cooltools insulation window)
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): a 500 kb x 500 kb square (50 x 50 bins at 10 kb) slid along the diagonal; cooltools insulation window=500000 sums the same square (window/bin_size bins on each side of the bin)'
       cost: moderate
-      computed: beside
+      computed: listed
   threshold_rule:
     kind: school
     says: the rule that turns the insulation track into boundaries
@@ -308,11 +309,9 @@ readings:
 parameters:
   window:
     level: runtime_slot
-    default:
-    - 200000
-    - 500000
+    default: [200000]
     source:
-      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+      library: 'insulation windows of the boundary family (cooltools insulation window); swept, part of the id. 200 kb is a library choice; 500 kb is Crane 2015''s insulation square (Methods, TAD Calling (Insulation Square Analysis))'
     alternatives:
     - value:
       - 100000
@@ -395,21 +394,23 @@ parameters:
     source: {paper: crane2015, where: 'Methods, TAD Calling (Insulation Square Analysis): boundary strength < 0.1 were removed; used only with threshold crane_delta'}
   match_tolerance_bins:
     level: runtime_slot
-    default: 1
-    source:
-      library: two boundaries are one when their starts are at most this many bins apart; part of the id
+    default: 2
+    source: {paper: zufferey2018, where: 'Results and Figure 4a. A boundary counts as shared within 2 bins. The radius sweep covers 0–5 bins.'}
+    alternatives:
+    - value: 1
+      source: {library: The original boundary_change matching rule.}
   tolerance_sweep_bins:
     level: runtime_slot
-    default:
-    - 2
-    - 5
+    default: []
     source:
       library: further match tolerances read beside the main one
   random_draws:
     level: runtime_slot
-    default: 100
-    source:
-      library: draws of the random baseline (also the label shuffles)
+    default: 1000
+    source: {library: Draw count follows Crane et al. 2015 (PMC4498965) and Nakato et al. 2023 (PMC10509244).}
+    alternatives:
+    - value: 100
+      source: {library: Original short run. One tenth as many draws and a one-sided p floor of 1/101.}
   random_seed:
     level: runtime_slot
     default: 0

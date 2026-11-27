@@ -5,7 +5,7 @@ family: boundary_change
 says: 'TADCompare 1.20.0 compares two raw cis contact matrices, independently for each chromosome. The package
   calculates spectral boundary scores and returns one row per detected boundary with Gap_Score, TAD_Score1, TAD_Score2,
   Type, Differential and Enriched_In. Two routes are run. When the design pairs the samples (the registry''s
-  paired_control or shared batch, one control sample for each compared sample), the default reading is per donor pair:
+  paired_control or shared biological unit, one control sample for each compared sample), the default reading is per donor pair:
   the package is run on each pair (the control sample against its own compared sample), and the card gives, for each
   class, its share of the pair''s boundary rows, the median and the spread (range and quartiles) of that share over the
   pairs, and for each boundary in how many pairs it has the same class. The classes stay as the package calls them:
@@ -40,7 +40,7 @@ bias: 'The pooled route represents each condition by the sum of its selected rep
 primary: 'Per donor pair, the share of the pair''s boundary rows in each package class and in each group (stable, changed, position change, strength change), with the median and the spread over the pairs, and the number of pairs that give each boundary the same class; the pooled route''s package boundary positions, classes, labels and spectral scores, with counts and fractions by Type, beside it.'
 verdict: none
 fixed:
-  pairing: 'The per-pair route runs a condition only when every one of its samples has exactly one declared control among the selected control samples and no control is shared (the registry''s paired_control, else the shared batch, or the replicate number when pair_by=replicate). Otherwise the condition has no per-pair rows and the reason is on the card.'
+  pairing: 'The per-pair route runs a condition only when every one of its samples has exactly one declared control among the selected control samples and no control is shared (the registry''s paired_control, else a shared biological unit, or the replicate number when pair_by=replicate). Otherwise the condition has no per-pair rows and the reason is on the card.'
   depth: Pooled route at full depth, sum of the selected replicates' raw counts per condition; the per-pair route reads each sample's own raw counts.
   orientation: Matrix 1 is the control (A) and Matrix 2 is the compared condition (B).
 delivers:
@@ -120,8 +120,8 @@ readings:
         tool: TADCompare
         version: 1.20.0
         where: 'TADCompare() two-matrix call on the pooled condition maps (the vignette''s two-matrix example)'
-      cost: cheap
-      computed: beside
+      cost: moderate
+      computed: listed
 golden: [tadcompare_boundaries/]
 parameters:
   bin_size:

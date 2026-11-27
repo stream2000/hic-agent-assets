@@ -63,43 +63,30 @@ NO_REPLICATES = {'no_replicates': 'no replicate pairs [n too small to test]: the
 # a value the table leaves empty (NaN) is never printed as a number, least of all 0: the card says it cannot be
 # estimated and why, from the row's own reason (a not_evaluable column) when the table gives one
 MISSING = 'cannot be estimated'
-HALVES_BEYOND_WORDS = 'beyond split-half noise only (counting noise, not replicate variation)'
-HALVES_WITHIN_WORDS = 'within split-half noise (counting noise, not replicate variation)'
-PAIR = {'beyond_replicate_variation': 'beyond replicate variation', 'within_replicate_variation': 'within replicate variation',
-        'beyond_split_half_noise': HALVES_BEYOND_WORDS, 'within_split_half_noise': HALVES_WITHIN_WORDS,
-        'uncertain': 'depth seeds disagree', 'not_evaluable': 'not computable', **NO_REPLICATES}
-BEYOND, WITHIN = 'beyond_replicate_variation', 'within_replicate_variation'
-# the same rule on the split halves alone (pair_contrast: no real replicate pair in the threshold): what was exceeded is
-# counting noise, so the line never says replicate variation
+# pair_contrast's codes for the split halves alone (no real replicate pair in the threshold): the card gives them their
+# own described line (split-half counting noise), never on the comparison line
 BEYOND_HALVES, WITHIN_HALVES = 'beyond_split_half_noise', 'within_split_half_noise'
-BEYONDS, WITHINS = (BEYOND, BEYOND_HALVES), (WITHIN, WITHIN_HALVES)
-# D6: the card says which side of the rule a verdict is on (beyond / within replicate variation) with the margin and the
-# replicate-pair spread as numbers, and the validity flags; never how strong it is (no clear / marginal / weak words)
-# a combined verdict's classes in the card's words (its glossary entry), and the statuses every such verdict shares
-CLASS_EN = {**{k: w for e in COMBINED.values() for k, w in e['classes'].items()},
-               'uncertain': 'depth seeds disagree', 'not_evaluable': 'not computable', **NO_REPLICATES}
 REPEAT = 200   # a limit longer than this, already stated in full on an earlier card, is named on later cards, not repeated
-SEEDS = 3   # same-depth seeds the rule asks for whenever same depth runs (measures/same_depth.yaml default)
 LABELS = {'window_bp': 'window ', 'tolerance_bp': 'tolerance ', 'flank_bp': 'flank ', 'annotation_resolution_bp': 'at '}
-LEGEND = ('Rule outcome (strict pairwise rule): beyond replicate variation when every cross-condition pair (across) is further apart than every replicate '
-          'pair (within control, within treated), else within replicate variation; the card gives the margin (positive = beyond) '
-          'and the spread of the replicate pairs (the largest minus the smallest replicate pair: how much they disagree with each '
-          "other, not how close the replicates are; column noise of pair_contrast/contrast.tsv; measures/replicate_rule.yaml) as "
-          "numbers, on the scale the card's Scale line names, which is not the scale of the listed numbers when it is a log ratio, "
-          'and no word for how strong an outcome is: compare the two numbers. Within replicate variation means only that the strict '
-          'rule above was not passed: it does not say the quantity did not change. The design-matched test beside it gives the '
-          'effect, its interval, the test over its unit, p with its floor and the BH q. A condition mean is the mean of its samples; '
+LEGEND = ('Each contrast line gives first the design-matched test (the effect, its interval, the test over its unit, p with its '
+          'floor and the BH q, each unit\'s direction), then the described reading condition separation (measures/replicate_rule.yaml; '
+          'columns cross_closest, within_farthest, margin, noise of pair_contrast/contrast.tsv): the closest cross-condition pair and '
+          'the farthest within-condition pair (within control, within treated), their margin (positive = every cross-condition '
+          'pair is further apart than every within-condition pair) and n pairs each, and the within-pair spread (the largest minus '
+          'the smallest within-condition pair), on the scale the card\'s Scale line names, which is not the scale of the listed '
+          'numbers when it is a log ratio. It is a description with no outcome word: it has no direct source (its analogue is the '
+          'reproducibility threshold of Yardimci et al. 2019), and with two samples per condition its order carries no more '
+          'evidence than the exact floor 1/3. A condition mean is the mean of its samples; '
           'the lowest and highest beside it are single samples, never the condition\'s number. '
-          + ''.join(e['legend'] + ' ' for e in COMBINED.values()) + 'On a same-depth line the ranges are over all seeds. Depth '
-          'branches disagree: full depth and same depth both ran and give opposite rule outcomes. Unavailable: the data could not give '
+          + ''.join(e['legend'] + ' ' for e in COMBINED.values()) + 'On a same-depth line the numbers are the range over the seeds. Depth '
+          'branches disagree: full depth and same depth both ran and give opposite classes. Unavailable: the data could not give '
           'that branch at all (e.g. a same-depth draw too shallow to balance), said at the top of the page. In brackets, the '
-          'validity flags of a number: [single sample side] a condition has a single sample, the rule judges it against the '
-          'other side\'s replicate pairs and its own replicate variation is not seen; [n too small to test]; [not computable]; '
+          'validity flags of a number: [single sample side] a condition has a single sample, the within-condition pairs are the '
+          'other side\'s and its own replicate variation is not seen; [n too small to test]; [not computable]; '
           '[not converged] or [orientation unchecked], with how many units the requirement established; [weights recomputed by the engine] '
-          'the number reads a sample whose stored balance was unusable and that the engine rebalanced. Beyond / within '
-          'split-half noise: no side has replicates, the ruler is the difference between two random halves of a sample\'s reads '
-          '(counting noise only, usually far below replicate variation; HiCRep, Yang et al. 2017; Yardimci et al. 2019). No '
-          'replicate pairs: no side the judgment needs has two samples (the numbers are given, nothing to judge them against).')
+          'the number reads a sample whose stored balance was unusable and that the engine rebalanced. [split halves]: no side '
+          'has replicates, the within pair is the difference between two random halves of a sample\'s reads '
+          '(counting noise only, usually far below replicate variation; HiCRep, Yang et al. 2017; Yardimci et al. 2019).')
 
 
 def counted(n, word):
@@ -259,36 +246,6 @@ def _seeds(rows, r):
     return [s for s in rows if s.get('branch') == 'depth' and not _empty(s.get('depth_seed')) and _same(s, r)]
 
 
-def _tier(r):
-    """A pair_contrast row's verdict in the card's words: which side of the replicate rule it is on (beyond / within
-    replicate variation, or split-half noise), seeds disagreeing, not computable; with the validity flags of the row
-    (a single-sample side, n too small to test). No strength word (D6): the margin and the spread are printed as numbers."""
-    said = _tier_words(r)
-    # a side with a single sample (pair_contrast `evidence`): the verdict stands on the other side's replicates
-    if r['verdict'] not in (*NO_REPLICATES, BEYOND_HALVES, WITHIN_HALVES) and not _singles(r) \
-            and not _empty(r.get('evidence')):
-        said += ' [single sample side]'   # who: once per card, in the notes
-    return said
-
-
-def _tier_words(r):
-    v = r['verdict']
-    if v == 'not_evaluable':   # which pairs have no value and why (pair_contrast `missing`), when the table says
-        return 'not computable' + ('' if _empty(r.get('missing')) else f" ({r['missing']})")
-    if v in NO_REPLICATES:
-        return NO_REPLICATES[v]
-    if v == 'uncertain':
-        return 'depth seeds disagree'
-    if v in (BEYOND_HALVES, WITHIN_HALVES):   # the ruler is counting noise only (pair_contrast)
-        return HALVES_BEYOND_WORDS if v == BEYOND_HALVES else HALVES_WITHIN_WORDS
-    if v == BEYOND and _singles(r):
-        # a side has one sample (pair_contrast single_sides; an older table: its evidence)
-        return f"beyond replicate variation on one side only [single sample: {_one_side(r)}]"
-    if v == BEYOND:
-        return 'beyond replicate variation' + (' [one within-condition replicate pair: no spread]' if _empty(r.get('noise')) else '')
-    return 'within replicate variation'
-
-
 def _names(text):
     return [x.strip() for x in str(text or '').split(',') if x.strip()]
 
@@ -312,14 +269,6 @@ def _one_side(r):
 NO_NUMBERS = ('class', 'verdict')   # a measure whose unit is a class or a verdict lists no number of its own
 
 
-def _read_branch(branch, other, why):
-    """Which branch is the main read when both ran (the plan's choice, measures/same_depth.yaml: the main number reads
-    the branch the plan chose, the other beside it) and why: said inside every depth-disagreement line, so that two
-    verdicts are not left side by side with no word on which one the card reads (Rao, 2026-11-16)."""
-    return (f"the plan's main read is {BRANCH_EN[branch]}{f' ({why})' if why else ''}, {BRANCH_EN[other]} stands beside it, "
-            f"so neither is a settled answer")
-
-
 def position_source(params):
     """The card line (registry card_position_source: true) naming where this run's boundary positions came from, read
     from the run's own parameters (registered_sample_boundaries, registered_boundary_source): K8 asked for "the control
@@ -341,23 +290,25 @@ def position_source(params):
 def depth_per_measure(catalog):
     """The card line (registry card_depth_table: true) that answers "should I downsample?": which measures the plan's
     depth rule compares at equal depth, read from each measure's registry (depth_sensitive, equal_depth_definition)."""
-    sensitive, insensitive, defined, full = [], [], [], []
+    counts, sensitive, insensitive, defined, full = [], [], [], [], []
     for name, m in sorted(catalog.registry().items()):
         if m.get('kind', 'measure') != 'measure':
             continue
         if m.get('equal_depth_definition'):
             defined.append(name)
         elif (m.get('depth_sensitive') or {}).get('sensitive'):
-            sensitive.append(name)
+            (counts if m['depth_sensitive'].get('default_draws') else sensitive).append(name)
         elif m.get('depth_sensitive'):
             insensitive.append(name)
         else:
             full.append(name)
-    return ('Depth per measure (the engine decides, per measure, no downsampling by hand): declared depth-sensitive, '
-            'compared at equal depth (three seeds) when the plan\'s depth rule finds the depth differences of the compared '
-            'pairs beyond those of the replicates, else at full depth: ' + ', '.join(sensitive)
-            + '; declared not depth-sensitive (read at full depth; the equal-depth number beside it when a depth-sensitive '
-            'measure of its family makes the plan draw): ' + ', '.join(insensitive)
+    return ('Depth per measure (no downsampling by hand): counts of called features, read at equal depth by default '
+            'whenever the compared depths differ (one draw, full depth beside it): ' + ', '.join(counts)
+            + '; declared depth-sensitive, read at full depth with the '
+            'compared samples\' cis contacts and depth ratios stated, compared at equal depth when the call turns the '
+            'family\'s seeds on: ' + ', '.join(sensitive)
+            + '; declared not depth-sensitive (read at full depth; the equal-depth number beside it when the call turns '
+            'its family\'s seeds on): ' + ', '.join(insensitive)
             + '; computed at equal depth by definition, whatever the depths: ' + ', '.join(defined)
             + '; full depth only (no equal-depth reading): ' + ', '.join(full) + '.')
 
@@ -406,17 +357,16 @@ LABEL_CHECKS = ('sample_grouping', 'condition_separation')
 
 
 def _labels_unchecked(made, names, n_conditions):
-    """One line on top of the page when every judged comparison is within replicate variation and nothing in the run compares
-    the sample labels with the maps: a wrong label gives that page too (11-15: two samples swapped between control and
-    treated read within replicate variation on every boundary card; the SCC label check named the swap on the run
-    that had it). A state of the run, said; nothing is withheld."""
-    judged = [n for n in names if made[n].get('within_only') is not None]
-    if n_conditions < 2 or not judged or not all(made[n]['within_only'] for n in judged) \
-            or any(n in names for n in LABEL_CHECKS):
+    """One line on top of the page when the run compares conditions and nothing in it compares the sample labels with the
+    maps (sample_grouping, condition_separation): a state of the run, said whatever the comparisons read (T8b R08: no
+    longer gated on every comparison being within replicate variation). 11-15: two samples swapped between control and
+    treated were named by the SCC label check on the run that had it."""
+    judged = [n for n in names if made[n].get('compares')]
+    if n_conditions < 2 or not judged or any(n in names for n in LABEL_CHECKS):
         return []
-    return [f"Labels not checked this run: all {len(judged)} judged measures are within replicate variation, and no measure here "
-            "compares the sample labels with the maps. A wrong label reads the same way (the mislabelled sample widens "
-            "the replicate pairs); sample_grouping checks the labels on the same samples (its labels line).", '']
+    return [f"Labels not checked this run: no measure here compares the sample labels with the maps (measures comparing "
+            f"conditions: {len(judged)}). A mislabelled sample widens the within-condition pairs and narrows the separation; "
+            "sample_grouping checks the labels on the same samples (its labels line).", '']
 
 
 # the labels line's statuses that put a line on top of the page: a relabelling every SCC reading agrees on, or sample
@@ -529,81 +479,53 @@ def _by_condition(brief, several):
     return [f"- {who}: " + '; '.join(f'{i} {said}' if i else said for i, said in parts) for who, parts in groups.items()]
 
 
+# a combined row's statuses that are facts, not classes (no field source defines recovery classes: T8b, D151): said
+# in words; every other status is an internal code and the line gives the numbers
+SIGN_VARIES = 'the sign of the margin varies over the depth seeds'
+COMBINED_FACTS = {'not_evaluable': 'not computable', 'margin_sign_varies_over_seeds': SIGN_VARIES, 'uncertain': SIGN_VARIES,
+                  **NO_REPLICATES}
+
+
+def _side(r, side, name):
+    """One side of a combined row: `vs <name>: mean difference m [lo–hi over n cross-condition pairs], margin x`."""
+    mean, lo, hi, n = (r.get(f'{k}_to_{side}') for k in ('mean', 'min', 'max', 'n_pairs'))
+    numbers = '' if _empty(mean) else f"mean difference {num(mean)}"
+    if numbers and not _empty(lo) and not _empty(hi):
+        numbers += f" [{num(lo)}–{num(hi)}" + (f" over {num(n)} cross-condition pairs]" if not _empty(n) else ']')
+    margin = r.get(f'margin_to_{side}')
+    numbers += ('' if _empty(margin) else (', ' if numbers else '') + f"margin {num(margin)}")
+    return f"vs {name}: {numbers or MISSING}"
+
+
 def _classed(rows, branch, other, why=None):
+    """A combined verdict (recovery_status) as numbers (T8b R05): against the reference and against the treated condition,
+    the mean cross-condition difference with its range and the condition-separation margin; no class word, since no
+    field source defines recovery classes. The recovered fraction is recovery_range's line beside it. A status that is a
+    fact (no replicates, not computable, margin sign varies over seeds) is said; the other depth branch is given by its
+    own numbers."""
     lines, brief, notes, weak_texts = [], [], set(), []
     several = len({r['analysis'] for r in rows}) > 1
     for r in _combined(rows, branch):
-        line = (f"- {_who(r, several)}: {CLASS_EN.get(r['status'], r['status'])} | vs reference {PAIR.get(r['verdict_to_reference'], r['verdict_to_reference'])}"
-                f" (margin {num(r['margin_to_reference'])}); vs treated {PAIR.get(r['verdict_to_treated'], r['verdict_to_treated'])}"
-                f" (margin {num(r['margin_to_treated'])})")
+        ref, trt = r.get('reference_condition') or 'the reference', r.get('treated_condition') or 'the treated condition'
+        said = f"{_side(r, 'reference', ref)}; {_side(r, 'treated', trt)}"
+        fact = COMBINED_FACTS.get(r.get('status'))
+        if fact:
+            said += f" ({fact})"
         seeds = _seeds(rows, r) if branch == 'depth' else []
         if len(seeds) > 1:
-            same = all(s['status'] == r['status'] for s in seeds)
-            line += f" ({len(seeds)} seeds, class {'the same' if same else 'differs'})"
-            if not same:
-                notes.add('the depth seeds disagree')
+            span = lambda side: [float(s[f'margin_to_{side}']) for s in seeds if not _empty(s.get(f'margin_to_{side}'))]
+            ranges = [f"{side} {num(min(v))}–{num(max(v))}" for side, v in (('vs reference', span('reference')),
+                                                                             ('vs treated', span('treated'))) if v]
+            said += f" ({len(seeds)} seeds; margin " + ', '.join(ranges) + ')' if ranges else f" ({len(seeds)} seeds)"
         twin = [o for o in _combined(rows, other) if _same(o, r)]
         if twin:
-            same = twin[0]['status'] == r['status']
-            line += f" | {BRANCH_EN[other]} {'the same' if same else CLASS_EN.get(twin[0]['status'], twin[0]['status'])}"
-            if not same:
-                notes.add('the two depth branches give different classes')
+            said += (f" | {BRANCH_EN[other]}: {_side(twin[0], 'reference', ref)}; {_side(twin[0], 'treated', trt)}")
         weak = '' if _empty(r.get('evidence')) else ' [single sample side]'
         weak_texts += [r['evidence']] if weak else []
-        lines.append(line + weak)
-        if 'strength' in r and not _empty(r.get('strength')):
-            brief.append((r, _class_said(r, twin[0] if twin else None, branch, other, why) + weak))
-            continue
-        said = (f"{CLASS_EN.get(r['status'], r['status'])} (vs reference {PAIR.get(r['verdict_to_reference'], r['verdict_to_reference'])}"
-                f", vs treated {PAIR.get(r['verdict_to_treated'], r['verdict_to_treated'])}")
-        if twin and twin[0]['status'] != r['status']:
-            said += f"; {BRANCH_EN[other]} {CLASS_EN.get(twin[0]['status'], twin[0]['status'])}"
-        brief.append((r, said + ')'))
+        lines.append(f"- {_who(r, several)}: {said}{weak}")
+        brief.append((r, said + weak))
     notes |= set(_weak_note(weak_texts))
     return lines, _by_condition(brief, several), notes
-
-
-NOT_A_CLASS = ('uncertain', 'not_evaluable', 'no_replicates')   # statuses that give no class
-
-
-def _class_said(r, twin, branch, other, why=None):
-    """A combined verdict's class in the card's words with the margins it rests on; a margin below its replicate-pair
-    spread is named as data (its `strength` marginal), a single-sample side as a flag; no strength word (D6). When the other depth branch gives another class: both classes with what each rests on
-    (its verdicts against the reference and against the treated condition) and which branch the plan reads
-    (_read_branch); when one of the two gives no class at all (no replicates: nothing to judge against), it is said so
-    and is not called a disagreement (Rao, 2026-11-16: a same-depth "weak evidence, no replicates" beside a full-depth
-    class was read as two opposing verdicts)."""
-    v = lambda x, side: {BEYOND: 'beyond', WITHIN: 'within', BEYOND_HALVES: 'beyond split-half noise only',
-                         WITHIN_HALVES: 'within split-half noise'}.get(x[f'verdict_to_{side}'], x[f'verdict_to_{side}'].replace('_', ' '))
-    basis = lambda x: (f"vs reference {v(x, 'reference')}, margin {num(x['margin_to_reference'])}; "
-                       f"vs treated {v(x, 'treated')}, margin {num(x['margin_to_treated'])}")
-    parts = basis(r)
-    cls = CLASS_EN.get(r['status'], r['status'])
-    if r['strength'] == 'marginal':
-        # data, not a grade (D6): which margin is smaller than its replicate-pair spread
-        which = ' and '.join(x for x, side in (('vs reference', 'reference'), ('vs treated', 'treated'))
-                             if r.get(f'strength_to_{side}') == 'marginal')
-        base = f"{cls} ({parts}; margin {which} below its replicate-pair spread)"
-    elif r['strength'] == 'weak':   # a verdict with a single-sample side on its split halves
-        base = f"{cls} [single sample side] ({parts})"
-    else:
-        base = f"{cls} ({parts})"
-    if twin is None or twin['status'] == r['status']:
-        return base
-    cls2 = CLASS_EN.get(twin['status'], twin['status'])
-    mine, theirs = r['status'] not in NOT_A_CLASS, twin['status'] not in NOT_A_CLASS
-    if mine and theirs:
-        return (f"{DISAGREE}: {BRANCH_EN[branch]} says {cls} ({parts}); {BRANCH_EN[other]} says {cls2} ({basis(twin)}); "
-                f"the class depends on sequencing depth; {_read_branch(branch, other, why)}")
-    read = f"the plan's main read is {BRANCH_EN[branch]}" + (f" ({why})" if why else '')
-    if mine:   # the other branch gives no class: nothing to disagree with
-        return (f"{base}; {read}; {BRANCH_EN[other]} beside it gives no class ({cls2}), which is not a disagreement: "
-                f"it has nothing to judge against")
-    if theirs:   # the plan's branch gives no class, the other does
-        return (f"{base}; {read}, so the class is not given; {BRANCH_EN[other]} beside it says {cls2} ({basis(twin)}), which "
-                f"the plan did not choose: it describes the samples at their own sequencing depth, not the main answer, and it "
-                f"does not contradict the branch that gives no class")
-    return base
 
 
 # The tool's full name as the agent has it: the MCP server is registered as "hicagent" (bench/harness/chain_run.py), so a
@@ -774,7 +696,6 @@ def _is_reference(who, reference):
 BRANCH_EN = {'main': 'full depth', 'depth': 'same depth'}
 # full depth and same depth both ran and give opposite verdicts (or classes of a combined verdict): the item is not read either way.
 # Not "unavailable", which is kept for a branch the data could not give at all (receipt["unavailable"])
-DISAGREE = 'depth branches disagree'
 
 
 class _ReadingGroup:
@@ -849,10 +770,10 @@ def _reading_lines(m, items, root, catalog, params):
             elif 'clear' in spec:
                 said = tally   # the rows of each reading, counted (D6: no clear / not clear word)
             elif len(counts) == 1:
-                said = next(iter(counts)) + (f' ({seeds} seeds agree)' if seeds > 1 else f' ({n} rows agree)' if n > 1 else '')
+                said = next(iter(counts)) + (f' (the same in all {seeds} seeds)' if seeds > 1 else f' (the same in all {n} rows)' if n > 1 else '')
             else:
                 said = f"not consistent ({tally})"
-                notes.add('the depth seeds disagree' if seeds > 1 else 'the rows of one line read differently')
+                notes.add('the depth seeds read differently' if seeds > 1 else 'the rows of one line read differently')
             details = reading.details()
             own.append(f"- {who + ': ' if who else ''}{spec['label']} {said}" + (f" ({'; '.join(details)})" if details else ''))
             same.append((who, said) if who and not details else None)
@@ -902,6 +823,18 @@ def _whose(members, reference):
 AXIS_NOTE_CAP = 6   # regions named in the axis line (the pc1_orientation check caps its list the same way)
 
 
+def _orientation_line(rows):
+    from hicagent.asset_api import orientation_reading
+
+    reading = orientation_reading(
+        dict(sample=r.get('sample'), region=r['region'], rho=r['rho_orientation'], n=r.get('n_orientation_bins'),
+             basis={'gc': 'GC', 'gene_density': 'gene density'}.get(r.get('orientation_track'), r.get('orientation_track')),
+             abs_rho_e2=r.get('abs_rho_e2'))
+        for r in rows if 'rho_orientation' in r
+    )
+    return [f'Rests on E1 orientation. {reading}'] if reading else []
+
+
 def _axis_line(m, items, root, checks, seen):
     """The compartment reading block's line for regions whose E1 was not the first vector (compartment_orientation's
     axis_reason e1_off_axis_taken or e1_dominated_taken, with the sentence of its axis_note), whatever was planned: the agent learns it on the
@@ -914,25 +847,23 @@ def _axis_line(m, items, root, checks, seen):
     if not path or not path.is_file():
         return []
     every = [r for r in _stream(path) if r.get('branch') in (None, '', 'main')]
+    reading = _orientation_line(every)
     rows = [r for r in every if r.get('axis_reason') in AXIS_TAKEN]
     differs = _axis_differs(every)
-    if not rows and not differs:
-        return []
-    # TEXT-DRAFT (E1 lane): the wording of the axis line
     if not rows:
-        return _axis_differs_line(differs, seen, m)
+        return reading + _axis_differs_line(differs, seen, m)
     if any(c.get('check') == 'pc1_orientation' and c.get('in_selection', True) and 'Axis not E1' in (c.get('summary') or '')
            for c in checks or ()):
-        return ([f'Axis not E1 in {counted(len(rows), "region")}: named in the pc1_orientation check line (run-time checks).']
+        return (reading + [f'Axis not E1 in {counted(len(rows), "region")}: named in the pc1_orientation check line (run-time checks).']
                 + _axis_differs_line(differs, seen, m))
     if 'axis_line' in seen:
-        return ([f"Axis not E1 in {counted(len(rows), 'region')}: named on the card of {seen['axis_line']}."]
+        return (reading + [f"Axis not E1 in {counted(len(rows), 'region')}: named on the card of {seen['axis_line']}."]
                 + _axis_differs_line(differs, seen, m))
     seen['axis_line'] = m['measure']
     several = len({r['sample'] for r in rows}) > 1
     said = '; '.join(f"{r['region']}" + (f" ({r['sample']})" if several else '') + f": {r['axis_note']}"
                      for r in rows[:AXIS_NOTE_CAP]) + (f'; and {len(rows) - AXIS_NOTE_CAP} more' if len(rows) > AXIS_NOTE_CAP else '')
-    return ([f'Axis not E1 in {counted(len(rows), "region")} (orientation table: compartment_orientation/orientation.tsv): {said}']
+    return (reading + [f'Axis not E1 in {counted(len(rows), "region")} (orientation table: compartment_orientation/orientation.tsv): {said}']
             + _axis_differs_line(differs, seen, m))
 
 
@@ -977,7 +908,9 @@ def _e1_line(m, items, root, params, samples):
     item = _item(items, spec['table']) if spec.get('table') else None
     rows = _stream(Path(root) / item['path']) if item and (Path(root) / item['path']).is_file() else ()
     members = _track_samples(spec, samples or {}, rows, reference) if spec.get('track') else None
-    track = {'gc': 'GC', 'gene_density': 'gene density'}.get(params.get('orientation_track'))
+    track = {'assembly_gc': 'assembly GC', 'gc': 'GC', 'gene_density': 'gene density'}.get(params.get('orientation_track'))
+    if params.get('orientation_track') == 'registered_signal':
+        track = 'registered signal ' + ', '.join(params.get('orientation_signal_sets') or [])
     phasing = f' phased by {track}' if track else ''
     return ['E1 used: ' + spec['says'].replace('{pooled}', _whose(members, reference)).replace('{phasing}', phasing)]
 
@@ -1299,10 +1232,11 @@ FLAG_WORDS = {
     'n_too_small_for_test': 'n too small to test',
     'outside_replicate_range': "outside the other side's replicate range",
     'within_replicate_range': "within the other side's replicate range",
-    'unit_positions_not_replicates': 'the test counts positions of pooled maps, not replicates',
+    'unit_positions_not_replicates': "the test counts positions (mean of the condition's samples)",
     'p_floor_above_alpha': 'the smallest p this design can give is above 0.05',
     'split_half_only': 'the noise ruler is the split halves alone (counting noise)',
     'declared_pairs_partial': 'only some samples have a declared control pair',
+    'pair_flips_preserve_strata': 'pair swaps preserve condition counts within each stratum',
     'not_evaluable': 'not computable',
     'no_finite_values': 'not computable (no finite value)',
     'log2_ratio_needs_positive_values': 'not computable (a log2 ratio needs positive values)',
@@ -1321,13 +1255,13 @@ DESCRIPTIVE = {'no_sample_column': 'one pooled value (no sample column)', 'no_co
                'across_pairs': 'the mean of the cross-condition pairs ending in this condition',
                'no_pairs_of_this_condition': 'no pair of this condition'}
 # flags said on lines of their own (the headline order and extremes, the companion readings)
-QUIET_FLAGS = ('rank:', 'extreme:', 'reading_direction_differs:', 'reading_verdict_differs:', 'reading_order_differs:', 'not_robust:',
+QUIET_FLAGS = ('rank:', 'extreme:', 'reading_direction_differs:', 'reading_order_differs:',
                'left_out:', 'replicate:')
 EFFECT_WORDS = {'log2_ratio': 'log2 ratio', 'difference': 'difference', 'fold': 'fold over the null'}
-TEST_WORDS = {'rank_sum_positions': 'rank-sum over positions of pooled maps', 'rank_sum_samples': 'exact rank-sum over samples',
+TEST_WORDS = {'rank_sum_positions': 'rank-sum', 'rank_sum_samples': 'exact rank-sum',
               'replicate_permutation': 'replicate permutation', 'distance_permutation': 'distance permutation',
-              'sign_flip': 'sign-flip over declared pairs', 'van_elteren': 'van Elteren (stratified rank-sum)',
-              'none': 'no test'}
+              'sign_flip': 'sign-flip', 'van_elteren': 'van Elteren (stratified rank-sum)',
+              'partially_paired_permutation': 'restricted permutation'}
 SUMMARY_LINES = 12   # lines of one block (one quantity's levels, or the per-region tests) a full card prints; the rest by path
 SUMMARY_BRIEF = 4    # the same on the first screen
 
@@ -1381,6 +1315,14 @@ def _flags(row):
 
 
 def _flag_words(flag):
+    if flag.startswith('positions_dropped_nonfinite:'):
+        ref, _, cond = flag.partition(':')[2].partition('/')
+        if ref and cond:
+            return f'positions with missing or non-finite sample values dropped (reference {ref}, condition {cond})'
+    if flag.startswith('positions_dropped_nonpositive:'):
+        ref, _, cond = flag.partition(':')[2].partition('/')
+        if ref and cond:
+            return f'positions with non-positive condition means dropped for the log2 ratio (reference {ref}, condition {cond})'
     if flag.startswith('quality_unchecked:'):
         # k/n or no_units: the units of the samples a requirement checked and the ones that passed (operators/measure_summary.py)
         _, fact, share = (flag.split(':') + ['', ''])[:3]
@@ -1696,24 +1638,76 @@ def _today_row(row):
     """The summary row as pair_contrast's verdict row (_tier): today_* cells and the single-sample sides from n per side."""
     singles = [c for c, n in ((row.get('reference'), row.get('n_ref')), (row.get('condition'), row.get('n_cond')))
                if c and not _empty(n) and float(n) == 1]
-    return {'verdict': row.get('today_verdict') or '', 'strength': row.get('today_strength') or '',
+    return {'verdict': row.get('today_verdict') or '',
             'noise': '' if _empty(row.get('today_noise')) else row['today_noise'], 'single_sides': ', '.join(singles),
             'split_sides': row.get('condition') if 'split_half_only' in _flags(row) else '',
             'reference_condition': row.get('reference') or '', 'condition': row.get('condition') or '',
             'evidence': ' and '.join(singles)}
 
 
-def _today(row):
-    """The verdict pair_contrast writes today, in the card's words (_tier); '' when the row carries none."""
-    return _tier(_today_row(row)) if row.get('today_verdict') else ''
-
-
 def _today_margin(rows):
     margin, noise = _seed_span(rows, 'today_margin'), _seed_span(rows, 'today_noise')
     if not margin:
         return ''
-    word = 'split-half spread' if rows[0].get('today_verdict') in (BEYOND_HALVES, WITHIN_HALVES) else 'replicate-pair spread'
+    word = 'split-half spread' if rows[0].get('today_verdict') in (BEYOND_HALVES, WITHIN_HALVES) else 'within-pair spread'
     return f"margin {margin}" + (f"; {word} {noise}" if noise else '')
+
+
+SEPARATION = 'condition separation'   # the described reading of the replicate rule (measures/replicate_rule.yaml)
+
+
+def _separation(rows):
+    """The described reading "condition separation" of one contrast (pair_contrast through the summary's today_* cells):
+    the closest cross-condition pair, the farthest within-condition pair, their margin and n pairs each, as numbers (the
+    seeds' cells as spans). No outcome word: printed after the primary row. '' when the row carries none."""
+    r = rows[0]
+    v = r.get('today_verdict') or ''
+    if not v:
+        return ''
+    if v == 'not_evaluable':
+        return f"{SEPARATION}: not computable (within-condition or cross-condition pairs missing)"
+    if v in NO_REPLICATES:
+        return f"{SEPARATION}: no within-condition pair (each side it reads has one sample) [n too small to test]"
+    if v in (BEYOND_HALVES, WITHIN_HALVES):   # split halves alone: a described line of its own, never on the comparison line
+        return ''
+    closest, farthest = _seed_span(rows, 'today_cross_closest'), _seed_span(rows, 'today_within_farthest')
+    margin, spread = _seed_span(rows, 'today_margin'), _seed_span(rows, 'today_noise')
+    halves = False
+    within = 'within-condition pair'
+    parts = ([f"closest cross-condition pair {closest}", f"farthest {within} {farthest}"] if closest and farthest else [])
+    if margin:
+        parts.append(f"margin {margin}")
+    said = ', '.join(parts)
+    n_x, n_w = _seed_span(rows, 'today_n_across'), _seed_span(rows, 'today_n_within')
+    if n_x and n_w:
+        said += f"; {n_x} cross, {n_w} within pairs"
+    if spread:
+        said += f"; {'split-half' if halves else 'within-pair'} spread {spread}"
+    t = _today_row(r)
+    flag = f" [single sample side: {_one_side(t)}]" if _singles(t) else ''
+    return f"{SEPARATION}: {said or 'no numbers'}{flag}"
+
+
+def _split_half(rows):
+    """The described reading "split-half counting noise" of a contrast whose only within pair is the two random halves of
+    a sample's reads (pair_contrast beyond / within split-half noise): the half pair's distance and the closest
+    cross-condition pair, as numbers; '' otherwise. Printed on a line of its own, never on the comparison line."""
+    r = rows[0]
+    if r.get('today_verdict') not in (BEYOND_HALVES, WITHIN_HALVES):
+        return ''
+    d_h, closest = _seed_span(rows, 'today_within_farthest'), _seed_span(rows, 'today_cross_closest')
+    sides = ' and '.join(x for x in (r.get('reference'), r.get('condition')) if x)
+    return (f"split-half counting noise of {sides}: {d_h or MISSING} (two random halves of one sample's reads: half depth, "
+            f"counting noise only, not replicate variation)" + (f"; closest cross-condition pair {closest}" if closest else ''))
+
+
+def _test_name(row, p):
+    test = row.get('test') or ''
+    if test == 'source':
+        return row.get('test_source') or "the operator's own test"
+    if test and test != 'none':
+        return TEST_WORDS.get(test, test.replace('_', ' '))
+    return 'test' if p and row.get('unit') else ''
 
 
 def _test_text(rows):
@@ -1729,12 +1723,10 @@ def _test_text(rows):
         lo, hi = _seed_span(rows, 'ci_low'), _seed_span(rows, 'ci_high')
         level = '' if _empty(r.get('ci_level')) else f", {num(r['ci_level'])} interval"
         parts.append(f"effect {effect}{f' ({kind})' if kind else ''}" + (f" [{lo}, {hi}{level}]" if lo and hi else ''))
-    test, unit = r.get('test') or '', r.get('unit') or ''
-    if test == 'source':
-        parts.append((r.get('test_source') or "the operator's own test") + (f" over {unit}" if unit else ''))
-    elif test and test != 'none':
-        parts.append(TEST_WORDS.get(test, test.replace('_', ' ')) + (f" over {unit}" if unit else ''))
+    unit = r.get('unit') or ''
     p = _seed_span(rows, 'p')
+    if test := _test_name(r, p):
+        parts.append(test + (f" over {unit}" if unit else ''))
     if p:
         floor = _seed_span(rows, 'p_floor')
         parts.append(f"p {p}" + (f" (floor {floor})" if floor else ''))
@@ -1742,9 +1734,18 @@ def _test_text(rows):
         if q and not _empty(r.get('m')) and float(r['m']) > 1:
             parts.append(f"BH q {q} over {num(r['m'])}")
     else:
-        parts.append('no test')
+        floor = _seed_span(rows, 'p_floor')
+        parts.append('no test' + (f" (the lowest p this design can give is {floor})" if floor else ''))
     if not _empty(r.get('n_ref')) or not _empty(r.get('n_cond')):
         parts.append(f"n {num(r.get('n_ref') or '')} vs {num(r.get('n_cond') or '')}")
+    if not _empty(r.get('n_matched_pairs')):
+        pairs = _seed_span(rows, 'n_matched_pairs')
+        unmatched = _seed_span(rows, 'n_unmatched_samples')
+        parts.append(f"{pairs} matched {'pair' if pairs == '1' else 'pairs'}, "
+                     f"{unmatched} unmatched {'sample' if unmatched == '1' else 'samples'}")
+    if r.get('directions'):     # each unit's own effect: the direction count, and the effects themselves when there is no test
+        each = '' if p or _empty(r.get('unit_effects')) else f" ({str(r['unit_effects']).replace(';', ', ')})"
+        parts.append(f"{unit or 'units'}: {r['directions']}{each}")
     if not _empty(r.get('n_draws')):
         parts.append(f"{num(r['n_draws'])} draws")
     return _with_validity(', '.join(parts), rows, 'effect')
@@ -1752,8 +1753,9 @@ def _test_text(rows):
 
 def _who_of(labels, r, several_kinds):
     who = [f"{r['reference']}→{r.get('condition') or ''}" if r.get('reference') else _condition(r, _spec_of(labels, r))]
-    if r.get('stratum'):
-        who.append(f"cohort {r['stratum']}")
+    if r.get('stratum'):     # a cohort, a batch (batch=<b>) or both (<cohort>|batch=<b>)
+        who.append(' '.join(x.replace('batch=', 'batch ') if x.startswith('batch=') else f"cohort {x}"
+                            for x in str(r['stratum']).split('|')))
     who += [_scope(r), _region(r, _spec_of(labels, r))]
     if r.get('target'):
         who.append(f"target {r['target']}")
@@ -1800,25 +1802,27 @@ def _contrast_lines(labels, summary, branch, other, raw=None):
         if not merged[0].get('today_verdict'):
             tests.append(_pointed(f"- {who}: {test}", labels, group, raw))
             continue
-        said = {_today(x) for x in group if x.get('today_verdict')}
-        words = _today(merged[0])
-        if len(said) > 1:
-            notes.add('the depth seeds disagree')
-        margin = _today_margin(group)
-        line = f"- {who}: {words}" + (f" ({margin})" if margin else '')
+        separation = _separation(group)
+        line = f"- {who}: {test}" + (f" | {separation}" if separation else '')
         seeds = sorted({_seed(x) for x in group if _seed(x)})
         if len(seeds) > 1:
-            line += f" ({len(seeds)} seeds{', agree' if len(said) == 1 else ', disagree'})"
+            line += f" ({len(seeds)} seeds: the numbers are their range)"
         twin = [x for x in theirs.get(key, []) if x.get('today_verdict')]
         if twin:
-            other_said = _today(([x for x in twin if not _seed(x)] or twin)[0])
-            line += f" | {BRANCH_EN[other]} {'the same' if other_said == words else other_said}"
-            if other_said != words:
-                notes.add('the two depth branches give different verdicts')
+            effect = _seed_span(twin, 'effect')
+            if effect:
+                line += f" | {BRANCH_EN[other]} effect {effect}"
+                mine_e = [float(x['effect']) for x in group if not _empty(x.get('effect'))]
+                their_e = [float(x['effect']) for x in twin if not _empty(x.get('effect'))]
+                if mine_e and their_e and (min(mine_e) > 0 > max(their_e) or max(mine_e) < 0 < min(their_e)):
+                    notes.add('the two depth branches give effects of opposite sign')
         r = merged[0]
         details = ' '.join(x for x in (summary.paths.get('contrasts', ''), f"reading={r.get('reading') or 'primary'}",
                                        f"quantity={r.get('quantity')}", f"condition={r.get('condition')}") if x)
-        verdicts.append(_pointed(line + f" | {test} | details: {details}", labels, group, raw))
+        verdicts.append(_pointed(line + f" | details: {details}", labels, group, raw))
+        halves = _split_half(group)
+        if halves:
+            verdicts.append(f"  {halves}")
     return verdicts, tests, notes
 
 
@@ -1857,6 +1861,7 @@ def _order_of(condition):
 
 def _single_no_value(r):
     """A condition of one sample with no value: the "Summary note" of the primary's levels counts it, once, with the table's reason."""
+    # library choice [A490]
     return 'no_finite_values' in _flags(r) and not _empty(r.get('n')) and float(r['n']) == 1 and bool(r.get('condition'))
 
 
@@ -1877,12 +1882,15 @@ def _depth_dependence_text(rule, group):
             f"{f' ({len(draws)} seeds)' if len(draws) > 1 else ''}; the equal-depth count is below {float(rule['below']):.3g} of the full-depth count")
 
 
-def _level_lines(labels, summary, branch, other, reference, raw=None, collapse_singles=False):
+def _level_lines(labels, summary, branch, other, reference, raw=None, collapse_singles=False, *, rank=None):
     """(blocks, heads): the levels of one reading, a block per quantity (in the order the summary has them; a `beside`
     quantity joins the line of the quantity before it), a line per condition, scope and region, lines with a value before
     lines with none (the reference first inside each), the other branch beside the card's when both ran. collapse_singles
     (the primary, whose Summary note counts them): a one-sample condition with no value gets no line of its own.
+    The declared rank quantity's lines are sorted by descending value on the card's branch.
     heads: [(who, {label: (number, table)})] of the region-less lines."""
+    from hicagent.asset_api import level_preview_order
+
     rows = summary.levels
     if not rows:
         return [], []
@@ -1905,7 +1913,14 @@ def _level_lines(labels, summary, branch, other, reference, raw=None, collapse_s
         lines = []
         groups = _group(mine, LEVEL_LINE)
         valueless = lambda g: all(_empty(x.get('value')) for x in g)
-        for key in sorted(groups, key=lambda k: (valueless(groups[k]), not _is_reference(k[0], reference), _order_of(k[0]))):
+        ordered = sorted(groups, key=lambda k: (valueless(groups[k]), not _is_reference(k[0], reference), _order_of(k[0])))
+        if rank and kind[1] == rank:
+            def rank_group(key):
+                on = [r for r in groups[key] if _row_branch(r) == branch]
+                return min(level_preview_order(r, rank) for r in on or groups[key])
+
+            ordered.sort(key=rank_group)
+        for key in ordered:
             group = groups[key]
             r = group[0]
             if collapse_singles and not both and all(_single_no_value(x) for x in group if _row_branch(x) == branch):
@@ -2021,10 +2036,9 @@ def _pair_ident(r):
 
 def _direction_lines(m, summary, branch):
     """One line per condition for each axis that declares `compare_direction: true`: where a companion reading moves the other way
-    from the primary, both directions are named with whether each lies inside the replicate spread. Not gated by the replicate band
-    (the "Rests on" comparison stays quiet when both rows are within it): when the quantity is defined by a formula, a direction that
-    depends on the formula is said even where neither is beyond the spread. The genome row (no region) of each condition is named,
-    the rows of the regions counted."""
+    from the primary, both directions are named by their readings' names, each with its condition-separation margin when the
+    row has one (none with a single map per side: then the change alone is said; page-wave2 #24). The genome row (no
+    region) of each condition is named, the rows of the regions counted."""
     out = []
     for axis, spec in ((m or {}).get('readings') or {}).items():
         if not spec.get('compare_direction'):
@@ -2042,8 +2056,7 @@ def _direction_lines(m, summary, branch):
                 if twin is None or first in ('', 'no change') or second in ('', 'no change'):
                     continue
                 by.setdefault(r.get('condition') or '', []).append((r, twin, first != second))
-            inside = lambda x: (' (inside the replicate spread)' if str(x.get('today_verdict') or '').startswith('within')
-                                else ' (beyond the replicate spread)' if x.get('today_verdict') else '')
+            inside = lambda x: (f", margin {num(x['today_margin'])}" if not _empty(x.get('today_margin')) else '')
             for condition, rows in by.items():
                 whole = [x for x in rows if _empty(x[0].get('region') or '')]
                 regions = [x for x in rows if not _empty(x[0].get('region') or '')]
@@ -2053,7 +2066,8 @@ def _direction_lines(m, summary, branch):
                     if differs:
                         name, other = _reading_name(m, axis, None), _reading_name(m, axis, option)
                         parts.append(f"{condition} vs {r.get('reference') or 'the reference'}: {name} {_effect_word(r)}{inside(r)}, "
-                                     f"{other} {_effect_word(twin)}{inside(twin)}; the direction depends on the formula")
+                                     f"{other} {_effect_word(twin)}{inside(twin)}; the direction differs between {name} "
+                                     f"and {other}")
                 if flipped:
                     said = f"{len(flipped)} of {len(regions)} regions move the other way under {_reading_name(m, axis, option)}"
                     parts.append(said if parts else f"{condition}: {said}")
@@ -2067,12 +2081,11 @@ FLAGGED_SHOWN = 4
 
 def _compared(summary, branch, m=None):
     """{(axis, option): {status, detail?, disagrees}} for the "Rests on" line, from the flags the summary sets on the primary
-    contrast rows (reading_direction_differs / reading_verdict_differs / not_robust; today's comparison, moved there). A
+    contrast rows (reading_direction_differs, reading_order_differs: facts about the sign and the order). A
     direction that differs names both directions: "<condition>: down under <primary>, up under <reading>"."""
     out = {}
     primary = [r for r in [*summary.contrasts, *summary.levels] if not _companion(r) and _row_branch(r) == branch]
-    words = {'reading_direction_differs': 'direction changes', 'reading_verdict_differs': 'verdict differs',
-             'reading_order_differs': 'order changes', 'not_robust': 'not robust'}
+    words = {'reading_direction_differs': 'direction changes', 'reading_order_differs': 'order changes'}
     ident = _pair_ident
     for tag in _reading_tags(summary):
         axis, _, option = tag.partition(':')
@@ -2113,11 +2126,12 @@ def _summary_lines(m, summary, branch, other, reference, raw=None):
     headline, the levels, the tests without a verdict, the companion readings, the tests beside the default and the
     leave-outs, each a block naming its summary table; one line for a summary table that was not delivered."""
     labels = _labels(m)
+    rank = (m.get('summary') or {}).get('rank_levels')
     default_unit = m.get('sample_unit') or m.get('unit') or ''
     levels_path, contrasts_path = summary.paths.get('levels', ''), summary.paths.get('contrasts', '')
     primary = summary.only('')
     verdicts, tests, notes = _contrast_lines(labels, primary, branch, other, raw)
-    blocks, heads = _level_lines(labels, primary, branch, other, reference, raw, collapse_singles=True)
+    blocks, heads = _level_lines(labels, primary, branch, other, reference, raw, collapse_singles=True, rank=rank)
     # the readings computed beside the primary: each one's summary, for the order the headline says under it and against it
     beside = {tag: summary.only(tag) for tag in _reading_tags(summary)}
     rest = [x for x in _direction_lines(m, summary, branch)]
@@ -2132,14 +2146,16 @@ def _summary_lines(m, summary, branch, other, reference, raw=None):
         singles = {}
         for r in rows:
             if _row_branch(r) == branch and _single_no_value(r):
-                singles.setdefault(str(r.get('reason') or '').strip(), []).append(r['condition'])
-        for why, conds in singles.items():
+                region = _region(r, _spec_of(labels, r))
+                singles.setdefault((region, str(r.get('reason') or '').strip()), []).append(r['condition'])
+        for (region, why), conds in singles.items():
             conds = list(dict.fromkeys(conds))
             n_single = len(conds)
-            rest.append(f"Summary note: {n_single} {'condition has' if n_single == 1 else 'conditions have'} one sample and no value"
+            subject = f"Summary note for {region}" if region else 'Summary note'
+            rest.append(f"{subject}: {n_single} {'condition has' if n_single == 1 else 'conditions have'} one sample and no value"
                         + (f" ({why})" if why else '') + f": {', '.join(conds)}.")
     tested = [r for r in primary.contrasts if not r.get('today_verdict') and r.get('test') != PER_REPLICATE]
-    rest += _block('Tests without a verdict', tests, contrasts_path, tested, _key(m, tested, 'reading', 'row_kind', 'quantity'))
+    rest += _block('Tests of other contrasts', tests, contrasts_path, tested, _key(m, tested, 'reading', 'row_kind', 'quantity'))
     replicates = [r for r in primary.contrasts if r.get('test') == PER_REPLICATE]
     rest += _block('Per replicate: each replicate of a condition against the reference replicates (descriptive, no test)',
                    _replicate_lines(labels, primary, branch), contrasts_path, replicates,
@@ -2147,14 +2163,15 @@ def _summary_lines(m, summary, branch, other, reference, raw=None):
     for tag in dict.fromkeys(_companion(r) for r in summary.rows() if _companion(r)):
         sub = summary.only(tag)
         v, t, _ = _contrast_lines(labels, sub, branch, other, raw)
-        b, _ = _level_lines(labels, sub, branch, other, reference, raw)
+        b, _ = _level_lines(labels, sub, branch, other, reference, raw, rank=rank)
         order = [] if tag.startswith(('test:', 'leave_out:')) else _headline_lines(m, labels, sub, branch)
         per = _replicate_lines(labels, sub, branch)
-        if tag.startswith('test:'):
+        if tag.endswith(':matched_pairs'):
+            title = 'Matched pairs only'
+        elif tag.startswith('test:'):
             title = f"{tag.split(':', 1)[1].replace('_', ' ')} beside the default test"
         elif tag.startswith('leave_out:'):
-            title = (f"Without {tag.split(':', 1)[1].removeprefix('without_')} (a quality requirement flags the sample; "
-                     "the same summary with it left out)")
+            title = f"Without {tag.split(':', 1)[1].removeprefix('without_')}"
         else:
             unit = _block_unit(sub.levels, default_unit)
             title = f"Reading {tag} (computed beside the primary" + (f"; unit: {unit})" if unit else ')')
@@ -2214,8 +2231,37 @@ def _pairing_from_design(params, summary):
                                for treated, control in c.get('pairs') or []))
     if not pairs:
         return ''
-    return ("paired: each compared sample is judged against its own control (registry paired_control or batch, "
+    return ("paired: each compared sample is judged against its own control (registry paired_control or a shared biological unit; a shared batch is a stratum, not a pairing; "
             f"parameter paired_controls; {{}} compares every pair): {', '.join(pairs)}")
+
+
+def _confounded_from_design(params, summary):
+    """The plan's comparison_design facts that batch and condition cannot be separated (the `design` rule's batch_confounded),
+    one line per comparison this card's contrasts read, as facts: the test cannot tell the batch from the condition there."""
+    design = params.get('comparison_design') or {}
+    if isinstance(design, str):
+        try:
+            design = json.loads(design)
+        except ValueError:
+            design = {}
+    read = {(r.get('reference'), r.get('condition')) for r in summary.contrasts}
+    return [f"- design, {c.get('condition')} vs {c.get('reference')}: {c['batch_confounded']}"
+            for c in design.get('comparisons') or []
+            if c.get('batch_confounded') and (c.get('reference'), c.get('condition')) in read]
+
+
+def _test_unit_lines(summary):
+    """State each comparison's test and unit once, using the same names as the contrast lines."""
+    lines = {}
+    for row in summary.contrasts:
+        if row.get('design') == 'stated' or row.get('test') == PER_REPLICATE or not row.get('unit'):
+            continue
+        if test := _test_name(row, not _empty(row.get('p'))):
+            condition, reference = row.get('condition'), row.get('reference')
+            who = f'{condition} vs {reference}' if reference else condition
+            label = f'design, {who}' if who else 'design'
+            lines[f"- {label}: {test} over {row['unit']}"] = None
+    return list(lines)
 
 
 # why a card is "not judged" (the measure compares no conditions): what is true of this measure and this run
@@ -2274,8 +2320,19 @@ def card(m, entry, items, root, params, replicates, catalog, shared, depth=None,
     readings = (_e1_line(m, items, root, params, samples) + _axis_line(m, items, root, checks, seen)
                 + _rests_on(m, how_readings, _compared(summary, branch, m))
                 + _rests_on_quality(m, checks))
+    loop_matchers = {'match_loops', 'loop_pair_retention', 'fixed_loops', 'loop_list_check'}
+    if loop_matchers.intersection(m.get('depends') or ()) or m.get('list_check'):
+        readings += list(dict.fromkeys(job['settings']['Loop matching'] for job in steps
+                                       if (job.get('settings') or {}).get('Loop matching')))
+    if m['measure'] == 'chromosome_pair_enrichment':
+        readings += list(dict.fromkeys(job['settings']['Expected contact coverage'] for job in steps
+                                       if (job.get('settings') or {}).get('Expected contact coverage')))
     if mode_note:
         readings = [mode_note, *readings]
+    reuse_notes = dict.fromkeys(line for family in (depth_plan or {}).values()
+                                if m['measure'] in family.get('measures', {})
+                                for line in family.get('reuse_notes', []))
+    readings.extend(f'- {line}' for line in reuse_notes)
     raw = {i['table']: _table_label(i) for i in items}
     order = params.get('condition_order') or params.get('conditions')
     token = _ORDER.set(tuple(map(str, order)) if isinstance(order, (list, tuple)) else ())
@@ -2288,7 +2345,8 @@ def card(m, entry, items, root, params, replicates, catalog, shared, depth=None,
         _QUALITY.reset(named)
         _RECOMPUTED.reset(weights)
     source = '; '.join(summary.paths.values()) or 'no summary delivered'
-    within_only = None   # a pair_contrast measure: True when no line of it reads a change (for the page's labels line)
+    compares = False   # a pair_contrast measure with a contrast row on its branch (for the page's labels line)
+    design = _confounded_from_design(params, summary) + _test_unit_lines(summary)
     if isinstance(v, dict) and v.get('by') == 'pair_contrast':
         tag = _read_tag(m, depth, branch, why)
         lines = [head + f" | reads {BRANCH_EN[branch]}" + (f' (why: {why})' if why else '') + f" | {source}"]
@@ -2298,7 +2356,7 @@ def card(m, entry, items, root, params, replicates, catalog, shared, depth=None,
             verdict_lines = ['- the summary has no verdict row of this measure']
         lines += verdict_lines
         brief += verdict_lines
-        within_only = bool(judged) and all(r['today_verdict'] not in BEYONDS for r in judged)
+        compares = bool(judged)
         notes |= set(_weak_lines(summary, branch))
         notes |= {text for condition, text in (depth_notes or {}).items() if any(r.get('condition') == condition for r in judged)}
         pairing = _pairing_from_design(params, summary)
@@ -2340,9 +2398,25 @@ def card(m, entry, items, root, params, replicates, catalog, shared, depth=None,
         lines = [head + f' | {not_judged} | {source}'] + readings
         brief = list(lines)
         verdict_lines = []
+    lines += design
+    brief += design
     placed = _place_pointers(m, items, root, numbers)    # the delivered tables that refine a block, named after it
     lines += _shown(numbers, SUMMARY_LINES)
     brief += _shown(numbers, SUMMARY_BRIEF)
+    if m['measure'] == 'domain_score' and (item := _item(items, 'measure_domains/summary.tsv')):
+        counts = defaultdict(list)
+        for path in _table_paths(item, root):
+            for row in _rows(path, where=item.get('where')):
+                if row.get('metric') == 'domain_score' and _row_branch(row) == branch and not _empty(row.get('n_not_evaluable')):
+                    key = (row['bin_size_bp'], row.get('window_bp'), row.get('analysis'), row['sample'])
+                    counts[key].append(int(row['n_not_evaluable']))
+        for (size, window, analysis, sample), values in counts.items():
+            count = str(values[0]) if min(values) == max(values) else f'{min(values)}–{max(values)}'
+            reading = ' (own condition domains)' if analysis == 'domain_score_each_condition' else ''
+            scale = f'{num(size)} bp bins' + (f', {num(window)} bp window' if not _empty(window) else '')
+            line = f'- {sample} at {scale}{reading} had {count} domains not evaluable.'
+            lines.append(line)
+            brief.append(line)
     if skipped := skipped_note(_RECEIPT.get(), m['measure']):      # F1 item 7: next to the numbers it affects
         lines.append(skipped)
         brief.append(skipped)
@@ -2379,7 +2453,7 @@ def card(m, entry, items, root, params, replicates, catalog, shared, depth=None,
         tail.append(coverage)
     own = _card_limits(m, params, replicates, shared, chosen, catalog)
     own += [x for x in _called_gap_limits(m, steps) if x not in own]
-    full_limits = ('Limits: ' + _sentences(own)) if own else None
+    limit_lines = [f'- {text}' for text in own]
     if own:
         said = [x if x not in seen or len(x) <= REPEAT else f'(also holds here: "{x[:60].rstrip()}…", in full on {seen[x]})'
                 for x in own]
@@ -2387,16 +2461,15 @@ def card(m, entry, items, root, params, replicates, catalog, shared, depth=None,
             seen.setdefault(x, m['measure'])
         tail.append('Limits: ' + _sentences(said))
     drawn = re.search(r'\((\d+) seeds?', depth)
-    if drawn and int(drawn.group(1)) < SEEDS:
-        notes.add(f"same depth drew {drawn.group(1)} seed{'s' if int(drawn.group(1)) > 1 else ''}, fewer than the "
-                  f"{SEEDS} the rule asks for: how much the draw moves a verdict is not measured well")
     if drawn and int(drawn.group(1)) > 1:
         notes.add(SEEDS_SAY)
     if re.search(r'\((\d+) draws', depth):
         notes.add(SEEDS_SAY)
     if notes:
         tail.append('Note: ' + '; '.join(sorted(notes)))
-    full = lines + [full_limits if t.startswith('Limits: ') and full_limits else t for t in tail]
+    full = lines.copy()
+    for line in tail:
+        full.extend(['Limits:', *limit_lines] if line.startswith('Limits: ') else [line])
     full.append('Delivered tables: ' + '; '.join(_table_label(i) + (f" ({i['quantity']})" if i.get('quantity') else '')
                                                  for i in items if not i['table'].startswith('plots/')))
     is_judged = isinstance(v, dict) and v.get('by') in (*JUDGED_BY, 'rule')
@@ -2422,7 +2495,8 @@ def card(m, entry, items, root, params, replicates, catalog, shared, depth=None,
                     choices.append(f"Split-half ruler not computed: {value} {reason} (use {parameter}={required} to get it).")
     brief += choices
     full += choices
-    return {'brief': brief + tail, 'full': full, 'within_only': within_only, 'limits': len(own), 'coverage': None,
+    return {'brief': brief + tail, 'full': full, 'compares': compares, 'limits': len(own), 'coverage': None,
+            'answer_facts': design + limit_lines[:2],
             'headline': headline,
             'index': (_verdict_words(verdict_lines) if verdict_lines else 'by rule' if is_judged else
                       NOT_JUDGED_ONE_CONDITION if _not_judged_reason(m, n_conditions) == NOT_JUDGED_ONE_CONDITION else 'not judged',
@@ -2607,33 +2681,32 @@ HEADLINE_GROUPS = 6   # conditions (× windows or bands) one opening line gives;
 # what agreeing depth seeds say and do not say (coach 11-15 18:3x: an agent read three seeds giving the same value as
 # evidence that a change is not noise, a second time): said on every card whose same depth drew several seeds
 SEEDS_SAY = ('the depth seeds are random draws of the same samples down to the shallowest depth, not replicates: '
-             'seeds that agree say only that the draw barely moves this number at this depth, not that the '
-             'difference between conditions is beyond replicate variation (that is the rule outcome, from replicate pairs)')
+             'a narrow range over the seeds says only that the draw barely moves this number at this depth, not that the '
+             'conditions differ (that is the test over the replicates)')
 
-SHORT_LEGEND = ('Rule outcomes (the strict pairwise rule against replicate variation; each term is defined here; an outcome of the rule, not a conclusion about the biology): beyond replicate variation = every cross-condition pair is further '
-                'apart than every replicate pair; within replicate variation = not every cross-condition pair is, that is the '
-                'strict rule was not passed, which is not a finding that nothing changed; the margin (positive = beyond) and the '
-                'replicate pairs\' spread (the largest minus the smallest replicate pair) are given as numbers, with no word for '
-                'how strong an outcome is; depth seeds disagree = the same-depth draws give opposite outcomes; not computable = '
-                'pairs or values missing; paired with each sample\'s own control = across is only the declared treated/control '
-                'pairs (registry paired_control or batch), the outcome on every pair named where it differs; beyond / within '
-                'split-half noise = no side has replicates and the ruler is the split halves alone (counting noise only); no '
-                'replicate pairs = no side the judgment needs has two samples (the numbers are given, there is no threshold to '
-                'judge them against). In brackets, the validity flags of the number beside them: [single sample side], [n too '
+SHORT_LEGEND = ('Terms (each defined here; numbers, not conclusions about the biology): the design-matched test gives the effect, its '
+                'interval, the test over its unit, p with its floor and the BH q, and each unit\'s direction; a p below the 0.05 '
+                'convention is data. Condition separation (a described reading, printed after the test) = the closest '
+                'cross-condition pair, the farthest within-condition pair, their margin (positive = every cross-condition pair '
+                'is further apart than every within-condition pair) and n pairs each, with the within-pair spread (the largest '
+                'minus the smallest within-condition pair); not computable = pairs or values missing; paired with each sample\'s '
+                'own control = the cross-condition pairs are only the declared treated/control pairs (registry paired_control or a '
+                'shared biological unit); no within-condition pair = no side it reads has two samples. In brackets, the validity '
+                'flags of the number beside them: [single sample side], [split halves] (the within pair is two random halves of '
+                'one sample\'s reads: counting noise only), [n too '
                 'small to test], [not computable], [not converged: k of n units established], [orientation unchecked: k of n '
                 'units established; not established: the units and their ρ], [orientation not judged] (no unit was judged: '
-                'a supplied E1 track, neither confirmed nor failed). The design-matched test gives the effect, its interval, the test over its unit, p with its '
-                'floor and the BH q; a p below the 0.05 convention is data, not a rule outcome. '
+                'a supplied E1 track, neither confirmed nor failed). '
                 + ''.join(e['short_legend'] + ' ' for e in COMBINED.values()) + 'Trends: monotonic / plateau / non-monotonic / no '
                 'change. Unavailable (said at the top) = the data could not give a result. The replicate pairs\' own values are '
-                'given lowest to highest, on the pair scale (how far apart the replicates are; the split halves when judged on '
-                'split halves alone).')
+                'given lowest to highest, on the pair scale (how far apart the replicates are; the split halves when there are '
+                'no replicates).')
 # said on the first screen only when this run computed same depth (a card's head says which branch its lines read)
-SHORT_LEGEND_SAME_DEPTH = (' Same depth: a rule outcome on one depth draw rests on the one subsample drawn, its draw-to-draw '
-                           'variation not measured; depth branches disagree = full depth and same depth both ran and give '
-                           'opposite outcomes; unavailable also = a depth branch the data could not give. The other depth branch '
+SHORT_LEGEND_SAME_DEPTH = (' Same depth: a number on one depth draw rests on the one subsample drawn, its draw-to-draw '
+                           'variation not measured; with several draws the numbers are their range; depth branches disagree = '
+                           'full depth and same depth both ran and give opposite classes; unavailable also = a depth branch the data could not give. The other depth branch '
                            'is named only where it differs. Each card head says which depth branch its lines read and why; same '
-                           'depth draws three seeds, set by the plan (a measure defined at equal depth, such as replicate SCC, '
+                           'depth draws the seeds the call gives, one (seed 0) unless it names more (a measure defined at equal depth, such as replicate SCC, '
                            'draws once as part of its definition). Seeds agreeing is not evidence of a change: they are draws of '
                            'the same samples, not replicates.')
 
@@ -2685,10 +2758,14 @@ INDEX_LIMIT = 2000   # characters of the index at the top of the page: a client 
 
 
 def _verdict_words(lines):
-    """The verdicts a judged card says, counted: 'beyond replicate variation 2, within replicate variation 1'. Read back from the
-    card's own verdict lines (one per condition, windows or distance bands side by side), in the order they appear."""
+    """What a judged card's lines say, for the index: each contrast's effect ('T effect 0.12'), else the class or state words
+    of a combined line ('not computable 2'), read back from the card's own lines in the order they appear."""
     counted = {}
     for line in lines:
+        hit = re.match(r'^- (.+?): effect (\S+)', line)
+        if hit:
+            counted[f'{hit.group(1)} effect {hit.group(2)}'] = 1
+            continue
         for part in line.split(': ', 1)[-1].split('; '):
             found = VERDICT_WORDS.search(part)
             if found:
@@ -2730,7 +2807,7 @@ def _index(listed, path, total, reserve=0):
     """The index at the top of the page, at most INDEX_LIMIT characters: a line per card (measure, verdicts, the main
     reading as far as it fits), then the head sentence on what follows and where the whole page is saved.
     listed: [(measure, verdicts, reading)]."""
-    head = (f"Index of the {len(listed)} cards below (each card: rule outcomes, numbers, then its limits and notes; "
+    head = (f"Index of the {len(listed)} cards below (each card: effects, numbers, then its limits and notes; "
             f"{total:,} characters in all, the whole page is also saved as {path}):")
     # reserve: characters above the index (the labels in doubt) that the first 2,000 also show
     room = INDEX_LIMIT - reserve - len(head) - 1 - 40   # 40: the line that counts cards left out
@@ -2932,6 +3009,8 @@ def cards(receipt, query, conditions, root, dataset=None):
         checks[c['result']] = checks.get(c['result'], 0) + 1
     odd = list(dict.fromkeys(f"{c['check']}: {c.get('line') or c['result']}" for c in said_checks
                              if c['result'] == 'mismatch'))
+    described = list(dict.fromkeys(c['line'] for c in said_checks if c['result'] == 'described' and c.get('line')))
+    checks.pop('described', None)
     # declared tables this run did not deliver (the engine's delivered_tables check): a card that would read them is
     # missing or short, so they are said on top
     missing = list(dict.fromkeys(c.get('line') or c['key'] for c in said_checks if c['result'] == 'missing'))
@@ -2940,6 +3019,7 @@ def cards(receipt, query, conditions, root, dataset=None):
              + (' (why some were unchecked: section="methodology")' if checks.get('unchecked') else '')
              + ('; mismatches: ' + '; '.join(odd) if odd else '')
              + ('; declared but not delivered: ' + '; '.join(missing) if missing else '')]
+    trust.extend(f'E1 orientation. {line}' for line in described)
     if missing:
         trust.append(gap_hint)
     trust += ['Diagonal mask: ' + source for source in dict.fromkeys(
@@ -3065,7 +3145,8 @@ def cards(receipt, query, conditions, root, dataset=None):
                  for n in names}
     return {'page': '\n'.join(page), 'measures': {**{n: '\n'.join(made[n]['full']) for n in names},
                                                  **{n: left_out[n] for n in entries if left_out.get(n)}},
-            'headlines': headlines, 'legend': LEGEND}
+            'headlines': headlines, 'legend': LEGEND,
+            'answer_facts': {n: made[n]['answer_facts'] for n in names if made[n]['answer_facts']}}
 
 
 OPENING_LINES = 12   # measures the opening block names at most; the index has the rest
@@ -3100,7 +3181,7 @@ def _opening(direct, made, registry, entries, params, left_out, folder):
             lines.append(f"- {title} ({n}): " + (coverage or 'no single number; read its card'))
             continue
         lines.append(f"- {title} ({n}): {h['numbers']}" + (f" [{h['unit']}]" if h['unit'] else '')
-                     + (f"; rule outcome (strict pairwise rule): {h['verdicts']}" if h['verdicts'] else '') + (f"; {h['ruler']}" if h['ruler'] else '')
+                     + (f"; {h['verdicts']}" if h['verdicts'] else '') + (f"; {h['ruler']}" if h['ruler'] else '')
                      + (f"; table {h['table']}" if h['table'] else '') + (f"; {coverage}" if coverage else ''))
     if len(direct) > OPENING_LINES:
         lines.append(f"- … and {len(direct) - OPENING_LINES} more measures, in the index below")
@@ -3109,7 +3190,7 @@ def _opening(direct, made, registry, entries, params, left_out, folder):
                      + left_out[n].split(' unavailable: ', 1)[-1].removeprefix(f'== {n} ').split('; to get')[0][:160])
     if not lines:
         return []
-    return [f'What answers the request (per measure: the treated conditions\' numbers, then the control\'s; the rule outcome; the ruler gives the control\'s within-group limit and its source; the table, under {folder}/; each card below '
+    return [f'What answers the request (per measure: the treated conditions\' numbers, then the control\'s; the effects; the ruler gives the control\'s within-group limit and its source; the table, under {folder}/; each card below '
             'has the rest):'] + lines + ['']
 
 

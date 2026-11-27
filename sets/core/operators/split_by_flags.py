@@ -32,7 +32,7 @@ GROUP_COLUMNS = ['feature_id', 'n_flagged', 'group']
 SUMMARY_COLUMNS = ['analysis', 'sample', 'condition', 'metric', 'group', 'value', 'n_positions', 'n_evaluable']
 CONTRAST_COLUMNS = ['pair', 'sample_a', 'condition_a', 'sample_b', 'condition_b', 'metric', 'group_first', 'group_last',
                     'n_first', 'n_last', 'log2_ratio_first', 'log2_ratio_last', 'difference', 'shuffled_low',
-                    'shuffled_high', 'n_shuffles', 'p_lower', 'p_higher']
+                    'shuffled_high', 'n_shuffles', 'p_floor', 'p_lower', 'p_higher']
 SUPPORT_COLUMNS = ['analysis', 'right_condition', 'right_condition_note', 'right_definition', 'definitions_not_used', 'n_right_input', 'n_right',
                    'flank_bp', 'n_anchors', 'n_anchors_with_peak', 'group', 'n_positions', 'fraction']
 DENSITY_SUPPORT_COLUMNS = ['analysis', 'annotation', 'right_condition', 'right_definition', 'n_right_input', 'n_right',
@@ -177,7 +177,7 @@ def analyse(positions, flags, wide, samples, condition, params, key, annotation)
             observed = lf - ll
             row.update(log2_ratio_first=lf, log2_ratio_last=ll, difference=observed,
                        shuffled_low=float(np.quantile(null, 0.025)), shuffled_high=float(np.quantile(null, 0.975)),
-                       n_shuffles=n_draws, p_lower=float((1 + (null <= observed).sum()) / (1 + n_draws)),
+                       n_shuffles=n_draws, p_floor=1 / (1 + n_draws), p_lower=float((1 + (null <= observed).sum()) / (1 + n_draws)),
                        p_higher=float((1 + (null >= observed).sum()) / (1 + n_draws)))
         contrast.append(row)
     contrast = pd.DataFrame(contrast, columns=CONTRAST_COLUMNS + (['median_length_first', 'median_length_last']

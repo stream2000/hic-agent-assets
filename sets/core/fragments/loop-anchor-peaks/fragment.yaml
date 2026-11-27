@@ -12,7 +12,7 @@ parameters:
   peak_flank_bins: {type: int, basis: 'Bins added on each side of a position (boundary, loop anchor) before looking for a peak.'}
   random_draws: {type: int, basis: Number of draws of the random baseline (also the number of label shuffles).}
   random_seed: {type: int, basis: 'Seed of the random baseline, only for reproducibility.'}
-  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and seeds whose verdicts disagree are recorded as uncertain. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
+  depth_seed: {type: [int, 'null'], default: null, basis: 'Seed of equal-depth downsampling; one draw per seed, and the card gives the range of each number over the seeds. Not biological replicates. The plan applies the default in measures/same_depth.yaml. Give [] to disable draws or [0, 1, 2] to request them.'}
 steps:
 - {id: combined, operator: combine_peaks, in: {peaks: peaks}, params: {rule: $peak_replicates}}
 - {id: overlap, operator: overlap_intervals, in: {left: positions, right: combined}, params: {relation: overlap, flank_bins: $peak_flank_bins, result_key: loop_anchors}}

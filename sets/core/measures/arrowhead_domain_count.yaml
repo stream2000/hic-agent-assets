@@ -5,8 +5,8 @@ says: 'The number of contact domains Juicer Arrowhead (Rao et al. 2014) calls on
   mean, quartiles, log-binned peak and coverage of their lengths. Called here with juicer_tools 1.22.01 arrowhead as the
   lab pipeline calls it (-m 2000, --ignore-sparsity; -k hic_normalization: SCALE, or KR when a selected .hic holds no SCALE) at arrowhead_resolution (25 kb by default). Arrowhead
   scores domain corners, so its domains can nest and need not tile the genome; it is its own school of domain calling,
-  not the domains between adjacent insulation boundaries (domain_count). The dataset''s own Arrowhead annotations, when
-  it ships them, are registered_tad_count.'
+  not the domains between adjacent insulation boundaries (domain_count). To summarize Arrowhead annotations supplied
+  with the dataset, request registered_tad_count.'
 user_says:
 - call contact domains with Arrowhead on each sample's .hic, and how many and how long are they
 - how many Arrowhead TADs does each sample have when the data ships no TAD calls
@@ -29,7 +29,7 @@ primary: tad_count of each sample (full depth)
 secondary:
 - median, mean and quartiles of domain length; coverage
 not_primary: 'The number of domains between adjacent insulation boundaries (domain_count) and the dataset''s own TAD
-  annotations (registered_tad_count): different calls, reported separately'
+  annotations (registered_tad_count): separate measures'
 verdict: none
 qualifiers: []
 fixed:

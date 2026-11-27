@@ -30,7 +30,7 @@ replicates (outlier or closer_to_other), every relabelling that swaps the labels
 or rotates three, is tried. One is proposed when, on the conditions it touches, it makes them separate cleanly by the
 replicate rule (each condition's same-condition SCC all above every SCC across them) where the given labels do not,
 and it raises the sum of same-condition SCC, and the given labels miss separating those conditions by at least the
-range of the replicate-pair SCCs under the proposed labels (the strength rule of measures/replicate_rule.yaml; conditions
+range of the replicate-pair SCCs under the proposed labels (the within-pair spread of measures/replicate_rule.yaml; conditions
 that are merely alike, such as a washout close to its control, miss by less): labels_disagree, a likely label swap, with the merge check under the
 proposed labels (level=regrouped). The simplest is proposed (fewest changed labels, then the highest sum);
 relabellings that fit equally are all named (the similarity gives the groups, not their names). When no relabelling
@@ -52,8 +52,8 @@ outlier there is the mislabelled sample as likely as a bad library (replay 11-15
 treated condition was the control sample labelled treated).
 Conditions against each other (the `separation` table): for every pair of conditions, the replicate rule of
 measures/replicate_rule.yaml on SCC (a similarity): beyond replicate variation when every same-condition pair of the
-two is more alike than every pair across them, margin = lowest same-condition SCC minus highest SCC across, graded by
-the range of the same-condition SCCs (strength). This is the within-data form of Yardimci et al. 2019's threshold
+two is more alike than every pair across them, margin = lowest same-condition SCC minus highest SCC across, with
+the range of the same-condition SCCs beside it (noise, a number, no grade). This is the within-data form of Yardimci et al. 2019's threshold
 (the midpoint between the least reproducible replicate pair and the most reproducible non-replicate pair) and of
 Yang et al. 2017's separation of biological replicates from non-replicates; the absolute thresholds of those papers
 hold only at their resolution, h and depth.
@@ -264,7 +264,7 @@ def relabel(total, condition_of):
                 continue
             touched = {condition_of[s] for s in move}
             total_ = round(_within_sum(scc, labels), 9)
-            # the given labels must miss by more than the replicate-pair range (the strength rule): conditions that are
+            # the given labels must miss by more than the replicate-pair range (the within-pair spread): conditions that are
             # simply alike (a washout close to its control) miss by less, and any relabelling of them fits by chance
             if _clean(scc, labels, touched) and not _clean(scc, condition_of, touched) \
                     and total_ > round(base['within_scc_given'], 9) \
@@ -322,7 +322,7 @@ def relabel(total, condition_of):
 
 
 SEPARATION_COLUMNS = ['branch', 'depth_seed', 'condition_a', 'condition_b', 'n_a', 'n_b', 'within_min', 'within_min_pair',
-                      'within_max', 'across_max', 'across_max_pair', 'margin', 'noise', 'verdict', 'strength', 'evidence']
+                      'within_max', 'across_max', 'across_max_pair', 'margin', 'noise', 'verdict', 'evidence']
 
 
 def separation(total, condition_of):
@@ -350,15 +350,13 @@ def separation(total, condition_of):
         margin = min(within) - max(across)
         noise = max(within) - min(within) if len(within) >= 2 else np.nan
         verdict = 'beyond_replicate_variation' if margin > 0 else 'within_replicate_variation'
-        strength = ('' if not np.isfinite(noise) else 'clear' if margin > 0 and margin >= noise
-                    else 'marginal' if abs(margin) < noise else 'not_clear')
         single = [c for c, m in ((c1, m1), (c2, m2)) if len(m) < 2]
         # the pairs the bar is set by (the least alike replicate pair, the most alike pair across): one outlying
         # replicate lowers the bar for every other condition, and a reader must be able to see which pair that is
         pair_name = lambda p: f'{p[0]}-{p[1]}'
         rows.append(dict(row, within_min=min(within), within_max=max(within), across_max=max(across), margin=margin,
                          within_min_pair=pair_name(min(within_pairs)[1]), across_max_pair=pair_name(max(across_pairs)[1]),
-                         noise=noise, verdict=verdict, strength=strength,
+                         noise=noise, verdict=verdict,
                          evidence=f"weak: {', '.join(map(str, single))} has a single sample" if single else ''))
     return rows
 

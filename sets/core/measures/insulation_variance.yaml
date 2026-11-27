@@ -39,8 +39,8 @@ parameters:
   window:
     level: runtime_slot
     multiple_of: bin_size
-    default: [200000, 500000]
-    source: {library: The existing insulation windows of the boundary family.}
+    default: [200000]
+    source: {library: 'The existing insulation windows of the boundary family. 200 kb is a library choice; 500 kb is Crane 2015''s insulation square (Methods, TAD Calling (Insulation Square Analysis))'}
     alternatives:
     - value:
       - 100000

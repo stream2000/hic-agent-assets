@@ -127,6 +127,7 @@ def signal_reference_condition(args, given):
     if given["params"].get("signal_reference_condition") is not None or given["called"]:
         return dict(value=None)
     conditions = given["inputs"]["signal_conditions"]
+    # library choice [A769]
     if len(set(conditions)) == 1 and conditions[0]:
         return dict(value=conditions[0], source="data", facts=["object.condition"],
                     why="All selected signal tracks declare this condition.")
@@ -147,29 +148,114 @@ def signal_class_baseline(args, given):
 
 def _floor(sizes):
     """The lowest two-sided p an exact test over these (n_ref, n_cond) strata can give: 2 / the number of assignments
-    (the product over strata of C(n_ref + n_cond, n_ref)); None when a side is empty."""
-    if any(a == 0 or b == 0 for a, b in sizes):
+    (the product over strata of C(n_ref + n_cond, n_ref)); a stratum with an empty side compares nothing and is left out
+    (as the stratified test leaves it out); None when no stratum has both sides."""
+    used = [(a, b) for a, b in sizes if a and b]
+    if not used:
         return None
-    return 2 / math.prod(math.comb(a + b, a) for a, b in sizes)
+    return 2 / math.prod(math.comb(a + b, a) for a, b in used)
+
+
+# What the units are called on the plan and the rows, by the registry field they were read from (the engine's own
+# `biological_unit`, or a donor-type field a registry already has).
+UNIT_NAMES = {"biological_unit": "biological units", "donor": "donors", "donor_id": "donors", "individual": "individuals",
+              "individual_id": "individuals", "patient": "patients", "patient_id": "patients", "animal": "animals",
+              "animal_id": "animals", "subject": "subjects", "subject_id": "subjects", "source_samples": "source samples"}
+NO_UNIT = "no biological_unit (or donor-type field) registered: each sample is its own unit"
+
+
+def _units(samples, facts):
+    """({sample: unit}, unit name, fields read) of a comparison's samples: a sample without a registered unit is its own."""
+    units = {s: facts.get(s, {}).get("unit") or s for s in samples}
+    fields = sorted({facts[s]["unit_field"] for s in samples if facts.get(s, {}).get("unit_field")})
+    if not fields:
+        name = "samples"
+    elif len({UNIT_NAMES.get(f, "units") for f in fields}) == 1 and all(facts.get(s, {}).get("unit_field") for s in samples):
+        name = UNIT_NAMES.get(fields[0], "units")
+    else:
+        name = "units"       # some samples register a unit, others are their own
+    return units, name, fields
+
+
+def _pooled(r, c, facts):
+    """{pooled map: [its members in the comparison]}: a pooled or merged map is left out of the units when a map it was made
+    of is compared beside it (it is not independent of its members)."""
+    present = set(r) | set(c)
+    out = {}
+    for s in (*r, *c):
+        members = [m for m in facts.get(s, {}).get("pool_of") or [] if m in present]
+        if members:
+            out[s] = members
+    return out
+
+
+def _batch(value):
+    """A sample's one batch (FIELDS.md batch: one value or a list); None for none or several."""
+    if isinstance(value, list):
+        value = value[0] if len(value) == 1 else None
+    return None if value in (None, "") else str(value)
+
+
+def _batch_strata(r, c, facts, units):
+    """({sample: 'batch=<b>'}, confounded text) of a replicated comparison. A batch that holds units of both conditions is a
+    block of the design: the test compares the conditions inside each batch and combines them, as cohort strata are (the
+    limma User's Guide 9.4.2 "Blocking": design ~Block+Treatment, "the treatments are compared only within each block";
+    diffHic and edgeR take batch as a blocking factor the same way). Batches that each hold one condition only cannot be told
+    from the condition: no stratum, and the text says so. One batch, or none registered: nothing. A unit whose samples lie in
+    different batches has no batch."""
+    of = {}
+    for side, samples in (("r", r), ("c", c)):
+        for s in samples:
+            b = _batch(facts.get(s, {}).get("batch"))
+            u = (side, units[s])
+            of[u] = b if of.get(u, b) == b else None
+    sides = {}
+    for (side, _), b in of.items():
+        if b is not None:
+            sides.setdefault(b, set()).add(side)
+    if len(sides) < 2:
+        return {}, None
+    if not any(len(v) == 2 for v in sides.values()):
+        return {}, ("batch and condition cannot be separated: "
+                    + "; ".join(f"batch {b} holds only {'the reference' if v == {'r'} else 'the compared condition'}"
+                                for b, v in sorted(sides.items())))
+    strata = {}
+    for side, samples in (("r", r), ("c", c)):
+        for s in samples:
+            if of.get((side, units[s])) is not None:
+                strata[s] = f"batch={of[(side, units[s])]}"
+    return strata, None
 
 
 def design(args, given):
     """The design of each comparison a summary makes (stage 3, DESIGN-IMPL section 3): {comparisons: [{reference, condition,
-    design, n_ref, n_cond, strata?, pairs?, floor}], steps?: [{from, to}]}.
+    design, unit, n_ref, n_cond, strata?, pairs?, floor, ...}], steps?: [{from, to}]}.
     - comparisons: each compared condition against the reference, then every two `between_conditions` (in the order given,
       the first as the reference), as pair_contrast makes them;
+    - unit: what the test counts, the independent biological unit (registry `biological_unit` or a donor-type field,
+      `unit_field` names the field read; `units` {sample: unit} then maps each sample to its unit, and the operator averages a
+      unit's samples before testing). Without one each sample is its own unit, `unit: samples` and `unit_note` says so.
+      Aggregating to the experimental unit is the standard remedy for pseudoreplication (Hurlbert 1984; Lazic 2010, 2018;
+      Zimmerman et al. 2021). n_ref and n_cond count units; `n_ref_samples` and `n_cond_samples` count samples when they
+      differ. A pooled or merged map compared beside the maps it was made of is no unit: `pooled` {map: [members]} names it
+      and the operator leaves it out of the test;
     - design: `paired` when every treated sample of a comparison against the reference has exactly one declared control
-      (`paired_controls`) and no control serves two of them (`pairs`: [[treated, control]]); `time_step` when the two
-      conditions are consecutive in `condition_order`; else `replicated`. A between comparison is never paired: the
-      declared pairs are the control's;
+      (`paired_controls`) and no control serves two of them (`pairs`: [[treated, control]]; n_ref = n_cond = the units the
+      pairs belong to, the treated sample's unit; a unit's pairs are averaged); `time_step` when the two conditions are
+      consecutive in `condition_order`; else `replicated`. A between comparison is never paired: the declared pairs are the
+      control's;
     - strata: {sample: cohort} for the samples of a replicated or time-step comparison that register a `cohort`, when they
-      show two or more cohorts (the samples-unit test is then stratified; one that has none is left out of the map);
-    - floor: the lowest two-sided p the exact test over samples can reach (None with an empty side). n <= 2 on a side is
-      left to the operator, which knows the finite values of each row;
+      show two or more cohorts (the units test is then stratified; one that has none is left out of the map); a registered
+      `batch` that holds units of both conditions is a stratum too (`batch=<b>`, joined to the cohort as `<cohort>|batch=<b>`),
+      and batches that each hold one condition give `batch_confounded` (the fact "batch and condition cannot be separated")
+      and no stratum (`_batch_strata`);
+    - floor: the lowest two-sided p the exact test over units can reach (None with an empty side): 2 / C(n_ref + n_cond,
+      n_ref), the product over strata, or 2 / 2**pairs. n <= 2 units on a side is left to the operator, which knows the
+      finite values of each row;
     - steps: the consecutive conditions of `condition_order`, {from, to}.
     It reads the registry only through `given["inputs"]["comparison_samples"]` ({groups: {condition: [samples]}, facts:
-    {sample: {cohort, batch, paired_control}}}); the parameters are the bound `reference_condition`, `conditions`,
-    `between_conditions`, `condition_order` and `paired_controls`."""
+    {sample: {cohort, batch, paired_control, unit, unit_field, pool_of}}}); the parameters are the bound
+    `reference_condition`, `conditions`, `between_conditions`, `condition_order` and `paired_controls`."""
     params, data = given["params"], given["inputs"]["comparison_samples"]
     reference = params.get("reference_condition")
     groups, facts = data["groups"], data["facts"]
@@ -181,28 +267,51 @@ def design(args, given):
     out = []
     for ref, cond in pairs:
         r, c = list(groups.get(ref, [])), list(groups.get(cond, []))
-        row = dict(reference=ref, condition=cond, design="replicated", n_ref=len(r), n_cond=len(c))
+        pooled = _pooled(r, c, facts)
+        r, c = [s for s in r if s not in pooled], [s for s in c if s not in pooled]
+        units, unit, fields = _units([*r, *c], facts)
+        ru, cu = list(dict.fromkeys(units[s] for s in r)), list(dict.fromkeys(units[s] for s in c))
+        row = dict(reference=ref, condition=cond, design="replicated", unit=unit, n_ref=len(ru), n_cond=len(cu))
+        if fields:
+            row.update(unit_field=fields[0] if len(fields) == 1 else fields, units=units)
+        else:
+            row["unit_note"] = NO_UNIT
+        if (len(r), len(c)) != (len(ru), len(cu)):
+            row.update(n_ref_samples=len(r), n_cond_samples=len(c))
+        if pooled:
+            row["pooled"] = pooled
         controls = [paired.get(s) or [] for s in c]
         if ref == reference and c and all(len(k) == 1 for k in controls) and len({k[0] for k in controls}) == len(c) \
                 and all(k[0] in r for k in controls):
-            row.update(design="paired", pairs=[[s, k[0]] for s, k in zip(c, controls)], floor=2 / 2 ** len(c))
+            pair_units = list(dict.fromkeys(units[s] for s in c))
+            row.update(design="paired", pairs=[[s, k[0]] for s, k in zip(c, controls)], n_ref=len(pair_units),
+                       n_cond=len(pair_units), floor=2 / 2 ** len(pair_units))
         else:
             if (ref, cond) in consecutive:
                 row["design"] = "time_step"
             cohort = {s: str(facts[s]["cohort"]) for s in (*r, *c) if "cohort" in facts.get(s, {})}
-            if len(set(cohort.values())) >= 2:
+            if len(set(cohort.values())) < 2:
+                cohort = {}
+            batch, confounded = _batch_strata(r, c, facts, units)
+            if confounded:
+                row["batch_confounded"] = confounded
+            if batch:
+                cohort = {s: "|".join(x for x in (cohort.get(s), batch.get(s)) if x) for s in (*r, *c) if s in cohort or s in batch}
+            if cohort:
                 row["strata"] = cohort
-                sizes = [(sum(1 for s in r if cohort.get(s) == k), sum(1 for s in c if cohort.get(s) == k))
-                         for k in sorted(set(cohort.values()))]
-                sizes += [(sum(1 for s in r if s not in cohort), sum(1 for s in c if s not in cohort))]
-                row["floor"] = _floor([x for x in sizes if x != (0, 0)])
+                of = {}       # a unit's stratum: its samples' cohort ('' when they have none)
+                for s in (*r, *c):
+                    of.setdefault(units[s], cohort.get(s, ""))
+                sizes = [(sum(1 for u in ru if of[u] == k), sum(1 for u in cu if of[u] == k)) for k in sorted(set(of.values()))]
+                row["floor"] = _floor(sizes)
             else:
-                row["floor"] = _floor([(len(r), len(c))])
+                row["floor"] = _floor([(len(ru), len(cu))])
         out.append(row)
     value = dict(comparisons=out)
     if consecutive:
         value["steps"] = [{"from": a, "to": b} for a, b in zip(order, order[1:])]
-    return dict(value=value, source="data", facts=["registry.condition", "registry.paired_control", "registry.cohort"])
+    return dict(value=value, source="data", facts=["registry.condition", "registry.paired_control", "registry.cohort",
+                                                   "registry.biological_unit"])
 
 
 RULES = {
@@ -223,9 +332,10 @@ RULES = {
         reads=dict(params=["signal_class_baseline", "signal_reference_condition"], inputs=["signal_conditions"]),
         fn=signal_class_baseline),
     "design": dict(
-        kind="default", by="request", says="the design of each comparison: replicated, paired or time_step, its strata and floor",
+        kind="default", by="request", says="the design of each comparison: replicated, paired or time_step, its independent unit, strata and floor",
         reads=dict(params=["reference_condition", "conditions", "between_conditions", "condition_order", "confirmed_groups",
                            "groups", "exclude_samples", "paired_controls"],
-                   inputs=["comparison_samples"], facts=["registry.condition", "registry.paired_control", "registry.cohort"]),
+                   inputs=["comparison_samples"], facts=["registry.condition", "registry.paired_control", "registry.cohort",
+                                                         "registry.biological_unit"]),
         fn=design),
 }

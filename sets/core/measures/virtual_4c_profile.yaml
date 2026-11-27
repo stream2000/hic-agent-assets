@@ -61,12 +61,16 @@ delivers:
   table: viewpoint_profile/oe.tsv
   columns: [sample, condition, values, viewpoint, chrom, start, end, value, distance_bp]
   note: 'value is observed over the distance expected of the same sample (1 = as expected at that distance).'
+- quantity: Mean O/E outside the excluded diagonals, per sample
+  table: viewpoint_profile/window_oe.tsv
+  columns: [sample, condition, profile_sample, mean_oe, excluded_through_bins, excluded_through_bp, mask_source, window_bins_outside_mask, finite_bins, reason]
+  note: 'Mean of finite O/E in the window where |distance_bp| exceeds excluded_through_bp. The exclusion uses the recorded Cooler weight ignore_diags, or two bins with Juicer or when the balancing mask is unknown. Distance zero is always excluded.'
 limits:
 - text: A virtual 4C is looked at, not tested; no verdict.
   when: {}
 summary:
   rows:
-  - {table: viewpoint_profile/oe.tsv, where: {distance_bp: 0}, value: value, by: [sample], label: O/E of the viewpoint bin with itself (the profile is in the table and the figure)}
+  - {table: viewpoint_profile/window_oe.tsv, value: mean_oe, by: [profile_sample, excluded_through_bp], unit: observed / expected, reason: reason, key: true, label: 'Mean window O/E (sample and exclusion radius)'}
 family: virtual_4c_profile
 answers: [element]
 cost: moderate

@@ -127,7 +127,7 @@ operators:
       when:
         view: arms
   compartment_call:
-    does: 'Computes a cis compartment axis for each chromosome or arm. The default keeps the first vector in cooltools order unless its absolute Spearman correlation with the orientation track (GC or gene density) is below the floor or another vector is at least axis_dominance times as correlated, and that vector beats it by the margin (compartment_axis=gc takes the largest absolute correlation whatever its size), and signs it for positive correlation. The E1 column holds the chosen vector, eigval1 its eigenvalue and eigvec_index its original rank. The Juicer path uses the single PC1 written by CustardPy h1d in the lab image from a .hic or registered dense matrix.'
+    does: 'Computes cis eigenvectors for each chromosome or arm. The default delivers the first cooltools eigenvector in eigenvalue order, with sign set by the orientation track. The E1 column holds the chosen vector, eigval1 its eigenvalue and eigvec_index its original rank. The Juicer path uses the single PC1 written by CustardPy h1d in the lab image from a .hic or registered dense matrix.'
     inputs:
       matrix:
         type: matrix
@@ -145,6 +145,14 @@ operators:
           min: 0
           max: 1
         basis: 'The registered gene annotation (one row per gene, with strand) whose gene density orients E1 with orientation_track=gene_density. With orientation_track=gc and an annotation bound, its gene density is read beside, only to say whether it gives E1 the same sign (orientation_agreement); a missing or unreadable annotation is then a stated reason in that table, never a stopped step.'
+      signal:
+        type: signal_track
+        count: {min: 0, max: 1}
+        basis: A registered signal track used for orientation_track=registered_signal.
+      labels:
+        type: boundary_set
+        count: {min: 0, max: 1}
+        basis: 'method=registered_labels only: the registered compartment label table of the map (declare.role compartment_labels, one row per bin of the map, the class in label_column), read as the track instead of computing one.'
     min_n: {bins: 'ignore_diags + 4 bins with data, per chromosome or arm (cooltools eigs_cis returns no eigenvector for a region with ignore_diags + 3 or fewer)'}
     methods:
       # one implementation (eigs_cis.py resolve_method); the methods tell the compiler which matrix formats each reads,
@@ -240,11 +248,11 @@ operators:
         params:
           normalization:
             type: [string, 'null']
-            default: null
+            default: VC_SQRT
             stored_in: [matrix, hic]
             null_reads: SCALE
             exact_vector: true
-            basis: 'The Juicer normalization vector of the .hic that eigenvector -p reads (VC_SQRT in the manuscript: eigen.sh line 19, the Fig. 7 notebook norm). null = SCALE, as method=custardpy_juicer. It must be stored in the .hic: a .hic without it is refused at compile, never served by another vector (the engine''s SCALE/KR fallback for a value a template fixes does not apply to this method, whoever gave the value).'
+            basis: 'The Juicer normalization vector of the .hic that eigenvector -p reads. The default is the manuscript''s, VC_SQRT (eigen.sh line 19, the Fig. 7 notebook norm): this method is the paper-exact route, so a step that names it gets the manuscript''s vector without repeating it. null = SCALE, as method=custardpy_juicer. It must be stored in the .hic: a .hic without it is refused at compile, never served by another vector (the engine''s SCALE/KR fallback for a value a template fixes does not apply to this method, whoever gave the value).'
         sources:
           - _custardpy.py
           - ../references/custardpy.json
@@ -292,6 +300,8 @@ operators:
             - 'Chromosome names are the .hic''s own (Juicer 1.22.01 exits 18 on a chr-prefixed name for a .hic that stores bare names); the heap and the number of active processors of the JVM are set (the manuscript used the lab wrapper juicertools.sh); up to four chromosomes run at once in one job.'
             - 'Reads a .hic only. Registered Juicer dense matrices and cooler/mcool maps are refused at compile with the way on (a known gap, not the design): Juicer eigenvector reads the .hic itself.'
             - 'The normalization must be stored in the .hic (stored_in): a missing vector is refused at compile; nothing falls back to another.'
+            - 'A newer official Juicer Tools is not a faster route to the same vector: juicer_tools 2.20.00 writes an empty eigenvector at 25 kb, because its source enforces a 250 kb minimum resolution for eigenvectors, also with -p (found 2026-11-26 19:39 JST, slow-five T1). 1.22.01 stays the producer.'
+            - 'Since D153 (2026-11-26) this is an option of the reference-DRF chain (compartment_source=juicer_eigenvector, "reproduce the paper exactly"), no longer its default; the default recomputes with cooltools (see the cooltools entry of this reference and the chain''s compartment_source).'
           related:
             - source: 'Manuscript eigen.sh, the driver that sets norm=VC_SQRT and calls makeEigen.sh'
               script: 'Hi-C/Manuscript_data/JuicerResults_merged_20210517/eigen.sh'
@@ -305,6 +315,43 @@ operators:
               script: 'Hi-C/Manuscript_data/Analysis/09_Interaction_between_two_genomic_regions/Heatmap_of_Eigen_around_diffDRFregions.ipynb'
               lines: '31, 202, 513, 519-520, 531-536'
               sha256: 2e1d28c453c381eec343a24f92fdc227c17f299efc49bc23ab2dbc5ee12a0b62
+      registered_labels:
+        # D153 (user 2026-11-26): a compartment track may come from the producer's registered labels instead of a
+        # recompute; an option, never the default (the A/B line of the CustardPy labels is the chromosome median).
+        does: >-
+          Reads the map's registered compartment label table (declare.role compartment_labels) as its track: nothing is
+          computed from the contact map. The classes become a signed code on the map's bins, Strong A 2, Weak A 1, Weak B
+          -1, Strong B -2 (A / B give 1 / -1), NaN kept, the class name in compartment_class. The values are classes, not
+          eigenvector amplitudes: a profile of this track averages class codes, and its A/B is the producer's split. For
+          the CustardPy files (classifyCompartment.py) that split is the per-chromosome median of PC1, not its sign, so A/B
+          transitions read here are class changes at the median and can differ from the eigenvector's sign changes. The
+          sign is the producer's (not flipped); the Spearman rho with the orientation track is recorded for the check.
+        cost:
+          when: {"backend":"library"}
+          basis: 'Reads one table of one row per bin (about 115,000 rows for a human map at 25 kb): seconds, no container.'
+        impl: compartment_labels_track.py
+        # the label table is read on the map's bins; the map itself is not read, so no format is converted for it
+        matrix_formats: [cooler, juicer_dense, juicer_hic]
+        outputs:
+          track:
+            type: pc1_track
+            files:
+            - pc1.parquet
+            identity:
+              reference: inherit
+              binning: inherit
+        reference:
+          source: 'Nakato et al. 2023 (doi:10.1038/s41467-023-41316-4): the authors'' own compartment classes of the merged maps, CustardPy classifyCompartment.py on the Juicer VC_SQRT eigenvector (custardpy-3.6.1 /opt/scripts_juicer/classifyCompartment.py, add_compartment), written by the manuscript makeEigen.sh'
+          script: 'Hi-C/Manuscript_data/JuicerResults_merged_20210517/makeEigen.sh (classifyCompartment.py call after getEigen; toBed12 and the genome-wide concatenation, lines 49-95)'
+          sha256: 120620fa749fdd50c4f24e251adec9b38d843444c31a640c2ddcba1acf6d1bbb
+          same:
+            - 'The classes are the producer''s file, read as registered (Analysis/05_Eigen/<map>_merge/Compartment.VC_SQRT.genome.All.bed, a byte-identical copy of JuicerResults_merged_20210517/<map>/mega/Eigen/25000/Compartment.VC_SQRT.genome.All.bed). Checked 2026-11-26 (slow-five T5, labels_vs_eigen.tsv): on Control and NIPBLKD, chr1, chr2, chr13 and chr21, the quartile rule of classifyCompartment.py applied to the saved eigen.VC_SQRT.<chr>.txt.gz reproduces every label, and the NaN labels are exactly the bins whose saved PC1 is NaN.'
+          differs:
+            - 'A/B split: classifyCompartment.py cuts at the per-chromosome quartiles of PC1 (strict > q75, > q50, > q25), so A (Strong + Weak A) is above the chromosome median, not PC1 >= 0. The same bins carry another A/B than the eigenvector sign on 0.7-6.5 % of finite bins (Control chr21 3.5 %, chr2 5.2 %; NIPBLKD chr21 6.5 %, chr1 0.6 %), and the A/B transitions differ: Control chr21 31 label transitions against 25 sign changes, 9 shared; chr1 343 / 335, 216 shared; chr2 438 / 403, 112 shared; chr13 183 / 181, 46 shared (labels_vs_eigen.tsv).'
+            - 'Relations to the paper''s 241 Fig. 7 segments (published diffDRF regions, cohesin and loaders, Control_merged transitions; library pc1_transitions and reference_drf_relations, transition_flank_bp 0), against the saved Juicer VC_SQRT vector as the baseline: segments overlapping a transition 62 with the saved vector, 65 with the labels (25.7 % and 27.0 % of 241; the labels involve no axis choice, so compartment_axis does not change these numbers); per segment, 109 of 241 change any relation row (relation, transition position, labels, overlap or distance), 21 of 241 change between overlapping a transition and not, 33 of 241 move their nearest transition by more than 100 kb; genome-wide transitions on the Fig. 7 chromosomes 4442 (saved vector) and 4673 (labels), 2267 at the same position. On the 5 segments of the Q04 replay: 2 of 5 change, 1 of 5 overlap flips (relations_vs_saved.tsv, slow-five work/T5-compartment).'
+            - 'The values are class codes, not eigenvector amplitudes: a profile around segments averages codes; the plan, the track facts (value_kind, ab_split) and the card say so.'
+            - 'The sign is the producer''s and is not flipped by the library''s GC rule; the Spearman rho of the codes with GC is recorded per chromosome for the orientation check.'
+            - 'A label set stands for a map when it declares that sample, or declares only the condition and the map is the condition''s one merged map; the plan refuses a map with none or several, and labelled and recomputed tracks are not mixed in one analysis (D153).'
     params:
       backend:
         type: string
@@ -312,12 +359,12 @@ operators:
         basis: 'How the axis is computed: library, computed here (cooltools eigs_cis, or CustardPy''s Juicer PC1 with method=custardpy_juicer). It is the only backend: reading an existing CustardPy product (backend=custardpy_product) was never used and is gone; an existing product is a data-entry matter.'
       axis:
         type: string
-        default: e1_unless_off_axis
-        basis: 'Axis per region. e1_unless_off_axis keeps the first vector in cooltools order unless another vector beats it by axis_margin and either its own absolute Spearman ρ with the orientation track is below axis_floor (off axis) or the other vector''s is at least axis_dominance times larger (dominated); then that vector. gc selects the largest absolute Spearman ρ with the orientation track whatever its size (the library''s extension of the Open2C 2024 Fig. 3C illustration, which uses GC content; cooltools'' own sort_metric=spearmanr is off by default and its docstring warns it may report non-informative eigenvectors). E1 keeps the first vector in cooltools order (cooltools 0.7.0 sort_metric=None) and never switches. CustardPy Juicer and imported CustardPy products use PC1.'
+        default: E1
+        basis: 'E1 (default) keeps the first cooltools eigenvector in eigenvalue order and uses the orientation track to set its sign (Open2C 2024). spearmanr sorts by absolute Spearman correlation (cooltools sort_metric=spearmanr). gc selects the same leading vector and swaps it with E1. e1_unless_off_axis reproduces the pilot rule using a 0.1 floor, a 0.1 margin and a 2-fold ratio.'
       axis_floor:
         type: float
         default: 0.1
-        basis: 'Read only with axis=e1_unless_off_axis: E1 is off-axis (its sign and rank are set by noise) when its absolute Spearman rho with the orientation track is below this floor. It is the library''s PC1 floor, the one number of quality.yaml requires.orientation and of the pc1_orientation check (min_abs_rho): a library choice, since no source gives one (Open2C 2024 and cooltools 0.7.0 give none; cooltools keeps the eigenvalue order and only flips the sign). 0.1 is the conventional lower edge of a small correlation (Cohen 1988) and about 3 null standard deviations of a Spearman rho on 1,000 bins.'
+        basis: 'Legacy option only. The floor was set on one pilot pig time-course dataset.'
       axis_margin:
         type: float
         default: 0.1
@@ -325,11 +372,12 @@ operators:
       axis_dominance:
         type: float
         default: 2.0
-        basis: 'Read only with axis=e1_unless_off_axis: E1 above the floor is still taken as off-axis when another eigenvector''s absolute Spearman rho with the orientation track is at least this many times E1''s and beats it by axis_margin (a dominated E1: in a pilot pig time course one replicate kept E1 at 0.117 against E2 0.539, a ratio of 4.6, an off-axis PC1 that flipped a chromosome''s compartments, and a second replicate kept E1 at 0.24 against 0.78, 3.3). A library choice, no source gives one (Open2C 2024: the first eigenvector typically, but not always, is the compartment signal; cooltools gives no rule). Chosen from the orientation table of that data: the rows that must stay on E1 have ratios of at most 1.54 (1.32, 1.54, 1.19, 1.0), the rows that must switch 3.3 to 14, so 2 separates them; 1 would be the correlation sort of axis=gc.'
+        basis: 'Legacy option only. The twofold ratio was set on one pilot pig time-course dataset.'
       orientation_track:
         type: string
-        default: gc
-        basis: 'The track that sets the sign of E1 in each region (and, with axis=gc or e1_unless_off_axis, chooses the axis; the pc1_orientation check uses Spearman with the same track): gc (default) the GC table registered for the assembly at the matrix resolution (or computed from its genome sequence); gene_density the number of genes of the bound gene annotation (genes) whose transcription start site falls in each bin of the matrix (start of a + gene, end - 1 of a - gene; one row = one gene; a bin with none counts 0), so no assembly table is needed (a pig map with no Sscrofa11.1 table, phased chrXmat/chrXpat contigs). Gu 2026 used gene density with Pearson to orient PC1. This operator uses Spearman for either orientation track; A is GC-rich and gene-rich (Lieberman-Aiden 2009), so the two agree where both exist. Aligned to the matrix bins using the cooltools eigs_cis phasing-track alignment.'
+        default: assembly_gc
+        enum: [assembly_gc, gc, gene_density, registered_signal]
+        basis: 'assembly_gc (also selected by gc) uses the assembly bin GC table or the reference genome sequence. gene_density uses the number of transcription start sites per bin from genes. registered_signal uses the covered-base mean of the bound signal_track. E1 is oriented for positive Spearman correlation with the chosen track in each region.'
       method:
         type: string
         default: cooltools
@@ -375,6 +423,10 @@ operators:
         type: float
         default: 99.9
         basis: Matrix values are clipped at this percentile before the eigenvectors are computed. Default as cooltools 0.7.0 eigs_cis.
+      label_column:
+        type: string
+        default: name
+        basis: 'method=registered_labels only: the column of the registered label table holding the class (Strong A, Weak A, Weak B, Strong B, or A / B; NaN for none). name is the fourth BED column, where the CustardPy files hold it.'
     reads_facts:
       matrix:
       - sample
@@ -396,20 +448,18 @@ operators:
       genes:
       - sample
       - reference
+      signal: [sample, signal_name, coordinate_system, assembly, reference, signal_format, chrom_lengths, derivation, external_set, content_hash]
     preconditions:
+    - {objects: [signal], at_least: 1, otherwise: skip, when: {orientation_track: registered_signal}, what: 'one registered signal track to orient E1', fix: 'name one external set of type signal_track with orientation_signal_sets=["<name>"]'}
     - {objects: [genes], at_least: 1, otherwise: skip, when: {orientation_track: gene_density}, what: 'registered gene annotation to orient E1 by gene density (orientation_track=gene_density)', fix: 'name a registered gene set (external set of type gene_set) with orientation_gene_sets=["<name>"]'}
-    checks:
-    - check: pc1_orientation
-      'on':
-      - track
-      after: true
+    checks: []
     settings:
       diagonal mask source:
         value: 'Weight metadata ignore_diags; if absent, analysis default 2 as cooltools 0.7.0 eigs_cis (attrs.get("ignore_diags", 2)); external balancing mask remains unknown'
         default: '2 when weight metadata is absent (cooltools 0.7.0 eigs_cis and pileup)'
         basis: 'Use the recorded balancing mask when available. For external normalized weights without it, use the library analysis convention and state its source; record a known mask on the weight column of a copy before importing it to choose another value.'
       axis_rule:
-        value: 'By default (axis=e1_unless_off_axis) E1 holds the first vector in eigenvalue order unless another vector beats its absolute Spearman correlation with the orientation track by axis_margin and either E1 is below axis_floor or the other vector is at least axis_dominance times as correlated as E1; axis=gc takes the largest absolute correlation whatever its size; axis=E1 never switches. Both CustardPy E1-only paths use PC1.'
+        value: 'E1 (default) keeps the first cooltools eigenvector in eigenvalue order and uses the orientation track to set its sign (Open2C 2024). spearmanr sorts by absolute Spearman correlation (cooltools sort_metric=spearmanr). gc selects the same leading vector and swaps it with E1. e1_unless_off_axis reproduces the pilot rule using a 0.1 floor, a 0.1 margin and a 2-fold ratio.'
         default: 'cooltools eigs_cis sort_metric=None uses eigenvalue order.'
         basis: 'cooltools 0.7.0 eigs_cis (sort_metric=None keeps the eigenvalue order; sort_metric=spearmanr is the correlation sort, off by default, whose docstring warns it may report non-informative eigenvectors) and Open2C 2024 Fig. 3C (the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with a phasing track is shown for GC content). The floor, the margin and the dominance ratio are library choices (axis_floor, axis_margin, axis_dominance).'
       balance_scope:
@@ -492,6 +542,7 @@ operators:
           by default. A heap that is too short shows as OutOfMemoryError in the log, which the
           action turns into a failure.
       commands:
+        stats: [/opt/micromamba/bin/python, -I, '{script}', '{bigwig}', '{bins}', '{out}']
         dump: [java, -Xms512m, '-Xmx{java_heap_mb}m', -jar, /opt/juicer/juicer_tools.1.22.01.jar, dump, observed, '{normalization}', '{hic}',
                '{chrom}', '{chrom}', BP, '{resolution}', '{dump}']
         dense: [/opt/micromamba/bin/convert_JuicerDump_to_dense.py, '{dump}', '{matrix}', '{genometable}', '{chrom}', '{chrom}', -r, '{resolution}']
@@ -502,20 +553,22 @@ operators:
       script: /opt/scripts_custardPy/makeEigen_cool.sh
       lines: 49-66; 94-118
       same:
-      - 'cooltools eigs-cis, GC phasing, n_eigs=3.'
+      - 'Open2C et al. 2024, PLoS Computational Biology, doi:10.1371/journal.pcbi.1012067, Compartmentalization and Fig. 3C. The default follows cooltools eigs_cis with sort_metric=None and three eigenvectors, with GC phasing by default.'
       - 'method=custardpy_juicer (makeMatrix_intra.sh and makeEigen.sh, the Juicer branch of custardpy_process_hic): the same three commands in the newest CustardPy image, 3.6.1 (user 2026-11-16: the newest version is the standard; compared with 3.5.1 the PC1 step is identical: the juicer_tools jar, convert_JuicerDump_to_dense.py, makeMatrix_intra.sh, h1d 0.2.10 and its libraries are byte for byte the same, makeEigen.sh differs only at line 117, the classification file name, which is not run here; the 100 kb comparison below was made with 3.5.1 and repeated on 3.6.1), per whole chromosome: juicertools.sh dump observed <norm> <hic> chrN chrN BP <res> (java -jar juicer_tools.1.22.01.jar as juicertools.sh writes it), convert_JuicerDump_to_dense.py, h1d one PC1 <matrix> <res> chrN. Same defaults: SCALE (CustardPy''s own; VC_SQRT of the 2023 paper is the normalization parameter); the lab''s resolutions 25/50/100 kb are the resolution given. The input is the one .hic bound to the step: a single sample''s, or a merged control map registered as a sample (members declared); this operator does not merge .hic files.'
       - 'method=custardpy_juicer, checked against the lab''s own output (11-16): on an RPE control aligned/inter_30.hic, the .hic the lab''s CustardPyResults_Juicer Eigen files were made from, SCALE at 100 kb, the PC1 of all 23 chromosomes (chr1-22, X; run in the image on the benchmark host, with four chromosomes at a time: 273 s in 3.5.1, 405 s in 3.6.1 on a busier host; the two images give the same result) equals the lab''s eigen.SCALE.<chrom>.bedGraph in every bin to the 6 written decimals (max difference 0, r = +1.000000, the same empty bins), and the GC sign agrees with the lab''s gene-density sign on all 23 (chr21 at 100 kb in a real-data test of the private integration repository, kept to one small chromosome; the wiring, refusals and unavailable samples with a stand-in image in tests/core/engine/test_container_steps.py).'
       differs:
       - 'With e1_variance_fraction, report the squared eigenvalue of the delivered E1 over the full squared spectrum of the same cooltools 0.7.0 cis_eig matrix. NumPy records the squared Frobenius norm from the matrix already passed to scipy eigsh.'
+      - 'orientation_track=registered_signal aligns a registered signal to the map bins by covered-base mean using bin_signal. The eigendecomposition and sign rule are the same.'
       - 'orientation_track=gene_density (A3, 2026-11-21): the phasing track is the number of genes of a registered gene annotation per bin by transcription start site instead of GC (makeEigen_cool.sh phases by GC only); cooltools eigs_cis takes it as phasing_track as it takes GC. Checked against a direct cooltools 0.7.0 eigs_cis(phasing_track=gene density) call on r3mini2 chr21-22 at 100 kb (golden compartment_gene_density, 3.3e-12 relative). h1d -p (Spearman with gene density) is still not used: the sign is set by Pearson after the call.'
       - 'method=custardpy_juicer on registered Juicer dense matrices (user 2026-11-17): makeMatrix_intra.sh''s own output is what h1d reads, so dump and dense are not run; the file is bound read-only and h1d one PC1 runs on it unchanged, the sign by the GC rule as for a .hic. The registered normalization stands (a dense matrix cannot be renormalized: another one asked for is an error); method=cooltools on a Juicer map is refused at the step, with the way on.'
-      - 'method=custardpy_juicer: h1d is run without -p (gene density), so the sign is not set by h1d; the library''s one rule applies, Spearman ρ(E1, GC) > 0 per chromosome, and the pc1_orientation check follows. CustardPy sets the sign by Spearman correlation with gene density of the genome''s refFlat; the two agree where gene density and GC do, which they did on every chromosome of the lab''s control map at 100 kb (23 of 23, above); where they would not, the track is the GC-signed one, and the pc1_orientation check reads the GC correlation either way.'
-      - 'method=custardpy_juicer: the lab step leaves out chrY, chrM and chrMT and always runs every other chromosome; chroms here names the chromosomes, and an empty list takes every chromosome of the .hic except those three, matched with or without the chr prefix (an unprefixed .hic''s Y, M and MT are left out too). The genome table is the .hic''s own chromosome sizes (not a registered file); the last bin of a chromosome is cut at its end, and the extra empty bin h1d adds when the length is a multiple of the resolution is dropped. A chromosome h1d cannot make a PC1 of is not run through h1d: fewer than 5 bins at the resolution (e.g. a mitochondrial genome named in chroms), or fewer than 5 bins with a finite nonzero contact in its dump (no normalized contacts there). h1d''s PCA takes 5 components of the bins whose O/E row is not all zero (calculateMetrics.py:342-366) and scikit-learn stops it below that. Its E1 is NaN, as the cooltools path leaves a region without an eigenvector; the chromosome and the reason are in the track facts e1_not_computed and the pc1_orientation check says them; the other chromosomes are as h1d writes them. When no chromosome of the view has a PC1 the step is unavailable, with the reasons.'
+      - 'method=custardpy_juicer: h1d is run without -p (gene density), so the sign is not set by h1d; the library''s one rule applies, Spearman ρ(E1, GC) > 0 per chromosome,. CustardPy sets the sign by Spearman correlation with gene density of the genome''s refFlat; the two agree where gene density and GC do, which they did on every chromosome of the lab''s control map at 100 kb (23 of 23, above); where they would not, the track is the GC-signed one, and the track records the GC correlation either way.'
+      - 'method=custardpy_juicer: the lab step leaves out chrY, chrM and chrMT and always runs every other chromosome; chroms here names the chromosomes, and an empty list takes every chromosome of the .hic except those three, matched with or without the chr prefix (an unprefixed .hic''s Y, M and MT are left out too). The genome table is the .hic''s own chromosome sizes (not a registered file); the last bin of a chromosome is cut at its end, and the extra empty bin h1d adds when the length is a multiple of the resolution is dropped. A chromosome h1d cannot make a PC1 of is not run through h1d: fewer than 5 bins at the resolution (e.g. a mitochondrial genome named in chroms), or fewer than 5 bins with a finite nonzero contact in its dump (no normalized contacts there). h1d''s PCA takes 5 components of the bins whose O/E row is not all zero (calculateMetrics.py:342-366) and scikit-learn stops it below that. Its E1 is NaN, as the cooltools path leaves a region without an eigenvector; the chromosome and the reason are in the track facts e1_not_computed and the orientation agreement table reports them; the other chromosomes are as h1d writes them. When no chromosome of the view has a PC1 the step is unavailable, with the reasons.'
       - 'method=custardpy_juicer: not made are the compartment classification (classifyCompartment.py: strong/weak A/B by quartiles of PC1), the bed12 files and the genome-wide concatenation of makeEigen.sh:106-124; the library''s own measures read the track. The geneDensity table (h1d basic gd) is not made, since the sign is set by GC.'
       - 'method=custardpy_juicer: up to four chromosomes at a time inside one job by default, or up to the fixed job grant when the run supplies one (makeEigen.sh runs -p <cores> of them). The largest chromosomes start first. The java heap is the registered java_heap_gb (4G) instead of 64G. The matrix and dump of a chromosome are deleted once read.'
       - 'method=custardpy_juicer, the h1d call: same computation, different implementation. h1d 0.2.10 (calculateMetrics.py, CompartmentPC1.makeExpect, lines 313-340 in the image, sha256 f5758d9e...) evaluates the matrix mean df.mean(), a pass over the whole n x n matrix, at every diagonal test and every flank step of its smoothing loop (lines 324 and 327), although df does not change there; for far diagonals the flank loop runs up to n steps, so chr13 (4575 bins at 25 kb) made 320,797 evaluations, about 97 min on one core. The call runs h1d''s own CLI through h1d_expect_once.py, bound read-only into the image, which replaces makeExpect by the same function with the mean taken once before the loop. What moved: that one expression. Same smoothing rule, same widening condition, same dtype, same float operations; the image is not rebuilt and the file stops with an error if the image''s calculateMetrics.py is not the 0.2.10 one. The expected matrix and the PC1 bedGraph of the patched and the unpatched h1d are byte-identical on the recorded matrices of chr1, chr13 and chr21 (the h1d-expect report). Upstream has no fix: h1d 0.2.12 (PyPI) and wangjk321/HiC1Dmetrics master (1392812c) carry the same calculateMetrics.py. The file also seeds numpy''s generator (np.random.seed(0)) before h1d runs: h1d''s PCA (sklearn, n_components=5, default solver) is the randomized SVD for a matrix over 500 x 500 and starts from numpy''s global generator, so unseeded two runs on the same matrix differ in the 9th digit, and a value near a tie of the six decimals h1d writes rounds either way (seen on the same matrix at -0.0071425, 2026-11-23). Seeded, the PC1 is the same on every run; it differs from an unseeded run only in that digit. Retire the file when a newer h1d changes makeExpect.'
       - 'The script works on whole chromosomes; it exports by the fifth column, and the summary BED check wrongly uses the name Compartment.SCALE; named weight/view/seed are not exposed.'
-      - 'CustardPy exports PC1. The default library axis selects by absolute Spearman correlation and records the original rank in eigvec_index.'
+      - 'CustardPy exports PC1. The library records the original eigenvalue rank in eigvec_index and reports the individual correlations.'
+      - 'method=cooltools as the reference-DRF chain''s default compartment track (D153, 2026-11-26; before it, D136, Juicer 1.22.01 eigenvector -p VC_SQRT, which reproduces 10 of 10 saved vectors byte for byte and changed 0 of 49 Fig. 7 relations). Basis of the default: the eigenvector method of Lieberman-Aiden et al. 2009 (Science 326:289, the first eigenvector of the Pearson matrix of the observed/expected map, its sign set by a genomic feature), as cooltools eigs_cis computes it (Open2C et al. 2024, PLOS Comput Biol 20:e1012067, cooltools 0.7.0), phased by GC or gene density per chromosome. On the data, against the saved Juicer VC_SQRT vector of the 2023 merged control map. The cooltools tracks measured are those of the pc1-tools benchmark (coverage-wave fix/owners/pc1-tools/reference/cooltools and cooltools-kr, Control): cooltools 0.7.0 eigs_cis, whole-chromosome view, n_eigs 3, clip_percentile 99.9, on the cooler ICE weight (cooltools) or the stored KR vector (cooltools-kr), E1 in eigenvalue order with no axis selection (not compartment_axis=e1_unless_off_axis; re-measure if the axis default changes), its sign phased by GC per chromosome; transitions and relations by the library''s pc1_transitions and reference_drf_relations (transition_flank_bp 0). Of the paper''s 241 Fig. 7 segments, 62 overlap a transition with the saved vector, 61 with cooltools ICE, 64 with cooltools KR and 65 with the registered labels (25.7 %, 25.3 %, 26.6 % and 27.0 %). Per segment, against the saved vector (cooltools ICE / cooltools KR / labels): 156 / 148 / 109 of 241 change any relation row (a row is the segment''s relation, nearest transition position, the labels on either side, overlap and distance), 25 / 24 / 21 change between overlapping a transition and not, and 55 / 53 / 33 move their nearest transition by more than 100 kb. Transitions on those chromosomes: 4442 with the saved vector, 3324 with cooltools ICE (1514 at the same position), 3580 with cooltools KR (1595) and 4673 with the labels (2267). Why cooltools has fewer: mostly short runs. Sign runs of 1-2 bins number 1667 with the saved vector, 965 with cooltools ICE and 1131 with cooltools KR, while runs of 5 or more bins number 2727, 2512 and 2465 (runlengths.tsv). Balancing explains a part: the stored KR vector gives 256 more transitions than ICE. Which other part of the recipe removes the short runs was not checked (the Pearson matrix of VC_SQRT counts in Juicer, the observed/expected with clipping in cooltools). On the 5 segments of the Q04 replay: 2 of 5 change, 1 of 5 overlap flips. The aggregate share the paper''s Fig. 7 reads stays the same; single-segment relations are not reproduced (relations_vs_saved.tsv and runlengths.tsv, slow-five work/T5-compartment). Juicer eigenvector stays selectable as the paper-exact route.'
       basis: 'eigs_cis.py: cooltools eigs_cis with GC (or gene density) phasing and the library''s axis rule; the Juicer PC1 is custardpy_pc1.py in the CustardPy image.'
       image_sha256: 96a499500332491faf00c4b3bb8530175c6f0ac315909e63480219d390cdf5e3
       script_sha256: 808324b5d07ef58141b2f742462d0fda7c21bb0daf9f885a2243204ee085138e
@@ -544,7 +597,13 @@ operators:
     - track: gc
       when:
         orientation_track: gc
-      hint: 'or orient E1 by the gene density of a registered gene annotation instead: orientation_track="gene_density", orientation_gene_sets=["<gene set>"]'
+      orientation_alternatives: true
+      hint: 'or orient E1 by the gene density of a registered gene annotation using orientation_track="gene_density", orientation_gene_sets=["<gene set>"]'
+    - track: gc
+      when:
+        orientation_track: assembly_gc
+      orientation_alternatives: true
+      hint: 'or orient E1 by the gene density of a registered gene annotation using orientation_track="gene_density", orientation_gene_sets=["<gene set>"]'
     - *id001
     - *id002
   saddle:

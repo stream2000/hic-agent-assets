@@ -1,0 +1,268 @@
+"""interval_class_contacts: how much regions of one class contact each other, against the rest of the genome, in cis
+and in trans, with a null that keeps where and how clustered the classes are.
+
+Classes are interval sets (named BED files; optionally a chromosome-end class of ends_bp at both ends of every
+chromosome). A bin joins a class when its midpoint lies in one of the class's intervals (Chandra et al. 2015, as
+region_contact_counts); a bin in no class is `other`, a bin in two classes is `overlap` (reported, in no class pair).
+
+O/E as cooltools saddle computes it (cooltools 0.7.0 saddle, _make_cis_obsexp_fetcher / _make_trans_obsexp_fetcher):
+cis = the balanced (or stored, weight NONE) matrix of each view region over the toeplitz of its expected_cis, with the
+diagonals |d| < min_diag masked; trans = each chromosome pair's block over its expected_trans mean. Per class pair:
+mean O/E = the sum of the finite O/E pixels over their number (zeros included), both triangles, as saddle's
+interaction_sum / interaction_count on a categorical track. enrichment(k) = mean O/E(k, k) / mean O/E(k, other).
+
+Null: null_draws circular shifts of the class labels along each chromosome (one random offset per chromosome and draw,
+regioneR circularRandomizeRegions); the map's masked bins stay where they are. p_above / p_below = (1 + draws at or
+beyond the observed) / (1 + draws), p = min(1, 2 min(p_above, p_below)), as interval_class_overlap.
+
+Inputs: map, classes. Params: resolution, chroms, weight, ignore_diags, view, ends_bp, null_draws, null_seed,
+link_threshold_cis, link_threshold_trans, by.
+"""
+import itertools
+
+import cooler
+import cooltools
+import numpy as np
+import pandas as pd
+from scipy.linalg import toeplitz
+
+from _hic import Timer, _bare, arms_view, read_job, select_chroms, weight_ignore_diags, write_result
+
+
+def read_intervals(path):
+    head = pd.read_csv(path, sep='\t', nrows=1, header=None, comment='#')
+    has_header = not str(head.iloc[0, 1]).lstrip('-').isdigit()
+    frame = pd.read_csv(path, sep='\t', header=0 if has_header else None, comment='#')
+    if has_header:
+        frame.columns = [str(c).lower() for c in frame.columns]
+        frame = frame[['chrom', 'start', 'end']]
+    else:
+        frame = frame.iloc[:, :3]
+        frame.columns = ['chrom', 'start', 'end']
+    return frame.astype({'chrom': str, 'start': np.int64, 'end': np.int64})
+
+
+def membership(bins, classes, ends_bp, sizes):
+    """Class code per bin: 0..K-1 the classes, K other, K+1 overlap."""
+    mid = ((bins.start.to_numpy(np.int64) + bins.end.to_numpy(np.int64)) // 2)
+    chrom = np.array([_bare(c) for c in bins.chrom.astype(str)])
+    names = list(classes)
+    inside = np.zeros((len(bins), len(names) + (1 if ends_bp else 0)), bool)
+    for k, name in enumerate(names):
+        iv = classes[name]
+        for c, part in iv.groupby(iv.chrom.map(_bare), sort=False):
+            rows = np.flatnonzero(chrom == c)
+            if not len(rows):
+                continue
+            part = part.sort_values('start')
+            s, e = part.start.to_numpy(np.int64), part.end.to_numpy(np.int64)
+            run_end = np.maximum.accumulate(e)
+            i = np.searchsorted(s, mid[rows], side='right') - 1    # last interval starting at or before the midpoint
+            ok = i >= 0
+            hit = np.zeros(len(rows), bool)
+            hit[ok] = run_end[i[ok]] > mid[rows][ok]
+            inside[rows, k] = hit
+    if ends_bp:
+        names.append('chromosome_end')
+        length = bins.chrom.astype(str).map(sizes).to_numpy(np.int64)
+        inside[:, -1] = (mid < int(ends_bp)) | (mid >= length - int(ends_bp))
+    n_in = inside.sum(axis=1)
+    code = np.where(n_in == 1, inside.argmax(axis=1), np.where(n_in == 0, len(names), len(names) + 1))
+    return code, names
+
+
+def one_hot(code, groups):
+    out = np.zeros((len(code), groups), np.float64)
+    ok = code >= 0
+    out[np.flatnonzero(ok), code[ok]] = 1.0
+    return out
+
+
+class Blocks:
+    """The O/E blocks of the map (cis per view region, trans per chromosome pair), kept as the zero-filled O/E, the
+    finite-pixel mask and, with a link threshold, the link mask; class-pair sums and counts for any labelling."""
+
+    def __init__(self, clr, view, chroms, weight, min_diag, nproc, links=(None, None)):
+        balance = weight if weight else False
+        col = 'balanced.avg' if weight else 'count.avg'
+        exp_cis = cooltools.expected_cis(clr, view_df=view, clr_weight_name=weight, ignore_diags=min_diag,
+                                         smooth=False, aggregate_smoothed=False, nproc=nproc)
+        self.cis, self.trans = [], []
+        for _, reg in view.iterrows():
+            region = (reg.chrom, int(reg.start), int(reg.end))
+            lo, hi = clr.extent(region)
+            mat = clr.matrix(balance=balance).fetch(region).astype(float)
+            e = exp_cis.loc[exp_cis.region1.eq(reg['name']) & exp_cis.region2.eq(reg['name'])].sort_values('dist')[col]
+            with np.errstate(invalid='ignore', divide='ignore'):
+                oe = mat / toeplitz(e.to_numpy(float)[: mat.shape[0]])
+            for d in range(-min_diag + 1, min_diag):
+                idx = np.arange(max(0, -d), min(oe.shape[0], oe.shape[0] - d))
+                oe[idx, idx + d] = np.nan
+            self.cis.append((np.arange(lo, hi),) + self._pack(oe, links[0]))
+        if len(chroms) > 1:
+            whole = pd.DataFrame({'chrom': chroms, 'start': 0, 'end': [int(clr.chromsizes[c]) for c in chroms],
+                                  'name': chroms})
+            exp_trans = cooltools.expected_trans(clr, view_df=whole, clr_weight_name=weight, nproc=nproc)
+            for c1, c2 in itertools.combinations(chroms, 2):
+                row = exp_trans.loc[(exp_trans.region1.eq(c1) & exp_trans.region2.eq(c2))
+                                    | (exp_trans.region1.eq(c2) & exp_trans.region2.eq(c1))]
+                mat = clr.matrix(balance=balance).fetch(c1, c2).astype(float)
+                with np.errstate(invalid='ignore', divide='ignore'):
+                    oe = mat / float(row[col].iloc[0])
+                self.trans.append((c1, c2, np.arange(*clr.extent(c1)), np.arange(*clr.extent(c2)))
+                                  + self._pack(oe, links[1]))
+
+    @staticmethod
+    def _pack(oe, threshold):
+        fin = np.isfinite(oe)
+        link = None
+        if threshold is not None:
+            with np.errstate(invalid='ignore', divide='ignore'):
+                link = (fin & (np.log2(np.where(fin, oe, 1.0)) >= float(threshold))).astype(np.float32)
+        return np.where(fin, oe, 0.0).astype(np.float32), fin.astype(np.float32), link
+
+    def sums(self, H, links=False):
+        """(cis S, cis N, trans S, trans N, cis links, trans links, per chromosome pair (S, N)) for one-hot H.
+        Cis sums run over the full symmetric matrix of each region; trans sums add each block and its transpose."""
+        g = H.shape[1]
+        Sc, Nc, St, Nt, Lc, Lt = (np.zeros((g, g)) for _ in range(6))
+        H32 = H.astype(np.float32)
+        pairs = {}
+        for idx, oe0, fin, link in self.cis:
+            A = H32[idx]
+            Sc += A.T @ oe0 @ A
+            Nc += A.T @ fin @ A
+            if links and link is not None:
+                Lc += A.T @ link @ A
+        for c1, c2, i, j, oe0, fin, link in self.trans:
+            A, B = H32[i], H32[j]
+            s = (A.T @ oe0 @ B).astype(float)
+            n = (A.T @ fin @ B).astype(float)
+            St += s + s.T
+            Nt += n + n.T
+            if links:
+                pairs[(c1, c2)] = (s + s.T, n + n.T)
+                if link is not None:
+                    hit = (A.T @ link @ B).astype(float)
+                    Lt += hit + hit.T
+        return Sc, Nc, St, Nt, Lc, Lt, pairs
+
+
+def enrichment(S, N, k, other):
+    with np.errstate(invalid='ignore', divide='ignore'):
+        return (S[k, k] / N[k, k]) / (S[k, other] / N[k, other])
+
+
+def main():
+    job, out = read_job()
+    p = job['params']
+    timer = Timer()
+    clr = cooler.Cooler(job['inputs']['map'])
+    if p['resolution'] is not None and int(clr.binsize) != int(p['resolution']):
+        raise ValueError(f'the map has {clr.binsize} bp bins, resolution {p["resolution"]} was asked')
+    chroms = select_chroms(clr, p['chroms'])
+    if not chroms:
+        raise ValueError(f"chroms {p['chroms']!r} selects no chromosome of the map ({list(clr.chromnames)[:12]}); give a list")
+    weight = None if str(p['weight']).upper() == 'NONE' else str(p['weight'])
+    notes = []
+    if weight is not None and weight not in clr.bins().columns:
+        raise ValueError(f'the map has no weight column {weight!r}; weight=NONE reads the stored values')
+    min_diag = (int(p['ignore_diags']) if p['ignore_diags'] is not None
+                else (weight_ignore_diags(clr, weight) if weight else 2))
+    view = arms_view(clr, (job.get('references') or {}).get('arms'), chroms, p['view'], notes=notes)
+    classes_in = job['inputs']['classes']
+    if not isinstance(classes_in, dict) or not classes_in:
+        raise ValueError('classes takes named files {class name: BED}')
+    classes = {k: read_intervals(v) for k, v in classes_in.items()}
+    bins = clr.bins()[:]
+    code, names = membership(bins, classes, p['ends_bp'], clr.chromsizes)
+    K = len(names)
+    labels = names + ['other', 'overlap']
+    in_scope = bins.chrom.astype(str).isin(chroms).to_numpy()
+    valid = in_scope.copy()
+    if weight:
+        valid &= np.isfinite(bins[weight].to_numpy(float))
+    code = np.where(in_scope, code, -1)
+    links = (p['link_threshold_cis'], p['link_threshold_trans'])
+    blocks = Blocks(clr, view, chroms, weight, min_diag, int(job.get('nproc', 1)), links)
+    Sc, Nc, St, Nt, Lc, Lt, pairs = blocks.sums(one_hot(code, K + 2), links=True)
+    rows = []
+    for scope, S, N, L, thr in [('cis', Sc, Nc, Lc, links[0]), ('trans', St, Nt, Lt, links[1])]:
+        for a in range(K + 2):
+            for b in range(a, K + 2):
+                r = dict(contact=scope, class_a=labels[a], class_b=labels[b], n_pixels=float(N[a, b]),
+                         mean_oe=float(S[a, b] / N[a, b]) if N[a, b] else np.nan)
+                if thr is not None:
+                    r.update(link_threshold=thr, n_links=float(L[a, b]),
+                             link_share=float(L[a, b] / N[a, b]) if N[a, b] else np.nan)
+                rows.append(r)
+    pair_means = pd.DataFrame(rows)
+    # null: circular shifts of the labels along each chromosome
+    draws, rng = int(p['null_draws']), np.random.default_rng(int(p['null_seed']))
+    obs = {(s, k): enrichment(S, N, k, K) for s, (S, N) in [('cis', (Sc, Nc)), ('trans', (St, Nt))] for k in range(K)}
+    null = {key: [] for key in obs}
+    chrom_of = bins.chrom.astype(str).to_numpy()
+    chrom_rows = {c: np.flatnonzero((chrom_of == c) & valid) for c in chroms}
+    for _ in range(draws):
+        shifted = code.copy()
+        for c, r in chrom_rows.items():
+            if len(r):
+                shifted[r] = np.roll(code[r], int(rng.integers(len(r))))
+        sc, nc, st, nt, _, _, _ = blocks.sums(one_hot(shifted, K + 2))
+        for (s, k) in obs:
+            S, N = (sc, nc) if s == 'cis' else (st, nt)
+            null[(s, k)].append(enrichment(S, N, k, K))
+    enr = []
+    for (s, k), value in obs.items():
+        S, N = (Sc, Nc) if s == 'cis' else (St, Nt)
+        with np.errstate(invalid='ignore', divide='ignore'):
+            row = dict(contact=s, class_name=names[k], n_bins=int(((code == k) & valid).sum()),
+                       within_oe=float(S[k, k] / N[k, k]), with_other_oe=float(S[k, K] / N[k, K]),
+                       enrichment=float(value), null_draws=draws)
+        if draws:
+            v = np.array(null[(s, k)], float)
+            v = v[np.isfinite(v)]
+            if len(v) and np.isfinite(value):
+                above = (1 + int((v >= value).sum())) / (1 + len(v))
+                below = (1 + int((v <= value).sum())) / (1 + len(v))
+                row.update(null_mean=float(v.mean()), null_low=float(np.quantile(v, 0.025)),
+                           null_high=float(np.quantile(v, 0.975)), enrichment_over_null=float(value / v.mean()),
+                           p_above=above, p_below=below, p=min(1.0, 2 * min(above, below)), p_floor=min(1.0, 2 / (1 + len(v))))
+        enr.append(row)
+    tables = {}
+    frames = [('enrichment', pd.DataFrame(enr)), ('pairs', pair_means)]
+    if p['by'] == 'chromosome_pair' and pairs:
+        per = []
+        for (c1, c2), (S, N) in pairs.items():
+            for a in range(K + 2):
+                for b in range(a, K + 2):
+                    if N[a, b]:
+                        per.append(dict(chrom1=c1, chrom2=c2, class_a=labels[a], class_b=labels[b],
+                                        n_pixels=float(N[a, b]), mean_oe=float(S[a, b] / N[a, b])))
+        frames.append(('chromosome_pairs', pd.DataFrame(per)))
+    elif p['by'] not in (None, 'none', 'chromosome_pair'):
+        raise ValueError(f"by is none or chromosome_pair, got {p['by']!r}")
+    bins_out = bins.loc[in_scope, ['chrom', 'start', 'end']].assign(
+        class_name=[labels[c] for c in code[in_scope]], valid=valid[in_scope])
+    frames.append(('bins', bins_out))
+    for name, frame in frames:
+        path = out / f'{name}.tsv'
+        frame.to_csv(path, sep='\t', index=False, float_format='%.17g')
+        tables[name] = path
+    n_overlap = int(((code == K + 1) & valid).sum())
+    if n_overlap:
+        notes.append(f'{n_overlap} bins lie in two or more classes and are in no class pair (class overlap)')
+    for k, name in enumerate(names):
+        if not ((code == k) & valid).any():
+            notes.append(f'class {name}: no valid bin has its midpoint in the class')
+    if len(chroms) < 2:
+        notes.append('one chromosome: no trans pairs')
+    facts = dict(bin_size=int(clr.binsize), chroms=chroms, weight=weight or 'NONE', min_diag=min_diag,
+                 view=list(view['name']), classes=names, null_draws=draws, seconds=timer.seconds(),
+                 tool=f'cooltools {cooltools.__version__} expected_cis / expected_trans, saddle O/E definition '
+                      '(class-pair sum over count of finite pixels), numpy')
+    write_result(job, tables=tables, facts=facts, notes=notes)
+
+
+if __name__ == '__main__':
+    main()

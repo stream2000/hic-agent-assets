@@ -3,8 +3,8 @@ measure: condition_separation
 title: Do the samples group by their conditions
 says: 'For every pair of conditions, whether the samples separate by their labels on genome-wide SCC at equal depth:
   by the replicate rule, beyond replicate variation when every same-condition pair of the two is more alike than
-  every pair across them; margin = the lowest same-condition SCC minus the highest SCC across, graded by the range
-  of the same-condition SCCs (clear / marginal / not clear). This is the within-data form of the reproducibility
+  every pair across them; margin = the lowest same-condition SCC minus the highest SCC across, with the range
+  of the same-condition SCCs beside it (a number, no grade). This is the within-data form of the reproducibility
   threshold of Yardimci et al. 2019 (the midpoint between the least reproducible replicate pair and the most reproducible
   non-replicate pair).'
 user_says:
@@ -55,11 +55,11 @@ verdict:
   rule: 'The replicate rule (measures/replicate_rule.yaml) on SCC as a similarity, for every pair of conditions
     with at least one replicate pair between them: beyond_replicate_variation when the lowest same-condition SCC
     of the two exceeds the highest SCC across them, otherwise within_replicate_variation; no replicate pair or no
-    pair across is not_evaluable. Strength by the rule''s range: clear when beyond by at least the range of the
-    same-condition SCCs, marginal when the margin is smaller than that range on either side, otherwise not clear.'
+    pair across is not_evaluable. The range of the same-condition SCCs (noise) is given beside the margin as a
+    number, with no grade word.'
   basis: Yang et al. 2017 (SCC separates biological replicates from non-replicates by a margin of at least 0.1);
     Yardimci et al. 2019 (reproducibility measures judged by separating replicate pairs from non-replicate pairs,
-    thresholds at the midpoint between the two); the replicate rule and its range grading as in every replicate-variation
+    thresholds at the midpoint between the two); the replicate rule and its range as in every replicate-variation
     verdict of this library.
   reading:
   - label: Separate by their labels
@@ -106,11 +106,10 @@ delivers:
   - margin
   - noise
   - verdict
-  - strength
   - evidence
   note: One row per pair of conditions and SCC table; margin = within_min (lowest same-condition SCC of the two,
     between the samples of within_min_pair) - across_max (highest SCC across, between the samples of across_max_pair);
-    noise = within_max - within_min; strength clear / marginal / not_clear; evidence says when one condition has
+    noise = within_max - within_min (a number, no grade); evidence says when one condition has
     a single sample. The primary reading is branch=depth (equal depth, by definition); branch=main is the original
     depth.
 limits:

@@ -1,9 +1,9 @@
 kind: measure
 measure: compartment_sign
 title: A/B compartments (sign of E1)
-says: Each region (chromosome or arm) uses the cis eigenvector with the largest absolute Spearman correlation with
-  its orientation track by default. The vector is signed for positive correlation and written as E1. Positive E1
-  indicates A. The original eigenvector rank and orientation correlations are delivered per sample and region.
+says: Each region (chromosome or arm) uses the first cis eigenvector from cooltools by default.
+  The orientation track sets its sign. Positive E1 indicates A. The original eigenvector rank and orientation
+  correlations are delivered per sample and region.
 user_says:
 - which regions of each sample are in the A compartment and which in the B compartment
 unit: one signed number per bin (E1), positive = A
@@ -27,7 +27,7 @@ depends:
 - compartment_call
 - compartment_orientation
 bias: The selected axis can differ between samples or regions. Weak Spearman correlation gives limited support
-  for interpreting the axis as A/B. The orientation check reports the weakest measured correlation.
+  for interpreting the axis as A/B. The orientation table gives rho and the number of finite bin pairs in each region.
 baselines: []
 primary: GC-oriented E1 (tracks/pc1.tsv), view by assembly (arms when an arm table exists)
 secondary:
@@ -38,7 +38,7 @@ verdict: none
 qualifiers: []
 fixed:
   orientation: Set the sign per region for positive Spearman correlation with the orientation track.
-  axis: e1_unless_off_axis by default, the first eigenvector in cooltools order unless its absolute Spearman rho with the orientation track is below the floor 0.1 or another vector is at least twice as correlated (axis_dominance 2), and that vector beats it by 0.1 (cooltools 0.7.0 sort_metric=None keeps the eigenvalue order). gc (the largest absolute rho, as Open2C 2024 Fig. 3C shows it with GC content) and E1 (never switch) are named options.
+  axis: E1 (default) keeps the first cooltools eigenvector in eigenvalue order and uses the orientation track to set its sign (Open2C 2024). spearmanr sorts by absolute Spearman correlation (cooltools sort_metric=spearmanr). gc selects the same leading vector and swaps it with E1. e1_unless_off_axis reproduces the pilot rule using a 0.1 floor, a 0.1 margin and a 2-fold ratio.
   source of E1: cooltools eigs_cis on the cooler/mcool by default; compartment_method=custardpy_juicer takes CustardPy's
     Juicer PC1 (SCALE-normalized observed contacts of the .hic, h1d one PC1 per whole chromosome) instead, the sign
     set by the same GC rule
@@ -65,18 +65,28 @@ delivers:
   - sample
   - condition
   - region
+  - bin_size_bp
   - chosen_index
   - orientation_track
   - abs_rho_e1
   - abs_rho_e2
   - abs_rho_e3
   - abs_rho_chosen
+  - rho_orientation
+  - n_orientation_bins
+  - rho_null_sd
+  - rho_e2_over_e1
+  - rho_e3_over_e1
   - strongest_index
   - sign_set
   - e2_stronger
   - axis_reason
   - axis_note
   note: One row per sample and region. chosen_index is the eigenvalue rank of the vector stored as E1 (1 = the first computed). abs_rho_e1, abs_rho_e2 and abs_rho_e3 are the absolute Spearman correlations of the vectors of eigenvalue rank 1, 2 and 3 with the orienting track (orientation_track, GC or gene density); abs_rho_chosen is that of the stored E1; strongest_index is the rank the strongest-|rho| rule (compartment_axis gc) would take. axis_reason and axis_note say why, and print a region whose axis is not plain E1 (for example "axis E2 taken, E1 |rho| 0.021 < floor 0.1"). sign_set indicates a positive E1 correlation.
+- quantity: E1 correlation between replicates at the chosen map resolution
+  table: compartment_orientation/replicate_e1.tsv
+  columns: [branch, depth_seed, condition, bin_size_bp, sample_a, sample_b, n_valid, pearson_r]
+  note: Pearson correlation over aligned bins with a finite value in both tracks. The table includes pairs of samples from the same condition when both maps have the same bin size.
 - quantity: Agreement of the two phasing tracks (GC and gene density) per sample and region
   table: compartment_orientation/orientation_agreement.tsv
   columns:
@@ -99,7 +109,7 @@ delivers:
 one_school: 'One E1 recipe for every input format: compartment_method is cooltools eigs_cis, and a .hic is converted to a cooler first with its stored vector, so a .hic sample and a cooler sample are called alike. CustardPy''s Juicer PC1 (h1d, PC1 only) is the second school, chosen by naming compartment_method=custardpy_juicer; it reads only the .hic, and its equal-depth draws are coolers (the equal-depth limit of compartment_strength). The recipe is recorded in how.params.'
 limits:
 - text: 'With compartment_method=custardpy_juicer named (it is not the default), the draws at equal depth are coolers, so each sample''s E1 on a
-    draw is cooltools'' (axis e1_unless_off_axis: the first eigenvector, unless it is off-axis), while at full depth
+    draw is cooltools'' (axis E1 in eigenvalue order by default), while at full depth
     it is CustardPy''s PC1 on the .hic (the first PC as it is). CustardPy cannot read a cooler, so the recipe cannot be kept. The two E1
     are different recipes and can differ strongly on the same data (a first PC that follows the chromosome''s arms or one domain rather
     than the compartments, where the best of three does not), so a difference between the full-depth and the equal-depth reading of a
@@ -110,7 +120,7 @@ limits:
     (orientation_gene_sets; genes whose TSS falls in the bin), not by GC: positive = the gene-dense side, read as
     A (Gu 2026); where the text says GC-oriented, read gene-density-oriented. compartment_orientation gives
     abs_rho_e1, abs_rho_e2 and abs_rho_e3 per sample and region (orientation_track names the track) and the
-    pc1_orientation check applies its rule to gene density.'
+    number of finite bin pairs.'
   when:
     orientation_track: gene_density
 - text: compartment_method=custardpy_juicer reads the sample's .hic (a sample registered with only a cooler/mcool
@@ -124,8 +134,7 @@ limits:
     gene annotation (orientation_gene_sets) orients E1 without one.
   when:
     orientation_track: gc
-- text: The check reports measured Spearman correlations, including the weakest region, and the original rank
-    of each selected higher eigenvector. Assemblies without an arm table use whole chromosomes.
+- text: The orientation table records the signed-axis rho and the number of finite bin pairs used per region. Assemblies without an arm table use whole chromosomes.
   when: {}
 plots:
 - operator: plot_compartment_genome
@@ -154,10 +163,10 @@ readings:
     kind: scenario
     says: the track that sets the sign of E1 in each region (positive = A)
     options:
-    - name: gc
+    - name: assembly_gc
       says: the GC content of each bin from the assembly's registered GC table
       sets:
-        orientation_track: gc
+        orientation_track: assembly_gc
       source:
       - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
       - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}
@@ -198,19 +207,11 @@ parameters:
       source: {tool: cooltools, version: 0.7.0, where: "eigs_cis view_df with a chromosome-arm view in the Compartments and Saddles tutorial, for the cooltools recipe"}
   compartment_axis:
     level: runtime_slot
-    default: e1_unless_off_axis
+    default: E1
     source:
     - {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None: the eigenvectors stay in eigenvalue order and the phasing track only sets the sign; the correlation sort (sort_metric=spearmanr) is off by default and its docstring warns it may lead to reporting of non-informative eigenvectors'}
     - {paper: open2c2024, where: 'Compartmentalization, Fig. 3c: the first eigenvector typically, but not always, corresponds to the compartment signal; the eigenvector most correlated with the phasing track is shown for GC content, with no threshold'}
-    - {library: 'axis_floor 0.1 is the PC1 floor of quality.yaml requires.orientation (no source gives a number); axis_margin 0.1 is a library choice of the same size: the other vector has to beat E1 by one floor; axis_dominance 2 is a library choice: an E1 above the floor is also replaced by a vector at least twice as correlated that clears it by the margin (in a pilot pig time course the rows that must stay on E1 have ratios of at most 1.54, the dominated ones 3.3 and more)'}
     alternatives:
-    - value: E1
-      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=None; keep the first eigenvector'}
-      already_computed:
-        table: compartment_orientation/orientation.tsv
-        rows: region
-        by: [sample]
-        differs: {column: chosen_index, not: 1}
     - value: gc
       source: {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track (shown with GC content); the library takes the largest absolute Spearman rho whatever its size, which the paper does not state and cooltools does not do by default'}
       already_computed:
@@ -218,9 +219,13 @@ parameters:
         rows: region
         by: [sample]
         differs: {columns: [chosen_index, strongest_index]}
+    - value: spearmanr
+      source: {tool: cooltools, version: 0.7.0, where: 'eigs_cis sort_metric=spearmanr orders the vectors by absolute Spearman rho'}
+    - value: e1_unless_off_axis
+      source: {library: 'Legacy pilot rule set on one pig time-course dataset. An alternative replaces E1 if it gains at least 0.1 in absolute Spearman rho and E1 is below 0.1 or the alternative is at least twice as correlated.'}
   orientation_track:
     level: runtime_slot
-    default: gc
+    default: assembly_gc
     source:
     - {paper: open2c2024, where: 'Compartmentalization and Fig. 3C: the eigenvector most correlated with the phasing track is chosen and oriented to positive correlation; the phasing track here is GC content'}
     - {paper: imakaev2012, where: 'eigenvector decomposition of cis maps (E1)'}

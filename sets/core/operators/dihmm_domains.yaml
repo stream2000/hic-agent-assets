@@ -1,11 +1,10 @@
 operators:
   dihmm_domains:
     cost:
-      basis: 'One three-state Gaussian-mixture HMM is fitted per chromosome to the directionality index of one map, in a single core and in the hmmlearn image (a producer image of its own), so a replicate map takes about a quarter of an hour on a 19-chromosome mouse genome at 40 kb and the run waits for the slowest map. The steps of different maps run side by side. The cost grows with the number of chromosomes and bins, not with the sequencing depth.'
+      basis: 'One three-state Gaussian-mixture HMM is fitted per chromosome to the directionality index of one map, with 1 to 20 mixtures per state; the candidate fits of all chromosomes run side by side, one process per granted core, in the hmmlearn image (a producer image of its own). A replicate map is about 12 core-minutes on a 21-chromosome mouse genome at 40 kb (an idle bagpipe core; about 2.5 times as long on a loaded castanet), and the longest single chromosome fit about one minute. The cost grows with the number of chromosomes and bins, not with the sequencing depth.'
     impl: dihmm_domains.py
     interpreter: [/opt/micromamba/envs/python_base/bin/python3.10]
     environment: hmmlearn-0.2.2
-    execution: {cores: 1}
     does: Fit Dixon's three-state Gaussian-mixture HMM to each chromosome's directionality index and return completed domains and their unique boundary positions.
     inputs:
       track: {type: di_track, count: 1}
@@ -34,7 +33,7 @@ operators:
       track: [sample, condition, bin_size, reference, matrix]
     min_n: {bins: 'n_states, per chromosome'}
     checks: []
-    report: [n_domains, n_boundaries, mixtures_by_chrom, chroms_not_called]
+    report: [n_domains, n_boundaries, mixtures_by_chrom, chroms_not_called, failed_fits_by_chrom]
     reference:
       source: 'Dixon et al. 2012 Supplementary Methods and Ren lab domaincall 2012-10-18, doi:10.1038/nature11082.'
       script: 'HMM_calls.m, converter_7col.pl, hmm_probablity_correcter.pl, hmm-state_caller.pl, hmm-state_domains.pl and the gap-fill reference reimplement_hmm.py.'
@@ -44,6 +43,7 @@ operators:
       differs:
       - The PMTK3 mixture initializer failed under Octave. This uses the gap-fill MAP initializer and hmmlearn 0.2.2 log-space training with HMMall covariance and convergence updates.
       - Uses the first bin with an evaluable DI to start the sequence and fills later undefined bins with zero. The original dense DI script locates the first positive row sum.
+      - Records numerically invalid candidate fits by chromosome and mixture count. The relative AIC rule is applied to the valid candidates, and a chromosome with no valid fit yields no calls.
       - Gives no domains on a chromosome with fewer than three occupied states or with too few or constant observations to fit. Caps candidate mixtures by the number of available bins.
       - Delivers unique endpoints as exact base-pair positions and keeps completed half-open domain intervals.
       - 'boundaries_as domain_edges (the default) counts both ends of every gap between domains as boundaries; Dixon et al. define a boundary as the region between two domains, so boundaries_as gap_regions gives one position for each such gap shorter than max_gap_bp.'

@@ -69,6 +69,7 @@ qualifiers:
 fixed:
   readout: -log2 insulation (insulation depth)
   positions: the control boundaries of the pooled control map that are evaluable in every sample
+  # library choice: no field source found for a within-control quantile cutoff (noise_quantile); the class rule lives in replicate_noise.py, which the ruler step (STATS-DESIGN, R01-R08) demotes [A228]
   cutoff: sample pairs within the control condition
 delivers:
 - quantity: Weakened, within-noise and strengthened boundaries per pair
@@ -187,7 +188,7 @@ readings:
       sets:
         window: 200000
       source:
-        library: insulation windows of the boundary family (cooltools insulation window)
+        library: 'a library choice (no single paper source): a window smaller than Crane 2015''s 500 kb square, which resolves boundaries closer together; cooltools insulation window=200000'
       cost: none
       default: true
     - name: w500k
@@ -195,9 +196,10 @@ readings:
       sets:
         window: 500000
       source:
-        library: insulation windows of the boundary family (cooltools insulation window)
+        paper: crane2015
+        where: 'Methods, TAD Calling (Insulation Square Analysis): a 500 kb x 500 kb square (50 x 50 bins at 10 kb) slid along the diagonal; cooltools insulation window=500000 sums the same square (window/bin_size bins on each side of the bin)'
       cost: moderate
-      computed: beside
+      computed: listed
   threshold_rule:
     kind: school
     says: the rule that turns the insulation track into boundaries
@@ -224,11 +226,9 @@ readings:
 parameters:
   window:
     level: runtime_slot
-    default:
-    - 200000
-    - 500000
+    default: [200000]
     source:
-      library: insulation windows of the boundary family (cooltools insulation window); swept, part of the id
+      library: 'insulation windows of the boundary family (cooltools insulation window); swept, part of the id. 200 kb is a library choice; 500 kb is Crane 2015''s insulation square (Methods, TAD Calling (Insulation Square Analysis))'
     alternatives:
     - value:
       - 100000

@@ -5,7 +5,8 @@ family: chromosome_pair_enrichment
 says: 'For each sample, the raw contacts between every two analysed chromosomes over the number expected from the two
   chromosomes'' own trans contacts (Lieberman-Aiden et al. 2009 Fig. 2B and Wang et al. 2013). The library uses expected_ij = T_i T_j / 2N,
   where T_i is chromosome i''s trans contacts with the other analysed chromosomes and N is all trans contacts
-  among them. The sources leave the factor of 2 open. The O/E sits near 1 (median 1.05 over the autosomes of the lab maps) and says which chromosome pairs contact each other more
+  among them. The sources leave the factor of 2 open. The quasi_independence option fits the trans margins
+  by iterative proportional fitting with the diagonal fixed at zero. The O/E sits near 1 (median 1.05 over the autosomes of the lab maps) and says which chromosome pairs contact each other more
   (above 1) or less (below 1) than their overall trans contacts predict. Raw counts summed over every pixel of the
   map (no bin size, no balancing enter). Also each chromosome''s trans fraction (its trans over its cis + trans
   contacts), and per condition the O/E of its samples'' pooled counts against the control''s, as a log2 ratio
@@ -28,6 +29,8 @@ source:
   paper:
   - lieberman_aiden2009
   - wang2013
+  - goodman1968
+  - bishop_fienberg_holland1975
   tool: 'chromosome_pair_contacts (and chromosome_pair_change for the pooled comparison): raw chromosome sums of the cooler pixel table (cooler 0.9.3), the library''s reading of the
     expected from the sources; a .hic gives the same sums as juicer_tools 1.22.01 dump observed NONE of every chromosome pair'
 fragment: chromosome-pairs
@@ -67,17 +70,23 @@ not_primary: 'No test of a change and no cutoff for "enriched": the change table
 verdict: none
 qualifiers: []
 fixed:
-  expected: 'T_i T_j / 2N over the analysed chromosomes, raw counts (Lieberman-Aiden et al. 2009 Fig. 2B; Wang et al.
-    2013 Methods; the factor 2 is this library''s reading of f_i as the share of trans read ends, which the sources
-    leave open: with f_i f_j N read as T_i T_j / 4N every O/E doubles, the order of the pairs unchanged). The balanced block mean over the genome-wide trans mean (cooltools expected_trans) is another
-    quantity: on the five lab RPE maps its log2 ranks the pairs with Spearman 0.20-0.24 against this O/E (core-set D
-    references trans_contacts), so it is not an option of this measure.'
   chromosomes: 'every chromosome the registered matrices cover except chrY and chrM (pair_chroms; Lieberman-Aiden et
     al. 2009 Fig. 2B shows chromosomes 1-22 and X of a female line; Wang et al. 2013 use 23 chromosomes). A selection,
     not a parameter: another set changes every O/E a little through the marginals and N.'
   counts: 'raw counts summed over every pixel of the coarsest resolution the file stores (the same at every
     resolution); a .hic through its cooler conversion gives the juicer_tools dump sums exactly'
-parameters: {}
+parameters:
+  expected:
+    level: profile_overridable
+    default: product
+    source:
+    - {paper: lieberman_aiden2009, where: 'Figure 2B. The library uses T_i T_j / 2N, interpreting f_i as the fraction of trans read ends.'}
+    - {paper: wang2013, where: 'Methods, the product of trans-end shares.'}
+    alternatives:
+    - value: quasi_independence
+      source:
+      - {paper: goodman1968, where: 'Quasi-independence with structural zeros.'}
+      - {paper: bishop_fienberg_holland1975, where: 'Chapter 5, incomplete contingency tables.'}
 golden:
 - trans_contacts/
 delivers:
@@ -95,8 +104,9 @@ delivers:
   - trans1
   - trans2
   - trans_total
-  note: 'One row per sample and unordered pair of analysed chromosomes: observed raw contacts, expected = trans1 x
-    trans2 / (2 trans_total), oe and log2_oe.'
+  note: 'One row per sample and unordered pair of analysed chromosomes: observed raw contacts, expected, oe and log2_oe. The default product model
+    gives expected = trans1 x trans2 / (2 trans_total) and assigns some mass to same-chromosome pairs. Quasi-independence
+    fits the trans margins on distinct pairs and allocates the full trans total. The table folder notes give the actual coverage.'
 - quantity: Trans fraction of each chromosome
   table: chromosome_pairs/chromosomes.tsv
   columns:
@@ -122,7 +132,7 @@ delivers:
   - oe_reference
   - log2_ratio
   note: 'Raw counts are summed within each condition before calculating O/E, so each replicate is weighted by its
-    sequencing depth. The control is pooled the same way. Not written without a control condition (on a dataset of
+    sequencing depth. The selected expected model is fitted to the pooled counts for each condition and the control. Not written without a control condition (on a dataset of
     one condition it does not apply).'
 - quantity: The block of chromosomes that contact each other most
   table: chromosome_pairs/blocks.tsv
@@ -171,6 +181,8 @@ limits:
   when: {}
 
 summary:
+  # rank_levels names the quantity whose displayed level examples are ordered highest value first.
+  rank_levels: oe
   rows:
   - {table: chromosome_pairs/pairs.tsv, value: oe, by: [chrom1, chrom2, condition], label: Chromosome-pair O/E (observed over expected contacts)}
   - {table: chromosome_pairs/chromosomes.tsv, value: trans_fraction, by: [chrom, condition], label: Trans fraction of each chromosome}

@@ -16,6 +16,7 @@ from scipy import stats
 
 from . import _chromnames
 from ._common import outputs, read_table, write_table
+from ._interval_classes import class_intervals
 
 COLUMNS = ['sample', 'condition', 'class', 'n_bins', 'n_bases', 'mean_e1', 'e1_correlation', 'n_bins_with_e1', 'side',
            'side_status', 'name', 'jaccard', 'overlap_bp', 'runner_up', 'runner_up_jaccard', 'name_status']
@@ -69,6 +70,7 @@ def sides(bins, e1):
             side, status = '', 'class_has_no_e1'
         elif not np.isfinite(rho):
             side, status = '', 'correlation_undefined'
+        # library choice (SIDE_BASIS): mean_e1 and e1_correlation are printed beside side_status [A284]
         elif mean > 0 and rho > 0:
             side, status = 'A', 'agree'
         elif mean < 0 and rho < 0:
@@ -152,6 +154,7 @@ def names(bins, reference):
         order = sorted(score.index, key=lambda n: (-score[n], n))
         best = order[0] if order else ''
         second = order[1] if len(order) > 1 else ''
+        # library choice: no field source found for naming by any overlap; jaccard, overlap_bp, runner_up and its jaccard are printed beside the name [A280]
         rows.append({'class': label, 'name': best if score.get(best, 0) > 0 else '',
                      'jaccard': float(score[best]) if order else np.nan,
                      'overlap_bp': int(overlap[best]) if order else np.nan,
@@ -173,11 +176,10 @@ def run(ctx, inputs, params):
     sample = bins['sample'].iloc[0]
     condition = bins['condition'].iloc[0] if 'condition' in bins else None
     e1 = e1_by_bin(inputs.get('e1') or [])
-    reference = read_table(inputs['reference'][0].path)[0] if inputs.get('reference') else None
-    if reference is not None:
-        if 'name' not in reference:
-            raise ValueError('the reference partition has no name column; its intervals need the labels the classes take')
-        reference = reference.assign(chrom=reference['chrom'].astype(str))
+    reference = None
+    if inputs.get('reference'):
+        table = class_intervals(inputs['reference'][0], 'name')
+        reference = table.assign(name=table['interval_class'])
     table = sides(bins, e1).merge(names(bins, reference), on='class', how='left')
     table.insert(0, 'condition', condition)
     table.insert(0, 'sample', sample)

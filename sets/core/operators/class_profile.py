@@ -116,6 +116,7 @@ def direction(estimate_side, q, alpha):
     """up / down when the q passes and the side is known; none when it does not; undefined without a p."""
     if not np.isfinite(q):
         return 'undefined'
+    # source: Benjamini & Hochberg 1995 (doi:10.1111/j.2517-6161.1995.tb02031.x) at alpha, the q is printed beside the direction [A260]
     if q >= alpha:
         return 'none'
     return {1: 'up', -1: 'down'}.get(estimate_side, 'none')
@@ -159,6 +160,7 @@ def signal_rows(tests, alpha, facts, labels_of, signed=frozenset()):
         difference = (str(r['partition']), str(r['signal'])) in signed
         if difference:
             ratio = float(r['median_a'] - r['reference_median']) if np.isfinite(r.get('median_a', np.nan)) and np.isfinite(r.get('reference_median', np.nan)) else np.nan
+            # library choice: no field source found; conflict = the median side and the rank (AUC) side disagree, both printed (estimate, auc) [A264]
             ratio_side = 0 if not np.isfinite(ratio) else (1 if ratio > 0 else -1 if ratio < 0 else 0)
         else:
             ratio_side = 0 if not (np.isfinite(ratio) and r.get('reference_median', 1) > 0) else (1 if ratio > 1 else -1 if ratio < 1 else 0)
@@ -205,6 +207,7 @@ def feature_direction(rows):
     out = {}
     for (cls, feature), part in rows[rows['feature'].ne('')].groupby(['class', 'feature'], sort=False):
         seen = set(part['direction']) - {'undefined'}
+        # library choice: no field source found; mixed = the partitions give different directions, each printed in the profile rows [A661]
         out[(cls, feature)] = (seen.pop() if len(seen) == 1 else ('mixed' if seen else 'undefined'), part)
     return out
 
@@ -281,6 +284,7 @@ def pair_tests(means, a_classes, alpha, facts):
 def name_a_classes(a_classes, pairs, alpha, facts, labels):
     """{class: (name or '', reason, evidence text)} for the A-side classes: A1 and A2 only when exactly two classes are on the A side
     and the marks that separate them (q passing) all point the same way."""
+    # source: Rao 2014 Cell 159:1665 (doi:10.1016/j.cell.2014.11.021, PMID 25497547) Results: two A subcompartments, A1 and A2; the reason (how many classes are on the A side) is printed [A662]
     if len(a_classes) != 2:
         why = (f'{len(a_classes)} classes are on the A side; A1 and A2 are told apart only as a pair of A-side classes'
                if len(a_classes) else 'no class is on the A side')
@@ -291,6 +295,7 @@ def name_a_classes(a_classes, pairs, alpha, facts, labels):
     if not len(called):
         return {c: ('', f'no mark that separates A1 from A2 passes q < {alpha}', '', '') for c in a_classes}
     higher = set(called['higher'])
+    # library choice: no field source found; the reason lists each separating mark and the class it points to [A663]
     if len(higher) != 1:
         return {c: ('', 'the marks that separate A1 from A2 point to different classes: '
                     + '; '.join(f"{r.feature} higher in {r.higher}" for r in called.itertuples()), '', '') for c in a_classes}
@@ -322,6 +327,7 @@ def names_table(profile, sides, pairs, alpha, labels, sample, condition, facts):
         verdicts = {n: judge(n, cls, side, directions) for n in RULES}
         matched = [n for n, v in verdicts.items() if v[0] == 'match']
         pending = [n for n, v in verdicts.items() if v[0] == 'unevaluable']
+        # library choice: no field source found; names follow Rao 2014 (PMID 25497547) qualitative class descriptions, and an unmatched or doubly matched profile prints its reason [A665]
         if len(matched) == 1:
             text, kind = describe(verdicts[matched[0]][2])
             rows[cls] = dict(name=matched[0], reason='', evidence=text, n_evidence=len(verdicts[matched[0]][2]), provenance=kind, runner_up='')
@@ -337,6 +343,7 @@ def names_table(profile, sides, pairs, alpha, labels, sample, condition, facts):
     # one name for one class only: a name two classes match is a profile that does not tell them apart, so neither takes it
     counts = pd.Series([r['name'] for r in rows.values() if r['name']]).value_counts()
     for cls, row in rows.items():
+        # library choice: no field source found for one name per class; the reason names both classes and runner_up the name [A664]
         if row['name'] and counts[row['name']] > 1:
             others = [c for c, r in rows.items() if r['name'] == row['name']]
             row.update(reason=f"classes {' and '.join(others)} both match {row['name']}; the profile does not separate them",

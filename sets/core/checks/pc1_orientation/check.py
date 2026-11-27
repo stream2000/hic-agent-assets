@@ -1,28 +1,26 @@
 """Check the selected axis or the sign of a single compartment vector."""
 import math
 from collections import Counter, defaultdict
-from pathlib import Path
+from hicagent.asset_api import Verdict, orientation_reading
 
-import yaml
-from hicagent.asset_api import Verdict
-
-# The weakest |Spearman ρ| that still orients E1: declared with its source in check.yaml (thresholds.min_abs_rho).
-MIN_ABS_RHO = yaml.safe_load(Path(__file__).with_name('check.yaml').read_text())['thresholds']['min_abs_rho']['value']
 
 
 def judge(facts, params):
     out = []
     for track in facts.objects():
         fields = {}
-        for key in ('gene_density_correlation', 'gc_correlation', 'sample', 'eigvec_index', 'axis_candidates',
+        for key in ('registered_signal_correlation', 'orientation_basis', 'gene_density_correlation', 'gc_correlation', 'sample', 'eigvec_index', 'axis_candidates',
                     'axis', 'axis_choice', 'e1_withheld', 'e1_not_computed', 'correlation_metric'):
             fact = facts.get(key, track)
             if fact is not None:
                 fields[key] = fact.value
         basis = 'gene density' if 'gene_density_correlation' in fields else 'GC'
         correlations = fields.get('gene_density_correlation', fields.get('gc_correlation')) or {}
+        if 'registered_signal_correlation' in fields:
+            basis = fields['orientation_basis']
+            correlations = fields['registered_signal_correlation']
         metric = fields.get('correlation_metric')
-        required = f'Positive Spearman ρ with {basis}, at least {MIN_ABS_RHO:g} in size'
+        required = f'Positive Spearman ρ with {basis}'
         if not correlations:
             out.append(Verdict(track, 'unchecked', None, required, 'Orientation correlations are unavailable'))
             continue
@@ -31,6 +29,7 @@ def judge(facts, params):
             rho = values.get('E1')
             unit = f'{track} × {region}'
             measured = dict(values, sample=fields.get('sample'), region=region, basis=basis,
+                            abs_rho_e2=((fields.get('axis_choice') or {}).get(region) or {}).get('abs_rho', {}).get('E2'),
                             axis_index=(fields.get('eigvec_index') or {}).get(region, 1),
                             candidates=candidates, correlation_metric=metric,
                             axis_note=((fields.get('axis_choice') or {}).get(region) or {}).get('note'))
@@ -45,25 +44,22 @@ def judge(facts, params):
                 result, reason = 'unchecked', 'This track has no recorded Spearman correlations'
             elif rho is None or not math.isfinite(rho):
                 result, reason = 'unchecked', 'E1 correlation is undefined'
-            elif abs(rho) < MIN_ABS_RHO:
-                # A correlation this weak does not orient an axis: the sign of E1 here is the sign of noise. Reported as
-                # unchecked (never pass, never a stop): the result and its ρ stay in the table, nothing is withheld.
-                what = ('The supplied E1 has' if fields.get('axis') == 'external' else 'E1 was signed by')
-                result, reason = 'unchecked', (f'{what} Spearman ρ {rho:.3g} with {basis}, weaker than the minimum |ρ| '
-                                               f'{MIN_ABS_RHO:g}: its orientation is not established')
             elif rho <= 0 and fields.get('axis') == 'external':
                 result, reason = 'mismatch', f'Supplied E1 has nonpositive Spearman ρ with {basis}'
-            elif rho <= 0:
-                result, reason = 'unchecked', f'E1 has no positive Spearman ρ with {basis}'
-            else:
+            elif fields.get('axis') == 'external':
                 result, reason = 'pass', ''
-            out.append(Verdict(unit, result, measured, required, reason))
+            else:
+                result, reason = 'described', ''
+            out.append(Verdict(unit, result, measured, required if result != 'described' else '', reason))
     return out
 
 
 def summary(verdicts):
-    """Describe the regions checked, their chosen ranks and the lowest absolute measured correlation."""
-    parts = []
+    """Describe the orientation and any departures from eigenvalue order."""
+    measured = [dict(v.measured, rho=v.measured.get('E1')) for v in verdicts
+                if v.measured and v.measured['correlation_metric'] == 'spearman']
+    reading = orientation_reading(measured)
+    parts = [reading] if reading else []
     by_basis = defaultdict(list)
     for verdict in verdicts:
         row = verdict.measured
@@ -80,14 +76,9 @@ def summary(verdicts):
         if switched:
             chosen += ' (' + '; '.join(f'E{i} in {", ".join(regions)}' for i, regions in sorted(switched.items())) + ')'
         notes = [row for row in rows if row.get('axis_note')]
-        weakest = min(rows, key=lambda row: abs(row['E1']))
-        lo, hi = min(row['E1'] for row in rows), max(row['E1'] for row in rows)
-        where = weakest['region']
-        if len({row['sample'] for row in rows}) > 1:
-            where += f' ({weakest["sample"]})'
         said = '; '.join(f'{row["region"]}' + (f' ({row["sample"]})' if len({r["sample"] for r in rows}) > 1 else '') + f': {row["axis_note"]}'
                          for row in notes[:6]) + (f'; and {len(notes) - 6} more' if len(notes) > 6 else '')
-        parts.append(f'{chosen or "axis choice in 0 regions"}, sign only in {sign_only}; '
-                     f'Spearman ρ with {basis} {lo:.3g}–{hi:.3g}, weakest |ρ| {abs(weakest["E1"]):.3g} in {where}'
-                     + (f'. Axis not E1 or not plain: {said}' if notes else ''))
-    return '; '.join(parts)
+        if chosen or notes:
+            parts.append(f'{chosen or "axis choice in 0 regions"}, sign only in {sign_only} with {basis}'
+                         + (f'. Axis not E1 or not plain: {said}' if notes else ''))
+    return '. '.join(parts)

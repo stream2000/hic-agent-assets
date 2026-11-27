@@ -25,7 +25,7 @@ operators:
         type: metric_table
         files: [result/replicate_merge_check]
         headline:
-          columns: [branch, condition_a, condition_b, margin, verdict, strength]
+          columns: [branch, condition_a, condition_b, margin, noise, verdict]
           note: 'one row per pair of conditions: beyond_replicate_variation when every same-condition pair of the two is more alike than every pair across them (margin = lowest same-condition SCC minus highest SCC across)'
     params: {}
     reads_facts:

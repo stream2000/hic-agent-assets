@@ -1,0 +1,5 @@
+description: Internal chromosome bundle of a DRF reference's Juicer-normalized dense matrices.
+prefix: drd
+storage: JSON manifest with adjacent gzipped dense TSV files
+identity_fields: []
+combine_checks: []

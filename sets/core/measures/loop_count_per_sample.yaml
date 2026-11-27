@@ -70,8 +70,10 @@ fixed:
   caller across samples: 'One caller and one normalization for every sample of a comparison: a sample in
     rebalance_samples is called like the others (HiCCUPS reads raw counts and Juicer KR, not cooler weights), and a
     panel whose files cannot all take the HiCCUPS route is called entirely with cooltools dots.'
-  depth: 'Use full depth by default, as in the documented count comparisons of Wutz et al. 2017 and Hsieh et al. 2020.
-    The matched-depth recipe is available with cooltools dots and loop_depth_seeds: [0, 1, 2].'
+  depth: 'Read at equal depth by default whenever the compared depths differ (one draw, seed 0, full depth beside it;
+    loop_depth_seeds: [] for full depth only), since loop calls grow with depth (Rao et al. 2014; Forcato et al. 2017);
+    the documented count comparisons of Wutz et al. 2017 and Hsieh et al. 2020 compared full-depth counts. The equal-depth
+    reading uses the same caller as the full-depth reading.'
 resolution_mix:
   table: loop_pair_retention/resolution.tsv
 delivers:
@@ -180,15 +182,14 @@ limits:
 - text: 'Juicer HiCCUPS calls are merged at 5/10/25 kb with the caller defaults. Juicer pre builds these layers
     from the 5 kb cis pixels and Juicer pre computes KR from the raw counts, for every sample alike: a sample named
     in rebalance_samples is called the same way, because HiCCUPS reads no cooler weights (the rebalanced weights
-    serve the steps that read weights, such as strength). For a matched-depth reading choose the cooltools dots
-    alternative and set loop_depth_seeds: [0, 1, 2].'
+    serve the steps that read weights, such as strength). Equal-depth counts use Juicer HiCCUPS with KR on .hic files built from raw 5 kb draws.'
   when:
     registered_sample_loops: []
     hiccups_sample_loops: []
     hiccups_cooler_loops: [enabled]
 - text: 'Each sample''s loops are called by Juicer HiCCUPS on its .hic (juicer_tools 1.22.01 hiccups, 5/10/25
-    kb merged, as the lab pipeline calls it, with -k hic_normalization: SCALE, or KR when a selected .hic holds no SCALE; without an assigned GPU, the CPU path searches within 8 Mb of the diagonal), at full depth
-    only: the same-depth check of the quantities read from each sample''s loops is not run. Give hiccups_sample_loops:
+    kb merged, as the lab pipeline calls it, with -k hic_normalization: SCALE, or KR when a selected .hic holds no SCALE; without an assigned GPU, the CPU path searches within 8 Mb of the diagonal) at full depth.
+    Equal-depth counts use HiCCUPS with the same normalization on .hic files built from raw 5 kb draws. Give hiccups_sample_loops:
     [] to call with cooltools dots instead.'
   when:
     registered_sample_loops: []
@@ -214,11 +215,9 @@ summary:
   effect: log2_ratio
 depth_sensitive:
   sensitive: true
-  default_draws: false
-  basis: it counts the loops each sample calls on its own, and how many loops a caller finds follows sequencing
-    depth
-  source: Rao et al. 2014 (loop calls grow with map depth) and Forcato et al. 2017 (caller output depends on depth);
-    this measure's registry bias and limits
+  default_draws: true
+  basis: 'it counts the loops each sample calls on its own, and how many loops a caller finds follows sequencing depth'
+  source: 'Rao et al. 2014, Cell 159:1665 (PMID 25497547, doi:10.1016/j.cell.2014.11.021): on maps with fewer contacts HiCCUPS sensitivity is reduced and fewer peaks are observed; Forcato et al. 2017, Nat Methods 14:679 (PMID 28604721, doi:10.1038/nmeth.4325): the number of interactions every caller finds grows with the reads kept, at every resolution; this measure''s registry bias and limits'
 family: loop_count_per_sample
 golden:
 - loop_measures

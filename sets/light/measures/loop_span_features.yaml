@@ -1,0 +1,44 @@
+name: loop_span_features
+title: Features inside each loop, between its anchors (count, density per Mb, signal mean)
+says: >-
+  For each loop of a loop set (the span from one anchor's midpoint to the other's, as Rao 2017 counted annotations
+  inside a loop domain) and each given feature set: an interval set (peaks, genes, motif sites; BED / narrowPeak) is
+  counted by the features' midpoints inside the span, with the density per Mb of span; a signal (bigWig / bedGraph) is
+  averaged over the span (covered-base mean). Beside the count, the old density groups: none = no feature inside, and
+  of the others high / low = at or above / below their median density inside each of five equal-count length classes,
+  so a long loop is not high only because it is long. One row per loop (wide) to join with a per-loop reading
+  (loop_recovery scores, loop_strength values) in feature_association; it measures nothing on a map.
+user_says: [features inside loops, how many peaks inside each loop domain, CTCF peaks within the loop, H3K27ac inside
+  the domain, gene density inside loops, signal inside loop domains, annotation density inside the loop, active marks
+  in fast and slow recovering domains, what lies between the anchors]
+per: group
+recipe: loop_span_features.py
+image: custardpy-3.6.1
+inputs:
+  loops: "a loop table, BEDPE first (reference_loops, loop_calls, loop_recovery scores, or a BEDPE file); give the same table the per-loop reading was made on, so feature_id matches"
+  features: "named files {name: path}: BED / narrowPeak (counted by midpoint; any file that is not a bigWig and not .bedgraph / .bdg) or bigWig / bedGraph (covered-base mean over the span)"
+outputs:
+  summary: {file: summary.tsv, columns: {feature: the set, kind: intervals / signal, n_loops: loops with a span, n_features_given: intervals in the file, n_with: loops with a feature (a signal value), frac_with: their share, median_per_mb/mean_per_mb: density over the loops, n_none/n_low/n_high: density groups, median_mean_signal/mean_mean_signal: signal over the loops, median_covered_fraction: span share the signal covers}}
+  spans: {file: spans.tsv, columns: {chrom1..end2: the loop, feature_id: its identity, feature: the set, span_start/span_end/span_bp: the span, n_features: midpoints inside, density_per_mb: n_features / span_bp x 1e6, mean_signal: covered-base mean, covered_bp: bases with signal, length_class: 1..5 by loop length, density_group: none / low / high}}
+  wide: {file: wide.tsv, columns: {feature_id: 'the loop', chrom1..end2: 'its coordinates', length_bp: 'anchor-midpoint distance', <name>_n / <name>_per_mb: 'count and density of an interval set', <name>_mean: 'signal mean'}}
+summary: {table: summary, columns: [frac_with, median_per_mb, median_mean_signal]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+parameters:
+  length_classes: {default: 5, type: int, level: convention, source: 'old loop-span-density density_length_classes 5 (the length quintiles of the Rao 2017 reference permutation); 0 = one class (the median over all loops)'}
+limits:
+  - 'Counts and densities follow span length: a long loop holds more features by chance, and density per Mb is noisy for short spans. Compare within length classes or give length_bp as a covariate in feature_association (residual_covariate).'
+  - 'A feature counts by its midpoint only; a long feature (a gene body) that crosses an anchor counts once, on the side of its midpoint. The anchors themselves are inside the span only up to their midpoints (anchor features are read separately, e.g. anchor_motif_orientation).'
+  - 'A peak set is one sample''s calls: its count follows its own depth and threshold; the feature sets are not matched in depth.'
+  - 'Trans loops have no span and are left out; loops are deduplicated by exact coordinates.'
+sources:
+  - Rao S.S.P. et al. 2017, Cell 171:305-320 (features counted inside loop domains)
+migrated_from:
+  file: sets/core/fragments/loop-span-density (operators overlap_intervals loop_unit span with right_midpoint, split_by_flags group_by density)
+  tag: compile-final-20261126
+  changes:
+    - 'the span, the midpoint count, the density per Mb and the length-class density groups are unchanged'
+    - 'the strength contrast of the groups (high over none, log2 ratio per sample pair, length-stratified label shuffles) is not made here: the pair readings are dropped (D151); the per-loop table joins a per-loop reading in feature_association (strata density_group, residual_covariate length_bp) and loop_strength reads any subset'
+    - 'new: a signal file (bigWig / bedGraph) is averaged over the span (the old step counted interval sets only), with the light _tracks covered-base mean'
+    - 'equal-depth draws are not made (the old fragment passed depth_seed to the strength split); depth not matched'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/post-release/decompile-plan/migration/golden/loop_span_features

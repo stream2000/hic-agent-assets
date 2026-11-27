@@ -1,5 +1,8 @@
 """Cluster trans contact profiles with the gap-fill reference's GaussianHMM recipe."""
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 import json
+from multiprocessing import get_context
 from pathlib import Path
 import sys
 from urllib.parse import quote
@@ -121,7 +124,38 @@ def preprocess(raw, missing_cutoff, floor_fraction, ddof):
     }
 
 
-def fit_models(observations, lengths, params):
+def _fit_model(task, *, observations, lengths, settings, gaussian_hmm, primary):
+    k, seed = task
+    model = gaussian_hmm(n_components=k, random_state=seed, **settings)
+    model.fit(observations, lengths)
+    score = float(model.score(observations, lengths))
+    if not np.isfinite(score):
+        raise ValueError(f"HMM k={k}, seed={seed} gave a non-finite log likelihood")
+    n_rows, n_features = observations.shape
+    count = (k - 1) + k * (k - 1) + 2 * k * n_features
+    monitor = model.monitor_
+    # hmmlearn 0.2.2's monitor_.converged also counts reaching the iteration cap.
+    converged = _reached_tolerance(monitor)
+    fit = {
+        "k": k, "seed": seed, "log_likelihood": score,
+        "aic": 2 * count - 2 * score, "bic": np.log(n_rows) * count - 2 * score,
+        "converged": converged, "iterations": monitor.iter,
+        "hit_iteration_cap": not converged and monitor.iter >= monitor.n_iter,
+    }
+    return fit, model.predict(observations, lengths) if k == primary else None
+
+
+def _init_fit_worker(fit):
+    # Fork shares the dense observations via copy-on-write. Only (k, seed) travels through the queue.
+    global _worker_fit
+    _worker_fit = fit
+
+
+def _fit_in_worker(task):
+    return _worker_fit(task)
+
+
+def fit_models(observations, lengths, params, nproc=1):
     primary = params["n_states"]
     seeds = sorted(set(params["seeds"]))
     if not seeds:
@@ -132,9 +166,7 @@ def fit_models(observations, lengths, params):
         "tol": params["tol"],
     }
     sweep = [k for k in params["sweep_states"] if k != primary] if params["sweep"] else []
-    best = None
-    fits = []
-    n_rows, n_features = observations.shape
+    n_rows = len(observations)
     # a k-state fit starts from k distinct observations: fewer rows than states has no fit (said in words, as a limit of the data).
     # The requested k is the result, so too few rows for it is the limit. A sweep count above the rows is an optional extra: it is
     # left out (run() says which), it does not take the requested fit down with it.
@@ -142,34 +174,35 @@ def fit_models(observations, lengths, params):
         raise DataUnavailable(f"{primary} bins needed for a {primary}-state HMM, {n_rows} given (after the missing-contact cutoff)")
     sweep = [k for k in sweep if k <= n_rows]
     from hmmlearn.hmm import GaussianHMM
+    from threadpoolctl import threadpool_limits
 
-    for k in [primary, *sweep]:
-        count = (k - 1) + k * (k - 1) + 2 * k * n_features
-        for seed in seeds if k == primary else [seeds[0]]:
-            model = GaussianHMM(n_components=k, random_state=seed, **settings)
-            model.fit(observations, lengths)
-            score = float(model.score(observations, lengths))
-            if not np.isfinite(score):
-                raise ValueError(f"HMM k={k}, seed={seed} gave a non-finite log likelihood")
-            fits.append({
-                "k": k, "seed": seed, "log_likelihood": score,
-                "aic": 2 * count - 2 * score, "bic": np.log(n_rows) * count - 2 * score,
-                # hmmlearn 0.2.2's monitor_.converged is also true when the iteration cap is reached; report the
-                # tolerance criterion itself and the cap separately
-                "converged": _reached_tolerance(model.monitor_), "iterations": model.monitor_.iter,
-                "hit_iteration_cap": not _reached_tolerance(model.monitor_) and model.monitor_.iter >= model.monitor_.n_iter,
-            })
-            if k == primary and (best is None or score > best[0]):
-                best = score, seed, model.predict(observations, lengths)
+    tasks = [(primary, seed) for seed in seeds] + [(k, seeds[0]) for k in sweep]
+    fit_one = partial(_fit_model, observations=observations, lengths=lengths, settings=settings,
+                      gaussian_hmm=GaussianHMM, primary=primary)
+    workers = min(nproc, len(tasks))
+    # The image runner also sets these limits before imports. Apply them to direct calls as well.
+    with threadpool_limits(limits=1):
+        if workers <= 1:
+            results = [fit_one(task) for task in tasks]
+        else:
+            with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("fork"),
+                                     initializer=_init_fit_worker, initargs=(fit_one,)) as pool:
+                # Start larger models first and consume results in the original order.
+                order = sorted(range(len(tasks)), key=lambda index: tasks[index][0], reverse=True)
+                pending = {index: pool.submit(_fit_in_worker, tasks[index]) for index in order}
+                results = [pending[index].result() for index in range(len(tasks))]
+
+    best, predictions = max(results[:len(seeds)], key=lambda result: result[0]["log_likelihood"])
+    fits = [fit for fit, _ in results]
     for fit in fits:
-        fit["selected"] = fit["k"] == primary and fit["seed"] == best[1]
+        fit["selected"] = fit is best
         # the one fit that stands for its k when the k are compared: the selected restart at the requested k, the only fit at the others
         fit["reported"] = fit["selected"] or fit["k"] != primary
     table = pd.DataFrame(fits)
     restarts = table.groupby("k", sort=False)["converged"]
     table["n_seeds"] = restarts.transform("size")
     table["n_seeds_converged"] = restarts.transform("sum")
-    return best[2], table
+    return predictions, table
 
 
 MODEL_CHOICE_COLUMNS = ["sample", "condition", "fit", "criterion", "k_min", "k_lo", "k_hi", "k_imposed",
@@ -359,7 +392,7 @@ def run(job):
         retention += chromosome_retention(facts["sample"], fit, bins, kept)
         bins = bins.loc[kept].reset_index(drop=True)
         lengths = bins.groupby("chrom", sort=False, observed=True).size().tolist()
-        states, fits = fit_models(observations, lengths, params)
+        states, fits = fit_models(observations, lengths, params, job.get("nproc", 1))
         fit_bins.append(bins)
         predictions.append(states)
         fit_tables.append(fits.assign(**denominators, cross_fit_matching="assigned" if paired else "not_applicable"))
@@ -398,6 +431,8 @@ def run(job):
     # per chromosome of each fit: the share of its bins the fit kept (the quality fact fraction_retained reads it)
     for slot in ("fits", "segments"):
         output_facts[slot]["chrom_retention"] = retention
+    results["retention"] = pd.DataFrame(retention)
+    output_facts["retention"] = dict(sample_facts)
     results["segments"] = merge_segments(results["bins"])
     results["matching"] = matching.assign(**sample_facts)
     results["model_choice"] = model_choice(fits, params["n_states"])

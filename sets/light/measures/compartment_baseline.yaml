@@ -1,0 +1,57 @@
+name: compartment_baseline
+title: Shared A/B baseline (E1 of one condition's pooled map)
+says: >-
+  One fixed set of A/B classes from one or more conditions: the GC-phased E1 of the pooled map (the members' raw
+  counts summed, balanced again with their balancing parameters, eigenvector as for one sample). Every sample read
+  on it is read on the same bins; the pooled map is deeper than any member, so its E1 is less noisy.
+read_first:
+  - 'Its members are part of it: they agree with it, and read more segregated on its classes, by construction. Compare a member with the other samples one by one (e1_concordance by_sample), and pool every compared condition when no condition should choose the bins.'
+  - 'A sample read on these classes shows how contacts change in the members'' compartments, not in its own; use the sample''s own E1 for that.'
+robust: 'a baseline pooled over every compared condition: no condition alone chooses the bins.'
+user_says: [baseline compartments, reference compartments, fixed A/B classes, normal baseline, pooled control PC1, reference PC1]
+per: group
+recipe: pooled_e1.py
+image: custardpy-3.6.1
+inputs: {maps: the reference condition's maps (samples=...), genes: 'optional: a GTF/GFF or gene table, for orientation gene_density; given under either orientation, the table gains genes per bin and each region in the facts gains gene_rhos (signed Spearman rho of genes per bin with each vector as written) and best_gene_vector; axes.tsv puts them beside the GC rho'}
+references: [gc, arms]
+outputs:
+  reference: {file: reference.tsv, columns: {E1: the pooled map's compartment axis (A > 0), E1_raw/E2_raw/E3_raw: leading eigenvectors, GC: bin GC}}
+  axes: {file: axes.tsv, columns: {region: arm or chromosome, chosen: the vector used as the axis, 'gc_rho_E1/E2/E3': signed Spearman rho of GC with each vector as written, 'gene_rho_E1/E2/E3': the same with genes per bin (TSS; only with a gene annotation), best_gc_vector: the vector with the largest abs GC rho, best_gene_vector: the same for genes per bin}}
+  summary: {file: summary.tsv}
+summary: null
+cost: {cores: 8, minutes_per_sample_100kb: 1}
+parameters:
+  resolution: {default: 100000, type: int, level: question, source: as compartment_eigenvector}
+  chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
+  view: {default: arms, choices: [arms, chrom], level: convention, source: as compartment_eigenvector}
+  orientation:
+    default: gc
+    choices: [gc, gene_density]
+    level: convention
+    source: 'GC content per bin sets the sign: A = GC-rich (Lieberman-Aiden et al. 2009; cooltools phasing track, Spearman)'
+    alternatives: {gene_density: 'when GC does not separate A from B well (GC-poor or GC-flat genomes, weak GC correlation per arm): genes per bin by TSS from the `genes` annotation, cooltools Spearman phasing'}
+  weight: {default: weight, type: str, level: convention, source: the members' stored ICE weights; the pooled map is balanced into weight}
+  n_eigs: {default: 3, type: int, level: convention, source: cooltools eigs_cis default}
+  axis: {default: E1, choices: [E1, gc], level: convention, source: as compartment_eigenvector}
+  ignore_diags: {default: null, type: int_or_null, level: convention, source: as compartment_eigenvector}
+  clip_percentile: {default: 99.9, type: float, level: convention, source: cooltools eigs_cis default}
+  max_iters: {default: 2000, type: int, level: convention, source: 'cooler balance --max-iters raised for a deep pooled map (the cooler default 200 can stop short on a deep map)'}
+limits:
+  - The members are part of the baseline, so their own agreement with it is higher than an outside sample's by construction; compare agreement with the reference samples one by one (e1_concordance, leave-one-out columns) rather than with this track.
+  - The baseline is the reference condition's A/B; a treated sample read on it shows how contacts change in the reference's compartments, not its own compartments (use each sample's own E1 for that).
+  - Copy-number changes are not corrected.
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (compartments from the eigenvector)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools eigs_cis; cooler merge and balance)
+  - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (one normal baseline for every specimen)
+migrated_from:
+  file: sets/core/measures/reference_pc1.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'pooled map is the default again (old reference_pc1); the first light version averaged the members'' E1 tracks, now measure compartment_track_mean'
+    - 'the CustardPy Juicer PC1 recipe of a single .hic control is not carried over'
+    - 'fix round 2, 11-27: with a gene annotation, genes per bin and per-region gene_rhos / best_gene_vector under either orientation (before only with orientation gene_density, and no rho per vector); region entries carry start and end. Existing columns and values unchanged'
+    - 'fix round 2, 11-27: axes.tsv lists every region''s GC rho and gene rho for each leading vector (gc_rho_E*, gene_rho_E*, best_gc_vector, best_gene_vector, chosen); a note and the summary column regions_off_gene_axis name regions where another vector follows gene density better than the axis used. The axis is unchanged'
+    - 'fix round 2, 11-27: the orientation is also read against the track it did not use (as compartment_eigenvector: facts orientation_check_track, per-region check_rho, regions_opposite_sign_on_check_track); the always-empty regions_negative_gc_rho is gone'
+golden:
+  - /work3/Users/qijun/hicagent-runs/impl/graduation/core-set/C/references/compartment_measures

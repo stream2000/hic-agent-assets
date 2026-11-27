@@ -20,7 +20,7 @@ operators:
         type: metric_table
         files: [result/loop_anchor_motifs]
         headline:
-          columns: [positions, loop_set, condition, peak_rule, n_loops, n_peak_eligible, n_oriented, n_convergent, n_tandem, n_divergent, frac_convergent, frac_tandem, frac_divergent, p_convergent_binomial, p_floor, random_mean, random_high, reading]
+          columns: [positions, loop_set, condition, peak_rule, n_loops, n_peak_eligible, n_oriented, n_convergent, n_tandem, n_divergent, frac_convergent, frac_tandem, frac_divergent, p_convergent_binomial, p_floor, random_mean, random_high, random_p_floor, reading]
           rows: {branch: main}
           note: 'One row per loop set (fixed = the fixed loop positions; gained = condition-specific gained loops when enabled; the others are each sample''s own calls; plus per-distance-class rows when the loop set carries distance_class)'
       summary_by_rule:
@@ -58,3 +58,5 @@ operators:
       - 'Several peak definitions (CTCF and SMC3): peak_rule all asks a peak of each at the anchor (Wutz 2017, Fig. 9F: both anchors overlapping SMC3 and CTCF peaks and unambiguous CTCF directions), computed beside any when peak_rules lists both; Juicer asks the intersection of CTCF, RAD21 and SMC3 peaks for its unique motifs'
       - 'The motif sites may come from motif_scan (FIMO on the peaks, the stored direct run is its golden reference) instead of a precomputed genome-wide table'
       - 'The jar path in the lab script (/opt/juicer_tools.1.9.9_jcuda.0.8.jar, :25) does not exist in the 3.5.1 image (the jar is under /opt/juicer/), so the script does not run as written'
+      notes:
+      - One thousand randomizations follows Crane et al. 2015 (PMC4498965) and Nakato et al. 2023 (PMC10509244). The one-sided empirical p floor is 1/(B+1) for B draws (Phipson and Smyth 2010).

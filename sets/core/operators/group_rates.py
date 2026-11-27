@@ -34,7 +34,7 @@ from .random_positions import BASELINE_COLUMNS, baseline_row, draws
 # From the core set's boundary_peak_overlap.py (the retired boundary_peak_overlap verb), unchanged.
 CONDITION_RULE = "retained_in_any_replicate"
 REPLICATE_RULE = "this_replicate"
-RANDOM_COLUMNS = BASELINE_COLUMNS[BASELINE_COLUMNS.index("random_mean"):BASELINE_COLUMNS.index("p_below_random") + 1]
+RANDOM_COLUMNS = BASELINE_COLUMNS[BASELINE_COLUMNS.index("random_mean"):BASELINE_COLUMNS.index("p_floor") + 1]
 
 RATE_COLUMNS = ['sample', 'condition', 'reference_status', 'right_condition', 'right_definition', 'flank_bp',
                 'n_reference', 'n_with_relation', 'frac_with_relation', 'replicate_rule', 'n_without_relation',
@@ -42,13 +42,13 @@ RATE_COLUMNS = ['sample', 'condition', 'reference_status', 'right_condition', 'r
 SETS = ['right_condition', 'right_definition']
 DIFFERENCE_COLUMNS = ['sample', 'condition', 'right_condition', 'right_definition', 'flank_bp', 'replicate_rule',
                       'n_retained', 'n_lost', 'frac_retained', 'frac_lost', 'retained_minus_lost',
-                      'shuffled_low', 'shuffled_high', 'n_shuffles', 'p_retained_above_lost', 'reading']
+                      'shuffled_low', 'shuffled_high', 'n_shuffles', 'p_floor', 'p_retained_above_lost', 'reading']
 
 
 SET_RATE_COLUMNS = ['set', 'group', 'right_condition', 'right_definition', 'flank_bp', 'n_parent', 'n_reference',
                     'n_with_relation', 'frac_with_relation']
 SET_DIFFERENCE_COLUMNS = ['set', 'right_condition', 'right_definition', 'flank_bp', 'n_set', 'n_rest', 'frac_set',
-                          'frac_rest', 'set_minus_rest', 'shuffled_low', 'shuffled_high', 'n_shuffles',
+                          'frac_rest', 'set_minus_rest', 'shuffled_low', 'shuffled_high', 'n_shuffles', 'p_floor',
                           'p_set_above_rest', 'reading']
 
 
@@ -112,6 +112,7 @@ def named_sets(inputs, params, flag_sets, bounds, keep, allowed, picks, chance, 
                 frac_set=float(flag[inside].mean()) if inside.any() else np.nan,
                 frac_rest=float(flag[keep & ~inside].mean()) if (keep & ~inside).any() else np.nan,
                 set_minus_rest=observed, shuffled_low=float(low), shuffled_high=float(high), n_shuffles=len(null),
+                p_floor=1 / (1 + len(null)) if len(null) else np.nan,
                 p_set_above_rest=float((1 + (null >= observed).sum()) / (1 + len(null))) if len(null) else np.nan,
                 reading=reading(observed, low, high, 'set_above_rest', 'set_below_rest', 'within_shuffle')))
     return rows, differences
@@ -184,6 +185,7 @@ def run(ctx, inputs, params):
                 frac_retained=float(flag[keep & matched].mean()) if (keep & matched).any() else np.nan,
                 frac_lost=float(flag[keep & ~matched].mean()) if (keep & ~matched).any() else np.nan,
                 retained_minus_lost=observed, shuffled_low=float(low), shuffled_high=float(high), n_shuffles=len(null),
+                p_floor=1 / (1 + len(null)) if len(null) else np.nan,
                 p_retained_above_lost=float((1 + (null >= observed).sum()) / (1 + len(null))) if len(null) else np.nan,
                 reading=reading(observed, low, high, 'retained_above_lost', 'retained_below_lost', 'within_shuffle')))
     set_rows, set_differences = named_sets(inputs, params, sets, bounds, keep, allowed, picks, chance, no_chance)
