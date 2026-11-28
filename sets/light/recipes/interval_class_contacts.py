@@ -15,8 +15,15 @@ Null: null_draws circular shifts of the class labels along each chromosome (one 
 regioneR circularRandomizeRegions); the map's masked bins stay where they are. p_above / p_below = (1 + draws at or
 beyond the observed) / (1 + draws), p = min(1, 2 min(p_above, p_below)), as interval_class_overlap.
 
-Inputs: map, classes. Params: resolution, chroms, weight, ignore_diags, view, ends_bp, null_draws, null_seed,
-link_threshold_cis, link_threshold_trans, by.
+enrichment_interior (with away_bp or away_from): the same enrichment with every class and `other` restricted to bins
+whose midpoint is at least away_bp (default ends_bp, else 0) from both chromosome ends and from the intervals of the
+away_from classes, so a class concentrated at ends or centromeres is read without their clustering.
+expected_self_share (cis): over the class's within-class pixels, the mean share of their diagonal's O/E sum that lies
+within the class: near 1, the class's own pixels make its expected (two ends of one chromosome with view chrom) and its
+O/E is pulled toward 1.
+
+Inputs: map, classes. Params: resolution, chroms, weight, ignore_diags, view, ends_bp, away_from, away_bp, null_draws,
+null_seed, link_threshold_cis, link_threshold_trans, by.
 """
 import itertools
 
@@ -69,6 +76,42 @@ def membership(bins, classes, ends_bp, sizes):
     n_in = inside.sum(axis=1)
     code = np.where(n_in == 1, inside.argmax(axis=1), np.where(n_in == 0, len(names), len(names) + 1))
     return code, names
+
+
+def interior_mask(bins, sizes, classes, away_from, away_bp):
+    """Bins whose midpoint is at least away_bp from both chromosome ends and from every interval of the away_from
+    classes (and outside them)."""
+    mid = ((bins.start.to_numpy(np.int64) + bins.end.to_numpy(np.int64)) // 2)
+    length = bins.chrom.astype(str).map(sizes).to_numpy(np.int64)
+    keep = (mid >= away_bp) & (mid < length - away_bp)
+    chrom = np.array([_bare(c) for c in bins.chrom.astype(str)])
+    for name in away_from:
+        iv = classes[name]
+        for c, part in iv.groupby(iv.chrom.map(_bare), sort=False):
+            rows = np.flatnonzero(chrom == c)
+            for s, e in part[['start', 'end']].to_numpy(np.int64):
+                keep[rows[(mid[rows] > s - away_bp) & (mid[rows] < e + away_bp)]] = False
+    return keep
+
+
+def self_share(blocks, code, k, min_diag):
+    """For the cis pixels within class k: the mean, over those pixels, of the share of their diagonal's O/E sum that
+    lies within the class (the part of each pixel's expected made of the class's own pixels)."""
+    num = den = 0.0
+    for idx, oe0, fin, _ in blocks.cis:
+        inside = (code[idx] == k).astype(np.float32)
+        if not inside.any():
+            continue
+        for d in range(max(1, min_diag), len(idx)):
+            w = inside[:-d] * inside[d:] * np.diagonal(fin, d)
+            n_w = float(w.sum())
+            if not n_w:
+                continue
+            total = float(np.diagonal(oe0, d).sum())
+            if total > 0:
+                num += n_w * float((w * np.diagonal(oe0, d)).sum()) / total
+                den += n_w
+    return num / den if den else np.nan
 
 
 def one_hot(code, groups):
@@ -186,6 +229,28 @@ def main():
     links = (p['link_threshold_cis'], p['link_threshold_trans'])
     blocks = Blocks(clr, view, chroms, weight, min_diag, int(job.get('nproc', 1)), links)
     Sc, Nc, St, Nt, Lc, Lt, pairs = blocks.sums(one_hot(code, K + 2), links=True)
+    # the reading away from chromosome ends and the away_from classes (centromeres): both the class and other bins
+    # restricted to bins at least away_bp from them
+    away_from = list(p.get('away_from') or [])
+    unknown = [a for a in away_from if a not in classes]
+    if unknown:
+        raise ValueError(f'away_from {unknown} are not among the classes {list(classes)}')
+    # ends_bp alone gives no interior reading: class bins inside the end windows are already overlap in both readings
+    away_bp = p.get('away_bp') if p.get('away_bp') is not None else (p['ends_bp'] if away_from else None)
+    interior = None
+    if p.get('away_bp') is not None or away_from:
+        keep = interior_mask(bins, clr.chromsizes, classes, away_from, int(away_bp or 0))
+        code_in = np.where(keep, code, -1)
+        si, ni, ti, mi, _, _, _ = blocks.sums(one_hot(code_in, K + 2))
+        interior = dict(code=code_in, cis=(si, ni), trans=(ti, mi))
+        notes.append(f'enrichment_interior: classes and other restricted to bins at least {int(away_bp or 0)} bp from '
+                     'the chromosome ends' + (f' and from {", ".join(away_from)}' if away_from else '')
+                     + f' ({int((keep & valid).sum())} of {int(valid.sum())} valid bins); no null is drawn for it.')
+    else:
+        notes.append('No reading away from chromosome ends and centromeres: a class concentrated there inherits their '
+                     'clustering (ends and centromeres contact each other in many genomes). Give away_bp (and '
+                     'away_from=[<the centromere class>], the centromeres given as a class) for enrichment_interior '
+                     'beside each class.')
     rows = []
     for scope, S, N, L, thr in [('cis', Sc, Nc, Lc, links[0]), ('trans', St, Nt, Lt, links[1])]:
         for a in range(K + 2):
@@ -219,6 +284,12 @@ def main():
             row = dict(contact=s, class_name=names[k], n_bins=int(((code == k) & valid).sum()),
                        within_oe=float(S[k, k] / N[k, k]), with_other_oe=float(S[k, K] / N[k, K]),
                        enrichment=float(value), null_draws=draws)
+        if interior is not None:
+            si, ni = interior[s]
+            row.update(enrichment_interior=float(enrichment(si, ni, k, K)),
+                       n_bins_interior=int(((interior['code'] == k) & valid).sum()))
+        if s == 'cis':
+            row['expected_self_share'] = float(self_share(blocks, code, k, min_diag))
         if draws:
             v = np.array(null[(s, k)], float)
             v = v[np.isfinite(v)]
@@ -229,6 +300,17 @@ def main():
                            null_high=float(np.quantile(v, 0.975)), enrichment_over_null=float(value / v.mean()),
                            p_above=above, p_below=below, p=min(1.0, 2 * min(above, below)), p_floor=min(1.0, 2 / (1 + len(v))))
         enr.append(row)
+    if interior is not None:
+        moved = [f"{r['class_name']} {r['contact']} {r['enrichment']:.3g} -> {r['enrichment_interior']:.3g}" for r in enr
+                 if np.isfinite(r.get('enrichment_interior', np.nan))]
+        if moved:
+            notes.append('enrichment -> enrichment_interior: ' + '; '.join(moved) + '.')
+    end_cis = [r for r in enr if r['class_name'] == 'chromosome_end' and r['contact'] == 'cis']
+    whole = all(int(v.start) == 0 and int(v.end) == int(clr.chromsizes[v.chrom]) for v in view.itertuples())
+    if end_cis and whole:
+        notes.append(f"chromosome_end cis: {end_cis[0]['expected_self_share']:.2f} of its within-class expected is its own "
+                     'pixels (the two ends of a chromosome sit on its farthest diagonals), so its cis O/E is pulled toward 1; '
+                     'read it in trans, or the ends of one chromosome with region_pair_contacts(ends_bp=...) on per_million.')
     tables = {}
     frames = [('enrichment', pd.DataFrame(enr)), ('pairs', pair_means)]
     if p['by'] == 'chromosome_pair' and pairs:

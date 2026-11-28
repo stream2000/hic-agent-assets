@@ -1,5 +1,9 @@
 name: boundary_insulation_change
 title: Insulation depth at fixed boundaries, per sample
+family: domains_and_boundaries
+aspect: insulation_strength
+question: 'How deep insulation is at one fixed set of boundaries in each sample, to compare boundary strength between conditions over the design.'
+not_for: 'Which single boundaries change (boundary_per_boundary_change) or whether boundaries are shared (boundary_consensus_retention).'
 says: >-
   Each sample's insulation depth (-log2 insulation score: higher = stronger boundary) at one fixed boundary set,
   median over the positions evaluable in every sample's track. The set is given (reference_boundaries of the reference
@@ -7,6 +11,7 @@ says: >-
   flagged self_called (it was selected on its own dips and reads high). Beside it, held out: every sample of
   reference_condition calls positions in turn, and every other sample is measured at them; a sample's held-out depth is
   the mean over its callers. Per-sample values; compare conditions with hicrun.compare.
+methods: [selected_on_the_same_data, depth_dependent_readings]
 user_says: [boundary insulation change, boundary strength change, weaker boundaries, boundaries weaken, insulation at
   boundaries, boundary depth, insulation loss at TAD boundaries, average boundary strength]
 per: group
@@ -27,7 +32,7 @@ parameters:
     default: 500000
     type: int
     level: convention
-    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). cworld rounds every non-multiple up, so at other bin sizes the square here can be up to half a bin smaller than cworld''s (45 kb bins: 495 kb here, 540 kb in cworld). The measure owns the tracks'' window (inputs_at): an insulation_track result given at another window is made again at this one, as the same insulation_track jobs (cached and shared), and the first screen says so; tracks given as tables at another window stop the job, which names the window. Departs from the old library, whose primary window was 200 kb (500 kb ran beside it as a sensitivity window until commit 74664b1b, 11-26)'
+    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). cworld rounds every non-multiple up, so at other bin sizes the square here can be up to half a bin smaller than cworld''s (45 kb bins: 495 kb here, 540 kb in cworld). The measure owns the tracks'' window (inputs_at): an insulation_track result given at another window is made again at this one, as the same insulation_track jobs (cached and shared), and the run log entry says so; tracks given as tables at another window stop the job, which names the window. Departs from the old library, whose primary window was 200 kb (500 kb ran beside it as a sensitivity window until commit 74664b1b, 11-26)'
     alternatives: {200000: 'sub-domain-scale comparisons: the old primary window and the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
   reference_condition: {default: null, type: str, level: question, source: 'the condition whose samples call the held-out positions (the control); null skips the held-out columns'}
   held_out:
@@ -36,13 +41,11 @@ parameters:
     level: convention
     source: 'D151 U2: the self-called depth at the pooled control set stays the default reading and the held-out depth is computed beside it (old boundary_sources [self_called] plus held_out_boundary_depth); it reuses the tracks, so it costs almost nothing here'
 limits:
-  - Depth at the reference condition's own boundaries is selected on that condition's dips; its samples (self_called, and the pooled set's members) read high by construction. Read the held-out columns for a selection-free comparison.
-  - Depth follows the window, the resolution and the map's depth (a shallower map gives a noisier, flatter track); compare samples at one window and resolution. depth_draws=1 redoes the tracks (and a pooled reference set) on maps drawn to the lowest cis contacts and puts *_equal_depth beside the full-depth values.
+  - A shallower map gives a noisier, flatter track; compare samples at one window and resolution.
   - The median over positions hides boundaries that change in opposite directions; per-boundary effects are boundary_per_boundary_change.
 sources:
   - Crane E. et al. 2015, Nature 523:240-244 (insulation score at boundaries)
   - Nakato R. et al. 2023, Nat Commun 14:5647 (insulation at control boundaries after cohesin/CTCF depletion)
-  - Kriegeskorte N. et al. 2009, Nat Neurosci 12:535-540 (selection bias of measuring at positions selected on the same data)
 migrated_from:
   file: sets/core/measures/boundary_insulation_change.yaml
   tag: compile-final-20261126

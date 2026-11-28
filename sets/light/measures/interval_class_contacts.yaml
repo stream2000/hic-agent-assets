@@ -1,5 +1,9 @@
 name: interval_class_contacts
 title: Contacts within and between classes of intervals (heterochromatin domains, chromosome ends), cis and trans, against a shifted null
+family: nuclear_organization
+aspect: class_clustering
+question: 'Whether classes of regions (heterochromatin domains, chromosome ends) contact each other more than the rest of the genome, in cis and in trans.'
+not_for: 'Contacts between A and B compartments (class_contact_change) or between named pairs of windows (region_pair_contacts).'
 says: >-
   For classes of intervals given as BED files (for instance H3K9me3 domains, H3K27me3 domains) and optionally the
   ends of every chromosome, the mean observed/expected contact between every two classes and with the rest of the
@@ -9,6 +13,8 @@ says: >-
   chromosome (runs kept), with an empirical two-sided p. It says whether heterochromatic regions cluster with each
   other, within chromosomes and between them.
 read_first:
+  - 'A class concentrated at chromosome ends or centromeres inherits their clustering (they contact each other in many genomes). enrichment_interior is the same enrichment with every class and other kept at least away_bp from the ends and from the away_from classes (give away_bp, and away_from=[<the centromere class>] with the centromeres as a class; with ends_bp alone the class bins inside the end windows are already overlap and out of both readings); read it beside enrichment before calling a mark self-associating.'
+  - 'expected_self_share (cis): how much of the class''s own expected is made of its own pixels. For the chromosome_end class with view chrom, the pixels between a chromosome''s two ends sit on its farthest diagonals, whose expected is those pixels, so their cis O/E is near 1 by construction (with view arms they are between arms and not in cis at all): read the end class in trans, or the two ends of one chromosome with region_pair_contacts on per_million.'
   - 'enrichment is a ratio of two means of the same map, so depth cancels; compare samples on the same classes, resolution and weight.'
   - 'The null keeps each class''s length and runs along the chromosome; p is limited by the number of draws (p_floor) and pixels near each other are not independent, so read p as how far outside the shifts the value lies.'
   - 'A bin in two classes is in the overlap class, not in either (n_bins counts each class''s own bins); widen or merge the BEDs if overlap matters.'
@@ -25,7 +31,8 @@ outputs:
   enrichment:
     file: enrichment.tsv
     columns: {contact: cis or trans, class_name: class, n_bins: valid bins of the class, within_oe: mean O/E within the class, with_other_oe: mean O/E with bins in no class,
-      enrichment: within_oe / with_other_oe, null_draws: shifts, null_mean: mean enrichment over the shifts, null_low/null_high: 2.5 and 97.5 percentiles,
+      enrichment: within_oe / with_other_oe, enrichment_interior: 'the same away from the chromosome ends and the away_from classes (with away_bp or away_from)', n_bins_interior: valid bins of the class in that reading,
+      expected_self_share: 'cis: mean share of the within-class pixels'' diagonal O/E sums lying within the class', null_draws: shifts, null_mean: mean enrichment over the shifts, null_low/null_high: 2.5 and 97.5 percentiles,
       enrichment_over_null: enrichment / null_mean, p_above/p_below: '(1 + shifts at or beyond) / (1 + draws)', p: 'min(1, 2 min(p_above, p_below))', p_floor: 'the smallest p the draws can give'}
   pairs:
     file: pairs.tsv
@@ -37,7 +44,7 @@ outputs:
   chromosome_pairs:
     file: chromosome_pairs.tsv
     columns: {chrom1/chrom2: chromosome pair, class_a/class_b: classes, n_pixels: finite pixels, mean_oe: mean O/E (by chromosome_pair only)}
-summary: {table: enrichment, columns: [contact, class_name, enrichment, null_mean, p]}
+summary: {table: enrichment, columns: [contact, class_name, enrichment, enrichment_interior, expected_self_share, null_mean, p]}
 cost: {cores: 1, minutes_per_sample_100kb: 4}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'as compartment_strength (cooltools saddle on 100 kb maps); class domains of tens of kb want 10-50 kb'}
@@ -48,6 +55,8 @@ parameters:
   view: {default: arms, choices: [arms, chrom], level: convention, source: 'cis O/E per arm as the cooltools saddle tutorial; whole chromosomes when the assembly has no arms table',
     alternatives: {chrom: 'whole chromosomes'}}
   ends_bp: {default: null, type: int_or_null, level: question, source: 'no chromosome-end class unless asked; a value adds a class chromosome_end of that many bases at both ends of every chosen chromosome'}
+  away_from: {default: null, type: list, level: question, source: 'classes (by name, e.g. the centromere class) that enrichment_interior keeps away from, with the chromosome ends; null = the ends only'}
+  away_bp: {default: null, type: int_or_null, level: question, source: 'distance kept from the ends and the away_from intervals in enrichment_interior; null = no interior reading, or ends_bp (else 0) when away_from is given'}
   null_draws: {default: 100, type: int, level: convention, source: 'regioneR permTest default ntimes 100 (p floor 2/101); 0 turns the null off',
     alternatives: {1000: 'a finer p (p floor 2/1001), ten times the time'}}
   null_seed: {default: 0, type: int, level: locked, source: 'seed of the shifts, for reproducibility'}

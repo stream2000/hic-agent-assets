@@ -1,5 +1,9 @@
 name: region_contact_counts
 title: Raw Hi-C contacts within a region and across its borders (cis and trans)
+family: contact_maps
+aspect: region_counts
+question: 'How many contacts fall inside a region, and from it to the rest of its chromosome and to other chromosomes, per million contacts.'
+not_for: 'Contacts between two named windows (region_pair_contacts) or contact enrichment inside fixed domains (domain_strength).'
 says: >-
   Raw contacts of a region (for example a domain) per sample: inside it, from it to the rest of its chromosome
   (external cis) and from it to other chromosomes (external trans), each contact counted once. Inside is split into

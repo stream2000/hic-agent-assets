@@ -1,10 +1,15 @@
 name: boundary_count_change
 title: Number of insulation boundaries per sample
+family: domains_and_boundaries
+aspect: count
+question: 'How many boundaries each sample''s map calls, to compare the number between conditions.'
+not_for: 'Which boundaries are shared (boundary_consensus_retention) or how they changed (tadcompare_boundary_classes); counts follow depth and caller.'
 says: >-
   One count per sample: the boundaries its own insulation_track calls (cooltools threshold rule on its own track).
   n_called_raw counts every call, n_called_evaluable the calls on evaluable bins; `calls` picks which is n_boundaries.
   The change between conditions is hicrun.compare on n_boundaries (or on boundaries_per_mb when the evaluable span
   differs between samples).
+methods: [depth_dependent_readings]
 user_says: [number of TADs, number of boundaries, boundary count, more or fewer boundaries, TAD number change, how many boundaries]
 per: sample
 recipe: boundary_count.py
@@ -21,7 +26,7 @@ parameters:
     default: 500000
     type: int
     level: convention
-    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). cworld rounds every non-multiple up, so at other bin sizes the square here can be up to half a bin smaller than cworld''s (45 kb bins: 495 kb here, 540 kb in cworld). The measure owns the tracks'' window (inputs_at): an insulation_track result given at another window is made again at this one, as the same insulation_track jobs (cached and shared), and the first screen says so; tracks given as tables at another window stop the job, which names the window. Departs from the old library, whose primary window was 200 kb (500 kb ran beside it as a sensitivity window until commit 74664b1b, 11-26)'
+    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). cworld rounds every non-multiple up, so at other bin sizes the square here can be up to half a bin smaller than cworld''s (45 kb bins: 495 kb here, 540 kb in cworld). The measure owns the tracks'' window (inputs_at): an insulation_track result given at another window is made again at this one, as the same insulation_track jobs (cached and shared), and the run log entry says so; tracks given as tables at another window stop the job, which names the window. Departs from the old library, whose primary window was 200 kb (500 kb ran beside it as a sensitivity window until commit 74664b1b, 11-26)'
     alternatives: {200000: 'sub-domain-scale comparisons: the old primary window and the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
   calls:
     default: all
@@ -31,7 +36,7 @@ parameters:
     alternatives: {evaluable: 'only calls on evaluable bins (the old boundary family golden counts_evaluable)'}
 limits:
   - Each sample sets its threshold on its own track, so a global weakening lowers its cutoff and the change in number is understated; depth at fixed positions (boundary_insulation_change) reads a global loss.
-  - The count follows depth (deeper maps call more boundaries) and the window. When the compared maps differ in depth, the *_equal_depth columns give the count with every map drawn per chromosome to the lowest cis contacts among them (one draw, seed 0); the Depth line gives each map's contacts. Compare at one window.
+  - The count follows the window; compare at one window.
 sources:
   - Crane E. et al. 2015, Nature 523:240-244
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation)

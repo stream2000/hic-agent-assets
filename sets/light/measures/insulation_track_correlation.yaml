@@ -1,5 +1,9 @@
 name: insulation_track_correlation
 title: Correlation of insulation tracks between samples
+family: domains_and_boundaries
+aspect: track_similarity
+question: 'How similar each pair of samples'' whole insulation tracks are (Pearson r over bins), within and between conditions.'
+not_for: 'Boundary sharing (boundary_consensus_retention) or change (tadcompare_boundary_classes); it tests nothing.'
 says: >-
   For every pair of samples, the Pearson r of their insulation scores (one value per bin) over the bins finite in
   both, every analysed chromosome pooled, with the number of bins and whether the pair is of one condition. It

@@ -40,8 +40,11 @@ def run(hic, ds, params, folder):
     if not samples:
         raise hic.MeasureError(f'subcompartment_profile: no sample of {ds.name} has a map at {res} bp')
     results = {}
+    # one balancing for the whole query: the E1 that orients the states reads the weight the states read (a carried
+    # Juicer vector needs no ICE of a .hic map; Juicer's own eigenvector reads KR); the default keeps ICE for both
+    same = {'weight': params['weight']} if str(params['weight']) != 'weight' else {}
     e1 = _check(hic, 'compartment_eigenvector', hic.measure('compartment_eigenvector', ds, samples=samples,
-                                                            resolution=res))
+                                                            resolution=res, **same))
     results['e1'] = e1
     states = _check(hic, 'subcompartment_states', hic.measure(
         'subcompartment_states', ds, samples=samples, e1=e1, resolution=res, n_states=int(params['n_states']),
@@ -64,8 +67,49 @@ def run(hic, ds, params, folder):
         results[prefix] = local_states
         results.update({f'{prefix}_{key}': value
                         for key, value in _profiles(hic, ds, params, samples, local_states).items()})
-    _report(params, folder, results, samples, local)
-    return hic.QueryResult('subcompartment_profile', folder, results)
+    answer = _answer(params, results, samples, local)
+    _report(params, folder, results, samples, local, answer)
+    return hic.QueryResult('subcompartment_profile', folder, results, answer='\n'.join(answer))
+
+
+def _answer(params, results, samples, local):
+    """The result answer block: for each sample the fit (call) and its classes by size and A/B side (subclasses), and the
+    qualifiers the fit itself gives (the BIC minimum away from k, odd-even pairs that are not mutual best). Naming the
+    classes is a reading of the profile tables in the query report, not part of the block."""
+    L = ['## For your answer', '',
+         'Bins are the units of the signal, interval and expression tests and are not independent: read the ratios, auc '
+         'and rho for size. The classes are not named (A1, A2, B1 ...): the profile tables in the query report are for '
+         'naming them.', '']
+    for sample in samples:
+        job = results['states'].jobs[sample.name]
+        summary = _read(job.tables['summary'])[0]
+        classes = _read(job.tables['classes'])
+        L.append(f'**call** ({sample.name}): k = {summary["n_states"]} classes from trans contacts, '
+                 f'{summary["bins_classified"]} bins classified ({_fmt(summary["fraction_retained"])} of the chosen '
+                 'bins).')
+        k = str(summary['n_states'])
+        status = dict(x.split(':', 1) for x in str(summary.get('bic_status') or '').split(',') if ':' in x)
+        away = [f'{fit} at k = {k_min} ({status.get(fit, "")})' for fit, k_min in
+                (x.split(':', 1) for x in str(summary.get('bic_k_min') or '').split(',') if ':' in x)
+                if k_min != k and status.get(fit) != 'no_sweep']
+        if away:
+            L.append(f'- BIC is lowest for {"; ".join(away)}, not at the k = {k} used (Rao et al. 2014 chose five by '
+                     'inspection): say which k the classes come from.')
+        if str(summary.get('all_selected_converged')) == 'False':
+            L.append('- A selected fit did not converge (fits.tsv, converged).')
+        if summary.get('mutual_best_pairs') not in (None, '', k):
+            L.append(f'- {summary["mutual_best_pairs"]} of {summary["n_states"]} odd-even class pairs are mutual best '
+                     'partners (matching.tsv names the others).')
+        L.append(f'**subclasses** ({sample.name}): ' + '; '.join(
+            f"{c['class']} {_fmt(float(c['n_bases']) / 1e6, 4)} Mb, {c['side'] or c['side_status']}" for c in classes)
+                 + '.')
+        L.append('')
+    if local:
+        L.append(f'Local fits ({", ".join(local)}) are in the query report.')
+    else:
+        L.append('Not run: local fits of single autosomes (local_chromosomes=[...]).')
+    L.append('')
+    return L
 
 
 def _profiles(hic, ds, params, samples, states):
@@ -85,8 +129,8 @@ def _profiles(hic, ds, params, samples, states):
     return results
 
 
-def _report(params, folder, results, samples, local):
-    L = ['# Subcompartment profile', '',
+def _report(params, folder, results, samples, local, answer=()):
+    L = ['# Subcompartment profile', '', *answer,
          f'Samples: {", ".join(s.name for s in samples)}; {params["resolution"]} bp; k = {params["n_states"]}; '
          f'weight {params["weight"]}.', '',
          'Classes are clusters of trans contact profiles (Gaussian HMM, odd and even autosomes fitted against each '

@@ -1,5 +1,9 @@
 name: loop_recovery
 title: How far loop strength came back after a treatment is removed (per sample and per loop)
+family: loops
+aspect: recovery
+question: 'How far loop strength came back after a treatment is removed, per sample and per loop, between the untreated and the treated level.'
+not_for: 'The strength itself in each map: loop_strength.'
 says: >-
   From loop strength read at one fixed loop set in every sample (loop_strength), with a reference (untreated) condition
   B, a treated condition D and recovery conditions V named by the caller: recovered_fraction = (V - D) / (B - D) of the
@@ -12,6 +16,7 @@ says: >-
 read_first:
   - 'The recovery reads the strength on one loop set: on the reference condition''s calls it starts high where the reference was selected. Give values from loop_strength on a union set, or value=held_out_center_over_donut from its summary, for a reading no condition chose.'
 robust: 'recovered_fraction of a background-robust value (center_over_donut, or held_out_center_over_donut) on a union set.'
+methods: [selected_on_the_same_data, depth_dependent_readings]
 user_says: [loop recovery, do loops come back after washout, recovered fraction, how much of the loss is made up,
   recovery after degron washout, which loops recover fastest, fast and slow recovering loops, per-loop recovery score,
   recovery kinetics of loops, loop domains that recover quickly]
@@ -44,8 +49,8 @@ parameters:
   rank_conditions: {default: null, type: list, level: question, source: 'null = every recovery condition (old feature_recovery default); the per-loop score sums over these times (Rao 2017 ranked by the early washout times)'}
   tail_fraction: {default: 0.05, type: float_or_null, level: convention, source: 'old feature_recovery default: the loops above the 95th and below the 5th percentile of the score (Rao et al. 2017, the publication of the per-domain recovery score); null = no tails, the score alone'}
 limits:
-  - 'center_oe is a ratio to each map''s own expected, so a depth factor cancels in it, but a shallower map gives a noisier value. The card''s Depth line gives the depths; with depth_draws=1 values given as a loop_strength result are redone at equal depth (recovered_fraction_equal_depth beside); a values table given as a path (the per-loop reading) is read at full depth only.'
-  - 'When the loop set is chosen on the reference condition (reference_loops set reference), the reference is stronger there by construction, so the denominator B - D is inflated and the fraction understated; a union set favours no condition (say which set was used).'
+  - 'With depth_draws=1 values given as a loop_strength result are redone at equal depth (recovered_fraction_equal_depth); a values table given as a path (the per-loop reading) is read at full depth only.'
+  - 'On a set chosen on the reference condition (reference_loops set reference) the denominator B - D is inflated and the fraction understated; say which set was used.'
   - 'A fraction divides by the loss: when B - D is not larger than two reference samples differ by (reference_pair_max), the fraction is not to be read; the note says so. With one reference sample there is no such comparison.'
   - 'The per-loop recovery of one loop divides by that loop''s own loss and is noisy for loops that lost little; the ranking reads the score over many loops, and the tails are the extremes of a noisy ranking (read their medians beside the middle).'
   - 'Per-loop values are the mean over each condition''s samples (replicates averaged, not tested); the range over sample combinations is the replicate spread of the per-sample fraction, not a confidence interval.'

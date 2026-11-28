@@ -18,15 +18,23 @@ A port of the old feature_association operator (tag compile-final-20261126), the
 - strata by sign: '<col> > 0', '<col> < 0', '<col> = 0'; a missing stratum value is in no stratum;
 - quantile contrast: cuts at the linear quantiles q and 1 - q of x over complete pairs, objects strictly beyond each cut
   (ties at a cut excluded); y binary (all 0/1): fractions and two-sided Fisher exact; else Mann-Whitney U two-sided,
-  auc = U / (n_top n_bottom)."""
+  auc = U / (n_top n_bottom).
+Spatial reading (_spatial.py; permutation=circular_shift, on every line when x has chrom and start): p_perm =
+Spearman rho against permutations circular shifts of y along each chromosome's objects (the objects with both values,
+in genome order; y moved by whole objects, x fixed; on a residual line y's residual is moved), and
+spearman_block_low/high = the 95 % interval of rho from resampling chromosome arms (bootstrap_blocks; residuals refitted
+in each draw with the multiplicities as weights). Seeded by seed."""
 import numpy as np
 import pandas as pd
 from scipy import stats
 
 from _hic import Timer, read_job, write_result
+from _spatial import arm_blocks, headline, spearman_reading
 
 STATS = ['n', 'n_missing', 'n_controls', 'spearman', 'spearman_low', 'spearman_high', 'spearman_p',
          'pearson', 'pearson_low', 'pearson_high', 'pearson_p', 'bootstrap_valid', 'not_evaluable']
+SPATIAL = ['spearman_block_low', 'spearman_block_high', 'n_blocks', 'p_perm', 'p_perm_above', 'p_perm_below',
+           'perm_rho_mean', 'perm_rho_sd', 'perm_rho_low', 'perm_rho_high', 'perm_draws']
 CONTRAST = ['x', 'x_column', 'y', 'y_column', 'response', 'quantile', 'top_cut', 'bottom_cut', 'n_top', 'n_bottom',
             'n_missing', 'n_middle', 'fraction_top', 'fraction_bottom', 'odds_ratio', 'mean_top', 'mean_bottom',
             'median_top', 'median_bottom', 'U', 'auc', 'p', 'not_evaluable']
@@ -154,7 +162,7 @@ def one_row(x, y, groups, covariate, reps, seed, tail):
     return row
 
 
-def associate(frame, by, names, strata, residual, covariate, reps, seed, tail):
+def associate(frame, by, names, strata, residual, covariate, reps, seed, tail, spatial=None):
     finite = np.isfinite(frame._x.to_numpy(float)) & np.isfinite(frame._y.to_numpy(float))
     frame = frame.assign(_ok=finite)
     rows = []
@@ -177,8 +185,14 @@ def associate(frame, by, names, strata, residual, covariate, reps, seed, tail):
             c = sub[cov_col].to_numpy(float) if cov_col else None
             among = part if scope != 'stratum' else part[part._stratum.eq(stratum)]
             stat = one_row(sub._x.to_numpy(float), sub._y.to_numpy(float), g, c, reps, seed, tail)
+            if spatial and np.isfinite(stat['spearman']):
+                stat.update(spearman_reading(sub._x.to_numpy(float), sub._y.to_numpy(float), sub._chrom.to_numpy(str),
+                                             sub._pos.to_numpy(np.int64), sub._block.to_numpy(int), groups=g,
+                                             covariate=c, draws=spatial['draws'], seed=spatial['seed']))
+                stat['spearman_block_low'], stat['spearman_block_high'] = stat.pop('rho_block_low'), stat.pop('rho_block_high')
             rows.append(dict(head, scope=scope, stratum=stratum, **stat, n_missing=int(len(among) - len(sub))))
-    return pd.DataFrame(rows, columns=[*by, 'x', 'x_column', 'y', 'y_column', 'scope', 'stratum', *STATS])
+    return pd.DataFrame(rows, columns=[*by, 'x', 'x_column', 'y', 'y_column', 'scope', 'stratum', *STATS,
+                                       *(SPATIAL if spatial else [])])
 
 
 def quantile_contrast(frame, by, names, q):
@@ -245,6 +259,8 @@ def main():
             raise ValueError(f'column {c!r} (strata / residual) is not in table x: {list(x.columns)}')
     facts = {}
     left = x[on + extra].assign(_x=pd.to_numeric(x[xc], errors='coerce').to_numpy())
+    if 'chrom' in x.columns and 'start' in x.columns:      # positions for the spatial reading (x's objects)
+        left = left.assign(_chrom=x.chrom.astype(str).to_numpy(), _pos=pd.to_numeric(x.start, errors='coerce').to_numpy())
     if same:
         frame = left.assign(_y=pd.to_numeric(x[yc], errors='coerce').to_numpy())
     else:
@@ -272,8 +288,29 @@ def main():
         frame['_covariate'] = pd.to_numeric(frame[covariate], errors='coerce')
     frame = frame.reset_index(drop=True)
     names = dict(x=p.get('x_name') or xc, x_column=xc, y=p.get('y_name') or yc, y_column=yc)
+    notes = []
+    spatial = None
+    if p.get('permutation', 'circular_shift') != 'none':
+        pairs = np.isfinite(frame._x.to_numpy(float)) & np.isfinite(frame._y.to_numpy(float))
+        placed = (frame._chrom.notna() & frame._pos.notna()).to_numpy() if '_chrom' in frame else np.zeros(len(frame), bool)
+        if placed[pairs].all() and pairs.any():
+            arms = (job.get('references') or {}).get('arms') if p.get('bootstrap_blocks', 'arms') == 'arms' else None
+            block, _, kind = arm_blocks(frame._chrom[placed].astype(str), frame._pos[placed].astype(np.int64), arms, notes)
+            frame['_block'] = -1
+            frame.loc[placed, '_block'] = block
+            frame['_chrom'] = frame._chrom.fillna('').astype(str)
+            frame['_pos'] = frame._pos.fillna(-1).astype(np.int64)
+            spatial = {'draws': int(p['permutations']), 'seed': int(p['seed'])}
+            notes.append(headline('y rotated along each chromosome\'s objects, x fixed', spatial['draws'], kind, p='spearman_p'))
+            facts.update(permutation='circular shift of y along each chromosome\'s objects (whole objects moved)',
+                         bootstrap_blocks=kind, permutations=spatial['draws'], seed=spatial['seed'])
+        else:
+            notes.append('no position-preserving permutation test: the objects have no chrom and start in x (or some lack them); give x with '
+                         'chrom and start columns (keys chrom, start, end) for p_perm and the block-bootstrap interval')
+    else:
+        notes.append('permutation=none: no circular-shift p or block interval; p counts objects as independent')
     table = associate(frame, by, names, strata, residual, covariate, int(p['bootstrap_reps']), int(p['bootstrap_seed']),
-                      float(p['interval_tail']))
+                      float(p['interval_tail']), spatial)
     table.to_csv(out / 'associations.tsv', sep='\t', index=False)
     summary = table[table.scope.eq('all')]
     summary.to_csv(out / 'summary.tsv', sep='\t', index=False)
@@ -288,7 +325,7 @@ def main():
                                                'itself); residuals recomputed in every resample; percentile interval'),
                  p_value='t distribution, n - 2 - n_controls degrees of freedom, objects taken as independent',
                  seconds=timer.seconds())
-    notes = [f'{r.scope} {r.stratum}: {r.not_evaluable}'.replace('  ', ' ') for r in table.itertuples() if r.not_evaluable]
+    notes += [f'{r.scope} {r.stratum}: {r.not_evaluable}'.replace('  ', ' ') for r in table.itertuples() if r.not_evaluable]
     write_result(job, tables=tables, facts=facts, notes=notes)
 
 

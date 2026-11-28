@@ -1,24 +1,35 @@
 name: expression_by_compartment
 title: Gene expression (or any per-gene value) of A against B compartment genes, per sample
+family: object_association
+aspect: by_class
+also_in: compartments/gene_link
+question: 'Whether genes in A bins have higher expression (or any per-gene value) than genes in B bins, per sample, with a position-preserving null beside the usual test.'
+not_for: 'Expression change where bins switch: expression_change_by_compartment_switch; signals that are not per gene: signal_by_class.'
 says: >-
   Per sample, whether genes in A bins differ in a per-gene value (expression, a change) from genes in B bins: genes
   placed by their TSS's bin, n, mean and median per class, A - B differences, the two-sided Mann-Whitney U and auc =
-  P(A > B) + P(tie)/2. With classes=labels each label of a partition (for instance subcompartments) against all
-  other labelled genes.
+  P(A > B) + P(tie)/2, and beside them p_perm and block intervals of median_difference and auc
+  (genomic_objects_not_independent). With classes=labels each label of a partition (for instance subcompartments)
+  against all other labelled genes.
 read_first:
-  - 'Genes are counted as independent for p, but genes in one bin share their class: p is optimistic. Read auc and the differences.'
+  - 'p: two-sided Mann-Whitney U of the per-gene values, A genes against B genes. p_perm (the class track shifted along each chromosome, genes fixed), md_block_low/high and auc_block_low/high: genomic_objects_not_independent; dependence that is not spatial (gene families on several chromosomes) stays in p_perm.'
   - 'Many zero values (ties) raise auc; read the medians with it.'
-robust: 'auc and median_difference.'
+robust: 'auc and median_difference with their block intervals; p beside p_perm.'
+methods: [genomic_objects_not_independent]
 user_says: [expression by compartment, are A genes more expressed, gene expression in A and B, TPM by compartment, expression by subcompartment]
 per: sample
+references: [arms]
 recipe: gene_classes.py
 image: custardpy-3.6.1
 inputs: {track: the sample's E1 table (compartment_eigenvector) or a class table, genes: GTF/GFF or gene BED/TSV with strand, values: 'optional: a table with id_column and value_column'}
 outputs:
-  tests: {file: tests.tsv, columns: {n_a: genes in class_a with a value, median_difference: median a - median b, auc: U / (n_a n_b), p: two-sided Mann-Whitney U (genes as units)}}
+  tests: {file: tests.tsv, columns: {n_a: genes in class_a with a value, median_difference: median a - median b, auc: U / (n_a n_b), p: two-sided Mann-Whitney U (genes as units), z: 'Mann-Whitney z of the two classes (tie-corrected normal statistic of the U test)', p_perm: 'two-sided p of z against circular shifts of the class track (genes fixed), floor 2 / (permutations + 1)', perm_z_sd: 'sd of z over the shifts: above 1 = neighbour dependence widens the exchangeable null by that factor', md_block_low/md_block_high: '95 % interval of median_difference from resampling chromosome arms', auc_block_low/auc_block_high: 'the same for auc', n_blocks: 'arms (or chromosomes) holding genes of the two classes', perm_z_mean: 'mean z over the shifts'}}
   gene_classes: {file: gene_classes.tsv}
-summary: {table: tests, columns: [n_a, n_b, median_difference, auc]}
-cost: {cores: 1, minutes_per_sample_100kb: 0.2}
+summary: {table: tests, columns: [class_a, n_a, n_b, median_difference, md_block_low, md_block_high, auc, auc_block_low, auc_block_high, p, p_perm, z, perm_z_mean, perm_z_sd]}
+p_counts:
+  p: 'genes, taken as independent (the field''s usual test)'
+  p_perm: 'circular shifts of the class track along each chromosome (permutations), not biological units'
+cost: {cores: 1, minutes_per_sample_100kb: 0.3}
 parameters:
   mode: {default: by_compartment, choices: [by_compartment], level: locked, source: this measure}
   classes:
@@ -30,10 +41,19 @@ parameters:
   value_column: {default: value, type: str, level: question, source: "the column of the values table, or of the genes table / a GTF attribute (RPKM1 of an ENCODE gene GTF), with the per-gene number: TPM, RPKM, log2FoldChange ...; names joined by commas (RPKM1,RPKM2) give their mean"}
   id_column: {default: gene_id, type: str, level: convention, source: "gene id column joining genes and values (a version suffix is ignored when needed)"}
   track_column: {default: E1, type: str, level: convention, source: compartment_eigenvector output (or the label column of a class table)}
+  permutation:
+    default: circular_shift
+    choices: [circular_shift, none]
+    level: convention
+    source: 'genomic_objects_not_independent (regioneR-style circular shift): the class track rotated along each chromosome by one random offset per draw, genes fixed'
+    alternatives: {none: 'only the gene-level p (genes as exchangeable): a description; on a genome-wide table it is optimistic'}
+  bootstrap_blocks: {default: arms, choices: [arms, chrom], level: convention}
+  permutations: {default: 1000, type: int, level: convention}
+  seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and the block resamples, for reproducibility only'}
 limits:
-  - Genes are counted as independent for p, but genes in one bin share their class, so p is optimistic; read auc and the differences.
-  - A gene is placed by its TSS alone. Expression ties (many zeros) raise auc above P(A > B); read the medians with it.
+  - A gene is placed by its TSS alone.
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A compartments gene-rich and active)
-migrated_from: {file: sets/core/measures/expression_by_compartment.yaml, tag: compile-final-20261126, changes: ['the same classes and test; single-nucleus CPM is pseudobulk_expression; labelled partitions by classes=labels']}
-golden: [graduation/core-set/C/references/gene_compartment]
+  - Phipson B. & Smyth G.K. 2010, Stat Appl Genet Mol Biol 9:39 (permutation p never zero)
+migrated_from: {file: sets/core/measures/expression_by_compartment.yaml, tag: compile-final-20261126, changes: ['the same classes and test; single-nucleus CPM is pseudobulk_expression; labelled partitions by classes=labels', 'pilot 11-28: position-preserving permutation test and block-bootstrap interval added (circular-shift p_perm, arm-block intervals; permutation, bootstrap_blocks, permutations, seed); in recorded analyses every run built its own spatial test on this table, each a different one']}
+golden: [graduation/core-set/C/references/gene_compartment, post-release/decompile-plan/migration/golden/position_permutation]

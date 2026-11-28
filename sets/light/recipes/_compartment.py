@@ -1,4 +1,6 @@
 """GC- or gene-phased cis eigenvectors shared by the sample and pooled compartment recipes."""
+from pathlib import Path
+
 import cooler
 import cooltools
 import numpy as np
@@ -44,7 +46,16 @@ def _phase_track(clr, chroms, orientation, references, genes_path, peaks_path=No
         # genes per bin whenever an annotation is given: the phasing track for gene_density, and the gene rho of
         # every vector (facts gene_rhos) under either orientation
         from _genes import gene_density, read_genes
-        gc['genes'] = gene_density(read_genes(genes_path), gc[['chrom', 'start', 'end']]).genes
+        genes = read_genes(genes_path)
+        gc['genes'] = gene_density(genes, gc[['chrom', 'start', 'end']]).genes
+        kind = _gene_types(genes)
+        track = {'file': Path(str(genes_path)).name, 'genes': int(len(genes)), 'counted': 'every gene row (TSS)'}
+        if kind is not None and (kind == 'protein_coding').any():
+            # protein-coding genes per bin beside every gene: a gene annotation's lncRNA and pseudogene rows can move
+            # which vector follows gene density; the axis check reads both (the choice of track is stated)
+            gc['genes_protein_coding'] = gene_density(genes[kind == 'protein_coding'], gc[['chrom', 'start', 'end']]).genes
+            track['protein_coding'] = int((kind == 'protein_coding').sum())
+        gc.attrs['gene_track'] = track
         if orientation == 'gene_density':
             gc['phase'] = gc.genes
     if peaks_path and len(gc):
@@ -52,6 +63,14 @@ def _phase_track(clr, chroms, orientation, references, genes_path, peaks_path=No
         if orientation == 'peaks':
             gc['phase'] = gc.peaks
     return gc, sources
+
+
+def _gene_types(genes):
+    """The gene type of every row (gene_type, GENCODE; gene_biotype, Ensembl), or None when the annotation has neither."""
+    for col in ('gene_type', 'gene_biotype', 'biotype', 'type'):
+        if col in genes and genes[col].astype(str).str.len().gt(0).any():
+            return genes[col].astype(str)
+    return None
 
 
 def _track_rhos(part, raw, track='genes'):
@@ -83,10 +102,10 @@ def axis_table(table, regions, raw):
     rows = []
     for r in regions:
         part = table.loc[(table.chrom == r['chrom']) & (table.start >= r['start']) & (table.start < r['end'])]
-        tracks = [t for t in ('GC', 'genes') if t in part]
+        tracks = [t for t in ('GC', 'genes', 'genes_protein_coding') if t in part]
         part = part[[f'{c}_raw' for c in raw] + tracks].rename(columns={f'{c}_raw': c for c in raw})
         row = {'region': r['region'], 'chrom': r['chrom'], 'start': r['start'], 'end': r['end'], 'chosen': r['chosen']}
-        for track, name in (('GC', 'gc'), ('genes', 'gene')):
+        for track, name in (('GC', 'gc'), ('genes', 'gene'), ('genes_protein_coding', 'pc_gene')):
             if track in part:
                 rhos, best = _track_rhos(part, raw, track)
                 row.update({f'{name}_rho_{c}': rhos[c] for c in raw})
@@ -226,6 +245,10 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
         if 'genes' in table:
             entry['gene_rhos'], entry['best_gene_vector'] = _gene_rhos(
                 vectors.assign(genes=table.loc[within, 'genes']), raw)
+        if 'genes_protein_coding' in table:
+            entry['gene_rhos_protein_coding'], entry['best_gene_vector_protein_coding'] = _track_rhos(
+                vectors.assign(genes_protein_coding=table.loc[within, 'genes_protein_coding']), raw,
+                'genes_protein_coding')
         if check in table and table.loc[within, check].notna().any():
             # the track the sign and the vector choice did not use: this reading can disagree with the axis
             check_rhos, _ = _track_rhos(vectors.assign(**{check: table.loc[within, check]}), raw, check)
@@ -235,7 +258,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     table['E1'] = chosen_track
     table['orientation_phased'] = phased
     table['ice_nonconverged'] = table.chrom.isin(bad_chroms)
-    extra = [c for c in ('genes', 'peaks') if c in table]
+    extra = [c for c in ('genes', 'genes_protein_coding', 'peaks') if c in table]
     table = table[['chrom', 'start', 'end', 'E1', *[f'{col}_raw' for col in raw], 'GC', *extra, 'orientation_phased', 'ice_nonconverged']]
 
     unphased = [r['region'] for r in regions if r['chosen'] and not r['phased']]
@@ -293,8 +316,10 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     facts = {'bin_size': clr.binsize, 'chroms': chroms, 'n_regions': len(view),
              'view': view_used, 'whole_chromosomes': whole, 'orientation': orientation, 'gc_sources': sources,
              'rho_is_spearman_with': orientation_track,
-             **({'gene_rhos_are': 'signed Spearman rho of genes per bin (TSS) with each E<i>_raw as written in the table'}
-                if 'genes' in table else {}),
+             **({'gene_rhos_are': 'signed Spearman rho of genes per bin (TSS) with each E<i>_raw as written in the table',
+                 'gene_track': gc.attrs.get('gene_track')} if 'genes' in table else {}),
+             **({'gene_rhos_protein_coding_are': 'the same with protein-coding genes per bin (the annotation\'s gene type)'}
+                if 'genes_protein_coding' in table else {}),
              'regions': regions, 'regions_without_gc': no_gc, 'axis_rule': p['axis'],
              'regions_where_another_vector_follows_gc_better': off_axis,
              **({'regions_where_another_vector_follows_genes_better': [r['region'] for r in off_genes]}

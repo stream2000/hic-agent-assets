@@ -1,5 +1,9 @@
 name: e1_concordance
 title: Compartment concordance and switching between samples (PC1 correlation, A/B switches)
+family: compartments
+aspect: concordance
+question: 'How alike samples'' compartment tracks are (correlation, clustering), and how many bins switch between A and B where replicates agree.'
+not_for: 'One map''s own sign noise (compartment_split_half) or how segregated A and B are (compartment_strength).'
 says: >-
   How alike samples' compartment (E1) tracks are and how many bins change A/B between them. Given a reference
   condition, the switching reading is the one replicates agree on: a bin is A (or B) in a condition when every sample
@@ -13,13 +17,14 @@ read_first:
   - 'The sign of bins with E1 near 0 flips with sampling noise; a switch counted on one sample or on a condition mean includes that noise. The replicate-consistent switch (consensus_switches.tsv) and the mixed shares beside it separate the two.'
   - 'Correlation and switched fraction depend on depth: noisier E1 at lower depth gives lower r and more switches.'
 robust: 'switched_consistent with mixed_share_reference / mixed_share_condition beside it; retention by starting class (A_retained, B_retained).'
+methods: [selected_on_the_same_data]
 user_says: [PC1 correlation, compartment concordance, clustering of compartments, compartment switching, A/B switch,
   fraction of genome switching compartments, consistency across samples, how similar samples are to each condition,
   cell lines against tissue compartments, Spearman correlation of PC1, per-chromosome PC1 correlation, rank correlation of compartment scores]
 per: group
 recipe: concordance.py
 image: custardpy-3.6.1
-inputs: {tracks: compartment_eigenvector tables, reference: optional baseline track (compartment_baseline)}
+inputs: {tracks: compartment_eigenvector tables, reference: 'optional baseline track (compartment_baseline); a baseline pooled from the reference condition''s own samples holds each of them, so their agreement with it is raised and their switching lowered by construction (the facts name the members); reference_condition compares each sample with the others, itself and its unit left out'}
 outputs:
   pairs: {file: pairs.tsv, columns: {n: bins valid in both, pearson: Pearson r of E1, frac_switched: fraction of those bins with a different sign, same_unit: both libraries of one biological unit,
     spearman: Spearman rho of E1 over the same bins, n_chroms: chromosomes with a correlation, median_chrom_pearson: median over chromosomes of the per-chromosome r, median_chrom_spearman: the same for rho}}
@@ -42,10 +47,8 @@ parameters:
   reference_condition: {default: null, type: str, level: question, source: 'the condition the others are compared with (for instance normal tissue or untreated); null = no by_sample table'}
 limits:
   - The sign of bins with E1 near 0 flips with sampling noise; read any switched fraction against the mixed shares or the pairs within one condition (pairs.tsv).
-  - A correlation and a switched fraction both depend on depth; compare samples of similar depth or read the depth with them.
   - With more samples per condition the consistent class is stricter (every sample must agree), so switched_consistent and the mixed shares are comparable only between designs of similar size.
   - r is dominated by bins with large |E1| and by differences between chromosomes, and is insensitive to local switches. The per-chromosome r and rho (by_chrom.tsv, their medians in pairs.tsv) remove the differences between chromosomes.
-  - Against a baseline that contains a sample, that sample agrees more by construction (agreement.tsv); by_sample avoids it.
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A/B by the sign of the eigenvector)
   - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (PC1 correlation, complete-linkage clustering)

@@ -1,5 +1,9 @@
 name: anchor_overlap
 title: Sites at loop anchors, or loops with an anchor on intervals, with Fisher's exact test between sets
+family: loops
+aspect: anchor_sites
+question: 'Which share of a set of sites lies at loop anchors, or of loops has an anchor on a set of intervals, with a test between sets.'
+not_for: 'The CTCF motif orientation at the anchors (anchor_motif_orientation) or features between the anchors (loop_span_features).'
 says: >-
   Counts overlaps between 1D sets and loop sets, by bedtools' rule of at least one base in common. sites_at_anchors:
   for every site set (peaks, classes of sites and their background) and every loop set (Hi-C loop calls, ChIA-PET

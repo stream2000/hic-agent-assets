@@ -1,5 +1,9 @@
 name: insulation_profile
 title: Mean insulation score around a set of positions (1D track profile)
+family: domains_and_boundaries
+aspect: insulation_strength
+question: 'The mean insulation score around a set of positions (boundaries, CTCF sites, TSS): how deep the average dip is in each sample.'
+not_for: 'A test per boundary (boundary_per_boundary_change) or other tracks around sites (site_track_profile).'
 says: >-
   The mean of each sample's insulation_track (cooltools log2 insulation score) at the bins from -flank to +flank
   around every position of one or more sets (TAD boundaries of a reference, CTCF peaks, TSS): a position's bin is the
@@ -49,7 +53,7 @@ parameters:
     alternatives: {1000000: 'a wider view of the profile'}
   column: {default: log2_insulation_score, type: str, level: locked, source: 'the insulation_track score column (cooltools log2 insulation score)'}
   mode: {default: reference_point, level: locked, source: 'positions, not intervals with a body (site_track_profile scale_regions reads bodies)'}
-  reference: {default: center, level: convention, source: 'old library: the interval midpoint ((start + end) // 2)', alternatives: {summit: 'narrowPeak summit (column 10 offset)'}}
+  reference: {default: center, level: convention, source: 'old library: the interval midpoint ((start + end) // 2)', alternatives: {summit: 'narrowPeak summit (column 10 offset; center when -1)', start: 'the interval start (the 5'' end by strand with use_strand true: a TSS)', end: 'the interval end (the 3'' end by strand with use_strand true)'}}
   use_strand: {default: false, type: bool, level: convention, source: 'old library: genome order (the profile is symmetric in its readout); true reads 5'' to 3'' by BED strand as deepTools does'}
   grid: {default: track_bins, level: convention, source: 'old library insulation_profile: the track bin holding the midpoint and whole bins beside it', alternatives: {site: 'deepTools windows centred on the point, base-weighted over the bins they overlap'}}
   support: {default: every_sample, level: convention, source: 'old library insulation_profile: at each offset the positions finite in every sample, so the samples are read on the same positions', alternatives: {own: 'each sample''s own finite positions (deepTools plotProfile)'}}

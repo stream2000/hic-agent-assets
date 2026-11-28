@@ -1,5 +1,9 @@
 name: site_stripe_profile
 title: Directional stripe profiles at 1D anchors (how far contacts reach upstream and downstream)
+family: loops
+aspect: stripes
+question: 'How far contacts reach upstream and downstream of a set of anchor sites (stripes), from a local pileup in each map.'
+not_for: 'Contacts between pairs of sites (site_pair_contacts) or a 1D track around sites (site_track_profile).'
 says: >-
   Per sample, the balanced map's windows around the same 1D anchors (for example CTCF peak summits) are divided by the
   sample's own per-chromosome expected at each distance and averaged (coolpup.py local O/E pileup, +-flank). The centre

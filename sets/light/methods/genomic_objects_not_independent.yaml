@@ -1,0 +1,34 @@
+name: genomic_objects_not_independent
+title: Genomic objects are not independent
+says: >-
+  Genes, bins, domains and sites on one genome are not independent units. Neighbours share a compartment, a domain, a
+  chromatin mark and much of their expression; a class track (A/B, a switch, a subcompartment) comes in segments that
+  hold many objects. A test that counts the objects as exchangeable (Mann-Whitney U over genes or bins, the t test of a
+  Spearman rho, Fisher on object counts, a bootstrap that resamples objects) therefore has more apparent units than
+  independent ones, and its p is too small when both sides follow the genome's layout. Its effect size (median
+  difference, auc, rho) is not wrong; only its uncertainty is.
+approach:
+  - 'First reading: the test the field reports for the question (Mann-Whitney U over genes or bins, Spearman rho over objects, Fisher on counts, the differential-expression tool''s own statistics), unchanged, with its one assumption stated: the objects are independent.'
+  - 'Beside it: a permutation test preserving genomic position, regioneR-style circular shift (circularRandomizeRegions in permTest; the family of GAT and bedtools shuffle -chrom). One side of the association (the class track, the second quantity, the site set) is rotated along each chromosome by a random offset per draw, wrapping at the end; the objects keep their positions and each side keeps its own layout, only their alignment is broken. The same statistic is recomputed per draw (a rank-sum z, so draws with other class sizes are comparable): p_perm, two-sided, never below 2/(draws + 1).'
+  - 'And: a block-bootstrap interval of the effect, the ENCODE Genome Structure Correction kind, with chromosome arms as the blocks (whole chromosomes where the assembly has no arms table): arms drawn with replacement, every object of a drawn arm enters with its count; 95 % percentile interval (*_block_low/high).'
+  - 'Defaults: 1,000 draws, seed 0 (the same numbers every call). The measures that apply this note compute all three in the same call; there is nothing to write by hand.'
+report: >-
+  give the usual p with its effect, and p_perm with the block interval beside it; when they disagree on significance
+  report p_perm and say why (neighbouring objects share their surroundings). Both read positions within these maps;
+  a condition difference is tested over replicates (replicates_are_the_unit).
+deviate:
+  - 'The objects are samples, individuals or replicates, not positions on one genome: use the usual test over them (replicates_are_the_unit); this note does not apply.'
+  - 'The rotation keeps each chromosome''s class share. When whole chromosomes differ in both sides (perm_z_mean far from 0: an axis change, a chromosome switching as a whole) p_perm reads the association within chromosomes; say so, or use bootstrap_blocks=chrom and read the interval.'
+  - 'Few blocks (n_blocks under about 10: a small genome, one chromosome) make the interval coarse; report it with n_blocks.'
+  - 'A different scheme (random placement within chromosomes, a matched background set, a mappability mask) is a deviation to state with its reason; the measures take permutation=none to give only the usual test.'
+user_says: [genes are not independent, bins are not independent, p value too optimistic,
+  permutation test genomic regions, circular shift permutation, regioneR permutation test,
+  spatial autocorrelation genes, block bootstrap genome, genome structure correction]
+sources:
+  - 'Gel B. et al. 2016, Bioinformatics 32:289-291 (regioneR permTest, circularRandomizeRegions)'
+  - 'Heger A. et al. 2013, Bioinformatics 29:2046-2048 (GAT: placement of interval sets kept independent of each other)'
+  - 'Quinlan A.R. & Hall I.M. 2010, Bioinformatics 26:841-842 (bedtools shuffle)'
+  - 'Kuensch H.R. 1989, Ann Stat 17:1217-1241 (block bootstrap)'
+  - 'Bickel P.J. et al. 2010, Ann Appl Stat 4:1660-1697 (Genome Structure Correction, block subsampling of a genome)'
+  - 'ENCODE Project Consortium 2007, Nature 447:799-816 (GSC in the ENCODE pilot)'
+  - 'Phipson B. & Smyth G.K. 2010, Stat Appl Genet Mol Biol 9:39 (a permutation p is never zero)'

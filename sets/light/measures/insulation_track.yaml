@@ -1,5 +1,9 @@
 name: insulation_track
 title: Insulation score track and boundary calls (cooltools insulation)
+family: domains_and_boundaries
+aspect: call
+question: 'Where the boundaries of one map are: the insulation score along the genome and its local minima (the standard caller that every boundary measure reads).'
+not_for: 'Nested domains by their corners (arrowhead_domains) or by directional bias (dihmm_domains); comparing samples is the boundary measures'' job.'
 says: >-
   The cooltools diamond insulation score of one balanced map (or its stored values with weight NONE), one value per bin: log2 of the mean balanced contact
   in the window x window square just off the diagonal, over its chromosome mean; lower means more insulating.
@@ -43,6 +47,16 @@ parameters:
     level: question
     source: 'autosomes: sex chromosomes differ in copy number between samples; a list of names selects them (e.g. [chrXmat, chrXpat] for phased X maps)'
   weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (cooler balance; Imakaev et al. 2012), cooltools clr_weight_name; NONE = the stored pixel values (cooltools insulation clr_weight_name None, no bad-bin mask), for maps without weights: raw counts, or a matrix the authors corrected (as directionality_index reads them)', alternatives: {NONE: 'the stored values'}}
+  balance_scope:
+    default: stored
+    choices: [stored, cis-only]
+    level: convention
+    source: >-
+      stored: the map's stored ICE weights (cooler balance; Imakaev et al. 2012), recovered once per map by hicrun
+      (map_weights) when unusable or unconverged: with the recorded settings; then genome-wide with the contigs outside
+      the nuclear chromosomes masked and up to 1000 iterations; then per chromosome (cooler balance --cis-only). The
+      run log entry names each recovered map and the scope read
+    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only). hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; the run log entry says so'}
   ignore_diags: {default: 2, type: int, level: locked, source: 'cooler balance default ignore_diags=2, passed to cooltools insulation'}
   threshold:
     default: Li

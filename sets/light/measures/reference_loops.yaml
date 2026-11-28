@@ -1,5 +1,9 @@
 name: reference_loops
 title: Fixed loop set from the samples' calls (reference, union, condition-specific, loop domains)
+family: loops
+aspect: fixed_set
+question: 'One fixed set of loop positions to read every sample on: the reference condition''s calls, the union, condition-specific loops or loop domains.'
+not_for: 'Each sample''s own calls: loop_calls.'
 says: >-
   Builds the one set of loop positions that is then measured in every sample (loop_strength, loop_retention,
   loop_recovery, anchor_motif_orientation). From the samples' own calls (loop_calls): set reference = the calls of the
@@ -12,6 +16,7 @@ says: >-
 read_first:
   - 'set reference is chosen where the reference condition is high: measuring the other conditions on it favours a drop. Measure set union beside it; loop_strength reads held-out values from the samples column this table carries.'
 robust: 'set union (a loop called in any condition) with loop_strength held_out_* readings.'
+methods: [selected_on_the_same_data]
 user_says: [fixed loop set, reference loops, loops called in the control, union of loop calls, loops gained after depletion,
   condition-specific loops, loops specific to a depletion, loop domains, loops at domain corners, loops of the untreated map]
 per: group
@@ -49,7 +54,7 @@ parameters:
   loop_domain_max_offset: {default: 50000, type: int, level: convention, source: 'Rao et al. 2014 Extended Experimental Procedures and Rao et al. 2017 STAR Methods: the peak within the smaller of 50 kb or 0.2 of the domain length of the domain corner (read only with domains)'}
   loop_domain_length_fraction: {default: 0.2, type: float, level: convention, source: 'Rao et al. 2014 / 2017, as loop_domain_max_offset (read only with domains)'}
 limits:
-  - 'Loops chosen on the reference condition are stronger there by construction, so another condition''s drop at them is overstated; the union favours no condition but leans to deeper samples, which call more. Say which set was used.'
+  - 'The union favours no condition but leans to deeper samples, which call more. Say which set was used.'
   - 'A specific set is defined by the absence of a call, and an absent call is not an absent contact: a loop below the threshold in the reference is still enriched there (read loop_strength on the set in every sample).'
   - 'One sample per condition: the reference set is that sample''s calls, the same as calls on its pooled map. Several samples: the union of their calls, not calls on a pooled map (more loops, each called at the depth of one sample).'
   - 'The corner rule measures from the corner coordinate to the anchor bin (0 inside it); the papers state it on the peak pixel without saying which edge. Loop domains depend on the domain caller and its resolution (give the domains used).'

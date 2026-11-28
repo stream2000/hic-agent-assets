@@ -1,5 +1,9 @@
 name: cis_trans_probability
 title: Cis contact probability by distance against trans contact probability
+family: nuclear_organization
+aspect: cis_trans
+question: 'How much contacts stay within chromosomes: cis contact probability by distance against each chromosome pair''s trans probability.'
+not_for: 'Which chromosomes contact each other most: chromosome_pair_enrichment.'
 says: >-
   How much one map's contacts stay within chromosomes: per chromosome, the raw cis contact probability per 1 Mb
   distance band (contacts per bp^2), and the raw trans contact probability of every chromosome pair (contacts over

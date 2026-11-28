@@ -1,37 +1,60 @@
 name: expression_change_by_compartment_switch
 title: Expression change of genes in bins that switch compartment against genes in stable bins
+family: object_association
+aspect: at_switches
+also_in: compartments/gene_link
+question: 'Whether genes in bins that switch compartment between two conditions change expression more than genes in bins that keep it.'
+not_for: 'Expression by class in one condition: expression_by_compartment; a graded E1 change against expression change: feature_association.'
 says: >-
   Whether genes in bins that switch compartment change their expression more than genes in bins that keep it: each
   bin's class is the pair of signs of the two conditions' mean E1 (A-to-A, A-to-B, B-to-A, B-to-B), and the per-gene
   change (a log2 fold change) of A-to-B genes is compared with A-to-A genes and B-to-A with B-to-B: n, medians,
-  means, differences, two-sided Mann-Whitney U and auc.
+  means, differences, two-sided Mann-Whitney U and auc, and beside them p_perm and block intervals of median_difference and
+  auc (genomic_objects_not_independent). classes=consensus takes the classes every map of a condition agrees on.
 read_first:
-  - 'A bin''s class is the sign of condition means, so bins with E1 near 0 flip with sampling noise and dilute the switch classes; e1_concordance consensus_bins.tsv gives the classes replicates agree on (class_<condition>), to check a result on them.'
-  - 'Genes are counted as independent for p; a switched region holds few genes and neighbours share a bin, so p is optimistic.'
-robust: 'auc and the median differences, checked on the replicate-consistent switches.'
+  - 'p: two-sided Mann-Whitney U of the per-gene change, switched genes against genes that keep the class. p_perm (the switch-class track shifted along each chromosome, genes fixed), md_block_low/high and auc_block_low/high: genomic_objects_not_independent.'
+  - 'With classes=sign a bin''s class is the sign of condition means, so bins with E1 near 0 flip with sampling noise and dilute the switch classes; classes=consensus keeps only bins every map of each condition agrees on (e1_concordance consensus_bins.tsv''s rule).'
+robust: 'auc and the median differences with their block intervals and p_perm, checked on classes=consensus.'
+methods: [genomic_objects_not_independent, replicates_are_the_unit]
 user_says: [expression change of switched genes, do genes in switching regions change expression, A to B genes downregulated, compartment switch expression]
 per: group
+references: [arms]
 recipe: gene_classes.py
 image: custardpy-3.6.1
 inputs: {tracks: compartment_eigenvector results of both conditions, genes: GTF/GFF or gene BED/TSV with strand, values: 'optional: a table with id_column and value_column (the change)'}
 outputs:
-  tests: {file: tests.tsv, columns: {class_a: A-to-B or B-to-A, class_b: A-to-A or B-to-B, median_difference: median switched - median stable, auc: U / (n_a n_b)}}
+  tests: {file: tests.tsv, columns: {class_a: A-to-B or B-to-A, class_b: A-to-A or B-to-B, median_difference: median switched - median stable, auc: U / (n_a n_b), p: two-sided Mann-Whitney U (genes as units), z: 'Mann-Whitney z of the two classes (tie-corrected normal statistic of the U test)', p_perm: 'two-sided p of z against circular shifts of the class track (genes fixed), floor 2 / (permutations + 1)', perm_z_sd: 'sd of z over the shifts: above 1 = neighbour dependence widens the exchangeable null by that factor', md_block_low/md_block_high: '95 % interval of median_difference from resampling chromosome arms', auc_block_low/auc_block_high: 'the same for auc', n_blocks: 'arms (or chromosomes) holding genes of the two classes', perm_z_mean: 'mean z over the shifts'}}
   gene_classes: {file: gene_classes.tsv}
-summary: null
+summary: {table: tests, columns: [class_a, class_b, n_a, n_b, median_difference, md_block_low, md_block_high, auc, auc_block_low, auc_block_high, p, p_perm, z, perm_z_mean, perm_z_sd]}
+p_counts:
+  p: 'genes, taken as independent (the field''s usual test)'
+  p_perm: 'circular shifts of the switch-class track along each chromosome (permutations), not biological units'
 cost: {cores: 1, minutes_per_group: 0.5}
 parameters:
   mode: {default: by_switch, choices: [by_switch], level: locked, source: this measure}
-  classes: {default: sign, choices: [sign], level: locked, source: 'sign of the complete-replicate mean E1 of each condition'}
+  classes:
+    default: sign
+    choices: [sign, consensus]
+    level: convention
+    source: 'sign of the complete-replicate mean E1 of each condition (Lieberman-Aiden et al. 2009 sign convention)'
+    alternatives: {consensus: 'A or B only where every map of the condition agrees (e1_concordance consensus_bins.tsv; a one-map condition takes its sign): switches that replicate, without bins near E1 = 0 that flip with sampling noise'}
   reference: {default: null, type: str, level: question, source: the reference condition}
   condition: {default: null, type: str, level: question, source: the compared condition}
   value_column: {default: value, type: str, level: question, source: "the column of the values table (or the genes table) with the per-gene number: TPM, RPKM, log2FoldChange ..."}
   id_column: {default: gene_id, type: str, level: convention, source: "gene id column joining genes and values (a version suffix is ignored when needed)"}
   track_column: {default: E1, type: str, level: convention, source: compartment_eigenvector output (or the label column of a class table)}
+  permutation:
+    default: circular_shift
+    choices: [circular_shift, none]
+    level: convention
+    source: 'genomic_objects_not_independent (regioneR-style circular shift): the switch-class track rotated along each chromosome by one random offset per draw, genes fixed'
+    alternatives: {none: 'only the gene-level p (genes as exchangeable): a description; on a genome-wide table it is optimistic'}
+  bootstrap_blocks: {default: arms, choices: [arms, chrom], level: convention}
+  permutations: {default: 1000, type: int, level: convention}
+  seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and the block resamples, for reproducibility only'}
 limits:
-  - Genes are counted as independent for p; a switched region holds few genes and neighbours share a bin, so p is optimistic.
-  - A bin's class is the sign of condition means, not a per-replicate consensus; bins with E1 near 0 flip with sampling noise.
-  - With pseudobulk changes (one library per condition) the value has no replicate variance.
+  - p_perm compares the two classes with what any two classes of the same layout give, not only within the starting class.
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293
-migrated_from: {file: sets/core/measures/expression_change_by_compartment_switch.yaml, tag: compile-final-20261126, changes: ['the same classes and test; the count-to-change step is pseudobulk_expression (its log2FoldChange is the value)']}
-golden: [graduation/core-set/C/references/gene_compartment, graduation/core-set/C/references/sn_expression_logcpm]
+migrated_from: {file: sets/core/measures/expression_change_by_compartment_switch.yaml, tag: compile-final-20261126, changes: ['the same classes and test; the count-to-change step is pseudobulk_expression (its log2FoldChange is the value)', 'pilot 11-28: position-preserving permutation test and block-bootstrap interval (circular-shift p_perm, arm-block intervals), classes=consensus, and the tests on the card (summary); in recorded analyses every run rebuilt the consensus classes and its own spatial test by hand']}
+golden: [graduation/core-set/C/references/gene_compartment, graduation/core-set/C/references/sn_expression_logcpm, post-release/decompile-plan/migration/golden/position_permutation]

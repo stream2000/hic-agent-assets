@@ -1,5 +1,9 @@
 name: library_batches
 title: Library composition and library groups (batch hint)
+family: map_quality
+aspect: composition
+question: 'How each library is composed (cis share, contacts per distance band), and whether the samples group in a way that hints at a batch.'
+not_for: 'How alike the maps'' contact patterns are: replicate_scc, replicate_reproducibility.'
 says: >-
   Per sample, how its library is composed: the cis fraction (cis over all raw contacts) and the share of raw cis
   contacts in each distance band (below 20 kb, 20-100 kb, 100 kb-1 Mb, 1-10 Mb, 10 Mb and more); and, across the

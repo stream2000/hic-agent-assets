@@ -6,7 +6,8 @@ Inputs: maps: [{label, path, group}] cooler URIs with each sample's condition; c
 class tracks (chrom/start/end/<class_column>; A where > 0, B where < 0), e.g. a reference and a condition baseline.
 Params: chroms, plot_chrom, weight, ignore_diags (None = the map's balancing value), class_column, reference, condition.
 
-Each map and chromosome: the balanced cis matrix divided by its own per-diagonal mean (O/E), so maps of different depth
+Chromosomes are read in parallel over the job's processes (each chromosome's numbers are its own; the results are
+put together in chromosome order). Each map and chromosome: the balanced cis matrix divided by its own per-diagonal mean (O/E), so maps of different depth
 are on one scale. Per condition: the mean O/E matrix over its maps (each map weighted the same). log2FC = log2(mean O/E
 of condition / mean O/E of reference), per pixel.
 Outputs:
@@ -93,6 +94,13 @@ def chromosome(job, chrom, ignore, classes_in, p):
     return values, per_sample, lfc, bins, classes
 
 
+def _chromosome_task(task):
+    """chromosome() for one task; the full log2FC matrix is returned only for the plotted chromosome."""
+    job, chrom, ignore, classes_in, p, keep_matrix = task
+    values, rows, lfc, bins, classes = chromosome(job, chrom, ignore, classes_in, p)
+    return values, rows, (lfc if keep_matrix else None), bins, classes
+
+
 def block_row(name, block, scope, vals):
     return {'classes_from': name, 'block': block, 'scope': scope,
             'mean_log2fc': float(vals.mean()) if vals.size else np.nan,
@@ -118,8 +126,17 @@ def main():
     ignore = weight_ignore_diags(first, p['weight']) if p.get('ignore_diags') is None else int(p['ignore_diags'])
     plot_chrom = chroms[0] if p.get('plot_chrom') in (None, 'first') else select_chroms(first, [p['plot_chrom']])[0]
     all_values, per_chrom, plot = {}, [], None
-    for chrom in chroms:
-        values, rows, lfc, bins, classes = chromosome(job, chrom, ignore, job['inputs']['classes'], p)
+    nproc = max(1, min(int(job.get('nproc', 1)), len(chroms)))
+    tasks = [(job, chrom, ignore, job['inputs']['classes'], p, chrom == plot_chrom) for chrom in chroms]
+    if nproc > 1:
+        # chromosomes are independent: each is read in its own spawned worker (a fresh interpreter, as _hic.balance_with),
+        # and the results come back in chromosome order, so the tables are those of the serial loop
+        import multiprocess
+        with multiprocess.get_context('spawn').Pool(nproc) as pool:
+            results = pool.map(_chromosome_task, tasks, chunksize=1)
+    else:
+        results = map(_chromosome_task, tasks)
+    for chrom, (values, rows, lfc, bins, classes) in zip(chroms, results):
         per_chrom += rows
         for key, v in values.items():
             all_values.setdefault(key, []).append(v)

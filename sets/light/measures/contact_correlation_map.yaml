@@ -1,5 +1,9 @@
 name: contact_correlation_map
 title: Pearson correlation map of a region per condition
+family: compartments
+aspect: view
+question: 'What the compartment checkerboard of one region looks like: the Pearson correlation between rows of its observed over expected map, per condition.'
+not_for: 'The compartment track itself (compartment_eigenvector) or the region''s contacts (contact_map).'
 says: >-
   The correlation map of one region, one map per condition (replicates merged and rebalanced): the observed/expected
   of the region's whole chromosome and the Pearson correlation between each two of its rows; +1 means two bins have
@@ -8,6 +12,7 @@ read_first:
   - 'The correlation of sparse rows rises with depth: when the maps'' cis contacts differ (maps.tsv), draw them to equal depth (equal_depth true) before comparing patterns.'
   - 'A merged map per condition hides the replicates'' spread; draw replicates as their own maps to see it.'
 robust: 'equal-depth maps of each condition, read beside each replicate''s own map.'
+methods: [depth_dependent_readings]
 user_says: [correlation map, Pearson correlation matrix, compartment checkerboard, correlation of O/E, plaid pattern, row-by-row correlation of an O/E map]
 per: group
 recipe: correlation_map.py
@@ -29,7 +34,6 @@ parameters:
   depth_seed: {default: 0, type: int, level: convention, source: library seed of the equal-depth draw}
   figure: {default: true, type: bool, level: convention, source: 'every map on the fixed range -1 to 1'}
 limits:
-  - The correlation of sparse rows rises with depth; maps of different depth are compared at equal depth (equal_depth=true).
   - Rows of bins the balancing masked have no correlation; entries next to the diagonal the expected masks are left out of each row.
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (Fig. 3, correlation maps)

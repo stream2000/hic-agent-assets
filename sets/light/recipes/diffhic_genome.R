@@ -156,9 +156,48 @@ bcv <- do.call(rbind, lapply(split(seq_along(grp), grp), function(i) data.frame(
   min_logcpm = min(y$AveLogCPM[i]), max_logcpm = max(y$AveLogCPM[i]),
   trended_bcv = mean(sqrt(y$trended.dispersion[i])), median_tagwise_bcv = median(sqrt(y$tagwise.dispersion[i])))))
 slope <- unname(coef(lm(sqrt(y$trended.dispersion) ~ y$AveLogCPM))[2])
+bcv$grouping <- "abundance"
+# the common BCV per distance band: in cis the abundance groups are mostly distance groups (near-diagonal pairs are the
+# most abundant), so the pooled trend above mixes distance with abundance. Cis bands double in bin distance (d = 1,
+# 2-3, 4-7, ... bins; d = 0 when the diagonal is kept), trans is one band; each band's own estimateDisp with the same
+# design and offsets (guide 6.2 on the band's bin pairs)
+width <- as.numeric(p$resolution)
+is_cis <- as.character(gi$seqnames1) == as.character(gi$seqnames2)
+d_bins <- ifelse(is_cis, abs(gi$start1 - gi$start2) / width, NA)
+band <- ifelse(is_cis, ifelse(d_bins < 1, 0, floor(log2(pmax(d_bins, 1))) + 1), -1)
+band_bcv <- function(i) tryCatch(sqrt(estimateDisp(y[i, , keep.lib.sizes = TRUE], design)$common.dispersion),
+                                 error = function(e) NA_real_)
+bands <- do.call(rbind, lapply(sort(unique(band)), function(b) {
+  i <- which(band == b)
+  lo <- if (b <= 0) 0 else 2^(b - 1); hi <- if (b <= 0) 1 else 2^b
+  data.frame(grouping = "distance", contact = if (b < 0) "trans" else "cis",
+             min_distance_bp = if (b < 0) NA else lo * width, max_distance_bp = if (b < 0) NA else hi * width,
+             n_bin_pairs = length(i), mean_logcpm = mean(y$AveLogCPM[i]),
+             common_bcv = if (length(i) >= 2) band_bcv(i) else NA_real_,
+             trended_bcv = mean(sqrt(y$trended.dispersion[i])), median_tagwise_bcv = median(sqrt(y$tagwise.dispersion[i])))
+}))
+bands <- bands[order(bands$contact, bands$min_distance_bp), ]
+bcv_cols <- c("grouping", "abundance_group", "contact", "min_distance_bp", "max_distance_bp", "n_bin_pairs",
+              "mean_logcpm", "min_logcpm", "max_logcpm", "common_bcv", "trended_bcv", "median_tagwise_bcv")
+fill <- function(x) { for (k in setdiff(bcv_cols, names(x))) x[[k]] <- NA; x[, bcv_cols] }
+bcv_all <- rbind(fill(bcv), fill(bands))
+cis_b <- bands[bands$contact == "cis" & is.finite(bands$common_bcv), ]
+fmt_bp <- function(x) ifelse(x >= 1e6, sprintf("%g Mb", x / 1e6), sprintf("%g kb", x / 1e3))
+band_note <- if (nrow(cis_b)) sprintf(paste0(
+  "Common BCV by distance band (bcv.tsv, grouping distance, each band its own estimateDisp): cis %s; trans %s. ",
+  "In cis the abundance groups are mostly distance groups (near-diagonal pairs are the most abundant), so the pooled ",
+  "abundance trend mixes distance with abundance; read the bands for how variability changes with distance."),
+  paste(sprintf("%s-%s %.3f (%s pairs)", fmt_bp(cis_b$min_distance_bp), fmt_bp(cis_b$max_distance_bp), cis_b$common_bcv,
+                format(cis_b$n_bin_pairs, big.mark = ",")), collapse = ", "),
+  if (any(bands$contact == "trans")) sprintf("%.3f (%s pairs)", bands$common_bcv[bands$contact == "trans"],
+                                             format(bands$n_bin_pairs[bands$contact == "trans"], big.mark = ",")) else "none tested") else NULL
 write_tsv <- function(x, name) { path <- file.path(out, name); write.table(x, path, sep = "\t", quote = FALSE, row.names = FALSE, na = ""); path }
+# 15 significant digits in scientific notation where needed (scipen = 100 keeps coordinates whole but would write
+# p-values below 1e-15 in fixed notation and lose them)
+for (col in c("logFC", "logCPM", "F", "PValue", "FDR", "trended_bcv", "tagwise_bcv"))
+  frame[[col]] <- formatC(frame[[col]], digits = 15, format = "g")
 files <- list(bin_pairs = write_tsv(frame, "bin_pairs.tsv"), summary = write_tsv(summary, "summary.tsv"),
-              bcv = write_tsv(bcv, "bcv.tsv"),
+              bcv = write_tsv(bcv_all, "bcv.tsv"),
               samples = write_tsv(data.frame(sample = labels, condition = groups, unit = units, library_size = totals), "samples.tsv"))
 plot_file <- file.path(out, "bcv.png")
 ok_plot <- tryCatch({ png(plot_file, width = 900, height = 700, res = 120); plotBCV(y, main = "BCV against abundance"); dev.off(); TRUE },
@@ -171,6 +210,7 @@ notes <- c(sprintf("%d bin pairs with a count, %d below the filter, %d on the di
                    length(chosen)),
            sprintf("Common BCV %.4f; the trended BCV runs from %.4f to %.4f over the abundance groups (bcv.tsv), a linear slope of %.4f per logCPM unit.",
                    sqrt(y$common.dispersion), min(bcv$trended_bcv), max(bcv$trended_bcv), slope),
+           band_note,
            sprintf("Design: %s.", if (use_block) "~ unit + condition (registered units across conditions)" else "~ condition"))
 for (cn in others) notes <- c(notes, sprintf("%s vs %s: %d increased, %d decreased at FDR <= %s of %d tested.", cn, ref,
                                              summ[[cn]]$n_increased, summ[[cn]]$n_decreased, fdr, sum(keep)))
@@ -179,6 +219,7 @@ facts <- list(tool = sprintf("diffHic %s, edgeR %s, csaw %s, %s", packageVersion
               chromosomes = as.list(chosen), reference_condition = ref, conditions = as.list(others),
               library_sizes = as.list(setNames(totals, labels)), common_bcv = sqrt(y$common.dispersion),
               trended_bcv_range = c(min(bcv$trended_bcv), max(bcv$trended_bcv)), trended_bcv_slope_per_logcpm = slope,
+              common_bcv_by_band = lapply(seq_len(nrow(bands)), function(k) as.list(bands[k, c("contact", "min_distance_bp", "max_distance_bp", "n_bin_pairs", "common_bcv")])),
               filter_threshold = threshold, blocked_by_unit = use_block)
 result <- list(tables = files, files = if (ok_plot) list(plot = plot_file) else list(), facts = facts, notes = as.list(notes))
 writeLines(toJSON(result, auto_unbox = TRUE, digits = NA), job$result)

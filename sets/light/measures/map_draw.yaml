@@ -1,5 +1,9 @@
 name: map_draw
 title: A map drawn per chromosome to given cis contacts (equal-depth draw)
+family: map_quality
+aspect: equal_depth
+question: 'A map thinned per chromosome to given cis contacts, for reading depth-sensitive measures at equal depth.'
+not_for: 'The depth of each map: map_depth.'
 says: >-
   One sample's map thinned binomially, chromosome by chromosome, to given cis contact counts (cooltools sample,
   exact=False), trans left out, then ICE-balanced on cis with the source weight column's settings. hicrun uses it for

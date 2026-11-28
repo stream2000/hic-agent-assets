@@ -1,5 +1,9 @@
 name: adjacent_domain_contacts
 title: Observed/expected contact between adjacent domains
+family: domains_and_boundaries
+aspect: between_domains
+question: 'How much consecutive domains contact each other across their boundary (observed over expected): the mixing of neighbouring TADs.'
+not_for: 'Contacts inside the domains: domain_strength; insulation at the boundary: boundary_insulation_change.'
 says: >-
   One map's contacts across domain boundaries, on the scale of domain_strength: for each two consecutive domains of a
   view region (a chromosome arm where the assembly has an arm table, else the chromosome) the block of pixels with

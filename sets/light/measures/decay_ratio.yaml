@@ -1,5 +1,9 @@
 name: decay_ratio
 title: Raw P(s) per log distance bin and cis share per distance band
+family: contact_decay
+aspect: distance_bands
+question: 'What share of each map''s cis contacts falls in each distance band, and its raw P(s) per distance bin to compare conditions.'
+not_for: 'Local against distal contacts per bin along the genome: distal_local_ratio, open_chromatin_index.'
 says: >-
   Per sample, the raw contact probability in each log distance bin (each chromosome's raw contacts at the bin's
   distances over its raw cis total and the bin's pixels, chromosomes averaged with equal weight), and the share of

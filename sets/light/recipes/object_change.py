@@ -1,29 +1,50 @@
-"""object_change: the change of one per-object value (a score per domain, per loop, per bin, per gene) between
-conditions, object by object, from a per-sample measure result.
+"""object_change: the change of one per-object quantity (a domain, a loop, a region pair, a bin, a gene) between
+conditions, object by object, with the share of objects that fall or rise, their ranks, the change within each
+registry stratum (batch, cohort) and, from raw-count maps with replicates, an edgeR quasi-likelihood test per object.
 
-Inputs: tables, a per-sample result ([{label, path, group, unit, pair_with}]); each sample's table is the result's
-first table, or the table named `table` beside it in the same output folder. Params: value (the column), key (the
-columns naming an object), reference_condition, conditions, change (difference | log2_ratio).
+Two ways in:
+- tables (a per-sample result, [{label, path, group, unit, pair_with, stratum}]): one value per object and sample from
+  each sample's table (the result's first table, or the table named `table` beside it). Per object, the samples of
+  one biological unit are averaged first (one value per unit, as compare does), then the units of each condition;
+  change = condition mean minus reference mean (or log2 of their ratio, positive means only). With registered pairs
+  (pair_with), paired_change is the mean over pairs of the sample minus its control. No per-object test.
+- objects + maps (a BEDPE of loops or region pairs, or a BED of intervals such as domains; the samples' maps at one
+  resolution): each object's raw contacts are counted per library, as diffHic's connectCounts counts read pairs
+  between given regions (User's Guide 3.3.1): the pixels (i, j), i <= j, with bin i on the anchor that starts first
+  and bin j on the other (a BED interval is the box of the interval with itself; the diagonal pixel is left out with
+  drop_diagonal). Libraries of one unit, condition and stratum are summed (technical replicates, guide 2.5). With at
+  least two units in every compared condition, edgeR's QL test runs on the counts (object_change_edger.R): library
+  sizes = summed counts over the chosen chromosomes, normalization library (norm factors 1) or tmm, the aveLogCPM
+  filter, design ~ [pairing] + [stratum] + condition, robust QL fit, BH over the tested objects of a contrast. With
+  fewer units the change is the log2 ratio of the conditions' summed counts per library size (0.5 added to each sum)
+  and there is no test.
 
-Per object: the samples of one biological unit are averaged first (one value per unit, as compare does), then the units
-of each condition are averaged. change = condition mean minus reference mean (or log2 of their ratio, positive means
-only). With registered pairs (a sample and its own control in the reference condition, pair_with), paired_change is
-the mean over pairs of the sample's value minus its control's (or their log2 ratio). n_* count the units (and pairs)
-with a finite value for that object, so a change from one unit per side is read as such.
+Both ways: objects.tsv (per object and condition: the change, its signed and absolute ranks, the per-stratum agreement
+and, with the test, logFC, logCPM, F, PValue, FDR, direction), strata.tsv (the change within each stratum),
+summary.tsv (per condition, all and per stratum: objects, mean / median change, how many and what share fell or rose,
+the signed-rank test across objects, labelled as objects within the same maps); with objects, decreased.tsv and
+increased.tsv (the objects called at the FDR, BEDPE first: loops={'weakened': ..., 'strengthened': ...} of
+anchor_overlap) and counts.tsv."""
+import json
+import os
+import subprocess
+from pathlib import Path
 
-Outputs: objects.tsv (one row per object and compared condition), units.tsv (the unit means per object), summary.tsv
-(per condition: objects with a change, mean, median, and how many rose or fell). No test: the per-object changes are
-a table for feature_association, site_track_profile or a figure; compare tests per-sample values."""
 import numpy as np
 import pandas as pd
+from scipy import stats
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, read_job, select_chroms, write_result
+
+BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
+BED = ['chrom', 'start', 'end']
+CARRY = ('feature_id', 'name', 'length_bp')
+HERE = Path(__file__).resolve().parent
 
 
 def read_table(item, table):
     path = item['path']
     if table:
-        from pathlib import Path
         path = Path(path).parent / f'{table}.tsv'
         if not path.is_file():
             have = sorted(p.stem for p in Path(item['path']).parent.glob('*.tsv'))
@@ -40,10 +61,69 @@ def change_of(a, b, kind):
         return np.where((a > 0) & (b > 0), np.log2(a / b), np.nan)
 
 
-def main():
-    job, out = read_job()
-    p = job['params']
-    timer = Timer()
+def signed_rank(values):
+    """Wilcoxon signed-rank test of the changes against 0 (scipy, two-sided); objects taken as independent."""
+    v = np.asarray(values, float)
+    v = v[np.isfinite(v) & (v != 0)]
+    if len(v) < 6:
+        return np.nan
+    return float(stats.wilcoxon(v).pvalue)
+
+
+def shares(c):
+    c = np.asarray(c, float)
+    c = c[np.isfinite(c)]
+    n = len(c)
+    return dict(n_with_change=n, mean_change=float(c.mean()) if n else np.nan,
+                median_change=float(np.median(c)) if n else np.nan,
+                n_increased=int((c > 0).sum()), n_decreased=int((c < 0).sum()),
+                fraction_increased=float((c > 0).mean()) if n else np.nan,
+                fraction_decreased=float((c < 0).mean()) if n else np.nan,
+                objects_signed_rank_p=signed_rank(c))
+
+
+def add_ranks(frame, column='change'):
+    """rank_change: 1 = the most negative change; rank_abs_change: 1 = the largest |change| (per condition)."""
+    g = frame.groupby('condition', sort=False)[column]
+    frame['rank_change'] = g.rank(method='min', ascending=True, na_option='keep')
+    frame['rank_abs_change'] = frame[column].abs().groupby(frame['condition'], sort=False).rank(
+        method='min', ascending=False, na_option='keep')
+    return frame
+
+
+def agreement(frame, strata, key):
+    """n_strata (strata with a change) and n_strata_same_sign (strata whose change has the overall change's sign)."""
+    if strata is None or not len(strata):
+        return frame
+    m = strata.merge(frame[key + ['condition', 'change']].rename(columns={'change': 'overall'}),
+                     on=key + ['condition'], how='left')
+    m = m[np.isfinite(m.change) & np.isfinite(m.overall)]
+    m['same'] = np.sign(m.change) == np.sign(m.overall)
+    agg = m.groupby(key + ['condition'], sort=False).agg(n_strata=('change', 'size'), n_strata_same_sign=('same', 'sum'))
+    frame = frame.merge(agg.reset_index(), on=key + ['condition'], how='left')
+    frame[['n_strata', 'n_strata_same_sign']] = frame[['n_strata', 'n_strata_same_sign']].fillna(0).astype(int)
+    return frame
+
+
+def summary_rows(table, strata, ref, kind, extra):
+    rows = []
+    for cond in table.condition.unique():
+        part = table[table.condition.eq(cond)]
+        row = dict(condition=cond, reference_condition=ref, stratum='all', change=kind, n_objects=len(part),
+                   **shares(part.change))
+        for k, f in extra.items():
+            row[k] = f(part)
+        rows.append(row)
+        if strata is not None and len(strata):
+            for st, sp in strata[strata.condition.eq(cond)].groupby('stratum', sort=False):
+                rows.append(dict(condition=cond, reference_condition=ref, stratum=st, change=kind,
+                                 n_objects=len(sp), **shares(sp.change)))
+    return pd.DataFrame(rows)
+
+
+# ---- tables: one value per object and sample ----------------------------------------------------------------------
+
+def from_tables(job, p, notes):
     items = job['inputs']['tables']
     if not isinstance(items, list) or not items:
         raise ValueError('tables takes a per-sample measure result (one table per sample)')
@@ -52,7 +132,7 @@ def main():
         raise ValueError('value names the per-object column to compare (for instance domain_score)')
     if kind not in ('difference', 'log2_ratio'):
         raise ValueError(f"change is 'difference' or 'log2_ratio', got {kind!r}")
-    frames, notes = [], []
+    frames = []
     for item in items:
         t = read_table(item, p['table'])
         key = list(p['key']) if p['key'] else [c for c in ('chrom', 'start', 'end') if c in t.columns]
@@ -69,18 +149,10 @@ def main():
             part[c] = part[c].astype(str)
         part['value'] = pd.to_numeric(t[value], errors='coerce')
         frames.append(part.assign(sample=item['label'], condition=item.get('group', ''),
-                                  unit=item.get('unit') or item['label'], pair_with=item.get('pair_with') or ''))
+                                  unit=item.get('unit') or item['label'], pair_with=item.get('pair_with') or '',
+                                  stratum=item.get('stratum') or ''))
     data = pd.concat(frames, ignore_index=True)
-    conds = list(dict.fromkeys(data.condition))
-    ref = p['reference_condition']
-    if not ref:
-        raise ValueError(f'reference_condition: name the condition the others are compared with (conditions: {conds})')
-    if ref not in conds:
-        raise ValueError(f'reference_condition {ref!r} has no sample (conditions: {conds})')
-    others = [c for c in (p['conditions'] or conds) if c != ref]
-    unknown = [c for c in others if c not in conds]
-    if unknown:
-        raise ValueError(f'conditions {unknown} have no sample (conditions: {conds})')
+    ref, others = conditions_of(p, list(dict.fromkeys(data.condition)))
     finite = data[np.isfinite(data.value)]
     units = finite.groupby(key + ['condition', 'unit'], sort=False).value.agg(['mean', 'size']).reset_index()
     units = units.rename(columns={'mean': 'unit_mean', 'size': 'n_libraries'})
@@ -110,31 +182,336 @@ def main():
             frame['n_pairs'] = frame.n_pairs.fillna(0).astype(int)
         rows.append(frame)
     table = pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
-    summary = []
+    # the change within each stratum: the libraries of a unit in that stratum averaged, then the units
+    strata = None
+    if data.stratum.ne('').any() and data.stratum.nunique() > 1:
+        su = finite.groupby(key + ['condition', 'stratum', 'unit'], sort=False).value.mean().reset_index()
+        sc = su.groupby(key + ['condition', 'stratum'], sort=False).value.mean().reset_index()
+        parts = []
+        for cond in others:
+            a = sc[sc.condition.eq(cond)].drop(columns='condition')
+            b = sc[sc.condition.eq(ref)].drop(columns='condition').rename(columns={'value': 'ref'})
+            m = a.merge(b, on=key + ['stratum'])
+            parts.append(m[key + ['stratum']].assign(condition=cond, reference_mean=m.ref, condition_mean=m.value,
+                                                     change=change_of(m.value, m.ref, kind)))
+        strata = pd.concat(parts, ignore_index=True) if parts else None
+    table = agreement(add_ranks(table), strata, key)
+    n_units = {c: int(units.loc[units.condition.eq(c), 'unit'].nunique()) for c in [ref] + others}
+    summary = summary_rows(table, strata, ref, kind, {
+        'n_reference_units': lambda part: n_units[ref], 'n_condition_units': lambda part: n_units[part.condition.iloc[0]]})
     for cond in others:
-        c = table.loc[table.condition.eq(cond), 'change'].to_numpy(float)
-        c = c[np.isfinite(c)]
-        summary.append(dict(condition=cond, reference_condition=ref, change=kind, n_objects=int(len(objects)),
-                            n_with_change=len(c), mean_change=float(c.mean()) if len(c) else np.nan,
-                            median_change=float(np.median(c)) if len(c) else np.nan,
-                            n_increased=int((c > 0).sum()), n_decreased=int((c < 0).sum()),
-                            n_reference_units=int(units.loc[units.condition.eq(ref), 'unit'].nunique()),
-                            n_condition_units=int(units.loc[units.condition.eq(cond), 'unit'].nunique())))
-    summary = pd.DataFrame(summary)
+        if n_units[ref] < 2 or n_units[cond] < 2:
+            notes.append(f'{cond} vs {ref}: {n_units[cond]} unit(s) against {n_units[ref]}; each per-object change is a '
+                         'difference of single units, with no replicate spread')
+    if kind == 'log2_ratio':
+        notes.append('log2_ratio: objects with a mean of 0 or below on either side have no change')
+    facts = dict(value=value, key=key, table=p['table'] or "the result's first table", units=
+                 {c: sorted(units.loc[units.condition.eq(c), 'unit'].unique().tolist()) for c in [ref] + others},
+                 samples=list(dict.fromkeys(data['sample'])))
+    return table, strata, summary, {'units': units}, facts, ref, others, key
+
+
+def conditions_of(p, conds):
+    ref = p['reference_condition']
+    if not ref:
+        raise ValueError(f'reference_condition: name the condition the others are compared with (conditions: {conds})')
+    if ref not in conds:
+        raise ValueError(f'reference_condition {ref!r} has no sample (conditions: {conds})')
+    others = [c for c in (p['conditions'] or conds) if c != ref]
+    unknown = [c for c in others if c not in conds]
+    if unknown:
+        raise ValueError(f'conditions {unknown} have no sample (conditions: {conds})')
+    if not others:
+        raise ValueError(f'no condition to compare with {ref!r} (conditions: {conds})')
+    return ref, others
+
+
+# ---- objects + maps: raw contact counts per object -------------------------------------------------------------
+
+def read_objects(path):
+    """A BEDPE (chrom1 start1 end1 chrom2 start2 end2, by header or by position) or a BED (chrom start end); a header
+    line and # lines are skipped. Extra columns feature_id, name and length_bp are carried."""
+    raw = pd.read_csv(path, sep='\t', header=None, comment='#', dtype=str)
+    if raw.empty:
+        raise ValueError(f'objects {path}: no rows')
+    first = raw.iloc[0].tolist()
+    header = not str(first[1]).strip().lstrip('-').isdigit()
+    t = raw.iloc[1:].reset_index(drop=True) if header else raw
+    t.columns = [str(c) for c in first] if header else [f'c{i}' for i in range(t.shape[1])]
+    cols = list(t.columns)
+    digit = lambda j: str(t.iloc[0, j]).strip().lstrip('-').isdigit()
+    if header and set(BEDPE) <= set(cols):
+        key = BEDPE
+    elif header and set(BED) <= set(cols):
+        key = BED
+    elif t.shape[1] >= 6 and digit(1) and digit(2) and digit(4) and digit(5):
+        t = t.rename(columns=dict(zip(cols[:6], BEDPE)))
+        key = BEDPE
+    elif t.shape[1] >= 3 and digit(1) and digit(2):
+        t = t.rename(columns=dict(zip(cols[:3], BED)))
+        key = BED
+    else:
+        raise ValueError(f'objects {path}: give a BEDPE (six columns) or a BED (three columns); columns {cols}')
+    out = t[key + [c for c in CARRY if c in t.columns]].copy()
+    for c in key:
+        if c.startswith('start') or c.startswith('end'):
+            out[c] = pd.to_numeric(out[c]).astype(np.int64)
+    if out.duplicated(key).any():
+        out = out.drop_duplicates(key).reset_index(drop=True)
+    return out, key
+
+
+def boxes_of(objects, key, clr):
+    """Bin ranges per object on the map's grid: (i0, i1, j0, j1), inclusive, i the anchor that starts first."""
+    res = clr.binsize
+    if not res:
+        raise ValueError('objects need a map with fixed-width bins')
+    chroms = set(clr.chromnames)
+    if key == BED:
+        c1, s1, e1 = objects.chrom.astype(str), objects.start.to_numpy(), objects.end.to_numpy()
+        c2, s2, e2 = c1, s1, e1
+    else:
+        c1, s1, e1 = objects.chrom1.astype(str), objects.start1.to_numpy(), objects.end1.to_numpy()
+        c2, s2, e2 = objects.chrom2.astype(str), objects.start2.to_numpy(), objects.end2.to_numpy()
+    prefix = lambda c: c if c in chroms else (c[3:] if c.startswith('chr') and c[3:] in chroms else
+                                               ('chr' + c if 'chr' + c in chroms else None))
+    n1, n2 = [prefix(c) for c in c1], [prefix(c) for c in c2]
+    off = {c: clr.offset(c) for c in clr.chromnames}
+    rows = []
+    for k in range(len(objects)):
+        if n1[k] is None or n2[k] is None or e1[k] <= s1[k] or e2[k] <= s2[k]:
+            rows.append((n1[k], n2[k], -1, -1, -1, -1))
+            continue
+        a = (off[n1[k]] + s1[k] // res, off[n1[k]] + (e1[k] - 1) // res)
+        b = (off[n2[k]] + s2[k] // res, off[n2[k]] + (e2[k] - 1) // res)
+        if b[0] < a[0]:
+            a, b = b, a
+            n1[k], n2[k] = n2[k], n1[k]
+        rows.append((n1[k], n2[k], a[0], a[1], b[0], b[1]))
+    return pd.DataFrame(rows, columns=['bchrom1', 'bchrom2', 'i0', 'i1', 'j0', 'j1'])
+
+
+def count_map(uri, boxes, chosen, drop_diagonal):
+    """Raw counts per box and the library size (summed counts over the chosen chromosomes), reading the pixel table
+    once, chromosome by chromosome of bin1."""
+    import cooler
+    clr = cooler.Cooler(uri)
+    counts = np.zeros(len(boxes), dtype=np.float64)
+    in_scope = np.zeros(clr.info['nbins'], dtype=bool)
+    for c in chosen:
+        lo, hi = clr.extent(c)
+        in_scope[lo:hi] = True
+    with clr.open('r') as h5:
+        offsets = h5['indexes/bin1_offset']
+        dtype = h5['pixels/count'].dtype
+        if not np.issubdtype(dtype, np.integer):
+            values = h5['pixels/count'][:min(100000, h5['pixels/count'].shape[0])]
+            if np.any(values != np.round(values)):
+                raise ValueError(f'{uri}: the count column holds non-integer values; the test models raw read-pair counts')
+        lib = 0.0
+        by_chrom = boxes[boxes.i0 >= 0].groupby('bchrom1').groups
+        grid = boxes[['i0', 'i1', 'j0', 'j1']].to_numpy(np.int64)
+        for c in clr.chromnames:
+            lo, hi = clr.extent(c)
+            r0, r1 = int(offsets[lo]), int(offsets[hi])
+            if r1 <= r0:
+                continue
+            b1 = h5['pixels/bin1_id'][r0:r1]
+            b2 = h5['pixels/bin2_id'][r0:r1]
+            v = h5['pixels/count'][r0:r1].astype(np.float64)
+            if in_scope[lo]:
+                lib += float(v[in_scope[b2]].sum())
+            if c not in by_chrom:
+                continue
+            row_off = np.asarray(offsets[lo:hi + 1], dtype=np.int64) - r0
+            for k in by_chrom[c]:
+                i0, i1, j0, j1 = grid[k]
+                s, e = row_off[i0 - lo], row_off[i1 - lo + 1]
+                bb, aa = b2[s:e], b1[s:e]
+                m = (bb >= j0) & (bb <= j1)
+                if drop_diagonal:
+                    m &= bb != aa
+                counts[k] = v[s:e][m].sum()
+    return counts, lib
+
+
+def from_maps(job, p, notes, out):
+    maps = job['inputs'].get('maps') or []
+    if not maps:
+        raise ValueError('objects are counted on the samples\' maps: give samples= (and resolution=)')
+    objects, key = read_objects(job['inputs']['objects'])
+    import cooler
+    clr = cooler.Cooler(maps[0]['path'])
+    chosen = select_chroms(clr, p['chroms'])
+    boxes = boxes_of(objects, key, clr)
+    ok = (boxes.i0 >= 0) & boxes.bchrom1.isin(chosen) & boxes.bchrom2.isin(chosen)
+    if not ok.any():
+        raise ValueError(f'no object lies on the chosen chromosomes of the maps ({chosen[:8]}...); check the names')
+    if (~ok).any():
+        notes.append(f'{int((~ok).sum())} of {len(objects)} objects are off the chosen chromosomes ({p["chroms"]}) or '
+                     'empty and are left out')
+    objects, boxes = objects[ok.to_numpy()].reset_index(drop=True), boxes[ok].reset_index(drop=True)
+    labels = [m['label'] for m in maps]
+    mat, libs = np.zeros((len(objects), len(maps))), []
+    for k, m in enumerate(maps):
+        mat[:, k], lib = count_map(m['path'], boxes, chosen, bool(p['drop_diagonal']))
+        libs.append(lib)
+    lib_info = pd.DataFrame({'library': labels, 'condition': [m.get('group', '') for m in maps],
+                             'unit': [m.get('unit') or m['label'] for m in maps],
+                             'pair_with': [m.get('pair_with') or '' for m in maps],
+                             'stratum': [m.get('stratum') or '' for m in maps], 'lib_size': libs})
+    ref, others = conditions_of(p, list(dict.fromkeys(lib_info.condition)))
+    lib_info = lib_info[lib_info.condition.isin([ref] + others)].reset_index(drop=True)
+    mat = mat[:, [labels.index(x) for x in lib_info.library]]
+    # technical replicates: libraries of one unit, condition and stratum summed (diffHic guide 2.5)
+    lib_info['column'] = lib_info.unit + '|' + lib_info.condition + '|' + lib_info.stratum
+    cols = list(dict.fromkeys(lib_info.column))
+    summed = np.column_stack([mat[:, lib_info.column.eq(c).to_numpy()].sum(1) for c in cols])
+    grouped = lib_info.groupby('column', sort=False).agg(condition=('condition', 'first'), unit=('unit', 'first'),
+                                                        stratum=('stratum', 'first'), lib_size=('lib_size', 'sum'),
+                                                        libraries=('library', ','.join)).loc[cols].reset_index()
+    # the pairing level: the unit, or the unit of the registered control a library is paired with
+    unit_of = dict(zip(lib_info.library, lib_info.unit))
+    pair_of = {r.library: unit_of.get(r.pair_with, r.pair_with) if r.pair_with else r.unit for r in lib_info.itertuples()}
+    grouped['block'] = [pair_of[x.split(',')[0]] for x in grouped.libraries]
+    key_frame = objects[key].copy()
+    count_table = pd.concat([key_frame, pd.DataFrame(mat, columns=list(lib_info.library))], axis=1)
+    n_units = {c: int(grouped.loc[grouped.condition.eq(c), 'unit'].nunique()) for c in [ref] + others}
+    testable = all(n_units[c] >= 2 for c in [ref] + others)
+    tests, fit = None, {}
+    if testable:
+        work = out / 'edger'
+        work.mkdir(exist_ok=True)
+        # conditions, pairing levels and strata go to R as codes (names may hold any characters)
+        code = {c: f'c{k}' for k, c in enumerate([ref] + others)}
+        coded = pd.DataFrame({'library': [f'lib{k}' for k in range(len(grouped))],
+                              'condition': grouped.condition.map(code),
+                              'block': pd.factorize(grouped.block)[0].astype(str),
+                              'stratum': pd.factorize(grouped.stratum)[0].astype(str),
+                              'lib_size': grouped.lib_size})
+        coded.to_csv(work / 'libraries.tsv', sep='\t', index=False, float_format='%.0f')
+        pd.DataFrame(summed, columns=list(coded.library)).to_csv(work / 'counts.tsv', sep='\t', index=False,
+                                                                 float_format='%.0f')
+        (work / 'settings.json').write_text(json.dumps(dict(reference=code[ref], conditions=[code[c] for c in others],
+                                                            normalization=p['normalization'],
+                                                            min_mean_count=p['min_mean_count'])))
+        r = subprocess.run([os.environ.get('RSCRIPT', 'Rscript'), str(HERE / 'object_change_edger.R'), str(work)],
+                           capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError(f'edgeR failed: {r.stderr[-1500:]}')
+        tests = pd.read_csv(work / 'tests.tsv', sep='\t')
+        tests['object'] -= 1
+        tests['condition'] = tests.condition.map({v: k for k, v in code.items()})
+        fit = json.loads((work / 'fit.json').read_text())
+    frames, strata_parts = [], []
+    fdr = float(p['fdr'])
+    lib_r = grouped.condition.eq(ref).to_numpy()
+    for cond in others:
+        lib_c = grouped.condition.eq(cond).to_numpy()
+        rc, cc = summed[:, lib_r].sum(1), summed[:, lib_c].sum(1)
+        Lr, Lc = grouped.lib_size[lib_r].sum(), grouped.lib_size[lib_c].sum()
+        frame = key_frame.assign(**{c: objects[c] for c in CARRY if c in objects.columns})
+        frame.insert(len(key), 'condition', cond)
+        frame['reference_count'] = rc
+        frame['condition_count'] = cc
+        frame['n_reference_units'] = n_units[ref]
+        frame['n_condition_units'] = n_units[cond]
+        frame['ratio_log2'] = np.log2(((cc + 0.5) / Lc) / ((rc + 0.5) / Lr))
+        if tests is not None:
+            t = tests[tests.condition.eq(cond)].set_index('object')
+            for c in ('logFC', 'logCPM', 'F', 'PValue', 'FDR'):
+                frame[c] = t[c].reindex(range(len(frame))).to_numpy()
+            frame['change'] = frame['logFC']
+            frame['direction'] = np.where(frame.FDR.le(fdr) & frame.logFC.gt(0), 'increased',
+                                          np.where(frame.FDR.le(fdr) & frame.logFC.lt(0), 'decreased',
+                                                   np.where(frame.FDR.notna(), 'not_at_fdr', 'below_filter')))
+        else:
+            frame['change'] = frame['ratio_log2']
+        frames.append(frame)
+        if grouped.stratum.ne('').any() and grouped.stratum.nunique() > 1:
+            for st in grouped.stratum.unique():
+                sr, sc = lib_r & grouped.stratum.eq(st).to_numpy(), lib_c & grouped.stratum.eq(st).to_numpy()
+                if not sr.any() or not sc.any():
+                    continue
+                a, b = summed[:, sc].sum(1), summed[:, sr].sum(1)
+                strata_parts.append(key_frame.assign(stratum=st, condition=cond, reference_count=b, condition_count=a,
+                                                     change=np.log2(((a + 0.5) / grouped.lib_size[sc].sum())
+                                                                    / ((b + 0.5) / grouped.lib_size[sr].sum()))))
+    table = pd.concat(frames, ignore_index=True)
+    strata = pd.concat(strata_parts, ignore_index=True) if strata_parts else None
+    table = agreement(add_ranks(table), strata, key)
+    extra = {'n_reference_units': lambda part: n_units[ref], 'n_condition_units': lambda part: n_units[part.condition.iloc[0]],
+             'aggregate_log2_ratio': lambda part: float(np.log2(
+                 (part.condition_count.sum() / grouped.lib_size[grouped.condition.eq(part.condition.iloc[0])].sum())
+                 / (part.reference_count.sum() / grouped.lib_size[lib_r].sum())))}
+    if tests is not None:
+        extra.update({'n_tested': lambda part: int(part.FDR.notna().sum()),
+                      'n_increased_fdr': lambda part: int((part.direction == 'increased').sum()),
+                      'n_decreased_fdr': lambda part: int((part.direction == 'decreased').sum()),
+                      'fdr': lambda part: fdr, 'common_bcv': lambda part: fit.get('common_bcv'),
+                      'design': lambda part: fit.get('design')})
+    summary = summary_rows(table, strata, ref, 'logFC' if tests is not None else 'log2_ratio', extra)
+    extra_tables = {'counts': count_table, 'libraries': grouped.drop(columns='column')}
+    if tests is not None:
+        tested = table[table.FDR.notna()]
+        extra_tables['decreased'] = tested[tested.direction.eq('decreased')]
+        extra_tables['increased'] = tested[tested.direction.eq('increased')]
+        notes.append(f"edgeR QL per object: design {fit['design']} (residual df {fit['residual_df']}), normalization "
+                     f"{p['normalization']}, common BCV {fit['common_bcv']:.4f}; {fit['n_filtered']} objects below a mean "
+                     f"count of {p['min_mean_count']} not tested; BH over the tested objects of each contrast.")
+        for cond in others:
+            part = table[table.condition.eq(cond)]
+            n_t = int(part.FDR.notna().sum())
+            notes.append(f'{cond} vs {ref}: {int((part.direction == "decreased").sum())} decreased and '
+                         f'{int((part.direction == "increased").sum())} increased at FDR <= {fdr} of {n_t} tested; '
+                         f'{(part.logFC < 0).sum()} of {n_t} have logFC < 0.')
+        notes.append("Share of called objects with an anchor in a region set: anchor_overlap(loops={'decreased': "
+                     "<this>.table('decreased'), 'increased': <this>.table('increased')}, sites={name: BED}, direction='loops_at_sites')"
+                     + (f"; decreased.tsv and increased.tsv hold all {len(others)} contrasts (condition column): call "
+                        "with conditions=[one] for one contrast's sets." if len(others) > 1 else '.')
+                     + ' A per-object feature: feature_association(x=<this>.table(), x_column=\'logFC\', y=<table>, '
+                       'keys=[chrom1, start1, end1, chrom2, start2, end2]).')
+    else:
+        for cond in others:
+            notes.append(f'{cond} vs {ref}: {n_units[cond]} unit(s) against {n_units[ref]}: no test (edgeR needs two units '
+                         'in every condition; the libraries of one unit are technical, not replicates). change = log2 '
+                         'of the summed counts per library size (0.5 added).')
+    facts = dict(key=key, objects=str(job['inputs']['objects']), n_objects=len(objects), chromosomes=chosen,
+                 resolution=p.get('resolution'), libraries=lib_info[['library', 'condition', 'unit', 'stratum', 'lib_size']].to_dict('records'),
+                 test='edgeR QL' if tests is not None else 'none', **({'fit': fit} if fit else {}))
+    return table, strata, summary, extra_tables, facts, ref, others, key
+
+
+def main():
+    job, out = read_job()
+    p = job['params']
+    timer = Timer()
+    notes = []
+    mode = 'objects' if job['inputs'].get('objects') else 'tables'
+    if mode == 'tables' and not job['inputs'].get('tables'):
+        raise ValueError('give tables= (a per-sample result with one value per object) or objects= (a BEDPE or BED, '
+                         'counted on the samples\' maps)')
+    if mode == 'objects':
+        table, strata, summary, extra, facts, ref, others, key = from_maps(job, p, notes, out)
+    else:
+        table, strata, summary, extra, facts, ref, others, key = from_tables(job, p, notes)
+    if strata is not None:
+        for cond in others:
+            part = table[table.condition.eq(cond)]
+            n = int((part.n_strata >= 2).sum())
+            agree = int(((part.n_strata >= 2) & (part.n_strata_same_sign == part.n_strata)).sum())
+            per = summary[(summary.condition == cond) & (summary.stratum != 'all')]
+            notes.append(f'{cond} vs {ref} by {p.get("stratum_field")}: '
+                         + '; '.join(f'{r.stratum} median change {r.median_change:.4g}, {r.fraction_decreased:.1%} fell'
+                                     for r in per.itertuples())
+                         + f'; {agree} of {n} objects change in the same direction in every stratum.')
     tables = {}
-    for name, frame in [('objects', table), ('units', units), ('summary', summary)]:
+    for name, frame in [('objects', table), ('summary', summary)] + ([('strata', strata)] if strata is not None else []) \
+            + list(extra.items()):
         path = out / f'{name}.tsv'
         frame.to_csv(path, sep='\t', index=False, float_format='%.10g')
         tables[name] = path
-    for row in summary.itertuples():
-        if row.n_reference_units < 2 or row.n_condition_units < 2:
-            notes.append(f'{row.condition} vs {ref}: {row.n_condition_units} unit(s) against {row.n_reference_units}; '
-                         'each per-object change is a difference of single units, with no replicate spread')
-    if kind == 'log2_ratio':
-        notes.append('log2_ratio: objects with a mean of 0 or below on either side have no change')
-    facts = dict(value=value, key=key, table=p['table'] or 'the result\'s first table', reference_condition=ref,
-                 conditions=others, change=kind, samples=list(dict.fromkeys(data['sample'])),
-                 units={c: sorted(units.loc[units.condition.eq(c), 'unit'].unique().tolist()) for c in [ref] + others},
+    facts.update(mode=mode, reference_condition=ref, conditions=others, stratum_field=p.get('stratum_field'),
                  seconds=timer.seconds())
     write_result(job, tables=tables, facts=facts, notes=notes)
 

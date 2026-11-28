@@ -1,5 +1,9 @@
 name: loop_calls
 title: Loop calls of each sample (number and lengths)
+family: loops
+aspect: call
+question: 'Where each map''s loops are, how many it calls and how long they are.'
+not_for: 'Which loops of one fixed set each sample keeps (loop_retention) or how strong they are (loop_strength).'
 says: >-
   Each sample's own loops, their number and lengths. By default (caller auto, the old library's order) the sample's
   registered loop calls are read when every compared sample registers them (registry files.features.loop; the caller
@@ -15,8 +19,9 @@ says: >-
   percentile); per loop: its coordinates, length and the resolution it was called at. Larger n_loops = more loops
   called; larger lengths = longer loops.
 read_first:
-  - 'A count is one caller''s count at one depth: HiCCUPS calls more loops on deeper maps; read n_loops with the card''s Depth line and its _equal_depth column, and the change at fixed positions with loop_strength.'
+  - 'A count is one caller''s count at one depth (n_loops_equal_depth beside it); read the change at fixed positions with loop_strength.'
 robust: 'loop_strength at fixed positions (held out); n_loops moves with depth and caller.'
+methods: [depth_dependent_readings]
 user_says: [how many loops, loop number, number of loops per sample, loop calls, call loops, HiCCUPS, loop length,
   loop length distribution, loop span, are loops longer after depletion, loop count per replicate]
 per: sample
@@ -71,7 +76,7 @@ parameters:
   max_nans_tolerated: {default: 1, type: int, level: convention, source: 'cooltools 0.7.0 dots default (caller dots only)'}
 limits:
   - 'A loop count is a count of one caller''s calls: HiCCUPS is conservative, Mustache calls 2-3x more on the same map, and cooltools dots at one resolution finds fewer loops than merged 5/10/25 kb HiCCUPS on sparse maps. Compare counts within one caller only (the summary names it).'
-  - 'How many loops a caller finds grows with the contacts of the map (Rao et al. 2014; Forcato et al. 2017), and so does the share of long loops. The card''s Depth line gives each map''s contacts and the depth ratio; with several maps of different depth the calls are redone on maps drawn to the lowest cis depth (n_loops_equal_depth and the length columns beside the full-depth ones; the drawn maps go through Juicer pre, never the .hic). Read the change of loops at fixed positions with loop_strength.'
+  - 'The share of long loops also grows with depth (the length columns have _equal_depth beside them); the drawn maps go through Juicer pre, never the .hic.'
   - 'Merged HiCCUPS lists mix 5, 10 and 25 kb calls; a shallower map keeps fewer fine calls, which changes count and length together. resolution.tsv gives the mix per sample.'
   - 'HiCCUPS runs on the GPU path when hicrun has a CUDA device (HICRUN_GPU; the lab pipeline''s path, facts backend cuda), else on the CPU path (--cpu), which searches within 8 Mb of the diagonal. The two paths agree on almost every call; a few at the FDR edge differ (GPU single precision; chr21-22 of one map: 224 shared, 4 and 3 of their own), so the backend is part of the job key and calls of one comparison should come from one backend. A chromosome or resolution Juicer gave up on (no vector, too little heap, failed balancing) has no calls; each one is listed in the facts and notes.'
   - 'Registered calls are another run''s calls (often another caller, normalization or depth): the caller column says (registered) and names the caller from the registry or the file; a Mustache or cooltools dots list is not a HiCCUPS call. caller=hiccups calls every sample here instead.'

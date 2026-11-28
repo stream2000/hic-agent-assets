@@ -1,5 +1,9 @@
 name: subcompartment_states
 title: Subcompartment classes from trans contact profiles (Gaussian HMM, Rao et al. 2014)
+family: compartments
+aspect: subclasses
+question: 'Which subcompartment class each bin falls in, by clustering the bins'' trans contact profiles, each class on the A or B side.'
+not_for: 'How the classes differ in marks and expression (subcompartment_profile) or quartile classes of the eigenvector (compartment_quartile_classes).'
 says: >-
   Subcompartments: the genome's bins clustered by their balanced trans contact profiles with a Gaussian HMM (odd
   autosomes fitted on their contacts with even autosomes and the reverse, the two fits' classes paired by contacts),

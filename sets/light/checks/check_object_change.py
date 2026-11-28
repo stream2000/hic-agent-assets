@@ -1,0 +1,111 @@
+"""object_change: objects= counts each box's raw contacts as cooler's own matrix fetch does (BEDPE rectangles; BED
+boxes as the upper triangle without the diagonal), the library size is the summed counts of the chosen chromosomes,
+edgeR's QL test runs with two units per condition and blocks on a shared unit, one unit per side gives no test; and
+tables= gives the per-stratum change with the agreement count."""
+import sys
+from pathlib import Path
+
+import cooler
+import numpy as np
+import pandas as pd
+from _fixture import job, parameters
+
+root = Path(sys.argv[1])
+BIN, N = 1_000, 60
+rng = np.random.default_rng(7)
+bins = cooler.binnify(pd.Series({'chr1': N * BIN, 'chr2': N * BIN}), BIN)
+pairs = [(i, j) for i in range(2 * N) for j in range(i, min(2 * N, i + 30))]
+pairs += [(i, j) for i in range(0, N, 5) for j in range(N, 2 * N, 7)]        # some trans pixels
+base = pd.DataFrame(sorted(set(pairs)), columns=['bin1_id', 'bin2_id'])
+loops = pd.DataFrame([(a, a + d) for a in range(2, 50, 3) for d in (6, 11)], columns=['i', 'j'])
+loops = loops[loops.j < N]
+lost = set(map(tuple, loops.iloc[::2].to_numpy()))                          # half the loops lose contacts in KO
+
+
+def make(name, ko, scale):
+    lam = 80.0 * scale * np.ones(len(base))
+    if ko:
+        hit = np.array([(a, b) in lost for a, b in zip(base.bin1_id, base.bin2_id)])
+        lam[hit] *= 0.4
+    px = base.assign(count=rng.poisson(lam * rng.gamma(30, 1 / 30, len(base))).astype(np.int64))
+    px = px[px['count'] > 0]
+    path = root / f'{name}.cool'
+    cooler.create_cooler(str(path), bins, px)
+    return str(path)
+
+
+uris = {('WT', 'u1'): make('wt1', False, 1.0), ('WT', 'u2'): make('wt2', False, 1.3),
+        ('KO', 'u1'): make('ko1', True, 0.9), ('KO', 'u2'): make('ko2', True, 1.1)}
+bedpe = pd.DataFrame({'chrom1': 'chr1', 'start1': loops.i * BIN, 'end1': loops.i * BIN + BIN,
+                      'chrom2': 'chr1', 'start2': loops.j * BIN, 'end2': loops.j * BIN + BIN})
+bedpe.to_csv(root / 'loops.bedpe', sep='\t', index=False)
+bed = pd.DataFrame({'chrom': ['chr1', 'chr1', 'chr2'], 'start': [3000, 20000, 5000], 'end': [12000, 41000, 30000]})
+bed.to_csv(root / 'domains.bed', sep='\t', index=False, header=False)
+
+
+def maps(shared_unit=True, units_per_side=2):
+    out = []
+    for (cond, unit), uri in uris.items():
+        if units_per_side == 1 and unit == 'u2':
+            continue
+        out.append({'label': f'{cond}_{unit}', 'path': uri, 'group': cond,
+                    'unit': unit if shared_unit else f'{cond}_{unit}', 'pair_with': ''})
+    return out
+
+
+p = parameters('object_change', reference_condition='WT', resolution=BIN, chroms='all', stratum_field='none')
+r = job(root / 'loops', 'object_change.py', {'objects': str(root / 'loops.bedpe'), 'maps': maps()}, p)
+counts = pd.read_csv(r['tables']['counts'], sep='\t')
+for (cond, unit), uri in uris.items():
+    m = cooler.Cooler(uri).matrix(balance=False)
+    want = [m.fetch(('chr1', s1, e1), ('chr1', s2, e2)).sum() for s1, e1, s2, e2 in
+            bedpe[['start1', 'end1', 'start2', 'end2']].itertuples(index=False)]
+    assert np.array_equal(counts[f'{cond}_{unit}'].to_numpy(), np.array(want)), (cond, unit)
+lib = {x['library']: x['lib_size'] for x in r['facts']['libraries']}
+assert lib['WT_u1'] == cooler.Cooler(uris[('WT', 'u1')]).pixels()[:]['count'].sum(), lib
+objs = pd.read_csv(r['tables']['objects'], sep='\t')
+assert r['facts']['test'] == 'edgeR QL' and r['facts']['fit']['design'] == '~ block + condition', r['facts']
+called = {(a // BIN, b // BIN) for a, b in objs.loc[objs.direction.eq('decreased'), ['start1', 'start2']].to_numpy()}
+assert called and called <= lost, (sorted(called), sorted(lost))
+is_lost = np.array([(a // BIN, b // BIN) in lost for a, b in objs[['start1', 'start2']].to_numpy()])
+assert objs.logFC[is_lost].mean() < -0.9 and abs(objs.logFC[~is_lost].mean()) < 0.3, objs.groupby(is_lost).logFC.mean()
+summary = pd.read_csv(r['tables']['summary'], sep='\t').iloc[0]
+assert summary.n_decreased_fdr == len(called) and summary.fraction_decreased > 0.5, summary.to_dict()
+assert len(pd.read_csv(r['tables']['decreased'], sep='\t')) == len(called)
+
+# units not shared across conditions: no pairing term
+r = job(root / 'unpaired', 'object_change.py', {'objects': str(root / 'loops.bedpe'), 'maps': maps(shared_unit=False)}, p)
+assert r['facts']['fit']['design'] == '~ condition', r['facts']['fit']
+
+# BED boxes: the upper triangle of the interval with itself, diagonal left out; one unit per side: no test
+r = job(root / 'boxes', 'object_change.py', {'objects': str(root / 'domains.bed'), 'maps': maps(units_per_side=1)}, p)
+counts = pd.read_csv(r['tables']['counts'], sep='\t')
+m = cooler.Cooler(uris[('WT', 'u1')]).matrix(balance=False)
+want = [np.triu(m.fetch((c, s, e)), 1).sum() for c, s, e in bed.itertuples(index=False)]
+assert np.array_equal(counts['WT_u1'].to_numpy(), np.array(want)), (counts['WT_u1'].tolist(), want)
+objs = pd.read_csv(r['tables']['objects'], sep='\t')
+assert r['facts']['test'] == 'none' and 'logFC' not in objs.columns and objs.change.notna().all()
+assert any('no test' in n for n in r['notes'])
+
+# tables: the change within each stratum and how many objects agree in sign across strata
+items = []
+for cond, shift in (('WT', 0.0), ('KO', -0.1)):
+    for stratum, extra in (('E1', 0.0), ('E2', 0.05)):
+        t = pd.DataFrame({'chrom': 'chr1', 'start': [0, 1000, 2000], 'end': [1000, 2000, 3000],
+                          'score': np.array([1.0, 2.0, 3.0]) + shift + (extra if cond == 'KO' else 0) * np.array([1, 1, 3])})
+        path = root / f'{cond}_{stratum}.tsv'
+        t.to_csv(path, sep='\t', index=False)
+        items.append({'label': f'{cond}_{stratum}', 'path': str(path), 'group': cond, 'unit': f'{cond}_line',
+                      'pair_with': '', 'stratum': stratum})
+p = parameters('object_change', reference_condition='WT', value='score', stratum_field='batch')
+r = job(root / 'tables', 'object_change.py', {'tables': items}, p)
+strata = pd.read_csv(r['tables']['strata'], sep='\t')
+e1 = strata[strata.stratum.eq('E1')].change.to_numpy()
+e2 = strata[strata.stratum.eq('E2')].change.to_numpy()
+assert np.allclose(e1, -0.1) and np.allclose(e2, [-0.05, -0.05, 0.05]), (e1, e2)
+objs = pd.read_csv(r['tables']['objects'], sep='\t')
+assert objs.n_strata_same_sign.tolist() == [2, 2, 1] and objs.rank_change.notna().all(), objs.to_dict('list')
+summary = pd.read_csv(r['tables']['summary'], sep='\t')
+assert set(summary.stratum) == {'all', 'E1', 'E2'}
+assert any('2 of 3 objects change in the same direction in every stratum' in n for n in r['notes']), r['notes']
+print('object_change checks pass')

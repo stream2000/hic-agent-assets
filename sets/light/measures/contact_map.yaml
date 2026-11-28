@@ -1,5 +1,9 @@
 name: contact_map
 title: Contact map of a region per condition
+family: contact_maps
+aspect: map
+question: 'What the contacts of one region (or region pair) look like in each condition, as balanced, raw or observed over expected values and a figure.'
+not_for: 'The log2 ratio of two conditions'' maps (contact_map_ratio) or a test of which contacts change (differential_contacts).'
 says: >-
   The contacts of one region (or a region pair) as a pixel table and a figure, one map per condition (two or more
   replicates summed and rebalanced; one sample is its own map). Values are balanced contacts, raw counts
@@ -9,6 +13,7 @@ read_first:
   - 'A deeper map looks denser at full depth: when the cis contacts in maps.tsv differ, draw the maps to equal depth (equal_depth true) before comparing them by eye.'
   - 'A merged map hides the replicates'' spread; draw replicates as their own maps to see whether a pattern repeats.'
 robust: 'values oe at equal depth for comparing patterns between conditions.'
+methods: [depth_dependent_readings]
 user_says: [contact map, Hi-C map of a region, heatmap of contacts, show the contact matrix, plot the region, genome-wide contact map, whole-genome heatmap, all chromosomes contact map, interaction map, observed over expected map, O/E map, map of a locus, draw a region, region heatmap, contact maps of a region per condition]
 per: group
 recipe: region_maps.py
@@ -31,7 +36,7 @@ parameters:
     choices: [weight, NONE]
     level: convention
     source: 'cooler/cooltools: the stored ICE weights (balanced map); NONE = raw counts. A merged map is rebalanced into weight'
-  values: {default: observed, choices: [observed, oe], level: question, source: 'observed (balanced or raw contacts), or oe over the map''s own cis expected (cooltools expected_cis, whole chromosome, smooth off)'}
+  values: {default: observed, choices: [observed, oe], level: question, source: 'observed (balanced or raw contacts), or oe over the map''s own cis expected (cooltools expected_cis, whole chromosome, smooth off)', alternatives: {oe: 'each map over its own distance decay: domains, compartments and loops stand out from the diagonal, and maps whose P(s) differ can be read side by side; per chromosome only (no region genome)'}}
   equal_depth:
     default: false
     type: bool
@@ -41,8 +46,6 @@ parameters:
   depth_seed: {default: 0, type: int, level: convention, source: library seed of the equal-depth draw}
   figure: {default: true, type: bool, level: convention, source: 'the figure on by default (every map on one shared colour scale)'}
 limits:
-  - A merged map pools replicates; it hides their spread. Draw the replicates as their own maps (one condition each) to see it.
-  - At full depth a deeper map looks denser; compare maps at equal depth (equal_depth=true) when the cis contacts in maps.tsv differ.
   - The cooler route only; a .hic is read after conversion to cooler.
   - region genome draws observed values with no equal-depth draw; its pixel table grows with the square of the bins (choose a coarse layer).
 sources:

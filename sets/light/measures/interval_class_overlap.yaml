@@ -1,5 +1,9 @@
 name: interval_class_overlap
 title: Overlap of interval annotations (NADs, LADs, peaks) with each class of a partition
+family: object_association
+aspect: overlap
+question: 'How much of an interval annotation (lamina or nucleolus domains, peaks) falls in each class of bins, against rotated classes.'
+not_for: 'Signals averaged per bin: signal_by_class.'
 says: >-
   How much of an interval annotation (a BED: lamina- or nucleolus-associated domains, a peak set) falls in each
   class of a partition (subcompartments, or A/B by the sign of E1): the bases in the class, fold_share = the class's

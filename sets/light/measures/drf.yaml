@@ -1,0 +1,97 @@
+name: drf
+title: Directional relative frequency (DRF) against a reference map, and the segments where a treated group departs from controls (CustardPy)
+family: contact_maps
+aspect: differential
+question: 'Where a map gains contacts on one side of each bin against a reference map (directional relative frequency), and the segments where a treated group departs.'
+not_for: 'A test of every bin pair between conditions: differential_contacts.'
+says: >-
+  CustardPy's directional relative frequency (Nakato et al. 2023; custardpy 0.9.2 DirectionalRelativeFreq and
+  custardpy_differential_DRF) for each map against one reference map. Per chromosome, each map and the reference are
+  scaled to 1e7 contacts and log1p-transformed; the relative matrix is median_filter(log1p(map) -
+  median_filter(log1p(reference), 3), 3). For each bin, drf_right is the mean relative value of its contacts 0.5-2 Mb
+  downstream and drf_left of those 0.5-2 Mb upstream; drf = right - left (positive = the map gains contacts on the
+  downstream side relative to the reference, negative on the upstream side). For a treated group against a control
+  group, every bin gets the group means and their 99% t intervals; bins where the intervals are disjoint and
+  |treated mean| > 0.7 are joined into segments (the script's DifferentialDRFregions table, with its maxval: the signed
+  treated mean at the segment's bin of largest |mean|). Without a control group only the threshold applies.
+read_first:
+  - 'Every DRF is relative to reference_sample (the script''s first map, not the control group); a control map''s own DRF shows how far replicates of the reference condition already depart from it.'
+  - 'The segments are a per-bin screen: 99% t intervals over the maps of each group (n maps, not biological units unless each map is one), no correction over bins; a group of one map gives no interval and no segment.'
+robust: 'the sign and the shape of the DRF track over Mb-scale stretches; single bins and the segment count move with depth, the threshold and the group sizes.'
+methods: [replicates_are_the_unit]
+user_says: [directional relative frequency, DRF, differential DRF, DRF regions, custardpy_differential_DRF, directional contact
+  change, upstream downstream contact bias relative to control, DirectionalRelativeFreq, asymmetric contact change]
+per: group
+recipe: drf.py
+image: custardpy-3.6.1
+inputs:
+  maps: the maps at `resolution`, the reference map among them
+outputs:
+  track:
+    file: track.tsv
+    columns: {sample: map, condition: condition, chrom: chromosome, start: bin start, end: bin end, drf: drf_right - drf_left, drf_right: mean relative value 0.5-2 Mb downstream,
+      drf_left: mean relative value 0.5-2 Mb upstream, evaluable: 'both windows inside the chromosome and finite (the script writes 0 at the ends)'}
+  group_bins:
+    file: group_bins.tsv
+    columns: {treated_mean: 'treated group mean DRF (script values: 0 at the ends)', treated_ci_low/treated_ci_high: 'its t interval (confidence)', control_mean: control group mean,
+      control_ci_low/control_ci_high: its interval, kept: 'interval disjoint (or no control) and |treated_mean| > threshold'}
+  segments:
+    file: segments.tsv
+    columns: {chrom: chromosome, start: start, end: end, n_bins: kept bins joined, maxval: 'signed treated mean at the bin of largest |mean| (script slice start..end inclusive)', maxval_abs: its absolute value}
+  summary:
+    file: summary.tsv
+    columns: {sample: map, role: control or treated, reference_sample: the reference map, n_evaluable_bins: bins with a DRF, mean_drf: mean DRF, mean_abs_drf: mean |DRF|, sd_drf: standard deviation}
+summary: {table: summary, columns: [role, reference_sample, n_evaluable_bins, mean_drf, mean_abs_drf, sd_drf]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.5}
+parameters:
+  resolution:
+    default: nearest
+    nearest: {target: 25000}
+    type: int
+    level: question
+    source: 'custardpy_differential_DRF -r default 25000; the stored layer nearest 25 kb'
+  reference_sample: {default: null, type: str_or_null, level: question, source: 'the map every DRF is relative to (custardpy_differential_DRF: the first input sample); required'}
+  control_samples: {default: [], type: list, level: question, source: 'custardpy_differential_DRF -c: the negative-control labels; [] = no control group (threshold only)'}
+  treated_samples: {default: [], type: list, level: question, source: '[] = every map other than the reference and the controls (custardpy_differential_DRF: the other labels)'}
+  distance_min:
+    default: 500000
+    type: int
+    level: convention
+    source: 'custardpy_differential_DRF --distance_min default 500000; Nakato et al. 2023 Methods (0.5-2 Mb)'
+    alternatives: {0: 'DirectionalRelativeFreq''s own default (plotHiCfeature --drf)'}
+  distance_max: {default: 2000000, type: int, level: convention, source: 'custardpy_differential_DRF --distance_max default 2000000; Nakato et al. 2023 Methods'}
+  threshold: {default: 0.7, type: float, level: convention, source: 'custardpy_differential_DRF --thre default 0.7; Nakato et al. 2023 Methods'}
+  confidence: {default: 0.99, type: float, level: convention, source: 'custardpy_differential_DRF getCI(alpha=0.99); Nakato et al. 2023 Methods (99% intervals of the group means)'}
+  weight:
+    default: NONE
+    type: str
+    level: convention
+    source: 'custardpy 0.9.2 loadData: a cooler given to custardpy_differential_DRF is read with balance=False (stored counts), then scaled to 1e7'
+    alternatives: {weight: 'the balanced matrix, as plotHiCfeature --drf reads a custardpy_process_cool Matrix/ directory', juicer_scale_mult: 'a converted .hic read with its SCALE vector, as the script reads custardpy_process_hic Matrix/ observed.SCALE'}
+  chroms:
+    default: all_nuclear
+    type: str
+    choices: [all, autosomes, autosomes+X, all_nuclear]
+    level: question
+    source: 'custardpy_differential_DRF reads every genome-table chromosome but chrY and chrM'
+  median_size: {default: 3, type: int, level: locked, source: 'DirectionalRelativeFreq.make3dmatrixRatio smooth=3 (scipy median_filter, reflect at the matrix edges)'}
+  rpm_total: {default: 10000000, type: int, level: locked, source: 'HiCmodule.JuicerMatrix("RPM"): 10000000 / nansum of the chromosome matrix'}
+  block_bins: {default: 512, type: int, level: locked, source: 'library: rows per block read from the cooler (a 2-bin halo keeps the median filters exact); does not change the numbers'}
+limits:
+  - 'Relative to one reference map: its noise enters every DRF; a different reference map gives different tracks.'
+  - 'Stored counts by default (as the script reads a cooler): coverage bias that differs between a map and the reference shows up in the DRF; weight=weight reads balanced maps.'
+  - 'Depth not matched; the per-chromosome scaling removes total depth, not its distance profile.'
+sources:
+  - Nakato R. et al. 2023, Nat Commun 14:5647 (directional relative frequency and differential DRF regions)
+  - CustardPy 3.6.1 (custardpy 0.9.2) DirectionalRelativeFreq.py, custardpy_differential_DRF
+migrated_from:
+  file: sets/lab/measures/reference_relative_drf.yaml and sets/lab/measures/reference_drf_script_segments.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'one light measure for the per-sample DRF and the script''s segments (the old engine had two measures over one fragment); defaults unchanged: 25 kb, 0.5-2 Mb, median 3, RPM 1e7, stored counts, 99% intervals, threshold 0.7'
+    - 'the reference is reference_sample (the old caller-specified reference map); groups are control_samples / treated_samples as the script''s -c'
+    - 'ends: the script''s 0 is kept in the group computations and given as missing (evaluable false) in the track, as the old endpoint_policy source_zero marked them'
+    - 'not carried: the PC1-transition profiles and the selected-window cosine (reference_drf_transition_profiles, reference_drf_selected_cosine) and the DRF TAD classes (drf_tad_class); they read the authors'' notebooks, not a CustardPy command'
+golden:
+  - post-release/decompile-plan/migration/golden/drf
+  - graduation/core-set/C/references/reference_drf

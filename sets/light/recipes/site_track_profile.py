@@ -20,6 +20,19 @@ them set):
 - support every_sample: at each position only the sites with a value in every sample of the call are averaged, so the
   samples are read on the same sites (deepTools and the default `own` average each sample's own sites).
 
+With reference_condition, contrast.tsv reads the change of each set three ways: at the centre, against the set's own
+flanks ((centre - flank) of the condition minus that of the reference) and against each compare_to set ((centre -
+that set's centre) change), each as the condition-mean value and its range over library pairs (the registered pairs,
+else every condition x reference library).
+
+Spatial reading of the contrast (_spatial.py; permutation=circular_shift): every contrast row gets a 95 % interval
+from resampling chromosome arms of the sites (bootstrap_blocks; one arm draw shared by all sets, so a set comparison
+keeps its pairing), and the centre and flank readings a circular-shift null: in each of permutations draws every set
+is moved along each chromosome by one uniform offset (wrapping at the track's chromosome end; the sites keep their
+spacing and widths, the sets their relative layout), and the same change is read at the moved sites. The vs_permuted
+row is the centre change minus the mean change at the moved sites: the change at the sites beyond the change of the
+track at positions laid out the same way, with p_perm. Seeded by seed.
+
 Inputs: tracks (a per-sample result: one per-bin table per sample with chrom/start/end and the value `column`; or
 a path: a table with sample/condition columns, or a bedGraph), sites (named files {set: BED or narrowPeak}).
 """
@@ -29,6 +42,7 @@ import numpy as np
 import pandas as pd
 
 from _hic import Timer, _bare, read_job, write_result
+from _spatial import arm_blocks, bp_offsets, interval, shift_floor
 
 MAIN_COLUMNS = ('chrom', 'start', 'end')
 warnings.filterwarnings('ignore', 'Mean of empty slice')
@@ -110,9 +124,51 @@ class Track:
     def has(self, chrom):
         return _bare(chrom) in self.chroms
 
+    def flat(self):
+        """All chromosomes end to end (each at its own offset, its length = its last bin end): (offset and length per
+        chromosome, and the arrays of means() over the whole genome), for reading many windows on many chromosomes in one
+        call (means_flat)."""
+        if getattr(self, '_flat', None) is None:
+            place, at, parts = {}, 0, []
+            for chrom, (s, e, v, ok, cv, cl) in self.chroms.items():
+                place[chrom] = (at, int(e.max()) if len(e) else 0)
+                parts.append((s + at, e + at, v, ok))
+                at += place[chrom][1]
+            s, e = np.concatenate([x[0] for x in parts]), np.concatenate([x[1] for x in parts])
+            v, ok = np.concatenate([x[2] for x in parts]), np.concatenate([x[3] for x in parts])
+            length = (e - s).astype(float)
+            cv = np.concatenate([[0.0], np.cumsum(np.where(ok, v * length, 0.0))])
+            cl = np.concatenate([[0.0], np.cumsum(np.where(ok, length, 0.0))])
+            self._flat = (place, (s, e, v, ok, cv, cl))
+        return self._flat
+
+    def grid(self, step):
+        """{chrom: (index of its first bin in flat(), number of bins)} when every chromosome's bins are the step grid
+        from 0 (the last bin may be short) and a missing value is skipped, so a one-bin window's mean is that bin's
+        value; else None."""
+        if self.missing == 'zero':
+            return None
+        out, at = {}, 0
+        for chrom, (s, e, v, ok, cv, cl) in self.chroms.items():
+            n = len(s)
+            if n == 0 or not (np.array_equal(s, np.arange(n, dtype=np.int64) * step)
+                              and np.array_equal(e[:-1], s[:-1] + step) and 0 < e[-1] - s[-1] <= step):
+                return None
+            out[chrom] = (at, n)
+            at += n
+        return out
+
+    def means_flat(self, a, b):
+        """means() for windows already clipped to their chromosome and moved to its offset of flat()."""
+        s, e, v, ok, cv, cl = self.flat()[1]
+        return self._means(s, e, v, ok, cv, cl, a, b)
+
     def means(self, chrom, a, b):
         """Mean of the track over [a, b) for arrays of windows on one chromosome."""
         s, e, v, ok, cv, cl = self.chroms[_bare(chrom)]
+        return self._means(s, e, v, ok, cv, cl, a, b)
+
+    def _means(self, s, e, v, ok, cv, cl, a, b):
         a, b = np.asarray(a, np.int64), np.asarray(b, np.int64)
         i0 = np.searchsorted(e, a, side='right')     # first bin ending after a
         i1 = np.searchsorted(s, b, side='left')      # bins starting before b: [i0, i1)
@@ -133,6 +189,22 @@ class Track:
             return np.where(covered > 0, total / np.where(covered > 0, covered, 1), np.nan)
 
 
+def reference_point(sites, p, minus):
+    """Each site's reference point (bp) in reference_point mode."""
+    st, en = sites.start.to_numpy(np.int64), sites.end.to_numpy(np.int64)
+    ref = p['reference']
+    if ref == 'center':
+        return st + (en - st) // 2
+    if ref == 'start':
+        return np.where(minus, en, st)
+    if ref == 'end':
+        return np.where(minus, st, en)
+    if ref == 'summit':
+        summit = sites.summit.to_numpy(np.int64)
+        return np.where(summit >= 0, st + summit, st + (en - st) // 2)
+    raise ValueError(f"reference is center, start, end or summit, got {ref!r}")
+
+
 def windows(sites, p, step):
     """(window starts, window ends, position labels, flank bins, rows that are missing): starts and ends are arrays of
     shape (n_sites, n_positions) in reading order (5' to 3' with use_strand)."""
@@ -144,18 +216,7 @@ def windows(sites, p, step):
     minus = (sites.strand.to_numpy() == '-') if p['use_strand'] else np.zeros(len(sites), bool)
     st, en = sites.start.to_numpy(np.int64), sites.end.to_numpy(np.int64)
     if p['mode'] == 'reference_point':
-        ref = p['reference']
-        if ref == 'center':
-            point = st + (en - st) // 2
-        elif ref == 'start':
-            point = np.where(minus, en, st)
-        elif ref == 'end':
-            point = np.where(minus, st, en)
-        elif ref == 'summit':
-            summit = sites.summit.to_numpy(np.int64)
-            point = np.where(summit >= 0, st + summit, st + (en - st) // 2)
-        else:
-            raise ValueError(f"reference is center, start, end or summit, got {ref!r}")
+        point = reference_point(sites, p, minus)
         offsets = np.arange(-k, k + 1) * step
         signed = np.where(minus[:, None], -offsets[None, :], offsets[None, :])
         if p.get('grid', 'site') == 'track_bins':
@@ -202,6 +263,259 @@ def site_matrix(track, sites, a, b, empty):
     return out
 
 
+def compare_to(p, sets):
+    """The comparison sets named by compare_to (a set name or a list), each one of this call's sets."""
+    names = p.get('compare_to') or []
+    names = [names] if isinstance(names, str) else list(names)
+    unknown = [n for n in names if n not in sets]
+    if unknown:
+        raise ValueError(f'compare_to {unknown} are not among the site sets of the call {list(sets)}')
+    return names
+
+
+def library_pairs(tracks, summ, ref):
+    """{condition: [(sample, reference sample)]} and how they were formed: the registered pairs (pair_with) when every
+    sample of the condition names a reference sample, else every condition x reference library."""
+    meta = {t['label']: t for t in tracks} if isinstance(tracks, list) else {}
+    cond_of = dict(zip(summ['sample'], summ['condition']))
+    refs = [x for x, c in cond_of.items() if c == ref]
+    out, how = {}, {}
+    for cond in dict.fromkeys(c for c in cond_of.values() if c and c != ref):
+        mine = [x for x, c in cond_of.items() if c == cond]
+        named = [(x, (meta.get(x) or {}).get('pair_with') or '') for x in mine]
+        if named and all(r in refs for _, r in named):
+            out[cond], how[cond] = named, 'registered pairs (pair_with)'
+        else:
+            out[cond] = [(x, r) for x in mine for r in refs]
+            how[cond] = f'every {cond} x {ref} library ({len(mine)} x {len(refs)})'
+    return out, how
+
+
+def contrasts(summ, tracks, ref, others):
+    """Per set and condition the change against the reference condition read three ways: at the centre (genome
+    background: the track's own scale), against the set's own flanks ((centre - flank) change), and against each
+    comparison set ((centre - the comparison set's centre) change); each as the condition-mean value and its range over
+    library pairs."""
+    pairs, how = library_pairs(tracks, summ, ref)
+    by = summ.set_index(['set', 'sample'])
+    cond_of = dict(zip(summ['sample'], summ['condition']))
+    rows = []
+    for set_name in dict.fromkeys(summ['set']):
+        readings = [('center', None), ('vs_flanks', None)] + [(f'vs {o}', o) for o in others if o != set_name]
+        for cond, plist in pairs.items():
+            for reading, other in readings:
+                def value(x):
+                    r = by.loc[(set_name, x)]
+                    if reading == 'center':
+                        return r.center
+                    if reading == 'vs_flanks':
+                        return r.center - r.flank_mean
+                    return r.center - by.loc[(other, x)].center
+                mine = [value(x) for x, c in cond_of.items() if c == cond]
+                theirs = [value(x) for x, c in cond_of.items() if c == ref]
+                per_pair = np.array([value(x) - value(r) for x, r in plist], float)
+                fin = per_pair[np.isfinite(per_pair)]
+                rows.append(dict(set=set_name, condition=cond, reference_condition=ref, reading=reading,
+                                 change=float(np.nanmean(mine) - np.nanmean(theirs)), n_pairs=len(fin),
+                                 pair_min=float(fin.min()) if len(fin) else np.nan,
+                                 pair_max=float(fin.max()) if len(fin) else np.nan,
+                                 n_pairs_above_zero=int((fin > 0).sum()), n_pairs_below_zero=int((fin < 0).sum()),
+                                 pairing=how[cond]))
+    return pd.DataFrame(rows), how
+
+
+def contrast_notes(contrast, how):
+    """One first-screen line per set and condition: the change at the centre, against the flanks and against each
+    comparison set, with the library-pair range."""
+    notes = []
+    for (set_name, cond), g in contrast.groupby(['set', 'condition'], sort=False):
+        parts = []
+        for r in g.itertuples():
+            what = {'center': 'at the centre', 'vs_flanks': 'against its flanks',
+                    'vs_permuted': 'against the same sites shifted along each chromosome'}.get(r.reading, f'against {r.reading[3:]}')
+            spatial = ''
+            if np.isfinite(getattr(r, 'block_low', np.nan)):
+                spatial += f'block interval {r.block_low:+.3g} to {r.block_high:+.3g}'
+            if np.isfinite(getattr(r, 'p_perm', np.nan)):
+                spatial += (', ' if spatial else '') + f'p_perm {r.p_perm:.3g}'
+            if r.reading == 'vs_permuted':
+                parts.append(f'{what} {r.change:+.4g} ({spatial})')
+                continue
+            parts.append(f'{what} {r.change:+.4g} (library pairs {r.pair_min:+.3g} to {r.pair_max:+.3g}, '
+                         f'{r.n_pairs_above_zero} of {r.n_pairs} above zero' + (f'; {spatial}' if spatial else '') + ')')
+        notes.append(f'{set_name}, {cond} vs {g.reference_condition.iloc[0]}: change ' + '; '.join(parts)
+                     + f'. Pairs: {how[cond]}.')
+    if notes:
+        notes[-1] += (' The centre change carries any genome-wide shift of the track between the libraries; the flank '
+                      'and comparison-set readings remove it in two different ways.')
+    return notes
+
+
+def reading_values(mats, centre_idx, flank_idx, weights=None):
+    """Per sample (centre, flank) as the summary computes them: the profile mean over sites (weighted by the sites'
+    block multiplicities) at each needed column, the centre = nan-mean of the centre columns, the flank = nan-mean of
+    the two outermost."""
+    out = []
+    for m in mats:
+        fin = np.isfinite(m)
+        w = np.ones(m.shape[0]) if weights is None else weights
+        W = (fin * w[:, None]).sum(axis=0)
+        prof = np.where(W > 0, (np.where(fin, m, 0.0) * w[:, None]).sum(axis=0) / np.where(W > 0, W, 1), np.nan)
+        c = prof[centre_idx]
+        f = prof[flank_idx] if len(flank_idx) else np.array([np.nan])
+        out.append((np.nanmean(c) if np.isfinite(c).any() else np.nan, np.nanmean(f) if np.isfinite(f).any() else np.nan))
+    return out
+
+
+def changes(values, conds, ref, sets, others):
+    """{(set, condition, reading): condition mean - reference mean} from per set the per-sample (centre, flank)."""
+    out = {}
+    for set_name in sets:
+        for cond in dict.fromkeys(c for c in conds if c and c != ref):
+            def mean(cc, f):
+                v = [f(i) for i, c in enumerate(conds) if c == cc]
+                v = np.array(v, float)
+                return np.nanmean(v) if np.isfinite(v).any() else np.nan
+            readings = {'center': lambda i: values[set_name][i][0],
+                        'vs_flanks': lambda i: values[set_name][i][0] - values[set_name][i][1]}
+            for o in others:
+                if o != set_name:
+                    readings[f'vs {o}'] = (lambda o: lambda i: values[set_name][i][0] - values[o][i][0])(o)
+            for name, f in readings.items():
+                out[(set_name, cond, name)] = mean(cond, f) - mean(ref, f)
+    return out
+
+
+def needed_columns(centre_cols, k, n):
+    centre = np.flatnonzero(centre_cols)
+    flank = [0, n - 1] if k else []
+    cols = np.r_[centre, flank].astype(int)
+    return cols, np.arange(len(centre)), np.arange(len(centre), len(cols))
+
+
+def spatial_contrast(kept, built, p, step, ref, others, references, notes):
+    """Rows {(set, condition, reading): {block_low, block_high, n_blocks, p_perm, perm_mean, perm_low, perm_high}}."""
+    conds = [c for _, c, _ in built]
+    sets = list(kept)
+    base = {}
+    for name, (sites, mats, centre_cols, k, short) in kept.items():
+        cols, ci, fi = needed_columns(centre_cols, k, mats[0].shape[1])
+        base[name] = reading_values([m[:, cols] for m in mats], ci, fi)
+    observed = changes(base, conds, ref, sets, others)
+    draws, seed = int(p['permutations']), int(p['seed'])
+    # block bootstrap over the arms of all sets' sites (one draw for all sets)
+    allsites = pd.concat([kept[n][0][['chrom', 'start', 'end']].assign(_set=n) for n in sets], ignore_index=True)
+    mid = (allsites.start + (allsites.end - allsites.start) // 2).to_numpy(np.int64)
+    arms = references.get('arms') if p.get('bootstrap_blocks', 'arms') == 'arms' else None
+    block, _, kind = arm_blocks(allsites.chrom.map(_bare), mid, arms, notes)
+    n_blocks = len(np.unique(block))
+    boot = {key: [] for key in observed}
+    if n_blocks >= 2:
+        rng = np.random.default_rng([seed, 1])
+        present = np.unique(block)
+        local = np.searchsorted(present, block)
+        sliced = {}
+        for name in sets:                   # per set, once: the needed columns and its rows of allsites
+            sites, mats, centre_cols, k, short = kept[name]
+            cols, ci, fi = needed_columns(centre_cols, k, mats[0].shape[1])
+            sliced[name] = ([m[:, cols] for m in mats], ci, fi, allsites._set.eq(name).to_numpy())
+        for _ in range(draws):
+            counts = np.bincount(rng.integers(0, len(present), size=len(present)), minlength=len(present))
+            w_all = counts[local].astype(float)
+            vals = {}
+            for name in sets:
+                ms, ci, fi, mine = sliced[name]
+                vals[name] = reading_values(ms, ci, fi, w_all[mine])
+            for key, v in changes(vals, conds, ref, sets, others).items():
+                boot[key].append(v)
+    # circular shift of every set (one offset per chromosome and draw, shared by the sets)
+    first = built[0][2]
+    chroms = sorted({_bare(c) for n in sets for c in kept[n][0].chrom})
+    lengths = [int(first.chroms[c][1].max()) for c in chroms]
+    offsets = bp_offsets(lengths, draws, seed)
+    code = {c: i for i, c in enumerate(chroms)}
+    null = {key: [] for key in observed if key[2] in ('center', 'vs_flanks')}
+    every = p.get('support', 'own') == 'every_sample'
+    prep = {}
+    track_bins = p.get('grid', 'site') == 'track_bins' and p['mode'] == 'reference_point'
+    for name in sets:                       # per set, once: windows at the observed sites (a shift translates them)
+        sites, mats, centre_cols, k, short = kept[name]
+        names = np.array([_bare(c) for c in sites.chrom.astype(str)])
+        ci_ = np.array([code[c] for c in names], int) if len(names) else np.zeros(0, int)
+        a0, b0, _, _, sh = windows(sites, p, step)
+        cols, ci, fi = needed_columns(centre_cols, k, a0.shape[1])
+        start0 = sites.start.to_numpy(np.int64)
+        minus = (sites.strand.to_numpy() == '-') if p['use_strand'] else np.zeros(len(sites), bool)
+        point = reference_point(sites, p, minus) if track_bins else None
+        per_track = []
+        for _, _, track in built:           # each track's chromosome offset and length per site (absent: -1)
+            place = track.flat()[0]
+            at = np.array([place.get(c, (-1, 0))[0] for c in names], np.int64)
+            ln = np.array([place.get(c, (-1, 0))[1] for c in names], np.int64)
+            grid = track.grid(step) if track_bins else None
+            if grid is not None:            # windows are the track's own bins: index them (first bin, bins per site)
+                first = np.array([grid.get(c, (0, 0))[0] for c in names], np.int64)
+                nbin = np.array([grid.get(c, (0, 0))[1] for c in names], np.int64)
+                grid = (first, nbin)
+            per_track.append((at, ln, grid))
+        cb = ((a0[:, cols] - ((point // step) * step)[:, None]) // step) if track_bins else None
+        prep[name] = (ci_, np.array(lengths)[ci_] if len(ci_) else np.zeros(0, int), start0, a0[:, cols], b0[:, cols],
+                      sh, ci, fi, per_track, point, cb)
+    for d in range(draws):
+        vals = {}
+        for name in sets:
+            ci_, L, start0, a0, b0, sh, ci, fi, per_track, point, cb = prep[name]
+            delta = (start0 + offsets[d, ci_]) % L - start0
+            a, b = a0 + delta[:, None], b0 + delta[:, None]
+            if point is not None:           # windows on the track's bin grid: snap the moved point to its bin
+                kb = (point + delta) // step
+                fix = kb * step - (point // step) * step - delta
+                a, b = a + fix[:, None], b + fix[:, None]
+            ms = []
+            for (_, _, track), (at, ln, grid) in zip(built, per_track):
+                if grid is not None:
+                    first, nbin = grid
+                    local = kb[:, None] + cb
+                    inside = (local >= 0) & (local < nbin[:, None])
+                    g = first[:, None] + np.clip(local, 0, np.maximum(nbin - 1, 0)[:, None])
+                    _, (_, _, v, ok, _, _) = track.flat()
+                    m = np.where(inside & ok[g], v[g], np.nan)
+                else:
+                    lo = np.clip(a, 0, ln[:, None]) + at[:, None]
+                    hi = np.clip(b, 0, ln[:, None]) + at[:, None]
+                    m = track.means_flat(lo.ravel(), hi.ravel()).reshape(a.shape)
+                m[sh | (at < 0)] = np.nan
+                ms.append(m)
+            if every:
+                joint = np.all([np.isfinite(m) for m in ms], axis=0)
+                ms = [np.where(joint, m, np.nan) for m in ms]
+            vals[name] = reading_values(ms, ci, fi)
+        for key, v in changes(vals, conds, ref, sets, others).items():
+            if key in null:
+                null[key].append(v)
+    rows = {}
+    for key, obs in observed.items():
+        lo, hi = interval(boot[key]) if boot[key] else (np.nan, np.nan)
+        row = dict(block_low=lo, block_high=hi, n_blocks=n_blocks)
+        if key in null:
+            nv = np.array(null[key], float)
+            nv = nv[np.isfinite(nv)]
+            if np.isfinite(obs) and nv.size:
+                above = (1 + int((nv >= obs).sum())) / (1 + nv.size)
+                below = (1 + int((nv <= obs).sum())) / (1 + nv.size)
+                lo_, hi_ = interval(nv)
+                row.update(p_perm=min(1.0, 2 * min(above, below)), perm_mean=float(nv.mean()), perm_low=lo_,
+                           perm_high=hi_, perm_draws=int(nv.size))
+        rows[key] = row
+    notes.append(f'block-bootstrap interval (ENCODE GSC kind) of the contrast: *_block = 95 % interval from resampling {kind} of the sites '
+                 f'({n_blocks} blocks); permutation test preserving genomic position (regioneR-style circular shift): p_perm = the centre or flank change against {draws} shifts of every set '
+                 f'along each chromosome (sites keep their spacing and widths; only their placement on the track is '
+                 f'broken), floor {shift_floor(draws):.3g}; vs_permuted = the centre change minus the mean change at the '
+                 'shifted sites. Report these; the library-pair range describes the libraries, not the sites.')
+    return rows, {'permutation': 'circular shift of every site set along each chromosome (bp, wrapping)',
+                  'bootstrap_blocks': kind, 'permutations': draws, 'seed': seed}
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -244,6 +558,7 @@ def main():
         notes.append(f'tracks have different bin sizes {sorted(sizes)}; every window is {step} bp')
     labels = None
     rows_read = {}
+    kept = {}
     for set_name, path in sets.items():
         sites, rows_read[set_name] = read_sites(path)
         n_all = len(sites)
@@ -271,6 +586,7 @@ def main():
             if lost:
                 notes.append(f'{set_name}: {lost} of {len(sites)} sites have no centre value in every sample and are left '
                              'out at the centre (support every_sample)')
+        kept[set_name] = (sites, mats, centre_cols, k, short)
         for (label, cond, track), m in zip(built, mats):
             with np.errstate(invalid='ignore'):
                 mean = np.nanmean(np.where(np.isfinite(m), m, np.nan), axis=0) if len(m) else np.full(m.shape[1], np.nan)
@@ -319,7 +635,34 @@ def main():
         path = out / f'{name}.tsv'
         frame.to_csv(path, sep='\t', index=False, float_format='%.17g')
         tables[name] = path
-    tables = {k: tables[k] for k in ['summary', 'profile', 'per_site', 'difference'] if k in tables}
+    sfacts_all = {}
+    if ref is not None and ref in conds:
+        others = compare_to(p, sets)
+        contrast, pairing = contrasts(summ, job['inputs']['tracks'], ref, others)
+        if len(contrast) and p.get('permutation', 'none') != 'none':   # a measure that declares it (not insulation_profile)
+            srows, sfacts = spatial_contrast(kept, built, p, step, ref, others, job.get('references') or {}, notes)
+            extra = pd.DataFrame([srows.get((r.set, r.condition, r.reading), {}) for r in contrast.itertuples()])
+            contrast = pd.concat([contrast.reset_index(drop=True), extra], axis=1)
+            shifted = contrast[contrast.reading.eq('center') & contrast.get('perm_mean', pd.Series(dtype=float)).notna()].copy()
+            if len(shifted):
+                shifted['reading'] = 'vs_permuted'
+                for c in ('change', 'block_low', 'block_high'):
+                    shifted[c] = shifted[c] - shifted['perm_mean']
+                shifted[['pair_min', 'pair_max', 'n_pairs_above_zero', 'n_pairs_below_zero']] = np.nan
+                contrast = pd.concat([contrast, shifted], ignore_index=True)
+                contrast = contrast.sort_values(['set', 'condition'], kind='stable').reset_index(drop=True)
+            sfacts_all = sfacts
+        else:
+            if p.get('permutation') == 'none':
+                notes.append('permutation=none: no circular-shift p or block interval on the contrast')
+        if len(contrast):
+            path = out / 'contrast.tsv'
+            contrast.to_csv(path, sep='\t', index=False, float_format='%.17g')
+            tables['contrast'] = path
+            notes.extend(contrast_notes(contrast, pairing))
+    elif p.get('compare_to'):
+        notes.append('compare_to needs reference_condition: the contrast is a change between conditions')
+    tables = {k: tables[k] for k in ['summary', 'contrast', 'profile', 'per_site', 'difference'] if k in tables}
     for r in summ.itertuples():
         notes.append(f'{r.sample} / {r.set}: {r.n_sites} sites, center {r.center:.4g}, flank {r.flank_mean:.4g}')
     facts = dict(mode=p['mode'], column=column, bin_size=step, flank=int(p['flank']), missing=missing,
@@ -328,6 +671,7 @@ def main():
                  support=('at each position the sites with a value in every sample' if support == 'every_sample'
                           else 'each sample\'s own sites with a value'),
                  sites_read=rows_read, track_bin_sizes=sorted(sizes), sets=list(sets), seconds=timer.seconds(),
+                 **sfacts_all,
                  tool='deepTools computeMatrix window definition (3.5.5 heatmapper: base-weighted mean of covered bases; '
                       'profile = nan-mean over sites), numpy')
     write_result(job, tables=tables, facts=facts, notes=notes)

@@ -1,5 +1,9 @@
 name: loop_anchor_pair_contacts
 title: Contacts from fixed loop anchors to alternate distal anchors (extended loops)
+family: loops
+aspect: extension
+question: 'Whether contacts reach from loop anchors to other anchors beyond their partner (extended loops), piled up on every map.'
+not_for: 'The loops themselves (loop_strength) or contacts between any pairs of sites (site_pair_contacts).'
 says: >-
   From one primary loop set, each loop's 5' anchor is paired with every other 3' anchor of the set on its chromosome
   beyond its partner, the target midpoint 100 kb - 3 Mb from the 5' anchor's, leaving out pairs that are primary loops
@@ -17,7 +21,7 @@ recipe: loop_anchor_pairs.py
 image: custardpy-3.6.1
 inputs: {maps: the samples' balanced maps (one resolution), loops: 'the primary loop set as BEDPE (first six columns; header and # lines skipped), the same for every map'}
 outputs:
-  summary: {file: summary.tsv, columns: {center_oe: 'aggregate over eligible pairs: summed balanced observed / summed expected at their centre pixels', center_oe_median: median of the per-pair centre O/E, center_oe_loop_mean: 'plain mean of the per-pair centre O/E (the former headline)', n_links: primary-to-target links, n_pairs: distinct coordinate pairs piled up, n_eligible: pairs whose centre is finite in every map, scaled_contacts: mean balanced contacts per centre pixel scaled to scaled_total balanced cis contacts, balanced_cis_total: the map's balanced cis contacts on the analysed chromosomes, n_scaled_pixels: centre pixels in the scaled reading}}
+  summary: {file: summary.tsv, columns: {center_oe: 'aggregate over eligible pairs: summed balanced observed / summed expected at their centre pixels', center_oe_median: median of the per-pair centre O/E, center_oe_loop_mean: 'plain mean of the per-pair centre O/E (the former main reading)', n_links: primary-to-target links, n_pairs: distinct coordinate pairs piled up, n_eligible: pairs whose centre is finite in every map, scaled_contacts: mean balanced contacts per centre pixel scaled to scaled_total balanced cis contacts, balanced_cis_total: the map's balanced cis contacts on the analysed chromosomes, n_scaled_pixels: centre pixels in the scaled reading}}
   values: {file: values.tsv, columns: {feature_id: the pair's coordinate identity, primary_loop_id: identity of the primary loop, primary_start2/primary_end2: its partner anchor, distance_bp: midpoint separation of the pair, target_rank: near-to-far rank among the primary's targets, center_oe: the pair's mean centre O/E (missing outside the common support)}}
   pairs: {file: pairs.tsv, columns: {feature_id: the pair, primary_loop_id: its primary loop, target_rank: near-to-far rank}}
   pileup: {file: pileup.tsv, columns: {offset_x/offset_y: bins from the centre, value_mean: mean O/E over the pairs at pixels finite in every map, value_aggregate: summed observed / summed expected at the pixel}}

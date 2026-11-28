@@ -1,5 +1,9 @@
 name: oci_feature_association
 title: Association of the OCI change with a per-window feature (accessibility, GC)
+family: object_association
+aspect: correlation
+question: 'Whether the change of the open chromatin index between two conditions follows a feature on the same windows (accessibility, GC).'
+not_for: 'Other per-object quantities: feature_association.'
 says: >-
   Whether the change of the open chromatin index (OCI) between two conditions follows a feature measured on the same
   windows (a signal such as accessibility, or GC): per window the condition mean minus the reference mean of the
@@ -34,7 +38,7 @@ parameters:
   interval_tail: {default: 0.025, type: float, level: convention, source: 'the central 95% interval'}
   null_draws: {default: 1000, type: int, level: convention, source: 'random rotations of the circular-shift null (regioneR circularRandomizeRegions, Gel et al. 2016; 1,000 draws); p cannot go below 2 / (null_draws + 1) two-sided', alternatives: {100: regioneR permTest ntimes default}}
   null_seed: {default: 0, type: int, level: convention, source: 'seed, for reproducibility only'}
-  alternative: {default: two-sided, choices: [two-sided, greater, less], level: convention, source: 'two-sided (twice the smaller one-sided p, at most 1)'}
+  alternative: {default: two-sided, choices: [two-sided, greater, less], level: convention, source: 'two-sided (twice the smaller one-sided p, at most 1)', alternatives: {greater: 'one-sided, only when a positive association was stated before the data were seen', less: 'one-sided, only when a negative association was stated before the data were seen'}}
 limits:
   - Neighbouring windows are spatially dependent; the t p and the bootstrap interval treat them as independent and are nominal. Read the circular-shift null p for whether the association exceeds the tracks' own structure.
   - The corrected OCI is relative within each chromosome and its 20 Mb neighbourhood; a genome-wide shift does not enter the change.

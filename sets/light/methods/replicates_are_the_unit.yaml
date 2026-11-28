@@ -1,0 +1,30 @@
+name: replicates_are_the_unit
+title: A condition difference is tested over biological replicates
+says: >-
+  Whether a condition changes something is a question about samples: would another donor, animal, culture or
+  independently prepared library show it too. The independent units are those biological replicates, not the bins,
+  genes, loops, boundaries or domains of their maps: positions of one map share its preparation, depth and state, so
+  a p over positions (however many) says only that positions differ within these maps. Counting them as replicates of
+  the condition is pseudoreplication. Libraries of one unit (sequencing runs, technical repeats, a second enzyme on the
+  same sample) are not replicates either.
+approach:
+  - 'The unit is the registry''s `unit`; its libraries are averaged (summed for count models) into one value first. With no unit registered each library is a unit, and p_counts says so on the card.'
+  - 'A per-sample number (a strength, a count, a variance): hic compare over unit means (exact rank-sum, sign flip over registered pairs, within strata when the registry has batches). Per region (bin pairs, loops, domains): the field''s count model with the libraries of each condition as replicates, edgeR quasi-likelihood as in diffHic and multiHiCcompare, BH over the regions.'
+  - 'n <= 2 units on a side: the values per unit, each side''s range and the design''s floor, no p. An exact test cannot reach 0.05 there (two-sided floors: rank-sum 2 against 2 is 1/3, sign flip over 2 pairs 1/2); with 3 against 3 the floor is 0.1, so a p is given with its floor. The count models run from 2 libraries per condition, as diffHic does, their dispersion borrowed across regions.'
+  - 'A p over positions (genomic_objects_not_independent) stays beside these as a description of one genome''s layout, never as the condition test.'
+report: >-
+  test a condition difference over biological units with n per side; at n <= 2 on a side give the values and ranges
+  without a p; a p or q over genes, bins or loci describes these maps, not the condition.
+deviate:
+  - 'One unit per condition: no test of the condition exists; report the effect as one comparison of two samples, with a within-map reproducibility reading beside it where the measure has one (split halves), and say a replicate is needed.'
+  - 'Units registered wrongly (two libraries of one donor as two units): set units in the call or the design table and say so.'
+  - 'Pooling replicates into one map (units=pooled, a merged map) is fine for describing a condition; it removes the replicate spread, so it gives no test.'
+user_says: [pseudoreplication, biological replicates, technical replicates, what is the sample size, n per condition,
+  one replicate per condition, is this significant between conditions, test across replicates]
+sources:
+  - 'Hurlbert S.H. 1984, Ecol Monogr 54:187-211 (pseudoreplication)'
+  - 'Lazic S.E. 2010, BMC Neurosci 11:5 (pseudoreplication in laboratory studies)'
+  - 'Lazic S.E. et al. 2018, PLoS Biol 16:e2005282 (the biological unit as the replicate)'
+  - 'Lun A.T.L. & Smyth G.K. 2015, BMC Bioinformatics 16:258 (diffHic: edgeR over biological replicate libraries)'
+  - 'Stansfield J.C. et al. 2019, Bioinformatics 35:2916-2923 (multiHiCcompare: replicates per condition)'
+  - 'Good P. 2005, Permutation, Parametric and Bootstrap Tests of Hypotheses (exact permutation floors)'

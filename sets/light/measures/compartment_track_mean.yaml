@@ -1,13 +1,17 @@
 name: compartment_track_mean
 title: Mean E1 track of several samples
+family: compartments
+aspect: fixed_set
+question: 'The bin-by-bin mean of several samples'' compartment tracks: a condition mean, or a baseline when maps cannot be pooled.'
+not_for: 'The eigenvector of a pooled map: compartment_baseline.'
 says: >-
   The bin-by-bin mean of several samples' E1 tracks (a condition mean, or a baseline when maps cannot be pooled
   because their bins differ). It averages tracks, each sample with equal weight; it is not the E1 of a pooled map
   (compartment_baseline).
 read_first:
-  - 'Its members are part of it, so they agree with it by construction.'
   - 'Bins where members disagree in sign average toward 0; the facts give each member''s sign agreement with the mean.'
 robust: 'equal weight per sample, so a deep sample does not set the track (unlike a pooled map).'
+methods: [selected_on_the_same_data]
 user_says: [mean PC1 track, average compartment track, condition mean E1]
 per: group
 recipe: track_mean.py

@@ -1,0 +1,79 @@
+name: compartment_quartile_classes
+title: Compartment classes Strong A / Weak A / Weak B / Strong B by PC1 quartiles, and the class of fixed domains (CustardPy)
+family: compartments
+aspect: subclasses
+question: 'Strong A, weak A, weak B and strong B bins by the quartiles of one map''s eigenvector, and the class of each fixed domain.'
+not_for: 'Classes from trans contact profiles (subcompartment_states) or the sign of the eigenvector alone (compartment_eigenvector).'
+says: >-
+  The four compartment classes of the lab's CustardPy pipeline (classifyCompartment.py, run on every PC1 by
+  makeEigen.sh and makeEigen_cool.sh) for one sample's E1 track: per chromosome, bins above the 75th percentile of
+  its finite E1 are Strong A, above the median Weak A, above the 25th percentile Weak B, the rest Strong B; A = Strong
+  A + Weak A, B = Weak B + Strong B (a median split, not the sign of E1). Bins without an E1 go to Strong B by default,
+  as the script does; the summary gives how many. Touching bins of a class are merged into intervals (bedtools merge
+  -d 1). With domain sets given, every domain is annotated by the share of its length in each class and the ordered
+  rule of the authors' annotateTAD.py (Nakato et al. 2023): Strong A share > 0.7 StrongA, else Strong A + Weak A >
+  0.7 WeakA, else Strong B > 0.7 StrongB, else Strong B + Weak B > 0.7 WeakB, else Weak A + Weak B > 0.7
+  Perturbated, else ambiguous.
+read_first:
+  - 'Bins without an E1 (masked or unbalanced bins) are classed Strong B by default, as classifyCompartment.py does: n_no_pc1 and share_no_pc1 in the values say how many were put in Strong B. Decide for your analysis whether to rerun with missing=unclassified, which leaves them out of every class and of the domain shares.'
+  - 'The classes are quartiles of each chromosome''s own E1, so every chromosome has about a quarter of its bins in each class, and A/B here is the median split, not the sign of E1 (compartment_eigenvector''s A/B); class shares do not compare compartment sizes between samples.'
+robust: 'the class of bins far from a quartile cutoff; bins near q25, q50 or q75 move with the E1 track''s noise.'
+user_says: [strong A weak A weak B strong B, compartment quartiles, classifyCompartment, compartment classes by PC1 quartile,
+  four compartment classes, annotate TADs by compartment, TAD compartment annotation, annotateTAD, strong and weak compartments,
+  Perturbated TADs]
+per: sample
+recipe: compartment_quartiles.py
+image: custardpy-3.6.1
+inputs:
+  track: the sample's compartment_eigenvector track (or any per-bin table with chrom, start, end and the `column`)
+  domains: "named files {set name: BED or a headed table with chrom, start, end}, optional: domain sets to annotate (Arrowhead or multiscale_insulation domains, a published TAD set)"
+outputs:
+  classes:
+    file: classes.tsv
+    columns: {chrom: chromosome, start: bin start, end: bin end, E1: the track's value, class: 'StrongA, WeakA, WeakB, StrongB (or unclassified with missing=unclassified)',
+      no_pc1: the bin has no finite value, compartment: 'A (StrongA, WeakA) or B (WeakB, StrongB)'}
+  intervals:
+    file: intervals.tsv
+    columns: {class: 'StrongA, WeakA, WeakB, StrongB, A or B', start: merged run start, end: merged run end}
+  cutoffs:
+    file: cutoffs.tsv
+    columns: {chrom: chromosome, n_bins: bins, n_finite: bins with a value, n_no_pc1: bins without, q25: 25th percentile, q50: median, q75: 75th percentile}
+  annotation:
+    file: annotation.tsv
+    columns: {set: domain set, chrom: chromosome, start: start, end: end, length: bp, 'StrongA_fraction/WeakA_fraction/WeakB_fraction/StrongB_fraction': share of the domain length in the class,
+      unclassified_fraction: share in unclassified bins (missing=unclassified), annotation: 'annotateTAD.py class: StrongA, WeakA, StrongB, WeakB, Perturbated, ambiguous'}
+  annotation_counts:
+    file: annotation_counts.tsv
+    columns: {set: domain set, n_domains: domains annotated, '<annotation>': domains per annotation}
+  summary:
+    file: summary.tsv
+    columns: {n_bins: bins of the track, n_no_pc1: bins without a value, share_no_pc1: their share, no_pc1_class: 'where they went: StrongB (default) or unclassified',
+      'n_<class>': bins per class, n_domains: domains annotated, 'domains_<annotation>': domains per annotation}
+summary: {table: summary, columns: [n_bins, n_no_pc1, share_no_pc1, no_pc1_class, n_StrongA, n_WeakA, n_WeakB, n_StrongB, n_domains, domains_StrongA, domains_WeakA, domains_StrongB, domains_WeakB, domains_Perturbated, domains_ambiguous]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+parameters:
+  column: {default: E1, type: str, level: convention, source: 'makeEigen_cool.sh classifies the eigs-cis E1 column (eigs.cis.vecs.tsv column 5); makeEigen.sh the h1d PC1'}
+  missing:
+    default: strong_b
+    type: str
+    choices: [strong_b, unclassified]
+    level: convention
+    source: 'CustardPy 3.6.1 classifyCompartment.py add_compartment: np.select(..., default="Strong B") puts a bin without a PC1 in Strong B (user decision 11-27: keep the script''s behaviour by default and say how many bins it touched)'
+    alternatives: {unclassified: 'bins without a PC1 belong to no class and count in no domain share; for analyses where masked bins should not count as Strong B'}
+  quantiles: {default: [0.25, 0.5, 0.75], type: list, level: locked, source: 'classifyCompartment.py: d["Eigen"].quantile([0.25, 0.50, 0.75]) per chromosome file'}
+  domain_fraction:
+    default: 0.7
+    type: float
+    level: convention
+    source: 'Nakato et al. 2023, the authors'' annotateTAD.py (Analysis/05_Eigen): thre = 0.7, a strict greater-than on the share of the full domain length covered by one class or the ordered cumulative classes'
+limits:
+  - 'Quartiles are per chromosome: a chromosome mostly in B still has a quarter of its bins Strong A.'
+  - 'The classes follow the E1 track given (its view, orientation and resolution); a weakly oriented arm gives classes with the wrong sign.'
+  - 'A domain''s annotation reads class shares of its full length; a domain over masked bins counts them as Strong B by default.'
+  - 'No test; compare per-sample class shares or domain annotations with hicrun.compare or across samples.'
+sources:
+  - Nakato R. et al. 2023, Nat Commun 14:5647 (Strong/Weak A/B classes and the TAD annotation)
+  - CustardPy 3.6.1 classifyCompartment.py, makeEigen.sh, makeEigen_cool.sh
+  - Quinlan A.R. and Hall I.M. 2010, Bioinformatics 26:841-842 (bedtools merge, coverage)
+golden:
+  - post-release/decompile-plan/migration/golden/compartment_quartile_classes

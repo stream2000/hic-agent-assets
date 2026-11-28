@@ -1,0 +1,655 @@
+---
+title: How the light set designs its measures
+status: current
+source: "sets/light/AUTHORING.md; parameters.yaml; families.yaml; methods/; measures/*.yaml; queries/; checks/; hicrun (USAGE.md, api.py, run.py, describe.py, catalog.py)"
+---
+
+# How the light set designs its measures
+
+This is for someone about to write a measure for the light set, or reviewing one, who wants to know why a measure
+looks the way it does. It is not a field reference: [AUTHORING.md](AUTHORING.md) lists the fields and the recipe
+protocol. Here we explain the reasoning behind them. For each rule we give a real example from `sets/light`, the goal
+it serves, how (or whether) it is enforced, and what it has measurably bought. Where the evidence is thin, we say so.
+
+## 1. Why measures exist
+
+A strong coding agent can write any Hi-C analysis itself. It knows cooler and cooltools, it has read the papers, and
+it rarely makes an arithmetic mistake. Recorded runs show what goes wrong anyway.
+
+**It decides the same cross-cutting choices again on every run.** Which resolution? Should depths be matched? Which
+insulation window? Which null for a gene-level association? Each run makes these choices from scratch, and each
+choice is plausible. On one development question, six runs of the same agent all called the library's
+expression-by-switch measure and then wrote 260–310 lines each to rebuild its classes and add a spatial test. Every run built a different
+one: sign flips, a chromosome bootstrap, a block test, a permutation, a model with clustered errors. The effect sizes
+agreed. The uncertainty around them did not, and so neither did the weaker conclusions.
+
+**Its own code is large, and most of it is statistics.** In 53 recorded runs with the library available, the agent
+still wrote about 33,000 lines of its own scripts, about 620 per run. The largest category, about 10,300 lines in 40
+of the 53 runs, was resampling and test code built on top of library tables. The library had given the effect and a
+p over genes or bins. Its own card said that p was optimistic. Each run then added a spatial test of its own.
+
+**What is not settled is not reproducible.** Where the library owned the whole reading, including its null, the runs
+reproduced exactly. On one question the test was the same cached job, with the same hash, in every run. On another,
+the judged reproducibility was 5 of 5 against 1 for the coding agent working alone. Where a reading was left to the
+agent, the method moved between runs, and small effects moved with it.
+
+A measure exists to take those choices off the agent and settle them once. The design rules below serve five goals:
+
+1. **Correct by the field's standard.** The number is what the field's standard tool computes, with the field's
+   default settings, and it has been compared with a direct run of that tool.
+2. **Reproducible across runs.** The same question gives the same intermediate numbers, by the same method, every
+   time.
+3. **Less own code for settled things.** The agent's code should be glue and interpretation, not re-implementations
+   of standard statistics. This does not mean less code overall. On the development questions, runs with the
+   library wrote about 73% as many lines as runs without it. The library changed what the code does more than how
+   much there is.
+4. **Settled once, reusable as an asset.** A decision made with its source is written down in one place and reused by
+   every analysis that needs it.
+5. **General.** Nothing in a measure is fitted to an evaluation question: no dataset names, no expected answers, no
+   thresholds tuned to one result.
+
+## 2. Where a measure sits
+
+The set has three layers, and two kinds of shared text that sit beside them.
+
+- **Computing capability: recipes and images.** A recipe (`recipes/*.py`) is a short program that calls the standard
+  tool. It runs in one registered image (`images.yaml`, each image with its sha256). The recipe protocol is simple:
+  read the job, call the tool, write tables, facts and notes.
+- **Measure definition: `measures/*.yaml`.** One defined quantity. It states its inputs, outputs and parameters, its
+  cautions, its sources, and its reference run. The YAML is the single place where the meaning of the measure lives.
+  The recipe implements it and `hic describe` prints it as the asset definition page; the measure card only names it.
+- **Scientific question: verified queries, `queries/*.yaml` + `.py`.** A query composes measures in plain Python for
+  one type of request, for example "how do TAD boundaries differ between two conditions". It writes a `REPORT.md`
+  that says what to report.
+- **Method notes, `methods/*.yaml`.** A decision that applies across measures, settled once with its reason. Section
+  3.13 covers them.
+- **Analysis families, `families.yaml`.** The standard sub-questions of one kind of analysis, so that an agent
+  planning a TAD question sees every part of it, not only the part its words happened to match. Section 3.14 covers
+  them.
+
+The rule that separates the layers: **measures stay general and only lay out the choices; a query is an analysis and
+may be decisive about what to run and which reading leads.**
+
+A measure is reused by many questions, so it must not prefer one. `boundary_consensus_retention` computes the
+insulation consensus, any other caller's row beside it, a circular-shift null and a held-out check. It does not say
+which one is the answer. `boundary_comparison`, the query, does decide. It picks one bin layer for every step
+("nearest 40 kb among the layers every sample stores, the finer on a tie"). It runs TADCompare by default because
+that is the field's change-class reading. Its result answer block gives, for each sub-question, the main reading and
+the robustness readings that agree, with the qualifiers beside them. A query may be decisive because it serves one request type, and its
+choices are visible and sourced on its own page.
+
+## 3. The design rules
+
+### 3.1 One name, one meaning; one field, one job
+
+**The rule.** A parameter name means the same thing in every measure, and its shared meaning is written once, in
+`parameters.yaml`. A field does one job. Two results that cannot be compared directly, because they come from another
+algorithm, another anchor set or another depth rule, are two measures, not one measure with a switch.
+
+**Example.** `weight` is used by most measures that read maps. Its meaning and the text for each value are written
+once:
+
+```yaml
+weight:
+  says: 'a bins column of the map; read every compared map with the same one (values balanced differently are not comparable)'
+  alternatives:
+    weight: 'the stored ICE weights (cooler balance; Imakaev et al. 2012)'
+    NONE: 'the stored pixel values as they are: for a map whose stored values the authors already normalized ...'
+```
+
+A measure writes its own text only where the meaning differs. The same rule decided a field name. A query already had
+`answers` (a list of example questions that `find` matches on). So the one-sentence field saying which scientific
+question an asset answers is named `question`, not a second `answers`. The domain callers are separate measures
+(`insulation_track`, `dihmm_domains`, `arrowhead_domains`) because their calls are not interchangeable. The boundary
+comparison takes another caller's calls as an input and prints them as their own row.
+
+**Goal served.** Reproducibility and reuse. When a word means one thing, a result labelled with it can be compared
+with another result labelled the same way. The agent learns a name once.
+
+**Enforcement.** `checks/check_param_guidance.py` fails on a name in `parameters.yaml` that no measure uses, on
+unknown fields in a parameter entry, and on unknown fields in a shared entry. "Another algorithm is another measure"
+is a review rule and has no check.
+
+### 3.2 The measure owns its input settings
+
+**The rule.** A setting that changes what is measured belongs to the measure, even when it is a setting of an input:
+resolution, depth matching, normalization, window. If the agent passes in an input made with another setting, the
+runtime makes it again at the measure's own setting.
+
+**Example.** `insulation_track` defaults to a 200 kb window, a sub-domain scale. The boundary comparison measures read
+domain-scale boundaries at 500 kb (Crane et al. 2015). They declare that they own the window of the tracks they read:
+
+```yaml
+inputs_at: {tracks: {window: {param: window, grid: resolution}}}   # tracks given at another window are made again at this measure's window on their bin grid
+```
+
+If the agent passes 200 kb tracks, hicrun reruns `insulation_track` at 500 kb, rounded to the bin grid, as ordinary
+jobs of that measure. The jobs are cached and shared, and the run log entry says what was made again. Resolution works
+the same way through `finest`, `coarsest` or `nearest: {target: ...}`, and the card says what the default resolved to.
+Depth is owned through `depth_sensitive` (section 3.8).
+
+**Goal served.** Correctness and reproducibility. Before this rule, a boundary count could silently follow whatever
+window the agent had used for the tracks, so two runs answering the same question counted different things.
+
+**Enforcement.** The runtime enforces it (`hicrun.api._inputs_at`). The recipe still checks tables given as paths.
+Six measures declare `inputs_at` today.
+
+### 3.3 Every parameter has a level, a source and a default, and each value says when to use it
+
+**The rule.** Each parameter carries:
+
+- a `level`:
+  - `locked`: part of what is measured; changing it makes another measure;
+  - `convention`: has an outside source; changeable with a reason;
+  - `question`: the caller chooses it for the question;
+- a `source`: a paper, a tool default with its version, or a stated library reason;
+- a default;
+- for every other accepted value, one sentence saying when to use it and what the wrong choice does to the numbers.
+
+**Example.** From `expression_by_compartment`:
+
+```yaml
+  mode: {default: by_compartment, choices: [by_compartment], level: locked, source: this measure}
+  classes:
+    default: sign
+    level: convention
+    source: 'A = E1 > 0, B = E1 < 0 (Lieberman-Aiden et al. 2009)'
+    alternatives: {labels: 'the labels of a class partition in track_column (for instance subcompartment_states), each against all other labelled genes: when the classes are more than A and B'}
+  value_column: {default: value, type: str, level: question, source: "the column of the values table ... TPM, RPKM, log2FoldChange ..."}
+  permutations: {default: 1000, type: int, level: convention, source: 'library: 1,000 circular shifts and 1,000 block resamples, ... (regioneR permTest ntimes default is 100); p_perm floor 2/1001'}
+```
+
+The last line shows what an honest source looks like when there is no paper: it says "library:", gives the reason,
+and names the nearest tool default it differs from. Across the set there are about 366 convention-level, 213
+question-level and 63 locked parameter entries.
+
+`hic describe` prints the question-level parameters first, each with its source and the text of every value. An
+agent may change any convention. The card then says "changed from default X", and the ledger records the change.
+
+**Goal served.** Correctness: every default can be traced to a source. Reproducibility: a changed parameter is
+recorded, not silent. Less doubt: the agent does not have to guess whether a default is a convention or an accident.
+
+**Enforcement.** `checks/check_param_guidance.py` fails on a parameter with no level and on an accepted value with no
+text. It also fails on unknown fields, because an unquoted comma in YAML can cut a source short. Whether a source is
+a real source is checked by review, not by the check.
+
+### 3.4 The reference implementation is the standard tool, checked against a golden
+
+**The rule.** A recipe calls the standard tool, or the lab's published script, inside one registered image. Every new
+or changed measure is compared with a reference computed directly by that tool. The reference stores the command,
+the image digest, the input hashes, the parameters and the output hashes. The measure names it under `golden:`.
+
+**Example.** Most measures call cooltools or cooler in `custardpy-3.6.1`. TADCompare runs in its own Bioconductor
+image. The position-preserving permutation of section 3.13 is the instructive case. The field's tool for it is
+regioneR, but calling regioneR per request took 650–1,820 s per case for 5 × 1,000 draws, against 5–7 s for the whole
+recipe. So the permutation is written in Python, and regioneR (`circularRandomizeRegions`, run in its own image) is
+the golden:
+
+- observed effects agree to 1e-9;
+- every Monte Carlo number agrees within its sampling error.
+
+For TADCompare, the parallel recipe was checked against a direct run of TADCompare 1.20.0. Positions, classes and
+labels were identical, and scores agreed within 1.7e-4.
+
+**Goal served.** Correctness by the field's standard, and general use: anyone can rerun the reference with the
+standard tool.
+
+**Enforcement.** Partly. 71 of the 75 measures name a golden. The golden runs are lab-side. hicrun does not read
+`golden:`, and nothing reruns them automatically on every change. `checks/run.sh` runs small fixture checks of
+recipe logic in the registered images. Those are not reference comparisons.
+
+### 3.5 Several tools for one analysis
+
+**The rule.** When several tools compute the same quantity and agree within tolerance, the set keeps one measure and
+makes the tool an option. When they disagree, the field decides. If the tools are interchangeable, the common one is
+the default and the others are options. If they belong to two schools, the set registers two measures, or puts both
+readings side by side.
+
+**Example.** Boundary calling from an insulation track has a cooltools rule and Crane's original rule. They are one
+measure with a `threshold` option:
+
+```yaml
+  threshold:
+    default: Li
+    level: convention
+    source: 'cooltools 0.7.0 insulation threshold="Li" ... Crane et al. 2015 Methods call boundaries differently (zero crossings of a delta vector 100 kb each side, boundary strength < 0.1 removed), which is threshold crane_delta. Li stays the default because the boundary strength here is the cooltools prominence of a minimum, on another scale than Crane''s delta difference, so the 0.1 cutoff does not carry over to it ...'
+```
+
+Domain callers are another matter. Insulation and DI-HMM disagree in ways that change conclusions: on real data the
+two callers rank the classes of shared and specific boundaries differently. So `boundary_consensus_retention` takes
+another caller's calls (`calls=`) and gives "one row per caller, side by side". The query runs both callers by default
+(`callers: insulation+dihmm`), and its result answer block warns when they rank the classes differently.
+
+**Goal served.** Correctness where the tools agree; honesty where they do not. A count that follows the caller is
+reported with its caller.
+
+**Enforcement.** Review only.
+
+### 3.6 Defaults follow the literature; unsourced thresholds are information; no verdict words
+
+**The rule.** A default comes from a paper or a tool. A threshold the library chose without an outside source is
+shown as information, not used to decide anything. Tables and notes carry no verdict words ("significant", "changed",
+"stronger"). Comparisons between conditions belong to `hicrun.compare`, which tests over independent units.
+
+**Example.** The boundary comparison's window cites its source down to the method section:
+
+```yaml
+  window:
+    default: 500000
+    level: convention
+    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square ... cworld matrix2insulation default --is 500000. ...'
+```
+
+When the measure cards' opening lines were rewritten, readings that came from library rules with no field source left the summary
+rows and stayed in the tables. Examples are the block reading in `chromosome_pair_enrichment` and the plateau and
+crossing counts in `cis_trans_probability`. A rule that every cross-condition pair must differ more than every
+within-condition pair was once a primary verdict. A survey found it in none of 79 published comparisons, so it now
+stays only as a described reproducibility reading. The query's warnings fire only on a sign or an order, for example
+"the callers rank the classes differently" or "a one-type held-out check is ≤ 0". None of them uses a threshold.
+
+**Goal served.** Correctness by the field's standard, and generality. A threshold tuned on one dataset is a hidden
+answer.
+
+**Enforcement.** AUTHORING says it. No check scans for verdict words or unsourced thresholds. It is review.
+
+### 3.7 The original paper's practice is allowed; a newer standard method may replace it, with a reason
+
+**The rule.** If a published analysis made a choice, the measure must not lock it out unless the choice was wrong.
+Locking it out makes many real analyses impossible. Allowed does not mean arbitrary: a different approach needs a
+reason it fits the question and evidence that the conclusion does not hang on it. A newer standard method, with its
+own paper, may be the default when it reaches the same or more scientific conclusions. The older method stays as an
+option, and the difference is stated.
+
+**Example.** `threshold: crane_delta` above is the original paper's rule, kept as an option with its locked constants
+(`crane_flank_bp: 100000`, `crane_min_strength: 0.1`, "only with threshold crane_delta"). Every change from the old
+library's default is recorded in `migrated_from`, with its reason:
+
+```yaml
+migrated_from:
+  changes:
+    - 'window default 500 kb on the bin grid (Crane et al. 2015 Methods; cworld matrix2insulation --is 500000), was the tracks'' window (insulation_track default 200 kb, the old primary window); 200 kb stays an alternative. ...'
+```
+
+The old default is the baseline. A change needs a recorded decision, an error by the default's own source, or
+evidence that the default misleads (AUTHORING, "Migrating an old measure").
+
+**Goal served.** Correctness without false rigour. Real analyses stay possible, and every departure is visible.
+
+**Enforcement.** Review and the golden comparison. 68 of the 75 measures carry a `migrated_from` record.
+
+### 3.8 Equal depth and held-out readings beside the primary, and the `robust` line
+
+**The rule.** Some numbers follow the data's own accidents. Counts of called features rise with sequencing depth. A
+value measured at positions chosen on the same map is biased toward the map that chose them. For such a measure, the
+definition computes the reading that does not have the accident next to the primary reading, in the same call. It
+then says in one `robust` line "which reading does not move with what".
+
+**Example.** `boundary_consensus_retention` is depth-sensitive, with a source:
+
+```yaml
+depth_sensitive:
+  draws: 1
+  source: '... Yardimci et al. 2019 Genome Biol 20:57 (match depth before comparing maps); Forcato et al. 2017 Nat Methods 14:679 (TAD-call reproducibility grows with reads for every caller)'
+```
+
+When the compared maps differ in depth, hicrun reruns the measure on maps drawn to the lowest cis contacts. It then
+puts `<column>_equal_depth` beside each summary column. The measure's `robust` line names its held-out check:
+
+```yaml
+robust: 'the held-out check (only_*_heldout_minus_*_vs_matched, heldout.tsv): a one-type call read on a replicate that did not select it, so a call one map makes by noise reads no deeper there; and the other condition''s insulation depth at one condition''s boundaries ... does not depend on the other condition''s cutoff; the counts do.'
+```
+
+**Goal served.** Correctness and reproducibility. The agent does not have to remember to match depth or to hold data
+out, and every run gets the same robustness reading.
+
+**Enforcement and honesty.** Ten measures declare `depth_sensitive`, and the runtime does the draws. The 44 `robust`
+lines were written per measure, most of them when the measure cards' opening lines were rewritten. The evidence behind them is uneven, and nothing
+audits them:
+
+- **True by construction.** A held-out reading cannot reuse the noise that selected its positions. This covers
+  `boundary_insulation_change` held out, `compartment_split_half`, and the held-out loop strength. Selection bias of
+  that kind is a textbook result (Kriegeskorte et al. 2009, cited on the measure).
+- **Backed by a number.** For example, on sparse maps with one map per condition, recorded analyses found the saddle
+  strength read on the map's own eigenvector well above the held-out strength (about twice on the sparsest maps). That finding is why
+  `compartment_split_half` exists.
+- **Plausible but not measured.** `decay_slope`'s "it barely moves with depth" is reasonable, and the set records no
+  measurement of it.
+
+Treat a `robust` line as the author's claim. Add a number to it when you have one.
+
+### 3.9 Design facts are printed, not assumed
+
+**The rule.** Whatever a reader must know to trust a number goes on the card: what a p counts, how deep each map is,
+what unit a test is over, and which row is primary. A measure reports values per sample. `compare` tests them over
+the registered design.
+
+**Example.** `expression_by_compartment` declares what its p values count:
+
+```yaml
+p_counts:
+  p: 'genes, taken as independent (the field''s usual test)'
+  p_perm: 'circular shifts of the class track along each chromosome (permutations), not biological units'
+```
+
+The card prints that line and adds "A p over bins, genes, regions or shifts is not a p over biological units". Every
+measure that reads maps gets a `Depth` line with each sample's total and cis contacts, its map resolution, and the
+depth ratio. `compare` averages the libraries of one registered unit, such as one donor, before it tests. It uses
+strata and registered pairs, marks the primary row, and gives every p with the smallest p the design allows. When the
+registry declares a series, the card says how to compare time points inside it.
+
+**Goal served.** Correctness, specifically the avoidance of pseudoreplication. Gene-level and unit-level evidence are
+told apart on the page itself.
+
+**Enforcement.** The runtime prints the `Depth`, `p and q count` and design lines; the measure supplies `p_counts`. A
+p column with no declaration prints as "not declared (read the definition)". That is a visible gap, but not a
+failure.
+
+### 3.10 What is said before the call and what is said after it
+
+**The rule.** What can be said before the numbers exist goes on the asset definition page (`hic describe`): a
+one-paragraph `says`, at most two `read_first` cautions, the method-note line and the `robust` line, then parameters,
+limits and sources. What this call found goes into its run log entry (`<work>/RUNLOG.md`): status, changed parameters,
+method-note flags, what its p counts, facts merged across samples. A query's entry adds its result answer block. The
+measure card is a record for people and names the definition in one line.
+
+**Why.** Agents read the asset definition page before a call, and most of them read nothing a call printed: queries
+ran in the background and most measure calls ran inside the agent's own scripts. In recorded runs the card file was
+opened for about 15% of the measures delivered. A line on a page the agent already reads was used: runs quoted a new
+per-chromosome line, a per-band value and a contrast as soon as these appeared there. A measure that was only listed by
+`find` was often not run. So the set's rule for an addition is to put it on what the agent already reads, or to make it
+a step of a query. The design is in the core repository's `docs/interaction-design.md`.
+
+**Goal served.** Reproducibility: every run reads the same caution. Less own code: an agent that sees the robust
+reading does not build its own.
+
+**Enforcement.** `hic describe` prints the fields; the runtime writes the run log entry (`hicrun.runlog`). For `find`
+the length is checked (section 3.14).
+
+### 3.11 Content-keyed job cache
+
+**The rule.** A job's key is the content of what produced it, and nothing else:
+
+- the recipe's hash and its helpers' hashes;
+- the image digest;
+- the inputs and their file identities;
+- the parameters;
+- the reference tables.
+
+The same job asked for again is reused. Do not add anything to the key that does not change the result.
+
+**Example.** `hicrun.run.job_key` hashes exactly those fields. Two settings join the key only when a dataset declares
+them (nuclear chromosomes, the stored normalization), "so every other key stays as it was". The boundary query took
+about 49 minutes cold on 14 maps. A rerun took 0.5 minutes, and a call for another condition reuses every finished
+step. When a measure remakes an input at its own window (section 3.2), the remade tracks are jobs of the same
+measure, so another measure that needs them finds them.
+
+**Goal served.** Reproducibility (the same job is the same result, by hash) and practical speed for follow-ups and
+development.
+
+**Enforcement.** By construction in the runtime.
+
+### 3.12 Cost is stated
+
+**The rule.** A measure states its cost (`cost: {cores, minutes_per_sample_100kb}`). A query with slow branches
+states each branch's measured time on its page and on stderr.
+
+**Example and lesson.** The first version of the boundary query called DI-HMM "the slow step" and suggested dropping
+it for many maps. The agent killed the default call after four minutes. It reran with both DI-HMM and TADCompare
+switched off, so the field's change-class reading was lost too. Nothing on the page had said that TADCompare's cost
+was separate. The page now gives measured times per branch: insulation tracks 3 min, fixed-set readings 8 min,
+TADCompare 12 min per compared condition, DI-HMM 11 min, consensus with the equal-depth draws 14 min (14 maps at
+50 kb, 32 cores, cold). It also says that `callers=insulation` "drops DI-HMM only". A skipped branch is named in the
+REPORT, with the command that adds it.
+
+**Goal served.** Correctness through completeness. An agent that cannot see the cost of a step guesses, and a guess
+in either direction can drop the standard reading.
+
+**Enforcement.** `cost` is a definition field. `checks/check_boundary_comparison.py` checks the
+query's step order, that `callers=insulation` keeps TADCompare, and the line for a skipped branch.
+
+### 3.13 Method notes for cross-cutting statistics
+
+**The rule.** When the same statistical question comes up in several measures, and recorded runs answered it
+differently each time, settle it once in `methods/<name>.yaml`. The note gives the field's usual reading first, what
+stands beside it, which one to report, and when to deviate. Each measure that applies it declares
+`methods: [<name>]`. Its asset definition page prints one line naming the note and the reading it leads with, and
+its run log entry says what the call found about it.
+
+**Example.** `genomic_objects_not_independent`:
+
+```yaml
+says: >-
+  Genes, bins, domains and sites on one genome are not independent units. ... A test that counts the objects as
+  exchangeable ... therefore has more apparent units than independent ones, and its p is too small when both sides
+  follow the genome's layout. Its effect size (median difference, auc, rho) is not wrong; only its uncertainty is.
+approach:
+  - 'First reading: the test the field reports for the question (Mann-Whitney U over genes or bins, Spearman rho over objects, ...), unchanged, with its one assumption stated: the objects are independent.'
+  - 'Beside it: a permutation test preserving genomic position, regioneR-style circular shift ...'
+  - 'And: a block-bootstrap interval of the effect, the ENCODE Genome Structure Correction kind, with chromosome arms as the blocks ...'
+report: >-
+  give the usual p with its effect, and p_perm with the block interval beside it; when they disagree on significance
+  report p_perm and say why ... Scope: both read association across positions within these maps, not a test over
+  biological replicates; a difference between conditions needs a test over units (hic compare) ...
+```
+
+The note is written in the field's words: "the usual test", "regioneR-style circular shift", "Genome Structure
+Correction". It does not invent a name such as "spatial null". It keeps the usual test as the first reading,
+because that is what papers report and what a reviewer expects. It puts the position-preserving reading beside the
+usual test, and it does not replace it. It states its own scope, so that a within-map p is not read as a test over
+replicates. Five measures apply it, and they all compute the three readings in one call. "There is nothing to write
+by hand."
+
+A job can also attach what it found to the note's line. When whole chromosomes differ on both sides (an off-centre
+null), the card appends "In this call: off-centre permutation null ... check the compartment axis ... and report that
+shift before the association".
+
+**Goal served.** Less own code, reproducibility, and less doubt. Removing the doubt that made each run write its own
+test is itself the goal.
+
+**Enforcement.** `hic describe <note>` lists who applies the note. `find` reaches a note by its name, title and user
+phrases, and ranks it after measures at equal score, so a note does not crowd out the measures. The note's numbers
+are checked against regioneR (section 3.4).
+
+### 3.14 Families, `question` and `not_for`: the agent finds every part of the analysis
+
+**The rule.** An analysis question usually has several parts. `families.yaml` lists the standard sub-questions of
+one kind of analysis, in planning order, with a source for the breakdown. Each asset places itself with `family` and
+`aspect`. It adds a one-sentence `question` (what it answers, against its neighbours) and a one-sentence `not_for`
+(the nearest thing it does not answer, and which asset does). `hic find` appends the table of the family its results
+belong to. A part that the agent's words did not name is then listed, with its sentence.
+
+**Example.**
+
+```yaml
+family: domains_and_boundaries
+aspect: sharing
+question: 'How many reproducible (replicate-consensus) boundaries are shared between conditions and how many are specific to one, in both directions.'
+not_for: 'How a boundary changed (shift, merge, split, strength): tadcompare_boundary_classes; whether insulation weakened: boundary_insulation_change.'
+```
+
+**Goal served.** Correctness through completeness: the agent plans each asked part and says why it leaves one out.
+
+**Enforcement.** `checks/check_families.py` requires a placed asset to have all four fields. Each line may be at most
+220 characters, and find's page for a family's sub-questions at most 12,000 characters (about 3,000 tokens). Most
+agents' discovery calls cap their output near that size. Two families, with 29 assets, are placed so far.
+
+## 4. One measure, end to end: `expression_by_compartment`
+
+This measure shows most of the rules in a small space. It asks whether genes in A compartments have higher
+expression, or any per-gene value, than genes in B.
+
+**Identity and placement.**
+
+```yaml
+name: expression_by_compartment
+family: object_association
+aspect: by_class
+question: 'Whether genes in A bins have higher expression (or any per-gene value) than genes in B bins, per sample, with a position-preserving null beside the usual test.'
+not_for: 'Expression change where bins switch: expression_change_by_compartment_switch; signals that are not per gene: signal_by_class.'
+```
+
+The `not_for` line routes the two most likely confusions to their measures. One name, one meaning: a
+compartment-switch question is another measure, and so is a signal that is not per gene.
+
+**What it computes.** The `says` paragraph defines the quantity, its unit and its direction. Genes are placed by the
+bin of their TSS. The measure gives n, mean and median per class, the A − B differences, the two-sided Mann-Whitney U,
+and auc = P(A > B) + P(tie)/2. Beside these come the permutation p and the block intervals.
+
+**The read-first cautions.** `read_first` has two cautions. The first states the usual test and its one assumption, then
+the position-preserving readings, then which to report when they disagree, and why. The second is a property of the
+data: "Many zero values (ties) raise auc; read the medians with it." Then come the method-note line and the robust
+line:
+
+```yaml
+robust: 'auc and median_difference with their block intervals; p beside p_perm.'
+methods: [genomic_objects_not_independent]
+```
+
+This robust line is of the by-construction kind. An effect with a block interval does not move with the dependence
+between neighbouring genes. A p that assumes independence does.
+
+**Inputs and the image.** `track` is the sample's E1 table from `compartment_eigenvector`, or any class table. `genes`
+is a GTF/GFF or gene table. `values` is optional. The recipe `gene_classes.py` runs in `custardpy-3.6.1`. The
+measure reads the arms table (`references: [arms]`) because the blocks are chromosome arms.
+
+**Outputs.** Every column is described where it is defined. Columns that help reading the numbers are part of the
+output:
+
+```yaml
+perm_z_sd: 'sd of z over the shifts: above 1 = neighbour dependence widens the exchangeable null by that factor'
+n_blocks: 'arms (or chromosomes) holding genes of the two classes'
+```
+
+`summary.columns` lists what goes into `values.tsv`, one row per sample, so `compare` can test across samples.
+
+**Parameters.** Each has a level and a source. `mode` is locked, because another mode would be another measure.
+`classes` is a convention (the sign of E1, Lieberman-Aiden et al. 2009), with `labels` for a partition such as
+subcompartments. `value_column` is the question's choice. `permutation` and `bootstrap_blocks` are conventions with
+their sources (regioneR, GSC), and `none` and `chrom` are alternatives, each with its sentence. `permutations` and
+`seed` say "library:" and why.
+
+**Limits, sources, history, reference.** `limits` says what the number does not measure: dependence that is not
+spatial, such as gene families on several chromosomes, stays in p_perm; the interval is coarse with few blocks; a gene
+is placed by its TSS alone. `migrated_from` records that the classes and test are the old library's. It also records
+that the permutation and block interval were added because "in recorded analyses every run built its own spatial
+test on this table, each a different one". `golden:` points to the gene-compartment reference and to the regioneR
+reference.
+
+**Cost.** `cost: {cores: 1, minutes_per_sample_100kb: 0.3}`. In practice a call takes 5–7 s with the 1,000 draws.
+
+Read in this order (`question`, `says`, `read_first` and `robust`, parameters at the question level, outputs), the definition
+tells an author what decisions were made, by whom and why. It tells the agent which reading to lead with.
+
+## 5. What it has bought, and the limits of the evidence
+
+All numbers below come from the development questions. Most are one run per question. The held-out questions have
+not been run on these changes yet.
+
+**Own statistics code.** When the method note and its three readings were added to the association measures, four
+development questions were run once each. On three of them, the agent used the new readings, and its own statistics
+code fell:
+
+| question | own statistics code before | after |
+|---|---|---|
+| first | about 143 lines | about 40 |
+| second | about 102 lines | about 5 |
+| third | about 300 lines | about 0 |
+
+On the fourth, the agent did not call the association measures at first and kept writing its own test, about 100
+lines. After the families change listed `feature_association` for it, the agent used it and wrote about 80 lines.
+Each figure is one run.
+
+**Whether the readings change conclusions.** We replayed all 68 recorded calls to the five measures, with the
+agents' own arguments:
+
+- the usual p reproduced in all 761 rows;
+- significance at 0.05 differs between the usual p and p_perm in 47 rows, about 6%;
+- in all but one of those rows, the usual p is significant and p_perm is not, and they are weak associations of small
+  classes in genome-wide tables;
+- the one change in the other direction is the off-centre case that the card now flags;
+- the large effects the agents built their answers on never changed;
+- the permutation null is wider than the exchangeable one: by a median factor of 1.15 for switch tests, and 2.2–2.4
+  for genome-wide compartment tables (up to 4.7).
+
+So the readings rarely change a headline. They guard the weak rows, and they replace the hand-built tests. These are
+replays, not new runs.
+
+**Scores on the pilot questions.** The boundary question had scored 75.8–76.6 in six earlier runs, each capped because the
+change-class tool was never run. The coding agent working alone scored 75.8 in three runs from an earlier batch;
+those runs were not repeated for this change. In the first run with the boundary query, the agent dropped the
+TADCompare branch because of the cost wording described in 3.12, and the score stayed at 76.6. After the
+per-branch costs and the families change, the run used the full default and scored 97.5. The other pilot questions
+moved by +0.3, −0.6, 0 and −0.9. These are single runs, and differences of that size are within judging noise. The
+97.5 came from two changes landed together (the query fix and the families), so it cannot be split between them.
+
+**Finding the needed asset.** We replayed the agents' own 77 `find` texts on four questions, against 79 cases of a
+run needing an asset that a judge named or a sibling run used. The asset's distinguishing sentence reached the agent
+in 37 of 79 cases before the families change, and in 77 of 79 after. This is a replay of recorded texts, not new
+runs. In the runs that followed, on one question the agent used 87 commands against 136 in the previous run. That is
+one run.
+
+**Reproducibility where the library owns the reading.** Where the library owned the whole reading, including its
+null, runs reproduced exactly: the same job hash in every run, or a judged reproducibility of 5 of 5 against 1 for
+the coding agent. An earlier paired batch ran the previous engine against the coding agent, on three questions with
+three runs each. The engine was identical run to run and host to host. In 3 of the 9 coding runs, the coding agent
+used a method a reviewer would reject, or made a claim beyond its evidence, and flagged none of them. Both arms got
+every large effect right. There is no paired comparison yet for the light set's newest changes.
+
+## 6. Costs and open problems
+
+**Runtime.** The permutation adds seconds to most calls. `signal_by_class` takes about 2 s more per test row (4 min
+instead of 1 for an 18 × 5 table). `site_track_profile` takes about 2.7 min more at 90,000 sites. Both are stated in
+their `cost`. The boundary query was measured at 36–49 minutes cold, depending on maps and host, mostly in TADCompare, DI-HMM
+and the equal-depth draws. A warm rerun is fast, but the first call of an analysis pays the whole cost.
+
+**Longer pages.** With family tables, find pages grew from a median of about 3,400 characters to about 8,400, with a
+maximum of about 11,500. That is within the 12,000-character limit the check enforces, but it is three times the
+reading. First screens grow every time a reading is promoted to them.
+
+**Selection bias in what reaches the first screen.** Readings are promoted to first screens because development
+questions needed them. That is a risk: the set could slowly fit its pages to its evaluation questions. The rule we
+hold to is that a reading enters the first screen only if:
+
+- it is a standard reading with a source;
+- it is computed on every call, not only for some inputs;
+- its wording is not shaped like an answer;
+- it serves a request type, not one question.
+
+This rule is applied in review. No check enforces it.
+
+**The agent reports only part of the first screen.** The agent now finds and computes the right readings, but it
+often reports a narrower set than the "report beside it" lines. On one question it left out a printed warning that
+the ranking depends on the caller, and the held-out readings of one-type boundaries. On another, it reported its own
+in-sample strength while the held-out column sat beside it. On a third, it still headlined a gene-level q as a
+finding with one library per condition, although the scope line says not to. Better page text has not yet fixed this.
+A general cue that brings "report beside it" lines into the answer is not designed yet.
+
+**Slow verified steps push the agent off the verified path.** When a verified step is slow (in-memory balancing of
+drawn or split maps on sparse data), the agent copies the recipe into its own script and speeds it up. Its numbers
+then come from the copy. The science is unchanged, but the result is no longer the verified one. Speed is a
+correctness issue in this narrow sense.
+
+**`robust` lines are claims of uneven strength** (section 3.8). No audit says which ones carry a number.
+
+**Golden references are not rerun automatically.** They are rerun when a measure changes, by its author.
+
+## 7. Adding a measure: a short checklist
+
+Everything here is specified in [AUTHORING.md](AUTHORING.md). This list is the order to think in.
+
+1. **Search first.** Use `hic find` and `hic catalog`. Extending a measure that already performs the analysis is
+   better than adding a neighbour.
+2. **Is it one quantity?** Another algorithm or another depth rule is another measure. Another tool that agrees within
+   tolerance is an option.
+3. **Call the standard tool** in a registered image. Compute the reference directly with that tool, store it, and
+   name it under `golden:`.
+4. **Give every parameter a level, a source and a default**, and give every other value its sentence. Use
+   `parameters.yaml` text where the meaning is shared. Say "library:" and why when there is no outside source.
+5. **Own your input settings.** Use `resolution` defaults, `inputs_at`, and `depth_sensitive` with a source.
+6. **Print the design facts.** Declare `p_counts` for any p not over units. Use no verdict words. Leave comparisons to
+   `compare`.
+7. **Write the first screen last**: `says`, at most two `read_first`, a `robust` line you can defend (with a number
+   if you have one), and `methods:` if a note applies.
+8. **Place it** with `family`, `aspect`, `question` and `not_for`, or leave it unplaced until its family is worked on.
+9. **State `cost`**, and record history in `migrated_from` when you change an old default.
+10. **Run `checks/run.sh`.** Keep dataset names, question ids, lab paths and published conclusions out of the set.

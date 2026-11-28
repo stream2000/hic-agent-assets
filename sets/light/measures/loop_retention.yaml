@@ -1,5 +1,9 @@
 name: loop_retention
 title: Loops of a fixed set that each sample calls, and its calls outside the set
+family: loops
+aspect: retention
+question: 'What share of a fixed loop set each sample calls again, and what share of its own calls is new.'
+not_for: 'Whether the loops weaken where they are still called: loop_strength.'
 says: >-
   For one fixed loop set (reference_loops, or a given BEDPE) and each sample's own calls (loop_calls): frac_retained =
   the share of the fixed loops the sample calls (one of its calls has the same chromosomes and all four endpoints within
@@ -9,8 +13,9 @@ says: >-
   the fixed loops cut into four equal-count classes at their length quartiles, the calls put in the same classes. One
   row per sample, for compare.
 read_first:
-  - 'A set made from one condition''s calls is retained fully by that condition by construction, and a deeper map retains more and finds more new calls: read frac_retained beside frac_calls_in_fixed (the other direction) and the _equal_depth columns.'
+  - 'Read frac_retained beside frac_calls_in_fixed (the other direction).'
 robust: 'loop_strength on the same set (held out); retention moves with depth and calling threshold.'
+methods: [selected_on_the_same_data, depth_dependent_readings]
 user_says: [loop retention, how many control loops remain after treatment, are the loops still there, loops kept,
   loops lost, new loops, gained loops, retention by loop length, overlap of loop calls]
 per: group
@@ -31,7 +36,7 @@ parameters:
   match_tolerance_bins: {default: null, type: int_or_null, level: convention, source: 'null = off; a number = both starts within that many bins of the finest call width (the old library''s former matching radius)'}
   length_classes: {default: 4, type: int, level: convention, source: 'old loop-length-classes fragment: four equal-count classes at the quartiles of the fixed set''s length (match_loops length_classes 4)'}
 limits:
-  - 'Retention counts calls, so it follows depth: a shallower map calls fewer loops and retains fewer, with no change of the loops themselves (Rao et al. 2014; Forcato et al. 2017). With depth_sensitive draws: 1, the *_equal_depth columns give the retention at equal depth (when the calls are given as a loop_calls result); the Depth line gives each map''s contacts. The strength at the same positions (loop_strength) does not need a call.'
+  - 'The *_equal_depth columns come when the calls are given as a loop_calls result. The strength at the same positions (loop_strength) does not need a call.'
   - 'When the fixed set is made from a sample''s own calls, that sample retains all of them by construction (frac_retained 1); its row is not a measurement. With replicates, build the set from one replicate or the union and read the others.'
   - 'An absent call is not an absent loop: a loop below the threshold can still be enriched (loop_strength).'
   - 'With merged 5/10/25 kb calls the 10 kb tolerance is identical starts at 25 kb and up to 2 bins at 5 kb; the matching reads differently at each resolution (anchor widths in the facts).'

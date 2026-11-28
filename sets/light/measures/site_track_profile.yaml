@@ -1,5 +1,9 @@
 name: site_track_profile
 title: Average of a per-bin track around sets of sites or over sets of intervals (meta-profile)
+family: object_association
+aspect: around_sites
+question: 'How a per-bin track (insulation, E1, DLR, a signal) averages around a set of sites or over intervals, and how it differs between sets.'
+not_for: 'Hi-C contacts piled up at sites: site_stripe_profile, site_pair_contacts.'
 says: >-
   Averages a per-bin track of each sample (any light track: insulation, directionality index, compartment E1,
   distal/local ratio, OCI, or a bedGraph) around every site of one or more site sets, as deepTools computeMatrix does
@@ -9,17 +13,27 @@ says: >-
   and set, with the number of sites that have a value at each position. The summary gives the centre (offset 0, or
   the body), the outermost flank and their difference per sample and set, and the difference of the condition-mean
   profiles against a reference condition. It says whether a track is higher or lower at a class of sites than around
-  them, and how a change between conditions is placed along the sites.
+  them, and how a change between conditions is placed along the sites. With a reference condition it reads each set's
+  change at the centre, against its own flanks and against a named comparison set (compare_to), with the range over
+  library pairs, a block-bootstrap interval of each change (ENCODE GSC kind, chromosome arms of the sites as blocks), and a
+  permutation test preserving genomic position: the centre change against the same sites circularly shifted along
+  each chromosome (regioneR-style; vs_permuted, p_perm).
 read_first:
+  - 'With reference_condition the measure gives each set''s change four ways (contrast.tsv): at the centre (it carries any genome-wide shift of the track between libraries), against the set''s own flanks, against each compare_to set (a comparison set of this call: all sites of a factor, windows matched for activity), and against the same sites shifted along each chromosome (vs_permuted: the change beyond what the track does at positions laid out like the sites, with p_perm). The readings can differ in sign; say which background a claim uses, and give compare_to when the question names one. The library-pair range describes the libraries, not the sites.'
+  - 'Each site counts once in the profile mean (an interval''s body value is the mean of its body_bins pieces): long intervals are not weighted by their length. per_site.tsv holds each site''s centre value with its coordinates for a length-weighted or per-interval reading.'
   - 'The value is the track''s own unit (a log2 score, an E1, a ratio). center_minus_flank is a description, not a test; compare the per-sample center over samples (hic.compare on summary, one set at a time) for a condition test.'
   - 'Windows narrower than the track''s bins average the bins they overlap, weighted by bases; a profile finer than the track is a smoothed track, not more detail.'
   - 'Sites on chromosomes the track does not have (or that the track measure left out) are left out and counted in the notes; positions where most sites have no value show it in n_sites.'
+methods: [genomic_objects_not_independent, replicates_are_the_unit]
 user_says: [meta-profile of a track around sites, average insulation around peaks, track around CTCF sites,
   aggregate profile over intervals, scaled gene-body profile of a Hi-C track, DLR around peaks, ICF around peaks,
   change of a track around a class of sites, E1 at a set of regions, share of regions in the A compartment,
   computeMatrix reference-point, computeMatrix scale-regions, profile of a per-bin score over domains,
-  average track at gene bodies with flanks]
+  average track at gene bodies with flanks, change at a set against a comparison set, set A minus set B change,
+  change against flanks, contrast of a track between site classes,
+  distal-to-local ratio at a set of regions, inter-chromosomal fraction at a set of sites, insulation at a class of sites compared with all sites, track change at sites compared with all sites of the factor, local and distal balance around sites, track over fixed genomic regions, change at regions against a background set]
 per: group
+references: [arms]
 recipe: site_track_profile.py
 image: custardpy-3.6.1
 inputs:
@@ -40,12 +54,21 @@ outputs:
     file: per_site.tsv
     columns: {set: site set, site: 'name, or chrom:start-end', chrom: chromosome, start: start, end: end, strand: strand, sample: sample, condition: condition,
       center: 'the site''s value at offset 0, or its mean over the body pieces'}
+  contrast:
+    file: contrast.tsv
+    columns: {set: site set, condition: condition, reference_condition: control, reading: 'center (the centre change), vs_flanks ((centre - flank_mean) change) or vs <set> ((centre - that set''s centre) change)',
+      change: condition mean minus reference mean of the per-sample reading, n_pairs: library pairs with a value, pair_min/pair_max: range of the reading's change over library pairs,
+      n_pairs_above_zero/n_pairs_below_zero: library pairs whose change is above or below zero, pairing: 'registered pairs (pair_with), or every condition x reference library',
+      block_low/block_high: '95 % interval of the change from resampling chromosome arms of the sites (one draw for all sets)', n_blocks: 'arms (or chromosomes) holding sites',
+      p_perm: 'center and vs_flanks rows: two-sided p of the change against circular shifts of every set along each chromosome, floor 2 / (permutations + 1); vs_permuted: the same p', perm_mean/perm_low/perm_high: 'mean and 95 % range of the change at the shifted sites'}
   difference:
     file: difference.tsv
     columns: {segment/position/offset_bp/body_fraction: as profile, set: site set, condition: condition, reference_condition: control,
       mean: condition mean of the sample profiles, n_samples: samples with a value, reference_mean: control mean, n_reference_samples: control samples, difference: mean - reference_mean}
 summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites]}
-cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+p_counts:
+  p_perm: 'circular shifts of the site sets along each chromosome (permutations), not biological units'
+cost: {cores: 1, minutes_per_sample_100kb: 0.1, note: 'with reference_condition and permutation=circular_shift each 1,000 shifts add about 1.5 s per 1,000 sites per sample on a loaded host (one window lookup per site, centre and flank columns); 90,000 sites in four samples took 2.7 min more than permutation=none (37 s). permutations=200 is a fifth of that, p floor 0.01.'}
 parameters:
   mode: {default: reference_point, level: question, source: 'deepTools computeMatrix''s two modes (reference-point for sites, scale-regions for intervals with a body)',
     alternatives: {scale_regions: 'intervals with a body (genes, domains, read-through regions): flank windows plus body_bins pieces of each body'}}
@@ -64,15 +87,26 @@ parameters:
     alternatives: {every_sample: 'at each position only the sites with a value in every sample of the call (the old library insulation_profile), so the samples are read on the same sites; n_sites is that common count'}}
   share_threshold: {default: null, type: float_or_null, level: question, source: 'null = no share; 0 on an E1 track gives the share of sites in the A compartment (positive E1, Lieberman-Aiden et al. 2009 sign convention)'}
   reference_condition: {default: null, type: str_or_null, level: question, source: 'the control the condition-mean profiles are compared with; null = no difference table'}
+  compare_to: {default: null, type: str_or_list, level: question, source: 'a site set (or sets) of this call whose centre change is subtracted from each other set''s (a named comparison set, as a question that asks for set A against set B); null = the centre and flank readings only'}
+  permutation:
+    default: circular_shift
+    choices: [circular_shift, none]
+    level: convention
+    source: 'genomic_objects_not_independent (regioneR-style circular shift): every site set moved along each chromosome by one random offset per draw (wrapping), the track fixed; only with reference_condition'
+    alternatives: {none: 'only the library-pair range: for a quick look; it says nothing about how much the change depends on which sites were taken'}
+  bootstrap_blocks: {default: arms, choices: [arms, chrom], level: convention}
+  permutations: {default: 1000, type: int, level: convention}
+  seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and the block resamples, for reproducibility only'}
 limits:
   - The window grid is anchored at each site, not at the track's bins (deepTools); a window straddling two bins mixes them by bases.
-  - Sites close together share windows; the profile is a mean over sites, not over independent units, and has no interval. Condition tests go over samples (the summary's center).
+  - Sites close together share windows; the profile is a mean over sites, not over independent units.
+  - The shift moves each set as a whole (its sites keep their spacing and widths, sets keep their relative layout) and wraps at the track's chromosome end; it keeps each chromosome's share of sites, so a chromosome-wide change of the track is in the null. Sites moved into regions the track does not cover have no value there.
   - The difference table subtracts condition means of the sample profiles; with registered pairs the mean of paired differences is the same number when every sample has its pair.
   - bigWig tracks are not read; give a bedGraph or a per-bin table.
   - With support every_sample a site missing in one sample is left out of every sample at that position; adding a sample can change the others' profiles.
 reference: 'deepTools computeMatrix 3.5.5 (heatmapper.coverage_from_big_wig and coverage_from_array: per-base values, masked mean per window, body pieces by numpy linspace, minus-strand rows reversed) on a bigWig of the track; the golden runs computeMatrix itself.'
 sources:
   - Ramirez F. et al. 2016, Nucleic Acids Res 44:W160-W165 (deepTools2 computeMatrix, plotProfile)
-migrated_from: {file: none, note: new measure (dev-set design block A); the old library had no site meta-profile of a per-bin track}
+migrated_from: {file: none, note: 'new measure (dev-set design block A); the old library had no site meta-profile of a per-bin track. Pilot 11-28: block-bootstrap interval and position-preserving permutation test of the contrast (arm intervals, circular-shift p_perm, vs_permuted); in recorded analyses every run resampled sites by hand around this table'}
 golden:
   - post-release/decompile-plan/migration/golden/site_track_profile

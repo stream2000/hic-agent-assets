@@ -1,5 +1,9 @@
 name: tadcompare_boundary_classes
 title: TADCompare boundary classes between two contact maps
+family: domains_and_boundaries
+aspect: change_type
+question: 'How each boundary changes between two maps or conditions: unchanged, shifted, merged, split, strength changed or complex (the retention measures say only kept or not).'
+not_for: 'Shared and specific counts over replicates (boundary_consensus_retention) or a per-boundary test over the design (boundary_per_boundary_change).'
 says: >-
   Runs Bioconductor TADCompare on raw cis contacts and reports the package class and spectral scores for each
   returned boundary. Counts and shares use the returned rows as the denominator. Select two maps in order
@@ -22,7 +26,7 @@ outputs:
     columns: {condition_a: matrix 1 condition, condition_b: matrix 2 condition, chrom: chromosome, Boundary: package boundary coordinate in bp, Type: package class, Differential: package label, Enriched_In: package map label, Gap_Score: package gap score, TAD_Score1: matrix 1 score, TAD_Score2: matrix 2 score}
   counts: {file: type_counts.tsv, columns: {Type: package class, Count: returned rows, share: fraction of all returned rows, n_boundaries: all returned rows}}
 summary: null
-cost: {cores: 1, minutes_per_sample_100kb: 2}
+cost: {cores: 8, minutes_per_sample_100kb: 2}
 parameters:
   resolution: {default: nearest, nearest: {target: 50000}, type: int, level: question, source: 'TADCompare 1.20.0 vignette, 50 kb worked example and the old library target: the shared layer nearest 50 kb'}
   chroms: {default: all, level: question, source: 'old pooled operator uses the intersection of map chromosomes when no list is given'}
@@ -39,6 +43,11 @@ reference: 'Port of sets/core/operators/tadcompare_boundaries.R at compile-final
 sources:
   - Cresswell K.G. and Dozmorov M.G. 2020, Frontiers in Genetics 11:158
   - Bioconductor TADCompare 1.20.0, Input_Data and Running TADCompare vignettes
-migrated_from: {file: sets/core/measures/tadcompare_boundary_classes.yaml, tag: compile-final-20261126}
+migrated_from:
+  file: sets/core/measures/tadcompare_boundary_classes.yaml
+  tag: compile-final-20261126
+  changes:
+    - 'chromosomes scored in parallel on the job''s cores (R parallel mclapply, cost cores 8; 11-28): the serial loop took 38 min for two pooled 7-map conditions at 50 kb on 22 autosomes; tables unchanged (classes, positions and labels identical to a direct TADCompare run, scores within 2e-4: golden post-release/decompile-plan/migration/golden/boundary_comparison)'
 golden:
   - post-release/decompile-plan/migration/fix-round/methods/golden/tadcompare
+  - post-release/decompile-plan/migration/golden/boundary_comparison

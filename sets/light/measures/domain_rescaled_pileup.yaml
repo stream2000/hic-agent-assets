@@ -1,5 +1,9 @@
 name: domain_rescaled_pileup
 title: Aggregate rescaled map of a set of domains (observed/expected)
+family: domains_and_boundaries
+aspect: within_domain
+question: 'The average picture of a domain set rescaled to one size, with its inside and flank observed over expected, per map.'
+not_for: 'Per-domain values or tests: domain_strength, object_change.'
 says: >-
   One map's aggregate domain picture: every domain of the set, with rescale_flank domain sizes of flank on each side,
   rescaled to one square of rescale_size bins and the windows averaged as observed over expected (coolpup.py 1.1.0

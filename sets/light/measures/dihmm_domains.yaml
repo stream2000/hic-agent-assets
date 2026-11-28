@@ -1,5 +1,9 @@
 name: dihmm_domains
 title: Dixon DI-HMM domains and boundaries
+family: domains_and_boundaries
+aspect: call
+question: 'Where the domains of one map are by the directional bias of contacts (Dixon''s DI-HMM): a second caller to set beside the insulation boundaries.'
+not_for: 'Boundary sharing or change between conditions: give its calls to boundary_consensus_retention or boundary_retention (calls=).'
 says: >-
   Fits a three-state mixture HMM to the raw directionality index separately on each chromosome. It selects the
   mixture count by relative AIC, ranks states by observed DI, and calls domains from downstream and upstream

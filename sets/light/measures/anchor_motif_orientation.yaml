@@ -1,5 +1,9 @@
 name: anchor_motif_orientation
 title: CTCF motif orientation at loop anchors (convergent, tandem, divergent)
+family: loops
+aspect: motif_orientation
+question: 'How the CTCF motifs at each loop''s two anchors are oriented (convergent, tandem, divergent), and the share of each class.'
+not_for: 'Any site set at the anchors: anchor_overlap.'
 says: >-
   For each loop set (a fixed set, or each sample's own calls): the strand of the CTCF motif (JASPAR MA0139.1) at each
   anchor, read from the FIMO sites (p < 1e-4) inside the ChIP-seq peaks the anchor overlaps (the anchor widened by one

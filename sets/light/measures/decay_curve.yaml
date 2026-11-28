@@ -1,8 +1,12 @@
 name: decay_curve
 title: Contact decay curve P(s) and its derivative
+family: contact_decay
+aspect: curve
+question: 'How contact probability falls with distance in each map, P(s) and its slope, and where the slope peaks above its noise.'
+not_for: 'One slope over a distance range (decay_slope) or the share of contacts per distance band (decay_ratio).'
 says: >-
   Contact probability against genomic distance, P(s), of one map, and its local log-log slope; P(s) falls with
-  distance and a slope closer to 0 means contacts fall off more slowly there. The first screen gives, for the slope and
+  distance and a slope closer to 0 means contacts fall off more slowly there. The per-sample values table gives, for the slope and
   for P(s) itself on balanced and on raw counts, the local maximum that stands highest above the curve's own scatter:
   where it is and its prominence over noise. Slopes over fixed distance ranges are decay_slope.
 read_first:
@@ -41,7 +45,7 @@ parameters:
     level: question
     source: 'every chromosome of the map; the combined curve weights chromosomes by valid pixels, so small contigs add little'
     alternatives: {autosomes: 'when sex chromosomes differ between the samples compared (sex, X inactivation, aneuploidy)'}
-  weight: {default: weight, type: str, level: convention, source: stored ICE weights (cooler balance)}
+  weight: {default: weight, type: str, level: convention, source: stored ICE weights (cooler balance), alternatives: {NONE: }}
   bins_per_decade: {default: 10, type: int, level: locked, source: 'cooltools 0.7.0 logbin_expected bins_per_order_magnitude default'}
   ignore_diags: {default: 2, type: int, level: convention, source: 'cooltools 0.7.0 expected_cis default and cooler balance default'}
   derivative_smoothing_sigma: {default: 1.3, type: float, level: convention, source: 'cooltools contacts_vs_distance tutorial (der_smooth_function_combined = robust_gauss_filter sigma 1.3)', alternatives: {0: 'no smoothing, to see the raw slope steps (noisier maxima)'}}
@@ -51,12 +55,12 @@ parameters:
     default: local_maxima
     choices: [local_maxima, derivative_remark, ps_peak]
     level: question
-    source: 'list every local maximum with its prominence and name none; the first screen gives the most prominent of each curve in every reading'
+    source: 'list every local maximum with its prominence and name none; the per-sample values table gives the most prominent of each curve in every reading'
     alternatives: {derivative_remark: 'when the question reads the slope maximum as the typical size of extruded loops (interphase, cohesin perturbations): names one maximum in peaks.tsv', ps_peak: 'when P(s) itself rises again at some distance, as the second diagonal of mitotic chromosomes: names one per counts in ps_peaks.tsv'}
-  peak_range: {default: null, type: list, level: question, source: 'null = every supported log bin; [low_bp, high_bp] chooses which maxima are listed and named, including the first screen. A P(s) maximum''s prominence and noise are measured on the whole curve, so they do not change with the range'}
+  peak_range: {default: null, type: list, level: question, source: 'null = every supported log bin; [low_bp, high_bp] chooses which maxima are listed and named, including those in the per-sample values table. A P(s) maximum''s prominence and noise are measured on the whole curve, so they do not change with the range'}
   peak_mode: {default: local, choices: [local, global], level: convention, source: 'a peak is a strict interior local maximum', alternatives: {global: 'when the highest slope anywhere is wanted, the ends of the range included'}}
-  peak_selection: {default: reliable, choices: [reliable, highest], level: convention, source: 'library: peaks.tsv names the highest maximum whose prominence is at least reliability_factor x the noise (the highest one when none is)'}
-  reliability_factor: {default: 3.0, type: float, level: convention, source: 'library (no field standard): the multiple of the robust slope noise used by peak_selection reliable and the reliable column; the first screen gives the ratio itself'}
+  peak_selection: {default: reliable, choices: [reliable, highest], level: convention, source: 'library: peaks.tsv names the highest maximum whose prominence is at least reliability_factor x the noise (the highest one when none is)', alternatives: {highest: 'the highest maximum in peak_range whatever its prominence over noise; read prominence_over_noise in maxima.tsv before using it'}}
+  reliability_factor: {default: 3.0, type: float, level: convention, source: 'library (no field standard): the multiple of the robust slope noise used by peak_selection reliable and the reliable column; the per-sample values table gives the ratio itself'}
   ps_counts:
     default: [balanced, raw]
     type: list
@@ -67,7 +71,7 @@ parameters:
     alternatives: {true: 'cumulative.tsv: the share of raw cis contacts at each bin separation or less (a cumulative contact-distance distribution), from the stored counts of every diagonal'}}
   ps_bin_ratio: {default: 1.12, type: float, level: convention, source: 'Gibcus et al. 2018 Methods (geometric distance bins of ratio 1.12)'}
   ps_min_nvalid: {default: 200, type: float, level: convention, source: 'cooltools 0.7.0 logbin_expected min_nvalid default'}
-  ps_step_share: {default: 0.01, type: float, level: convention, source: 'library: a P(s) maximum where at least 1% of the pooled pairs sit on chromosomes ending inside the neighbouring bins is a step of the pooled curve, not a feature; such maxima are left out of the first screen and never reliable'}
+  ps_step_share: {default: 0.01, type: float, level: convention, source: 'library: a P(s) maximum where at least 1% of the pooled pairs sit on chromosomes ending inside the neighbouring bins is a step of the pooled curve, not a feature; such maxima are left out of the per-sample values table and never reliable'}
   ps_noise_window: {default: 15, type: int, level: convention, source: 'library: local noise of log P(s) from third differences in +-15 bins around the maximum on the whole curve, the 5 core bins left out; robust scale MAD / 0.6745 (Hampel 1974) of the third differences, whose variance is 20 times the point variance for independent scatter (difference-based variance estimation, Hall, Kay & Titterington 1990)'}
 limits:
   - The slope and its maxima are noisy at shallow depth; read prominence_over_noise, and compare samples of similar depth.

@@ -313,11 +313,6 @@ def nonconverged_chroms(clr, attrs):
     return chroms
 
 
-def _rebalance(clr, nproc, store_name, params):
-    """ICE `clr` (a writable copy) into `store_name` with `params`; a cis-only fit reads only the cis pixels."""
-    return balance_copy(clr, nproc, store_name, **params)
-
-
 RETRY_MAX_ITERS = 1000
 
 
@@ -327,11 +322,31 @@ def _outside_nuclear(clr):
     return [c for c in clr.chromnames if c not in nuclear]
 
 
+def _stored_start(clr, weight, attrs):
+    """The stored weights on the unrescaled ICE scale, as cooler balance x0 (bins without a weight start at one), or
+    None when the column records no scale to undo."""
+    if 'scale' not in attrs:
+        return None
+    bins = clr.bins()[:][['chrom', weight]]
+    values = bins[weight].to_numpy(float)
+    scale = np.asarray(attrs['scale'], dtype=float)
+    if scale.shape == (len(clr.chromnames),):
+        scale = scale[bins.chrom.cat.codes.to_numpy()]
+    elif scale.ndim != 0:
+        return None
+    if attrs.get('rescale_marginals', True):
+        values = values * np.sqrt(scale)
+    good = np.isfinite(values) & (values > 0)
+    return np.where(good, values, 1.0)
+
+
 def prepare_weights(clr, weight, chroms, work, nproc=1, *, recover=True, cis_fallback=True, scope=None):
     """Use valid weights or try ICE on a writable copy of this exact cooler layer.
 
     The retries, in order, until one converges with usable weights in `chroms`:
     1. the scope and settings recorded on the weight column (cooler defaults for the others, 200 iterations);
+       A stored cis-only (or trans-only) scope is fitted once with up to RETRY_MAX_ITERS iterations instead (the same
+       weights when the recorded cap would have converged);
     2. genome-wide with the contigs outside the nuclear chromosomes masked (chrY, chrM, unplaced contigs: cooler
        balance --blacklist; their bins get no weight) and up to RETRY_MAX_ITERS iterations (cooler's default is 200;
        ICE stops at its tolerance, so the cap only bounds the time of a fit that has not converged). A sparse chrY
@@ -389,22 +404,32 @@ def prepare_weights(clr, weight, chroms, work, nproc=1, *, recover=True, cis_fal
                 if cis_fallback:
                     plan.append(('cis-only', cis_params, []))
             elif raised > int(params['max_iters']):
-                plan.append((stored_scope, dict(params, max_iters=raised), []))
+                # the same settings with more iterations replace the first attempt: ICE stops at its tolerance, so a
+                # fit that converges within the recorded cap gives the same weights with the raised cap, and one that
+                # does not would be fitted again anyway
+                plan[-1] = (stored_scope, dict(params, max_iters=raised), [])
         bins = fixed.bins()[['chrom']][:]
         attempts, chosen = [], None
+        start = _stored_start(clr, weight, attrs) if available and valid else None
         for i, (attempt_scope, settings, masked) in enumerate(plan):
             column = f'{store_name}__attempt{i}'
             options = dict(settings)
             if masked:
                 options['blacklist'] = np.flatnonzero(bins.chrom.isin(masked).to_numpy())
+            # a retry in the stored scope and settings continues from the stored weights (cooler balance x0): ICE has
+            # one fixed point for a given bin filter, so it ends at the same weights within its tolerance, and the
+            # chromosomes that had converged stop after one or two passes
+            warm = start is not None and attempt_scope == stored_scope and not masked
             print(f'Rebalancing {weight!r} ({reason}): {attempt_scope} ICE, up to {settings["max_iters"]} iterations'
-                  + (f', {", ".join(masked)} masked' if masked else '') + '.', flush=True)
-            stats = _rebalance(fixed, nproc, column, options)
+                  + (f', {", ".join(masked)} masked' if masked else '')
+                  + (', starting from the stored weights' if warm else '') + '.', flush=True)
+            stats = balance_copy(fixed, nproc, column, x0=start if warm else None, **options)
             fixed = cooler.Cooler(str(copy))
             ok = usable(fixed.bins()[:][['chrom', column]], column)
             converged = bool(np.all(stats['converged']))
             attempts.append({'scope': attempt_scope, 'max_iters': int(settings['max_iters']), 'masked': masked,
-                             'converged': converged, 'usable': ok, 'column': column, 'settings': settings})
+                             'converged': converged, 'usable': ok, 'column': column, 'settings': settings,
+                             'start': 'stored weights' if warm else 'ones'})
             if ok and converged:
                 chosen = attempts[-1]
                 break
@@ -424,7 +449,8 @@ def prepare_weights(clr, weight, chroms, work, nproc=1, *, recover=True, cis_fal
         scope_used = chosen['scope']
         facts = {'reason': reason, 'settings': chosen['settings'], 'scope': scope_used, 'path': str(copy),
                  'used': fixed_valid or not valid, 'stored_nonconverged_chromosomes': original_bad,
-                 'attempts': [{k: a[k] for k in ('scope', 'max_iters', 'masked', 'converged', 'usable')} for a in attempts]}
+                 'attempts': [{k: a[k] for k in ('scope', 'max_iters', 'masked', 'converged', 'usable', 'start')}
+                              for a in attempts]}
         if chosen['masked']:
             facts['masked_chromosomes'] = list(chosen['masked'])
         failed = [a for a in attempts if a is not chosen]
@@ -509,7 +535,7 @@ def _merge_rows(task):
     """(bin1, bin2, count) of rows [lo, hi): every member's pixels of these rows summed per bin pair."""
     import h5py
 
-    uris, lo, hi, nbins = task
+    uris, lo, hi, nbins, cis_end = task
     bin1, bin2, count = [], [], []
     for uri in uris:
         path, _, group = uri.partition('::')
@@ -518,20 +544,26 @@ def _merge_rows(task):
             offsets = grp['indexes/bin1_offset']
             start, stop = int(offsets[lo]), int(offsets[hi])
             if stop > start:
-                bin1.append(grp['pixels/bin1_id'][start:stop])
-                bin2.append(grp['pixels/bin2_id'][start:stop])
-                count.append(grp['pixels/count'][start:stop])
+                b1, b2, c = (grp[f'pixels/{k}'][start:stop] for k in ('bin1_id', 'bin2_id', 'count'))
+                if cis_end is not None:
+                    # cis pixels only: bin2 on bin1's chromosome (upper triangle, so bin1 <= bin2 < its chromosome end)
+                    keep = b2 < cis_end[b1]
+                    b1, b2, c = b1[keep], b2[keep], c[keep]
+                bin1.append(b1)
+                bin2.append(b2)
+                count.append(c)
     if not bin1:
         empty = np.empty(0, dtype=np.int64)
-        return empty, empty, empty
+        return empty, empty, empty, 0
     key = np.concatenate(bin1).astype(np.int64) * nbins + np.concatenate(bin2).astype(np.int64)
     values = np.concatenate(count).astype(np.int64)
+    read = int(values.sum())
     order = np.argsort(key, kind='stable')   # each member's rows are already sorted: a merge of sorted runs
     key = key[order]
     first = np.flatnonzero(np.r_[True, key[1:] != key[:-1]])
     sums = np.add.reduceat(values[order], first) if len(first) else values[:0]
     key = key[first]
-    return key // nbins, key % nbins, sums
+    return key // nbins, key % nbins, sums, read
 
 
 def _merge_blocks(uris, nbins):
@@ -553,9 +585,17 @@ def _merge_blocks(uris, nbins):
     return list(zip(edges[:-1], edges[1:])), int(total[-1]) if nbins else 0
 
 
-def _merge_parallel(inputs, out_path, nproc):
+def _cis_ends(clr):
+    """For every bin, the first bin id after its chromosome (cis pixels of row i have bin2 < this)."""
+    offsets = clr.open('r')['indexes/chrom_offset'][:].astype(np.int64)
+    return np.repeat(offsets[1:], np.diff(offsets))
+
+
+def _merge_parallel(inputs, out_path, nproc, cis_only=False):
     """Sum the members' integer pixels over one bin table: blocks of rows are summed in `nproc` spawned workers and
-    written in row order, so the pixels are those of `hictk merge --count-type int` (int32 counts) at any nproc."""
+    written in row order, so the pixels are those of `hictk merge --count-type int` (int32 counts) at any nproc.
+    cis_only: only the cis pixels are summed and written (the pool of a cis-only balancing: its fit and every reading
+    of it use cis pixels only)."""
     import cooler
 
     uris = [clr.filename if clr.root == '/' else clr.uri for _, clr in inputs]
@@ -563,13 +603,16 @@ def _merge_parallel(inputs, out_path, nproc):
     nbins = int(first.info['nbins'])
     bins = first.bins()[:][['chrom', 'start', 'end']]
     blocks, n_input = _merge_blocks(uris, nbins)
-    tasks = [(uris, lo, hi, nbins) for lo, hi in blocks]
-    print(f'Merging {n_input:,} input pixels in {len(tasks)} row blocks over {nproc} processes.', flush=True)
+    cis_end = _cis_ends(first) if cis_only else None
+    tasks = [(uris, lo, hi, nbins, cis_end) for lo, hi in blocks]
+    print(f'Merging {n_input:,} input pixels in {len(tasks)} row blocks over {nproc} processes'
+          + (' (cis pixels only)' if cis_only else '') + '.', flush=True)
     limit = np.iinfo(np.int32).max
-    state = {'done': 0, 'last': time.time()}
+    state = {'done': 0, 'last': time.time(), 'read': 0}
 
     def frames(results):
-        for bin1, bin2, sums in results:
+        for bin1, bin2, sums, read in results:
+            state['read'] += read
             if len(sums) and int(sums.max()) > limit:
                 raise OverflowError('a pooled pixel count exceeds int32')
             state['done'] += 1
@@ -596,9 +639,10 @@ def _merge_parallel(inputs, out_path, nproc):
             cooler.create_cooler(str(out_path), bins, frames(ordered(pool)), **kwargs)
     else:
         cooler.create_cooler(str(out_path), bins, frames(map(_merge_rows, tasks)), **kwargs)
+    return state['read']
 
 
-def _merge_pool(inputs, out_path, fast_merge, nproc=1):
+def _merge_pool(inputs, out_path, fast_merge, nproc=1, cis_only=False):
     """Sum the members' raw pixels (one bin table). Integer symmetric coolers: a row-block merge over `nproc` processes
     (nproc > 1) or hictk's streaming merger (nproc 1), checked against the members' bin count and total contacts; cooler
     otherwise and as the fallback."""
@@ -609,13 +653,26 @@ def _merge_pool(inputs, out_path, fast_merge, nproc=1):
     dtypes = [clr.pixels()[:0]['count'].dtype for _, clr in inputs]
     nbins = inputs[0][1].info['nbins']
     expected = sum(clr.info['sum'] for _, clr in inputs)
+    integer = all(is_integer_dtype(dtype) and dtype.itemsize <= 4 and clr.binsize and clr.storage_mode == 'symmetric-upper'
+                  for (_, clr), dtype in zip(inputs, dtypes))
+    if fast_merge and integer and int(nproc) > 1 and cis_only:
+        with tempfile.TemporaryDirectory(prefix='merge-', dir=Path(out_path).parent) as stage:
+            candidate = Path(stage) / 'merged.cool'
+            try:
+                read = _merge_parallel(inputs, candidate, int(nproc), cis_only=True)
+                merged = cooler.Cooler(str(candidate))
+                # every row of every member is in one block, so `read` is the members' cis contacts
+                if merged.info['nbins'] == nbins and merged.info['sum'] == read:
+                    candidate.replace(out_path)
+                    return 'row blocks, cis pixels only'
+                print('The cis row-block merge did not reproduce the members\' bins and cis contacts.', flush=True)
+            except (OSError, KeyError, ValueError, OverflowError) as exc:
+                print(f'The cis row-block merge failed: {exc}', flush=True)
 
     def checked(path):
         merged = cooler.Cooler(str(path))
         return merged.info['nbins'] == nbins and merged.info['sum'] == expected
 
-    integer = all(is_integer_dtype(dtype) and dtype.itemsize <= 4 and clr.binsize and clr.storage_mode == 'symmetric-upper'
-                  for (_, clr), dtype in zip(inputs, dtypes))
     if fast_merge and integer and int(nproc) > 1:
         with tempfile.TemporaryDirectory(prefix='merge-', dir=Path(out_path).parent) as stage:
             candidate = Path(stage) / 'merged.cool'
@@ -818,10 +875,6 @@ def _chrom_subset(clr, kept, path):
 
 def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes):
     import cooler
-    merge_timer = Timer()
-    print(f'Merging raw pixels from {len(members)} maps', flush=True)
-    merge_tool = _merge_pool(inputs, out_path, fast_merge=initialize_from_members, nproc=nproc)
-    merge_seconds = merge_timer.seconds()
     members_with_weights = [(m, clr, weight_attrs(clr, weight)) for m, clr in inputs]
     attrs = members_with_weights[0][2]
     kw = {k: attrs[k] for k in BALANCE_KEYS if k in attrs and attrs[k] is not None}
@@ -833,6 +886,14 @@ def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_m
         kw['cis_only'] = cis_only
         kw.pop('trans_only', None)
         notes.append(scope_note)
+    merge_timer = Timer()
+    print(f'Merging raw pixels from {len(members)} maps', flush=True)
+    merge_tool = _merge_pool(inputs, out_path, fast_merge=initialize_from_members, nproc=nproc,
+                             cis_only=bool(kw.get('cis_only')))
+    merge_seconds = merge_timer.seconds()
+    if 'cis pixels only' in merge_tool:
+        notes.append('The pool is balanced per chromosome (cis-only), so only its cis pixels were summed and stored '
+                     '(the fit and every reading of the pooled map use cis pixels only).')
     clr = cooler.Cooler(str(out_path))
     kw['max_iters'] = int(max_iters)
     start, used = _pool_initial_weights(members_with_weights, weight, kw) if initialize_from_members else (None, [])
@@ -855,7 +916,8 @@ def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_m
                            'converged': converged, 'nonconverged_chromosomes': nonconverged_chroms(clr, stats),
                            'max_iters': int(max_iters), 'balance_processes': int(nproc), 'initial_weight_members': used,
                            'merge_tool': merge_tool, 'merge_seconds': merge_seconds, 'balance_seconds': balance_seconds,
-                           'balance_pixels': 'cis only' if compact_cis else 'all'}, notes
+                           'balance_pixels': 'cis only' if compact_cis else 'all',
+                           'pooled_pixels': 'cis only' if 'cis pixels only' in merge_tool else 'all'}, notes
 
 
 def balance_with(clr, nproc, **kwargs):

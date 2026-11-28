@@ -4,6 +4,9 @@ A measure is a YAML definition (`measures/<name>.yaml`) and a recipe (`recipes/<
 registered image (`images.yaml`) and is called by hicrun (`hic measure` / `hicrun.measure`). There is no plan or
 compile step. A verified query (`queries/<name>.yaml` + `.py`) composes measures in plain Python.
 
+Why a measure looks the way it does (the design rules, the goal each serves, what they have measurably bought and
+what is still open) is explained in [MEASURE-DESIGN.md](MEASURE-DESIGN.md).
+
 ## Recipe protocol
 
 ```python
@@ -22,7 +25,8 @@ write_result(job, tables={'<output name>': out / 'x.tsv'}, files={'plot': out / 
     sample) gets the dict `{name: path}` as given, in every job; any other dict given to a per-sample measure is
     one file per sample label. An input whose description says `optional` may be left out.
 - `facts`: what a reader must know to trust the numbers, for example dropped regions, weights, axis choices or
-  tool versions. `notes`: the same facts as short sentences. They appear under "Facts to read" in the card.
+  tool versions. `notes`: the same facts as short sentences. They appear under "Facts" in the call's run log entry
+  (merged across samples when only numbers and sample names differ) and under "Facts to read" on the measure card.
 - Write tables as TSV with a header. A per-sample summary table has one row, and its columns are listed under
   `summary.columns`. hicrun merges those columns into `values.tsv` (one row per sample) for `compare`.
 - No verdict words in tables or notes (no "significant", "changed", "stronger"). Comparisons belong to
@@ -58,7 +62,8 @@ parameters:
     level: locked | convention | question    # locked = part of what is measured; convention = has an outside source,
                                               # changeable with a reason; question = the caller chooses for the question
     source: <paper (author year, where) or tool (name version, where) or library reason>
-    alternatives: {<value>: <source and when to use it>}
+    alternatives: {<value>: <source and when to use it>}   # a value with no text takes the shared text
+    says: <optional: a caution about this parameter in this measure>
 limits: [<what the number does not measure, known biases>]
 depth_sensitive:                  # optional: the numbers follow sequencing depth (counts or sets of called features)
   draws: 1                        # equal-depth draws by default when the compared depths differ (0 = on request only)
@@ -70,7 +75,17 @@ inputs_at: {<input>: {<input param>: <own param>}}   # optional: the measure own
 sources: [<papers and tools>]
 migrated_from: {file: sets/core/measures/<old>.yaml, tag: compile-final-20261126, changes: [<each change from the old default or logic, with the reason>]}
 golden: [<reference directory>]   # the direct standard-tool run this measure is checked against
+methods: [<method note>]          # optional: the cross-cutting decisions (methods/) this measure applies
 ```
+
+Parameters are explained where the caller reads them: `hic describe` prints the question-level parameters first,
+each with its source and the text of every value it accepts. A name that means the same in every measure (`chroms`,
+`weight`, `resolution`, `view`, ...) is explained once in `parameters.yaml`; describe uses that text wherever a
+measure has none of its own, so write your own only where the meaning differs. Declare the values a parameter
+accepts (`choices`, or `alternatives` keys; `{NONE: }` takes the shared text) and give each a sentence saying when to
+use it and what the wrong choice does to the numbers. A lesson learnt from a wrong default belongs in that sentence;
+`migrated_from` keeps its history. `checks/check_param_guidance.py` fails on a parameter without a level and on a
+declared value without text.
 
 `golden` entries are paths relative to the lab's golden-reference root (for example
 `graduation/core-set/C/references/<name>` or `post-release/decompile-plan/migration/golden/<measure>`). The root is
@@ -79,18 +94,72 @@ not read `golden`; it tells a maintainer where the reference run lives. Write no
 
 Runtime conventions (hicrun, not the recipe):
 - `resolution` may default to `finest` (finest shared layer, `finest.min`), `coarsest`, or `nearest` with
-  `nearest: {target: <bp>}` (the shared layer nearest the target); the card states what it resolved to.
-- Every measure that reads maps gets a first-screen `Depth` line (map_depth: total and cis contacts, map resolution,
-  depth ratio) and `cis_contacts` in values.tsv; do not count contacts in the recipe for that.
+  `nearest: {target: <bp>}` (the shared layer nearest the target); the run log entry states what it resolved to.
+- Every measure that reads maps gets the depth ratio in its run log entry's status and a `Depth` line on its measure
+  card (map_depth: total and cis contacts, map resolution, depth ratio) and `cis_contacts` in values.tsv; do not count contacts in the recipe for that.
 - `depth_sensitive` with `draws: 1` makes hicrun redo the measure on maps drawn to the lowest cis contacts
   (map_draw) when the compared depths differ, and add `<column>_equal_depth` beside the summary columns. A recipe
   that wants the same draw inside one job can call `_maps.equal_depth_maps`.
 - `inputs_at` makes hicrun redo a given result whose setting differs from the measure's own (for example insulation
-  tracks at another window), as the same jobs of the same measure, so they are cached and shared; the first screen
-  says what was made again and how to compare at the given setting. The recipe still checks tables given as paths.
+  tracks at another window), as the same jobs of the same measure, so they are cached and shared; the run log
+  entry says what was made again and how to compare at the given setting. The recipe still checks tables given as paths.
 - Units: group inputs carry `unit` and `unit_basis` per sample; with no unit registered each library is a unit and
   `unit_basis` says so. A recipe that tests over units writes `p_counts` (what n counts) beside its p.
-- A p or q that counts bins, genes, regions or shifts is declared in `p_counts`; the card prints it.
+- A p or q that counts bins, genes, regions or shifts is declared in `p_counts`; the run log entry prints it.
+
+## Method notes
+
+A method note (`methods/<name>.yaml`) settles, once and with its reason, a decision that applies across measures and
+that analyses kept re-deciding on their own: which test to read, what the usual test assumes, what to do about it. It
+removes the doubt that made each analysis write its own version. Write one when the same question comes up in several
+measures and recorded runs answered it differently each time; not for one measure's caution (that is `read_first`)
+or one parameter (that is `parameters.yaml`).
+
+```yaml
+name: <plain_name>                  # the decision in plain words: genomic_objects_not_independent
+title: <the decision in one line>
+says: <the problem in one paragraph, in the field's words>
+approach: [<the settled approach: the field's usual reading first, what stands beside it, the defaults>]
+report: <which reading to report and why, one sentence; the asset definition page prints it>
+deviate: [<when the analyst may do otherwise, and what to say then>]
+user_says: [<phrases that should reach it in hic find>]
+sources: [<papers and tools>]
+```
+
+Each measure or query that applies the note declares `methods: [<name>]`; its asset definition page then prints one line
+naming the note and the reading to report (what a job finds about it, `facts.method_flags`, goes into the run log
+entry), and `hic describe <name>` lists who applies
+it. `hic find` reaches a note by its name, title and user phrases (not its body), so it does not crowd out the
+measures on an analysis question. Keep a note well under a page; no dataset names, question ids or conclusions.
+
+## Families
+
+An analysis family (`families.yaml`) is one kind of analysis as this set has it: its standard sub-questions
+(`aspects`), in the order an analyst plans them, with a source for the breakdown and a two- or three-line `guide`.
+`hic find` appends the table of the family most of its results belong to (others by name), so an asset that answers another part
+of the same analysis is listed even when no word of the question matches it; `hic catalog [family]` prints them all.
+The table is built from the assets' own fields, so a new measure joins a family by writing them:
+
+```yaml
+family: <family>                    # a key of families.yaml
+aspect: <aspect>                    # the sub-question it answers (a query: the list of aspects it runs)
+also_in: <family>/<aspect>          # optional, at most one: listed in a second family's table too
+question: <one sentence>            # the scientific question it answers and how it differs from its neighbours
+not_for: <one sentence>             # what it does not answer, and which asset does
+```
+
+- `question` names the question in the field's words, against the assets under the same or neighbouring
+  sub-questions; no package names, input formats or implementation (they stay in `says`). `answers` is a query's
+  list of example questions and is not this field.
+- `not_for` names the nearest thing a reader might expect from it and the asset that does that.
+- Assets under one aspect are alternatives for that sub-question; different aspects complement each other. Add an
+  aspect to `families.yaml` only when an asset answers it.
+- Each line is at most 220 characters and find's page for a family's sub-question texts at most 12,000 characters
+  (`checks/check_families.py`): find prints both lines uncut on every hit, and the whole page has to fit what the
+  agent's client shows of one call.
+- Every query and measure of the set is placed. Give a new one these fields when it is added; extend a family (a new
+  aspect) before adding one, and add a family only for an analysis no family has and with more than one asset. An
+  asset with none of the fields keeps its old find line and is listed at the end of `hic catalog`.
 
 ## Migrating an old measure
 

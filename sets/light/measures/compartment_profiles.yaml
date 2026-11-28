@@ -1,5 +1,9 @@
 name: compartment_profiles
 title: Compartment profiles along one chromosome (plot)
+family: compartments
+aspect: view
+question: 'What several samples'' compartment tracks look like along one chromosome, as a picture and a table grouped by condition.'
+not_for: 'A number for track similarity or switching: e1_concordance.'
 says: >-
   A picture and a table of several samples' E1 tracks along one chromosome (or a window of it): one row per sample,
   grouped by condition, A (E1 > 0) red and B blue, with a baseline track on top when given.

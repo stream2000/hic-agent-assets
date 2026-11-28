@@ -1,11 +1,15 @@
 name: map_depth
 title: Contacts per sample and the finest bin size the map supports
+family: map_quality
+aspect: depth
+question: 'How many contacts each map holds (total, cis, trans), and the finest bin size it supports.'
+not_for: 'How the library is composed by distance (library_batches) or how alike replicates are (replicate_scc).'
 says: >-
   One row per sample: total, cis and trans raw contacts of its map, and its map resolution as Rao et al. 2014 define
   it: the smallest bin size at which at least 80 % of the bins hold at least 1,000 contacts (each contact counted in the
   bin of each of its two ends, cis and trans, as Juicer's calculate_map_resolution.sh counts read ends), searched over
   the bin sizes the file stores, coarse to fine. hicrun runs it by itself for every measure that reads maps and puts
-  the numbers on the card's first screen (Depth line) and cis_contacts into values.tsv; call it directly for the full
+  the depth ratio in its run log entry, the Depth line on its measure card and cis_contacts into values.tsv; call it directly for the full
   search and the per-size table.
 user_says: [sequencing depth, how deep is each library, number of contacts, cis contacts, total contacts, coverage,
   map resolution, is the depth enough for this resolution, depth ratio between samples]
@@ -32,7 +36,7 @@ parameters:
     default: 0
     type: int
     level: convention
-    source: 'old map_resolution searched every stored size, coarse to fine, stopping at the first that fails (0 = the same); the first-screen Depth line stops at the layer the reading measure reads, which bounds its cost by that measure''s own'
+    source: 'old map_resolution searched every stored size, coarse to fine, stopping at the first that fails (0 = the same); the Depth line stops at the layer the reading measure reads, which bounds its cost by that measure''s own'
   map_resolution: {default: true, type: bool, level: convention, source: 'old map_resolution (always computed); false counts contacts only'}
 limits:
   - 'The map resolution is the smallest stored bin size that passes, an upper bound: the true value lies between it and the next finer stored size (Juicer''s script steps by 50 bp). A .hic sample is read through its conversion at one bin size, so only that size is examined.'

@@ -11,12 +11,20 @@ mode by_compartment (per sample): inputs track (the sample's E1 table, or any cl
 mode by_switch (group): inputs tracks (per-sample E1 tables with their conditions), genes, values (optional);
   params reference, condition. Each condition's complete-replicate mean E1 (a bin missing in any member has no mean);
   classes <ref>-to-<cond> by the two signs; A-to-B vs A-to-A and B-to-A vs B-to-B.
+  classes consensus: a bin's class in a condition is A when every sample of the condition has E1 > 0 there, B when
+  every one has E1 < 0, and none when they disagree or one has no value (e1_concordance consensus_bins.tsv's rule); a
+  condition with one sample takes its sign.
+Spatial reading (_spatial.py, permutation=circular_shift): per test row, p_perm = the same auc against permutations
+circular shifts of the class track along each chromosome (genes keep their positions and values; each gene reads the
+class of the rotated bin it sits in), and the 95 % interval of median_difference and auc from resampling chromosome
+arms (bootstrap_blocks; whole chromosomes where the assembly has no arms table). Seeded by seed.
 Outputs: tests.tsv, gene_classes.tsv (every gene with its bin, class and value)."""
 import numpy as np
 import pandas as pd
 
 from _genes import class_test, gene_values, place_in_bins, read_genes, sign_class
 from _hic import Timer, read_job, write_result
+from _spatial import Rotation, arm_blocks, class_reading, dense_grid, headline, method_flags, off_centre
 
 KEY = ['chrom', 'start', 'end']
 
@@ -36,6 +44,58 @@ def attach(genes, bins_table):
     return g.merge(bt, on=['chrom', 'bin_start'], how='left'), dropped
 
 
+def consensus_class(frame):
+    """A / B when every column is > 0 / < 0; None when they disagree or one is not finite (e1_concordance's rule)."""
+    v = frame.to_numpy(float)
+    ok = np.isfinite(v).all(axis=1)
+    pos, neg = (v > 0).all(axis=1), (v < 0).all(axis=1)
+    return np.where(ok & pos, 'A', np.where(ok & neg, 'B', None)).astype(object)
+
+
+def spatial(g, bins, tests, p, references, notes):
+    """Add the spatial reading to each test row: g = genes with chrom, tss, value, class, _row (row of `bins`);
+    bins = the class track in genome order with a 'class' column."""
+    if p.get('permutation', 'circular_shift') == 'none':
+        notes.append('permutation=none: no circular-shift p or block interval; p counts genes as independent')
+        return tests, {}
+    dense = dense_grid(bins.chrom, bins.start, bins.end)
+    gene_row, labels = g._row.to_numpy(int), bins['class'].to_numpy(object)
+    if dense is not None:                       # rotate the genome's bin grid: bins absent from the table move too
+        grid, row_of = dense
+        labels = np.full(len(grid), None, dtype=object)
+        labels[row_of] = bins['class'].to_numpy(object)
+        gene_row = np.where(gene_row >= 0, row_of[np.maximum(gene_row, 0)], -1)
+        rotation = Rotation(grid.chrom, grid.start)
+    else:
+        rotation = Rotation(bins.chrom.astype(str), bins.start)
+        notes.append('the class table has rows of uneven width: the shift moves whole rows (segments), not bp')
+    arms = references.get('arms') if p.get('bootstrap_blocks', 'arms') == 'arms' else None
+    block, names, kind = arm_blocks(g.chrom, g.tss, arms, notes)
+    draws, seed = int(p['permutations']), int(p['seed'])
+    rows = []
+    for row in tests:
+        b = '__rest__' if row['class_b'] == 'all other classes' else row['class_b']
+        extra = class_reading(g.value.to_numpy(float), gene_row, labels, rotation, block, row['class_a'], b,
+                              draws=draws, seed=seed)
+        rows.append({**row, **extra})
+    notes.append(headline('class track rotated, genes fixed', draws, kind, unit='genes'))
+    what = lambda r: f"{r['class_a']} vs {r['class_b']}"
+    notes.extend(off_centre(rows, what))
+    out = {'permutation': 'circular shift of the class track along each chromosome (bins rotated, genes fixed)',
+           'bootstrap_blocks': kind, 'permutations': draws, 'seed': seed}
+    flags = method_flags(rows, what)
+    if flags:
+        out['method_flags'] = flags
+    return rows, out
+
+
+def track_rows(g, bins):
+    """Each gene's row in `bins` (genome order), -1 when its bin is not in the track."""
+    index = pd.Series(np.arange(len(bins)), index=pd.MultiIndex.from_arrays([bins.chrom.astype(str), bins.start.astype(np.int64)]))
+    key = pd.MultiIndex.from_arrays([g.chrom.astype(str), g.bin_start.astype(np.int64)])
+    return index.reindex(key).fillna(-1).astype(int).to_numpy()
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -46,12 +106,15 @@ def main():
     facts, notes = {'genes': len(genes), 'genes_with_value': int(genes.value.notna().sum())}, []
     if p['mode'] == 'by_compartment':
         track = read_track(job['inputs']['track'], col)
+        track = track.drop_duplicates(KEY).sort_values(['chrom', 'start'], kind='stable').reset_index(drop=True)
+        if p['classes'] == 'sign':
+            track['class'] = sign_class(track[col]).astype(object)
+        else:
+            track['class'] = track[col].where(track[col].notna() & (track[col].astype(str) != ''), None).astype(object)
         g, dropped = attach(genes, track)
         if p['classes'] == 'sign':
-            g['class'] = sign_class(g[col])
             rows = [class_test(g, 'A', 'B')]
         else:
-            g['class'] = g[col].where(g[col].notna() & (g[col].astype(str) != ''), None)
             labels = sorted(x for x in g['class'].dropna().unique())
             rows = [class_test(g, lab, '__rest__') for lab in labels]
     elif p['mode'] == 'by_switch':
@@ -63,19 +126,36 @@ def main():
         for c in (ref, cond):
             if c not in frames:
                 raise ValueError(f'no E1 tracks of condition {c!r} (conditions: {list(frames)})')
-        means = {c: pd.concat(frames[c], axis=1).mean(axis=1, skipna=False) for c in (ref, cond)}
-        bins = pd.concat([means[ref].rename('reference_E1'), means[cond].rename('condition_E1')], axis=1).reset_index()
+        wide = {c: pd.concat(frames[c], axis=1) for c in (ref, cond)}
+        means = {c: wide[c].mean(axis=1, skipna=False) for c in (ref, cond)}
+        bins = pd.concat([means[ref].rename('reference_E1'), means[cond].rename('condition_E1')], axis=1)
+        if p['classes'] == 'consensus':
+            a, b = consensus_class(wide[ref].reindex(bins.index)), consensus_class(wide[cond].reindex(bins.index))
+        else:
+            a, b = sign_class(bins.reference_E1), sign_class(bins.condition_E1)
+        bins['class'] = np.array([f'{x}-to-{y}' if x is not None and y is not None else None for x, y in zip(a, b)],
+                                 dtype=object)
+        bins = bins.reset_index()
+        bins['chrom'] = bins.chrom.astype(str)
+        bins = bins.sort_values(['chrom', 'start'], kind='stable').reset_index(drop=True)
         g, dropped = attach(genes, bins)
-        a, b = sign_class(g.reference_E1), sign_class(g.condition_E1)
-        g['class'] = [f'{x}-to-{y}' if x is not None and y is not None else None for x, y in zip(a, b)]
         rows = [class_test(g, 'A-to-B', 'A-to-A', reference=ref, condition=cond),
                 class_test(g, 'B-to-A', 'B-to-B', reference=ref, condition=cond)]
         counts = g['class'].value_counts().to_dict()
         facts.update(members={c: [s.name for s in frames[c]] for c in (ref, cond)}, genes_per_class=counts)
-        notes.append(f'classes from the complete-replicate mean E1 of {ref} ({len(frames[ref])} maps) and {cond} '
-                     f'({len(frames[cond])} maps); a bin near E1 = 0 can change sign with sampling noise')
+        if p['classes'] == 'consensus':
+            notes.append(f'classes replicates agree on: A or B in every map of {ref} ({len(frames[ref])} maps) and of '
+                         f'{cond} ({len(frames[cond])} maps); {int(bins["class"].isna().sum())} bins where maps disagree '
+                         'or one has no value are left out')
+        else:
+            notes.append(f'classes from the complete-replicate mean E1 of {ref} ({len(frames[ref])} maps) and {cond} '
+                         f'({len(frames[cond])} maps); a bin near E1 = 0 can change sign with sampling noise')
     else:
         raise ValueError(f'mode is by_compartment or by_switch, got {p["mode"]!r}')
+    track_table = track if p['mode'] == 'by_compartment' else bins
+    g['_row'] = track_rows(g, track_table)
+    rows, spatial_facts = spatial(g, track_table, rows, p, job.get('references') or {}, notes)
+    facts.update(spatial_facts)
     pd.DataFrame(rows).to_csv(out / 'tests.tsv', sep='\t', index=False, float_format='%.10g')
     keep = [c for c in ['chrom', 'tss', 'strand', p['id_column'], 'gene_name', 'bin_start', 'class', 'value',
                         col, 'reference_E1', 'condition_E1'] if c in g]
@@ -83,7 +163,6 @@ def main():
     facts.update(genes_on_other_chromosomes=int(dropped), seconds=timer.seconds())
     if dropped:
         notes.append(f'{dropped} genes are on chromosomes the map does not have and are left out')
-    notes.append('p counts genes as independent; genes in one bin share their class, so read auc and the differences')
     write_result(job, tables={'tests': out / 'tests.tsv', 'gene_classes': out / 'gene_classes.tsv'}, facts=facts, notes=notes)
 
 

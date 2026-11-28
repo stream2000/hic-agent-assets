@@ -1,5 +1,9 @@
 name: hic_to_cool
 title: A .hic map at one bin size as a cooler (hictk convert, cooler ICE)
+family: map_quality
+aspect: preparation
+question: 'A .hic map at one bin size as a cooler, with its Juicer normalizations kept and ICE weights added.'
+not_for: 'Checking or recovering a cooler''s balancing weights: map_weights.'
 says: >-
   Converts one sample's .hic at one bin size to a cooler (hictk), keeps the .hic's SCALE, KR, GW_KR and VC vectors
   as weight columns (juicer_scale_mult, juicer_kr_mult, juicer_gw_kr_mult, juicer_vc_mult), and by default ICE-

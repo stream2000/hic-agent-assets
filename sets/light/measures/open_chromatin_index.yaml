@@ -1,5 +1,9 @@
 name: open_chromatin_index
 title: Open chromatin index (OCI) per window, distal percentage
+family: contact_decay
+aspect: local_distal
+question: 'Which windows have more distal relative to local contacts by the corrected open chromatin index (OCI), and each map''s distal percentage.'
+not_for: 'HOMER''s distal-to-local ratio and trans share: distal_local_ratio.'
 says: >-
   Per bin of one map, from raw counts, the distal contacts as a percentage of local plus distal contacts (by default
   local = cis, distal = trans), minus the chromosome median and minus the mean within a 20 Mb neighbourhood (the

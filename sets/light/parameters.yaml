@@ -1,0 +1,81 @@
+# Shared parameter definitions: one name, one meaning, written once.
+#
+# `hic describe` prints this text for a parameter of a measure or query whose own definition leaves it out: `says` (a
+# caution that holds wherever the name is used), `source`, and the text of each value the measure accepts. A measure
+# declares the values it accepts: `choices` (other than the default), or `alternatives` keys; a key written with no
+# text (`alternatives: {NONE: }`) takes the text below. The measure's own text always wins; write it only where the
+# meaning in that measure differs. Locked parameters are printed as their measure defines them.
+#
+# Agent-facing text: one short sentence per value, saying when to use it and what the wrong choice does to the
+# numbers, with the tool or paper it comes from. No definitions a Hi-C analyst already knows; no question ids, dataset
+# names, issue numbers or published conclusions (a measure's history stays in its migrated_from).
+# checks/check_param_guidance.py fails on a declared value with no text, a parameter with no level, and a name here
+# that no measure uses.
+
+resolution:
+  says: "a layer every compared sample stores ('finest' or 'coarsest' picks one); values at different resolutions are not comparable, and a layer finer than the Depth line's map resolution (Rao et al. 2014) is noisy"
+
+chroms:
+  says: 'a list of names selects exactly those ([chr19]; [chrXmat, chrXpat] for phased X)'
+  alternatives:
+    autosomes: 'numbered chromosomes only: X and Y copy number differs between the sexes, so samples of either sex stay comparable'
+    autosomes+X: 'when X is part of the question (X inactivation, dosage compensation) or all samples share one sex'
+    all_nuclear: 'autosomes and X (Z in birds): no Y, W, chrM or unplaced contigs'
+    all: 'every sequence of the map: chrY, chrM and contigs then enter genome-wide totals, trans baselines and means over chromosomes'
+
+weight:
+  says: 'a bins column of the map; read every compared map with the same one (values balanced differently are not comparable)'
+  alternatives:
+    weight: 'the stored ICE weights (cooler balance; Imakaev et al. 2012)'
+    NONE: 'the stored pixel values as they are: for a map whose stored values the authors already normalized (do not balance it again); on raw counts the coverage bias of each bin stays in the values'
+    juicer_scale_mult: "a .hic's own SCALE vector, carried by hic_to_cool (juicer_tools 1.22 default): to match an analysis built on Juicer SCALE"
+    juicer_kr_mult: "a .hic's own KR vector, carried by hic_to_cool (Knight-Ruiz; Rao et al. 2014): to match an analysis built on Juicer KR"
+    juicer_gw_kr_mult: "a .hic's own genome-wide KR vector, carried by hic_to_cool (Rao et al. 2014 subcompartments): when trans contacts are read on one scale"
+
+normalization:
+  alternatives:
+    weight: 'the stored ICE weights (cooler balance; Imakaev et al. 2012)'
+    NONE: 'raw counts: shows coverage bias; for display beside the balanced map, or a map whose values are already normalized'
+    auto: 'the first vector of the preferred list that every compared .hic stores, one for the whole call (the run log entry names it)'
+    SCALE: 'Juicer SCALE (juicer_tools 1.22 default)'
+    KR: 'Juicer Knight-Ruiz balancing (Rao et al. 2014; default of juicer_tools before 1.22): to match analyses built on KR, or a .hic without SCALE'
+    VC: 'Juicer vanilla coverage (Lieberman-Aiden et al. 2009), a one-pass row-sum scaling rather than a balancing: only to match an analysis that used it'
+    VC_SQRT: 'Juicer square-root vanilla coverage (Rao et al. 2014): only to match an analysis that used it'
+
+view:
+  alternatives:
+    arms: 'per chromosome arm, so the centromere and differences between arms do not drive the values (cooltools tutorials); whole chromosomes where the assembly has no arms table'
+    chrom: 'whole chromosomes: to match an analysis computed per chromosome (Juicer eigenvector and APA); on a metacentric chromosome an arm-level difference can then drive the values'
+
+axis:
+  alternatives:
+    gc: 'per region the leading vector with the largest |Spearman rho| with GC (cooltools sort_metric=spearmanr; Open2C 2024 Fig. 3c): for maps where the facts list regions whose E2 or E3 follows GC better, as in cell lines with large copy-number changes'
+
+orientation:
+  alternatives:
+    gene_density: 'genes per bin by TSS from the `genes` annotation as the phasing track (cooltools Spearman phasing): when GC separates A from B poorly (weak GC rho per arm, GC-flat genomes) or the analysis oriented PC1 by gene density'
+    peaks: 'peaks of an active mark per bin from the `peaks` BED, each in the bin of its midpoint (HOMER runHiCpca.pl -active; Heinz et al. 2018 used H3K27ac): when an active-mark peak set is the better A marker'
+
+balance_scope:
+  alternatives:
+    cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only): hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; trans values are then not balanced'
+
+window:
+  says: 'keep it at several bins (under about 3 the score is noisy); scores and calls compare only at one window and resolution'
+
+
+
+
+
+calls_rule:
+  alternatives:
+    ends: 'every domain start and end (a domain endpoint comparison as in Zufferey et al. 2018 Fig. 4): for nested domains, which have no gaps'
+    gaps: 'force the gap rule: one boundary at the midpoint of each region between consecutive domains (Dixon et al. 2012 Supplementary Information p. 9)'
+
+bootstrap_blocks:
+  source: 'block-bootstrap interval of the ENCODE Genome Structure Correction kind (genomic_objects_not_independent; Bickel et al. 2010; block bootstrap, Kuensch 1989) with the chromosome arm as block in place of GSC''s fixed-length segments: compartments and domains do not run across the centromere, so no block length has to be chosen; whole chromosomes where the assembly has no arms table'
+  alternatives:
+    chrom: 'whole chromosomes as blocks: fewer, longer blocks, a wider interval; to match an analysis resampled by chromosome'
+
+permutations:
+  source: 'library: 1,000 circular shifts and 1,000 block resamples, as interval_class_overlap and the boundary nulls (regioneR permTest ntimes default is 100); p_perm floor 2/1001'

@@ -1,5 +1,9 @@
 name: arrowhead_domains
 title: Contact domains called by Juicer Arrowhead on a sample's .hic, and which are loop domains
+family: domains_and_boundaries
+aspect: call
+question: 'Which contact domains one map has by their corners, nested and possibly overlapping, and which of them are loop domains.'
+not_for: 'Boundary sharing or strength between conditions: the boundary measures on insulation_track or reference_boundaries.'
 says: >-
   Calls one sample's contact domains with Juicer Arrowhead (Rao et al. 2014) on its .hic as the lab pipeline calls it
   (juicer_tools 1.22.01 arrowhead -m 2000 --ignore-sparsity, -k SCALE or KR when the .hic holds no SCALE) at

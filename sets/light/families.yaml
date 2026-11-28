@@ -1,0 +1,158 @@
+# Analysis families of the light set (AUTHORING.md § Families).
+#
+# One entry per kind of analysis as this set has it: the standard sub-questions (aspects) of that analysis, in the order
+# an analyst plans them, with a source for the breakdown. Which query or measure answers each sub-question is written in
+# the asset itself (`family`, `aspect`, `question`, `not_for`, at most one `also_in: <family>/<aspect>`), so a new measure
+# joins a family by its own fields and this file changes only when a new sub-question appears. `hic find` appends the
+# table of every family a result belongs to; `hic catalog [family]` prints them. Every query and measure of the set is
+# placed; a new one joins a family by its own fields, and a new family is added only for an analysis that no family has.
+
+domains_and_boundaries:
+  title: TADs and their boundaries
+  guide: >-
+    A TAD or boundary question usually asks several of these; plan each part the question asks and say why you leave
+    one out. Shared counts, change classes and insulation strength answer different parts: a boundary kept in place can
+    still weaken. Contacts inside or between domains, per-domain change and links to genes are parts of their own.
+  source: >-
+    Zufferey et al. 2018 (Genome Biol 19:217, calling and comparing TADs); Crane et al. 2015 (insulation); Dixon et al.
+    2012 (DI-HMM); Rao et al. 2014 (Arrowhead); Cresswell and Dozmorov 2020 (TADCompare change classes); Krijger et al.
+    2016 (domain score)
+  aspects:
+    call: Where are the domains and boundaries of each map, and by which caller?
+    fixed_set: Which one set of boundaries or domains are all samples read on?
+    count: How many boundaries does each map call, and does the number differ between conditions?
+    sharing: How many boundaries are shared between conditions or replicates, and how many are specific to one?
+    change_type: How does each boundary change between two conditions (unchanged, shifted, merged, split, strength)?
+    insulation_strength: Is insulation at boundaries, or the domain contrast along the genome, weaker in one condition?
+    per_boundary_change: Which individual boundaries gain or lose insulation, with a test over the design?
+    track_similarity: How similar are the samples' insulation tracks?
+    within_domain: How strongly do contacts stay inside the domains?
+    between_domains: How much do neighbouring domains contact each other?
+    per_domain_change: Which domains change their contacts most between conditions?
+    gene_link: Are boundary or domain changes near genes or features that change?
+
+object_association:
+  title: Genomic objects associated with expression, marks or other features
+  guide: >-
+    Questions that tie Hi-C objects (bins, genes, domains, loops) to expression, marks or annotations: a class contrast,
+    a change at switching bins, which objects change, or a correlation of two per-object quantities. A p over genes or
+    bins counts objects that are not independent: these measures give a position-preserving permutation beside the usual
+    test (method note genomic_objects_not_independent: hic describe genomic_objects_not_independent).
+  source: >-
+    Lieberman-Aiden et al. 2009 and Dixon et al. 2015 (expression by compartment and at switching bins); Gel et al. 2016
+    (regioneR: region-set association with a position-preserving permutation); Lun and Smyth 2015 (diffHic: per-object
+    count change)
+  aspects:
+    expression: What is each gene's expression, and its change between conditions, when only single-cell counts are given?
+    by_class: Do genes or signals differ between classes of bins (A against B, subcompartments)?
+    at_switches: Does expression change where bins switch compartment between conditions?
+    overlap: How much of an interval annotation falls in each class of bins?
+    per_object_change: Which objects (domains, loops, bins, genes) change between conditions, and what share fall or rise?
+    correlation: Does one per-object quantity go with another across the same objects?
+    near_features: Are test genes nearer to a set of boundaries than to boundaries in general?
+    around_sites: How does a per-bin track average around a set of sites or over intervals, and does it differ between sets?
+
+compartments:
+  title: A/B compartments and subcompartments
+  guide: >-
+    A compartment question usually asks several of these; plan each part the question asks and say why you leave one
+    out. Calls, the one class set samples are read on, switching, segregation strength and contacts by class pair
+    answer different parts: bins can keep their class while A and B mix more.
+  source: >-
+    Lieberman-Aiden et al. 2009 (eigenvector compartments); Rao et al. 2014 (subcompartments); Johnstone et al. 2020
+    (baseline classes, replicate-consistent switching, A/B contact ratio); Abdennur et al. 2024 (cooltools saddle
+    strength); Nakato et al. 2023 (CustardPy quartile classes)
+  aspects:
+    call: Where are the A and B compartments of each map?
+    fixed_set: Which one set of A/B classes are all samples read on?
+    subclasses: Which finer classes do the bins fall in (strong and weak A or B, subcompartments)?
+    concordance: How alike are the samples' compartment tracks, and which bins switch between A and B?
+    noise_floor: How much A/B sign disagreement does one map's own sampling noise give?
+    strength: How segregated are A and B in each map, and how much do they mix?
+    class_contacts: How do contacts within and between A and B change between conditions?
+    view: What do the compartment tracks or the checkerboard look like along a chromosome?
+    gene_link: Do genes or marks differ between A and B, or change where bins switch?
+
+loops:
+  title: Chromatin loops, their anchors and stripes
+  guide: >-
+    A loop question usually asks several of these: each map's calls, one fixed loop set read in every sample, which
+    loops are kept, how strong they are, and what sits at or between the anchors. Calls follow depth and caller;
+    strength read at one fixed set compares maps on the same positions.
+  source: >-
+    Rao et al. 2014 (HiCCUPS loops, APA, CTCF motif orientation); Rao et al. 2017 (loop domains, loss and recovery
+    after cohesin depletion); Vian et al. 2018 (stripes); van Ruiten et al. 2022 (extended loops); Flyamer et al. 2020
+    (coolpup.py pileups)
+  aspects:
+    call: Where are each map's loops, how many are there and how long are they?
+    fixed_set: Which one set of loops are all samples read on?
+    retention: Which loops of a fixed set does each sample call again, and which of its calls are new?
+    strength: How strong are the loops of a fixed set in each map?
+    recovery: How far does loop strength come back after a treatment is removed?
+    extension: Do contacts reach from loop anchors beyond their partner anchor?
+    stripes: How far do contacts reach upstream and downstream of anchor sites?
+    site_pairs: Do pairs of sites contact each other more than chance at the same distance?
+    anchor_sites: Which sites or intervals lie at the loop anchors?
+    motif_orientation: How are the CTCF motifs at the two anchors oriented?
+    inside: What lies between the anchors of each loop?
+
+contact_decay:
+  title: Contact decay with distance, and local against distal contacts
+  guide: >-
+    A P(s) question asks for the curve, its slope over distance ranges or the share of contacts in a distance band; a
+    peak of the slope reads loop or extrusion size. Local against distal contacts per bin is a reading along the
+    genome, not of the whole map.
+  source: >-
+    Lieberman-Aiden et al. 2009 (P(s) scaling); Gibcus et al. 2018 (P(s) derivative); Heinz et al. 2018 (HOMER
+    distal-to-local ratio); Chandra et al. 2015 (open chromatin index)
+  aspects:
+    curve: How does contact probability fall with distance in each map, and where does its slope peak?
+    slope: How steep is the decay over given distance ranges?
+    distance_bands: What share of contacts falls in each distance band, and how does it differ between conditions?
+    local_distal: Which bins have more distal relative to local contacts?
+
+nuclear_organization:
+  title: Chromosome territories, trans contacts and contacts between named regions
+  guide: >-
+    Questions about how chromosomes and large regions meet in the nucleus: cis against trans, which chromosomes contact
+    each other, whether classes of regions cluster, and contacts between named windows such as centromere flanks or
+    chromosome ends.
+  source: >-
+    Cremer and Cremer 2001 (chromosome territories); Lieberman-Aiden et al. 2009 (cis and trans contact probability,
+    interchromosomal enrichment); Falk et al. 2019 (heterochromatin clustering)
+  aspects:
+    cis_trans: Do contacts stay within chromosomes, and where does cis fall to the trans level?
+    chromosome_pairs: Which chromosomes contact each other more than their trans totals predict?
+    class_clustering: Do classes of regions contact each other more than the rest of the genome?
+    region_pairs: How much do two named windows contact each other?
+
+map_quality:
+  title: Map depth, preparation and reproducibility
+  guide: >-
+    Checks before or beside an analysis: how deep each map is and which bin size it supports, how the libraries are
+    composed, how alike replicates are, and the preparation hicrun does itself (conversion, balancing, equal-depth
+    draws). Depth differences move many readings; the measures that need equal depth draw it themselves.
+  source: >-
+    Rao et al. 2014 (map resolution); Yang et al. 2017 (HiCRep); Yardimci et al. 2019 (reproducibility scores);
+    Imakaev et al. 2012 (ICE balancing)
+  aspects:
+    depth: How many contacts does each map hold, and what is the finest bin size it supports?
+    composition: How is each library composed, and do the samples group by batch?
+    replicate_similarity: How alike are the maps' contact patterns, pair by pair?
+    equal_depth: What does a measure read when every map is drawn to the same depth?
+    preparation: Is each map readable as the measures need it (a cooler at the bin size, usable balancing weights)?
+
+contact_maps:
+  title: Contact maps of regions, and differential contacts
+  guide: >-
+    Looking at a region (its map, one viewpoint, the contacts inside it) and finding where contacts change between
+    conditions. A ratio map shows a difference; a test over replicates says which bin pairs or segments change.
+  source: >-
+    Lun and Smyth 2015 (diffHic: differential bin pairs); Nakato et al. 2023 (CustardPy: directional relative
+    frequency, virtual 4C); Wolff et al. 2018 (HiCExplorer: viewpoints and log2 ratio maps)
+  aspects:
+    map: What do the contacts of a region look like in each condition?
+    viewpoint: Which bins does one locus contact (a virtual 4C)?
+    region_counts: How many contacts fall inside a region and across its borders?
+    ratio: Where in a region does a condition have more contacts than the reference?
+    differential: Which bin pairs or segments change contacts between conditions, with a test?

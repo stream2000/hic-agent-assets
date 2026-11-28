@@ -1,5 +1,10 @@
 name: subcompartment_profile
 title: Subcompartments of a sample and how its classes differ in marks, replication, lamina and nucleolus association, and expression
+family: compartments
+aspect: [call, subclasses]
+also_in: object_association/by_class
+question: 'Which subcompartment classes a map''s trans contacts give, and how the classes differ in marks, replication timing, lamina and nucleolus association and expression.'
+not_for: 'A/B compartment change between conditions: compartment_comparison.'
 says: >-
   Calls subcompartment classes from each sample's trans contacts (Gaussian HMM, Rao et al. 2014: odd and even
   autosomes fitted against each other, classes paired by contacts). Set local_chromosomes to add a separate
@@ -16,27 +21,27 @@ answers:
 user_says: [subcompartments, nuclear subcompartments, Rao subcompartments, profile subcompartment classes, A1 A2 B1 B2 B3]
 code: subcompartment_profile.py
 steps:
-  - compartment_eigenvector of every sample (GC-phased E1; the A/B side of each class)
+  - compartment_eigenvector of every sample (GC-phased E1; the A/B side of each class), read with the same weight as the states (with a carried Juicer vector a .hic map is converted without ICE)
   - subcompartment_states of every sample (k = n_states, odd/even fits matched, AIC/BIC sweep 2-14)
   - subcompartment_states with row_scope=single_chromosome for each named local_chromosome (optional)
   - signal_by_class (classes=labels) of every sample's classes on `signals`
   - interval_class_overlap of every sample's classes with `annotations`
   - expression_by_compartment (classes=labels) of every sample's classes with `genes` (value_column)
 parameters:
-  samples: {default: all, source: 'all = every sample with a map; or a list of names'}
-  resolution: {default: 100000, source: 'Rao 2014 V.a.2 (100 kb)'}
-  n_states: {default: 5, source: 'Rao 2014 V.a.2: five classes chosen by inspection of 2-14'}
-  weight: {default: weight, source: 'as subcompartment_states (ICE); juicer_gw_kr_mult for the paper''s GW_KR on a .hic'}
-  sweep: {default: true, source: as subcompartment_states}
-  local_chromosomes: {default: [], source: 'Rao 2014 V.a.4. List the autosomes to fit separately. Omit for a genome-wide fit alone.'}
-  local_n_states: {default: null, source: 'Rao 2014 V.a.4 specifies the local fit separately. Omit to use n_states.'}
-  local_missing_cutoff: {default: 0.5, source: 'Rao 2014 V.a.4 and the old focal variant allow up to 50% missing contacts per row or column'}
-  local_sweep: {default: true, source: 'the old focal variant inherits the subcompartment_states model sweep. Set false to fit just local_n_states.'}
-  signals: {default: {}, source: 'named bigWig/bedGraph files {name: path}: histone marks, Repli-seq fractions, lamin ...'}
-  annotations: {default: {}, source: 'named BED files {name: path}: NADs, LADs ...'}
-  genes: {default: null, source: 'a GTF/GFF or gene table for the expression rows (none = no expression rows)'}
-  value_column: {default: value, source: 'the per-gene value: a column of `values` or of the genes table, or a GTF attribute (RPKM1,RPKM2 = their mean)'}
-  values: {default: null, source: 'optional table of per-gene values joined on gene_id'}
+  samples: {default: all, level: question, source: 'all = every sample with a map; or a list of names'}
+  resolution: {default: 100000, level: convention, source: 'Rao 2014 V.a.2 (100 kb)'}
+  n_states: {default: 5, level: convention, source: 'Rao 2014 V.a.2: five classes chosen by inspection of 2-14'}
+  weight: {default: weight, level: convention, source: 'as subcompartment_states (ICE); juicer_gw_kr_mult for the paper''s GW_KR on a .hic (then the E1 step reads it too, and the .hic is converted without ICE)'}
+  sweep: {default: true, level: convention, source: as subcompartment_states}
+  local_chromosomes: {default: [], level: question, source: 'Rao 2014 V.a.4. List the autosomes to fit separately. Omit for a genome-wide fit alone.'}
+  local_n_states: {default: null, level: convention, source: 'Rao 2014 V.a.4 specifies the local fit separately. Omit to use n_states.'}
+  local_missing_cutoff: {default: 0.5, level: convention, source: 'Rao 2014 V.a.4 and the old focal variant allow up to 50% missing contacts per row or column'}
+  local_sweep: {default: true, level: convention, source: 'the old focal variant inherits the subcompartment_states model sweep. Set false to fit just local_n_states.'}
+  signals: {default: {}, level: question, source: 'named bigWig/bedGraph files {name: path}: histone marks, Repli-seq fractions, lamin ...'}
+  annotations: {default: {}, level: question, source: 'named BED files {name: path}: NADs, LADs ...'}
+  genes: {default: null, level: question, source: 'a GTF/GFF or gene table for the expression rows (none = no expression rows)'}
+  value_column: {default: value, level: question, source: 'the per-gene value: a column of `values` or of the genes table, or a GTF attribute (RPKM1,RPKM2 = their mean)'}
+  values: {default: null, level: question, source: 'optional table of per-gene values joined on gene_id'}
 limits:
   - Bins are the units of the signal and expression tests and are not independent; read the ratios, auc and rho for size.
   - Tracks and interval sets from another cell type describe that cell type.

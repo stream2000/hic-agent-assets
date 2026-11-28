@@ -1,5 +1,9 @@
 name: directionality_index
 title: Dixon directionality index per bin
+family: domains_and_boundaries
+aspect: call
+question: 'Which way each bin''s contacts lean (upstream or downstream): the per-bin track behind DI-HMM domains.'
+not_for: 'Domain or boundary calls: dihmm_domains; insulation: insulation_track.'
 says: >-
   Sums contacts in the upstream and downstream windows of every bin. The signed chi-square statistic from Dixon
   et al. (2012) is positive for downstream bias and negative for upstream bias. The table includes both contact sums.

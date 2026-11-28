@@ -1,5 +1,9 @@
 name: contact_map_ratio
 title: Log2 ratio contact map of a region against a reference condition
+family: contact_maps
+aspect: ratio
+question: 'Where in a region a condition has more or fewer contacts than the reference: a log2 ratio map, a display and not a test.'
+not_for: 'A test over replicates of which bin pairs change: differential_contacts.'
 says: >-
   The log2 ratio, pixel by pixel, of each condition's map of a region over the reference condition's map (replicates
   merged and rebalanced per condition; maps in contacts per 10 million on the region's chromosome, or each over its
@@ -9,6 +13,7 @@ read_first:
   - 'A ratio of two merged maps has no replicate spread; read it beside each replicate''s own ratio map before naming a change.'
   - 'Scaling corrects the total but not the sparsity of a shallower map: pixels with few contacts give large ratios; use equal_depth true when the maps'' cis contacts differ.'
 robust: 'values oe at equal depth (it removes a change of distance decay from the picture).'
+methods: [depth_dependent_readings]
 user_says: [ratio map, differential contact map, log2 ratio heatmap, difference map, treated over control map, subtraction map, log2 fold change contact map]
 per: group
 recipe: region_ratio.py
@@ -25,7 +30,7 @@ parameters:
   region2: {default: null, type: str, level: question, source: as contact_map}
   resolution: {default: 25000, type: int, level: question, source: as contact_map}
   normalization: {default: weight, choices: [weight, NONE], level: convention, source: as contact_map}
-  values: {default: observed, choices: [observed, oe], level: question, source: 'observed: maps in contacts per 10 million on the chromosome (CustardPy JuicerMatrix RPM); oe: each map over its own cis expected'}
+  values: {default: observed, choices: [observed, oe], level: question, source: 'observed: maps in contacts per 10 million on the chromosome (CustardPy JuicerMatrix RPM); oe: each map over its own cis expected', alternatives: {oe: 'the ratio of the two O/E maps: a difference in the distance decay between the conditions cancels, so the ratio shows changes of structure (domains, loops, compartments) rather than of P(s)'}}
   reference_condition: {default: null, type: str, level: question, source: 'the condition every other map is divided by (the control); required'}
   pseudocount: {default: 1.0, type: float, level: convention, source: 'CustardPy drawSquareRatioPair (log1p of each RPM map, p = 1); in O/E units with values oe'}
   median_filter: {default: 1, type: int, level: convention, source: '1 = none', alternatives: {3: 'when the ratio is speckled at a fine layer (CustardPy ratio maps smooth with 3)'}}
@@ -34,7 +39,6 @@ parameters:
   depth_seed: {default: 0, type: int, level: convention, source: library seed of the equal-depth draw}
   figure: {default: true, type: bool, level: convention, source: ratio maps on a fixed symmetric scale}
 limits:
-  - A ratio of two maps has no replicate spread; read it beside the replicates' own ratio maps (one condition per replicate) before naming a change.
   - Pixels with few contacts give large ratios; the pseudocount damps them and a median filter smooths them.
 sources:
   - Abdennur N. & Mirny L.A. 2020, Bioinformatics 36:311-316 (cooler)

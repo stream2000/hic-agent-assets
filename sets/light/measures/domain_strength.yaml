@@ -1,5 +1,9 @@
 name: domain_strength
 title: Mean observed/expected contact inside fixed domains
+family: domains_and_boundaries
+aspect: within_domain
+question: 'How enriched contacts are inside a fixed set of domains in each map (mean observed over expected), to compare TAD strength between conditions.'
+not_for: 'Contacts between neighbouring domains (adjacent_domain_contacts) or which domains change most (object_change).'
 says: >-
   One map's mean observed/expected contact inside a fixed set of domains, domains weighted equally: per domain the
   balanced contacts between its bins (upper triangle, j - i >= ignore_diags) divided by the cooltools cis expected of
@@ -7,7 +11,10 @@ says: >-
   smoothing), averaged over the finite pixels; then the mean over the domains with a
   value. The domains are given: an interval table (reference_boundaries domains, TAD calls), or a boundary table
   (reference_boundaries boundaries, one sample's insulation_track) whose adjacent starts within a region bound them.
-  Per-sample values on the same domains; compare conditions with hicrun.compare.
+  Per-sample values on the same domains; compare conditions with hicrun.compare, and each
+  domain between conditions with object_change.
+read_first:
+  - 'Per-domain change between conditions (each domain''s change, the share of domains that fall, the change within each batch): object_change(tables=<this result>, value=''intra_domain_oe'', reference_condition=...). A count test per domain with replicates: object_change(objects=<the domain BED>, resolution=...).'
 user_says: [domain strength, TAD strength, intra-TAD contacts, intra-domain contact enrichment, TAD intactness,
   within-TAD interactions, domain contact change]
 per: sample

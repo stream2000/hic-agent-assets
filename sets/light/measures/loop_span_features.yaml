@@ -1,5 +1,9 @@
 name: loop_span_features
 title: Features inside each loop, between its anchors (count, density per Mb, signal mean)
+family: loops
+aspect: inside
+question: 'What lies between each loop''s anchors: the count and density of features, or the mean of a signal, over the loop''s span.'
+not_for: 'Sites at the anchors themselves: anchor_overlap.'
 says: >-
   For each loop of a loop set (the span from one anchor's midpoint to the other's, as Rao 2017 counted annotations
   inside a loop domain) and each given feature set: an interval set (peaks, genes, motif sites; BED / narrowPeak) is

@@ -1,5 +1,9 @@
 name: chromosome_pair_enrichment
 title: Observed / expected contacts between chromosomes
+family: nuclear_organization
+aspect: chromosome_pairs
+question: 'Which chromosomes contact each other more than their trans totals predict, as observed over expected per chromosome pair.'
+not_for: 'Cis against trans contact probability by distance: cis_trans_probability.'
 says: >-
   Whether two chromosomes contact each other more than their trans totals predict, in one map: O/E = raw contacts
   between chromosomes i and j over T_i T_j / 2N (T_i the trans contacts of i, N all trans contacts); above 1 means

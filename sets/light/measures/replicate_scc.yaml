@@ -1,13 +1,19 @@
 name: replicate_scc
 title: HiCRep SCC between maps
+family: map_quality
+aspect: replicate_similarity
+question: 'How alike two maps'' contact patterns are by the stratum-adjusted correlation (HiCRep SCC), pair by pair, at equal depth.'
+not_for: 'GenomeDISCO, HiC-Spector and QuASAR scores: replicate_reproducibility.'
 says: >-
   How alike two maps' contact patterns are: the stratum-adjusted correlation coefficient (SCC, HiCRep) of every pair
   of the given maps, per chromosome and as the length-weighted genome mean; 1 = the same pattern. By default maps
   are first drawn to one depth (the smallest), as HiCRep compares maps; full-depth values are beside them.
+  GenomeDISCO, HiC-Spector and QuASAR-Rep of the same pairs, and QuASAR-QC per map (3DChromatin_ReplicateQC), are
+  replicate_reproducibility's.
 read_first:
-  - 'SCC rises with depth; the equal-depth value is the comparable one, the full-depth value is beside it.'
   - 'SCC depends on resolution, h and max_dist; compare only SCCs computed with the same settings, and read pairs across conditions against pairs within a condition.'
 robust: 'the equal-depth SCC at one resolution with its trained h.'
+methods: [depth_dependent_readings]
 user_says: [HiCRep, SCC, stratum-adjusted correlation, replicate reproducibility, replicate similarity, are the replicates similar, reproducibility score, hicreppy]
 per: group
 recipe: replicate_scc.py
@@ -30,11 +36,10 @@ parameters:
     level: convention
     source: 'part of the definition: SCC rises with depth, and HiCRep compares maps at one depth (Yang et al. 2017; hicreppy genome_scc subsamples both maps to the smaller depth). Each map is drawn whole to the smallest total contacts and rebalanced like its source'
     alternatives: {false: 'when only the full-depth value is wanted (maps of very different depth are then not comparable)'}
-  depth_seed: {default: 0, type: int, level: convention, source: library seed of the depth draw (numpy legacy random stream, cooltools sample exact=False)}
+  depth_seed: {default: 0, type: int, level: convention, source: 'library seed of the depth draw (numpy legacy random stream, cooltools sample exact=False)'}
 limits:
   - SCC is a pair quantity of two maps; it does not say which regions differ.
   - SCC depends on resolution, h and max_dist; compare SCCs computed with the same settings only.
-  - One draw per map; the draw adds sampling noise of the order of the shallowest map's counting noise.
 sources:
   - Yang T. et al. 2017, Genome Res 27:1939-1949 (HiCRep, SCC, trained h)
   - Lin D. et al. 2021, hicreppy (Python implementation)

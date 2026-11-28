@@ -1,5 +1,9 @@
 name: distal_local_ratio
 title: Distal-to-local ratio (DLR) and inter-chromosomal fraction (ICF) per bin (HOMER compaction scores)
+family: contact_decay
+aspect: local_distal
+question: 'Which bins have more distal relative to local contacts (HOMER DLR), and each bin''s trans share (ICF).'
+not_for: 'The open chromatin index of Chandra et al. 2015 (open_chromatin_index) or the genome-wide P(s) (decay_curve).'
 says: >-
   HOMER's compaction scores for every bin of one map (Heinz et al. 2018; HOMER analyzeHiC -compactionStats): the
   bin's contacts are split by the partner's distance into self (under 1 kb), local (1 kb to dlr_distance, 3 Mb),
@@ -10,6 +14,8 @@ says: >-
 read_first:
   - 'DLR and ICF depend on depth only through noise (both are ratios of one row), but they do depend on the resolution and on dlr_distance; compare samples at one resolution and one dlr_distance.'
   - 'The median DLR and the pooled ICF in summary.tsv are the per-sample numbers for a condition test (hic.compare); the per-bin table is a track, not independent units.'
+  - 'For a change between conditions: a library''s DLR shifts genome-wide with its depth and quality, and with center none (HOMER''s output) a difference at a region set carries that shift. Heinz et al. 2018 zero-centre the infection minus mock difference genome-wide; center=genome_median centres each sample on its genome median. Or read the change in site_track_profile, which gives it at the centre, against the set''s flanks and against a comparison set (compare_to, e.g. windows matched for activity), with the range over library pairs.'
+  - 'self_distance is HOMER''s 1 kb: at 5 kb bins only the bin itself is self, so its neighbours (5 and 10 kb) count as local. Heinz et al. 2018 Methods leave out contacts under 15 kb (self_distance=15000).'
   - 'A bin without contacts has no value (HOMER writes 0 there). Each contact counts at both of its ends, so a bin''s contact with itself counts twice, as HOMER counts read ends.'
 user_says: [DLR, distal-to-local ratio, distal to local log2 ratio, ICF, interchromosomal fraction, inter-chromosomal interaction fraction,
   HOMER compaction scores, compactionStats, chromatin compaction per bin, decompaction track, distal versus local contacts per bin,
@@ -33,7 +39,8 @@ parameters:
   resolution: {default: nearest, nearest: {target: 5000}, type: int, level: question, source: 'HOMER analyzeHiC -res has no Hi-C-scale default (10 Mb); Heinz et al. 2018 and Wang et al. 2022 computed DLR and ICF at 5 kb. The layer nearest 5 kb; coarser layers for shallow maps (map_depth)'}
   chroms: {default: all_nuclear, level: question, source: 'as open_chromatin_index: trans partners are every other nuclear chromosome; Y and the mitochondrion are left out'}
   dlr_distance: {default: 3000000, type: int, level: convention, source: 'HOMER SeqTag.h HIC_DLR_DEFAULT_DISTANCE 3000000 (analyzeHiC -dlrDistance default)'}
-  self_distance: {default: 1000, type: int, level: locked, source: 'HOMER SeqTag.h HIC_DLR_DEFAULT_MINDISTANCE 1000: partners closer than 1 kb are neither local nor distal'}
+  self_distance: {default: 1000, type: int, level: convention, source: 'HOMER SeqTag.h HIC_DLR_DEFAULT_MINDISTANCE 1000: partners closer than 1 kb are neither local nor distal (at 5 kb bins: the bin itself)',
+    alternatives: {15000: 'Heinz et al. 2018 Methods leave out contacts under 15 kb: at 5 kb bins the bin and its two neighbours on each side are self, not local'}}
   pseudocount: {default: 1, type: float, level: locked, source: 'HOMER SeqTag.cpp compaction stats: log2((distal + 1) / (local + 1))'}
   weight: {default: NONE, type: str, level: convention, source: 'HOMER counts reads (raw contacts)',
     alternatives: {weight: 'balanced contacts (count x w_i x w_j); not HOMER''s score'}}

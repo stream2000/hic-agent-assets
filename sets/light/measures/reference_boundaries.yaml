@@ -1,5 +1,9 @@
 name: reference_boundaries
 title: Fixed boundaries and domains of one condition's pooled map
+family: domains_and_boundaries
+aspect: fixed_set
+question: 'One fixed set of boundaries and domains (one condition''s pooled map) on which every sample is read, so all are measured at the same positions.'
+not_for: 'Whether those boundaries are shared or how they changed: boundary_consensus_retention, tadcompare_boundary_classes.'
 says: >-
   One fixed set of boundaries: the calls of one condition's pooled map (raw counts summed and rebalanced; one
   member: its own map) by insulation_track's rule, and the domains between adjacent calls.
@@ -8,6 +12,7 @@ read_first:
   - 'Its members read high at the set (it was selected on their own dips): read a member''s depth at it as self-called, and prefer the held-out reading of boundary_insulation_change.'
   - 'The pooled map is deeper than a replicate, so it calls more, weaker boundaries than one replicate under the same rule.'
 robust: 'boundaries pooled over every compared condition, or the held-out reading, do not favour one condition.'
+methods: [selected_on_the_same_data]
 user_says: [reference boundaries, control boundaries, pooled control boundaries, fixed boundary set, baseline TADs,
   reference TADs]
 per: group
@@ -30,6 +35,16 @@ parameters:
     alternatives: {200000: 'sub-domain-scale comparisons: the old primary window and the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
   chroms: {default: autosomes, type: str, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as insulation_track}
   weight: {default: weight, type: str, level: convention, source: 'the members'' stored ICE weights; the pooled map is balanced into weight'}
+  balance_scope:
+    default: stored
+    choices: [stored, cis-only]
+    level: convention
+    source: >-
+      stored: the map's stored ICE weights (cooler balance; Imakaev et al. 2012), recovered once per map by hicrun
+      (map_weights) when unusable or unconverged: with the recorded settings; then genome-wide with the contigs outside
+      the nuclear chromosomes masked and up to 1000 iterations; then per chromosome (cooler balance --cis-only). The
+      run log entry names each recovered map and the scope read
+    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only). hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; the run log entry says so'}
   ignore_diags: {default: 2, type: int, level: locked, source: as insulation_track}
   threshold: {default: Li, type: str, level: convention, source: as insulation_track}
   support_fraction: {default: 0.66, type: float, level: convention, source: as insulation_track}
@@ -37,8 +52,6 @@ parameters:
   crane_min_strength: {default: 0.1, type: float, level: locked, source: as insulation_track}
   max_iters: {default: 2000, type: int, level: convention, source: 'cooler balance --max-iters for a deep pooled map (as compartment_baseline)'}
 limits:
-  - The members of the pool are part of the set; their depth at it reads high by construction (self_called in boundary_insulation_change).
-  - The pooled map is deeper than a single replicate, so it calls more (weaker) boundaries than one replicate at the same threshold rule.
 sources:
   - Crane E. et al. 2015, Nature 523:240-244
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooler merge and balance, cooltools insulation)

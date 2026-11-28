@@ -1,5 +1,9 @@
 name: pseudobulk_expression
 title: Pseudobulk log-CPM of single-nucleus counts and its difference between two conditions
+family: object_association
+aspect: expression
+question: 'Each gene''s expression from single-nucleus counts summed per condition (log CPM), and its difference between two conditions.'
+not_for: 'Expression by compartment class or at switching bins: expression_by_compartment, expression_change_by_compartment_switch.'
 says: >-
   Per gene, log2 CPM of each condition's single-nucleus (or single-cell) counts summed into one pseudobulk library
   (edgeR cpm, prior count 2), and the difference condition - reference (a log2 fold change).

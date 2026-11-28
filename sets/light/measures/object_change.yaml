@@ -1,52 +1,108 @@
 name: object_change
-title: Per-object change between conditions (a score per domain, loop, bin or gene, condition minus reference)
+title: Per-object change between conditions (per loop, per domain or TAD, per region pair, per bin or gene), with the share that falls or rises and an edgeR count test per object
+family: object_association
+aspect: per_object_change
+also_in: domains_and_boundaries/per_domain_change
+question: 'Which objects (domains, loops, region pairs, bins, genes) change one quantity between conditions, the share that fall or rise, and a count test per object.'
+not_for: 'Whether that change goes with another per-object change (feature_association) or differs by class (expression_by_compartment, signal_by_class).'
 says: >-
-  Takes one value per object from a per-sample result (domain_score per domain, a loop strength per loop, a track per
-  bin) and gives, object by object, the mean of each condition and its change from the reference condition: the
-  difference of the means (or their log2 ratio), with the samples of one biological unit averaged first and the number
-  of units on each side. With registered pairs (a sample and its own control) also the mean paired change. The table
-  of changes is what an association with another per-object quantity, a ranking or a figure reads; it is not a test.
+  Object by object (a domain or TAD, a loop, a region pair, a bin, a gene), the change of one quantity between each
+  condition and the reference, with the share of objects that fall and that rise, signed and absolute ranks, and the
+  change within each registry stratum (batch, enzyme, cohort) with how many objects agree across strata. Two ways in:
+  tables= takes one value per object from a per-sample result (domain_score per domain, a per-bin table) and averages
+  the samples of a biological unit first; objects= takes a BEDPE (loops, region pairs) or a BED (domains: the box of
+  the interval with itself) and counts each object's raw contacts on the samples' maps, as diffHic's connectCounts
+  does, and with two or more units in every condition tests each object with edgeR's quasi-likelihood F-test (paired by
+  donor or unit when the registry pairs them), giving logFC, p and FDR per object and the objects called weakened and
+  strengthened (decreased.tsv, increased.tsv, for anchor_overlap or feature_association).
 read_first:
-  - 'n_reference_units and n_condition_units say how many independent units each change rests on; with one unit per side every change is a difference of two numbers and carries no replicate spread.'
-  - 'A per-sample value tested between conditions is compare; this measure gives the per-object table, and the summary row (mean, median, rose, fell) describes it.'
-  - 'Objects are matched by the key columns exactly; tables called on different object sets (domains called per sample) do not match. Call the per-object measure on one shared object set.'
+  - 'n_reference_units and n_condition_units: the units each change rests on; with one unit per side objects= gives a log2 ratio of summed counts and no p.'
+  - 'fraction_decreased and fraction_increased are shares of objects with a change (change < 0, > 0); objects_signed_rank_p tests the per-object changes against 0 taking the objects as independent: it describes these maps.'
+  - 'objects=: library sizes are the summed counts over the chosen chromosomes (normalization library, diffHic guide 5.1); a condition that moves contacts between distances or between cis and trans moves every object with it. normalization tmm assumes most objects do not change. aggregate_log2_ratio is the change of all objects'' counts summed, as a pileup aggregate.'
+  - 'Objects are matched by their key columns exactly; tables called on different object sets (domains called per sample) do not match. Count on one shared set (a reference_loops union, one domain BED).'
+methods: [replicates_are_the_unit]
 user_says: [per-domain change between conditions, per-TAD domain score difference, domain score WT minus knockout, per-object difference,
   change per loop between conditions, per-locus change between conditions, object-wise change, difference per region between conditions,
-  log2 ratio per object, per-object condition means]
+  log2 ratio per object, per-object condition means, changed domains, share of domains that weaken, fraction of TADs that lose contacts,
+  ranked per-domain change, per-TAD contact change, differential loops, per-loop differential test, weakened and strengthened loops,
+  edgeR test per loop, differential loops paired by donor, loops that weaken at the union of called loops, per-loop count test,
+  differential TAD contacts, per-domain edgeR test, differential region pair contacts, change within each batch or enzyme,
+  TADs whose contacts change most, domains that change most between conditions, per-TAD contact enrichment change, loops with an anchor in the regions, loops with an anchor in a region set that weaken, per-loop change at loops anchored in a set of regions, association of per-domain change with an epigenetic change]
 per: group
 recipe: object_change.py
 image: custardpy-3.6.1
-inputs: {tables: 'a per-sample measure result with one row per object (domain_score, loop_strength, a per-bin table); every sample on the same objects'}
+maps_with: objects
+inputs:
+  tables: 'optional: a per-sample measure result with one row per object (domain_score, a per-bin table); every sample on the same objects'
+  objects: 'optional: a BEDPE of loops or region pairs (chrom1 start1 end1 chrom2 start2 end2; a reference_loops result) or a BED of intervals (domains), counted on the samples'' maps'
+  maps: 'optional, read with objects: the samples'' maps at one resolution, raw counts (the count column)'
 outputs:
   objects:
     file: objects.tsv
-    columns: {'<key>': the object's key columns, condition: the compared condition, reference_mean: mean over the reference condition's units, n_reference_units: units with a value,
-      condition_mean: mean over the condition's units, n_condition_units: units with a value, change: 'condition_mean - reference_mean, or log2(condition_mean / reference_mean)',
-      paired_change: 'mean over registered pairs of the sample minus its control (only with pairs)', n_pairs: pairs with a value}
+    columns: {'<key>': 'the object''s key columns (BEDPE, BED or the table''s key)', condition: the compared condition, reference_mean: 'tables: mean over the reference condition''s units', n_reference_units: units on the reference side,
+      condition_mean: 'tables: mean over the condition''s units', n_condition_units: units on the condition side, change: 'tables: condition_mean - reference_mean, or log2(condition_mean / reference_mean); objects: the edgeR logFC, or ratio_log2 without a test',
+      paired_change: 'tables: mean over registered pairs of the sample minus its control (only with pairs)', n_pairs: pairs with a value,
+      reference_count/condition_count: 'objects: raw contacts summed over each side''s libraries', ratio_log2: 'objects: log2 of (condition count + 0.5) / condition library size over (reference count + 0.5) / reference library size',
+      logFC: 'objects: edgeR log2 fold change, condition over reference', logCPM: 'objects: average abundance', F: quasi-likelihood F, PValue: p-value, FDR: 'BH over the tested objects of a contrast',
+      direction: 'increased, decreased or not_at_fdr at the fdr parameter (below_filter: not tested)', rank_change: '1 = the most negative change', rank_abs_change: '1 = the largest absolute change',
+      n_strata: strata with a change, n_strata_same_sign: 'strata whose change has the sign of the overall change'}
+  summary:
+    file: summary.tsv
+    columns: {condition: compared condition, stratum: 'all, or one stratum''s rows', n_objects: objects, n_with_change: objects with a change, mean_change: mean over them, median_change: median,
+      n_increased: change above 0, n_decreased: change below 0, fraction_increased: n_increased / n_with_change, fraction_decreased: n_decreased / n_with_change,
+      objects_signed_rank_p: 'Wilcoxon signed-rank of the changes against 0, objects as independent', aggregate_log2_ratio: 'objects: log2 change of the summed counts of all objects per library size',
+      n_tested: 'objects: tested by edgeR', n_increased_fdr: 'increased at FDR', n_decreased_fdr: 'decreased at FDR', common_bcv: 'edgeR common BCV', design: 'the edgeR design',
+      n_reference_units/n_condition_units: units on each side}
+  strata:
+    file: strata.tsv
+    columns: {'<key>': key columns, stratum: 'the stratum (registry stratum_field)', condition: condition, change: 'the change within the stratum (tables: unit means; objects: log2 ratio of summed counts per library size, 0.5 added)'}
   units:
     file: units.tsv
     columns: {'<key>': key columns, condition: condition, unit: biological unit, unit_mean: mean over its libraries, n_libraries: libraries with a value}
-  summary:
-    file: summary.tsv
-    columns: {condition: compared condition, n_objects: objects in the tables, n_with_change: objects with a change, mean_change: mean over them, median_change: median,
-      n_increased: change above 0, n_decreased: change below 0, n_reference_units/n_condition_units: units on each side}
-summary: {table: summary, columns: [condition, n_with_change, mean_change, median_change, n_increased, n_decreased]}
-cost: {cores: 1, minutes_per_sample_100kb: 0.01}
+  counts:
+    file: counts.tsv
+    columns: {'<key>': 'the object', '<library>': 'raw contacts of the object in that library'}
+  libraries:
+    file: libraries.tsv
+    columns: {condition: condition, unit: unit, stratum: stratum, lib_size: summed counts over the chosen chromosomes, libraries: 'the libraries summed into this column', block: 'the pairing level'}
+  decreased:
+    file: decreased.tsv
+    columns: {'<key>': 'the objects decreased at FDR (BEDPE first)', condition: condition, logFC: logFC, FDR: FDR}
+  increased:
+    file: increased.tsv
+    columns: {'<key>': 'the objects increased at FDR (BEDPE first)', condition: condition, logFC: logFC, FDR: FDR}
+summary: {table: summary, columns: [condition, stratum, n_with_change, median_change, fraction_decreased, fraction_increased, n_decreased_fdr, n_increased_fdr, aggregate_log2_ratio, objects_signed_rank_p]}
+p_counts:
+  objects_signed_rank_p: 'objects (domains, loops) of the same maps, taken as independent; not biological units'
+  PValue: 'objects: libraries (biological units, paired by the registry when it pairs them) of each condition, edgeR QL'
+cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
-  value: {default: null, type: str_or_null, level: question, source: 'the per-object column to compare; no default (domain_score for domain_score, for instance)'}
-  table: {default: null, type: str_or_null, level: question, source: 'null = the result''s first table; a name reads that table of each sample''s result instead'}
-  key: {default: null, type: list, level: convention, source: 'null = chrom, start, end (an interval object); a list names other key columns (a loop: chrom1, start1, end1, chrom2, start2, end2; a gene: gene_id)'}
+  value: {default: null, type: str_or_null, level: question, source: 'tables: the per-object column to compare; no default (domain_score for domain_score, for instance)'}
+  table: {default: null, type: str_or_null, level: question, source: 'tables: null = the result''s first table; a name reads that table of each sample''s result instead'}
+  key: {default: null, type: list, level: convention, source: 'tables: null = chrom, start, end (an interval object); a list names other key columns (a loop: chrom1, start1, end1, chrom2, start2, end2; a gene: gene_id)'}
   reference_condition: {default: null, type: str_or_null, level: question, source: 'the condition the others are compared with; required'}
   conditions: {default: null, type: list, level: question, source: 'null = every other condition'}
-  change: {default: difference, choices: [difference, log2_ratio], level: question, source: 'condition mean minus reference mean (with WT as reference, a WT-minus-mutant reading is the negative)',
+  change: {default: difference, choices: [difference, log2_ratio], level: question, source: 'tables: condition mean minus reference mean (with WT as reference, a WT-minus-mutant reading is the negative); objects= always gives a log2 change',
     alternatives: {log2_ratio: 'log2(condition mean / reference mean) for positive values (counts, strengths); objects with a mean of 0 or below have none'}}
+  stratum_field: {default: auto, type: str_or_null, level: convention, source: 'the registry field whose levels are strata (auto = cohort, batch or series, the first that splits the samples, as compare; none = no strata); with objects= a stratum crossing the conditions enters the edgeR design as a blocking term (edgeR User''s Guide, additive models for batch effects)'}
+  resolution: {default: null, type: int, level: question, source: 'objects: the map layer counted (the loop calls'' or domains'' bin size); required with objects'}
+  chroms: {default: all_nuclear, level: question, source: 'objects: chromosomes counted and summed into the library sizes; Y and the mitochondrion left out as in differential_contacts'}
+  drop_diagonal: {default: true, type: bool, level: convention, source: 'objects: diffHic User''s Guide 4.6 filterDiag (diagonal pixels carry self-ligation artefacts); matters for BED boxes, not for loops'}
+  normalization: {default: library, choices: [library, tmm], level: convention, source: 'objects: diffHic User''s Guide 5.1, library-size normalization (norm factors 1): no assumption that most objects stay, which a general loop loss breaks',
+    alternatives: {tmm: 'edgeR calcNormFactors over the objects (TMM), assuming most objects do not change (diffHic guide 5.1)'}}
+  min_mean_count: {default: 5, type: float, level: convention, source: 'objects: diffHic User''s Guide 4.1.1 count filter (aveLogCPM of a mean count of 5 at the mean library size), the aveLogCPM filter the guide recommends for region pairs (4.5); differential_contacts'' min_mean_count'}
+  fdr: {default: 0.05, type: float, level: convention, source: 'objects: diffHic User''s Guide chapter 7, FDR 5% for the called objects'}
 limits:
-  - Libraries of one biological unit are averaged before the condition mean (the unit is the independent replicate, as in compare); conditions without registered units count libraries.
-  - No test per object; with few units a per-object p would rest on two or three numbers, and the objects are not independent of each other.
+  - 'tables=: no per-object test.'
+  - 'objects=: a box counts the pixels (i, j), i <= j, with bin i on the anchor that starts first; anchors that overlap each other count the upper triangle only. Objects are counted at the bins they overlap, so a loop called at 10 kb counted at 5 kb covers four pixels.'
+  - 'objects=: the test needs raw integer counts (a map holding corrected values is refused) and two units in every compared condition; libraries of one unit, condition and stratum are summed (diffHic guide 2.5).'
   - paired_change uses the registered pair_with only (a sample and its own control in the reference condition).
-reference: 'arithmetic means and differences; the golden recomputes them with R base (aggregate, merge) from the same per-sample tables.'
+reference: 'tables: arithmetic means and differences; the golden recomputes them with R base. objects: the golden counts the boxes independently with cooler and runs edgeR (estimateDisp, glmQLFit robust, glmQLFTest) directly on those counts.'
 sources:
-  - Lazic S.E. et al. 2018, PLoS Biol 16:e2005282 (the biological unit as the replicate: libraries of one unit averaged)
-migrated_from: {file: none, note: new measure (dev-set request R4; old library had no per-object change)}
+  - Lun A.T.L. and Smyth G.K. 2015, BMC Bioinformatics 16:258 (diffHic); diffHic User's Guide 1.42.0 sections 2.5, 3.3.1, 4.1.1, 4.5, 4.6, 5.1, 7
+  - Lun A.T.L., Chen Y. and Smyth G.K. 2016, Methods Mol Biol 1418:391-416 (edgeR quasi-likelihood)
+  - Wilcoxon F. 1945, Biometrics Bulletin 1:80-83 (signed-rank test)
+migrated_from: {file: none, note: 'new measure (dev-set request R4; old library had no per-object change); fix batch 11-27 (NEW-ISSUES #102, #105) added objects= with the edgeR test, shares, ranks and strata'}
 golden:
   - post-release/decompile-plan/migration/golden/object_change
+  - post-release/decompile-plan/migration/golden/object_change_edger

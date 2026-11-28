@@ -5,7 +5,7 @@ import sys
 
 # Inline the R program so its source is included in the Python recipe's job key.
 _TADCOMPARE = r"""
-suppressPackageStartupMessages({library(jsonlite); library(rhdf5); library(TADCompare)})
+suppressPackageStartupMessages({library(jsonlite); library(rhdf5); library(TADCompare); library(parallel)})
 job <- fromJSON(commandArgs(trailingOnly = TRUE)[[1]], simplifyVector = FALSE)
 p <- job$params
 maps <- job$inputs$maps
@@ -106,22 +106,19 @@ if (identical(requested, "all")) {
     skipped[[key]] <- "absent from at least one selected map"
   }
 }
-frames <- list()
-for (key in scope) {
+# Chromosomes are independent TADCompare calls: run them on job$nproc cores (mclapply forks; each child reads its own
+# pixels), then keep the results in chromosome order, so the tables are the same as the serial loop gives.
+score_chrom <- function(key) {
   chrom <- key_names[[key]]
   lengths <- vapply(maps, function(m) m$lengths[[key]], 0)
   if (length(unique(lengths)) != 1L) stop(chrom, ": chromosome lengths differ across maps")
   n_bins <- ceiling(lengths[1] / p$resolution)
   if (n_bins < min_bins) {
-    skipped[[chrom]] <- sprintf("%d bins, at least %d needed for the scoring window", n_bins, min_bins)
-    next
+    return(list(chrom = chrom, skip = sprintf("%d bins, at least %d needed for the scoring window", n_bins, min_bins)))
   }
   a <- pool_pixels(first, key)
   b <- pool_pixels(second, key)
-  if (!nrow(a) || !nrow(b)) {
-    skipped[[chrom]] <- "one or both maps have no cis pixels on this chromosome"
-    next
-  }
+  if (!nrow(a) || !nrow(b)) return(list(chrom = chrom, skip = "one or both maps have no cis pixels on this chromosome"))
   regions <- if (is.null(pre_tads)) NULL else lapply(pre_tads, function(x) x[bare(x$chr) == key, , drop = FALSE])
   if (!is.null(regions) && !any(vapply(regions, nrow, 1L))) regions <- NULL
   res <- tryCatch(
@@ -132,12 +129,17 @@ for (key in scope) {
       stop(chrom, ": ", conditionMessage(e), call. = FALSE)
     }
   )
-  if (is.character(res)) {
-    skipped[[chrom]] <- res
-    next
-  }
+  if (is.character(res)) return(list(chrom = chrom, skip = res))
   res$chrom <- rep(chrom, nrow(res))
-  frames[[chrom]] <- res
+  list(chrom = chrom, frame = res)
+}
+cores <- max(1L, min(length(scope), as.integer(if (is.null(job$nproc)) 1L else job$nproc)))
+scored <- if (cores > 1L) mclapply(scope, score_chrom, mc.cores = cores, mc.preschedule = FALSE) else
+  lapply(scope, score_chrom)
+frames <- list()
+for (r in scored) {
+  if (inherits(r, "try-error")) stop(as.character(r), call. = FALSE)
+  if (!is.null(r$skip)) skipped[[r$chrom]] <- r$skip else frames[[r$chrom]] <- r$frame
 }
 if (!length(frames)) {
   stop("TADCompare could score no chromosomes: ", paste(names(skipped), skipped, collapse = "; "))

@@ -1,5 +1,9 @@
 name: decay_slope
 title: P(s) slope over distance ranges
+family: contact_decay
+aspect: slope
+question: 'How steeply contact probability falls over given distance ranges: the log-log slope of P(s), genome-wide and per chromosome.'
+not_for: 'The whole curve and its derivative: decay_curve.'
 says: >-
   The slope of log10 P(s) on log10 s over each distance range (least-squares line through the log bins in the range,
   at least 3), for the chromosomes combined and for each chromosome; P(s) is balanced cis contacts per valid pixel.
@@ -32,13 +36,13 @@ parameters:
     choices: [all, autosomes, autosomes+X, all_nuclear]
     level: question
     source: 'every nuclear chromosome (no Y, M or contigs)'
-  weight: {default: weight, type: str, level: convention, source: 'stored ICE weights; ignore_diags is the one the balancing recorded. A map without the column (or weight NONE): slopes of the stored pixel values over possible pairs, ignore_diags 2, as decay_curve'}
+  weight: {default: weight, type: str, level: convention, source: 'stored ICE weights; ignore_diags is the one the balancing recorded. A map without the column (or weight NONE): slopes of the stored pixel values over possible pairs, ignore_diags 2, as decay_curve', alternatives: {NONE: }}
   bins_per_decade: {default: 10, type: int, level: locked, source: 'cooltools 0.7.0 logbin_expected bins_per_order_magnitude default'}
   slope_ranges:
     default: [[100000, 1000000], [1000000, 10000000]]
     type: list
     level: question
-    source: 'library: no common default in the field; 100 kb-1 Mb is the scale of cohesin-extruded loops and 1-10 Mb the compartment scale; set them for the question'
+    source: 'library: no common default in the field; 100 kb-1 Mb is the scale of cohesin-extruded loops and 1-10 Mb the compartment scale; set them for the question. Keep every range well inside the chromosome lengths: towards the length of a chromosome few pairs remain and the curve bends up to the background, so on a genome of chromosomes a few Mb long the upper range would read that tail'
     alternatives: {'[[10000, 100000], [100000, 1000000], [1000000, 10000000]]': 'when a change may sit below the loop scale too (deep maps at 5-10 kb): one range per decade'}
   near_band:
     default: [200000, 1000000]

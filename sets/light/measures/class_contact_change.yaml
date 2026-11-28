@@ -1,5 +1,9 @@
 name: class_contact_change
 title: Contact change between conditions by A/B class pair
+family: compartments
+aspect: class_contacts
+question: 'How contacts within A, within B and between A and B change between two conditions, from the fold change of their observed over expected maps.'
+not_for: 'Segregation within one map (compartment_strength) or contacts between other classes of intervals (interval_class_contacts).'
 says: >-
   How contacts between and within compartment classes change between two conditions: the per-pixel log2 fold change
   of the conditions' mean observed/expected cis maps (each map over its own per-diagonal mean, so depth and distance
@@ -21,7 +25,7 @@ outputs:
   per_sample: {file: per_sample.tsv, columns: {A-A_OE: mean O/E of A-A pixels, A-B_OE: A-B, B-B_OE: B-B, segregation_ratio: (AA + BB) / (2 AB)}}
   per_sample_by_chrom: {file: per_sample_by_chrom.tsv}
 summary: {table: per_sample, columns: [classes_from, A-A_OE, B-B_OE, A-B_OE, segregation_ratio]}
-cost: {cores: 2, minutes_per_group: 4}
+cost: {cores: 8, minutes_per_group: 1}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'the common compartment layer, as compartment_eigenvector'}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
@@ -29,6 +33,16 @@ parameters:
   reference: {default: null, type: str, level: question, source: the caller's reference condition}
   condition: {default: null, type: str, level: question, source: the caller's compared condition}
   weight: {default: weight, type: str, level: convention, source: stored ICE weights}
+  balance_scope:
+    default: stored
+    choices: [stored, cis-only]
+    level: convention
+    source: >-
+      stored: the map's stored ICE weights (cooler balance; Imakaev et al. 2012), recovered once per map by hicrun
+      (map_weights) when unusable or unconverged: with the recorded settings; then genome-wide with the contigs outside
+      the nuclear chromosomes masked and up to 1000 iterations; then per chromosome (cooler balance --cis-only). The
+      run log entry names each recovered map and the scope read
+    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only). hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; the run log entry says so'}
   ignore_diags: {default: null, type: int_or_null, level: convention, source: 'null = the ignore_diags the maps were balanced with'}
   class_column: {default: E1, type: str, level: convention, source: compartment_baseline output}
 limits:

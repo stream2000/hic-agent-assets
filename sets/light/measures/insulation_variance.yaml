@@ -1,13 +1,18 @@
 name: insulation_variance
 title: Variance of the insulation score track
+family: domains_and_boundaries
+aspect: insulation_strength
+question: 'How much domain-scale contrast each sample''s insulation track has (its variance): a genome-wide reading of domains weakening or sharpening, with no boundary set.'
+not_for: 'Strength at given boundaries: boundary_insulation_change; which boundaries change: boundary_per_boundary_change.'
 says: >-
   One number per sample: the variance of its insulation scores (insulation_track, every analysed chromosome pooled);
   higher means deeper minima and higher maxima, more domain-scale contrast along the track. A map losing domains
   flattens the track and the variance falls. Per chromosome in by_chrom.
 read_first:
-  - 'Noise adds variance: shallower maps read higher. Compare samples of similar depth, at one window, resolution and chromosome set.'
+  - 'Noise adds variance: shallower maps read higher (variance_equal_depth is the comparison); read at one window, resolution and chromosome set.'
   - 'A chromosome-wide change (copy number, a translocation) can move the pooled variance without a domain change; read by_chrom.'
-robust: 'per-chromosome variance (by_chrom) across samples of similar depth.'
+robust: 'variance_equal_depth across the compared samples; per-chromosome variance (by_chrom) for a chromosome-wide change.'
+methods: [depth_dependent_readings]
 user_says: [insulation variance, variance of the insulation score, insulation track spread, TAD signal strength,
   loss of insulation genome-wide, flattening of insulation]
 per: sample
@@ -22,10 +27,11 @@ cost: {cores: 1, minutes_per_sample_100kb: 0.2}
 parameters:
   ddof: {default: 0, type: int, level: locked, source: 'numpy var, ddof 0 (population variance)'}
 limits:
-  - The variance follows the window, the resolution, the depth (noise adds variance) and which bins are finite; compare samples at one window, resolution and chromosome set, and of similar depth.
+  - The variance follows the window, the resolution and which bins are finite.
   - A pooled variance mixes chromosomes; a chromosome-wide change (copy number, a translocation) can move it without a TAD change; read by_chrom.
 sources:
   - Gibcus J.H. et al. 2018, Science 359:eaao6135 (insulation variance falls on mitotic entry, Fig. 2)
+  - Yardimci G.G. et al. 2019, Genome Biol 20:57 (match depth before comparing maps)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation)
 migrated_from:
   file: sets/core/measures/insulation_variance.yaml
@@ -33,5 +39,9 @@ migrated_from:
   changes:
     - 'reads the shared insulation_track instead of computing insulation inside the measure; window and resolution come from the track (old default window 200 kb, the insulation_track default)'
     - 'per-chromosome values added (by_chrom); the genome-wide number is the old one'
+    - 'fix batch 11-27 (NEW-ISSUES #108): depth_draws as boundary_insulation_change (the tracks redone on maps drawn per chromosome to the lowest cis contacts, rebalanced cis; variance_equal_depth beside variance), on by default (draws 1) because the variance''s expected value, not only its noise, depends on depth'
 golden:
   - post-release/coverage-wave/fix/owners/variance-readouts/reference
+depth_sensitive:
+  draws: 1
+  source: 'sampling noise adds variance, so a shallower map reads higher in expectation (this measure''s limit). Depth is matched before comparing maps (Yardimci et al. 2019): the draw matches cis contacts per chromosome to the lowest among the compared maps (map_draw)'

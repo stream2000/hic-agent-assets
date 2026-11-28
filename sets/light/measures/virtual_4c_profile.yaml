@@ -1,5 +1,9 @@
 name: virtual_4c_profile
 title: Virtual 4C profile of one viewpoint from the Hi-C map
+family: contact_maps
+aspect: viewpoint
+question: 'Which bins one viewpoint contacts across a window around it (a virtual 4C), per sample, as contacts and as observed over expected.'
+not_for: 'The whole map of the region: contact_map.'
 says: >-
   The contacts of one viewpoint bin with every bin of a window around it, per sample, read from the balanced map as a
   virtual 4C: the viewpoint bin's row of the window's contact matrix (CustardPy plot_virtual_4c, HiCExplorer
