@@ -73,7 +73,8 @@ assert 'Design: normal 4 and tumour 4 units (n counts registered units); rank_su
 conc = block.split('**concordance**')[1].split('**strength**')[0]
 # retention by starting class is the main reading; the consistent switch and the mixed shares beside it
 assert 'Of the 1,000 bins A in normal: 80.0% stay A, 5.0% become B, 15.0% mixed' in conc, conc
-assert '9.0% switch; mixed share normal 10.0%, tumour 20.0%' in conc
+assert conc.index('Main reading, retention by starting class') < conc.index('Beside it, switches every sample shows')
+assert '9.0% switch (with many samples few bins pass' in conc and 'mixed share normal 10.0%, tumour 20.0%' in conc
 # track similarity leads with the per-chromosome E1 correlation (the papers' statistic); the mean r beside it
 assert 'Track similarity: E1 correlation per chromosome' in conc and 'tumour vs normal: normal0/tumour0 0.932' in conc
 assert conc.index('0.932') < conc.index('Beside it, the mean r of E1 with the normal samples')
@@ -85,4 +86,14 @@ assert 'The sign depends on the class set' in fixed and 'tumour classes (chr_seg
 contacts = block.split('**class_contacts**')[1]
 assert 'The direction of AA differs between the two class tracks' in contacts and '+9' not in contacts
 assert 'Not run: switch counts with the vector that follows gene density best (genes=' in block
+assert 'one map a side' not in conc                    # no split warning: no line beside the counts
+
+# one map a side and a map's own sign noise as large as the switching: said beside the counts it qualifies
+split_rows = [{'condition': COND, 'sample_condition': 'tumour0', 'sample_reference': 'normal0',
+               'switched_both_halves': 0.01, 'disagreement_ref': 0.05, 'disagreement_cond': 0.3}]
+warn = ['tumour0 vs normal0: tumour0\'s two halves disagree in sign on 30.0% of bins, as many as the two maps do']
+block = '\n'.join(cc._answer(params, results, rows, comparisons, REF, COND, gene_axis, split_rows, warn))
+conc = block.split('**concordance**')[1].split('**noise_floor**')[0]
+assert 'These counts come from one map a side' in conc and '30.0% of bins' in conc, conc
+assert conc.index('Main reading, retention by starting class') < conc.index('These counts come from one map a side')
 print('ok')

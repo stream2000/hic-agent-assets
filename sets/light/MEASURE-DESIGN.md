@@ -134,7 +134,7 @@ window the agent had used for the tracks, so two runs answering the same questio
 **Enforcement.** The runtime enforces it (`hicrun.api._inputs_at`). The recipe still checks tables given as paths.
 Six measures declare `inputs_at` today.
 
-### 3.3 Every parameter has a level, a source and a default, and each value says when to use it
+### 3.3 Every parameter has a level and a source, a default only where it is settled, and each value says when to use it
 
 **The rule.** Each parameter carries:
 
@@ -202,8 +202,9 @@ recipe logic in the registered images. Those are not reference comparisons.
 
 **The rule.** When several tools compute the same quantity and agree within tolerance, the set keeps one measure and
 makes the tool an option. When they disagree, the field decides. If the tools are interchangeable, the common one is
-the default and the others are options. If they belong to two schools, the set registers two measures, or puts both
-readings side by side.
+the default and the others are options. If they can give different conclusions and the data do not settle which is
+right, both readings are given side by side (`readings:`), or two measures are registered and `hic find` shows them
+together.
 
 **Example.** Boundary calling from an insulation track has a cooltools rule and Crane's original rule. They are one
 measure with a `threshold` option:
@@ -227,7 +228,8 @@ reported with its caller.
 
 ### 3.6 Defaults follow the literature; unsourced thresholds are information; no verdict words
 
-**The rule.** A default comes from a paper or a tool. A threshold the library chose without an outside source is
+**The rule.** A default comes from a paper or a tool, and only where that source settles the choice for all data;
+otherwise the choice is a decision point (3.15). A threshold the library chose without an outside source is
 shown as information, not used to decide anything. Tables and notes carry no verdict words ("significant", "changed",
 "stronger"). Comparisons between conditions belong to `hicrun.compare`, which tests over independent units.
 
@@ -256,7 +258,8 @@ answer.
 
 **The rule.** If a published analysis made a choice, the measure must not lock it out unless the choice was wrong.
 Locking it out makes many real analyses impossible. Allowed does not mean arbitrary: a different approach needs a
-reason it fits the question and evidence that the conclusion does not hang on it. A newer standard method, with its
+reason it fits the question, and either evidence that the conclusion does not hang on it or both readings given
+together when it does. A newer standard method, with its
 own paper, may be the default when it reaches the same or more scientific conclusions. The older method stays as an
 option, and the difference is stated.
 
@@ -315,7 +318,10 @@ audits them:
 - **Plausible but not measured.** `decay_slope`'s "it barely moves with depth" is reasonable, and the set records no
   measurement of it.
 
-Treat a `robust` line as the author's claim. Add a number to it when you have one.
+Treat a `robust` line as the author's claim. Add a number to it when you have one. Since the decision pilot (11-28) a
+measure can say the same in a structured `readings:` block (3.15), which the runtime prints with this call's values;
+measures carry `readings:` in place of `robust` as their families are converted (the pilot measures first, then
+contact_maps and class clustering, 11-29); `robust` stays only until a measure's family is done.
 
 ### 3.9 Design facts are printed, not assumed
 
@@ -472,6 +478,47 @@ not_for: 'How a boundary changed (shift, merge, split, strength): tadcompare_bou
 **Enforcement.** `checks/check_families.py` requires a placed asset to have all four fields. Each line may be at most
 220 characters, and find's page for a family's sub-questions at most 12,000 characters (about 3,000 tokens). Most
 agents' discovery calls cap their output near that size. Two families, with 29 assets, are placed so far.
+
+### 3.15 Decisions inside a measure: settled, settled by a rule on the data, or read side by side
+
+**The rule.** Every choice inside a measure that can change a conclusion is settled in one of three ways, and the
+agent reads each at a fixed moment. A choice the literature settles is the default with its source; the key ones carry
+a `decision:` sentence, printed before the call with the measure's other key decisions and listed after it with the
+value used. A choice the data settles by a published rule that has been checked is `default: auto` with the rule, its
+source and the inputs it reads; the recipe applies it and records what it chose, and a rule that cannot apply falls
+back to a named value and says so as a validity problem. A choice nobody can settle, or one that depends on the data
+with no checked rule, is not hidden in a default: the measure gives both readings side by side (`readings:`), each
+with the question it answers, or names where the data make the choice matter as a problem of the call (`problems:`,
+kind `depends on choice`, with the counts that let the agent judge it), and the agent decides and says which choice
+each conclusion uses.
+
+**Example.** `compartment_eigenvector` `axis`: the default stays E1 (cooltools). With a gene table the call names the
+regions where another leading vector follows genes per bin more closely than E1, with the lead in rho
+(`off_gene_axis_gap_min`/`_max`, the problem's `facts`; per region in axes.tsv): a lead of tenths means E1 there follows something else (the
+centromere, an arm-wide trend, a copy-number change), a few hundredths is a near tie with no accepted way to choose.
+`axis=genes` takes the vector that follows genes best per region (cooltools `sort_metric=spearmanr` with genes as the
+phasing track). A rule was tried and withdrawn: taking the larger rho moved most arms of one cell line on differences
+of a few hundredths, and a significance test to stop ties had no checked source for this use. `site_track_profile`
+gives a change at a site set against its own flanks (main), the genome, a comparison set and shifted positions (beside
+it), all from one job. `region_contact_counts` gives a region's contacts pooled over distance (main) and, from the same
+pass over the pixels, against the map's own decay at the same separations and per band of separation (beside it): a
+pooled count follows a change of P(s), and contacts next to a region and far from it can move in opposite directions.
+
+**Why.** In the recorded analyses the conclusions that changed between runs came from a few such choices: which
+eigenvector is the compartment axis, how a switch is counted, which background a regional change is read against,
+whether the diagonal counts, which denominator. Where the library fixed a choice, the engine's runs were reproducible,
+but where it fixed one the paper did not make, every run was wrong the same way while an analysis written from scratch
+sometimes chose right. A default that hides a defensible alternative removes that chance; a reading beside it keeps it
+without making the agent rebuild it. A rule may read only the data's structure and the registry, never the comparison
+it serves, or it would select the result.
+
+**Goal served.** Correctness and reproducibility together: the same choice every run, the choice the field makes, and
+the alternative visible where it is defensible.
+
+**Enforcement.** `checks/check_decision_fields.py` checks the fields' shape and that they point at declared columns,
+inputs and values; a rule's `needs` must be inputs or references. A changed default goes through 3.4 like any other:
+a reference computed with the standard tool, and the questions that use the measure compared before and after.
+Whether the agent reads and uses these sections is measured in real runs, not assumed.
 
 ## 4. One measure, end to end: `expression_by_compartment`
 
@@ -648,8 +695,8 @@ Everything here is specified in [AUTHORING.md](AUTHORING.md). This list is the o
 5. **Own your input settings.** Use `resolution` defaults, `inputs_at`, and `depth_sensitive` with a source.
 6. **Print the design facts.** Declare `p_counts` for any p not over units. Use no verdict words. Leave comparisons to
    `compare`.
-7. **Write the first screen last**: `says`, at most two `read_first`, a `robust` line you can defend (with a number
-   if you have one), and `methods:` if a note applies.
+7. **Write the first screen last**: `says`, at most two `read_first`, `readings:` you can defend (or the older
+   `robust` line), `decision:` on the key parameters, and `methods:` if a note applies.
 8. **Place it** with `family`, `aspect`, `question` and `not_for`, or leave it unplaced until its family is worked on.
 9. **State `cost`**, and record history in `migrated_from` when you change an old default.
 10. **Run `checks/run.sh`.** Keep dataset names, question ids, lab paths and published conclusions out of the set.

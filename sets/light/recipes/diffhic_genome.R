@@ -9,7 +9,8 @@
 #   4.2.1 filter direct: average abundance above log2(min_fold) + the median inter-chromosomal abundance (filterDirect);
 #        filter average (guide 4.1.1, the old region measure): aveLogCPM >= aveLogCPM(min_mean_count)
 #   4.6  filterDiag: bin pairs on the diagonal removed (drop_diagonal)
-#   5.2.1 loess offsets: csaw normOffsets (in csaw 1.44, the version in this image, normOffsets is the loess method; TMM is normFactors)
+#   5.2.1 loess offsets: csaw normOffsets (in csaw 1.44, the version in this image, normOffsets is the loess method; TMM is normFactors);
+#        offsets library: none (guide 5.1, library sizes alone). The other choice is fitted too for the calls beside
 #   6.2  estimateDisp (common, trended, tagwise NB dispersion); 6.3 glmQLFit(robust = TRUE)
 #   7.1  glmQLFTest of each condition against the reference; 7.2.2 BH over every tested bin pair of a contrast
 suppressMessages({library(diffHic); library(edgeR); library(csaw); library(jsonlite); library(rhdf5)})
@@ -107,7 +108,10 @@ if (sum(keep) < 10) stop("only ", sum(keep), " bin pairs pass the filter; lower 
 n_bin_pairs <- nrow(data)
 data <- data[keep, ]
 
-# 5.2.1 loess offsets on the filtered bin pairs
+# 5.2.1 loess offsets on the filtered bin pairs (offsets loess); offsets library: none, the library sizes alone (guide
+# 5.1). The other choice is fitted as well, on the same bin pairs and design, for the calls beside the main ones.
+if (!(p$offsets %in% c("loess", "library"))) stop("offsets is 'loess' or 'library', got ", p$offsets)
+data_lib <- data
 data <- normOffsets(data, se.out = TRUE)
 
 # design: condition; with block = registry, the registry's pairing (pair_with, else the unit) as a blocking factor
@@ -118,9 +122,12 @@ use_block <- identical(p$block, "registry") && nlevels(block) < length(block) &&
   any(tapply(as.character(cond), block, function(x) length(unique(x))) > 1)
 design <- if (use_block) model.matrix(~block + cond) else model.matrix(~cond)
 if (use_block && qr(design)$rank < ncol(design)) { use_block <- FALSE; design <- model.matrix(~cond) }
-y <- asDGEList(data)
-y <- estimateDisp(y, design)
-fit <- glmQLFit(y, design, robust = TRUE)
+fit_one <- function(d) { z <- estimateDisp(asDGEList(d), design); list(y = z, fit = glmQLFit(z, design, robust = TRUE)) }
+main_fit <- fit_one(if (identical(p$offsets, "loess")) data else data_lib)
+other_fit <- fit_one(if (identical(p$offsets, "loess")) data_lib else data)
+rm(data_lib); invisible(gc())
+y <- main_fit$y; fit <- main_fit$fit
+other_offsets <- if (identical(p$offsets, "loess")) "library" else "loess"
 gi <- as.data.frame(interactions(data))
 coef_names <- colnames(design)
 fdr <- as.numeric(p$fdr)
@@ -137,18 +144,25 @@ for (cn in others) {
                   trended_bcv = sqrt(y$trended.dispersion), tagwise_bcv = sqrt(y$tagwise.dispersion))
   f$direction <- ifelse(f$FDR <= fdr & f$logFC > 0, "increased", ifelse(f$FDR <= fdr & f$logFC < 0, "decreased", "not_at_fdr"))
   frames[[cn]] <- f
+  ot <- glmQLFTest(other_fit$fit, coef = coef)$table
+  ot_fdr <- p.adjust(ot$PValue, method = "BH")
   summ[[cn]] <- data.frame(condition = cn, reference_condition = ref, resolution = as.numeric(p$resolution),
                            n_reference_libraries = as.integer(n_per[[ref]]), n_libraries = as.integer(n_per[[cn]]),
                            n_bin_pairs = n_bin_pairs, n_below_filter = sum(!keep_ab), n_diagonal = sum(!keep_diag),
                            n_tested = sum(keep), n_tested_cis = sum(f$contact == "cis"), n_tested_trans = sum(f$contact == "trans"),
                            n_increased = sum(f$direction == "increased"), n_decreased = sum(f$direction == "decreased"),
+                           n_increased_cis = sum(f$direction == "increased" & f$contact == "cis"),
+                           n_decreased_cis = sum(f$direction == "decreased" & f$contact == "cis"),
                            n_increased_trans = sum(f$direction == "increased" & f$contact == "trans"),
                            n_decreased_trans = sum(f$direction == "decreased" & f$contact == "trans"),
+                           offsets = p$offsets, other_offsets = other_offsets,
+                           n_increased_other_offsets = sum(ot_fdr <= fdr & ot$logFC > 0),
+                           n_decreased_other_offsets = sum(ot_fdr <= fdr & ot$logFC < 0),
                            fdr = fdr, filter = p$filter, filter_threshold = threshold,
                            common_bcv = sqrt(y$common.dispersion), df_prior_median = median(fit$df.prior),
                            blocked_by_unit = use_block)
 }
-frame <- do.call(rbind, frames); summary <- do.call(rbind, summ)
+frame <- do.call(rbind, frames)
 # the trended BCV along abundance: 20 equal-count groups of logCPM
 grp <- cut(y$AveLogCPM, unique(quantile(y$AveLogCPM, seq(0, 1, length.out = 21))), include.lowest = TRUE, labels = FALSE)
 bcv <- do.call(rbind, lapply(split(seq_along(grp), grp), function(i) data.frame(
@@ -177,10 +191,57 @@ bands <- do.call(rbind, lapply(sort(unique(band)), function(b) {
              trended_bcv = mean(sqrt(y$trended.dispersion[i])), median_tagwise_bcv = median(sqrt(y$tagwise.dispersion[i])))
 }))
 bands <- bands[order(bands$contact, bands$min_distance_bp), ]
+# Does replicate variability depend on abundance? Cis bin pairs only, in abundance quartiles (logCPM) two ways: pooled
+# over every distance, and within each exact bin distance (quartiles ranked among the bin pairs at that distance, then
+# gathered), so the fixed-distance quartiles hold the same mix of distances. Each quartile's common BCV is edgeR
+# estimateGLMCommonDisp on its bin pairs (same design and offsets as the fit); the reading is the top quartile's BCV
+# minus the bottom's, with a leave-one-chromosome-out jackknife interval (chromosomes as blocks, t on n - 1 df).
+cis_i <- which(is_cis)
+quart <- function(v) pmin.int(4L, as.integer(ceiling(4 * rank(v, ties.method = "average") / length(v))))
+q_pooled <- rep(NA_integer_, length(band)); q_fixed <- rep(NA_integer_, length(band))
+if (length(cis_i) >= 4) q_pooled[cis_i] <- quart(y$AveLogCPM[cis_i])
+for (ix in split(cis_i, d_bins[cis_i])) if (length(ix) >= 4) q_fixed[ix] <- quart(y$AveLogCPM[ix])
+glm_bcv <- function(i) if (length(i) < 20) NA_real_ else tryCatch(
+  sqrt(estimateGLMCommonDisp(y[i, , keep.lib.sizes = TRUE], design = design, subset = length(i))$common.dispersion),
+  error = function(e) NA_real_)
+chrom_of <- as.character(gi$seqnames1)
+contrast <- function(q, drop = "") {
+  keep <- is_cis & chrom_of != drop
+  glm_bcv(which(keep & q %in% 4L)) - glm_bcv(which(keep & q %in% 1L))
+}
+abundance_rows <- list(); contrast_cols <- list()
+for (scheme in c("pooled", "fixed_distance")) {
+  q <- if (scheme == "pooled") q_pooled else q_fixed
+  for (k in 1:4) {
+    i <- which(is_cis & q %in% k)
+    abundance_rows[[length(abundance_rows) + 1]] <- data.frame(
+      grouping = paste0("abundance_", scheme), abundance_group = k, contact = "cis", n_bin_pairs = length(i),
+      mean_logcpm = if (length(i)) mean(y$AveLogCPM[i]) else NA_real_,
+      min_logcpm = if (length(i)) min(y$AveLogCPM[i]) else NA_real_, max_logcpm = if (length(i)) max(y$AveLogCPM[i]) else NA_real_,
+      common_bcv = glm_bcv(i), trended_bcv = if (length(i)) mean(sqrt(y$trended.dispersion[i])) else NA_real_,
+      median_tagwise_bcv = if (length(i)) median(sqrt(y$tagwise.dispersion[i])) else NA_real_)
+  }
+  est <- contrast(q)
+  chroms_cis <- sort(unique(chrom_of[is_cis]))
+  jk <- vapply(chroms_cis, function(ch) contrast(q, ch), 0)
+  n_jk <- sum(is.finite(jk))
+  lo <- hi <- NA_real_
+  if (is.finite(est) && n_jk >= 3) {
+    jk <- jk[is.finite(jk)]
+    se <- sqrt((n_jk - 1) / n_jk * sum((jk - mean(jk))^2))
+    lo <- est - qt(0.975, n_jk - 1) * se; hi <- est + qt(0.975, n_jk - 1) * se
+  }
+  nm <- paste0("bcv_abundance_", scheme)
+  contrast_cols[[nm]] <- est; contrast_cols[[paste0(nm, "_block_low")]] <- lo; contrast_cols[[paste0(nm, "_block_high")]] <- hi
+  contrast_cols[[paste0(nm, "_n_chromosomes")]] <- n_jk
+}
+abundance_q <- do.call(rbind, abundance_rows)
+for (cn in others) for (k in names(contrast_cols)) summ[[cn]][[k]] <- contrast_cols[[k]]
 bcv_cols <- c("grouping", "abundance_group", "contact", "min_distance_bp", "max_distance_bp", "n_bin_pairs",
               "mean_logcpm", "min_logcpm", "max_logcpm", "common_bcv", "trended_bcv", "median_tagwise_bcv")
 fill <- function(x) { for (k in setdiff(bcv_cols, names(x))) x[[k]] <- NA; x[, bcv_cols] }
-bcv_all <- rbind(fill(bcv), fill(bands))
+bcv_all <- rbind(fill(bcv), fill(bands), fill(abundance_q))
+summary <- do.call(rbind, summ)
 cis_b <- bands[bands$contact == "cis" & is.finite(bands$common_bcv), ]
 fmt_bp <- function(x) ifelse(x >= 1e6, sprintf("%g Mb", x / 1e6), sprintf("%g kb", x / 1e3))
 band_note <- if (nrow(cis_b)) sprintf(paste0(
@@ -206,14 +267,22 @@ notes <- c(sprintf("%d bin pairs with a count, %d below the filter, %d on the di
                    n_bin_pairs, sum(!keep_ab), sum(!keep_diag), sum(keep), sum(frame$contact[frame$condition == others[1]] == "cis"),
                    sum(frame$contact[frame$condition == others[1]] == "trans")),
            filter_note,
-           sprintf("Offsets: loess on the filtered bin pairs (csaw normOffsets, guide 5.2.1). Library size: the library's summed counts over %d chromosomes (diagonal included).",
-                   length(chosen)),
+           sprintf("Offsets: %s. Library size: the library's summed counts over %d chromosomes (diagonal included). The calls with offsets %s, on the same bin pairs and design, are in summary.tsv (n_increased_other_offsets, n_decreased_other_offsets).",
+                   if (identical(p$offsets, "loess")) "loess on the filtered bin pairs (csaw normOffsets, guide 5.2.1)" else "none, the library sizes alone (guide 5.1)",
+                   length(chosen), other_offsets),
            sprintf("Common BCV %.4f; the trended BCV runs from %.4f to %.4f over the abundance groups (bcv.tsv), a linear slope of %.4f per logCPM unit.",
                    sqrt(y$common.dispersion), min(bcv$trended_bcv), max(bcv$trended_bcv), slope),
            band_note,
+           sprintf(paste0("Cis BCV of the top abundance quartile minus the bottom: %.4f pooled over distances (jackknife %.4f to %.4f), ",
+                          "%.4f within each bin distance (%.4f to %.4f); bcv.tsv grouping abundance_pooled and abundance_fixed_distance."),
+                   contrast_cols$bcv_abundance_pooled, contrast_cols$bcv_abundance_pooled_block_low, contrast_cols$bcv_abundance_pooled_block_high,
+                   contrast_cols$bcv_abundance_fixed_distance, contrast_cols$bcv_abundance_fixed_distance_block_low,
+                   contrast_cols$bcv_abundance_fixed_distance_block_high),
            sprintf("Design: %s.", if (use_block) "~ unit + condition (registered units across conditions)" else "~ condition"))
-for (cn in others) notes <- c(notes, sprintf("%s vs %s: %d increased, %d decreased at FDR <= %s of %d tested.", cn, ref,
-                                             summ[[cn]]$n_increased, summ[[cn]]$n_decreased, fdr, sum(keep)))
+for (cn in others) notes <- c(notes, sprintf("%s vs %s: %d increased, %d decreased at FDR <= %s of %d tested (cis %d increased, %d decreased; trans %d increased, %d decreased).", cn, ref,
+                                             summ[[cn]]$n_increased, summ[[cn]]$n_decreased, fdr, sum(keep),
+                                             summ[[cn]]$n_increased_cis, summ[[cn]]$n_decreased_cis,
+                                             summ[[cn]]$n_increased_trans, summ[[cn]]$n_decreased_trans))
 facts <- list(tool = sprintf("diffHic %s, edgeR %s, csaw %s, %s", packageVersion("diffHic"), packageVersion("edgeR"),
                              packageVersion("csaw"), R.version.string),
               chromosomes = as.list(chosen), reference_condition = ref, conditions = as.list(others),

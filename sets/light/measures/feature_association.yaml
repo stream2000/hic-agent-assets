@@ -39,6 +39,11 @@ p_counts:
   spearman_p: 'objects (the joined rows, e.g. loops), taken as independent; not biological units'
   pearson_p: 'objects (the joined rows), taken as independent; not biological units'
   p_perm: 'circular shifts of y along each chromosome''s objects (permutations), not biological units'
+readings:
+  change: true
+  main: {column: spearman, answers: 'Spearman rho over the objects: the rank association, one extreme object moves it little. Its test is p_perm (y shifted along each chromosome''s objects) with spearman_block_low/high when the objects have positions; spearman_p and the object bootstrap treat the objects as independent'}
+  beside:
+    - {column: pearson, answers: 'Pearson r: the straight-line association, which a few extreme objects can carry', differs_by: 'ranks or values'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
   x_column: {default: null, type: str, level: question, source: 'the caller names the first quantity (a header, or a 1-based position for a blank header)'}

@@ -104,7 +104,8 @@ def axis_table(table, regions, raw):
         part = table.loc[(table.chrom == r['chrom']) & (table.start >= r['start']) & (table.start < r['end'])]
         tracks = [t for t in ('GC', 'genes', 'genes_protein_coding') if t in part]
         part = part[[f'{c}_raw' for c in raw] + tracks].rename(columns={f'{c}_raw': c for c in raw})
-        row = {'region': r['region'], 'chrom': r['chrom'], 'start': r['start'], 'end': r['end'], 'chosen': r['chosen']}
+        row = {'region': r['region'], 'chrom': r['chrom'], 'start': r['start'], 'end': r['end'], 'chosen': r['chosen'],
+               'A_fraction': r.get('A_fraction')}
         for track, name in (('GC', 'gc'), ('genes', 'gene'), ('genes_protein_coding', 'pc_gene')):
             if track in part:
                 rhos, best = _track_rhos(part, raw, track)
@@ -233,18 +234,43 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     chosen_track = pd.Series(np.nan, index=table.index)
     phased = pd.Series(pd.NA, index=table.index, dtype='boolean')
     regions = []
-    check = 'genes' if orientation == 'gc' else 'GC'      # the track the orientation did not use
+    axis = p['axis']
+    if axis not in ('E1', 'gc', 'genes'):
+        raise ValueError(f'axis is E1, genes or gc, got {axis!r}')
+    # axis genes: per region the leading vector with the largest |Spearman rho| with genes per bin, signed so that it
+    # rises with gene density (cooltools eigs_cis phasing_track=genes, sort_metric=spearmanr). The default E1 keeps
+    # the first eigenvector; with a gene table the regions where another vector follows genes better are counted
+    # (regions_off_gene_axis, a declared problem) for the caller to decide
+    if axis == 'genes' and 'genes' not in table:
+        raise ValueError('axis=genes chooses the vector by genes per bin: give genes= (a GTF/GFF or gene table)')
+    by_genes = axis == 'genes'
+    # the track neither the sign nor the vector choice used: GC when genes chose and signed the axis
+    check = 'GC' if by_genes or orientation != 'gc' else 'genes'
     for region in view.itertuples():
         within = (table.chrom == region.chrom) & (table.start >= region.start) & (table.start < region.end)
-        vectors, info = _phase_region(table.loc[within], raw, p['axis'])
+        vectors, info = _phase_region(table.loc[within], raw, 'gc' if axis == 'gc' else 'E1')
         table.loc[within, raw] = vectors
-        if info['chosen']:
-            chosen_track.loc[within] = vectors[info['chosen']]
-            phased.loc[vectors.index[vectors[info['chosen']].notna()]] = info['phased']
-        entry = {'region': region.name, 'chrom': region.chrom, 'start': int(region.start), 'end': int(region.end), **info}
+        gene_rhos = best_gene = None
         if 'genes' in table:
-            entry['gene_rhos'], entry['best_gene_vector'] = _gene_rhos(
-                vectors.assign(genes=table.loc[within, 'genes']), raw)
+            gene_rhos, best_gene = _gene_rhos(vectors.assign(genes=table.loc[within, 'genes']), raw)
+        sign = 1.0
+        if by_genes:
+            if best_gene and info['n_bins']:
+                info.update(chosen=best_gene, rho=info['rhos'][best_gene], phased=True, axis_from='genes')
+                sign = 1.0 if gene_rhos[best_gene] >= 0 else -1.0
+                info['n_bins'] = int(vectors[best_gene].notna().sum())
+            else:
+                info['axis_from'] = 'E1: genes per bin cannot rank the vectors here'
+        a_fraction = None
+        if info['chosen']:
+            chosen_track.loc[within] = sign * vectors[info['chosen']]
+            phased.loc[vectors.index[vectors[info['chosen']].notna()]] = info['phased']
+            used = chosen_track.loc[within].dropna()
+            a_fraction = float((used > 0).mean()) if len(used) else None
+        entry = {'region': region.name, 'chrom': region.chrom, 'start': int(region.start), 'end': int(region.end), **info,
+                 'A_fraction': a_fraction}
+        if 'genes' in table:
+            entry['gene_rhos'], entry['best_gene_vector'] = gene_rhos, best_gene
         if 'genes_protein_coding' in table:
             entry['gene_rhos_protein_coding'], entry['best_gene_vector_protein_coding'] = _track_rhos(
                 vectors.assign(genes_protein_coding=table.loc[within, 'genes_protein_coding']), raw,
@@ -252,7 +278,8 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
         if check in table and table.loc[within, check].notna().any():
             # the track the sign and the vector choice did not use: this reading can disagree with the axis
             check_rhos, _ = _track_rhos(vectors.assign(**{check: table.loc[within, check]}), raw, check)
-            entry['check_rho'] = check_rhos[info['chosen']] if info['chosen'] else None
+            rho = check_rhos[info['chosen']] if info['chosen'] else None
+            entry['check_rho'] = None if rho is None else sign * rho
         regions.append(entry)
     table = table.drop(columns='phase').rename(columns={col: f'{col}_raw' for col in raw})
     table['E1'] = chosen_track
@@ -272,7 +299,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
         notes.append('Arms skipped because fewer than 10 bins have GC values: ' + ', '.join(no_gc) + '.')
     off_axis = [r['region'] for r in regions if r['best_gc_vector'] and r['best_gc_vector'] != r['chosen']]
     if off_axis:
-        notes.append(f'Another leading vector follows {orientation} better in ' + ', '.join(off_axis) + '.')
+        notes.append(f'Another leading vector follows {"GC" if by_genes else orientation} better in ' + ', '.join(off_axis) + '.')
     weak = [r['region'] for r in regions if r['rho'] is not None and abs(r['rho']) < 0.2]
     if weak:
         notes.append(f'Absolute Spearman rho is below 0.2 for ' + ', '.join(weak) + '.')
@@ -290,6 +317,8 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     checked = [r for r in regions if r['chosen'] and r.get('check_rho') is not None]
     check_name = {'genes': 'genes per bin (TSS)', 'GC': 'GC'}[check] if checked else None
     orientation_track = {'gc': 'GC', 'gene_density': 'genes per bin (TSS)', 'peaks': 'peaks per bin (midpoint)'}[orientation]
+    if by_genes:
+        orientation_track = 'genes per bin (TSS): axis=genes chose and signed the axis by gene density'
     opposite = [r for r in checked if r['check_rho'] < 0]
     if check_name is None:
         check_text = (f'orientation checked only against the selection track ({orientation_track}), so it cannot fail'
@@ -304,6 +333,11 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
                          + (f' and {len(opposite) - 12} more' if len(opposite) > 12 else '') + '.')
     summary = _summary(table, regions)
     summary['regions_off_gene_axis'] = len(off_genes) if 'genes' in table else np.nan
+    # how far the gene-axis vector leads the axis used where they differ: a near tie or a different pattern
+    gaps = [abs(r['gene_rhos'][r['best_gene_vector']]) - abs(r['gene_rhos'][r['chosen']]) for r in off_genes
+            if r['gene_rhos'].get(r['chosen']) is not None]
+    summary['off_gene_axis_gap_min'] = float(min(gaps)) if gaps else np.nan
+    summary['off_gene_axis_gap_max'] = float(max(gaps)) if gaps else np.nan
     summary['regions_opposite_on_check_track'] = len(opposite) if check_name else np.nan
     if bad_chroms:
         clean = _summary(table[~table.ice_nonconverged], [r for r in regions if r['chrom'] not in bad_chroms])

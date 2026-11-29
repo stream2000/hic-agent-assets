@@ -20,7 +20,7 @@ says: >-
   each chromosome (regioneR-style; vs_permuted, p_perm).
 read_first:
   - 'With reference_condition the measure gives each set''s change four ways (contrast.tsv): at the centre (it carries any genome-wide shift of the track between libraries), against the set''s own flanks, against each compare_to set (a comparison set of this call: all sites of a factor, windows matched for activity), and against the same sites shifted along each chromosome (vs_permuted: the change beyond what the track does at positions laid out like the sites, with p_perm). The readings can differ in sign; say which background a claim uses, and give compare_to when the question names one. The library-pair range describes the libraries, not the sites.'
-  - 'Each site counts once in the profile mean (an interval''s body value is the mean of its body_bins pieces): long intervals are not weighted by their length. per_site.tsv holds each site''s centre value with its coordinates for a length-weighted or per-interval reading.'
+  - 'Over intervals of different lengths, equal weight per interval or per base is a fork the data do not settle: each site counts once in the profile mean (the typical interval; an interval''s body value is the mean of its body_bins pieces), while weighting by length reads the set as a whole, long intervals by their bases. In scale_regions mode both come from every call (center and center_bp_weighted in summary.tsv; the contrast rows center_bp_weighted and vs_flanks_bp_weighted beside center and vs_flanks), and they can differ in sign when long and short intervals change differently. Say which a claim uses; per_site.tsv holds each site''s centre value with its coordinates for another grouping (by length class).'
   - 'The value is the track''s own unit (a log2 score, an E1, a ratio). center_minus_flank is a description, not a test; compare the per-sample center over samples (hic.compare on summary, one set at a time) for a condition test.'
   - 'Windows narrower than the track''s bins average the bins they overlap, weighted by bases; a profile finer than the track is a smoothed track, not more detail.'
   - 'Sites on chromosomes the track does not have (or that the track measure left out) are left out and counted in the notes; positions where most sites have no value show it in n_sites.'
@@ -44,7 +44,8 @@ outputs:
     file: summary.tsv
     columns: {sample: sample, condition: condition, set: site set, n_sites: sites on the track's chromosomes, n_left_out: sites on other chromosomes,
       n_sites_with_center: sites with a value at the centre, center: profile at offset 0 (reference_point) or the mean over the body positions (scale_regions),
-      flank_mean: mean of the two outermost positions, center_minus_flank: center - flank_mean, share_above: 'share of sites whose centre value is above share_threshold (when set)'}
+      flank_mean: mean of the two outermost positions, center_minus_flank: center - flank_mean, share_above: 'share of sites whose centre value is above share_threshold (when set)',
+      center_bp_weighted: 'scale_regions: the mean over sites of the body value weighted by interval length (end - start)', flank_mean_bp_weighted: 'scale_regions: the two outermost positions with the same weights'}
   profile:
     file: profile.tsv
     columns: {segment: 'site, or upstream/body/downstream', position: position index (5'' to 3'' with use_strand), offset_bp: 'window centre offset from the reference point (or from the interval end for flanks)',
@@ -56,7 +57,7 @@ outputs:
       center: 'the site''s value at offset 0, or its mean over the body pieces'}
   contrast:
     file: contrast.tsv
-    columns: {set: site set, condition: condition, reference_condition: control, reading: 'center (the centre change), vs_flanks ((centre - flank_mean) change) or vs <set> ((centre - that set''s centre) change)',
+    columns: {set: site set, condition: condition, reference_condition: control, reading: 'center (the centre change), vs_flanks ((centre - flank_mean) change) or vs <set> ((centre - that set''s centre) change); in scale_regions mode also center_bp_weighted and vs_flanks_bp_weighted (the same with intervals weighted by length)',
       change: condition mean minus reference mean of the per-sample reading, n_pairs: library pairs with a value, pair_min/pair_max: range of the reading's change over library pairs,
       n_pairs_above_zero/n_pairs_below_zero: library pairs whose change is above or below zero, pairing: 'registered pairs (pair_with), or every condition x reference library',
       block_low/block_high: '95 % interval of the change from resampling chromosome arms of the sites (one draw for all sets)', n_blocks: 'arms (or chromosomes) holding sites',
@@ -65,7 +66,15 @@ outputs:
     file: difference.tsv
     columns: {segment/position/offset_bp/body_fraction: as profile, set: site set, condition: condition, reference_condition: control,
       mean: condition mean of the sample profiles, n_samples: samples with a value, reference_mean: control mean, n_reference_samples: control samples, difference: mean - reference_mean}
-summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites]}
+summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites, center_bp_weighted]}
+readings:
+  main: {column: change, table: contrast, where: {reading: vs_flanks}, answers: 'the change of the set against its own flanks: what the track does at the sites beyond what it does around them; a genome-wide shift of the track between libraries cancels'}
+  beside:
+    - {column: change, table: contrast, where: {reading: center}, answers: 'the change at the sites themselves: it carries any genome-wide shift of the track between libraries; on a track centred on its genome median (distal_local_ratio center=genome_median, Heinz et al. 2018) it is the change against the genome', differs_by: 'background (none or the genome, against the own flanks)'}
+    - {column: change, table: contrast, where: {reading: 'vs *'}, answers: 'the change against a named comparison set of the call (compare_to: all sites of a factor, windows matched for activity)', differs_by: 'background (a comparison set)'}
+    - {column: change, table: contrast, where: {reading: vs_permuted}, answers: 'the change beyond the same sites shifted along each chromosome (position-preserving null, p_perm)', differs_by: 'background (shifted positions)'}
+    - {column: change, table: contrast, where: {reading: vs_flanks_bp_weighted}, answers: 'scale_regions: the change against the flanks with intervals weighted by length: the set as a whole, long intervals by their bases (library-pair range; no block interval or shift null)', differs_by: 'weight of an interval (one each, or its length)'}
+    - {column: change, table: contrast, where: {reading: center_bp_weighted}, answers: 'scale_regions: the change at the sites with intervals weighted by length', differs_by: 'weight of an interval and background together (one each against the own flanks, or its length at the sites)'}
 p_counts:
   p_perm: 'circular shifts of the site sets along each chromosome (permutations), not biological units'
 cost: {cores: 1, minutes_per_sample_100kb: 0.1, note: 'with reference_condition and permutation=circular_shift each 1,000 shifts add about 1.5 s per 1,000 sites per sample on a loaded host (one window lookup per site, centre and flank columns); 90,000 sites in four samples took 2.7 min more than permutation=none (37 s). permutations=200 is a fifth of that, p floor 0.01.'}
@@ -87,7 +96,12 @@ parameters:
     alternatives: {every_sample: 'at each position only the sites with a value in every sample of the call (the old library insulation_profile), so the samples are read on the same sites; n_sites is that common count'}}
   share_threshold: {default: null, type: float_or_null, level: question, source: 'null = no share; 0 on an E1 track gives the share of sites in the A compartment (positive E1, Lieberman-Aiden et al. 2009 sign convention)'}
   reference_condition: {default: null, type: str_or_null, level: question, source: 'the control the condition-mean profiles are compared with; null = no difference table'}
-  compare_to: {default: null, type: str_or_list, level: question, source: 'a site set (or sets) of this call whose centre change is subtracted from each other set''s (a named comparison set, as a question that asks for set A against set B); null = the centre and flank readings only'}
+  compare_to:
+    default: null
+    type: str_or_list
+    level: question
+    source: 'a site set (or sets) of this call whose centre change is subtracted from each other set''s (a named comparison set, as a question that asks for set A against set B); null = the centre and flank readings only'
+    decision: 'Which background a change at the sites is read against. The four readings of contrast.tsv (own flanks, none or the genome, a comparison set, shifted positions) can differ in sign; the own flanks are the main reading because they cancel a genome-wide shift of the track between libraries and read the sites against their surroundings, as a meta-profile does. Give compare_to when the question names a comparison set, and say which background each claim uses.'
   permutation:
     default: circular_shift
     choices: [circular_shift, none]
@@ -107,6 +121,7 @@ limits:
 reference: 'deepTools computeMatrix 3.5.5 (heatmapper.coverage_from_big_wig and coverage_from_array: per-base values, masked mean per window, body pieces by numpy linspace, minus-strand rows reversed) on a bigWig of the track; the golden runs computeMatrix itself.'
 sources:
   - Ramirez F. et al. 2016, Nucleic Acids Res 44:W160-W165 (deepTools2 computeMatrix, plotProfile)
-migrated_from: {file: none, note: 'new measure (dev-set design block A); the old library had no site meta-profile of a per-bin track. Pilot 11-28: block-bootstrap interval and position-preserving permutation test of the contrast (arm intervals, circular-shift p_perm, vs_permuted); in recorded analyses every run resampled sites by hand around this table'}
+migrated_from: {file: none, note: 'new measure (dev-set design block A); the old library had no site meta-profile of a per-bin track. Pilot 11-28: block-bootstrap interval and position-preserving permutation test of the contrast (arm intervals, circular-shift p_perm, vs_permuted); in recorded analyses every run resampled sites by hand around this table. Decision pilot 11-28: readings (vs_flanks main; center, vs <set> and vs_permuted beside it), decision text on compare_to; numbers unchanged. Decision points 11-29: in scale_regions mode the length-weighted centre and its contrast rows beside the per-interval ones (recorded analyses weighted intervals by bases or equally and got opposite signs in one donor)'}
 golden:
   - post-release/decompile-plan/migration/golden/site_track_profile
+  - post-release/decompile-plan/migration/golden/site_track_profile_bp_weighted

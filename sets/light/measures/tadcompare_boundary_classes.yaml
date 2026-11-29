@@ -26,6 +26,10 @@ outputs:
     columns: {condition_a: matrix 1 condition, condition_b: matrix 2 condition, chrom: chromosome, Boundary: package boundary coordinate in bp, Type: package class, Differential: package label, Enriched_In: package map label, Gap_Score: package gap score, TAD_Score1: matrix 1 score, TAD_Score2: matrix 2 score}
   counts: {file: type_counts.tsv, columns: {Type: package class, Count: returned rows, share: fraction of all returned rows, n_boundaries: all returned rows}}
 summary: null
+readings:
+  main: {column: share, table: counts, where: {Type: Non-Differential}, answers: 'share of the returned boundary rows the package classes non-differential between the two maps (a shifted boundary is two rows; the denominator is every returned row, n_boundaries)'}
+  beside:
+    - {column: share, table: counts, answers: 'the share of every class (shifted, merged, split, strength changed, complex): how the boundaries that differ change'}
 cost: {cores: 8, minutes_per_sample_100kb: 2}
 parameters:
   resolution: {default: nearest, nearest: {target: 50000}, type: int, level: question, source: 'TADCompare 1.20.0 vignette, 50 kb worked example and the old library target: the shared layer nearest 50 kb'}
@@ -47,6 +51,7 @@ migrated_from:
   file: sets/core/measures/tadcompare_boundary_classes.yaml
   tag: compile-final-20261126
   changes:
+    - 'decision points, 11-29: readings (main the non-differential share, every class''s share beside it); package defaults unchanged (TADCompare 1.20.0, the set Cresswell and Dozmorov 2020 used)'
     - 'chromosomes scored in parallel on the job''s cores (R parallel mclapply, cost cores 8; 11-28): the serial loop took 38 min for two pooled 7-map conditions at 50 kb on 22 autosomes; tables unchanged (classes, positions and labels identical to a direct TADCompare run, scores within 2e-4: golden post-release/decompile-plan/migration/golden/boundary_comparison)'
 golden:
   - post-release/decompile-plan/migration/fix-round/methods/golden/tadcompare

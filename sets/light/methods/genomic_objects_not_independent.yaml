@@ -21,6 +21,9 @@ deviate:
   - 'The rotation keeps each chromosome''s class share. When whole chromosomes differ in both sides (perm_z_mean far from 0: an axis change, a chromosome switching as a whole) p_perm reads the association within chromosomes; say so, or use bootstrap_blocks=chrom and read the interval.'
   - 'Few blocks (n_blocks under about 10: a small genome, one chromosome) make the interval coarse; report it with n_blocks.'
   - 'A different scheme (random placement within chromosomes, a matched background set, a mappability mask) is a deviation to state with its reason; the measures take permutation=none to give only the usual test.'
+flag_report:
+  columns: [perm_z_mean, z, p_perm]
+  says: 'perm_z_mean is the mean z over the shifts, the part of the association z that whole chromosomes give (their class share and their values differ together, as with an axis change or a chromosome that changes as a whole); give it beside z, and read p_perm as the association within chromosomes'
 user_says: [genes are not independent, bins are not independent, p value too optimistic,
   permutation test genomic regions, circular shift permutation, regioneR permutation test,
   spatial autocorrelation genes, block bootstrap genome, genome structure correction]

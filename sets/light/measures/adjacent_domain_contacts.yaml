@@ -1,9 +1,9 @@
 name: adjacent_domain_contacts
-title: Observed/expected contact between adjacent domains
+title: O/E contact between adjacent domains
 family: domains_and_boundaries
 aspect: between_domains
-question: 'How much consecutive domains contact each other across their boundary (observed over expected): the mixing of neighbouring TADs.'
-not_for: 'Contacts inside the domains: domain_strength; insulation at the boundary: boundary_insulation_change.'
+question: 'How much consecutive domains contact each other (O/E): the mixing of neighbouring TADs.'
+not_for: 'Contacts inside domains: domain_strength; insulation at boundaries: boundary_insulation_change.'
 says: >-
   One map's contacts across domain boundaries, on the scale of domain_strength: for each two consecutive domains of a
   view region (a chromosome arm where the assembly has an arm table, else the chromosome) the block of pixels with
@@ -13,6 +13,13 @@ says: >-
   domains are given and must not overlap: an interval table (reference_boundaries domains, a TAD tiling) or a boundary
   table (reference_boundaries boundaries, one sample's insulation_track). Per-sample values on the same domains;
   compare conditions with hicrun.compare; read beside domain_strength for the contacts inside the domains.
+readings:
+  main: {column: adjacent_domain_oe, answers: 'contact enrichment between two consecutive domains over the map''s distance expectation, each pair of domains weighted equally (the typical neighbour pair); read with domain_strength for the contrast of inside against between (their ratio is the two readings together), and domain_rescaled_pileup flank_oe for the rescaled aggregate of domains and their flanks'}
+  beside:
+    - {column: pooled_adjacent_domain_oe, answers: 'every pixel once; long-domain pairs weigh more: the between-domain contacts taken together', differs_by: 'pair weighting (equal or by pixels)'}
+methods: [selected_on_the_same_data]
+read_first:
+  - 'The domains decide the reading: domains called on one condition''s map favour it (selected_on_the_same_data). Read every sample on one set no compared condition chose alone: reference_boundaries of the maps of every compared condition (samples= all of them), or a TAD list from other data; say where the domains came from.'
 user_says: [contacts between adjacent domains, inter-TAD contacts, contacts between neighbouring TADs, cross-boundary
   contacts, between-domain O/E, do neighbouring domains mix, inter-domain interactions]
 per: sample

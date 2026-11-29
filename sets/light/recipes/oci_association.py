@@ -79,10 +79,15 @@ def main():
     p = job['params']
     timer = Timer()
     col = p['value_column']
+    # the corrected and the raw OCI change from the same tracks: the chosen value_column first, the other beside it
+    other = {'ratio': 'raw_ratio', 'raw_ratio': 'ratio'}.get(col)
+    cols = [col] + ([other] if other else [])
+    x_name = lambda c: {'ratio': 'corrected_oci_change', 'raw_ratio': 'raw_oci_change'}.get(c, f'{c}_change')
     items = job['inputs']['tracks']
     frames = []
     for it in items:
-        t = pd.read_csv(it['path'], sep='\t', usecols=COORDS + [col])
+        head = pd.read_csv(it['path'], sep='\t', nrows=0).columns
+        t = pd.read_csv(it['path'], sep='\t', usecols=COORDS + [c for c in cols if c in head])
         t['chrom'] = t.chrom.astype(str)
         frames.append(t.assign(sample=it['label'], condition=it.get('group') or ''))
     table = pd.concat(frames, ignore_index=True)
@@ -102,25 +107,31 @@ def main():
         feat[name], feat_facts[name] = feature_values(path, bins)
     feat_frame = bins.assign(**{f'_f_{k}': v for k, v in feat.items()})
 
+    cols = [c for c in cols if c in table.columns]
+    if col not in cols:
+        raise ValueError(f'value_column {col!r} is not a column of the tracks')
     deltas, assoc, nulls = [], [], []
     for comp in comparisons:
-        d = condition_delta(table, reference, comp, value=col)
-        deltas.append(d)
-        merged = d.merge(feat_frame, on=COORDS, how='inner').sort_values(['chrom', 'start'], kind='stable')
-        for name in features:
-            x = merged.delta.to_numpy(float)
-            y = merged[f'_f_{name}'].to_numpy(float)
-            row = association(x, y, int(p['bootstrap_reps']), int(p['bootstrap_seed']), float(p['interval_tail']))
-            assoc.append(dict(reference_condition=reference, condition=comp, x='corrected_oci_change', y=name, **row))
-            frame = merged[COORDS].assign(_x=x, _y=y)
-            ok = np.isfinite(x) & np.isfinite(y)
-            if ok.sum() < 3 or int(p['null_draws']) < 1:
-                nulls.append(dict(reference_condition=reference, condition=comp, against=name, n_observed=int(ok.sum()),
-                                  not_evaluable='fewer_than_three_finite_bins' if ok.sum() < 3 else 'null_draws is 0'))
-                continue
-            res = circular_null(frame, int(p['null_draws']), int(p['null_seed']), p['alternative'])
-            nulls.append(dict(reference_condition=reference, condition=comp, against=name, statistic='track_spearman',
-                              method='circular_shift', n_observed=int(ok.sum()), **res))
+        for c in cols:
+            d = condition_delta(table, reference, comp, value=c)
+            if c == col:
+                deltas.append(d)
+            merged = d.merge(feat_frame, on=COORDS, how='inner').sort_values(['chrom', 'start'], kind='stable')
+            for name in features:
+                x = merged.delta.to_numpy(float)
+                y = merged[f'_f_{name}'].to_numpy(float)
+                row = association(x, y, int(p['bootstrap_reps']), int(p['bootstrap_seed']), float(p['interval_tail']))
+                assoc.append(dict(reference_condition=reference, condition=comp, x=x_name(c), y=name, **row))
+                frame = merged[COORDS].assign(_x=x, _y=y)
+                ok = np.isfinite(x) & np.isfinite(y)
+                if ok.sum() < 3 or int(p['null_draws']) < 1:
+                    nulls.append(dict(reference_condition=reference, condition=comp, x=x_name(c), against=name,
+                                      n_observed=int(ok.sum()),
+                                      not_evaluable='fewer_than_three_finite_bins' if ok.sum() < 3 else 'null_draws is 0'))
+                    continue
+                res = circular_null(frame, int(p['null_draws']), int(p['null_seed']), p['alternative'])
+                nulls.append(dict(reference_condition=reference, condition=comp, x=x_name(c), against=name,
+                                  statistic='track_spearman', method='circular_shift', n_observed=int(ok.sum()), **res))
     delta = pd.concat(deltas, ignore_index=True)
     delta.to_csv(out / 'delta.tsv', sep='\t', index=False)
     pd.DataFrame(assoc).to_csv(out / 'associations.tsv', sep='\t', index=False)
@@ -149,6 +160,10 @@ def main():
              'null': {'draws': int(p['null_draws']), 'seed': int(p['null_seed']), 'alternative': p['alternative']},
              'seconds': timer.seconds()}
     notes = []
+    if len(cols) > 1:
+        notes.append(f'associations.tsv and null.tsv hold the change of {x_name(col)} (value_column {col}) and, beside it, '
+                     f'of {x_name(cols[1])} ({cols[1]}) from the same tracks: the corrected OCI subtracts each chromosome\'s '
+                     'median and a 20 Mb neighbourhood mean, the raw one keeps them')
     notes.append('windows are not independent: read the circular-shift null p (null.tsv), not the t p or the bootstrap '
                  'interval, for whether the association is beyond the tracks\' own structure')
     write_result(job, tables={'associations': out / 'associations.tsv', 'delta': out / 'delta.tsv',

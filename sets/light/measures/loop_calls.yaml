@@ -20,7 +20,11 @@ says: >-
   called; larger lengths = longer loops.
 read_first:
   - 'A count is one caller''s count at one depth (n_loops_equal_depth beside it); read the change at fixed positions with loop_strength.'
-robust: 'loop_strength at fixed positions (held out); n_loops moves with depth and caller.'
+readings:
+  main: {column: n_loops, answers: 'how many loops this caller calls in the map at this depth (n_loops_equal_depth beside it when the depths differ): a count of calls, not of loops present; it moves with depth, caller and threshold. Whether loops weaken is read at fixed positions (loop_strength).'}
+  beside:
+    - {column: loop_length_median_bp, answers: 'the median distance between the two anchors of the calls: whether the called loops are longer'}
+    - {column: loop_length_q90_bp, answers: 'the 90th percentile of the call lengths: the long tail of the calls'}
 methods: [depth_dependent_readings]
 user_says: [how many loops, loop number, number of loops per sample, loop calls, call loops, HiCCUPS, loop length,
   loop length distribution, loop span, are loops longer after depletion, loop count per replicate]

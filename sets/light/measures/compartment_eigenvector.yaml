@@ -2,24 +2,40 @@ name: compartment_eigenvector
 title: A/B compartment eigenvector (E1) per bin
 family: compartments
 aspect: call
-question: 'Where the A and B compartments of one map are: the cis eigenvector per bin, oriented so that A is the GC-rich side.'
+question: 'Where the A and B compartments of one map are: the cis eigenvector per bin, oriented so that A is the GC-rich (or gene-rich) side.'
 not_for: 'Finer classes (compartment_quartile_classes, subcompartment_states) or one class set for all samples (compartment_baseline).'
 says: >-
   The cis eigenvector of a balanced contact map, computed per chromosome arm (whole chromosomes when the assembly has
-  no matching arm entries), oriented so that A (positive) is the GC-rich side when a phasing track is available. The compartment axis is the first eigenvector
-  (cooltools default); the facts list every region where E2 or E3 follows GC better, and axis=gc takes that vector.
+  no matching arm entries), oriented so that A (positive) is the GC-rich side (gene-rich with orientation gene_density
+  or axis=genes). The axis is the first eigenvector (cooltools default) unless axis says otherwise; which vector is
+  the compartment pattern is a decision on the data: with genes= the call names the regions where another leading
+  vector follows genes per bin better and by how much, axis=genes takes that vector per region and axis=gc the one
+  that follows GC; axes.tsv lists every region's vectors with their GC and gene rho.
 user_says: [compartment, A/B compartment, PC1, E1, eigenvector, first principal component, compartment track,
   compartment calls, compartment switching, PC1 oriented by H3K27ac, PC1 sign by active-mark peaks, orient compartments by peaks]
 per: sample
 recipe: e1.py
 image: custardpy-3.6.1
-inputs: {map: the sample's balanced map at `resolution`, genes: 'optional: a GTF/GFF or gene table, for orientation gene_density; given under either orientation, the table gains genes per bin and each region in the facts gains gene_rhos (signed Spearman rho of genes per bin with each vector as written) and best_gene_vector; axes.tsv puts them beside the GC rho', peaks: 'optional: a BED of peaks of an active mark (H3K27ac, for instance), for orientation peaks; the table gains peaks per bin (each peak in the bin of its midpoint)'}
+inputs: {map: the sample's balanced map at `resolution`, genes: 'optional: a GTF/GFF or gene table; axis=genes chooses and signs the vector by genes per bin, orientation gene_density signs by it, and under the default the call names the regions where another vector follows genes better; given under either orientation, the table gains genes per bin and each region in the facts gains gene_rhos (signed Spearman rho of genes per bin with each vector as written) and best_gene_vector; axes.tsv puts them beside the GC rho', peaks: 'optional: a BED of peaks of an active mark (H3K27ac, for instance), for orientation peaks; the table gains peaks per bin (each peak in the bin of its midpoint)'}
 references: [gc, arms]
 outputs:
-  e1: {file: e1.tsv, columns: {E1: the compartment axis, E1_raw/E2_raw/E3_raw: leading cooltools eigenvectors with the reported sign rule, GC: bin GC fraction, orientation_phased: whether a reference set the sign, ice_nonconverged: whether ICE failed for this chromosome}}
-  axes: {file: axes.tsv, columns: {region: arm or chromosome, chosen: the vector used as the axis, 'gc_rho_E1/E2/E3': signed Spearman rho of GC with each vector as written, 'gene_rho_E1/E2/E3': the same with genes per bin (TSS; only with a gene annotation), best_gc_vector: the vector with the largest abs GC rho, best_gene_vector: the same for genes per bin}}
-  summary: {file: summary.tsv, columns: {bins_with_E1: bins with a value, A_fraction: fraction of those with E1 > 0, regions_off_axis: regions where another leading vector has a larger abs rho with GC than the axis used, regions_weak: 'regions with abs rho(axis, GC) < 0.2', median_gc_rho: median abs rho over regions, regions_off_gene_axis: regions where another leading vector has a larger abs rho with genes per bin than the axis used (empty without a gene annotation), regions_opposite_on_check_track: 'regions where the axis runs against the track the orientation did not use (genes per bin under orientation gc, GC under gene_density; empty when there is none)'}}
-summary: {table: summary, columns: [bins_with_E1, A_fraction, regions_off_axis, regions_weak, median_gc_rho, regions_off_gene_axis, regions_opposite_on_check_track]}
+  e1: {file: e1.tsv, columns: {E1: 'the compartment axis (A positive): E1 by default, or the vector axis=genes or axis=gc chose per region', E1_raw/E2_raw/E3_raw: leading cooltools eigenvectors with the reported sign rule, GC: bin GC fraction, orientation_phased: whether a reference set the sign, ice_nonconverged: whether ICE failed for this chromosome}}
+  axes: {file: axes.tsv, columns: {region: arm or chromosome, chosen: the vector used as the axis, A_fraction: share of the region's bins on the A side of the chosen axis (a vector with almost every bin on one side may not be a compartment pattern; no cutoff is applied), 'gc_rho_E1/E2/E3': signed Spearman rho of GC with each vector as written, 'gene_rho_E1/E2/E3': the same with genes per bin (TSS; only with a gene annotation), best_gc_vector: the vector with the largest abs GC rho, best_gene_vector: the same for genes per bin}}
+  summary: {file: summary.tsv, columns: {bins_with_E1: bins with a value, A_fraction: fraction of those with E1 > 0, regions_off_axis: regions where another leading vector has a larger abs rho with GC than the axis used, regions_weak: 'regions with abs rho(axis, GC) < 0.2', median_gc_rho: median abs rho over regions, regions_off_gene_axis: regions where another leading vector has a larger abs rho with genes per bin than the axis used (empty without a gene annotation), 'off_gene_axis_gap_min/off_gene_axis_gap_max': 'over those regions, the smallest and largest abs rho of the best gene vector minus that of the axis used', regions_opposite_on_check_track: 'regions where the axis runs against the track the orientation did not use (genes per bin under orientation gc, GC under gene_density; empty when there is none)'}}
+readings:
+  main: {column: E1, table: e1, answers: 'the A/B axis per bin (A positive); the vector each region uses is the chosen column of axes.tsv'}
+  beside:
+    - {column: A_fraction, table: summary, answers: 'share of bins on the A side of that axis'}
+problems:
+  - kind: depends on choice
+    when: 'regions_off_gene_axis > 0'
+    object: regions
+    count: regions_off_gene_axis
+    facts: [off_gene_axis_gap_min, off_gene_axis_gap_max]
+    means: 'in these regions another leading vector follows genes per bin more closely than the axis used, so A/B calls, switch counts and their direction there depend on which vector is taken; off_gene_axis_gap_min and _max give the smallest and largest lead in |rho| over these regions, axes.tsv the rho of every vector per region. A lead of tenths means the axis there follows something else (the centromere, an arm-wide trend, a copy-number change); a few hundredths is a near tie with no accepted way to choose.'
+    action: 'axis=genes takes in each region the vector that follows genes per bin best, axis=gc the one that follows GC best; give the readings on the axis you choose (or on both) and say which axis each conclusion uses'
+    table: axes.tsv
+summary: {table: summary, columns: [bins_with_E1, A_fraction, regions_off_axis, regions_weak, median_gc_rho, regions_off_gene_axis, off_gene_axis_gap_min, off_gene_axis_gap_max, regions_opposite_on_check_track]}
 cost: {cores: 2, minutes_per_sample_100kb: 2}
 parameters:
   resolution:
@@ -60,10 +76,13 @@ parameters:
   n_eigs: {default: 3, type: int, level: convention, source: cooltools eigs_cis default}
   axis:
     default: E1
-    choices: [E1, gc]
+    choices: [E1, genes, gc]
     level: convention
-    source: 'cooltools 0.7.0 eigs_cis sort_metric=None: eigenvectors in eigenvalue order, the phasing track (GC) only sets the sign; its docstring warns the correlation sort may report non-informative eigenvectors'
-    alternatives: {gc: 'per region the leading vector with the largest |Spearman rho| with GC (Open2C 2024 Fig. 3c; cooltools sort_metric=spearmanr); for maps where the facts list regions whose E2 or E3 follows GC better (cell lines with large copy-number changes)'}
+    decision: 'Which leading vector is the A/B axis is a choice to make on the data. On some arms E1 follows the centromere, an arm-wide trend or a copy-number change, and another leading vector is the compartment pattern; there A/B calls, switch counts and their direction change with the axis. Where the two follow genes per bin about equally there is no accepted way to choose. With genes= the call names the regions where another vector follows genes better and by how much (a problem of the call; axes.tsv per region); choose per question and say which axis each conclusion uses.'
+    source: 'cooltools 0.7.0 eigs_cis sort_metric=None: eigenvectors in eigenvalue order, the phasing track only sets the sign; its docstring warns the correlation sort may report non-informative eigenvectors'
+    alternatives:
+      genes: 'per region the leading vector (E1-E3) with the largest |Spearman rho| with genes per bin (TSS of genes=), signed so that A is the gene-rich side (Lieberman-Aiden et al. 2009; cooltools eigs_cis with genes per bin as phasing_track and sort_metric=spearmanr gives the same vector); needs genes='
+      gc: 'per region the leading vector with the largest |Spearman rho| with GC (Open2C 2024 Fig. 3c; cooltools sort_metric=spearmanr): when no gene table fits the assembly and the facts list regions whose E2 or E3 follows GC better (cell lines with large copy-number changes)'
   ignore_diags: {default: null, type: int_or_null, level: convention, source: 'null = the ignore_diags the map was balanced with (stored on the weight column; cooltools eigs_cis does the same)'}
   clip_percentile: {default: 99.9, type: float, level: convention, source: cooltools eigs_cis default}
 limits:
@@ -90,7 +109,9 @@ migrated_from:
     - 'fix round 2, 11-27: with a gene annotation, genes per bin and per-region gene_rhos / best_gene_vector under either orientation (before only with orientation gene_density, and no rho per vector); region entries carry start and end. Existing columns and values unchanged'
     - 'fix round 2, 11-27: axes.tsv lists every region''s GC rho and gene rho for each leading vector (gc_rho_E*, gene_rho_E*, best_gc_vector, best_gene_vector, chosen); a note and the summary column regions_off_gene_axis name regions where another vector follows gene density better than the axis used. The axis is unchanged'
     - 'fix round 2, 11-27: unconverged weights are retried genome-wide with the contigs outside the nuclear chromosomes masked and up to 1000 iterations before the cis-only retry; balance_scope cis-only (set by hicrun when a compared map has only cis-only weights) gives every map one balancing; facts weight_scope'
+    - 'decision pilot, 11-28/29: axis gains genes (per region the vector that follows genes per bin best, signed by gene density, as cooltools eigs_cis with genes as phasing_track and sort_metric=spearmanr); the default stays E1. With genes= the call declares the regions where another vector follows genes better (depends on choice, with the lead in rho): in recorded analyses with a gene table the engine kept E1 on every arm while analyses following the paper chose by gene density and the switching direction changed with that choice; on a cell line the larger-rho vector differed from E1 on most arms by a few hundredths. Which to take is left to the caller'
     - 'fix round 2, 11-27: the orientation is also read against the track it did not use (genes per bin under gc, GC under gene_density): facts orientation_check_track, per-region check_rho, regions_opposite_sign_on_check_track; without one the facts say the check used only the selection track and cannot fail. The always-empty regions_negative_gc_rho is gone. A reading, not a gate'
 golden:
   - graduation/core-set/C/references/compartment_measures
   - post-release/decompile-plan/migration/golden/compartment_eigenvector_noweight
+  - post-release/decompile-plan/migration/golden/compartment_eigenvector_axis_auto

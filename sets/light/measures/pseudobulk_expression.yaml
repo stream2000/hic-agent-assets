@@ -10,7 +10,6 @@ says: >-
 read_first:
   - 'One library per condition: no replicate variance and no per-gene test; it describes two libraries.'
   - 'Every nucleus counts by its reads, so a change of cell-type composition between conditions moves the pseudobulk.'
-robust: 'large changes of well-expressed genes; small changes are within the unmeasured replicate spread.'
 user_says: [pseudobulk, snRNA-seq expression change, single-nucleus log fold change, logCPM, expression change between stages]
 per: group
 recipe: pseudobulk.py
@@ -19,6 +18,8 @@ inputs: {counts: '{condition: Matrix Market archive (.tar.gz) or folder with mat
 outputs:
   logcpm: {file: logcpm.tsv, columns: {gene_id: first column of genes.tsv, reference_log_cpm: log2 CPM, condition_log_cpm: log2 CPM, log2FoldChange: condition - reference}}
 summary: null
+readings:
+  main: {column: log2FoldChange, table: logcpm, answers: 'each gene''s log2 CPM difference between the two pooled libraries: large changes of well-expressed genes; small changes are within the replicate spread this design does not measure'}
 cost: {cores: 1, minutes_per_group: 2}
 parameters:
   reference: {default: null, type: str, level: question, source: the reference condition (a key of counts)}

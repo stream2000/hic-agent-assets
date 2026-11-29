@@ -20,6 +20,13 @@ read_first:
   - 'fraction_decreased and fraction_increased are shares of objects with a change (change < 0, > 0); objects_signed_rank_p tests the per-object changes against 0 taking the objects as independent: it describes these maps.'
   - 'objects=: library sizes are the summed counts over the chosen chromosomes (normalization library, diffHic guide 5.1); a condition that moves contacts between distances or between cis and trans moves every object with it. normalization tmm assumes most objects do not change. aggregate_log2_ratio is the change of all objects'' counts summed, as a pileup aggregate.'
   - 'Objects are matched by their key columns exactly; tables called on different object sets (domains called per sample) do not match. Count on one shared set (a reference_loops union, one domain BED).'
+readings:
+  main: {column: median_change, where: {stratum: all}, answers: 'the median per-object change (objects weigh equally): which way most objects move; with objects= a log2 change of counts per library size'}
+  beside:
+    - {column: fraction_decreased, where: {stratum: all}, answers: 'the share of objects whose change is below 0 (fraction_increased: above 0)'}
+    - {column: aggregate_log2_ratio, where: {stratum: all}, answers: 'objects=: the change of all objects'' counts summed, so strong objects weigh more: where a few strong objects and many weak ones move apart it differs from the median; report which one a claim uses'}
+    - {column: n_decreased_fdr, where: {stratum: all}, answers: 'objects=: objects called decreased by the edgeR test over units (n_increased_fdr: increased); none without two units a side'}
+    - {column: objects_signed_rank_p, where: {stratum: all}, answers: 'the signed-rank p of the per-object changes against 0, objects taken as independent: it describes these maps, it is not a test between the conditions'}
 methods: [replicates_are_the_unit]
 user_says: [per-domain change between conditions, per-TAD domain score difference, domain score WT minus knockout, per-object difference,
   change per loop between conditions, per-locus change between conditions, object-wise change, difference per region between conditions,
@@ -89,7 +96,8 @@ parameters:
   chroms: {default: all_nuclear, level: question, source: 'objects: chromosomes counted and summed into the library sizes; Y and the mitochondrion left out as in differential_contacts'}
   drop_diagonal: {default: true, type: bool, level: convention, source: 'objects: diffHic User''s Guide 4.6 filterDiag (diagonal pixels carry self-ligation artefacts); matters for BED boxes, not for loops'}
   normalization: {default: library, choices: [library, tmm], level: convention, source: 'objects: diffHic User''s Guide 5.1, library-size normalization (norm factors 1): no assumption that most objects stay, which a general loop loss breaks',
-    alternatives: {tmm: 'edgeR calcNormFactors over the objects (TMM), assuming most objects do not change (diffHic guide 5.1)'}}
+    alternatives: {tmm: 'edgeR calcNormFactors over the objects (TMM), assuming most objects do not change (diffHic guide 5.1)'},
+    says: 'TMM scales the libraries so that the typical object does not change: a general loss or gain of the objects is then taken for a library difference and removed, and the shares that fall and rise are centred on even. Use library when whether the objects as a whole change is the question; tmm only when most objects are known not to change.'}
   min_mean_count: {default: 5, type: float, level: convention, source: 'objects: diffHic User''s Guide 4.1.1 count filter (aveLogCPM of a mean count of 5 at the mean library size), the aveLogCPM filter the guide recommends for region pairs (4.5); differential_contacts'' min_mean_count'}
   fdr: {default: 0.05, type: float, level: convention, source: 'objects: diffHic User''s Guide chapter 7, FDR 5% for the called objects'}
 limits:

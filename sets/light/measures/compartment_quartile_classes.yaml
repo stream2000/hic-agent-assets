@@ -17,7 +17,11 @@ says: >-
 read_first:
   - 'Bins without an E1 (masked or unbalanced bins) are classed Strong B by default, as classifyCompartment.py does: n_no_pc1 and share_no_pc1 in the values say how many were put in Strong B. Decide for your analysis whether to rerun with missing=unclassified, which leaves them out of every class and of the domain shares.'
   - 'The classes are quartiles of each chromosome''s own E1, so every chromosome has about a quarter of its bins in each class, and A/B here is the median split, not the sign of E1 (compartment_eigenvector''s A/B); class shares do not compare compartment sizes between samples.'
-robust: 'the class of bins far from a quartile cutoff; bins near q25, q50 or q75 move with the E1 track''s noise.'
+readings:
+  main: {column: E1, table: classes, answers: 'each bin''s E1 behind its class (class column): a class is firm far from the quartile cutoffs (q25, q50, q75 in cutoffs.tsv) and moves with the track''s noise near them'}
+  beside:
+    - {column: n_StrongB, table: summary, answers: 'bins in Strong B, counting the bins without an E1 under missing=strong_b (n_no_pc1)'}
+    - {column: share_no_pc1, table: summary, answers: 'share of bins without an E1: what missing decides'}
 user_says: [strong A weak A weak B strong B, compartment quartiles, classifyCompartment, compartment classes by PC1 quartile,
   four compartment classes, annotate TADs by compartment, TAD compartment annotation, annotateTAD, strong and weak compartments,
   Perturbated TADs]
@@ -60,6 +64,7 @@ parameters:
     level: convention
     source: 'CustardPy 3.6.1 classifyCompartment.py add_compartment: np.select(..., default="Strong B") puts a bin without a PC1 in Strong B (user decision 11-27: keep the script''s behaviour by default and say how many bins it touched)'
     alternatives: {unclassified: 'bins without a PC1 belong to no class and count in no domain share; for analyses where masked bins should not count as Strong B'}
+    decision: 'Where bins without an E1 (masked, unbalanced) go. The script puts them in Strong B, so Strong B and the domain shares grow with the masked share of the map (share_no_pc1), and two maps masked differently differ in Strong B for that reason alone. missing=unclassified leaves them out of every class; use it when the masked share differs between the maps compared or when Strong B is the class asked about, and say which rule the shares use.'
   quantiles: {default: [0.25, 0.5, 0.75], type: list, level: locked, source: 'classifyCompartment.py: d["Eigen"].quantile([0.25, 0.50, 0.75]) per chromosome file'}
   domain_fraction:
     default: 0.7

@@ -20,7 +20,11 @@ says: >-
 read_first:
   - 'Not the cooltools score: values, the 0.7 threshold and the boundaries are on CustardPy''s scale only; compare samples within this measure, and use insulation_track for the standard score and the boundary_* family.'
   - 'Bins within `distance` of a chromosome end and bins whose square holds a masked pixel have no score (the script writes 0 there and keeps those zeros in the chromosome mean it divides by).'
-robust: 'the shape of the track along the chromosome and its minima; the number of boundaries moves with the threshold, the scale and the depth.'
+readings:
+  main: {column: insulation_score, table: track, answers: 'the insulation score along the chromosome at each distance (its shape and minima are the reading that holds across settings)'}
+  beside:
+    - {column: n_boundaries, table: summary, answers: 'boundaries called at each distance: moves with the threshold, the scale and the depth'}
+    - {column: median_domain_length, table: summary, answers: 'median length of the domains between those boundaries (the same caution)'}
 user_says: [CustardPy insulation score, multi-scale insulation score, multiscale insulation, plotMultiScaleInsulationScore,
   insulation score at 100 kb 500 kb 1 Mb, getBoundaryfromInsulationScore, lab insulation boundaries, insulation TADs,
   CustardPy TAD boundaries, insulation score of the lab pipeline]

@@ -503,6 +503,7 @@ def main():
     summary = {'n_states': k, 'bins_classified': len(bins),
                'classes_on_A': int(classes.side.eq('A').sum()), 'classes_on_B': int(classes.side.eq('B').sum()),
                'mutual_best_pairs': int(matching.status.eq('agree').sum()) if paired else None,
+               'classes_without_mutual_best': int(k - matching.status.eq('agree').sum()) if paired else None,
                'fraction_retained': float(selected.n_bins_retained.sum() / selected.n_bins_chosen.sum()),
                'all_selected_converged': bool(selected.converged.all()),
                'bic_k_min': ','.join(f'{r.fit}:{r.k_min}' for r in bic.itertuples()),

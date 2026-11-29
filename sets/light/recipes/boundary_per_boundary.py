@@ -151,11 +151,19 @@ def main():
             r['q_bh'] = np.nan if qq is None else qq
         rows += crow
         eff = np.array([r['effect'] for r in crow], float)
+        m = int(np.isfinite([r['p'] for r in crow]).sum())
+        floor0 = crow[0]['p_floor'] if crow else np.nan
+        # BH arithmetic (Benjamini & Hochberg 1995): the k-th smallest p passes at q <= alpha only if p <= k alpha / m, so
+        # with every p at least the design's floor f nothing passes unless at least ceil(f m / alpha) boundaries reach f
+        needs = int(np.ceil(floor0 * m / alpha - 1e-9)) if m and np.isfinite(floor0) else np.nan
+        at_floor = int(sum(1 for r in crow if np.isfinite(r['p']) and np.isfinite(r['p_floor'])
+                           and r['p'] <= r['p_floor'] * (1 + 1e-9)))
         summary.append({'condition': cond, 'reference': ref, 'design': crow[0]['design'] if crow else '', 'p_counts': counts,
                         'n_boundaries': len(crow), 'n_with_p': int(np.isfinite([r['p'] for r in crow]).sum()),
                         'n_q_at_or_below_alpha': int(sum(1 for r in crow if np.isfinite(r['q_bh']) and r['q_bh'] <= alpha)),
                         'alpha': alpha, 'p_floor': crow[0]['p_floor'] if crow else np.nan,
-                        'family_cannot_pass': q.get('family_cannot_pass'), 'median_effect': float(np.nanmedian(eff)) if eff.size else np.nan,
+                        'family_cannot_pass': int(bool(q.get('family_cannot_pass'))), 'bh_needs_at_floor': needs,
+                        'n_at_floor': at_floor if m else np.nan, 'median_effect': float(np.nanmedian(eff)) if eff.size else np.nan,
                         'n_effect_positive': int((eff > 0).sum()), 'n_effect_negative': int((eff < 0).sum())})
     pd.DataFrame(rows).to_csv(out / 'boundaries.tsv', sep='\t', index=False, float_format='%.17g')
     pd.DataFrame(summary).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')

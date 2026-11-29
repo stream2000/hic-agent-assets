@@ -14,7 +14,6 @@ says: >-
 read_first:
   - 'Neighbouring windows are dependent: the t p and the bootstrap interval treat them as independent and are nominal; the circular-shift p is the reading for an association beyond the tracks'' own structure.'
   - 'by_sample (sent to compare) is rho of each sample''s own OCI with the feature, a different quantity from rho of the change; with two samples per condition the change per window is noisy.'
-robust: 'the circular-shift null p and the null-corrected difference of the change''s rho.'
 user_says: [is the OCI change associated with accessibility, OCI change versus DNase, OCI change versus GC content,
   do windows that gain distal contacts have high accessibility, correlate the change of the open chromatin index with a track]
 per: group
@@ -22,16 +21,22 @@ recipe: oci_association.py
 image: custardpy-3.6.1
 inputs: {tracks: open_chromatin_index tracks of every sample (the measure's result), features: 'named files {name: path}: bigWig or bedGraph signals (covered-base mean per window) or a FASTA (GC fraction)'}
 outputs:
-  associations: {file: associations.tsv, columns: {condition: the comparison condition, y: the feature, n: windows with both values, spearman: Spearman rho, spearman_low/spearman_high: percentile bootstrap interval, spearman_p: t p (windows taken as independent), pearson: Pearson r, pearson_low/pearson_high: interval, pearson_p: t p}}
+  associations: {file: associations.tsv, columns: {condition: the comparison condition, x: 'corrected_oci_change (value_column ratio) or raw_oci_change (raw_ratio): both from the same tracks', y: the feature, n: windows with both values, spearman: Spearman rho, spearman_low/spearman_high: percentile bootstrap interval, spearman_p: t p (windows taken as independent), pearson: Pearson r, pearson_low/pearson_high: interval, pearson_p: t p}}
   delta: {file: delta.tsv, columns: {reference_mean: reference condition mean corrected OCI, comparison_mean: comparison condition mean, n_reference/n_comparison: samples with a value, delta: comparison minus reference (missing without complete support)}}
-  'null': {file: null.tsv, columns: {observed: Spearman rho, null_mean: mean rho of the rotated feature, null_low/null_high: its 2.5-97.5 % range, difference: observed minus null mean, p: empirical p (alternative), p_above/p_below: one-sided, p_floor: the smallest p the draws allow}}
+  'null': {file: null.tsv, columns: {x: as in associations, against: the feature, observed: Spearman rho, null_mean: mean rho of the rotated feature, null_low/null_high: its 2.5-97.5 % range, difference: observed minus null mean, p: empirical p (alternative), p_above/p_below: one-sided, p_floor: the smallest p the draws allow}}
   by_sample: {file: by_sample.tsv, columns: {spearman: Spearman rho of the sample's own corrected OCI with summary_feature, pearson: Pearson r, n: windows with both}}
   by_sample_all: {file: by_sample_all.tsv, columns: {feature: every feature, spearman: as by_sample}}
 summary: {table: by_sample, columns: [spearman, pearson, n]}
+readings:
+  main: {column: difference, table: 'null', where: {x: corrected_oci_change}, answers: 'rho of the corrected OCI change with the feature minus its mean under the feature rotated along each chromosome, with the empirical p in the same row: the association beyond the tracks'' own structure'}
+  beside:
+    - {column: difference, table: 'null', where: {x: raw_oci_change}, answers: 'the same for the raw OCI change (distal percentage, no chromosome median or 20 Mb neighbourhood subtracted): it keeps shifts of whole chromosomes and of large neighbourhoods, which the corrected index removes; read it beside the corrected one when the question is whether distal contacts rose where the feature is high, not only relative to the neighbourhood'}
+    - {column: spearman, table: associations, where: {x: corrected_oci_change}, answers: 'rho of the OCI change with the feature over windows; its t p and interval treat the windows as independent', differs_by: 'against the rotated feature or against zero'}
+    - {column: spearman, answers: 'rho of each sample''s own corrected OCI with the feature (by_sample, sent to compare): a level per sample, another quantity than rho of the change'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.5}
 parameters:
   reference_condition: {default: null, type: str, level: question, source: 'the condition on the subtracted side (for instance growing or untreated); every other condition is compared with it'}
-  value_column: {default: ratio, type: str, level: convention, source: 'open_chromatin_index corrected OCI (chromosome median and 20 Mb neighbourhood subtracted, Chandra et al. 2015); raw_ratio reads the uncorrected distal percentage'}
+  value_column: {default: ratio, type: str, level: convention, source: 'open_chromatin_index corrected OCI (chromosome median and 20 Mb neighbourhood subtracted, Chandra et al. 2015); raw_ratio reads the uncorrected distal percentage. Either way both are computed (associations.tsv and null.tsv, column x); this names the one in delta.tsv'}
   summary_feature: {default: null, type: str_or_null, level: question, source: 'null = the first feature given; the feature whose per-sample rho goes to compare'}
   bootstrap_reps: {default: 1000, type: int, level: convention, source: 'percentile object bootstrap, 1000 resamples (Efron & Tibshirani 1993 ch. 13); 0 omits the interval'}
   bootstrap_seed: {default: 714, type: int, level: convention, source: 'seed, for reproducibility only'}
@@ -41,7 +46,7 @@ parameters:
   alternative: {default: two-sided, choices: [two-sided, greater, less], level: convention, source: 'two-sided (twice the smaller one-sided p, at most 1)', alternatives: {greater: 'one-sided, only when a positive association was stated before the data were seen', less: 'one-sided, only when a negative association was stated before the data were seen'}}
 limits:
   - Neighbouring windows are spatially dependent; the t p and the bootstrap interval treat them as independent and are nominal. Read the circular-shift null p for whether the association exceeds the tracks' own structure.
-  - The corrected OCI is relative within each chromosome and its 20 Mb neighbourhood; a genome-wide shift does not enter the change.
+  - The corrected OCI is relative within each chromosome and its 20 Mb neighbourhood; a genome-wide shift does not enter the change, and shifts of whole chromosomes or large neighbourhoods enter only the raw reading.
   - With two samples per condition the change per window is noisy. by_sample reads each sample's own OCI against the feature (not a change), so compare tests whether the conditions' rho differ over samples; it is a different quantity from the rho of the change in associations.tsv.
   - A feature measured on the reference condition (baseline accessibility) and one measured on the comparison answer different questions; say which was used.
   - The GC fraction is (G + C) / (bases - N) (bioframe.seq_gc); windows of N only have no value.

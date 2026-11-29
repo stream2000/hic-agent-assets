@@ -15,7 +15,10 @@ says: >-
   first) and its size; it measures nothing on a map.
 read_first:
   - 'set reference is chosen where the reference condition is high: measuring the other conditions on it favours a drop. Measure set union beside it; loop_strength reads held-out values from the samples column this table carries.'
-robust: 'set union (a loop called in any condition) with loop_strength held_out_* readings.'
+readings:
+  main: {column: n_loops, answers: 'how many loop positions the set has (the set every sample is then read on)'}
+  beside:
+    - {column: loop_length_median_bp, answers: 'their median length'}
 methods: [selected_on_the_same_data]
 user_says: [fixed loop set, reference loops, loops called in the control, union of loop calls, loops gained after depletion,
   condition-specific loops, loops specific to a depletion, loop domains, loops at domain corners, loops of the untreated map]
@@ -39,6 +42,7 @@ parameters:
     level: question
     source: 'reference = loops called in the untreated condition, measured in every sample (Rao et al. 2017 STAR Methods: HiCCUPS calls of the untreated map as fixed positions; old reference_loops default)'
     alternatives: {union: 'the union of every sample''s calls (old union_strength positions; favours no condition, leans to deeper samples)', specific: 'loops of the named conditions absent from the reference (old gained_loops; Wutz et al. 2017 Fig. 9D-F reads WAPL-specific loops beside the control loops)'}
+    decision: 'reference is the field''s fixed set (Rao et al. 2017), but it is chosen where the reference condition is high, so measuring the other conditions on it favours a drop (selection, not only a loss). Make set union beside it and read loop_strength on both, with its held_out_* columns; a drop on the reference set that vanishes on the union is selection. specific reads gained loops only.'
   reference: {default: null, type: str, level: question, source: 'the caller names the reference condition (never guessed from condition names); needed by set reference and specific'}
   conditions: {default: null, type: list, level: question, source: 'set specific: the conditions whose calls are read; null = every condition other than the reference (old gained_conditions default)'}
   match_tolerance_bp:

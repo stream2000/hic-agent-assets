@@ -15,7 +15,10 @@ says: >-
   percentile of the score are the upper and lower tails, with their median readings.
 read_first:
   - 'The recovery reads the strength on one loop set: on the reference condition''s calls it starts high where the reference was selected. Give values from loop_strength on a union set, or value=held_out_center_over_donut from its summary, for a reading no condition chose.'
-robust: 'recovered_fraction of a background-robust value (center_over_donut, or held_out_center_over_donut) on a union set.'
+readings:
+  main: {column: recovered_fraction, answers: '(V - D) / (B - D) of the strength value given (value=, default center_oe): 0 = still at the treated level, 1 = back at the reference; it inherits the value''s background and loop set, so read it of center_over_donut or held_out_center_over_donut too when the reference condition''s calls make the set'}
+  beside:
+    - {column: value, answers: 'the sample''s strength value the fraction is computed from'}
 methods: [selected_on_the_same_data, depth_dependent_readings]
 user_says: [loop recovery, do loops come back after washout, recovered fraction, how much of the loss is made up,
   recovery after degron washout, which loops recover fastest, fast and slow recovering loops, per-loop recovery score,

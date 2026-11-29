@@ -13,7 +13,6 @@ read_first:
   - 'A local maximum whose prominence over noise is near 1 is a bump the curve''s scatter makes; the ratio is the reading, no cut-off is a field standard.'
   - 'Balanced and raw P(s) can put a maximum at different distances (balancing removes low-coverage bins and reweights the rest); when they differ, report both.'
   - 'A change in the shape of P(s) between samples (fewer distal contacts relative to local ones) shows in decay_slope''s far_near_ratio and slopes per sample, not in the maximum.'
-robust: 'The curve and its slope barely move with depth; the maxima and their distances do, so read their prominence over noise across samples of similar depth.'
 user_says: [P(s), contact decay, decay curve, contact probability versus distance, distance decay, scaling plot, P(s) derivative, P(s) slope curve, second diagonal, mitotic P(s) peak, loop size from P(s),
   cumulative contact-distance distribution, cumulative distribution of contact distances, share of contacts below a distance, fraction of cis contacts within a distance]
 per: sample
@@ -31,6 +30,11 @@ outputs:
   ps_peaks: {file: ps_peaks.tsv, columns: {peak_bp: the P(s) peak (peak_reading ps_peak only), not_evaluable: why none}}
   cumulative: {file: cumulative.tsv, columns: {separation_bins: diagonal (bin separation), separation_bp: separation_bins x bin size, contacts: raw cis contacts on that diagonal pooled over chromosomes, cumulative_contacts: at that separation or less, cumulative_share: 'share of all cis contacts at that separation or less (cumulative only)'}}
 summary: {table: summary, columns: [ps_max_balanced_bp, ps_max_balanced_prominence_over_noise, ps_max_raw_bp, ps_max_raw_prominence_over_noise, deriv_max_bp, deriv_max_prominence_over_noise]}
+readings:
+  main: {column: ps_max_balanced_bp, answers: 'where balanced P(s) has its most prominent local maximum (ps_max_balanced_prominence_over_noise beside it: near 1 is a bump of the scatter). The curve and its slope barely move with depth; a maximum and its distance do, so read its prominence across samples of similar depth'}
+  beside:
+    - {column: ps_max_raw_bp, answers: 'the same maximum on raw counts over possible pairs (ps_max_raw_prominence_over_noise beside it); balancing removes low-coverage bins and reweights the rest, so the two can sit at different distances: report both when they differ', differs_by: 'balanced or raw counts'}
+    - {column: deriv_max_bp, answers: 'where the log-log slope of balanced P(s) peaks (deriv_max_prominence_over_noise): the shoulder of the curve rather than a maximum of P(s) itself', differs_by: 'a maximum of P(s) or of its slope'}
 cost: {cores: 2, minutes_per_sample_100kb: 1}
 parameters:
   resolution:

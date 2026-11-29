@@ -2,7 +2,7 @@
 
 Inputs: maps [{label, path, group}] (cooler URIs at one resolution); loops: the primary loop set (BEDPE).
 Params: chroms, weight, min_distance, max_distance, direction, exclude_partner (locked true), flank, center_window,
-shift_controls, min_shift, max_shift, shift_seed, scaled_total.
+shift_controls, min_shift, max_shift, shift_seed, scaled_total, distance_classes.
 
 Steps (old site_pairs loop_anchors mode + measure_features loop mode, unchanged numerics; see _loops.py):
 1. the primary loops (cis, on the analysed chromosomes, spelled as the maps spell them) give every link primary 5'
@@ -12,10 +12,13 @@ Steps (old site_pairs loop_anchors mode + measure_features loop mode, unchanged 
    cis expected, +-flank), with the same distance filter;
 3. a pair counts where its centre is finite in every map (equal weight per pair); scaled contacts: the balanced
    observed at the same centre pixels times scaled_total over the map's balanced cis total (GENOVA's equal-total
-   scaling, as the paper's maps scaled to 100 million contacts).
+   scaling, as the paper's maps scaled to 100 million contacts);
+4. the same two readings within distance classes: the eligible pairs cut into distance_classes equal-count classes at
+   the quantiles of their midpoint separation (as loop_retention's length classes), each class summed the same way.
 
-Outputs: summary.tsv (per map), values.tsv (per link with its lineage, per map), pairs.tsv (the links and lineage),
-pileup.tsv (the aggregate O/E window per map)."""
+Outputs: summary.tsv (per map; the nearest and farthest class beside the whole range), values.tsv (per link with its
+lineage, per map), pairs.tsv (the links and lineage), pileup.tsv (the aggregate O/E window per map), by_distance.tsv
+(per map and distance class)."""
 import cooler
 import numpy as np
 import pandas as pd
@@ -23,6 +26,33 @@ import pandas as pd
 from _hic import Timer, read_job, write_result
 from _loops import (BEDPE, LINEAGE, check_window, chroms_of, distance_filter, feature_ids, joint_pileup,
                     loop_anchor_pairs, read_bedpe, same_bins, spelled)
+
+
+def by_distance(values, summary, k, center_window, scaled_total):
+    """Per map and distance class: center_oe (summed observed / summed expected) and scaled_contacts (mean balanced
+    observed per centre pixel x scaled_total / the map's balanced cis total) over the eligible pairs of the class.
+    Classes: equal-count at the quantiles of the eligible pairs' midpoint separation, left-closed, the outer classes
+    open (loop_retention.classes_of)."""
+    v = values.loc[np.isfinite(values.center_oe)].copy()
+    v['distance_bp'] = ((v.start2 + v.end2 - v.start1 - v.end1) / 2).abs()
+    pairs = v.drop_duplicates('feature_id')
+    edges = np.quantile(pairs.distance_bp, np.linspace(0, 1, k + 1)) if len(pairs) else np.full(k + 1, np.nan)
+    v['distance_class'] = np.clip(np.searchsorted(edges[1:-1], v.distance_bp, side='right'), 0, k - 1) + 1
+    total = summary.set_index('sample')['balanced_cis_total'] if 'balanced_cis_total' in summary else None
+    rows = []
+    for (sample, condition), g in v.groupby(['sample', 'condition'], sort=False, dropna=False):
+        for c in range(1, k + 1):
+            x = g.loc[g.distance_class.eq(c)]
+            e = float(x.center_exp.sum())
+            row = dict(sample=sample, condition=condition, distance_class=c, low_bp=float(edges[c - 1]),
+                       high_bp=float(edges[c]), n_pairs=int(len(x)),
+                       center_oe=float(x.center_obs.sum() / e) if len(x) and e > 0 else np.nan)
+            if scaled_total and total is not None:
+                whole = float(total.get(sample, np.nan))
+                row['scaled_contacts'] = (float(x.center_obs.sum() / (len(x) * center_window ** 2) * scaled_total / whole)
+                                          if len(x) and whole > 0 else np.nan)
+            rows.append(row)
+    return pd.DataFrame(rows), edges
 
 
 def main():
@@ -60,6 +90,15 @@ def main():
     rows, values, cells, facts = joint_pileup(maps, kept, q, nproc=int(job.get('nproc', 1)))
     summary = pd.DataFrame(rows).rename(columns={'n_loops': 'n_pairs'})
     summary.insert(3, 'n_links', int(len(links)))
+    k = int(p.get('distance_classes') or 0)
+    if k >= 2:
+        classes, edges = by_distance(values, summary, k, int(p['center_window']), float(scaled) if scaled else None)
+        for name, c in (('nearest', 1), ('farthest', k)):
+            part = classes.loc[classes.distance_class.eq(c)].set_index('sample')
+            for col in ('center_oe', 'scaled_contacts'):
+                if col in part:
+                    summary[f'{col}_{name}'] = summary['sample'].map(part[col])
+        classes.to_csv(out / 'by_distance.tsv', sep='\t', index=False)
     summary.to_csv(out / 'summary.tsv', sep='\t', index=False)
     per_pair = values.drop(columns=BEDPE)
     linked = links[['feature_id'] + BEDPE + LINEAGE].merge(per_pair, on='feature_id', how='inner')
@@ -77,8 +116,14 @@ def main():
     notes = [f'{len(links)} links from {len(primary)} primary loops give {len(unique)} distinct coordinate pairs; '
              'each pair counts once in a map\'s mean, a pair shared by several primary loops appears once per link in '
              'values.tsv']
-    write_result(job, tables={'summary': out / 'summary.tsv', 'values': out / 'values.tsv', 'pairs': out / 'pairs.tsv',
-                              'pileup': out / 'pileup.tsv'}, facts=facts, notes=notes)
+    tables = {'summary': out / 'summary.tsv', 'values': out / 'values.tsv', 'pairs': out / 'pairs.tsv',
+              'pileup': out / 'pileup.tsv'}
+    if k >= 2:
+        tables['by_distance'] = out / 'by_distance.tsv'
+        facts['distance_classes'] = {'k': k, 'edges_bp': [float(x) for x in edges],
+                                     'rule': 'equal-count classes at the quantiles of the eligible pairs\' midpoint '
+                                             'separation, left-closed'}
+    write_result(job, tables=tables, facts=facts, notes=notes)
 
 
 if __name__ == '__main__':

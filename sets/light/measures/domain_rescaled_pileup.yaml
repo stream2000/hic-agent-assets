@@ -2,7 +2,7 @@ name: domain_rescaled_pileup
 title: Aggregate rescaled map of a set of domains (observed/expected)
 family: domains_and_boundaries
 aspect: within_domain
-question: 'The average picture of a domain set rescaled to one size, with its inside and flank observed over expected, per map.'
+question: 'The average domain of a set rescaled to one size, its inside and flank O/E, per map.'
 not_for: 'Per-domain values or tests: domain_strength, object_change.'
 says: >-
   One map's aggregate domain picture: every domain of the set, with rescale_flank domain sizes of flank on each side,
@@ -15,6 +15,13 @@ says: >-
   masks is left out. The domains are given: an interval table (arrowhead_domains calls, reference_boundaries domains,
   a TAD list; nested domains are fine) or a boundary table. Per-sample values on the same domains; compare conditions
   with hicrun.compare.
+readings:
+  main: {column: domain_oe, answers: 'the average contact enrichment inside the domains of the set, rescaled to one size (aggregate domain analysis, Flyamer 2017, Rosencrance 2020): every domain once whatever its length'}
+  beside:
+    - {column: flank_oe, answers: 'the average enrichment between the domains and their flanks (Bonev 2017 Fig. 3A, S4A): contacts of a domain with its neighbourhood, another question than the inside'}
+methods: [selected_on_the_same_data]
+read_first:
+  - 'The domains decide the reading: domains called on one condition''s map favour it (selected_on_the_same_data). Read every sample on one set no compared condition chose alone: reference_boundaries of the maps of every compared condition (samples= all of them), or a TAD list from other data; say where the domains came from.'
 user_says: [aggregate TAD map, aggregate domain analysis, ADA, rescaled TAD pileup, average TAD, meta-TAD plot,
   domains rescaled to one size with their flanks, averaged O/E over TADs, average domain map after treatment]
 per: sample

@@ -10,7 +10,7 @@ says: >-
   (compartment_baseline).
 read_first:
   - 'Bins where members disagree in sign average toward 0; the facts give each member''s sign agreement with the mean.'
-robust: 'equal weight per sample, so a deep sample does not set the track (unlike a pooled map).'
+  - 'Each sample has equal weight, so a deep sample does not set the track; the E1 of a pooled map (compartment_baseline) weighs samples by depth. Use the mean where maps cannot be pooled.'
 methods: [selected_on_the_same_data]
 user_says: [mean PC1 track, average compartment track, condition mean E1]
 per: group
@@ -26,4 +26,4 @@ limits:
   - The facts give each member's sign agreement with the mean; a member far below the others is not represented by it.
 sources:
   - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (one normal baseline for every specimen)
-migrated_from: {file: 'none (old library: condition means of PC1, pc1_group_delta)', tag: compile-final-20261126, changes: [new name; the shared baseline default is now compartment_baseline]}
+migrated_from: {file: 'none (old library: condition means of PC1, pc1_group_delta)', tag: compile-final-20261126, changes: [new name; the shared baseline default is now compartment_baseline, 'decision points, 11-29: the robust line is a read_first caution (equal weight against a pooled map), numbers unchanged']}

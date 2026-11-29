@@ -185,7 +185,9 @@ assert 'held-out insulation depth' in strength and '-0.125, p 0.5' in strength
 assert 'The sign differs between readings' in strength and 'the ctrl pooled set +0.125' in strength
 assert 'insulation variance at equal depth' in strength
 per = head.split('**per_boundary_change**')[1]
-assert '40 of 500 boundaries at q <= 0.05 at full depth, 3 at equal depth' in per and '(40 -> 3)' in per
+assert 'Median effect over the 500 fixed boundaries (treat minus ctrl): -0.05 at full depth; up 100, down 400.' in per
+assert per.index('Median effect') < per.index('single boundaries')     # the effect leads, the BH count beside it
+assert 'single boundaries: 40 at q <= 0.05 at full depth, 3 at equal depth.' in per and '(40 -> 3)' in per
 assert 'No single boundary can reach q <= 0.05' in per
 assert 'Design: ctrl 2 and treat 2 units; sign_flip_pairs, smallest p 0.5' in head
 assert 'Warnings' not in head and 'Report beside it' not in head and 'headline' not in head.lower()
@@ -229,4 +231,24 @@ assert 'tadcompare_boundary_classes' not in called
 assert '**change_type**' not in head and head.count('tadcompare=pooled') == 1, head
 assert 'Not run: TADCompare change classes' in head
 assert '**insulation_strength**' in head and '**count**' in head
+print('ok')
+
+# specific counts are set against each other only where a two-sided binomial test puts them apart (as
+# compartment_comparison); a different order between equal and full depth is said, also an order beside none
+name = {'shared': 'shared', 'only_ref': 'ctrl-only', 'only_cond': 'treat-only'}
+line = lambda a, b: {'only_ref': a, 'only_cond': b, 'shared': 100}
+assert bc._specific_order(line(152, 165))[0] is None                      # p 0.5: no order
+assert bc._specific_order(line(623, 533))[0] == 'only_ref'                # p < 0.01
+assert bc._order_flip(line(152, 165), line(149, 144), name, 'equal depth', 'full depth') is None
+flip = bc._order_flip(line(623, 533), line(576, 611), name, 'equal depth', 'full depth')
+assert flip.startswith('the specific counts have an order under one reading and none'), flip
+both = bc._order_flip(line(623, 533), line(500, 600), name, 'equal depth', 'full depth')
+assert both.startswith('which condition has more specific boundaries depends on equal depth or full depth'), both
+# the depth at fixed boundaries against the variance: a flip only where both are apart from no change
+r = lambda e, p: {'effect': e, 'p': p}
+assert bc._reading_flip(r(-0.05, 0.03), r(-0.03, 0.03)) is None
+assert bc._reading_flip(r(-0.05, 0.03), r(0.03, 0.03)).startswith('Depends on the reading')
+assert bc._reading_flip(r(-0.05, 0.03), r(0.03, 0.4)).startswith('A change under one reading and none')
+assert bc._reading_flip(r(-0.05, 0.4), r(0.03, 0.5)) is None
+assert 'cannot be told from noise' in bc._reading_flip(r(-0.05, None), r(0.03, None))
 print('ok')

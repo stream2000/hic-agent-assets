@@ -2,7 +2,8 @@
 
 Inputs: tracks: [{label, path, group, unit}] E1 tables; reference (optional): a baseline track table (column E1).
 Params: column, method (pearson|spearman, for the matrix and clustering), linkage (complete|average),
-reference_condition (optional: the condition whose samples each sample is compared with one by one).
+reference_condition (optional: the condition whose samples each sample is compared with one by one), window (optional,
+bp: the per-window table).
 
 Every pairwise number is over the bins whose E1 is finite and non-zero in both tracks (a bin with E1 exactly 0 has no
 A/B sign; old compartment_compare zero=exclude).
@@ -11,6 +12,9 @@ Outputs:
 - pairs.tsv: every unordered pair: n, Pearson r, fraction of bins whose sign differs (old pc1_correlation and
   compartment_switching pair values), Spearman rho, and the median over chromosomes of the per-chromosome r and rho;
 - by_chrom.tsv: every pair and chromosome: n, Pearson r, Spearman rho (scipy spearmanr), switched fraction;
+- by_window.tsv (window set, in bp): every pair, chromosome and window of `window` bp along it (bins by start, from
+  0): n, Pearson r and switched fraction over the bins valid in both (r with 3 bins or more), where one stretch of a
+  chromosome changed and the whole-chromosome r averages it with the rest;
 - by_condition.tsv: one row per sample and condition: the median (min, max, n) Pearson r of the sample's E1 with that
   condition's samples, itself and its own unit left out (how alike a sample is to each condition, and within its own);
 - class_switches.tsv: every ordered pair (from, to): bins A in `from` that are B in `to`, and B to A;
@@ -136,6 +140,20 @@ def chrom_values(a, b, chrom, chroms):
     return rows
 
 
+def window_values(a, b, chrom, start, chroms, window):
+    """Per chromosome and window of `window` bp (bins by start): n, Pearson r, switched fraction."""
+    rows = []
+    for c in chroms:
+        m = chrom == c
+        w = start[m] // window
+        for k in np.unique(w):
+            sel = w == k
+            n, r, sw = pair_values(a[m][sel], b[m][sel])
+            rows.append({'chrom': c, 'start': int(k * window), 'end': int((k + 1) * window), 'n': n, 'pearson': r,
+                         'frac_switched': sw})
+    return rows
+
+
 def switch_rates(a, b):
     ok = valid(a, b)
     fa, fb = a[ok] > 0, b[ok] > 0
@@ -210,6 +228,17 @@ def main():
     pairs = pd.DataFrame(rows)
     pairs.to_csv(out / 'pairs.tsv', sep='\t', index=False, float_format='%.10g')
     pd.DataFrame(chrom_rows).to_csv(out / 'by_chrom.tsv', sep='\t', index=False, float_format='%.10g')
+    window = p.get('window')
+    if window is not None:
+        window = int(window)
+        if window <= 0:
+            raise ValueError(f'window is a positive size in bp or null, got {window}')
+        start = wide.index.get_level_values('start').to_numpy(np.int64)
+        win_rows = [{'sample_a': a, 'condition_a': groups[a], 'sample_b': b, 'condition_b': groups[b], **x}
+                    for a, b in combinations(labels, 2) for x in window_values(arr[a], arr[b], chrom, start, chroms, window)]
+        pd.DataFrame(win_rows, columns=['sample_a', 'condition_a', 'sample_b', 'condition_b', 'chrom', 'start', 'end', 'n',
+                                        'pearson', 'frac_switched']).to_csv(out / 'by_window.tsv', sep='\t', index=False,
+                                                                            float_format='%.10g')
     by_condition, condition_lines = condition_r(pairs, labels, groups, units, p.get('reference_condition'))
     by_condition.to_csv(out / 'by_condition.tsv', sep='\t', index=False, float_format='%.10g')
     rows = [{'sample_from': a, 'condition_from': groups[a], 'sample_to': b, 'condition_to': groups[b],
@@ -230,8 +259,11 @@ def main():
                                                                           float_format='%.5g')
     tables = {'pairs': out / 'pairs.tsv', 'by_chrom': out / 'by_chrom.tsv', 'by_condition': out / 'by_condition.tsv', 'class_switches': out / 'class_switches.tsv',
               'correlation': out / 'correlation.tsv', 'clustering': out / 'clustering.tsv', 'linkage': out / 'linkage.tsv'}
+    if window is not None:
+        tables['by_window'] = out / 'by_window.tsv'
     facts = {'samples': labels, 'bins_any': int(wide.notna().any(axis=1).sum()),
-             'bins_all': int(wide.notna().all(axis=1).sum()), 'method': p['method'], 'linkage': p['linkage']}
+             'bins_all': int(wide.notna().all(axis=1).sum()), 'method': p['method'], 'linkage': p['linkage'],
+             'window': window}
     notes = condition_lines
 
     ref_cond = p.get('reference_condition')

@@ -31,7 +31,7 @@ Selecting and reading on one map would favour the selecting condition; the held-
 not.
 
 Outputs: boundaries.tsv (caller condition chrom start end n_replicates_called), pairs.tsv (one row per caller and pair
-of conditions: n_A n_B matched_A_in_B share_A_in_B matched_B_in_A share_B_in_A only_A only_B not_evaluable_*
+of conditions: n_A n_B matched_A_in_B share_A_in_B matched_B_in_A share_B_in_A only_A only_B only_A_minus_only_B not_evaluable_*
 only_*_partial only_*_none and the insulation depth readings), null.tsv (each caller and direction: the share against
 the circular-shift null), classes.tsv (each consensus boundary with its class in the other condition and both
 conditions' insulation depth there), heldout.tsv (one row per caller, direction and selecting replicate)."""
@@ -208,6 +208,7 @@ def main():
                        min_replicates_b=need[b], n_A=len(A), n_B=len(B), matched_A_in_B=hit_a,
                        share_A_in_B=hit_a / len(A) if len(A) else np.nan, matched_B_in_A=hit_b,
                        share_B_in_A=hit_b / len(B) if len(B) else np.nan, only_A=only_a, only_B=only_b,
+                       only_A_minus_only_B=only_a - only_b,
                        not_evaluable_A_in_B=ne_a, not_evaluable_B_in_A=ne_b, only_A_partial=part_a,
                        only_A_none=none_a, only_B_partial=part_b, only_B_none=none_b)
             for src, dst, x, y in ((a, b, 'A', 'B'), (b, a, 'B', 'A')):

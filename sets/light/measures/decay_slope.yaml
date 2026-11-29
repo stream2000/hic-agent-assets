@@ -12,7 +12,6 @@ read_first:
   - 'A straight line over a range where P(s) bends (a loop-size shoulder) averages two regimes; local.tsv and decay_curve''s slope show where it bends. Set slope_ranges for the question.'
   - 'Short chromosomes have few log bins at long range; their own slopes are noisy.'
   - 'far_near_ratio is contacts per valid pixel at far_band (2-10 Mb) over near_band (0.2-1 Mb): a fall means fewer distal contacts relative to local ones. A slope fitted over a decade can hide a shift between these bands, so read the ratio beside the slopes along a time series or between conditions.'
-robust: 'the combined slope over a range of at least a decade; it barely moves with depth.'
 user_says: [P(s) slope, decay exponent, scaling exponent, contact decay slope, power-law exponent, slope of the contact probability]
 per: sample
 recipe: decay_slope.py
@@ -24,6 +23,11 @@ outputs:
   ratios: {file: ratios.tsv, columns: {region: combined or a chromosome, near_low_bp/near_high_bp/far_low_bp/far_high_bp: the two bands, p_near/p_far: balanced contacts / valid pixels over the band's diagonals, far_near_ratio: p_far / p_near, n_near_diagonals/n_far_diagonals: diagonals in each band}}
   summary: {file: summary.tsv}
 summary: {table: summary, columns: [slope_1, range_1, slope_2, range_2, far_near_ratio, near_band, far_band]}
+readings:
+  main: {column: slope_1, answers: 'the combined slope over the first range (range_1); over a range of a decade or more it barely moves with depth. Closer to 0 means contacts fall off more slowly there'}
+  beside:
+    - {column: slope_2, answers: 'the combined slope over the second range (range_2)', differs_by: 'the distance range (slope_ranges)'}
+    - {column: far_near_ratio, answers: 'contacts per valid pixel at far_band over near_band: a rise means more distal contacts relative to local ones, as a slope closer to 0 does; a line over a decade can hide a shift between these bands', differs_by: 'a line fitted over a range or the ratio of two bands'}
 cost: {cores: 2, minutes_per_sample_100kb: 1}
 parameters:
   resolution:

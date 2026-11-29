@@ -1,19 +1,28 @@
 name: domain_strength
-title: Mean observed/expected contact inside fixed domains
+title: Mean O/E contact inside fixed domains
 family: domains_and_boundaries
 aspect: within_domain
-question: 'How enriched contacts are inside a fixed set of domains in each map (mean observed over expected), to compare TAD strength between conditions.'
+question: 'Contact enrichment inside fixed domains (mean O/E; domain score beside), to compare TAD strength.'
 not_for: 'Contacts between neighbouring domains (adjacent_domain_contacts) or which domains change most (object_change).'
 says: >-
   One map's mean observed/expected contact inside a fixed set of domains, domains weighted equally: per domain the
   balanced contacts between its bins (upper triangle, j - i >= ignore_diags) divided by the cooltools cis expected of
   the view region (a chromosome arm where the assembly has an arm table, else the chromosome; balanced.avg, no
   smoothing), averaged over the finite pixels; then the mean over the domains with a
-  value. The domains are given: an interval table (reference_boundaries domains, TAD calls), or a boundary table
+  value. Beside it, from the same job: the pooled mean of all the domains' pixels (a long domain weighs by its pixels)
+  and Krijger's domain score (the share of a domain's balanced cis contacts that stay inside it, no expected; the
+  domain_score measure's value on the same domains). The domains are given: an interval table (reference_boundaries domains, TAD calls), or a boundary table
   (reference_boundaries boundaries, one sample's insulation_track) whose adjacent starts within a region bound them.
   Per-sample values on the same domains; compare conditions with hicrun.compare, and each
   domain between conditions with object_change.
+readings:
+  main: {column: intra_domain_oe, answers: 'contact enrichment inside the typical domain over the map''s own distance expectation (Dixon 2012, Nora 2017): domains weighted equally, the distance decay of each map divided out'}
+  beside:
+    - {column: domain_score, answers: 'Krijger''s domain score; the share of each domain''s cis contacts kept inside it, no expected: it moves with a change of the whole distance decay as well as with the domain''s own insulation, so a change can show in one reading and not the other', differs_by: 'distance expectation divided out or not'}
+    - {column: pooled_intra_domain_oe, answers: 'the same O/E with every pixel once, so long domains weigh more: contacts inside domains taken together rather than the typical domain; another weighting read beside, not set against the main reading'}
+methods: [selected_on_the_same_data]
 read_first:
+  - 'The domains decide the reading: domains called on one condition''s map favour it (selected_on_the_same_data). Read every sample on one set no compared condition chose alone: reference_boundaries of the maps of every compared condition (samples= all of them), or a TAD list from other data; say where the domains came from.'
   - 'Per-domain change between conditions (each domain''s change, the share of domains that fall, the change within each batch): object_change(tables=<this result>, value=''intra_domain_oe'', reference_condition=...). A count test per domain with replicates: object_change(objects=<the domain BED>, resolution=...).'
 user_says: [domain strength, TAD strength, intra-TAD contacts, intra-domain contact enrichment, TAD intactness,
   within-TAD interactions, domain contact change]
@@ -25,9 +34,9 @@ inputs:
   map: the sample's balanced map at `resolution`
   domains: the fixed domains (an interval table, or a boundary table with an `evaluable` column)
 outputs:
-  domains: {file: domains.tsv, columns: {region: the view region, intra_domain_oe: mean finite O/E of the domain's upper-triangle pixels, n_valid: finite pixels}}
-  summary: {file: summary.tsv, columns: {intra_domain_oe: equal-weight mean over domains with a value, median_domain_oe: median over domains, n_domains: domains given, n_eligible: domains with a value, median_domain_bp: median domain length}}
-summary: {table: summary, columns: [intra_domain_oe, n_domains, n_eligible]}
+  domains: {file: domains.tsv, columns: {region: the view region, intra_domain_oe: mean finite O/E of the domain's upper-triangle pixels, n_valid: finite pixels, domain_score: 'balanced contacts with both bins in the domain / balanced cis contacts with at least one bin in it (whole chromosome; as domain_score)'}}
+  summary: {file: summary.tsv, columns: {intra_domain_oe: equal-weight mean over domains with a value, median_domain_oe: median over domains, pooled_intra_domain_oe: mean over all the domains' finite pixels together, domain_score: equal-weight mean of the domain scores, n_domains: domains given, n_eligible: domains with a value, median_domain_bp: median domain length}}
+summary: {table: summary, columns: [intra_domain_oe, domain_score, pooled_intra_domain_oe, n_domains, n_eligible]}
 cost: {cores: 2, minutes_per_sample_100kb: 1}
 parameters:
   resolution:
@@ -59,5 +68,7 @@ migrated_from:
   changes:
     - 'the domains are an input; the old internal choices (pooled-control boundaries by default, each condition''s own domains, DI-HMM, Arrowhead, loop domains, registered domain ends) become: give reference_boundaries domains, or any table'
     - 'the per-pair change table and the replicate-ruler verdict are dropped (D151)'
+    - 'decision points (package P3, 11-29): domain_score (Krijger 2016) and the pooled O/E are written beside the main reading from the same job; the main reading and its numbers are unchanged; domain_score equals the domain_score measure on the same call'
 golden:
   - graduation/core-set/C/references/domain_strength
+  - post-release/decompile-plan/migration/golden/domain_strength

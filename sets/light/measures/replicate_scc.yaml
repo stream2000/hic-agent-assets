@@ -12,7 +12,10 @@ says: >-
   replicate_reproducibility's.
 read_first:
   - 'SCC depends on resolution, h and max_dist; compare only SCCs computed with the same settings, and read pairs across conditions against pairs within a condition.'
-robust: 'the equal-depth SCC at one resolution with its trained h.'
+readings:
+  main: {column: scc, table: scc, where: {branch: depth, chrom: ALL}, answers: 'per pair, the genome SCC of the two maps drawn to one depth (part of HiCRep''s definition): read pairs across conditions against pairs within a condition at the same settings'}
+  beside:
+    - {column: scc, table: scc, where: {branch: main, chrom: ALL}, answers: 'the same at each map''s own depth: SCC rises with depth, so pairs of different depth are not comparable on it'}
 methods: [depth_dependent_readings]
 user_says: [HiCRep, SCC, stratum-adjusted correlation, replicate reproducibility, replicate similarity, are the replicates similar, reproducibility score, hicreppy]
 per: group

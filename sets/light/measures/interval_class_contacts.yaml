@@ -12,6 +12,12 @@ says: >-
   contact the rest. Each enrichment is set against null_draws circular shifts of the class labels along each
   chromosome (runs kept), with an empirical two-sided p. It says whether heterochromatic regions cluster with each
   other, within chromosomes and between them.
+readings:
+  main: {column: enrichment, table: enrichment, answers: 'within-class contacts over contacts with bins in no class (mean O/E), genome-wide'}
+  beside:
+    - {column: enrichment_interior, table: enrichment, answers: 'the same with every class and other kept away_bp from the chromosome ends and the away_from classes: whether the class contacts itself beyond the clustering of ends and centromeres it sits at; no value unless away_bp (or away_from) is given', differs_by: 'class bins near chromosome ends and centromeres kept or left out'}
+    - {column: expected_self_share, table: enrichment, answers: 'cis: the share of the class''s own expected made of its own pixels; near 1 the cis O/E is near 1 by construction'}
+    - {column: null_mean, table: enrichment, answers: 'the mean enrichment of the class shifted along each chromosome: what its length and runs alone give'}
 read_first:
   - 'A class concentrated at chromosome ends or centromeres inherits their clustering (they contact each other in many genomes). enrichment_interior is the same enrichment with every class and other kept at least away_bp from the ends and from the away_from classes (give away_bp, and away_from=[<the centromere class>] with the centromeres as a class; with ends_bp alone the class bins inside the end windows are already overlap and out of both readings); read it beside enrichment before calling a mark self-associating.'
   - 'expected_self_share (cis): how much of the class''s own expected is made of its own pixels. For the chromosome_end class with view chrom, the pixels between a chromosome''s two ends sit on its farthest diagonals, whose expected is those pixels, so their cis O/E is near 1 by construction (with view arms they are between arms and not in cis at all): read the end class in trans, or the two ends of one chromosome with region_pair_contacts on per_million.'
@@ -56,11 +62,17 @@ parameters:
     alternatives: {chrom: 'whole chromosomes'}}
   ends_bp: {default: null, type: int_or_null, level: question, source: 'no chromosome-end class unless asked; a value adds a class chromosome_end of that many bases at both ends of every chosen chromosome'}
   away_from: {default: null, type: list, level: question, source: 'classes (by name, e.g. the centromere class) that enrichment_interior keeps away from, with the chromosome ends; null = the ends only'}
-  away_bp: {default: null, type: int_or_null, level: question, source: 'distance kept from the ends and the away_from intervals in enrichment_interior; null = no interior reading, or ends_bp (else 0) when away_from is given'}
+  away_bp:
+    default: null
+    type: int_or_null
+    level: question
+    source: 'distance kept from the ends and the away_from intervals in enrichment_interior; null = no interior reading, or ends_bp (else 0) when away_from is given'
+    decision: 'Whether a class is also read away from the chromosome ends and centromeres. A class that sits at ends or centromeres inherits their clustering, so its enrichment can come from where it lies rather than from the class; give away_bp (with away_from=[<centromere class>] when centromeres are a class) for enrichment_interior beside the main reading. No distance is a field standard: use one that clears the end and centromere windows of the assembly.'
   null_draws: {default: 100, type: int, level: convention, source: 'regioneR permTest default ntimes 100 (p floor 2/101); 0 turns the null off',
     alternatives: {1000: 'a finer p (p floor 2/1001), ten times the time'}}
   null_seed: {default: 0, type: int, level: locked, source: 'seed of the shifts, for reproducibility'}
-  link_threshold_cis: {default: null, type: float_or_null, level: question, source: 'off: no cut on O/E; a value counts the pixels with log2 O/E at or above it (a share of linked pixels per class pair)'}
+  link_threshold_cis: {default: null, type: float_or_null, level: question, source: 'off: no cut on O/E; a value counts the pixels with log2 O/E at or above it (a share of linked pixels per class pair)',
+    says: 'Two readings of enrichment: the mean O/E (enrichment, the default) says how much more a class contacts itself on average; a count of strong pixels (link_share at a threshold) says how many of its pixel pairs pass a cut, and follows a few strong contacts more. No threshold is a field standard: give one the question or the compared study names, and report the mean O/E beside it.'}
   link_threshold_trans: {default: null, type: float_or_null, level: question, source: 'off, as link_threshold_cis, for trans pixels'}
   by: {default: none, choices: [none, chromosome_pair], level: question, source: 'one genome-wide table',
     alternatives: {chromosome_pair: 'trans class-pair means per chromosome pair (chromosome_pairs.tsv)'}}

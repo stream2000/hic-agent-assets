@@ -3,7 +3,7 @@ title: Dixon directionality index per bin
 family: domains_and_boundaries
 aspect: call
 question: 'Which way each bin''s contacts lean (upstream or downstream): the per-bin track behind DI-HMM domains.'
-not_for: 'Domain or boundary calls: dihmm_domains; insulation: insulation_track.'
+not_for: 'Domain or boundary calls: dihmm_domains; insulation: insulation_track; the change of directional contact bias between two conditions on balanced maps: drf (directional relative frequency, Nakato 2023).'
 says: >-
   Sums contacts in the upstream and downstream windows of every bin. The signed chi-square statistic from Dixon
   et al. (2012) is positive for downstream bias and negative for upstream bias. The table includes both contact sums.
@@ -32,10 +32,16 @@ parameters:
     type: str
     level: convention
     source: 'Dixon 2012 Eq. 1 and h1d 0.2.10 use raw counts'
+    says: 'Raw counts are the DI of Dixon''s domain calls; the chi-square grows with the contacts a bin holds, so between maps of different depth or coverage the raw DI differs with nothing changed. To set the bias of two maps against each other read it on the balanced map (weight=weight) or at equal depth (depth_draws=1), or use drf, which compares balanced maps directly.'
     alternatives: {weight: 'name a cooler balancing column to measure directional bias on the normalized map, as in PMC4639323'}
 limits:
   - Raw DI magnitude scales with contact depth. Coverage gaps can make the statistic one-sided.
   - DI is empty when neither flank has contacts. With ends=none both flanks must fit on the chromosome. A balanced calculation omits masked pixels.
+depth_sensitive:
+  draws: 0
+  source: 'Dixon 2012 Supplementary Information Eq. 1: the raw statistic grows with the contacts in the two windows'
+  why_off: 'the track is read along one map (the input of DI-HMM) and has no summary to compare; between maps read it on the balanced map or give depth_draws=1'
+methods: [depth_dependent_readings]
 reference: 'Port of window_sums and directionality_index from sets/core/operators/directionality_index.py at compile-final-20261126. Retains the raw Dixon Eq. 1 statistic and the h1d full-window rule. The cut_window mode matches DI_from_matrix.pl on evaluable bins and preserves bins that Perl omits before the first positive row.'
 sources:
   - Dixon J.R. et al. 2012, Nature 485:376–380, Supplementary Information Eq. 1

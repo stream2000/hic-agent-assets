@@ -7,21 +7,28 @@ not_for: 'Cis against trans contact probability by distance: cis_trans_probabili
 says: >-
   Whether two chromosomes contact each other more than their trans totals predict, in one map: O/E = raw contacts
   between chromosomes i and j over T_i T_j / 2N (T_i the trans contacts of i, N all trans contacts); above 1 means
-  preferred partners. Also each chromosome's cis and trans contacts and trans fraction, and the block of chromosomes
-  that contact each other most (blocks.tsv).
+  preferred partners. Beside it, each pair's trans_probability (contacts over length1 x length2 in bp^2, an equal rate
+  for every pair, as cis_trans_probability), which ranks a chromosome's partners by raw contact rate rather than by
+  preference beyond the two trans totals; chromosomes.tsv names each chromosome's top partner by either. Also each
+  chromosome's cis and trans contacts and trans fraction, and the block of chromosomes that contact each other most
+  (blocks.tsv).
 read_first:
   - 'The pair O/E table is the measurement. The block (a tree node with two permutation p values) is a library reading with no field rule, and its n is chromosomes of one map, not replicates.'
   - 'Raw counts: copy-number and sex-chromosome dosage differences move O/E; leave out chromosomes whose copy number differs between the samples compared.'
   - 'Each pair has an in-map 95% interval and one-sided p from a genomic block bootstrap (oe_low, oe_high, p_enriched, q_enriched; p_enriched_half_block and p_enriched_double_block at other block sizes). A per-read Poisson test overstates certainty: contacts of nearby loci are correlated, so the counts are overdispersed (se_ratio = bootstrap SE over per-read Poisson SE).'
-robust: 'pair O/E (oe, log2_oe): the product T_i T_j absorbs each chromosome''s coverage and trans propensity.'
+readings:
+  main: {column: oe, table: pairs, answers: 'which pairs contact each other more than their trans totals predict (Lieberman-Aiden et al. 2009): the product T_i T_j absorbs each chromosome''s coverage and trans propensity; read each with its in-map interval (oe_low, oe_high, same row). How many pairs pass a test (p_enriched, q_enriched) moves with the bootstrap block size (p_enriched_half_block, p_enriched_double_block) and the correction: a count of passing pairs is not the answer, the O/E with its interval and the group pattern are'}
+  beside:
+    - {column: oe_ratio, table: blocks, answers: 'the group reading: mean O/E inside the block of chromosomes that contact each other most over the pairs with one chromosome inside (block_members.tsv lists it); a library reading of the figure with no field rule, its n is chromosomes of one map', differs_by: 'unit (a group of chromosomes)'}
+    - {column: trans_probability, table: pairs, answers: 'contacts per possible bp^2 of the two chromosomes: which partner a chromosome contacts most often per unit length (top_partner_probability in chromosomes.tsv, beside top_partner_oe); a partner can rank differently by it than by O/E', differs_by: 'expected (an equal rate per bp^2)'}
 user_says: [interchromosomal contacts, trans contact enrichment, chromosome pair O/E, chromosome x chromosome contact matrix, which chromosomes interact, small gene-rich chromosomes interact, trans fraction per chromosome, chromosome-by-chromosome trans enrichment heatmap]
 per: sample
 recipe: chromosome_pairs.py
 image: custardpy-3.6.1
 inputs: {map: the sample's map (raw counts; the coarsest layer of the same .mcool is read)}
 outputs:
-  pairs: {file: pairs.tsv, columns: {observed: raw contacts, trans1/trans2: T_i and T_j, trans_total: N, expected: T_i T_j / 2N, oe: observed / expected, log2_oe: log2 oe, oe_low/oe_high: 95% percentile interval of O/E over the block bootstrap draws (observed counts with trans margins and the expected model recomputed in every draw), log2_oe_se: bootstrap SE of log2 O/E, p_enriched: one-sided bootstrap p for O/E > 1 ((1 + draws with O/E <= 1) / (1 + draws)), p_depleted: the same for O/E < 1, q_enriched: Benjamini-Hochberg q of p_enriched over the pairs, q_depleted: the same of p_depleted, p_enriched_half_block/p_enriched_double_block: p_enriched with blocks of half and twice bootstrap_block_bp, poisson_log2_se: the SE of log2 O/E a per-read Poisson count would give (1 / (ln 2 sqrt(observed))), se_ratio: log2_oe_se / poisson_log2_se, bootstrap_draws: finite draws}}
-  chromosomes: {file: chromosomes.tsv, columns: {cis: both ends on the chromosome (main diagonal included), trans: with the other chromosomes in scope, trans_fraction: trans / (cis + trans)}}
+  pairs: {file: pairs.tsv, columns: {observed: raw contacts, trans1/trans2: T_i and T_j, trans_total: N, expected: T_i T_j / 2N, oe: observed / expected, log2_oe: log2 oe, oe_low/oe_high: 95% percentile interval of O/E over the block bootstrap draws (observed counts with trans margins and the expected model recomputed in every draw), log2_oe_se: bootstrap SE of log2 O/E, p_enriched: one-sided bootstrap p for O/E > 1 ((1 + draws with O/E <= 1) / (1 + draws)), p_depleted: the same for O/E < 1, q_enriched: Benjamini-Hochberg q of p_enriched over the pairs, q_depleted: the same of p_depleted, p_enriched_half_block/p_enriched_double_block: p_enriched with blocks of half and twice bootstrap_block_bp, poisson_log2_se: the SE of log2 O/E a per-read Poisson count would give (1 / (ln 2 sqrt(observed))), se_ratio: log2_oe_se / poisson_log2_se, bootstrap_draws: finite draws, possible_bp2: length1 x length2 (chromosome sizes of the map), trans_probability: observed / possible_bp2 (as cis_trans_probability trans_pairs.tsv)}}
+  chromosomes: {file: chromosomes.tsv, columns: {cis: both ends on the chromosome (main diagonal included), trans: with the other chromosomes in scope, trans_fraction: trans / (cis + trans), top_partner_oe: the partner with the largest oe, top_partner_probability: the partner with the largest trans_probability}}
   blocks: {file: blocks.tsv, columns: {block_chroms: the block, oe_ratio: mean O/E inside / mean O/E with one inside, p_label: random sets of the same size, p_selected: shuffled O/E with the selection redone, p_floor: 1 / (B + 1)}}
   block_members: {file: block_members.tsv}
   summary: {file: summary.tsv}
@@ -54,6 +61,7 @@ parameters:
   bootstrap_draws: {default: 1000, type: int, level: convention, source: 'library: block bootstrap draws (seed); p never below 1 / (draws + 1). 0 = no interval'}
 limits:
   - One number per chromosome pair; it says nothing about which regions of the two chromosomes contact each other.
+  - 'O/E and trans_probability answer different questions: O/E is a pair''s preference beyond its two chromosomes'' trans totals, trans_probability the raw rate per bp^2, which keeps each chromosome''s coverage and trans propensity. Say which one a ranking of partners uses.'
   - Raw counts; the marginals T_i absorb each chromosome's coverage and trans propensity, so O/E is the preference of a pair beyond them. Copy-number changes are not corrected.
   - The block and its p values describe one map (n is the number of chromosomes, not of replicates); the clustering and node rule are the library's reading of the figure.
   - The block-bootstrap interval and p describe variation within one map (which loci carry the contacts), not between replicates or individuals; a pair needs replicate maps for a between-sample statement (hicrun.compare).
@@ -79,6 +87,8 @@ migrated_from:
     - 'the block reading and its two nulls are kept (cited in runs), with no verdict word'
     - 'fix round 11-27: the block columns (library reading without a field rule) leave the summary row; they stay in blocks.tsv. First screen (definition, read_first, robust); no history words'
     - 'generality audit item 4, 11-27: summary.tsv no longer carries block_chroms, block_oe_ratio and block_p_selected (the block uses two library constants); they are in blocks.tsv'
+    - 'decision points (2026-11-29): readings declared (pair oe main; the block oe_ratio and the equal-rate trans_probability beside it); pairs.tsv gains possible_bp2 and trans_probability, chromosomes.tsv the top partner by each; the existing columns and values unchanged'
     - 'fix round 2, 11-27: in-map interval, one-sided p and BH q (enriched and depleted) for every pair O/E from a genomic block bootstrap that refits the expected model in every draw (10 Mb blocks, 1000 draws, with p at 5 and 20 Mb), and the per-read Poisson SE beside it; the existing columns and their values are unchanged'
 golden:
   - graduation/core-set/C/references/trans_contacts
+  - post-release/decompile-plan/migration/golden/chromosome_pair_trans_probability

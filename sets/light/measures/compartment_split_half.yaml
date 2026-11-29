@@ -17,7 +17,11 @@ read_first:
   - 'sign_agreement compares two half-depth maps: 1 means every bin keeps its sign; 0.5 is chance. A bin that changes sign between conditions only reads as a switch when both conditions agree with themselves there. compartment_comparison counts the switches that reproduce across halves (switch_agreement).'
   - 'heldout_strength: corner bins chosen on one half, contacts read on the other; insample_strength chooses and reads on one half, as the full-map strength (compartment_strength, own E1) does at full depth. A gap between them is the selection effect of choosing extreme bins on noisy E1.'
   - 'Both halves are balanced per chromosome (cis-only) and each is half the depth of the map: compare split readings with split readings of other maps, not with full-map values. Trans readings are not split.'
-robust: 'heldout_strength and the switches that reproduce across halves do not reuse the noise that chose the bins.'
+readings:
+  main: {column: heldout_strength, answers: 'saddle strength with the corner bins chosen on one half and the contacts read on the other: segregation that does not reuse the noise that chose the bins (selected_on_the_same_data); on a map with weak or no compartments it falls toward 1 where the in-sample reading stays above it'}
+  beside:
+    - {column: insample_strength, answers: 'The in-sample saddle, corners chosen and read on one half: what the full-map own-E1 strength (compartment_strength grouping own) does at full depth; its gap from heldout_strength is the selection effect', differs_by: 'where the corner bins are chosen (on the other half or on the same half)'}
+    - {column: sign_agreement, answers: 'share of bins whose E1 sign is the same in both halves (1 every bin, 0.5 chance): the map''s own A/B sign noise, the floor a switch count between conditions is read against'}
 methods: [selected_on_the_same_data]
 user_says: [split-half, split half reproducibility, held-out saddle, pseudoreplicate, binomial split, within-map reproducibility,
   E1 sign agreement between halves, compartment noise floor, one map per condition reproducibility]
@@ -39,7 +43,12 @@ parameters:
   orientation: {default: gc, choices: [gc, gene_density, peaks], level: convention, source: as compartment_eigenvector (each half is phased by the same track)}
   weight: {default: weight, type: str, level: convention, source: 'the map''s ICE weight column; its filter and convergence settings balance each half (cooler balance --cis-only; _maps.balance_like). Maps with stored normalized values (weight NONE) cannot be split into read halves'}
   n_eigs: {default: 3, type: int, level: convention, source: as compartment_eigenvector}
-  axis: {default: E1, choices: [E1, gc], level: convention, source: as compartment_eigenvector}
+  axis:
+    default: E1
+    choices: [E1, genes, gc]
+    level: convention
+    source: 'as compartment_eigenvector: E1 by default; genes = per region the vector that follows genes per bin best, signed by gene density (needs genes=); gc = the one that follows GC best'
+    decision: 'Which leading vector is the A/B axis of each half, as for the full map (compartment_eigenvector axis): read the split on the axis the full-map readings use, so that the noise floor and the switches it is set against are of the same vector.'
   ignore_diags: {default: null, type: int_or_null, level: convention, source: as compartment_eigenvector (the halves carry the source's ignore_diags)}
   clip_percentile: {default: 99.9, type: float, level: convention, source: as compartment_eigenvector}
   n_groups: {default: 50, type: int, level: convention, source: as compartment_strength}
@@ -63,5 +72,6 @@ migrated_from:
   tag: t3/light-runtime d950051b
   changes:
     - 'new: split-half E1 sign agreement and held-out saddle, the check coding runs made by hand (binomial thinning, each half balanced) when a condition has one map'
+    - 'decision points, 11-29: robust replaced by readings (main heldout_strength; insample_strength beside as the fork of where the corners are chosen, sign_agreement beside); axis carries a decision; numbers unchanged'
 golden:
   - post-release/decompile-plan/migration/golden/compartment_split_half

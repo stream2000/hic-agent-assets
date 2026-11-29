@@ -8,6 +8,9 @@ it is not a test of a condition contrast; read auc and the differences.
 
 mode by_compartment (per sample): inputs track (the sample's E1 table, or any class table), genes, values (optional).
   classes sign: A = track_column > 0 vs B < 0. classes labels: the label in track_column; each label vs all others.
+  Beside the per-gene test, the same classes over bins (bin_* columns): each classified bin of the track holds the sum
+  of the values of the genes whose TSS it contains (0 where none has a value), so the bin reading carries gene
+  density; bin_median_difference, bin_mean_difference, bin_auc and bin_p (Mann-Whitney over bins).
 mode by_switch (group): inputs tracks (per-sample E1 tables with their conditions), genes, values (optional);
   params reference, condition. Each condition's complete-replicate mean E1 (a bin missing in any member has no mean);
   classes <ref>-to-<cond> by the two signs; A-to-B vs A-to-A and B-to-A vs B-to-B.
@@ -89,6 +92,22 @@ def spatial(g, bins, tests, p, references, notes):
     return rows, out
 
 
+def bin_reading(g, track, rows):
+    """The class test over bins: per classified bin of `track`, the sum of its genes' finite values (0 without one)."""
+    v = g.loc[np.isfinite(g.value.to_numpy(float))]
+    sums = v.value.groupby([v.chrom.astype(str), v.bin_start.astype(np.int64)]).sum()
+    bins = track.loc[track['class'].notna(), ['chrom', 'start', 'class']].copy()
+    key = pd.MultiIndex.from_arrays([bins.chrom.astype(str), bins.start.astype(np.int64)])
+    bins['value'] = sums.reindex(key).fillna(0.0).to_numpy()
+    out = []
+    for row in rows:
+        b = '__rest__' if row['class_b'] == 'all other classes' else row['class_b']
+        t = class_test(bins, row['class_a'], b)
+        out.append({**row, 'bin_n_a': t['n_a'], 'bin_n_b': t['n_b'],
+                    **{f'bin_{k}': t.get(k, np.nan) for k in ('median_difference', 'mean_difference', 'auc', 'p')}})
+    return out
+
+
 def track_rows(g, bins):
     """Each gene's row in `bins` (genome order), -1 when its bin is not in the track."""
     index = pd.Series(np.arange(len(bins)), index=pd.MultiIndex.from_arrays([bins.chrom.astype(str), bins.start.astype(np.int64)]))
@@ -117,6 +136,7 @@ def main():
         else:
             labels = sorted(x for x in g['class'].dropna().unique())
             rows = [class_test(g, lab, '__rest__') for lab in labels]
+        rows = bin_reading(g, track, rows)
     elif p['mode'] == 'by_switch':
         ref, cond = p['reference'], p['condition']
         frames = {}
@@ -135,14 +155,36 @@ def main():
             a, b = sign_class(bins.reference_E1), sign_class(bins.condition_E1)
         bins['class'] = np.array([f'{x}-to-{y}' if x is not None and y is not None else None for x, y in zip(a, b)],
                                  dtype=object)
+        other_rule = 'consensus' if p['classes'] == 'sign' else 'sign'
+        if other_rule == 'consensus':
+            oa, ob = consensus_class(wide[ref].reindex(bins.index)), consensus_class(wide[cond].reindex(bins.index))
+        else:
+            oa, ob = sign_class(bins.reference_E1), sign_class(bins.condition_E1)
+        bins['other_class'] = np.array([f'{x}-to-{y}' if x is not None and y is not None else None
+                                        for x, y in zip(oa, ob)], dtype=object)
         bins = bins.reset_index()
         bins['chrom'] = bins.chrom.astype(str)
         bins = bins.sort_values(['chrom', 'start'], kind='stable').reset_index(drop=True)
         g, dropped = attach(genes, bins)
         rows = [class_test(g, 'A-to-B', 'A-to-A', reference=ref, condition=cond),
                 class_test(g, 'B-to-A', 'B-to-B', reference=ref, condition=cond)]
+        # readings beside the main one, from the same job: the size of the change whatever its direction, and the
+        # other class rule (sign of the condition means, or the classes every map agrees on)
+        other = other_rule
+        g_abs = g.assign(value=g.value.abs())
+        g_other = g.assign(**{'class': g.other_class})
+        for row in rows:
+            a, b = row['class_a'], row['class_b']
+            mag = class_test(g_abs, a, b)
+            alt = class_test(g_other, a, b)
+            row.update(median_abs_difference=mag.get('median_difference'), auc_abs=mag.get('auc'), p_abs=mag.get('p'))
+            row.update({f'{k}_{other}': alt.get(k) for k in ('n_a', 'n_b', 'median_difference', 'auc', 'p')})
         counts = g['class'].value_counts().to_dict()
         facts.update(members={c: [s.name for s in frames[c]] for c in (ref, cond)}, genes_per_class=counts)
+        g = g.drop(columns='other_class')
+        bins = bins.drop(columns='other_class')
+        facts['readings_beside'] = {'abs': 'median_abs_difference, auc_abs, p_abs: the same test on |change|',
+                                    other: f'*_{other}: the same test with classes={other}'}
         if p['classes'] == 'consensus':
             notes.append(f'classes replicates agree on: A or B in every map of {ref} ({len(frames[ref])} maps) and of '
                          f'{cond} ({len(frames[cond])} maps); {int(bins["class"].isna().sum())} bins where maps disagree '

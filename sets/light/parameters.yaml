@@ -7,7 +7,8 @@
 # meaning in that measure differs. Locked parameters are printed as their measure defines them.
 #
 # Agent-facing text: one short sentence per value, saying when to use it and what the wrong choice does to the
-# numbers, with the tool or paper it comes from. No definitions a Hi-C analyst already knows; no question ids, dataset
+# numbers, with the tool or paper it comes from. Where the data or the sources do not settle the choice, say so in the
+# sentence and name what the agent should look at to choose; do not present the default as the answer. No definitions a Hi-C analyst already knows; no question ids, dataset
 # names, issue numbers or published conclusions (a measure's history stays in its migrated_from).
 # checks/check_param_guidance.py fails on a declared value with no text, a parameter with no level, and a name here
 # that no measure uses.
@@ -49,6 +50,7 @@ view:
 
 axis:
   alternatives:
+    genes: 'with a gene table (genes=), per region the leading vector (E1-E3) with the largest |Spearman rho| with genes per bin, signed so that A is gene-rich (cooltools eigs_cis phasing_track=genes, sort_metric=spearmanr; Lieberman-Aiden et al. 2009): where the call names regions whose E1 does not follow genes and the lead is large'
     gc: 'per region the leading vector with the largest |Spearman rho| with GC (cooltools sort_metric=spearmanr; Open2C 2024 Fig. 3c): for maps where the facts list regions whose E2 or E3 follows GC better, as in cell lines with large copy-number changes'
 
 orientation:

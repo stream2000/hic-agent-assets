@@ -73,6 +73,8 @@ def main():
                 u = stats.mannwhitneyu(a, b, alternative='two-sided')
                 row.update(mean_a=a.mean(), mean_b=b.mean(), median_a=np.median(a), median_b=np.median(b),
                            median_difference=np.median(a) - np.median(b), mean_difference=a.mean() - b.mean(),
+                           # the measure's main reading in either mode: under sign the A-against-B difference
+                           estimate=np.median(a) - np.median(b), estimate_kind='difference A - B',
                            U=float(u.statistic), p=float(u.pvalue), auc=float(u.statistic) / (len(a) * len(b)))
             rows.append(row)
             continue

@@ -15,7 +15,13 @@ says: >-
   pileup around the sites (site_stripe_profile insulation_strength). Compare conditions with hicrun.compare.
 read_first:
   - 'center_minus_flank is a description, not a test; compare the per-sample center over samples (hic.compare on summary, one set at a time) for a condition test.'
-  - 'Each sample''s own mean (each sample alone, deepTools style) is site_track_profile with column log2_insulation_score, grid track_bins, use_strand false and the default support own.'
+  - 'Each sample''s own mean (each sample alone, deepTools style) is center_own beside center; the whole own profile is site_track_profile with column log2_insulation_score, grid track_bins, use_strand false and the default support own.'
+readings:
+  main: {column: center, table: summary, answers: 'mean insulation score at the positions (offset 0), on the positions finite in every sample: lower = deeper dip; compare it over samples, one set at a time; it does not move with flank'}
+  beside:
+    - {column: center_own, table: summary, answers: 'the same on each sample''s own finite positions (deepTools plotProfile): a sample is not cut to the others'' positions, so samples of different depth can be read on different positions'}
+    - {column: center_minus_flank, table: summary, answers: 'another question: the dip against the two ends of the profile (follows flank); a description, not a test'}
+methods: [selected_on_the_same_data]
 user_says: [insulation profile, mean insulation score around boundaries, insulation metaplot, aggregate insulation
   score around CTCF sites, insulation score around TSS, insulation dip at boundaries, meta-profile of the insulation track]
 per: group
@@ -29,7 +35,8 @@ outputs:
     file: summary.tsv
     columns: {sample: sample, condition: condition, set: position set, n_sites: positions on the tracks' chromosomes, n_left_out: positions on other chromosomes,
       n_sites_with_center: positions with a finite score in every sample at offset 0, center: mean score at offset 0,
-      flank_mean: mean of the values at -flank and +flank, center_minus_flank: center - flank_mean}
+      flank_mean: mean of the values at -flank and +flank, center_minus_flank: center - flank_mean,
+      center_own: 'the centre over each sample''s own finite positions (support own)'}
   profile:
     file: profile.tsv
     columns: {segment: site, position: 'offset index (0 = -flank)', offset_bp: offset of the bin from the position's bin, set: position set, sample: sample, condition: condition,
@@ -42,7 +49,7 @@ outputs:
     file: difference.tsv
     columns: {segment/position/offset_bp: as profile, set: position set, condition: condition, reference_condition: control,
       mean: condition mean of the sample profiles, n_samples: samples with a value, reference_mean: control mean, n_reference_samples: control samples, difference: mean - reference_mean}
-summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites_with_center]}
+summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites_with_center, center_own]}
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
   flank:
@@ -62,7 +69,7 @@ parameters:
   share_threshold: {default: null, type: float_or_null, level: question, source: 'null = no share; a score: share_above is the share of positions whose centre score is above it'}
   reference_condition: {default: null, type: str_or_null, level: question, source: 'the control the condition-mean profiles are compared with; null = no difference table'}
 limits:
-  - The window and resolution are the tracks' (insulation_track default 200 kb at the layer nearest 25 kb); the dip depends on them.
+  - The window and resolution are the tracks' (insulation_track default 200 kb at the layer nearest 25 kb, which also resolves sub-domain boundaries; the boundary comparison measures read 500 kb); the dip depends on them, so give tracks at the window the question asks about and say it.
   - Positions called on one sample favour that sample (its boundaries are its minima); use positions independent of the samples or a reference_boundaries set.
   - A position counts at an offset only where every sample has a finite score; adding a sample can change the others' profiles. site_track_profile with support own gives each sample alone.
   - Depth not matched; shallower maps give noisier scores and more masked bins.
@@ -83,6 +90,7 @@ migrated_from:
     - 'the positions are an input; the old default (the pooled control''s boundaries) becomes: give reference_boundaries boundaries or a site set'
     - 'control_mean and difference (each sample minus the mean of the control samples) are dropped (D151); per-sample values go to hicrun.compare; site_track_profile''s condition-mean difference table is there with reference_condition'
     - 'equal-depth draws are dropped; depth not matched (limits)'
+    - 'decision points, 11-29: readings (main center; center_own, new in the summary from the same job, and center_minus_flank beside it), methods selected_on_the_same_data; other numbers unchanged'
 golden:
   - graduation/core-set/C/references/insulation_profile
   - post-release/decompile-plan/migration/golden/insulation_profile

@@ -46,13 +46,25 @@ outputs:
     file: flanks.tsv
     columns: {group: flanked class, name: interval name, interval: the interval, A_across_flanks: summed left x right flank box, B_left_flank: summed left-flank square, C_right_flank: summed right-flank square, flank_strength: 'A / ((B + C) / 4)'}
 summary: {table: classes, columns: [class, contact, n_pairs, oe, oe_pooled, expected_self_share, per_million, flank_strength_median]}
+readings:
+  main: {column: oe, table: classes, answers: 'observed over the expected of the pair''s own chromosome at its distance (cis) or of its chromosome pair (trans), summed over the class''s pairs: how much more the windows contact than their distance predicts'}
+  beside:
+    - {column: per_million, table: classes, answers: 'the boxes'' share of the whole map (whole-map scaling): the reading for pairs whose own expected is mostly the box itself (expected_self_share near 1, such as the two ends of a chromosome), where oe is near 1 by construction; it moves with the map''s cis/trans share and decay', differs_by: 'normalization (own distance expected or whole map)'}
+    - {column: oe_pooled, table: classes, answers: 'the same O/E against a distance expected pooled over chromosomes (cis), whose self share is lower for chromosome-length distances', differs_by: 'expected (own chromosome or pooled)'}
+    - {column: expected_self_share, table: classes, answers: 'how much of the expected is the box itself: near 1 the O/E cannot move whatever the contacts do; this is the number to read before oe, given for every class'}
+    - {column: flank_strength_median, table: classes, where: {class: '*:across_flanks'}, answers: 'for flanked intervals, the Galazka 2016 flank strength A / ((B + C) / 4), the across-flank box over the within-flank squares: the reading of a flank change, at flanks on the scale of the interval'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
   resolution: {default: null, type: int, level: question, source: 'the map layer read; no default (windows of a few bins want a layer of a tenth of the window or finer)'}
   chroms: {default: all_nuclear, level: question, source: 'trans pairs and the pooled expected read every nuclear chromosome; Y and the mitochondrion left out, as the light set''s other genome-wide measures'}
   weight: {default: weight, level: convention, source: 'stored ICE weights (cooltools clr_weight_name default); NONE = the stored values (also used when the registration says map_normalization NONE and the map has no weight)', alternatives: {NONE: }}
   ignore_diags: {default: null, type: int, level: convention, source: 'null = the ignore_diags the map was balanced with (2 with weight NONE, cooler balance default), as interval_class_contacts'}
-  flank_bp: {default: null, type: int, level: question, source: 'flanked: the width of each flank; no default (Galazka 2016 Fig. 4C leaves the box size unstated)'}
+  flank_bp:
+    default: null
+    type: int
+    level: question
+    source: 'flanked: the width of each flank; no default (Galazka 2016 Fig. 4C and Methods leave the box size unstated)'
+    decision: 'The flank width decides what is read. Flanks on the scale of the interval itself read the contacts across the block; flanks much wider than the block reach into the neighbouring chromatin, so a flank change is diluted by whatever that chromatin does. Give the width of the blocks (or a few widths, one call each) and say which width a claim uses.'
   ends_bp: {default: null, type: int, level: question, source: 'no end pairs unless asked; a value makes the end windows of that many bases at both ends of every chosen chromosome'}
 limits:
   - 'The expected is computed on the whole chromosome (view chromosomes): arms are not separate regions, so a pair across a centromere is a cis pair at its distance.'
@@ -63,6 +75,6 @@ sources:
   - Galazka J.M. et al. 2016, Genome Res 26:1069-1080 (Neurospora heterochromatin bundles; flank strength A / ((B + C) / 4), Fig. 4C; centromere-centred aggregates, Fig. 3D)
   - Open2C et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis, expected_trans)
   - Abdennur N. & Mirny L.A. 2020, Bioinformatics 36:311-316 (cooler)
-migrated_from: {file: none, note: 'new measure (fix batch 11-27, NEW-ISSUES #98): the old library had no region-pair contact measure'}
+migrated_from: {file: none, note: 'new measure (fix batch 11-27, NEW-ISSUES #98): the old library had no region-pair contact measure. Decision pilot 11-28: readings (oe main; per_million, oe_pooled, expected_self_share and the flank strength beside it) and a decision text on flank_bp; numbers unchanged'}
 golden:
   - post-release/decompile-plan/migration/golden/region_pair_contacts

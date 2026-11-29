@@ -2,7 +2,7 @@ name: arrowhead_domains
 title: Contact domains called by Juicer Arrowhead on a sample's .hic, and which are loop domains
 family: domains_and_boundaries
 aspect: call
-question: 'Which contact domains one map has by their corners, nested and possibly overlapping, and which of them are loop domains.'
+question: 'Which contact domains one map has by their corners (nested, may overlap), and which are loop domains.'
 not_for: 'Boundary sharing or strength between conditions: the boundary measures on insulation_track or reference_boundaries.'
 says: >-
   Calls one sample's contact domains with Juicer Arrowhead (Rao et al. 2014) on its .hic as the lab pipeline calls it
@@ -84,6 +84,11 @@ migrated_from:
     - 'normalization auto decides once over all selected samples, as the old default_from dataset.hic_vector:SCALE,KR (hicrun resolves a parameter with prefer: from the registry, REQUESTS-domains.md R1, 11-27); per sample only when the registry does not list the vectors'
     - 'the pooled method (Arrowhead on each control replicate, duplicates read once) is dropped: call it on each replicate, or on a merged .hic as the lab pipeline and Rao 2014 do'
     - 'equal-depth draws are dropped; depth not matched (limits)'
+depth_sensitive:
+  draws: 0
+  source: 'domain calls grow with depth for every caller (Forcato et al. 2017 Nat Methods 14:679); the old library matched depth for counts of called features (loop_calls, boundary_count_change: draws 1)'
+  why_off: 'Arrowhead reads the sample''s .hic and an equal-depth draw makes coolers, so the calls are made at full depth; set domain counts against each other only between maps of similar depth (the Depth line of a map-reading measure gives the ratio), and compare conditions by domain_strength or domain_score on one fixed set'
+methods: [depth_dependent_readings]
 golden:
   - graduation/core-set/C/references/domain_calls_arrowhead
   - graduation/core-set/C/references/loop_domains

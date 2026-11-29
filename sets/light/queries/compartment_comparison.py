@@ -2,6 +2,7 @@
 number comes from a measure's recipe in its image or from hicrun.compare; this file binds them and writes REPORT.md: the
 result answer block first (also the query's run log entry), then the tables."""
 import csv
+import io
 import json
 import math
 import statistics
@@ -77,8 +78,8 @@ def run(hic, ds, params, folder):
     samples = main + other
     results = {}
 
-    # a gene annotation only adds genes per bin and the gene rho of each vector to the facts (E1 unchanged); without it
-    # the eigenvector jobs keep their keys
+    # a gene annotation only adds genes per bin and the gene rho of each vector to the facts (E1 unchanged; the call
+    # names the regions where another vector follows genes better); without it the eigenvector jobs keep their keys
     genes = {'genes': params['genes']} if params.get('genes') not in (None, '', 'none') else {}
     e1 = _check(hic, 'compartment_eigenvector', hic.measure('compartment_eigenvector', ds, samples=samples, **common,
                                                             **genes))
@@ -122,12 +123,14 @@ def run(hic, ds, params, folder):
     if split_samples:
         # within-map reproducibility where replicates cannot give it: each map's reads halved at random
         results['split'] = hic.measure('compartment_split_half', ds, samples=split_samples,
-                                       resolution=common['resolution'], chroms=common['chroms'], **genes)
+                                       resolution=common['resolution'], chroms=common['chroms'])
     for step, res in results.items():
         _check(hic, step, res)
-    gene_axis = _gene_axis(hic, ds, e1, ok, base_ref, ref, folder)
+    gene_axis = _gene_axis(hic, ds, e1, ok, base_ref, ref, folder, strength=common)
     if gene_axis.get('result') is not None:
         results['concordance_gene_axis'] = gene_axis['result']
+    if gene_axis.get('strength') is not None:
+        results['strength_own_gene_axis'] = gene_axis['strength']
     if any(r.get(GENE_RHOS_PC) is not None for j in e1.jobs.values() for r in (j.facts or {}).get('regions') or []):
         # the same reading with protein-coding genes per bin (the annotation's gene type), so the line can say whether
         # the switching direction depends on which genes are counted
@@ -147,9 +150,10 @@ def run(hic, ds, params, folder):
                                     B_mean_abs=row['B_mean_abs'])
     for row in results['ab_ratio_pooled'].values():
         table[row['sample']]['segregation_pooled'] = row['segregation']
-    for key in ('strength_own', 'strength_pooled', 'strength_baseline'):
-        for row in results[key].values():
-            table[row['sample']][key] = row['strength']
+    for key in ('strength_own', 'strength_pooled', 'strength_baseline', 'strength_own_gene_axis'):
+        for row in (results[key].values() if key in results else []):
+            if row['sample'] in table:
+                table[row['sample']][key] = row['strength']
     per_chrom = _per_chrom(results, ok, folder)
     for row in results['concordance'].values():
         if row['sample'] in table:
@@ -204,6 +208,10 @@ def run(hic, ds, params, folder):
                                        f'[classes chosen on {ref}]'),
                ('chr_seg_cond_classes', f'(AA+BB)/(2AB) mean O/E, all chosen chromosomes, with the condition baseline classes '
                                         f'[classes chosen on {cond}]')]
+    if 'strength_own_gene_axis' in results:
+        metrics.insert(1, ('strength_own_gene_axis', 'saddle strength, own classes on the gene axis (each region on the '
+                                                     'leading vector that follows genes per bin best) [classes chosen by '
+                                                     'no condition]'))
     if 'split' in results and all(s.name in results['split'].tables() for s in ok if s.condition == ref):
         metrics.insert(2, ('strength_heldout', 'saddle strength with the corner bins chosen on the other half of the '
                                                'map\'s reads (compartment_split_half; half depth) [classes chosen by no '
@@ -221,7 +229,7 @@ def run(hic, ds, params, folder):
         except hic.MeasureError as exc:
             comparisons[metric] = str(exc)
     results['comparisons'] = comparisons
-    answer = _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows, split_warn)
+    answer = _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows, split_warn, others)
     _report(hic, ds, params, folder, results, rows, metrics, comparisons, ref, cond, others, ok, per_chrom, gene_axis,
             split_lines, answer)
     return hic.QueryResult('compartment_comparison', folder, results, answer='\n'.join(answer))
@@ -270,7 +278,7 @@ def _region_rows(rows, region):
     return None
 
 
-def _gene_axis(hic, ds, e1, ok, base_ref, ref, folder, keys=(GENE_RHOS, GENE_BEST), tag='gene_axis'):
+def _gene_axis(hic, ds, e1, ok, base_ref, ref, folder, keys=(GENE_RHOS, GENE_BEST), tag='gene_axis', strength=None):
     """Switching under another axis choice (E1 stays the default): per sample, every region where another leading vector
     follows gene density better than the chosen one takes that vector, signed so that it rises with gene density; the
     same e1_concordance call on these tracks gives the switching counts beside the default ones. Off-axis regions by GC
@@ -306,13 +314,20 @@ def _gene_axis(hic, ds, e1, ok, base_ref, ref, folder, keys=(GENE_RHOS, GENE_BES
             for row in within:
                 v = _f(row.get(f'{best}_raw'))
                 row['E1'] = '' if v is None else repr(sign * v)
-            info['swapped'].setdefault(s.name, []).append(f'{r["region"]} {best}')
+            info['swapped'].setdefault(s.name, []).append(f'{r["region"]} ({best})')
         out.mkdir(exist_ok=True)
         new = out / f'{s.name}.tsv'
-        with new.open('w', newline='') as handle:
-            w = csv.DictWriter(handle, fieldnames=list(rows[0]), delimiter='\t')
-            w.writeheader()
-            w.writerows(rows)
+        buffer = io.StringIO(newline='')
+        w = csv.DictWriter(buffer, fieldnames=list(rows[0]), delimiter='\t')
+        w.writeheader()
+        w.writerows(rows)
+        # written only when its content changed: the e1_concordance and strength jobs that read it are cached by the
+        # file's content and time, so rewriting the same track at every call made them run again (NEW-ISSUES #117)
+        data = buffer.getvalue().encode()
+        if not new.exists() or new.read_bytes() != data:
+            tmp = new.with_name(new.name + '.tmp')
+            tmp.write_bytes(data)
+            tmp.replace(new)
         tracks.append((s, new))
     if info['swapped']:
         given = [{'label': s.name, 'path': str(path), 'group': s.condition, 'unit': s.unit, 'pair_with': s.pair_with or ''}
@@ -323,6 +338,14 @@ def _gene_axis(hic, ds, e1, ok, base_ref, ref, folder, keys=(GENE_RHOS, GENE_BES
                 label=tag))
         except hic.MeasureError as exc:
             info['error'] = str(exc).splitlines()[0]
+        if strength is not None:
+            # the own-class saddle strength on the same tracks (axis=genes of compartment_eigenvector), beside strength_own
+            try:
+                info['strength'] = _check(hic, f'compartment_strength ({tag})', hic.measure(
+                    'compartment_strength', ds, samples=ok, track={s.name: str(path) for s, path in tracks},
+                    grouping='own', label=f'own_{tag}', **strength))
+            except hic.MeasureError as exc:
+                info['error'] = info['error'] or str(exc).splitlines()[0]
     return info
 
 
@@ -337,11 +360,49 @@ def _direction(rows, cond):
     return None
 
 
+# Switch counts of one axis have a direction only where a two-sided exact binomial test of A->B against B->A (equal
+# odds) gives p < DIRECTION_ALPHA; the conventional 5 % level, as no parameter of this query sets one. 1/0 or 0/1 is no
+# direction (the least p of 5 bins is 0.0625).
+DIRECTION_ALPHA = 0.05
+
+
+def _binom_p(ab, ba):
+    """Two-sided exact binomial p of ab A->B bins against ba B->A bins under equal odds (1.0 for 0/0)."""
+    n, k = ab + ba, min(ab, ba)
+    if n == 0:
+        return 1.0
+    return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n)
+
+
+def _side(ab, ba):
+    """'A->B' or 'B->A' where the counts are apart from equal (_binom_p < DIRECTION_ALPHA), else None."""
+    if _binom_p(ab, ba) >= DIRECTION_ALPHA:
+        return None
+    return 'A->B' if ab > ba else 'B->A'
+
+
+def _counts(ab, ba):
+    p = _binom_p(ab, ba)
+    return f'A->B {ab} / B->A {ba} ' + (f'({_side(ab, ba)} more, binomial p={p:.2g})' if _side(ab, ba) else
+                                        f'(no direction, binomial p={p:.2g})' if ab or ba else '(no switch)')
+
+
+def _directions_text(sides):
+    """The verdict on the larger switching direction over the axes' sides (None: no direction on that axis)."""
+    known = {x for x in sides if x}
+    if len(known) > 1:
+        return 'depends on the axis: both directions are apart from equal counts on their axes'
+    if known and None in sides:
+        return (f'has a direction ({next(iter(known))}) on one axis and none on another: give both and say which axis '
+                'each conclusion uses')
+    if known:
+        return 'is the same'
+    return ('has no direction on any axis: no axis counts A->B and B->A apart from equal (two-sided binomial, '
+            f'p >= {DIRECTION_ALPHA:g}), so there is no sign to set against another')
+
+
 def _axis_lines(results, gene_axis, sw, ref):
     """The axis-sensitivity line of the switching section."""
-    def side(ab, ba):
-        return 'A->B more' if ab > ba else 'B->A more' if ba > ab else 'equal'
-
     if not gene_axis['has_genes']:
         if not gene_axis['gc_off_axis']:
             return []
@@ -367,9 +428,14 @@ def _axis_lines(results, gene_axis, sw, ref):
     alt = _switching({'concordance': gene_axis['result']}, None, ref, []) if gene_axis['result'] is not None else sw
     alt_pc = _switching({'concordance': pc['result']}, None, ref, []) if pc.get('result') is not None else None
     regions = sorted({x for v in gene_axis['swapped'].values() for x in v})
-    L = ['Axis (E1 stays the default): with the leading vector that follows gene density best in the regions where it '
-         'is not the chosen one (' + ', '.join(regions[:12]) + (' ...' if len(regions) > 12 else '') +
-         f'; {len(gene_axis["swapped"])} sample(s); {named}), replicate-consistent switches from {ref}:']
+    if regions:
+        L = ['Axis: with the leading vector that follows gene density best in the regions where it '
+             'is not the chosen one (' + ', '.join(regions[:12]) + (' ...' if len(regions) > 12 else '') +
+             f'; {len(gene_axis["swapped"])} sample(s); {named}), replicate-consistent switches from {ref}:']
+    else:
+        L = [f'Axis: E1 already follows genes per bin best in every region ({named}); beside it, '
+             f'the same rule with protein-coding genes per bin (the two gene counts can choose differently), '
+             f'replicate-consistent switches from {ref}:']
     if pc and pc.get('swapped') and alt_pc is not None:
         regions_pc = sorted({x for v in pc['swapped'].values() for x in v})
         # the sample-regions where the two gene counts pick different vectors (a near tie of rho moves whole regions)
@@ -377,7 +443,7 @@ def _axis_lines(results, gene_axis, sw, ref):
         coding = {(s, x) for s, v in pc['swapped'].items() for x in v}
         differ = ([f'{s} {x} only with protein-coding genes' for s, x in sorted(coding - every)]
                   + [f'{s} {x} only with every gene' for s, x in sorted(every - coding)])
-        L.append('With protein-coding genes per bin the vector changes in ' + ', '.join(regions_pc[:12])
+        L.append('With protein-coding genes per bin these regions take another vector: ' + ', '.join(regions_pc[:12])
                  + (' ...' if len(regions_pc) > 12 else '') + f' ({len(pc["swapped"])} sample(s))'
                  + ('; the two gene counts choose differently in ' + ', '.join(differ[:8])
                     + (' ...' if len(differ) > 8 else '') if differ else '; the same regions as with every gene')
@@ -389,11 +455,11 @@ def _axis_lines(results, gene_axis, sw, ref):
         if a is None or b is None:
             continue
         c = _direction(alt_pc, r['condition']) if alt_pc is not None else None
-        sides = {side(*a), side(*b)} | ({side(*c)} if c else set())
-        L.append(f'- {r["condition"]}: E1 A->B {a[0]} / B->A {a[1]} ({side(*a)}); gene-density-aligned A->B {b[0]} / '
-                 f'B->A {b[1]} ({side(*b)})'
-                 + (f'; protein-coding-aligned A->B {c[0]} / B->A {c[1]} ({side(*c)})' if c else '')
-                 + ': the larger direction ' + ('is the same' if len(sides) == 1 else 'changes with the axis choice') + '.')
+        sides = [_side(*x) for x in (a, b if regions else None, c) if x]
+        L.append(f'- {r["condition"]}: axis used {_counts(*a)}'
+                 + (f'; gene-density-aligned {_counts(*b)}' if regions else '')
+                 + (f'; protein-coding-aligned {_counts(*c)}' if c else '')
+                 + ': the larger direction ' + _directions_text(sides) + '.')
     if gene_axis['unplaced']:
         L.append('- regions without coordinates in the facts kept E1: ' + ', '.join(gene_axis['unplaced'][:8]))
     return L + ['']
@@ -484,6 +550,35 @@ def _e1_correlation_line(results, ref, cond, ok):
     order = [k for k in (f'{cond} vs {ref}', f'within {ref}', f'within {cond}', 'libraries of one unit') if k in groups]
     return ['E1 correlation per chromosome (median over chromosomes of the Pearson r of E1; e1_concordance pairs.tsv '
             f'and by_chrom.tsv): ' + '; '.join(part(k) for k in order) + '.']
+
+
+def _conditions_r_line(conc, ref, cond, others):
+    """Each condition's likeness to the reference beside the reference's own spread: per condition, the median over its
+    samples of the sample's median E1 r with the reference samples (by_condition.tsv: itself and its own unit left out),
+    and with the condition's samples. One line, or none without other conditions or the table."""
+    job = next(iter(conc.jobs.values()))
+    if not others or 'by_condition' not in job.tables:
+        return ''
+    vals = {}
+    for r in _read(job.tables['by_condition']):
+        v = _f(r.get('median_r'))
+        if v is not None and r.get('n') not in ('0', ''):
+            vals.setdefault((r['condition'], r['against']), []).append(v)
+    med = lambda c, a: statistics.median(vals[(c, a)]) if vals.get((c, a)) else None
+    parts = []
+    for c in [ref, cond] + [o for o in others if o not in (ref, cond)]:
+        x, y = med(c, ref), med(c, cond)
+        if x is None and y is None:
+            continue
+        label = f'within {ref}' if c == ref else c
+        parts.append(f'{label} {x:.3f}' if x is not None else f'{label} -')
+        if y is not None and c not in (ref, cond):
+            parts[-1] += f' (with {cond} {y:.3f})'
+    if len(parts) < 2:
+        return ''
+    return (f'- Each condition against {ref} (median over its samples of the E1 r with the {ref} samples, itself and its '
+            f'own unit left out; by_condition.tsv): ' + '; '.join(parts) + f'. A condition far below the r within {ref} is '
+            f'unlike {ref} whichever of {ref} and {cond} it is closer to.')
 
 
 def _split_samples(mode, ok, ref, cond, others):
@@ -639,9 +734,9 @@ def _sign_of(c, cond):
     return None if v is None or v == 0 else (1 if v > 0 else -1)
 
 
-def _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows, split_warn):
+def _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows, split_warn, others=()):
     """The result answer block: one part per sub-question of the compartments family this query answers, each with its
-    main reading (the measures' robust readings: retention by starting class with the replicate-consistent switch for
+    main reading (the query's readings: retention by starting class with the replicate-consistent switch beside it for
     switching, classes no condition chose for segregation), the qualifiers that change what may be said (readings that
     disagree by sign or order; no cutoffs) as the sentence to carry, and the readings that agree in one clause; then one
     design line and one "Not run" line."""
@@ -659,14 +754,22 @@ def _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows
              'all its samples agree, mixed otherwise)')
     if sw:
         r = sw[0]
-        L.append(f'- Of the {_count(r.get("n_start_A"))} bins A in {ref}: {_pct(r.get("A_retained"))} stay A, '
+        L.append(f'- Main reading, retention by starting class. Of the {_count(r.get("n_start_A"))} bins A in {ref}: {_pct(r.get("A_retained"))} stay A, '
                  f'{_pct(r.get("A_to_B"))} become B, {_pct(r.get("A_to_mixed"))} mixed. Of the '
                  f'{_count(r.get("n_start_B"))} bins B: {_pct(r.get("B_retained"))} stay B, {_pct(r.get("B_to_A"))} '
                  f'become A, {_pct(r.get("B_to_mixed"))} mixed.')
-        L.append(f'- Among the {_count(r.get("consistent_bins"))} bins consistent in both conditions '
-                 f'{_pct(r.get("switched_consistent"))} switch; mixed share {ref} {_pct(r.get("mixed_share_reference"))}, '
-                 f'{cond} {_pct(r.get("mixed_share_condition"))}. The per-sample switched fractions include the sign '
-                 'noise of bins with E1 near 0; these do not.')
+        L.append(f'- Beside it, switches every sample shows: among the {_count(r.get("consistent_bins"))} bins whose samples '
+                 f'agree in both conditions {_pct(r.get("switched_consistent"))} switch (with many samples few bins pass, '
+                 'so a small share here does not mean that no bin switched); mixed share '
+                 f'{ref} {_pct(r.get("mixed_share_reference"))}, {cond} {_pct(r.get("mixed_share_condition"))}. The '
+                 'per-sample switched fractions include the sign noise of bins with E1 near 0; these do not.')
+        mine_warn = [w for w in split_warn if any(w.startswith(f'{r["sample_condition"]} vs ')
+                                                  for r in split_rows if r['condition'] == cond)]
+        if mine_warn:
+            # with one map a side the full-map counts above carry that map's own sign noise: said where they are read
+            L.append('- These counts come from one map a side, and a map\'s own sign noise reads as switching: '
+                     f'{mine_warn[0]}. Read the switches that reproduce on both halves (noise_floor below), not the '
+                     'fractions above.')
         axis = _axis_direction(results, gene_axis, sw, ref)
         if axis:
             L.append(axis)
@@ -677,6 +780,9 @@ def _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows
               f'{_reading(comparisons.get("r_to_ref_samples"), cond)}')
     L.append(f'- Track similarity: {corr[0][:-1]}. Beside it, the {beside}.' if corr else
              f'- Track similarity: {beside}.')
+    placed = _conditions_r_line(results['concordance'], ref, cond, others)
+    if placed:
+        L.append(placed)
     L.append('')
 
     # noise_floor: split halves, when run
@@ -697,7 +803,15 @@ def _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows
     L.append(f'**strength**: how segregated A and B are ({cond} minus {ref}, on classes no condition chose)')
     for key, what in main_keys:
         if comparisons.get(key) is not None:
-            L.append(f'- {what} ({key}): {_reading(comparisons.get(key), cond)}.')
+            line = f'- {what} ({key}): {_reading(comparisons.get(key), cond)}'
+            if key == 'strength_own' and comparisons.get('strength_own_gene_axis') is not None:
+                # the same reading on the gene axis, in the same line; a sign that differs depends on the axis
+                g, o = _sign_of(comparisons.get('strength_own_gene_axis'), cond), _sign_of(comparisons.get(key), cond)
+                line += (f'; beside it on the gene axis (strength_own_gene_axis): '
+                         f'{_reading(comparisons.get("strength_own_gene_axis"), cond)}'
+                         + ('. The sign depends on the axis (E1 or the vector that follows genes per bin): give both and '
+                            'say which axis each conclusion uses' if g is not None and o is not None and g != o else ''))
+            L.append(line + '.')
     signs = {k: _sign_of(comparisons.get(k), cond) for k, _ in main_keys}
     if 'strength_heldout' in comparisons:
         signs['strength_heldout'] = _sign_of(comparisons.get('strength_heldout'), cond)
@@ -756,20 +870,42 @@ def _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows
 
 
 def _axis_direction(results, gene_axis, sw, ref):
-    """The switching axis qualifier: does the larger switching direction change when the regions take the vector that
-    follows gene density best (computed only with genes=)?"""
-    if gene_axis.get('result') is None:
-        return ''
-    alt = _switching({'concordance': gene_axis['result']}, None, ref, [])
+    """The switching axis readings beside the main one (computed only with genes=): the switches when the regions take
+    the vector that follows gene density best (every gene, and protein-coding genes); one line, and whether the larger
+    direction changes. An axis has a direction only where its counts are apart from equal (_side): 1/0 against 0/1 is
+    no flip, and one axis with a direction beside one without is said as such."""
+    other = [(gene_axis.get('result'), 'on the gene axis (axis=genes)')]
+    if (gene_axis.get('pc') or {}).get('result') is not None:
+        other.append((gene_axis['pc']['result'], 'with the vector chosen by protein-coding genes per bin'))
     a = _direction(sw, sw[0]['condition'])
-    b = _direction(alt, sw[0]['condition'])
-    if a is None or b is None:
+    parts, counts = [], []
+    for result, what in other:
+        if result is None or a is None:
+            continue
+        b = _direction(_switching({'concordance': result}, None, ref, []), sw[0]['condition'])
+        if b is None:
+            continue
+        parts.append(f'{what} {_counts(*b)}')
+        counts.append(b)
+    if not parts:
         return ''
-    side = lambda ab, ba: 'A->B' if ab > ba else 'B->A' if ba > ab else 'neither'
-    if side(*a) != side(*b):
-        return (f'- The larger switching direction changes with the axis choice: E1 A->B {a[0]} / B->A {a[1]} bins; with '
-                f'the gene-density-aligned vector A->B {b[0]} / B->A {b[1]}. Give both and say so.')
-    return f'- Agrees: with the gene-density-aligned vector the larger direction is the same (A->B {b[0]} / B->A {b[1]}).'
+    main = f'axis used {_counts(*a)} bins; beside it, '
+    counts.insert(0, a)
+    if not any(x[0] or x[1] for x in counts):
+        return f'- No bin switches on any axis: {main}{"; ".join(parts)}.'
+    sides = [_side(*x) for x in counts]
+    known = {x for x in sides if x}
+    if len(known) > 1:
+        return (f'- The larger switching direction depends on the axis: {main}' + '; '.join(parts)
+                + '. Give both and say which axis (and gene count) each conclusion uses.')
+    if known and None in sides:
+        return (f'- A switching direction on one axis and none on another: {main}' + '; '.join(parts)
+                + '. Give both and say which axis (and gene count) each conclusion uses.')
+    if known:
+        return f'- Agrees across axes: {main}{"; ".join(parts)}: the larger direction is the same.'
+    return (f'- No axis gives a switching direction: {main}{"; ".join(parts)}: on no axis are A->B and B->A apart '
+            f'from equal counts (two-sided binomial, p >= {DIRECTION_ALPHA:g}), so the axes have no sign to set '
+            'against each other.')
 
 
 def _class_blocks(results):

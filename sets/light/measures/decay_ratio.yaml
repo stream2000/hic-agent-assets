@@ -12,7 +12,6 @@ says: >-
 read_first:
   - 'It gives per-sample values, not a ratio: compare the per-bin or per-band columns between conditions with hicrun.compare. Its P(s) (raw, over each chromosome''s cis total, chromosomes equal) is not decay_curve''s (balanced, per valid pixel, chromosomes weighted by pixels).'
   - 'Shares of one total: a rise at one distance is a fall elsewhere, and a change of the trans share moves the cis total; read bins and bands together.'
-robust: 'the share per band compared over replicates; read it beside decay_curve''s balanced curve.'
 user_says: [P(s) ratio, decay ratio, ratio of contact decay curves, log2 P(s) ratio, contacts at a distance range, share of contacts at short range, fraction of cis contacts within 1 Mb, distance band share]
 per: sample
 recipe: decay_ratio.py
@@ -25,6 +24,8 @@ outputs:
   chroms_shares: {file: chroms_shares.tsv}
   summary: {file: summary.tsv}
 summary: {table: summary, columns: [share_1, band_1, share_2, band_2, n_bins]}
+readings:
+  main: {column: share_1, answers: 'the share of the raw cis contacts in band_1, compared over replicates (hic.compare). share_2 in the same table is another band of the same total: a rise in one band is a fall elsewhere by construction, so the two are read together, not as two ways to one answer. Balanced P(s) is decay_curve'}
 cost: {cores: 2, minutes_per_sample_100kb: 1}
 parameters:
   resolution: {default: 10000, type: int, level: question, source: 'as decay_slope: the lowest distance should be about 10 bins or more'}

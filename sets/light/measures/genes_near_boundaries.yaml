@@ -16,7 +16,6 @@ says: >-
 read_first:
   - 'p_greater and p_less are empirical, over draws of boundaries from the background, one per distance; the distances share genes (a gene near at 50 kb is near at every larger distance) and there is no correction over them; read the profile, not one distance.'
   - 'The background decides the comparison: test boundaries drawn from a background they belong to (the script''s use: lost boundaries among all boundaries) ask whether these boundaries differ from boundaries in general; genes far from every boundary do not enter.'
-robust: 'whether the observed share stays above (or below) the 95% band over a run of distances; single distances and p move with the seed, the draws and the gene set.'
 user_says: [DEG near boundary, DEG_boundary_analysis, differentially expressed genes near TAD boundaries, fraction of DEGs near boundaries,
   are DEGs enriched near lost boundaries, genes near boundaries permutation, distance from boundary DEG fraction, boundary DEG permutation test]
 per: group
@@ -40,6 +39,8 @@ outputs:
     file: summary.tsv
     columns: {distance: distance, ratio: observed share, null_q025: lower end of the 95% band, null_q975: upper end, p_greater: share of draws at or above}
 summary: {table: summary, columns: [distance, n_genes_near, n_test_genes_near, ratio, null_q025, null_q975, null_mean, p_greater, p_less]}
+readings:
+  main: {column: ratio, answers: 'per distance, test genes near a boundary over the mean under random boundaries (null_q025/null_q975 the 95 % band, p_greater and p_less in the same row). Read whether the observed share stays above (or below) the band over a run of distances; single distances and p move with the seed, the draws and the gene set'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.5}
 parameters:
   max_distance: {default: 300000, type: int, level: convention, source: 'DEG_boundary_analysis --maxdistance default 300000'}

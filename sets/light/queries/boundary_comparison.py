@@ -399,6 +399,44 @@ def _cons_line(r, flip, ref, cond, suffix=''):
             'heldout_ref': g('only_B_heldout_minus_A_vs_matched'), 'heldout_cond': g('only_A_heldout_minus_B_vs_matched')}
 
 
+# Specific counts of two conditions (ref-only against cond-only) have an order only where a two-sided exact binomial
+# test of one against the other (equal odds) gives p < ORDER_ALPHA, as compartment_comparison sets switch counts
+# against each other; the conventional 5 % level, as no parameter of this query sets one.
+ORDER_ALPHA = 0.05
+
+
+def _binom_p(a, b):
+    """Two-sided exact binomial p of a against b under equal odds (1.0 for 0/0)."""
+    n, k = a + b, min(a, b)
+    if n == 0:
+        return 1.0
+    return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n)
+
+
+def _specific_order(x):
+    """('only_ref' | 'only_cond' | None, p) of one consensus line: which condition has more specific boundaries, None
+    where the binomial test does not set the two counts apart."""
+    if not x or x.get('only_ref') is None or x.get('only_cond') is None:
+        return None, None
+    a, b = int(round(x['only_ref'])), int(round(x['only_cond']))
+    p = _binom_p(a, b)
+    return (None if p >= ORDER_ALPHA else 'only_ref' if a > b else 'only_cond'), p
+
+
+def _order_flip(x, y, name, label_x, label_y):
+    """The sentence when the order of the specific counts differs between two readings of one caller, or None."""
+    (sx, px), (sy, py) = _specific_order(x), _specific_order(y)
+    if px is None or py is None or sx == sy:
+        return None
+    say = lambda s, v, p: (f'{name[s]} more ({_fmt(v["only_ref"])} / {_fmt(v["only_cond"])}, binomial p={p:.2g})' if s
+                           else f'no order ({_fmt(v["only_ref"])} / {_fmt(v["only_cond"])}, binomial p={p:.2g})')
+    if sx and sy:
+        return (f'which condition has more specific boundaries depends on {label_x} or {label_y}: '
+                f'{say(sx, x, px)} under {label_x}, {say(sy, y, py)} under {label_y}')
+    return (f'the specific counts have an order under one reading and none under the other: {say(sx, x, px)} under '
+            f'{label_x}, {say(sy, y, py)} under {label_y}')
+
+
 def _largest(x):
     if not x or any(x[k] is None for k in ('shared', 'only_ref', 'only_cond')):
         return None
@@ -444,6 +482,26 @@ def _signed(x):
     if v is None:
         return _fmt(x)
     return ('+' if v > 0 else '') + _fmt(v)
+
+
+def _reading_flip(a, b):
+    """The sentence when the depth at fixed boundaries (a) and the insulation variance (b) of one contrast point
+    different ways, or None. A direction is a primary row's effect with p < 0.05; with no test (too few units) the sign
+    cannot be told from noise."""
+    sa, sb = _sign(a.get('effect')), _sign(b.get('effect'))
+    if sa is None or sb is None or sa == sb:
+        return None
+    pa, pb = _f(a.get('p')), _f(b.get('p'))
+    da, db = pa is not None and pa < 0.05, pb is not None and pb < 0.05
+    pair = f'(depth at fixed boundaries {_signed(a.get("effect"))}, variance {_signed(b.get("effect"))})'
+    if da and db:
+        return f'Depends on the reading: the two change in opposite directions, each apart from no change {pair}.'
+    if da or db:
+        return (f'A change under one reading and none under the other {pair}: only the '
+                + ('depth at fixed boundaries' if da else 'variance') + ' is apart from no change (p < 0.05).')
+    if pa is None and pb is None:
+        return (f'Opposite signs with no test in this design {pair}: the sign of either cannot be told from noise.')
+    return None
 
 
 def _reading(c, cond):
@@ -518,7 +576,16 @@ def _answer(results, comparisons, rows, ref, cond, tad, params, partial=False):
         L.append(f'- {ref} {_fmt(main["n_ref"])}, {cond} {_fmt(main["n_cond"])}; shared {_fmt(main["shared"])} '
                  f'({_pct(main["share_ref"])} of {ref}, {_pct(main["share_cond"])} of {cond}); {ref}-only '
                  f'{_fmt(main["only_ref"])}, {cond}-only {_fmt(main["only_cond"])}.')
-        agree = []
+        agree, depth_flip = [], set()
+        if eq_on:
+            for caller in sorted({r.get('caller') for r in cons}):
+                rc, fc = _cons_pick(cons, caller, ref, cond)
+                text = _order_flip(_cons_line(rc, fc, ref, cond, suffix), _cons_line(rc, fc, ref, cond), name,
+                                   'equal depth', 'full depth')
+                if text:
+                    depth_flip.add(caller)
+                    L.append(f'- {caller_name.get(caller, caller)}: {text}. Calls grow with depth: give both and say '
+                             'that the equal-depth counts are the ones free of depth.')
         for caller in sorted({r.get('caller') for r in cons} - {'insulation'}):
             r2, f2 = _cons_pick(cons, caller, ref, cond)
             x = _cons_line(r2, f2, ref, cond, suffix)
@@ -535,7 +602,7 @@ def _answer(results, comparisons, rows, ref, cond, tad, params, partial=False):
             if _largest(full) != _largest(main):
                 L.append(f'- Depth changes the order of the classes: at full depth {_order(full, name)}. Give the '
                          'equal-depth counts.')
-            else:
+            elif 'insulation' not in depth_flip:
                 agree.append(f'full depth gives the same order (shared {_fmt(full["shared"])}, only '
                              f'{_fmt(full["only_ref"])} / {_fmt(full["only_cond"])})')
         held = [(ref, main.get('heldout_ref'), main.get('only_ref'), cond),
@@ -621,6 +688,11 @@ def _answer(results, comparisons, rows, ref, cond, tad, params, partial=False):
                      'give the equal-depth one.')
         else:
             L.append(f'- Agrees: full depth {_effect(comparisons.get("variance"), cond)}.')
+    flip = _reading_flip(_prim(comparisons.get('held_out_median_depth' + EQUAL) if eq_on
+                               else comparisons.get('held_out_median_depth'), cond), _prim(c_v, cond))
+    if flip:
+        L.append(f'- {flip} The variance reads the whole track, the depth the dips at boundaries: give both and say '
+                 'which one a claim about boundary strength uses.')
     L.append('')
 
     # per_boundary_change
@@ -629,15 +701,26 @@ def _answer(results, comparisons, rows, ref, cond, tad, params, partial=False):
     if row:
         q_full, q_eq = _f(row.get('n_q_at_or_below_alpha')), _f(row.get('n_q_at_or_below_alpha' + EQUAL))
         L.append(f'**per_boundary_change**: which boundaries change ({row.get("design", "")} test per boundary, BH)')
-        L.append(f'- {_fmt(q_full)} of {_fmt(row.get("n_boundaries"))} boundaries at q <= 0.05 at full depth'
+        m_eq = _f(row.get('median_effect' + EQUAL))
+        L.append(f'- Median effect over the {_fmt(row.get("n_boundaries"))} fixed boundaries ({cond} minus {ref}): '
+                 + (f'{_signed(m_eq)} at equal depth, ' if m_eq is not None else '')
+                 + f'{_signed(row.get("median_effect"))} at full depth; up {_fmt(row.get("n_effect_positive"))}, down '
+                 f'{_fmt(row.get("n_effect_negative"))}.')
+        L.append(f'- Beside it, single boundaries: {_fmt(q_full)} at q <= 0.05 at full depth'
                  + (f', {_fmt(q_eq)} at equal depth' if q_eq is not None else '')
-                 + f'; effects up {_fmt(row.get("n_effect_positive"))}, down {_fmt(row.get("n_effect_negative"))}.'
-                 + (f' p counts {row["p_counts"]}.' if row.get('p_counts') else ''))
+                 + '.' + (f' p counts {row["p_counts"]}.' if row.get('p_counts') else ''))
         floor = _f(row.get('p_floor'))
+        needs = _f(row.get('bh_needs_at_floor'))
         if floor is not None and floor > 0.05:
             # a BH q is never below its p, so no boundary can reach q <= 0.05 when the design's floor is above it
             L.append(f'- No single boundary can reach q <= 0.05 with this design (smallest p {_fmt(floor)}): give the '
                      'counts of effects up and down, not a list.')
+        elif needs is not None and needs > 1:
+            # BH step-up: nothing passes unless at least ceil(floor * m / alpha) boundaries all reach the floor
+            L.append(f'- 0 here is the floor of the design, not "no change": with smallest p {_fmt(floor)} over '
+                     f'{_fmt(row.get("n_with_p"))} boundaries, BH passes one only where at least {_fmt(needs)} reach '
+                     f'that p ({_fmt(row.get("n_at_floor"))} did). Give the effects up and down and the median effect '
+                     f'({_fmt(row.get("median_effect"))}), not a list.')
         if q_eq is not None and q_full is not None and q_eq < q_full:
             L.append(f'- The list shrinks at equal depth ({_fmt(q_full)} -> {_fmt(q_eq)}): give the equal-depth list.')
         L.append('')

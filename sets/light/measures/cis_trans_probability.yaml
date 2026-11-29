@@ -12,7 +12,11 @@ says: >-
 read_first:
   - 'The plateau and the cis-meets-trans distance use library thresholds (slope, span, contacts per band) with no field standard; they describe one map with no interval. The curves, cis_fraction and last_cis_over_trans are the measurement.'
   - 'Raw counts carry coverage biases: a chromosome with low mappability or copy number has lower cis and trans alike.'
-robust: 'cis_fraction and median_last_cis_over_trans, read per chromosome in the tables.'
+readings:
+  main: {column: cis_fraction, answers: 'the share of the map''s contacts with both ends on one chromosome: how much contacts stay within chromosomes, one number per map'}
+  beside:
+    - {column: median_last_cis_over_trans, answers: 'cis probability at the longest measurable distance over the chromosome''s pooled trans level (its summed trans contacts over summed areas), median over chromosomes: whether cis contacts stay above trans even far along the chromosome (per chromosome in cis_vs_trans.tsv)', differs_by: 'reading (cis against trans by distance)'}
+    - {column: trans_mean, answers: 'the mean trans contact probability of the chromosome pairs (contacts per bp^2; every pair in trans_pairs.tsv)'}
 user_says: [cis versus trans contact probability, intrachromosomal versus interchromosomal contact probability, contact probability by distance against trans, chromosome territories, does cis reach the trans level, cis contact probability against the trans level by distance, cis plateau]
 per: sample
 recipe: cis_trans.py

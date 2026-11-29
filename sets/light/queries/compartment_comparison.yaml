@@ -15,8 +15,28 @@ says: >-
 read_first:
   - 'Readings on the reference baseline''s classes favour the reference (its samples are members of that baseline); read them after the own-E1 and pooled-track rows, which no condition chose alone.'
   - 'A switch counted on one sample or on a condition mean includes the sign noise of bins with E1 near 0; the replicate-consistent switch and the mixed shares beside it separate the two.'
+  - 'A shift of the A share can be read on each sample''s own axis (its own E1, as here) or with every map projected on one shared eigenvector; the two answer different questions and can differ in direction and significance. This query reads own axes and classes no condition chose; it does not project maps on a shared axis. Say which axis a claim about an overall shift uses.'
   - 'With one map per condition there is no replicate to separate switches from sign noise: the split halves in the result answer block (noise_floor) give each map''s own sign disagreement and the switches that reproduce on both halves; a switch fraction no larger than a map''s own disagreement is not switching.'
-robust: 'strength_own, strength_pooled and segregation_pooled for segregation; for a change on one fixed class set, segregation (reference classes) beside segregation_pooled (classes neither condition chose) and chr_seg_cond_classes (the condition''s classes), side by side in the REPORT; switched_consistent with the mixed shares, and A_retained / B_retained, for switching.'
+readings_by_aspect:              # a measure's readings: shape per sub-question; the answer block orders its lines by it
+  # per sub-question of the result answer block; step = the query step whose table holds the column (values = the
+  # query's per-sample values.tsv)
+  concordance:
+    main: {step: concordance, table: consensus_switches, column: A_retained, also: [B_retained], answers: 'of the bins A (B) in the reference on which its samples agree, the share that stays A (B) in the condition: how much of each compartment is kept, by starting class'}
+    beside:
+      - {step: concordance, table: consensus_switches, column: switched_consistent, answers: 'The share of bins that switch in every sample; among bins whose samples agree in both conditions, the share with the other class; with many samples few bins pass, and none passing does not mean no bin switched', differs_by: 'what counts as a switch (by starting class, or shared by every sample)'}
+      - {step: concordance_gene_axis, table: consensus_switches, column: A_to_B, also: [B_to_A], answers: 'The same switching on the gene-density axis (axis=genes, with genes=); each region on the vector that follows genes per bin best; where the call names regions whose E1 does not follow genes, the direction can change with the axis', differs_by: 'axis (E1 or genes)'}
+      - {step: concordance_gene_axis_protein_coding, table: consensus_switches, column: A_to_B, also: [B_to_A], answers: 'The same switching with protein-coding genes per bin; each region on the vector those genes choose; the larger direction can change with the gene count', differs_by: 'gene count of the axis (every gene or protein-coding)'}
+  strength:
+    main: {step: values, column: strength_own, answers: 'saddle strength with each sample''s own E1 classes (no condition chose them)'}
+    beside:
+      - {step: strength_own_gene_axis, column: strength, answers: 'The same own-class saddle strength on the gene-density axis; with genes=, each region on the vector that follows genes per bin best', differs_by: 'axis (E1 or genes)'}
+      - {step: values, column: strength_pooled, answers: 'Saddle strength on the pooled map''s classes; the E1 of one map pooled over both conditions', differs_by: 'class set'}
+      - {step: values, column: segregation_pooled, answers: 'A/B contact ratio on the pooled-map classes (Johnstone et al. 2020)', differs_by: 'statistic and class set'}
+  fixed_set:
+    main: {step: values, column: segregation_pooled, answers: 'the change with every sample read on one class set that neither condition chose'}
+    beside:
+      - {step: values, column: segregation, answers: 'the same on the reference baseline''s classes, which favour the reference', differs_by: 'class set'}
+      - {step: values, column: chr_seg_cond_classes, answers: 'the same on the condition''s classes', differs_by: 'class set'}
 answers:
   - how do A and B compartments differ between two conditions
   - are compartments weaker or more mixed in tumours than in normal tissue
@@ -32,7 +52,7 @@ steps:
   - compartment_baseline of the reference condition (E1 of its pooled map), of the compared condition, and of both pooled together (the track no condition chose alone)
   - compartment_profiles along `profile_chrom` (all samples, baseline on top)
   - e1_concordance of all samples (pair r and switching; each sample against the reference samples one by one; the replicate-consistent switching table with retention by starting class)
-  - with genes= (the eigenvector facts then carry gene_rhos and best_gene_vector per region), e1_concordance again on tracks whose regions take the vector that follows gene density best where it is not the chosen one; the REPORT gives A->B and B->A switch counts under E1 (the default) and under that vector. Without it, the regions where another vector follows GC better are named beside the switching table
+  - with genes= (the eigenvector facts then carry gene_rhos and best_gene_vector per region, and the eigenvector call names the regions where another vector follows genes better), e1_concordance and compartment_strength (own grouping) again on tracks whose regions take the vector that follows gene density best where it is not E1 (axis=genes of compartment_eigenvector), and e1_concordance on the vector protein-coding genes choose; the result answer block gives switch counts and strength under E1 (the default) and under the gene axis in one line, and says when the direction or sign changes. Without genes, the regions where another vector follows GC better are named beside the switching table
   - ab_contact_ratio of every sample on the reference baseline (Johnstone et al. 2020) and on the pooled track
   - compartment_strength of every sample with its own E1, with the pooled track and with the reference baseline (genome-wide and per chromosome; strength and AA x BB / AB^2 per sample in each grouping's card)
   - class_contact_change on all chosen chromosomes with the reference's and the condition's classes (figure of `contact_chrom`)
@@ -47,7 +67,7 @@ parameters:
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
   profile_chrom: {default: first, level: question, source: 'display only: first = the first chosen chromosome; name the one a question asks for'}
   contact_chrom: {default: first, level: question, source: 'display only: the chromosome of the contact-change figure (the numbers cover every chosen chromosome)'}
-  genes: {default: null, level: question, source: 'optional GTF/GFF or gene table (as compartment_eigenvector genes): adds the gene rho of each leading vector and the switch counts with the vector that follows gene density best where it is not the chosen one; E1 and every default reading unchanged'}
+  genes: {default: null, level: question, source: 'optional GTF/GFF or gene table (as compartment_eigenvector genes): adds the gene rho of each leading vector, and the switch counts and own-class strength with the vector that follows gene density best where it is not E1; E1 and every default reading unchanged'}
   split_half:
     default: auto
     choices: [auto, all, none]
@@ -60,7 +80,7 @@ limits:
   - The pooled track of both conditions is weighted by depth; a much deeper condition sets more of it.
   - Copy-number changes in tumours and cell lines move E1 and contact frequencies; nothing here corrects for them.
   - The replicate-consistent class is stricter with more samples per condition; compare switched_consistent between designs of similar size.
-  - Where another leading vector follows GC or gene density better than E1, the switch counts of those chromosomes follow the vector chosen there; the larger switching direction can change with that choice (the axis line under the switching table reads both).
+  - Where another leading vector follows GC or gene density better than E1, the switch counts of those chromosomes follow the vector chosen there; the larger switching direction can change with that choice (the axis line under the switching table reads both). An axis has a direction only where its A->B and B->A counts are apart from equal (two-sided exact binomial, p < 0.05): 1 bin against 0 is no direction.
 sources:
   - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (Fig. 2, S4, STAR Methods)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools)

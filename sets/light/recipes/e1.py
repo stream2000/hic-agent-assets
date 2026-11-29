@@ -2,10 +2,10 @@
 
 Inputs: map (cooler URI at one resolution); genes and peaks optional (orientation gene_density / peaks). References: gc (GC per bin table), arms (assembly arms table; whole
 chromosomes when the assembly has none). Params: chroms, view (arms|chrom), weight (NONE = the stored values; the default also reads them when the map has
-no weight column and the job's map_normalization, from the registration, is NONE), n_eigs, axis (E1|gc),
+no weight column and the job's map_normalization, from the registration, is NONE), n_eigs, axis (E1|genes|gc; genes = per region the vector that follows genes per bin best, signed by gene density; needs a gene table),
 ignore_diags (None = the map's balancing value), clip_percentile.
 
-Outputs: e1.tsv (chrom start end E1 E1_raw E2_raw E3_raw GC; E1 = the chosen axis, A = positive = GC-rich) and
+Outputs: e1.tsv (chrom start end E1 E1_raw E2_raw E3_raw GC; E1 = the chosen axis, A = positive = gene-rich under axis genes, else by the orientation track) and
 summary.tsv (one row). The facts give, per region, every leading vector's Spearman rho with GC."""
 import cooler
 import pandas as pd

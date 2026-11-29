@@ -2,8 +2,8 @@ name: domain_score
 title: Share of a domain's cis contacts that stay inside it
 family: domains_and_boundaries
 aspect: within_domain
-question: 'What share of each domain''s contacts stay inside it in each map (Krijger''s domain score: a fraction, not an observed over expected).'
-not_for: 'Mixing between neighbouring domains: adjacent_domain_contacts; per-domain change between conditions: object_change.'
+question: 'What share of each domain''s contacts stay inside it (Krijger''s domain score: a fraction, no expected).'
+not_for: 'O/E inside domains over the distance expectation: domain_strength (it writes this score beside its O/E); mixing of neighbouring domains: adjacent_domain_contacts; per-domain change: object_change.'
 says: >-
   One map's domain score (Krijger et al. 2016) over a fixed set of domains: per domain the balanced contacts with both
   bins inside the domain divided by all balanced cis contacts with at least one bin inside it (the whole chromosome,
@@ -13,7 +13,9 @@ says: >-
   boundary table (reference_boundaries boundaries, one sample's insulation_track) whose adjacent starts within a view
   region bound them. Per-sample values on the same domains; compare conditions with hicrun.compare, and each
   domain between conditions with object_change.
+methods: [selected_on_the_same_data]
 read_first:
+  - 'The domains decide the reading: domains called on one condition''s map favour it (selected_on_the_same_data). Read every sample on one set no compared condition chose alone: reference_boundaries of the maps of every compared condition (samples= all of them), or a TAD list from other data; say where the domains came from.'
   - 'Per-domain change between conditions (each domain''s change, the share of domains that fall, signed and absolute ranks, the change within each batch): object_change(tables=<this result>, value=''domain_score'', reference_condition=...). A count test per domain with replicates: object_change(objects=<the domain BED>, resolution=...).'
 user_says: [domain score, fraction of a TAD's contacts inside it, share of intra-domain contacts, intra-TAD versus
   inter-TAD contact ratio, are domains more insulated, TAD insulation score per domain]

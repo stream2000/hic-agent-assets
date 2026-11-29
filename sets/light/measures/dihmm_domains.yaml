@@ -2,7 +2,7 @@ name: dihmm_domains
 title: Dixon DI-HMM domains and boundaries
 family: domains_and_boundaries
 aspect: call
-question: 'Where the domains of one map are by the directional bias of contacts (Dixon''s DI-HMM): a second caller to set beside the insulation boundaries.'
+question: 'Where one map''s domains are by the directional bias of contacts (Dixon''s DI-HMM), beside the insulation boundaries.'
 not_for: 'Boundary sharing or change between conditions: give its calls to boundary_consensus_retention or boundary_retention (calls=).'
 says: >-
   Fits a three-state mixture HMM to the raw directionality index separately on each chromosome. It selects the
@@ -44,6 +44,11 @@ limits:
   - DI scales with depth and can be one-sided next to coverage gaps. The fit begins at the first evaluable DI and uses zero at missing positions after it.
   - Chromosomes with too few observations or without three occupied states yield no calls. Check job notes for the reasons.
   - Domains use zero-based half-open coordinates. The boundaries table includes unique domain endpoints. The gap_boundaries table omits chromosome ends and gives one midpoint per qualifying gap.
+depth_sensitive:
+  draws: 0
+  source: 'DI scales with depth and domain calls grow with depth for every caller (Forcato et al. 2017 Nat Methods 14:679); the old library matched depth for counts of called boundaries (boundary_count_change: draws 1)'
+  why_off: 'the fit is the slow step (cost) and boundary_comparison compares these calls at equal depth through the consensus; n_domains and n_boundaries do follow depth, so give depth_draws=1 before setting them against each other between maps of different depth'
+methods: [depth_dependent_readings]
 reference: 'Port of sets/core/operators/dihmm_domains.py at compile-final-20261126. Uses the documented gap-fill hmmlearn 0.2.2 fit developed when the original PMTK3 fit failed in Octave, with Dixon initialization, relative convergence and AIC, posterior ranking, and Ren lab run correction. The old domain_edges and gap_regions readings are both emitted.'
 sources:
   - Dixon J.R. et al. 2012, Nature 485:376–380, Supplementary Information pp. 6–9

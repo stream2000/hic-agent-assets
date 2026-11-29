@@ -1,6 +1,6 @@
 """A gene annotation gives every region the signed gene rho of each vector, under GC orientation too, and axes.tsv
-puts it beside the GC rho. Under GC orientation the axis is read against gene density, which the choice did not
-use; without an annotation the facts say the check cannot fail."""
+puts it beside the GC rho. Under GC orientation with axis E1 the axis is read against gene density, which the choice
+did not use; without an annotation the facts say the check cannot fail. (axis genes: check_axis_genes.py.)"""
 import sys
 from pathlib import Path
 
@@ -21,7 +21,7 @@ for chrom in ('chr1', 'chr2'):
             rows.append(f'{chrom}\t{i * BIN}\t{i * BIN + 5}\t+')
 genes.write_text('\n'.join(rows) + '\n')
 
-result = compartment(root / 'gc-with-genes', clr, {'gc': gc}, genes=genes, view='chrom')
+result = compartment(root / 'gc-with-genes', clr, {'gc': gc}, genes=genes, view='chrom', axis='E1')
 track = result_table(result, 'e1')
 assert 'genes' in track
 for region in result['facts']['regions']:
@@ -58,7 +58,7 @@ assert want and sorted(facts['regions_opposite_sign_on_check_track']) == want   
 assert result_table(result, 'summary').regions_opposite_on_check_track.iloc[0] == len(want)
 assert any('runs the other way' in n for n in result['notes'])
 
-plain = compartment(root / 'gc-only', clr, {'gc': gc}, view='chrom')
+plain = compartment(root / 'gc-only', clr, {'gc': gc}, view='chrom', axis='E1')
 assert all('gene_rhos' not in r for r in plain['facts']['regions'])
 assert result_table(plain, 'e1').E1.equals(track.E1)
 assert not any(c.startswith('gene_rho') or c == 'best_gene_vector' for c in result_table(plain, 'axes'))

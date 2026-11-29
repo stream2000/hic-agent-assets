@@ -12,7 +12,6 @@ says: >-
 read_first:
   - 'fold_null and its p keep the classes'' own runs along the chromosome; fold_share treats bases as independent and is larger whenever both are clustered.'
   - 'An annotation from another cell type describes that cell type, not the sample.'
-robust: 'fold_null with its p (spatial structure kept).'
 user_says: [NAD enrichment by subcompartment, lamina association by class, LAD overlap per compartment, OverlapEnrichment, fold enrichment of NADs, nucleolus association]
 per: sample
 recipe: interval_classes.py
@@ -22,6 +21,10 @@ outputs:
   overlap: {file: overlap.tsv, columns: {annotation: name, class: class, class_bp: bases of the class, genome_share: class bases / all class bases, covered_bp: annotation bases in the class, fold_share: ChromHMM fold, null_mean: mean covered bases over the random placements, fold_null: covered_bp / null_mean, p: two-sided empirical, q: Benjamini-Hochberg over the table}}
   class_intervals: {file: class_intervals.tsv}
 summary: {table: overlap, columns: [annotation, class, covered_bp, fold_share, fold_null, q]}
+readings:
+  main: {column: fold_null, answers: 'covered bases of the class over their mean under random placement of the classes (spatial structure kept); its p and q in the same row'}
+  beside:
+    - {column: fold_share, answers: 'ChromHMM''s fold: the class''s share of the annotation over its share of the genome; no null, so clustered classes and annotations read as enrichment', differs_by: 'background (genome share or rotated classes)'}
 cost: {cores: 1, minutes_per_sample_100kb: 2}
 parameters:
   classes:

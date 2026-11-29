@@ -18,12 +18,19 @@ them set):
 - grid track_bins (reference_point only): the positions are the track bin holding the reference point and the whole
   bins beside it (bin = point // bin size), not windows centred on the point; each value is one bin's value.
 - support every_sample: at each position only the sites with a value in every sample of the call are averaged, so the
-  samples are read on the same sites (deepTools and the default `own` average each sample's own sites).
+  samples are read on the same sites (deepTools and the default `own` average each sample's own sites). The summary
+  then also gives center_own, the centre over each sample's own finite sites (the `own` centre), beside it.
 
 With reference_condition, contrast.tsv reads the change of each set three ways: at the centre, against the set's own
 flanks ((centre - flank) of the condition minus that of the reference) and against each compare_to set ((centre -
 that set's centre) change), each as the condition-mean value and its range over library pairs (the registered pairs,
 else every condition x reference library).
+
+In scale_regions mode the summary also reads each set with its intervals weighted by length (center_bp_weighted:
+the mean over sites of the body value weighted by end - start, so long intervals weigh by their bases, as pooling the
+bases of the whole set does; flank_mean_bp_weighted the same over the two outermost positions), and contrast.tsv adds
+the readings center_bp_weighted and vs_flanks_bp_weighted (their changes; library-pair range, no block interval or
+shift null).
 
 Spatial reading of the contrast (_spatial.py; permutation=circular_shift): every contrast row gets a 95 % interval
 from resampling chromosome arms of the sites (bootstrap_blocks; one arm draw shared by all sets, so a set comparison
@@ -302,6 +309,8 @@ def contrasts(summ, tracks, ref, others):
     rows = []
     for set_name in dict.fromkeys(summ['set']):
         readings = [('center', None), ('vs_flanks', None)] + [(f'vs {o}', o) for o in others if o != set_name]
+        if 'center_bp_weighted' in summ:
+            readings += [('center_bp_weighted', None), ('vs_flanks_bp_weighted', None)]
         for cond, plist in pairs.items():
             for reading, other in readings:
                 def value(x):
@@ -310,6 +319,10 @@ def contrasts(summ, tracks, ref, others):
                         return r.center
                     if reading == 'vs_flanks':
                         return r.center - r.flank_mean
+                    if reading == 'center_bp_weighted':
+                        return r.center_bp_weighted
+                    if reading == 'vs_flanks_bp_weighted':
+                        return r.center_bp_weighted - r.flank_mean_bp_weighted
                     return r.center - by.loc[(other, x)].center
                 mine = [value(x) for x, c in cond_of.items() if c == cond]
                 theirs = [value(x) for x, c in cond_of.items() if c == ref]
@@ -332,6 +345,8 @@ def contrast_notes(contrast, how):
         parts = []
         for r in g.itertuples():
             what = {'center': 'at the centre', 'vs_flanks': 'against its flanks',
+                    'center_bp_weighted': 'at the centre with intervals weighted by length',
+                    'vs_flanks_bp_weighted': 'against its flanks with intervals weighted by length',
                     'vs_permuted': 'against the same sites shifted along each chromosome'}.get(r.reading, f'against {r.reading[3:]}')
             spatial = ''
             if np.isfinite(getattr(r, 'block_low', np.nan)):
@@ -579,6 +594,7 @@ def main():
         site_id = np.where(sites.name.ne('') & sites.name.ne('.'), sites.name,
                            sites.chrom + ':' + sites.start.astype(str) + '-' + sites.end.astype(str))
         mats = [site_matrix(track, sites, a, b, short) for _, _, track in built]
+        own_mats = mats
         if support == 'every_sample':
             joint = np.all([np.isfinite(m) for m in mats], axis=0)
             mats = [np.where(joint, m, np.nan) for m in mats]
@@ -587,7 +603,7 @@ def main():
                 notes.append(f'{set_name}: {lost} of {len(sites)} sites have no centre value in every sample and are left '
                              'out at the centre (support every_sample)')
         kept[set_name] = (sites, mats, centre_cols, k, short)
-        for (label, cond, track), m in zip(built, mats):
+        for (label, cond, track), m, own in zip(built, mats, own_mats):
             with np.errstate(invalid='ignore'):
                 mean = np.nanmean(np.where(np.isfinite(m), m, np.nan), axis=0) if len(m) else np.full(m.shape[1], np.nan)
             n_finite = np.isfinite(m).sum(axis=0)
@@ -604,6 +620,19 @@ def main():
             row = dict(sample=label, condition=cond, set=set_name, n_sites=len(sites), n_left_out=n_all - len(sites),
                        n_sites_with_center=int(np.isfinite(centre).sum()), center=prof_centre, flank_mean=flank_mean,
                        center_minus_flank=prof_centre - flank_mean)
+            if support == 'every_sample':     # each sample on its own finite sites (the support own centre), beside
+                with np.errstate(invalid='ignore'):
+                    own_mean = np.nanmean(np.where(np.isfinite(own), own, np.nan)[:, centre_cols], axis=0) \
+                        if len(own) else np.full(int(centre_cols.sum()), np.nan)
+                row['center_own'] = float(np.nanmean(own_mean)) if np.isfinite(own_mean).any() else np.nan
+            if p['mode'] == 'scale_regions':
+                w = (sites.end - sites.start).to_numpy(float)
+                wmean = lambda v: (float(np.sum(w[np.isfinite(v)] * v[np.isfinite(v)]) / np.sum(w[np.isfinite(v)]))
+                                   if np.isfinite(v).any() else np.nan)
+                row['center_bp_weighted'] = wmean(centre)
+                edges = [wmean(m[:, j]) for j in (0, -1)] if k else []
+                row['flank_mean_bp_weighted'] = (float(np.nanmean(edges)) if edges and np.isfinite(edges).any()
+                                                 else np.nan)
             if p['share_threshold'] is not None:
                 fin = np.isfinite(centre)
                 row['share_above'] = float((centre[fin] > float(p['share_threshold'])).mean()) if fin.any() else np.nan

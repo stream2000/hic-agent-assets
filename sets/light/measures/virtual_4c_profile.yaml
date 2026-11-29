@@ -12,6 +12,8 @@ says: >-
   view region; 1 = as expected). Summary per sample: the mean O/E over the window outside the diagonals the balancing
   masked. Each sample is its own profile; profiles of samples with different depth are read on the O/E. Not a 4C-seq
   profile (no fragment-level reads) and not a test of any contact; compare conditions with hicrun.compare.
+readings:
+  main: {column: mean_oe, answers: 'per sample, the mean O/E of the viewpoint with the window outside the masked diagonals: its contacts relative to its own distance expected, looked at and not tested; compare samples with hicrun.compare, and read where along the window in profile.tsv'}
 user_says: [virtual 4C, viewpoint profile, contacts of one locus, 4C-like profile from Hi-C, contacts of a promoter
   along the neighbouring megabases, viewpoint plot of an enhancer, interaction profile of a gene]
 per: sample

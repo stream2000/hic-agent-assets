@@ -13,7 +13,10 @@ says: >-
 read_first:
   - 'The window is in bp but works in bins: keep it at several bins of the chosen resolution (a window under about 3 bins gives a noisy score); scores and calls are comparable only at one window and one resolution.'
   - 'The threshold follows each sample''s own track: a global weakening lowers the cutoff too, so boundary counts understate a global loss; read insulation at fixed positions (boundary_insulation_change).'
-robust: 'the score at fixed positions (boundary_insulation_change, held out); boundary counts move with depth and threshold.'
+readings:
+  main: {column: log2_insulation_score, table: track, answers: 'the insulation score per bin (lower = more insulating); a change at fixed positions is boundary_insulation_change (held out)'}
+  beside:
+    - {column: n_called_evaluable, table: summary, answers: 'boundaries called and evaluable: the count moves with depth and with the calling threshold (cutoff)'}
 user_says: [insulation score, insulation track, TAD boundaries, boundary calls, call boundaries, diamond insulation,
   cooltools insulation, boundary strength]
 per: sample
@@ -40,6 +43,7 @@ parameters:
     level: convention
     source: 'library: 200 kb (8 bins at 25 kb), the old primary window; window sizes in use range from about 100 kb to 1 Mb. The boundary comparison measures (boundary_consensus_retention, boundary_retention, boundary_insulation_change, boundary_per_boundary_change, boundary_count_change, reference_boundaries) default to 500 kb on the bin grid (Crane et al. 2015) and need tracks made at their window'
     alternatives: {500000: 'domain-scale boundaries (Crane et al. 2015: a 500 kb square, 50 bins at 10 kb, captures best the major robust boundaries; the cworld matrix2insulation default), larger domains, or a coarse resolution where 200 kb is under about 5 bins; at a bin size 500 kb is not a multiple of, take the nearest multiple, a tie rounded up as the boundary comparisons do (520 kb at 40 kb)', 250000: 'a 50 kb layer (5 bins)', 100000: 'small domains on deep maps at 5-10 kb', 1000000: 'large domains or a 100 kb layer'}
+    decision: 'Which square, and so which boundaries. 200 kb (8 bins at 25 kb) also resolves boundaries inside domains; the boundary comparison measures read 500 kb, the domain scale (Crane et al. 2015), and make tracks again at it. In recorded analyses counts and shared counts at 200 kb were 1.5 to 3 times those at 400-520 kb. Take the scale the question asks about, give the window with every score and count, and compare only at one window.'
   chroms:
     default: autosomes
     type: str

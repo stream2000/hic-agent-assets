@@ -21,7 +21,13 @@ read_first:
   - 'Loops called on one condition favour it (they were chosen where it was high): a drop in the other conditions is partly selection. Read the held_out_* columns (each map on loops another sample called; self_called marks a map read at its own calls) and measure the union of the conditions'' calls (reference_loops set=union) beside the reference set.'
   - 'center_oe is the pileup aggregate (summed observed / summed expected), not the mean of per-loop ratios: a loop tens of Mb long has an expected near zero and a per-loop O/E in the hundreds, which carried the former plain mean (center_oe_loop_mean, in summary.tsv). center_oe_median is the per-loop median.'
   - 'center_oe moves with the expected at loop distances (cohesin depletion changes the decay); center_over_donut is against the loop''s own neighbourhood.'
-robust: 'held_out_center_over_donut (loops called by another sample, against their donut); then center_over_donut on a union set; center_oe on one condition''s calls is the least robust.'
+readings:
+  main: {column: center_oe, answers: 'the loops'' point enrichment over each map''s own expected at their distance, the pileup aggregate (Juicer APA and coolpup.py): how much more the anchors contact each other than other loci at that distance'}
+  beside:
+    - {column: center_over_donut, answers: 'the loop centre over its HiCCUPS donut (Rao et al. 2014): the loop against its own neighbourhood; when the decay or the domain around the loop changes, center_oe moves with it and this does not, so the two can have opposite signs', differs_by: 'background (the loop''s donut)'}
+    - {column: apa_p2ll, answers: 'Juicer APA peak to lower left (Durand et al. 2016) on the summed observed windows: the APA score, against the window corner nearer the diagonal', differs_by: 'background (the APA lower-left corner)'}
+    - {column: held_out_center_over_donut, answers: 'center_over_donut on the loops other samples called (needs a loops table with callers, reference_loops): free of the selection that favours the sample whose calls make the set; empty with a plain BEDPE', differs_by: 'loop set (loops other samples called)', of: center_over_donut}
+    - {column: held_out_center_oe, answers: 'center_oe on the loops other samples called (empty with a plain BEDPE)', differs_by: 'loop set (loops other samples called)'}
 methods: [selected_on_the_same_data, depth_dependent_readings]
 user_says: [loop strength, have loops weakened, loop enrichment, APA, aggregate peak analysis, P2LL, APA score, loop pileup,
   loop over donut, loop strength at fixed positions, loops lost after depletion]

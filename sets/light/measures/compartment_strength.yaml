@@ -15,7 +15,6 @@ says: >-
 read_first:
   - 'The track picks the corner bins, so a track from one condition (its pooled E1) favours that condition''s samples: read it beside own-E1 and a track pooled over every compared condition.'
   - 'Two readings of one saddle: strength (the sum ratio) and strength_product (AA x BB / AB^2; also per chromosome in by_chrom.tsv); report the one the question uses, or both. AA, BB and AB at given distances come only with distance_bands=[[lo, hi], ...] in bp (hi -1 = no limit); the default [] pools every cis distance.'
-robust: 'own-E1 grouping and a track pooled over all compared conditions do not depend on which condition chose the bins.'
 methods: [selected_on_the_same_data]
 user_says: [compartment strength, saddle, saddle plot, saddle strength, compartmentalization, segregation, AA BB AB contacts, AA x BB / AB^2, B-B contacts by distance, strength product, B-B contacts at long distance, compartment contacts by distance]
 per: sample
@@ -30,6 +29,10 @@ outputs:
   strength_by_extent: {file: strength_by_extent.tsv}
   by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, n_regions: its regions in the view, strength: (AA+BB)/(AB+BA) of the sum of its regions' own saddles, AA_mean/BB_mean/AB_mean: class mean O/E, strength_product: AA x BB / AB^2}}
 summary: {table: strength, columns: [strength, AA, BB, AB, strength_product]}
+readings:
+  main: {column: strength, answers: '(AA + BB) / (AB + BA) of the saddle on the given track''s corner bins (cooltools saddle_strength); which track picks the corners is the grouping decision'}
+  beside:
+    - {column: strength_product, answers: 'AA x BB / AB^2 of the same saddle: the product weighs a fall in A-A and one in B-B alike, the sum ratio by their size', differs_by: 'the statistic of one saddle (sum ratio or product)'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.3}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: as compartment_eigenvector}
@@ -51,6 +54,7 @@ parameters:
     choices: [baseline, own, pooled]
     level: question
     source: 'a label for the track given, written into the facts: baseline = one shared track for every map (the reference condition''s pooled-map E1), so the corner bins are the same for every sample'
+    decision: 'Which track picks the corner bins: a fork the data do not settle, and the sign of a change can follow it. One condition''s track favours that condition''s samples (selected_on_the_same_data): the other condition''s samples are read on bins that are not their own A and B. Own E1 asks whether each sample''s own compartments are segregated; a track pooled over every compared condition reads all samples on bins no condition chose alone. Read the change on own and pooled tracks beside the reference''s (compartment_comparison gives them together) and say which track each claim uses; the label here must name the track given. Own E1 chooses the corners on the same reads it then reads: on a map with weak or no compartments the corners are picked on noise and the strength still reads above 1, and with one map a condition has no replicate to show it; compartment_split_half gives the held-out reading (heldout_strength: corners from one half, contacts from the other) beside the in-sample one.'
     alternatives: {own: 'each map grouped by its own E1 (Schwarzer et al. 2017 Methods; cooltools saddle tutorial): whether a sample''s own compartments are segregated; can move the other way from baseline', pooled: 'one track pooled over every compared condition: shared bins that no condition chose alone'}
   classes:
     default: corners
@@ -89,6 +93,7 @@ migrated_from:
     - 'not carried over yet: trans saddle (compartment_strength_trans)'
     - 'fix round 11-27: by_chrom.tsv (per-chromosome strength from the sum of its regions'' own saddles); grouping label pooled; first screen says which track picks the corners'
     - 'fix round 2, 11-27: says and read first name strength_product beside strength and point to distance_bands for class contacts by distance (the depth caution stays in limits); no change to the computation'
+    - 'decision points, 11-29: the grouping decision says that own corners are chosen on the reads they are read on and points to the held-out reading of compartment_split_half; no change to the computation'
 golden:
   - graduation/core-set/C/references/compartment_measures
   - graduation/core-set/C/references/compartment_strength_product

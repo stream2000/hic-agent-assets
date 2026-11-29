@@ -15,8 +15,13 @@ says: >-
 read_first:
   - 'The three scores are on different scales and react to different things (GenomeDISCO to fine structure after a depth match, HiC-Spector to large-scale structure, QuASAR-Rep to local correlation); read each against the same score of pairs within one condition, not against a fixed number. HiCRep SCC of the same pairs: replicate_scc.'
   - 'Only GenomeDISCO matches depth (it subsamples the deeper map of each pair and chromosome); HiC-Spector, QuASAR-Rep and QuASAR-QC are at the maps'' own depth: depth_ratio in the summary says how far apart a pair is.'
-  - 'Genome-wide (ALL) is the tool''s summary value: the mean of its per-chromosome lines, which for QuASAR-Rep and QuASAR-QC includes hifive''s all-chromosome score as one more entry. The README describes the genome-wide QuASAR as the all-chromosome score alone; it is in quasar_rep_all_chromosomes and quasar_qc_all_chromosomes_a/_b, and the notes give how far the two differ. Decide for your analysis which one to read.'
-robust: 'the order of pairs by each score at one resolution, read within a dataset; values move with resolution, depth and the chromosomes included.'
+  - 'Genome-wide (ALL) is the tool''s summary value: the mean of its per-chromosome lines, which for QuASAR-Rep and QuASAR-QC includes hifive''s all-chromosome score as one more entry. The README describes the genome-wide QuASAR as the all-chromosome score alone; it is in quasar_rep_all_chromosomes and quasar_qc_all_chromosomes_a/_b, and the notes give how far the two differ. Both are read beside each other below. The order of pairs by each score is read within one dataset and one resolution; the values move with resolution, depth and the chromosomes included.'
+readings:
+  main: {column: genomedisco, answers: 'per pair, the genome-wide GenomeDISCO score (the one score of the three that matches depth): read pairs across conditions against pairs within a condition'}
+  beside:
+    - {column: hic_spector, answers: 'HiC-Spector: large-scale structure, at the maps'' own depth (depth_ratio)'}
+    - {column: quasar_rep, answers: 'QuASAR-Rep as the tool''s genome-wide mean (per-chromosome lines and the all-chromosome score together), at the maps'' own depth'}
+    - {column: quasar_rep_all_chromosomes, of: quasar_rep, answers: 'QuASAR-Rep as hifive''s all-chromosome score alone, the genome-wide value the README describes', differs_by: 'genome-wide QuASAR as the tool''s mean or the all-chromosome score'}
 user_says: [GenomeDISCO, HiC-Spector, QuASAR-Rep, QuASAR-QC, 3DChromatin_ReplicateQC, replicate QC, reproducibility of replicates,
   Hi-C reproducibility scores, run_3DChromatin_ReplicateQC, quality score of Hi-C maps, are the replicates reproducible]
 per: group

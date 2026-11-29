@@ -12,7 +12,8 @@ domains_and_boundaries:
   guide: >-
     A TAD or boundary question usually asks several of these; plan each part the question asks and say why you leave
     one out. Shared counts, change classes and insulation strength answer different parts: a boundary kept in place can
-    still weaken. Contacts inside or between domains, per-domain change and links to genes are parts of their own.
+    still weaken; depth at fixed boundaries and track variance can order samples differently. Domain contacts,
+    per-domain change and gene links are parts of their own.
   source: >-
     Zufferey et al. 2018 (Genome Biol 19:217, calling and comparing TADs); Crane et al. 2015 (insulation); Dixon et al.
     2012 (DI-HMM); Rao et al. 2014 (Arrowhead); Cresswell and Dozmorov 2020 (TADCompare change classes); Krijger et al.
@@ -66,12 +67,12 @@ compartments:
     call: Where are the A and B compartments of each map?
     fixed_set: Which one set of A/B classes are all samples read on?
     subclasses: Which finer classes do the bins fall in (strong and weak A or B, subcompartments)?
-    concordance: How alike are the samples' compartment tracks, and which bins switch between A and B?
+    concordance: How alike are the samples' compartment tracks (another condition against the reference beside the reference's own spread, not only which of two it is nearer), and which bins switch between A and B?
     noise_floor: How much A/B sign disagreement does one map's own sampling noise give?
     strength: How segregated are A and B in each map, and how much do they mix?
     class_contacts: How do contacts within and between A and B change between conditions?
     view: What do the compartment tracks or the checkerboard look like along a chromosome?
-    gene_link: Do genes or marks differ between A and B, or change where bins switch?
+    gene_link: Do genes or marks differ between A and B or change where bins switch, and do objects sit at A/B edges?
 
 loops:
   title: Chromatin loops, their anchors and stripes

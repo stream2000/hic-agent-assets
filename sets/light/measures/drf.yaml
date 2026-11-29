@@ -17,7 +17,11 @@ says: >-
 read_first:
   - 'Every DRF is relative to reference_sample (the script''s first map, not the control group); a control map''s own DRF shows how far replicates of the reference condition already depart from it.'
   - 'The segments are a per-bin screen: 99% t intervals over the maps of each group (n maps, not biological units unless each map is one), no correction over bins; a group of one map gives no interval and no segment.'
-robust: 'the sign and the shape of the DRF track over Mb-scale stretches; single bins and the segment count move with depth, the threshold and the group sizes.'
+readings:
+  main: {column: mean_drf, table: summary, answers: 'mean DRF over the evaluable bins: which side the map gains contacts on against the reference map; the sign and the shape of the track over Mb-scale stretches (drf.tsv) are the reading, single bins and the segment count move with depth, the threshold and the group sizes'}
+  beside:
+    - {column: mean_abs_drf, table: summary, answers: 'how far the map departs from the reference on either side (magnitude): another question than the signed mean, not a check of it'}
+    - {column: sd_drf, table: summary, answers: 'the spread of DRF over bins'}
 methods: [replicates_are_the_unit]
 user_says: [directional relative frequency, DRF, differential DRF, DRF regions, custardpy_differential_DRF, directional contact
   change, upstream downstream contact bias relative to control, DirectionalRelativeFreq, asymmetric contact change]

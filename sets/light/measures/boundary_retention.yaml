@@ -14,6 +14,11 @@ says: >-
 read_first:
   - 'Kept or lost is all this gives. How boundaries change between two maps or two pooled conditions (shifted, merged, split, strength changed) is tadcompare_boundary_classes; shared and condition-specific boundaries reproduced across replicates are boundary_consensus_retention.'
   - 'The share follows the caller and its cutoff: give calls=<dihmm_domains result> (or another caller''s) for that caller''s rows beside the insulation rows, and read each caller''s shares against its own null. The insulation shares follow the window: this comparison reads domain-scale boundaries at 500 kb on the bin grid (Crane et al. 2015; 520 kb at 40 kb bins), and tracks given at another window (the insulation_track default is 200 kb, which also counts sub-domain boundaries) are made again at it, as the same insulation_track jobs, and the run log entry says so; window=200000 here compares at the given 200 kb tracks.'
+readings:
+  main: {column: frac_retained_in_b, table: pairs, where: {caller: insulation}, answers: 'share of A''s insulation calls B also calls within tolerance_bins, per ordered pair (kind: within_condition pairs are the replicate level, across_condition pairs the boundaries kept)'}
+  beside:
+    - {column: fold_over_null, table: pairs, where: {caller: insulation}, answers: 'the same share over its circular-shift chance level at that boundary density: reads shares of maps that call different numbers of boundaries'}
+    - {column: frac_retained_in_b, table: pairs, where: {caller: '*_domains'}, answers: 'the share on the calls= caller''s calls (read against that caller''s own null)'}
 methods: [depth_dependent_readings]
 user_says: [boundary retention, shared boundaries, conserved boundaries, boundaries kept after treatment, fraction of
   boundaries retained, lost boundaries, new boundaries, stable boundaries, boundary gains and losses]
@@ -36,12 +41,14 @@ parameters:
     level: convention
     source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). cworld rounds every non-multiple up, so at other bin sizes the square here can be up to half a bin smaller than cworld''s (45 kb bins: 495 kb here, 540 kb in cworld). The measure owns the tracks'' window (inputs_at): an insulation_track result given at another window is made again at this one, as the same insulation_track jobs (cached and shared), and the run log entry says so; tracks given as tables at another window stop the job, which names the window. Departs from the old library, whose primary window was 200 kb (500 kb ran beside it as a sensitivity window until commit 74664b1b, 11-26)'
     alternatives: {200000: 'sub-domain-scale comparisons: the old primary window and the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
+    decision: 'Which square, and so which boundaries. A 200 kb square also calls boundaries inside domains: in recorded analyses it gave 1.5 to 3 times the boundary and shared counts of a 400-520 kb square, while the order between conditions held. 500 kb reads domain-scale boundaries (Crane et al. 2015). Take the scale the question asks about, give the window with every count and share, and compare counts only at one window.'
   tolerance_bins:
     default: 2
     type: int
     level: convention
     source: 'Zufferey et al. 2018 Genome Biol 19:217, Results and Fig. 4a (a boundary is shared within 2 bins; radii 0-5 bins tested); old match_tolerance_bins default'
     alternatives: {1: 'the old boundary_change rule (golden boundary_family)', 5: 'TADCompare cutoff for a shifted boundary'}
+    decision: 'How near counts as the same boundary. The share retained grows with the radius (Zufferey et al. 2018 Fig. 4a tested 0 to 5 bins), so a share is read only against shares at the same radius: within-condition pairs against across-condition pairs, or the shifted chance level (fold_over_null), never against a share from another radius or window.'
   null_draws: {default: 1000, type: int, level: convention, source: 'Crane et al. 2015 and Nakato et al. 2023 (1,000 random placements); old null_draws; 0 skips the null'}
   null_seed: {default: 0, type: int, level: locked, source: library (reproducibility)}
   calls_rule: {default: auto, type: str, choices: [auto, gaps, ends], level: convention, source: 'as boundary_consensus_retention calls_rule: a domain table becomes one boundary per gap between consecutive domains (Dixon et al. 2012 Supplementary Information p. 9; the old DI-HMM gap_regions reading), or its domain ends when the domains are nested'}
@@ -67,6 +74,7 @@ migrated_from:
     - 'the secondary reading at the pooled control map boundaries (set_retention) is not part of this measure: read boundary_insulation_change at reference_boundaries instead'
     - 'tolerance_sweep_bins is gone: call the measure once per tolerance'
     - 'another caller''s calls (calls=) are compared beside the insulation calls, as in boundary_consensus_retention (fix round 2, 11-27)'
+    - 'decision points, 11-29: readings (main frac_retained_in_b on the insulation calls; fold_over_null and the calls= caller''s share beside, not sign-compared: no recorded analysis turned on them) and decisions on window and tolerance_bins; numbers unchanged'
 golden:
   - graduation/core-set/C/references/insulation_window_500kb
   - graduation/core-set/C/references/boundary_family

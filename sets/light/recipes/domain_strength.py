@@ -11,14 +11,20 @@ chromosomes) divided by the cooltools cis expected of that region (balanced.avg,
 region (from boundaries: adjacent starts within the region; given intervals crossing a region boundary are left out); the pixels (i, j) of the domain's bins with
 j - i >= ignore_diags (the upper triangle of the block), mean of the finite O/E values.
 
-Outputs: domains.tsv (chrom start end intra_domain_oe n_valid), summary.tsv (one row: intra_domain_oe = equal-weight
-mean over the domains with a value, n_domains, n_eligible, median)."""
+Beside it, from the same pixels and domains: pooled_intra_domain_oe, the mean over all the domains' finite O/E pixels
+together (each pixel once, so a long domain weighs by its pixels; as adjacent_domain_contacts' pooled reading), and
+domain_score, Krijger's share of a domain's balanced cis contacts that stay inside it (no expected; the same
+_domains.incident_sums as the domain_score measure, so its values equal that measure's on the same call).
+
+Outputs: domains.tsv (chrom start end region intra_domain_oe n_valid domain_score), summary.tsv (one row:
+intra_domain_oe = equal-weight mean over the domains with a value, median, pooled_intra_domain_oe, domain_score =
+equal-weight mean of the scores, n_domains, n_eligible)."""
 import cooler
 import cooltools
 import numpy as np
 import pandas as pd
 
-from _domains import bin_span, domains_in_view, expected_curve, read_domains, spell
+from _domains import bin_span, domains_in_view, expected_curve, incident_sums, read_domains, spell
 from _hic import Timer, arms_view, read_job, select_chroms, write_result
 
 
@@ -45,7 +51,7 @@ def main():
     dom, dropped = domains_in_view(table, kind, view)
     exp = cooltools.expected_cis(clr, view_df=view, ignore_diags=ig, smooth=False, clr_weight_name=p['weight'],
                                  nproc=int(job.get('nproc', 1)))
-    rows = []
+    rows, pooled_sum, pooled_n = [], 0.0, 0
     for region in view.itertuples():
         mine = dom[dom.region == region.name]
         if not len(mine):
@@ -62,12 +68,24 @@ def main():
             with np.errstate(invalid='ignore', divide='ignore'):
                 oe = np.where(d >= ig, block / e[np.abs(d)], np.nan)
             f = oe[np.isfinite(oe)]
+            pooled_sum += float(f.sum())
+            pooled_n += int(f.size)
             rows.append((a.chrom, int(a.start), int(a.end), region.name, float(f.mean()) if f.size else np.nan,
                          int(f.size)))
     res = pd.DataFrame(rows, columns=['chrom', 'start', 'end', 'region', 'intra_domain_oe', 'n_valid'])
+    # Krijger's domain score on the same domains (as recipes/domain_score.py: whole chromosome, upper triangle)
+    score = np.full(len(res), np.nan)
+    for chrom, idx in res.groupby('chrom', sort=False).groups.items():
+        spans = [bin_span(int(res.at[k, 'start']), int(res.at[k, 'end']), size) for k in idx]
+        for k, (inside, touching, valid) in zip(idx, incident_sums(clr, chrom, spans, p['weight'], ig)):
+            if valid > 0 and touching > 0:
+                score[k] = inside / touching
+    res['domain_score'] = score
     res.to_csv(out / 'domains.tsv', sep='\t', index=False, float_format='%.17g')
     v = res.intra_domain_oe.dropna()
     summary = {'intra_domain_oe': float(v.mean()) if v.size else np.nan, 'median_domain_oe': float(v.median()) if v.size else np.nan,
+               'pooled_intra_domain_oe': pooled_sum / pooled_n if pooled_n else np.nan,
+               'domain_score': float(np.nanmean(score)) if np.isfinite(score).any() else np.nan,
                'n_domains': int(len(res)), 'n_eligible': int(v.size),
                'median_domain_bp': float((res.end - res.start).median()) if len(res) else np.nan}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
@@ -79,7 +97,7 @@ def main():
              'view': view_kind, 'n_regions': int(len(view)), 'n_dropped_crossing': dropped, 'seconds': timer.seconds(),
              'chromosome_names': renamed or 'as given',
              'tool': f'cooltools {cooltools.__version__} expected_cis ({view_kind} view, balanced.avg, smooth off); '
-                     'dense O/E blocks with numpy'}
+                     'dense O/E blocks with numpy; domain_score with cooler pixels and scipy.sparse (_domains.incident_sums)'}
     write_result(job, tables={'summary': out / 'summary.tsv', 'domains': out / 'domains.tsv'}, facts=facts, notes=notes)
 
 if __name__ == '__main__':

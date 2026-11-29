@@ -14,7 +14,11 @@ says: >-
   row per sample, for compare.
 read_first:
   - 'Read frac_retained beside frac_calls_in_fixed (the other direction).'
-robust: 'loop_strength on the same set (held out); retention moves with depth and calling threshold.'
+readings:
+  main: {column: frac_retained, answers: 'the share of the fixed set the sample calls again (Juicer matching): a share of calls, which moves with depth and calling threshold; the strength at the same positions is loop_strength'}
+  beside:
+    - {column: frac_calls_in_fixed, answers: 'the other direction: the share of the sample''s own calls found in the set', differs_by: 'direction (the share of the calls in the set)'}
+    - {column: frac_new, answers: 'the share of the sample''s calls that match no loop of the set'}
 methods: [selected_on_the_same_data, depth_dependent_readings]
 user_says: [loop retention, how many control loops remain after treatment, are the loops still there, loops kept,
   loops lost, new loops, gained loops, retention by loop length, overlap of loop calls]

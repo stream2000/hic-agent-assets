@@ -19,6 +19,9 @@ expected are recomputed. pairs.tsv gains the 95% percentile interval, the SE of 
 O/E < 1 (Efron & Tibshirani 1993), BH q for O/E > 1, p at half and at twice the block size, and the SE a per-read
 Poisson count would give. Reads near each other on a chromosome are not independent, so the per-read SE is smaller.
 
+Beside the O/E, each pair's trans_probability (contacts over length1 x length2, as cis_trans_probability) and each
+chromosome's top partner by either (decision points, 2026-11-29): the two rank a chromosome's partners differently.
+
 Outputs: pairs.tsv, chromosomes.tsv, blocks.tsv, block_members.tsv, summary.tsv."""
 import numpy as np
 import pandas as pd
@@ -56,6 +59,13 @@ def main():
                     'max_block_share': float(p['max_block_share'])}
     boot_facts = bootstrap(clr_blocks(job['inputs']['map'], int(p['bootstrap_block_bp'])), scope, pairs, p)
     block, members = T.one_sample(pairs, block_params)
+    # the other normalization of a pair (cis_trans_probability's trans_probability): contacts per possible bp^2, an
+    # equal rate for every pair; it ranks a chromosome's partners by raw contact rate, not by preference beyond T_i T_j
+    sizes = {c: int(clr.chromsizes[c]) for c in scope}
+    pairs['possible_bp2'] = [sizes[a] * sizes[b] for a, b in zip(pairs.chrom1, pairs.chrom2)]
+    pairs['trans_probability'] = pairs.observed.to_numpy(float) / pairs.possible_bp2.to_numpy(float)
+    chroms['top_partner_oe'] = [_top(pairs, c, 'oe') for c in chroms.chrom]
+    chroms['top_partner_probability'] = [_top(pairs, c, 'trans_probability') for c in chroms.chrom]
     blocks = pd.DataFrame([block]).reindex(columns=T.BLOCK_COLUMNS)
     members = pd.DataFrame(members, columns=['chrom', 'in_block'])
     cis_all, trans_all = chroms.cis.sum(), chroms.trans.sum() / 2
@@ -92,6 +102,15 @@ def main():
                  counts='raw counts summed over every pixel of that layer (no balancing; the sums do not depend on the '
                         'resolution)', block=dict(block_params, selected_by=T.SELECTED_BY), bootstrap=boot_facts, seconds=timer.seconds())
     write_result(job, tables=tables, facts=facts, notes=notes)
+
+
+def _top(pairs, chrom, column):
+    """The partner of `chrom` with the largest `column` (ties: the first in chromosome order)."""
+    incident = pairs.loc[pairs.chrom1.eq(chrom) | pairs.chrom2.eq(chrom)]
+    if not len(incident) or not np.isfinite(incident[column]).any():
+        return ''
+    row = incident.loc[incident[column].idxmax()]
+    return row.chrom2 if row.chrom1 == chrom else row.chrom1
 
 
 def clr_blocks(uri, block_bp):

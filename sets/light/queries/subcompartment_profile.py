@@ -43,12 +43,15 @@ def run(hic, ds, params, folder):
     # one balancing for the whole query: the E1 that orients the states reads the weight the states read (a carried
     # Juicer vector needs no ICE of a .hic map; Juicer's own eigenvector reads KR); the default keeps ICE for both
     same = {'weight': params['weight']} if str(params['weight']) != 'weight' else {}
+    # with a gene table the E1 step also checks each region's axis against genes per bin (the axis stays E1; the step
+    # names the regions where another vector follows genes better, so a class's A/B side there depends on the axis)
+    axis_genes = {'genes': params['genes']} if params.get('genes') else {}
     e1 = _check(hic, 'compartment_eigenvector', hic.measure('compartment_eigenvector', ds, samples=samples,
-                                                            resolution=res, **same))
+                                                            resolution=res, **same, **axis_genes))
     results['e1'] = e1
     states = _check(hic, 'subcompartment_states', hic.measure(
         'subcompartment_states', ds, samples=samples, e1=e1, resolution=res, n_states=int(params['n_states']),
-        weight=params['weight'], sweep=bool(params['sweep'])))
+        weight=params['weight'], sweep=bool(params['sweep']), **_cutoff(params)))
     results['states'] = states
     results.update(_profiles(hic, ds, params, samples, states))
     local = params.get('local_chromosomes') or []
@@ -72,6 +75,12 @@ def run(hic, ds, params, folder):
     return hic.QueryResult('subcompartment_profile', folder, results, answer='\n'.join(answer))
 
 
+def _cutoff(params):
+    # the states measure's own default (0.3) stays out of its call, so a default call keeps its job key
+    value = params.get('missing_cutoff')
+    return {} if value is None or float(value) == 0.3 else {'missing_cutoff': float(value)}
+
+
 def _answer(params, results, samples, local):
     """The result answer block: for each sample the fit (call) and its classes by size and A/B side (subclasses), and the
     qualifiers the fit itself gives (the BIC minimum away from k, odd-even pairs that are not mutual best). Naming the
@@ -87,6 +96,18 @@ def _answer(params, results, samples, local):
         L.append(f'**call** ({sample.name}): k = {summary["n_states"]} classes from trans contacts, '
                  f'{summary["bins_classified"]} bins classified ({_fmt(summary["fraction_retained"])} of the chosen '
                  'bins).')
+        try:
+            kept = float(summary['fraction_retained'])
+        except (TypeError, ValueError):
+            kept = None
+        if kept is not None and kept < 1:
+            cut = params.get('missing_cutoff')
+            cut = 0.3 if cut is None else float(cut)
+            L.append(f'- The other {_fmt(1 - kept)} are on trans rows with more than {_fmt(cut)} of their contacts '
+                     'missing (missing_cutoff; Rao et al. 2014 used 0.3) and get no class: the classes and every '
+                     'profile below are of the classified bins (per chromosome: retention.tsv). '
+                     + ('missing_cutoff=0.5 keeps more sparse rows; say' if cut < 0.5 else 'Say')
+                     + ' how the cutoff changes the contrast your question asks for.')
         k = str(summary['n_states'])
         status = dict(x.split(':', 1) for x in str(summary.get('bic_status') or '').split(',') if ':' in x)
         away = [f'{fit} at k = {k_min} ({status.get(fit, "")})' for fit, k_min in
