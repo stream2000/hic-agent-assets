@@ -1,0 +1,58 @@
+name: loop_recovery
+title: How far loop strength came back after a treatment is removed (per sample and per loop)
+keywords: [loops]
+question: 'How far loop strength came back after a treatment is removed, per sample and per loop, between the untreated and the treated level.'
+not_for: 'The strength itself in each map: loop_strength.'
+says: >-
+  From loop strength read at one fixed loop set in every sample (loop_strength), with a reference (untreated) condition
+  B, a treated condition D and recovery conditions V named by the caller: recovered_fraction = (V - D) / (B - D) of the
+  samples' loop strength (loop_strength center_oe), 0 = still at the treated level, 1 = back at the reference level,
+  not clipped (below 0 or above 1 can happen). Per sample (its own value against the condition means of B and D, for
+  compare), per combination of one B, one D and one V sample, and its range per recovery condition. From the per-loop
+  values also per loop: the loop's recovery at each recovery time, and a score that ranks the loops (summed difference
+  from the median loop's recovery over the ranking times, Rao 2017); the loops above the 95th and below the 5th
+  percentile of the score are the upper and lower tails, with their median readings.
+read_first:
+  - 'The recovery reads the strength on one loop set: on the reference condition''s calls it starts high where the reference was selected. Give values from loop_strength on a union set, or value=held_out_center_over_donut from its summary, for a reading no condition chose.'
+readings:
+  main: {column: recovered_fraction, answers: '(V - D) / (B - D) of the strength value given (value=, default center_oe): 0 = still at the treated level, 1 = back at the reference; it inherits the value''s background and loop set, so read it of center_over_donut or held_out_center_over_donut too when the reference condition''s calls make the set'}
+  beside:
+    - {column: value, answers: 'the sample''s strength value the fraction is computed from'}
+methods: [selected_on_the_same_data, depth_dependent_readings]
+per: group
+recipe: loop_recovery.py
+image: custardpy-3.6.1
+inputs:
+  values: "loop_strength's values (strength.table('values'): per loop, gives both readings) or its result / summary (per sample only); any table with sample, condition and the value column (and feature_id for per loop)"
+outputs:
+  summary: {file: summary.tsv, columns: {sample: the sample, condition: its condition, value: 'its loop strength over the loops valid in every sample (from a per-loop table: per_sample, the pileup aggregate by default, as loop_strength center_oe)', recovered_fraction: (value - mean D) / (mean B - mean D)}}
+  range: {file: range.tsv, columns: {recovery_condition: V, n_combinations: B x D x V sample combinations with a finite fraction, recovered_fraction_min/max: their range, recovered_fraction_of_means: from the condition means, denominator: mean B - mean D, reference_pair_max: the largest difference between two B samples, n_reference_pairs: B sample pairs}}
+  combinations: {file: combinations.tsv, columns: {reference_sample/treated_sample/recovery_sample: 'one sample of each, with their values', recovered_fraction: 'of the three'}}
+  scores: {file: scores.tsv, columns: {chrom1..end2: the loop, feature_id: its identity, reference_value/treated_value: the loop's mean over the B / D samples, loss: B - D, score: summed difference from the median recovery over rank_conditions, rank_fraction: 0-1 rank of the score, group: upper_tail / lower_tail / middle (empty = not ranked), not_evaluable: why a loop is not ranked}}
+  recovery: {file: recovery.tsv, columns: {feature_id: the loop, condition: a recovery time, value: its mean over the samples, recovery: (V - D) / (B - D), median_recovery: of the ranked loops, difference: recovery - median, ranked: in the ranking}}
+  groups: {file: groups.tsv, columns: {group: upper_tail / lower_tail / middle / all (ranked), n: loops, score_low/score_high: the tail cuts, median_reference/median_treated/median_loss/median_score: of the group, median_recovery_<V>: of the group at each time}}
+summary: {table: summary, columns: [recovered_fraction, value]}
+depth_sensitive: {draws: 0, source: 'asked by the caller', why_off: 'a ratio of loop strengths read at fixed positions: depth changes its noise, not its expected value (a downsampling test); loop_strength is off by default for the same reason'}
+cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+parameters:
+  value: {default: center_oe, type: str, level: convention, source: 'loop_strength center_oe; any per-loop or per-sample column of the table (center_over_donut, apa_p2ll from the summary)'}
+  per_sample:
+    default: aggregate
+    choices: [aggregate, median, mean]
+    level: convention
+    source: 'aggregate = summed observed / summed expected over the common loops, as loop_strength center_oe (Juicer APA and coolpup.py sum before dividing); for a value without the two sums in the table (center_obs/center_exp, donut_obs/donut_exp) the median is used and the note says so'
+    alternatives: {median: the median of the per-loop values, mean: 'the plain mean of the per-loop values (a few loops with an expected near zero can carry it)'}
+  reference: {default: null, type: str, level: question, source: 'the caller names the untreated condition B (never guessed from names)'}
+  treated: {default: null, type: str, level: question, source: 'the caller names the treated condition D'}
+  recovery: {default: null, type: list, level: question, source: 'the caller names the recovery conditions V in time order'}
+  rank_conditions: {default: null, type: list, level: question, source: 'null = every recovery condition; the per-loop score sums over these times (Rao 2017 ranked by the early washout times)'}
+  tail_fraction: {default: 0.05, type: float_or_null, level: convention, source: 'the loops above the 95th and below the 5th percentile of the score (Rao et al. 2017, the publication of the per-domain recovery score); null = no tails, the score alone'}
+limits:
+  - 'With depth_draws=1 values given as a loop_strength result are redone at equal depth (recovered_fraction_equal_depth); a values table given as a path (the per-loop reading) is read at full depth only.'
+  - 'On a set chosen on the reference condition (reference_loops set reference) the denominator B - D is inflated and the fraction understated; say which set was used.'
+  - 'A fraction divides by the loss: when B - D is not larger than two reference samples differ by (reference_pair_max), the fraction is not to be read; the note says so. With one reference sample there is no such comparison.'
+  - 'The per-loop recovery of one loop divides by that loop''s own loss and is noisy for loops that lost little; the ranking reads the score over many loops, and the tails are the extremes of a noisy ranking (read their medians beside the middle).'
+  - 'Per-loop values are the mean over each condition''s samples (replicates averaged, not tested); the range over sample combinations is the replicate spread of the per-sample fraction, not a confidence interval.'
+sources:
+  - Rao S.S.P. et al. 2017, Cell 171:305-320 (recovery (V - D)/(B - D) after auxin washout; per-domain recovery score and its 5% tails)
+  - Open2C et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools: the expected and O/E loop_strength reads)

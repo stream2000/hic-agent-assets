@@ -1,0 +1,91 @@
+name: decay_curve
+title: Contact decay curve P(s) and its derivative
+keywords: [contact_decay]
+question: 'How contact probability falls with distance in each map, P(s) and its slope, and where the slope peaks above its noise (the peak reads the size of loops or extruded loops).'
+not_for: 'One slope over a distance range (decay_slope) or the share of contacts per distance band (decay_ratio).'
+says: >-
+  Contact probability against genomic distance, P(s), of one map, and its local log-log slope; P(s) falls with
+  distance and a slope closer to 0 means contacts fall off more slowly there. The per-sample values table gives, for the slope and
+  for P(s) itself on balanced and on raw counts, the local maximum that stands highest above the curve's own scatter:
+  where it is and its prominence over noise. Slopes over fixed distance ranges are decay_slope.
+read_first:
+  - 'An empty row means P(s) has no interior local maximum (it falls at every distance; maxima on a pooling step are left out); a value means P(s) rises again somewhere, and its prominence over noise says how far above the curve''s local scatter. Near 1 is a bump the scatter makes; there is no field cut-off and no calibrated null for the ratio, so give the ratio with the distance. A weak maximum is read with what else the data say of it: whether balanced and raw counts put it at the same distance, where the other samples of a series put theirs, and whether a band shows at that distance in the map (Gibcus et al. 2018 checked the second diagonal on chromosome maps, against chromosome size and between replicate series).'
+  - 'Balanced and raw P(s) can put a maximum at different distances (balancing removes low-coverage bins and reweights the rest); when they differ, report both.'
+  - 'A change in the shape of P(s) between samples (fewer distal contacts relative to local ones) shows in decay_slope (far_near_ratio, slope_by_range; its read first says what a fitted slope hides), not in the maximum.'
+per: sample
+recipe: decay_curve.py
+image: custardpy-3.6.1
+inputs: {map: the sample's balanced map}
+outputs:
+  summary: {file: summary.tsv, columns: {deriv_max_bp: the local maximum of the slope with the largest prominence over noise, deriv_max_prominence_over_noise: its prominence / the slope noise, ps_max_balanced_bp: the local maximum of balanced P(s) (geometric bins) with the largest prominence over its local noise, ps_max_raw_bp: the same on raw counts over possible pairs, '*_prominence_over_noise': the ratio}}
+  curve: {file: curve.tsv, columns: {distance_bp: weighted mean distance of the log bin, low_bp/high_bp: bin edges, n_valid: valid pixels, balanced_ps: balanced contacts per valid pixel, ps: balanced_ps / its value at normalize_at_bp (= balanced_ps when null)}}
+  derivative: {file: derivative.tsv, columns: {distance_bp: log bin distance, slope: d log P / d log s}}
+  maxima: {file: maxima.tsv, columns: {peak_bp: parabola vertex in log distance, peak_slope: slope there, observed_bp: the bin, prominence: scipy peak_prominences, noise: median absolute deviation of the slope steps, prominence_over_noise: ratio, reliable: prominence >= reliability_factor x noise, selected: the maximum named in peaks.tsv}}
+  peaks: {file: peaks.tsv, columns: {peak_bp: the named peak (peak_reading derivative_remark only), selected_reliability: reliable / not_reliable / no_peak}}
+  ps_curve: {file: ps_curve.tsv, columns: {distance_bp: geometric-bin distance, ps: contacts per valid (balanced) or possible (raw) pair, step_share: share of pairs on a chromosome ending inside the bin, counts: balanced or raw}}
+  ps_maxima: {file: ps_maxima.tsv}
+  ps_peaks: {file: ps_peaks.tsv, columns: {peak_bp: the P(s) peak (peak_reading ps_peak only), not_evaluable: why none}}
+  cumulative: {file: cumulative.tsv, columns: {separation_bins: diagonal (bin separation), separation_bp: separation_bins x bin size, contacts: raw cis contacts on that diagonal pooled over chromosomes, cumulative_contacts: at that separation or less, cumulative_share: 'share of all cis contacts at that separation or less (cumulative only)'}}
+summary: {table: summary, columns: [ps_max_balanced_bp, ps_max_balanced_prominence_over_noise, ps_max_raw_bp, ps_max_raw_prominence_over_noise, deriv_max_bp, deriv_max_prominence_over_noise]}
+readings:
+  main: {column: ps_max_balanced_bp, found_when: {column: ps_max_balanced_prominence_over_noise, at_least: reliability_factor}, answers: 'where balanced P(s) has its most prominent local maximum (ps_max_balanced_prominence_over_noise beside it: near 1 is a bump of the scatter). The curve and its slope barely move with depth; a maximum and its distance do, so read its prominence across samples of similar depth'}
+  beside:
+    - {column: ps_max_raw_bp, found_when: {column: ps_max_raw_prominence_over_noise, at_least: reliability_factor}, answers: 'the same maximum on raw counts over possible pairs (ps_max_raw_prominence_over_noise beside it); balancing removes low-coverage bins and reweights the rest, so the two can sit at different distances: report both when they differ', differs_by: 'balanced or raw counts'}
+    - {column: deriv_max_bp, answers: 'where the log-log slope of balanced P(s) peaks (deriv_max_prominence_over_noise): the shoulder of the curve (loop or extrusion size), another feature than a maximum of P(s) itself; most maps have a shoulder whether or not P(s) has a second maximum, so it does not say whether a maximum is there'}
+cost: {cores: 2, minutes_per_sample_100kb: 1}
+parameters:
+  resolution:
+    default: 10000
+    type: int
+    level: question
+    source: 'cooltools contacts_vs_distance tutorial (1 kb, "could be lowered to 10kb"); 10 log bins per decade are resolved from about 100 kb at 10 kb bins'
+    alternatives: {100000: 'when only a coarse layer exists or the question is about the 1-10 Mb range (for example a mitotic second diagonal); distances below about 1 Mb are then not resolved'}
+  chroms:
+    default: all
+    choices: [all, autosomes, autosomes+X, all_nuclear]
+    level: question
+    source: 'every chromosome of the map; the combined curve weights chromosomes by valid pixels, so small contigs add little'
+    alternatives: {autosomes: 'when sex chromosomes differ between the samples compared (sex, X inactivation, aneuploidy)'}
+  weight: {default: weight, type: str, level: convention, source: stored ICE weights (cooler balance), alternatives: {NONE: }}
+  bins_per_decade: {default: 10, type: int, level: locked, source: 'cooltools 0.7.0 logbin_expected bins_per_order_magnitude default'}
+  ignore_diags: {default: 2, type: int, level: convention, source: 'cooltools 0.7.0 expected_cis default and cooler balance default'}
+  derivative_smoothing_sigma: {default: 1.3, type: float, level: convention, source: 'cooltools contacts_vs_distance tutorial (der_smooth_function_combined = robust_gauss_filter sigma 1.3)', alternatives: {0: 'no smoothing, to see the raw slope steps (noisier maxima)'}}
+  distance_range: {default: null, type: list, level: question, source: 'null = every log bin; [low_bp, high_bp] keeps the curve and slope inside it'}
+  normalize_at_bp: {default: null, type: float, level: question, source: 'null = balanced_ps as measured', alternatives: {100000: 'when curves of different depth are overlaid: divides each by its value at one distance every curve resolves (100 kb is a common anchor)'}}
+  peak_reading:
+    default: local_maxima
+    choices: [local_maxima, derivative_remark, ps_peak]
+    level: question
+    source: 'list every local maximum with its prominence and name none; the per-sample values table gives the most prominent of each curve in every reading'
+    alternatives: {derivative_remark: 'when the question reads the slope maximum as the typical size of extruded loops (interphase, cohesin perturbations): names one maximum in peaks.tsv', ps_peak: 'when P(s) itself rises again at some distance, as the second diagonal of mitotic chromosomes: names one per counts in ps_peaks.tsv'}
+  peak_range: {default: null, type: list, level: question, source: 'null = every supported log bin; [low_bp, high_bp] chooses which maxima are listed and named, including those in the per-sample values table. A P(s) maximum''s prominence and noise are measured on the whole curve, so they do not change with the range'}
+  peak_mode: {default: local, choices: [local, global], level: convention, source: 'a peak is a strict interior local maximum', alternatives: {global: 'when the highest slope anywhere is wanted, the ends of the range included'}}
+  peak_selection: {default: reliable, choices: [reliable, highest], level: convention, source: 'library: peaks.tsv names the highest maximum whose prominence is at least reliability_factor x the noise (the highest one when none is)', alternatives: {highest: 'the highest maximum in peak_range whatever its prominence over noise; read prominence_over_noise in maxima.tsv before using it'}}
+  reliability_factor: {default: 3.0, type: float, level: convention, source: 'library (no field standard): the multiple of the robust slope noise used by peak_selection reliable and the reliable column; the per-sample values table gives the ratio itself; also the cut a value must reach to count as found in the readings (found_when): a row whose two readings fall on either side of it is printed with both evidences'}
+  ps_counts:
+    default: [balanced, raw]
+    type: list
+    level: question
+    source: 'both: balanced contacts over valid pairs (cooltools expected_cis with balancing weights, the P(s) of the rest of the library) and raw counts over possible pairs (Gibcus et al. 2018); the two can place a P(s) maximum at different distances'
+    alternatives: {'[balanced]': 'when only the balanced curve is needed and the raw pass is not worth its time'}
+  cumulative: {default: false, type: bool, level: question, source: 'off: no cumulative table',
+    alternatives: {true: 'cumulative.tsv: the share of raw cis contacts at each bin separation or less (a cumulative contact-distance distribution), from the stored counts of every diagonal'}}
+  ps_bin_ratio: {default: 1.12, type: float, level: convention, source: 'Gibcus et al. 2018 Methods (geometric distance bins of ratio 1.12)'}
+  ps_min_nvalid: {default: 200, type: float, level: convention, source: 'cooltools 0.7.0 logbin_expected min_nvalid default'}
+  ps_step_share: {default: 0.01, type: float, level: convention, source: 'library: a P(s) maximum where at least 1% of the pooled pairs sit on chromosomes ending inside the neighbouring bins is a step of the pooled curve, not a feature; such maxima are left out of the per-sample values table and never reliable'}
+  ps_noise_window: {default: 15, type: int, level: convention, source: 'library: local noise of log P(s) from third differences in +-15 bins around the maximum on the whole curve, the 5 core bins left out; robust scale MAD / 0.6745 (Hampel 1974) of the third differences, whose variance is 20 times the point variance for independent scatter (difference-based variance estimation, Hall, Kay & Titterington 1990)'}
+limits:
+  - The slope and its maxima are noisy at shallow depth; read prominence_over_noise, and compare samples of similar depth.
+  - The reliable column and peak_selection use a 3 x noise rule that is not a field standard; the ratio is the information.
+  - Balancing removes bins with few contacts; balanced P(s) counts valid pixels only, raw P(s) every possible pair.
+  - The cumulative share is per bin separation: a contact on diagonal d has a read distance between (d - 1) and (d + 1) bin sizes, so the curve is resolved to the bin size; it counts raw stored values (all diagonals, no balancing).
+  - The combined curve pools chromosomes; a P(s) maximum where a long chromosome ends is a pooling step (step_share), not a feature.
+  - A P(s) maximum's noise is the scatter of log P(s) in the bins around it (third differences, ps_noise_window); near the far end of the curve the flanks are sparse and noisy, so a maximum there reads a lower prominence over noise.
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (contact probability versus distance)
+  - Gibcus J.H. et al. 2018, Science 359:eaao6135 (mitotic P(s), second diagonal, 1.12 bins)
+  - Gassler J. et al. 2017, EMBO J 36:3600-3618 (P(s) derivative and loop size)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis, logbin_expected)
+  - Hall P., Kay J.W. & Titterington D.M. 1990, Biometrika 77:521-528 (difference-based variance estimation)
+  - Hampel F.R. 1974, J Am Stat Assoc 69:383-393 (median absolute deviation as a robust scale)
+reference: compared with a direct run of cooltools 0.7.0 (image hicagent-assets)

@@ -1,0 +1,49 @@
+name: loop_retention
+title: Loops of a fixed set that each sample calls, and its calls outside the set
+keywords: [loops]
+question: 'What share of a fixed loop set each sample calls again, and what share of its own calls is new.'
+not_for: 'Whether the loops weaken where they are still called: loop_strength.'
+says: >-
+  For one fixed loop set (reference_loops, or a given BEDPE) and each sample's own calls (loop_calls): frac_retained =
+  the share of the fixed loops the sample calls (one of its calls has the same chromosomes and all four endpoints within
+  10 kb, Juicer's matching), and frac_new = the share of the sample's calls that match no fixed loop. Both 0-1; higher
+  frac_retained = more of the set called again; higher frac_new = more calls outside the set. Beside frac_retained the
+  other direction, frac_calls_in_fixed = the share of the sample's calls found in the set. The same by length class:
+  the fixed loops cut into four equal-count classes at their length quartiles, the calls put in the same classes. One
+  row per sample, for compare.
+read_first:
+  - 'frac_retained is the share of the fixed set the sample calls again; frac_calls_in_fixed the share of the sample''s own calls found in the set: two denominators, so two questions, each read on its own.'
+readings:
+  main: {column: frac_retained, answers: 'the share of the fixed set the sample calls again (Juicer matching): a share of calls, which moves with depth and calling threshold; the strength at the same positions is loop_strength'}
+  also:
+    - {column: frac_calls_in_fixed, answers: 'the other direction: the share of the sample''s own calls found in the set (the sample''s calls as denominator, not the set''s)'}
+  beside:
+    - {column: frac_new, answers: 'the share of the sample''s calls that match no loop of the set'}
+methods: [selected_on_the_same_data, depth_dependent_readings]
+per: group
+recipe: loop_retention.py
+image: custardpy-3.6.1
+inputs:
+  calls: "loop_calls of the samples (each sample's own calls), or {name: BEDPE}"
+  loops: the fixed loop set (reference_loops, or a BEDPE file)
+outputs:
+  summary: {file: summary.tsv, columns: {n_fixed: loops of the set, n_retained: of them called by the sample, frac_retained: n_retained / n_fixed, n_calls: the sample's calls, n_calls_in_fixed: its calls matching a fixed loop, frac_calls_in_fixed: n_calls_in_fixed / n_calls (the other direction), n_new: its calls matching no fixed loop, frac_new: n_new / n_calls}}
+  by_length: {file: by_length.tsv, columns: {length_class: '1..4 (shortest first)', low_bp/high_bp: 'class edges (fixed-set length quantiles)', n_fixed/n_retained/frac_retained/n_calls/n_calls_in_fixed/frac_calls_in_fixed/n_new/frac_new: 'as in summary, within the class'}}
+  status: {file: status.tsv, columns: {chrom1..end2: a fixed loop, feature_id: its identity, sample: the sample, retained: whether the sample calls it}}
+summary: {table: summary, columns: [frac_retained, frac_calls_in_fixed, n_retained, n_calls_in_fixed, frac_new, n_new, n_calls]}
+depth_sensitive: {draws: 1, source: 'it counts calls (Rao et al. 2014 and Forcato et al. 2017: calls grow with depth); one draw, seed 0, when the compared depths differ, the set''s rule for counts and retention of called features (as loop_calls and boundary_retention)'}
+cost: {cores: 1, minutes_per_sample_100kb: 0.1}
+parameters:
+  match_tolerance_bp: {default: null, type: int_or_null, level: convention, source: 'null = Juicer Tools 1.22.01 CompareLists / Feature2D.equals: same chromosomes and all four endpoints within 10,000 bp; a number = that tolerance at all four endpoints'}
+  match_tolerance_bins: {default: null, type: int_or_null, level: convention, source: 'null = off; a number = both starts within that many bins of the finest call width'}
+  length_classes: {default: 4, type: int, level: convention, source: 'four equal-count classes at the quartiles of the fixed set''s length'}
+limits:
+  - 'The *_equal_depth columns come when the calls are given as a loop_calls result. The strength at the same positions (loop_strength) does not need a call.'
+  - 'When the fixed set is made from a sample''s own calls, that sample retains all of them by construction (frac_retained 1); its row is not a measurement. With replicates, build the set from one replicate or the union and read the others.'
+  - 'An absent call is not an absent loop: a loop below the threshold can still be enriched (loop_strength).'
+  - 'With merged 5/10/25 kb calls the 10 kb tolerance is identical starts at 25 kb and up to 2 bins at 5 kb; the matching reads differently at each resolution (anchor widths in the facts).'
+  - 'There is no random baseline: a loop must match at both ends, so the chance hit rate is very low.'
+sources:
+  - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer CompareLists)
+  - Rao S.S.P. et al. 2014, Cell 159:1665-1680
+  - Forcato M. et al. 2017, Nat Methods 14:679-685

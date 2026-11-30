@@ -1,0 +1,118 @@
+name: feature_association
+title: Correlation of two per-object quantities across the same objects (Spearman, Pearson, strata, partial)
+keywords: [object_association, domains_and_boundaries]
+question: 'Whether one per-object quantity goes with another (a domain''s contact change with its mark change, E1 change with expression), with a position-preserving null.'
+not_for: 'A difference between classes of objects (expression_by_compartment, signal_by_class) or which objects change (object_change).'
+says: >-
+  Two quantities measured on the same objects (loops, domains, bins, genes: one row per object, joined by the object
+  key, and by condition or sample when `by` names it) are correlated across the objects: Spearman rho (the rank
+  correlation, the main number: no straight-line or normal assumption, one extreme object moves it little) and Pearson
+  r beside it, each -1 to 1, positive = the two rise together; with n, the two-sided p (objects taken as independent)
+  and a percentile interval from resampling the objects with replacement. The same within each stratum of a column (its
+  values, or the sign of a numeric column), after removing the mean of each category of a column from both quantities,
+  and after removing a least-squares line on a covariate from both (partial correlation). Beside the pooled line, in
+  the same job: the line given the objects' starting value (baseline_column, when x has it: object_change's
+  reference_mean), the line with x on the change's other scale (x object_change's change on one scale, with the other
+  beside it: change_difference, change_log2_ratio), the line given log10 span (objects of uneven span), the lowest and highest rho over the strata of
+  x when x_strata is given (x per enzyme or batch), and the share of y's total in the top and bottom quantile of x
+  with the share of the objects' bases beside it (y a count: non-negative whole numbers). Optionally the objects in the
+  top and bottom quantile of x compared on y (Mann-Whitney U and AUC, or Fisher exact for a 0/1 y). It knows nothing of
+  what the objects or the quantities are (a mark's change per domain comes from interval_mark_change). When the objects have positions (chrom and start in x), p_perm and a block
+  interval of rho beside it (genomic_objects_not_independent).
+read_first:
+  - 'Beside the pooled rho the same job reads it given the objects'' starting value (x a change with a baseline_column), given their span, and as shares of y per quantile of x: other ways to read the same association, and a sign that differs is reported as a choice. Each stratum of x read alone (x_strata, strata=) is another comparison, whether every stratum shows the line: its rows are printed as a main reading of their own (associations.tsv), not set against the pooled rho.'
+  - 'spearman_p: the t test of Spearman rho over the objects; spearman_low/high: its object bootstrap. When x has chrom and start, p_perm (y shifted along each chromosome''s objects, x fixed) and spearman_block_low/high: genomic_objects_not_independent; Pearson r the same (p_perm_pearson, pearson_block_low/high). A rho is apart from 0 where both agree.'
+methods: [genomic_objects_not_independent]
+per: group
+references: [arms]
+recipe: feature_association.py
+image: custardpy-3.6.1
+inputs:
+  x: "a table with one row per object (a path, a group measure's table such as loop_recovery's scores, or a per-sample result, stacked with sample and condition)"
+  y: "optional: a second table with the same key columns (joined to x); omitted = both columns from x"
+  x_strata: "optional: x per stratum, a table with the key columns, x_column and a strata column (object_change's strata.tsv: the change within each batch, enzyme or cohort); each stratum is correlated with y alone, beside the pooled line"
+outputs:
+  summary: {file: summary.tsv, columns: {by_value: 'the by columns of the line (culture=a); empty without by', '*_given_baseline': 'the statistics after removing baseline_column from both', '*_given_span': 'after removing log10 span from both', other_scale: 'the scale of x on the other_scale line (difference or log2_ratio)', '*_other_scale': 'the pooled line with x on that scale (object_change change_difference or change_log2_ratio; their absolute values for an abs_ column)', n_other_scale: 'objects on it', n_x_strata: 'strata of x_strata with a rho', 'stratum_min/stratum_max': 'the stratum of the lowest and highest rho', 'spearman_stratum_min*/spearman_stratum_max*': 'that stratum''s rho and intervals', share_bins: 'quantile bins of x', 'y_share_top/y_share_bottom': 'share of y''s total in the top and bottom bin', y_share_difference: 'top less bottom', 'size_share_*': 'the same for the objects'' bases (end - start)', '*_share_difference_block_low/high': '95 % interval from resampling chromosome arms', share_not_evaluable: 'why no share', x/y: 'the quantities', scope: 'all', n: 'objects with both', n_missing: 'objects missing one', spearman/pearson: 'the coefficients', spearman_low/spearman_high/pearson_low/pearson_high: 'percentile bootstrap interval', spearman_p/pearson_p: 'two-sided t p', bootstrap_valid: 'resamples used', not_evaluable: 'why a line has no value', spearman_block_low/spearman_block_high: '95 % interval of rho from resampling chromosome arms', n_blocks: 'arms (or chromosomes) holding the objects', p_perm: 'two-sided p of rho against circular shifts of y along each chromosome, floor 2 / (permutations + 1)', perm_rho_mean/perm_rho_sd: 'mean and sd of rho over the shifts', pearson_block_low/pearson_block_high: '95 % interval of Pearson r from the same arm draws', p_perm_pearson: 'two-sided p of Pearson r against the same circular shifts', block_draws_valid: 'arm draws with a rho; under 97.5 % of them (a sparse quantity on one or two arms) no block interval is given'}}
+  associations: {file: associations.tsv, columns: {scope: 'all / stratum / residual_strata / residual_covariate / residual_baseline / residual_span / x_stratum / other_scale', stratum: 'the stratum or the removed column', n_controls: 'categories - 1, or 1 for a covariate (the p''s degrees of freedom are n - 2 - n_controls)', n/spearman/pearson/intervals/p: 'the statistics as in summary', 'spearman_block_low/spearman_block_high/n_blocks/p_perm/pearson_block_low/pearson_block_high/p_perm_pearson/block_draws_valid': 'the spatial reading as in summary, when x has chrom and start'}}
+  contrast: {file: contrast.tsv, columns: {response: 'binary / numeric', quantile: 'the cut', top_cut/bottom_cut: 'x at 1 - q and q', n_top/n_bottom/n_middle: 'objects', fraction_top/fraction_bottom/odds_ratio: '0/1 y (Fisher exact p)', mean_top/mean_bottom/median_top/median_bottom/U/auc: 'numeric y (Mann-Whitney U p)', p: 'two-sided'}}
+summary: {table: summary, columns: [by_value, spearman, spearman_low, spearman_high, spearman_block_low, spearman_block_high, p_perm, pearson, pearson_block_low, pearson_block_high, p_perm_pearson, n,
+  spearman_given_baseline, spearman_given_baseline_low, spearman_given_baseline_high, spearman_given_baseline_block_low, spearman_given_baseline_block_high, p_perm_given_baseline,
+  spearman_other_scale, spearman_other_scale_low, spearman_other_scale_high, spearman_other_scale_block_low, spearman_other_scale_block_high, p_perm_other_scale,
+  spearman_given_span, spearman_given_span_low, spearman_given_span_high, spearman_given_span_block_low, spearman_given_span_block_high, p_perm_given_span,
+  n_x_strata, stratum_min, spearman_stratum_min, spearman_stratum_min_low, spearman_stratum_min_high, spearman_stratum_min_block_low, spearman_stratum_min_block_high,
+  stratum_max, spearman_stratum_max, spearman_stratum_max_low, spearman_stratum_max_high, spearman_stratum_max_block_low, spearman_stratum_max_block_high,
+  share_bins, y_share_top, y_share_bottom, y_share_difference, y_share_difference_block_low, y_share_difference_block_high, share_not_evaluable,
+  size_share_top, size_share_bottom, size_share_difference, size_share_difference_block_low, size_share_difference_block_high]}
+p_counts:
+  spearman_p: 'objects (the joined rows, e.g. loops), taken as independent; not biological units'
+  pearson_p: 'objects (the joined rows), taken as independent; not biological units'
+  p_perm: 'circular shifts of y along each chromosome''s objects (permutations), not biological units'
+  p_perm_pearson: 'circular shifts of y along each chromosome''s objects (permutations), not biological units'
+readings:
+  change: true
+  main: {column: spearman, answers: 'Spearman rho over the objects: the rank association, one extreme object moves it little. Its test is p_perm (y shifted along each chromosome''s objects) with spearman_block_low/high when the objects have positions; spearman_p and the object bootstrap treat the objects as independent. Apart from 0 only where p_perm and the block interval agree: on a sparse y (a 0/1 column with few ones) the arm-block interval can sit beside the estimate while p_perm says the shifts give as strong a rho', test: {p: p_perm}}
+  also:
+    - {column: spearman, table: associations, where: {scope: x_stratum}, test: {p: p_perm}, answers: 'x_strata=: rho within each stratum of x (an enzyme, a batch, a cohort: object_change strata.tsv), each stratum''s x read alone against y, with its own p_perm and arm-block interval: whether every stratum shows the association is its own comparison, so the strata are rows here, not a fork of the pooled line (spearman_stratum_min/max in values.tsv name the two ends). Each stratum''s x comes from that stratum''s maps alone: where the strata are libraries of the same samples (one per enzyme or batch), whether the pooled line holds in each is how far it reproduces on these maps; the pooled x averages them'}
+    - {column: spearman, table: associations, where: {scope: stratum}, test: {p: p_perm}, answers: 'strata=: rho within each stratum of a column of x (strata_sign: by its sign), the objects of that stratum alone'}
+  beside:
+    - {column: pearson, answers: 'Pearson r: the straight-line association, which a few extreme objects can carry; p_perm_pearson and pearson_block_low/high on the same shifts and arm draws as rho', differs_by: 'ranks or values', test: {p: p_perm_pearson}}
+    - {column: spearman_given_baseline, answers: 'rho once the objects'' starting value (baseline_column) is removed from both: whether objects that started alike and changed more carry more of y, not whether the objects that change most do', differs_by: 'whether the starting value is held fixed (baseline_column)', test: {p: p_perm_given_baseline}}
+    - {column: spearman_other_scale, answers: 'rho with x on the change''s other scale (other_scale: log2_ratio when x is a difference, difference when x is a log2 ratio): a ratio ranks objects that started low higher, a difference objects that started high', differs_by: 'the scale of the change (object_change change_difference or change_log2_ratio)', test: {p: p_perm_other_scale}}
+    - {column: spearman_given_span, answers: 'rho once log10 of the objects'' span is removed from both: a count over an object grows with its span, so this reads y per object of like span', differs_by: 'whether the objects'' span is held fixed', test: {p: p_perm_given_span}}
+    - {column: y_share_difference, of: spearman_given_span, why_empty: share_not_evaluable, answers: 'the share of y''s total in the top quantile of x less its share in the bottom one (share_bins; y_share_top, y_share_bottom): the share reading of a count of events per object, span kept in', differs_by: 'events read as shares per quantile of x (span kept) or as a rank correlation given span'}
+    - {column: size_share_difference, answers: 'the same difference for the objects'' bases (size_share_top, size_share_bottom): how much of the share difference of y the span alone gives; set y''s share against it'}
+cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+parameters:
+  x_column: {default: null, type: str, level: question, source: 'the caller names the first quantity (a header, or a 1-based position for a blank header)'}
+  y_column: {default: null, type: str, level: question, source: 'the caller names the second quantity, in y or (no y) in x'}
+  x_name: {default: '', type: str, level: convention, source: 'label of x in the tables; empty = x_column'}
+  y_name: {default: '', type: str, level: convention, source: 'label of y in the tables; empty = y_column'}
+  keys: {default: null, type: list, level: question, source: 'columns naming one object in both tables; null = feature_id when x has it, else chrom, start, end'}
+  by: {default: [], type: list, level: question, source: 'columns giving separate analyses (condition, sample); empty = one analysis'}
+  reference_condition: {default: null, type: str_or_null, level: question, source: 'with by condition: the rows of this condition are left out'}
+  strata: {default: null, type: str_or_null, level: question, source: 'a column of x splitting the objects into strata'}
+  strata_sign: {default: false, type: bool, level: convention, source: 'strata are the sign of the numeric strata column'}
+  residual_strata: {default: null, type: str_or_null, level: question, source: 'a column of x whose category means are removed from both quantities (pooled within-category correlation)'}
+  residual_covariate: {default: null, type: str_or_null, level: question, source: 'a numeric column of x removed from both by a least-squares line (partial correlation)'}
+  bootstrap_reps: {default: 1000, type: int, level: convention, source: 'Efron & Tibshirani 1993 ch. 13: 1000 resamples for a percentile interval; 0 = no interval'}
+  bootstrap_seed: {default: 714, type: int, level: convention, source: 'arbitrary, only for reproducibility'}
+  interval_tail: {default: 0.025, type: float, level: convention, source: 'a 95 % two-sided percentile interval'}
+  baseline_column:
+    default: reference_mean
+    type: str_or_null
+    level: question
+    source: 'object_change''s mean over the reference condition (objects.tsv); null = no line given the baseline'
+    decision: 'When x is a change, objects that start high often change more and also carry more of y, so the raw rank correlation can follow the starting value rather than the change. The line given the baseline removes a least-squares line on this column from both quantities (partial correlation) and stands beside the raw one; the raw line answers whether the objects that change most carry more of y, the other whether they do among objects that started alike. Name the column of the starting value (logCPM or reference_count for object_change''s count mode, a boundary''s reference insulation); it is skipped when x has no such column.'
+  share_bins:
+    default: 5
+    type: int
+    level: convention
+    source: 'quintiles: the share of a count of events in each quantile of a per-domain change (Geeven et al. 2015, Genome Biol 16:289); 0 = no shares'
+    decision: 'The share of y''s total in the top against the bottom quantile of x is the share reading of a count (events per object); it grows with the objects'' span when x follows span, so size_share_* (the share of the objects'' bases in the same bins) stands beside it. Read the share against the span share, and the rank correlation given span (residual_covariate on a length column), before reading a share as an association.'
+  share_column: {default: null, type: str_or_null, level: question, source: 'null = y itself: the share reading adds y over the objects of each quantile of x, which is a count of events only when y is one (non-negative whole numbers). A density per Mb, a coverage or a mean is no count: name the count column beside it (interval_mark_change n_events beside events_per_mb); the correlations still read y'}
+  x_strata_column: {default: stratum, type: str, level: convention, source: 'object_change strata.tsv names the stratum column stratum'}
+  quantile_contrast_cut: {default: null, type: float_or_null, level: question, source: 'null = no contrast (off: the caller gives the cut); a fraction in (0, 0.5): the top and bottom quantile of x'}
+  permutation:
+    default: circular_shift
+    choices: [circular_shift, none]
+    level: convention
+    source: 'genomic_objects_not_independent (regioneR-style circular shift); for two tracks over the same bins (as oci_feature_association): y rotated along each chromosome by one random offset per draw, x fixed'
+    alternatives: {none: 'only spearman_p and the object bootstrap (objects as exchangeable): for objects with no genomic position, or a quick look'}
+  bootstrap_blocks: {default: arms, choices: [arms, chrom], level: convention}
+  permutations: {default: 1000, type: int, level: convention}
+  seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and the block resamples, for reproducibility only'}
+limits:
+  - 'The object bootstrap resamples objects independently, so its interval is too narrow when neighbours are correlated; dependence that is not spatial (objects measured on the same samples) stays in p_perm and the arm interval.'
+  - 'The shift moves y by whole objects along each chromosome''s objects with both values: for bins of one width it is the bp shift; for objects of uneven spacing (genes, domains) the order is kept and the spacing approximately. It wraps at chromosome ends and keeps each chromosome''s values, so a difference between chromosomes is in the null. On a residual line the residual of y is moved and the block draws refit the residuals.'
+  - 'A correlation is not causation: two quantities that both follow a third (a stratum, a covariate such as length or distance) correlate without either driving the other. The within-stratum and residual lines show how much is left once that third quantity is held fixed.'
+  - 'A share of y per quantile of x adds y over the objects of each bin: it follows span and counts, so it is read against the span share; it has no test of its own here (the arm interval is its spread).'
+  - 'The strata lines read each stratum''s x against the same y; with two strata the lowest and highest are both of them, with more they are the two ends.'
+  - 'The residual line after removing category means pools the categories (n - 2 - (categories - 1) degrees of freedom); a category with one object adds nothing. The covariate line removes a straight line only; a curved dependence stays.'
+  - 'Per-object values that are condition means do not separate replicate noise from object-to-object differences; noise weakens a correlation rather than creating one (unless the same noise enters both).'
+  - 'The quantile contrast compares the extremes of x: the cut is the caller''s choice, objects tied at a cut are left out, and its p takes the objects as independent.'
+sources:
+  - Spearman C. 1904, Am J Psychol 15:72-101
+  - Efron B. 1979, Ann Stat 7:1-26; Efron B. & Tibshirani R.J. 1993, An Introduction to the Bootstrap (percentile interval)
+  - Virtanen P. et al. 2020, Nat Methods 17:261-272 (scipy.stats spearmanr, pearsonr, mannwhitneyu, fisher_exact)
+  - Geeven G. et al. 2015, Genome Biol 16:289 (shares of change events per quintile of a per-domain change)
+reference: compared with a direct run of regioneR 1.42.0 (images hicagent-assets, regioner-1.42.0)

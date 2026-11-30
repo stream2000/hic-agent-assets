@@ -1,0 +1,59 @@
+name: boundary_insulation_change
+title: Insulation depth at fixed boundaries, per sample
+keywords: [domains_and_boundaries]
+question: 'How deep insulation is at one fixed set of boundaries in each sample, to compare boundary strength between conditions over the design.'
+not_for: 'Which boundaries change (boundary_per_boundary_change) or are shared (boundary_consensus_retention); track variance: insulation_variance.'
+says: >-
+  Each sample's insulation depth (-log2 insulation score: higher = stronger boundary) at one fixed boundary set,
+  median over the positions evaluable in every sample's track. The set is given (reference_boundaries of the reference
+  condition's pooled map, one sample's insulation_track, or a chrom/start table); a sample whose map called the set is
+  flagged self_called (it was selected on its own dips and reads high). Beside it, held out: every sample of
+  reference_condition calls positions in turn, and every other sample is measured at them; a sample's held-out depth is
+  the mean over its callers. Per-sample values; compare conditions with hicrun.compare. The score sets the contacts
+  across a position against the same square's chromosome mean, so both sides are taken at the same separations and a
+  change of the contact decay as a whole does not enter it. It is one strength reading at given positions; the
+  variance of the whole track (insulation_variance) is another question and can order samples differently.
+readings:
+  main: {column: held_out_median_depth, table: summary, answers: 'insulation depth at boundaries another sample of reference_condition called (the mean over those callers): a strength reading the measured sample did not select (needs reference_condition=); conditions are ordered only where the call''s own evidence sets two apart; with one map a condition the order pairs the chromosomes of each map (by_chrom.tsv: how many chromosomes differ the same way and the block interval of the mean per-chromosome difference), within-map evidence that the difference runs through the genome of these maps, not that another sample would show it; the variance of the whole track can order them otherwise', ranks: condition, test: {blocks: {table: by_chrom, block: chrom, value: held_out_median_depth}}, absent: 'made only with reference_condition= (its samples call the held-out positions); with none given, give reference_condition= (the control condition), or read median_depth, the depth at the given set (its members selected on their own dips)'}
+  beside:
+    - {column: median_depth, table: summary, answers: 'depth at the given set; its members (self_called) read high there, as it was selected on their own dips', differs_by: 'held-out or selected set', ranks: condition, test: {blocks: {table: by_chrom, block: chrom, value: median_depth}}}
+methods: [selected_on_the_same_data, depth_dependent_readings]
+per: group
+recipe: boundary_depth.py
+image: custardpy-3.6.1
+inputs:
+  tracks: insulation_track results of the samples (one resolution; made again at this measure's `window`, 500 kb on the bin grid by default, when given at another)
+  boundaries: optional fixed boundary set (reference_boundaries boundaries table, one sample's insulation_track, a chrom/start or chrom/position table, or one sample's result of another caller such as dihmm_domains, whose domains become boundaries by the gap rule)
+inputs_at: {tracks: {window: {param: window, grid: resolution}}}   # tracks given at another window are made again at this measure's window on their bin grid
+outputs:
+  summary: {file: summary.tsv, columns: {median_depth: median -log2 insulation score at the joint positions of the given set, n_positions: joint positions, n_evaluable_own: positions evaluable in this sample's track, self_called: the set was called on this sample's map, held_out_median_depth: mean over the callers of the median depth at a caller's calls, held_out_n_callers: callers, held_out_self_called: measured at its own calls (a reference condition of one sample)}}
+  positions: {file: positions.tsv, columns: {joint: evaluable in every track}}
+  by_chrom: {file: by_chrom.tsv, columns: {sample: measured sample, chrom: chromosome, median_depth: its median depth at the given set's joint positions on the chromosome, held_out_median_depth: 'the same at the held-out positions (the mean over its callers)'}}
+  by_caller: {file: by_caller.tsv, columns: {calling_sample: whose evaluable calls are the positions, n_calls: its evaluable calls, n_positions: of them evaluable in every other sample, median_depth: the measured sample's median depth there}}
+summary: {table: summary, columns: [median_depth, n_positions, held_out_median_depth]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.2}
+parameters:
+  window:
+    default: 500000
+    type: int
+    level: convention
+    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). cworld rounds every non-multiple up, so at other bin sizes the square here can be up to half a bin smaller than cworld''s (45 kb bins: 495 kb here, 540 kb in cworld). The measure owns the tracks'' window (inputs_at): an insulation_track result given at another window is made again at this one, as the same insulation_track jobs (cached and shared), and the run log entry says so; tracks given as tables at another window stop the job, which names the window'
+    alternatives: {200000: 'sub-domain-scale comparisons: the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
+    decision: 'Which square, and so which boundaries'' insulation. The depth at a boundary and its change follow the square (200 kb reads sub-domain insulation, 500 kb domain-scale insulation; Crane et al. 2015), and the test of a change can cross 0.05 between windows and resolutions. Take the scale the question asks about, give the window with every depth, and compare only at one window.'
+  reference_condition: {default: null, type: str, level: question, source: 'the condition whose samples call the held-out positions (the control); null skips the held-out columns'}
+  held_out:
+    default: true
+    type: bool
+    level: convention
+    source: 'the self-called depth at the pooled control set is the default reading and the held-out depth is computed beside it; it reuses the tracks, so it costs almost nothing here'
+limits:
+  - A shallower map gives a noisier, flatter track; compare samples at one window and resolution.
+  - The median over positions hides boundaries that change in opposite directions; per-boundary effects are boundary_per_boundary_change.
+sources:
+  - Crane E. et al. 2015, Nature 523:240-244 (insulation score at boundaries)
+  - Nakato R. et al. 2023, Nat Commun 14:5647 (insulation at control boundaries after cohesin/CTCF depletion)
+reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (images custardpy-3.6.1, hicagent-assets)
+depth_sensitive:
+  draws: 0
+  source: 'asked by the caller (library convention: equal depth on request only)'
+  why_off: 'insulation read at fixed positions keeps its expected value under downsampling (genome mean log2 insulation unchanged within seed spread at 8-fold lower depth, lab test), only its noise grows'

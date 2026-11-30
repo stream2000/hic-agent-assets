@@ -1,0 +1,36 @@
+name: hic_to_cool
+title: A .hic map at one bin size as a cooler (hictk convert, cooler ICE)
+keywords: [map_quality]
+question: 'A .hic map at one bin size as a cooler, with its Juicer normalizations kept and ICE weights added.'
+not_for: 'Checking or recovering a cooler''s balancing weights: map_weights.'
+says: >-
+  Converts one sample's .hic at one bin size to a cooler (hictk), keeps the .hic's SCALE, KR, GW_KR and VC vectors
+  as weight columns (juicer_scale_mult, juicer_kr_mult, juicer_gw_kr_mult, juicer_vc_mult), and by default ICE-
+  balances the counts into `weight`. hicrun runs it when a measure needs a cooler of a sample registered as .hic and
+  reuses the result.
+read_first:
+  - 'Measures read `weight` (ICE) unless told otherwise; a .hic analysis built on Juicer KR or SCALE reads the stored vector with weight=juicer_kr_mult (or juicer_scale_mult, juicer_gw_kr_mult).'
+  - 'ICE and Juicer KR/SCALE mask different bins and differ slightly in values; keep one balancing across the samples compared.'
+robust: 'the raw counts are the .hic''s own; only the balancing differs between the weight columns.'
+per: sample
+recipe: hic_to_cool.py
+image: custardpy-3.6.1
+inputs: {hic: the sample's .hic (from the registry)}
+outputs: {}
+summary: null
+cost: {cores: 4, minutes_per_sample_100kb: 3}
+parameters:
+  resolution: {default: 100000, type: int, level: question, source: the bin size the reading measure asks for}
+  normalization:
+    default: ICE
+    choices: [ICE, juicer, raw]
+    level: convention
+    source: 'cooler balance defaults (Imakaev et al. 2012; CustardPy balances coolers with cooler balance at its defaults)'
+    alternatives: {juicer: 'the stored Juicer vectors only (read them with weight=juicer_kr_mult or juicer_scale_mult); when the analysis is built on Juicer KR/SCALE, or ICE does not converge', raw: counts only}
+limits:
+  - ICE and Juicer KR/SCALE differ in the bins they mask and slightly in the values (mouse ES 25 kb chr19, r 0.993 over shared cis pixels); a measure reads `weight` (ICE) unless told otherwise.
+  - The cooler has one resolution and is not zoomified.
+sources:
+  - hictk 2.2.0 convert; cooler 0.9.3 balance (Abdennur and Mirny 2020, Bioinformatics 36:311-316)
+  - Imakaev M. et al. 2012, Nat Methods 9:999-1003 (ICE)
+reference: compared with a direct run of hictk 2.2.0, cooler 0.9.3, hictkpy 1.4.0 (image custardpy-3.6.1)

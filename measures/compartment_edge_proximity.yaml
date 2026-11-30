@@ -1,0 +1,68 @@
+name: compartment_edge_proximity
+title: Objects at A/B compartment edges (segments or boundaries against rotated compartments)
+keywords: [compartments, object_association]
+question: 'Whether objects (changed segments, boundaries) sit at A/B edges of a reference track more often than chance, and one set more than another.'
+not_for: 'Which bins switch between conditions (compartment_comparison) or genes near boundaries (genes_near_boundaries).'
+says: >-
+  Places sets of objects (named BEDs: changed segments, domain boundaries as points or bins) on a reference
+  compartment track (a compartment_baseline result, one sample's E1 table, or a BED of A/B labels) and asks whether
+  they sit at its A/B edges, the junctions of two adjacent bins of opposite class. Per set: the share of objects with an
+  edge inside or on the border of their window (near_bp around each object), against the same share with the
+  track's classes rotated along each chromosome (runs kept, objects fixed): edge_fold = share over the rotated mean,
+  with its two-sided p; per object the distance to the nearest edge; per pair of sets a Fisher exact test of their
+  at-edge counts. With condition_track (the compared condition's track on the same bins) also the share of objects
+  whose bins change class between the two tracks, against rotated switch flags.
+read_first:
+  - '"At a compartment transition" has two readings: at a spatial A/B edge of the reference track (edge_fold, the main one), or at bins whose class changes between conditions (switch_fold, with condition_track). They answer different questions and can disagree on whether one set differs from another; say which one a claim uses.'
+  - 'An edge is as fine as the track''s bins, and near_bp widens every object: the share follows both. The rotated null keeps each object''s own width, so read the share against it, not against the share of all bins at an edge (a bin has two junctions, a point one).'
+  - 'The sets are compared as sets. For "do the objects that change more sit at a transition", the per-object table objects.tsv (chrom, start, end, at_edge, distance_bp, at_switch) goes to feature_association as y (y_column at_edge, or distance_bp; the rows of one set) against the continuous change of each object as x (object_change objects.tsv change), joined on chrom, start, end; its rotation along each chromosome is the null, and no grouping of the objects into sets by a cut is needed.'
+  - 'Three comparisons answer three questions: a set against its rotated classes (edge_fold) asks whether its objects sit at edges more than chance; against negative_control (the same screen run on control against control), whether more than the screen gives by itself (a screen can prefer edges where its statistic is noisier there); against other sets selected by the same rule (another perturbation''s objects at the same threshold or top share; the order line), whether sitting at edges is particular to one set. A set can be above the first two and level with the third.'
+readings:
+  main: {column: edge_fold, table: sets, against: negative_control, answers: 'per set, the share of objects at an A/B edge of the reference track over its mean with the classes rotated along each chromosome; edge_share, its rotated 2.5-97.5 % range (edge_null_low/high) and p_edge are in the same row; two sets are ordered by their at-edge shares, only where chromosome draws of objects.tsv set the shares apart (neighbouring objects share edges; Fisher''s exact test, which counts the objects as exchangeable, is given as a description), a set nested in another and two sets of the same objects are not ordered, and two sets that share some objects are set against each other on the objects each holds alone (the shared ones left out of both, their number said). With negative_control=<set>, every set is read against the rotated classes (its edge_fold) and against that set (the order line names each set above it, below it or not apart from it, all of them)', ranks: set, test: {rows: {count: at_edge, total: objects_read}, blocks: {table: objects, block: chrom, item: [chrom, start, end], count: {at_edge: 1}, total: {read: true}}}}
+  beside:
+    - {column: switch_fold, table: sets, answers: 'A class switch at the object between the two tracks, not an edge beside it (needs condition_track): per set, the share of objects whose bins change class, over its mean with the switch flags rotated', differs_by: 'what "at a compartment transition" means (a spatial A/B edge of the reference, or a class change between the two tracks)', ranks: set, test: {rows: {count: at_switch, total: objects_read_switch}, blocks: {table: objects, block: chrom, item: [chrom, start, end], count: {at_switch: 1}, total: {read_switch: true}}}}
+    - {column: p_edge, table: sets, answers: 'per set, the two-sided p of its at-edge count against the rotated classes (circular shifts, not independent objects)'}
+    - {column: odds_ratio, table: pairs, answers: 'set against set: the odds of being at an edge (reading=edge) or at a switch (reading=switch) of set_a over set_b; the test for whether one set sits at edges more than another is p_fisher of the same row'}
+    - {column: p_fisher, table: pairs, answers: 'the two-sided Fisher exact p of that odds ratio (objects of a set counted as exchangeable)'}
+    - {column: distance_median_bp, table: sets, answers: 'median distance of the set''s objects to the nearest edge (0 = at an edge); objects.tsv gives it per object, for a threshold the question names'}
+problems:
+  - kind: left out
+    when: 'objects_left_out > 0'
+    object: objects
+    count: objects_left_out
+    means: 'the windows of these objects touch no classified bin of the track (centromeres, filtered or unclassified bins), so they are on neither side of the share; a set with many left out is read on the rest'
+    action: 'near_bp=<bp> widens the window; objects.tsv (read) lists them; a track with values there reads them'
+per: group
+recipe: compartment_edges.py
+image: custardpy-3.6.1
+inputs:
+  track: 'the reference compartment track: a compartment_baseline result, one sample''s compartment_eigenvector table (result.table(sample)), or a table with chrom, start, end and track_column (a signed value, A > 0) or a headerless BED whose fourth field is an A/B label (''A'', ''Strong B'', ''A1'')'
+  condition_track: 'optional: the compared condition''s track in the same layout and on the same bins, for the switch reading'
+  objects: 'named files: {name: BED} of the objects to place (segments, or boundaries as points or bins); a set of the same kind from a control-against-control contrast is the reading''s own negative control: name it with negative_control=<its name>'
+outputs:
+  objects: {file: objects.tsv, columns: {set: object set, read: whether its window touches a classified bin, at_edge: 1 at an A/B edge (blank when not read), distance_bp: to the nearest edge of the chromosome (0 at an edge), read_switch: whether a bin of it is classified in both tracks, at_switch: 1 where one of its bins changes class}}
+  sets: {file: sets.tsv, columns: {objects: objects in the set, objects_read: those read, objects_left_out: those not read, at_edge: read objects at an edge, edge_share: at_edge / objects_read, edge_null_mean: mean share with the classes rotated, 'edge_null_low/edge_null_high': 2.5 and 97.5 % of the rotated shares, edge_fold: edge_share / edge_null_mean, p_edge: 'two-sided, (1 + draws at or beyond) / (1 + draws), doubled', distance_median_bp: median distance of read objects, 'objects_read_switch/at_switch/switch_share/switch_null_mean/switch_null_low/switch_null_high/switch_fold/p_switch': the same for class changes between the tracks (with condition_track)}}
+  pairs: {file: pairs.tsv, columns: {reading: edge or switch, 'set_a/set_b': the sets, 'at_a/read_a/at_b/read_b': counts, 'share_a/share_b': shares, odds_ratio: 'odds of set_a over set_b', p_fisher: two-sided Fisher exact}}
+summary: {table: sets, columns: [set, objects, objects_read, objects_left_out, at_edge, edge_share, edge_null_mean, edge_null_low, edge_null_high, edge_fold, p_edge, distance_median_bp, objects_read_switch, at_switch, switch_share, switch_null_mean, switch_fold, p_switch]}
+p_counts: {p_edge: 'circular shifts of the track''s classes (objects of one set)', p_switch: 'circular shifts of the switch flags (objects of one set)'}
+cost: {cores: 1, minutes_per_group: 1}
+parameters:
+  near_bp:
+    default: 0
+    type: int
+    level: question
+    source: 'library: 0 = the object touches an edge (the junction of two adjacent bins of opposite class lies inside it or on its border); the finest the track resolves'
+    decision: 'How near counts as at an edge. Every object is widened by near_bp on both sides, so the share at an edge, and its rotated null, grow with it; on a fragmented track a wide window puts most objects near some edge. Give the distance the question names (objects.tsv has the distance of every object for another threshold) and say which one the share uses.'
+    alternatives: {250000: 'a distance a question names for segments (within 250 kb of an edge); read with the rotated null at the same distance'}
+  negative_control: {default: null, type: str_or_null, level: question, source: 'library: null = no set is the control; a set name of objects (segments from a control-against-control contrast, the same screen run on control maps alone): every other set is set against it, beside the rotated null each set has. A control at its own rotated null says the screen''s noise does not sit at edges; a set above the control sits at edges more than the screen''s own noise does; whether that is particular to one perturbation is read against the other perturbations'' sets selected by the same rule (the order line), not from this one'}
+  track_column: {default: E1, type: str, level: convention, source: 'compartment_eigenvector / compartment_baseline output column; ignored for a headerless BED of labels'}
+  null_draws: {default: 1000, type: int, level: convention, source: 'library: 1,000 rotations, as interval_class_overlap (regioneR permTest default ntimes is 100); two-sided p floor 2/1001', alternatives: {100: 'for a quick look (p floor 2/101)'}}
+  seed: {default: 0, type: int, level: convention, source: 'seed of the rotations, for reproducibility'}
+limits:
+  - 'The track is one condition''s: objects defined by a change from that condition are placed on its compartments, not on the other''s; a track pooled over both conditions (compartment_baseline of both) reads them on classes no condition chose alone.'
+  - 'Objects of one set are counted as exchangeable in the Fisher test of set against set; neighbouring objects share edges, so its p is optimistic where objects cluster (the rotated null of each set keeps their positions).'
+  - 'Two adjacent bins of one class separated by unclassified bins form no edge; an edge across a gap of the track is not counted.'
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A/B compartments from the eigenvector)
+  - Gel B. et al. 2016, Bioinformatics 32:289-291 (regioneR circularRandomizeRegions, permTest)
+  - Fisher exact test, scipy.stats.fisher_exact (SciPy 1.x)

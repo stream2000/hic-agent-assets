@@ -1,0 +1,71 @@
+name: compartment_split_half
+title: Split-half reproducibility of a map's A/B compartments (E1 sign agreement, held-out saddle)
+keywords: [compartments]
+question: 'How reproducible one map''s compartments are against its own sampling noise: sign agreement and saddle strength between two random halves of its reads.'
+not_for: 'Agreement between replicates or conditions: e1_concordance.'
+says: >-
+  One map's read pairs split at random into two halves (binomial thinning of every cis pixel), each half ICE-balanced
+  per chromosome like the source. E1 is computed on each half exactly as compartment_eigenvector computes it, and the
+  halves are compared bin by bin: sign_agreement is the share of bins whose E1 sign is the same in both halves. The
+  saddle is read held out: the classes come from one half's E1 and the contacts from the other half
+  (heldout_strength, both directions averaged), beside the in-sample saddle of each half (classes and contacts from the
+  same half). It measures how much of a map's A/B reading is reproducible within the map, which matters most when a
+  condition has one map: a switch or a strength difference smaller than the map's own split-half noise is not
+  supported by that map.
+read_first:
+  - 'sign_agreement compares two half-depth maps: 1 means every bin keeps its sign; 0.5 is chance. A bin that changes sign between conditions only reads as a switch when both conditions agree with themselves there. compartment_comparison counts the switches that reproduce across halves (switch_agreement).'
+  - 'heldout_strength: corner bins chosen on one half, contacts read on the other; insample_strength chooses and reads on one half, as the full-map strength (compartment_strength, own E1) does at full depth. A gap between them is the selection effect of choosing extreme bins on noisy E1.'
+  - 'Both halves are balanced per chromosome (cis-only) and each is half the depth of the map: compare split readings with split readings of other maps, not with full-map values. Trans readings are not split.'
+readings:
+  main: {column: heldout_strength, answers: 'saddle strength with the corner bins chosen on one half and the contacts read on the other: segregation that does not reuse the noise that chose the bins (selected_on_the_same_data); on a map with weak or no compartments it falls toward 1 where the in-sample reading stays above it'}
+  beside:
+    - {column: insample_strength, answers: 'The in-sample saddle, corners chosen and read on one half: what the full-map own-E1 strength (compartment_strength grouping own) does at full depth; its gap from heldout_strength is the selection effect', differs_by: 'where the corner bins are chosen (on the other half or on the same half)'}
+    - {column: sign_agreement, answers: 'share of bins whose E1 sign is the same in both halves (1 every bin, 0.5 chance): the map''s own A/B sign noise, the floor a switch count between conditions is read against'}
+  across:
+    - {table: by_extent, column: heldout_strength, by: corner_fraction, param: corner_fraction, answers: 'corners at each extent a side'}
+    - {table: by_distance, column: heldout_strength, by: band, at: all, answers: 'cis contacts of each decade band only'}
+methods: [selected_on_the_same_data]
+per: sample
+recipe: split_half.py
+image: custardpy-3.6.1
+inputs: {map: the sample's balanced map at `resolution` (read counts), genes: 'optional, for orientation gene_density: a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand', peaks: 'optional: as compartment_eigenvector (orientation peaks)'}
+references: [gc, arms]
+outputs:
+  split: {file: split.tsv, columns: {sign_agreement: share of bins with E1 in both halves whose signs agree, bins_compared: those bins, heldout_strength: 'saddle strength (AA+BB)/(AB+BA), classes from one half read on the other, mean of both directions', heldout_strength_1to2: classes half 1 contacts half 2, heldout_strength_2to1: the reverse, insample_strength: mean of each half read on its own classes, contacts_half1: cis contacts of half 1, contacts_half2: half 2, seed: the split seed}}
+  halves: {file: halves.tsv, columns: {E1_half1: E1 of half 1, E1_half2: E1 of half 2}}
+  by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, sign_agreement: as split, bins_compared: bins, heldout_strength: held-out strength of the sum of its regions' saddles, insample_strength: in-sample}}
+  by_extent: {file: by_extent.tsv, columns: {corner_fraction: as compartment_strength strength_by_extent, heldout_strength: as split, insample_strength: as split}}
+  by_distance: {file: by_distance.tsv, columns: {band: as compartment_strength strength_by_distance, heldout_strength: as split, insample_strength: as split}}
+summary: {table: split, columns: [sign_agreement, bins_compared, heldout_strength, insample_strength]}
+cost: {cores: 4, minutes_per_sample_100kb: 3}
+parameters:
+  resolution: {default: 100000, type: int, level: question, source: as compartment_eigenvector}
+  chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear, all], level: question, source: as compartment_eigenvector}
+  view: {default: arms, choices: [arms, chrom], level: convention, source: as compartment_eigenvector}
+  orientation: {default: gc, choices: [gc, gene_density, peaks], level: convention, source: as compartment_eigenvector (each half is phased by the same track)}
+  weight: {default: weight, type: str, level: convention, source: 'the map''s ICE weight column; its filter and convergence settings balance each half (cooler balance --cis-only; _maps.balance_like). Maps with stored normalized values (weight NONE) cannot be split into read halves'}
+  n_eigs: {default: 3, type: int, level: convention, source: as compartment_eigenvector}
+  axis:
+    default: E1
+    choices: [E1, genes, gc]
+    level: convention
+    source: 'as compartment_eigenvector: E1 by default; genes = per region the vector that follows genes per bin best, signed by gene density (needs genes=); gc = the one that follows GC best'
+    decision: 'Which leading vector is the A/B axis of each half, as for the full map (compartment_eigenvector axis): read the split on the axis the full-map readings use, so that the noise floor and the switches it is set against are of the same vector.'
+  ignore_diags: {default: null, type: int_or_null, level: convention, source: as compartment_eigenvector (the halves carry the source's ignore_diags)}
+  clip_percentile: {default: 99.9, type: float, level: convention, source: as compartment_eigenvector}
+  n_groups: {default: 50, type: int, level: convention, source: as compartment_strength}
+  qrange: {default: [0, 1], type: list, level: convention, source: as compartment_strength}
+  corner_fraction: {default: 0.2, type: float, level: convention, source: as compartment_strength}
+  min_diag: {default: null, type: int_or_null, level: convention, source: as compartment_strength}
+  seed:
+    default: 0
+    type: int
+    level: convention
+    source: 'the split is drawn once per map with this seed (numpy PCG64); another seed is another split. A random half of the reads is the pseudoreplicate of ENCODE practice (Landt et al. 2012)'
+limits:
+  - Each half has half the depth, so its sign agreement understates the reproducibility of the full map; it is a floor, read against other maps' split readings.
+  - Integer read counts only; a map registered with fractional or author-corrected values is refused.
+sources:
+  - Landt S. G. et al. 2012, Genome Res 22:1813-1831 (pseudoreplicates by splitting reads at random)
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (E1)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools eigs_cis, saddle)

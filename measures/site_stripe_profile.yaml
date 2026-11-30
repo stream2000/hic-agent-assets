@@ -1,0 +1,103 @@
+name: site_stripe_profile
+title: Directional stripe profiles at 1D anchors (how far contacts reach upstream and downstream)
+keywords: [loops]
+question: 'How far contacts reach upstream and downstream of a set of anchor sites (stripes), from a local pileup in each map.'
+not_for: 'Contacts between pairs of sites (site_pair_contacts) or a 1D track around sites (site_track_profile).'
+says: >-
+  Per sample, the balanced map's windows around the same 1D anchors (for example CTCF peak summits) are divided by the
+  sample's own per-chromosome expected at each distance and averaged (coolpup.py local O/E pileup, +-flank). The centre
+  row toward lower coordinates is the 5prime stripe profile and the centre column toward higher coordinates the 3prime
+  profile (relative to the motif when a strand column is given), one O/E value per distance bin; 1 = the average
+  contact at that distance. Each profile's reach is the first distance past its peak where its running mean falls to
+  reach_level (a lower bound when it never does inside the window). Per sample, the reach and the mean O/E of each
+  direction over a distance band go to compare, with the insulation strength of the aggregate (coolpup.py's
+  within-side over cross-quadrant mean O/E; > 1 = the anchors separate the contacts on their two sides).
+readings:
+  main: {column: reach_3prime_bp, answers: 'how far the 3prime stripe reaches: the distance where its running mean O/E falls to reach_level (van Ruiten et al. 2022 Fig. 4e compare how far the profiles extend); missing when censored (reach_3prime_lower_bound_bp): a censored reach is beyond the window, not none found', lower_bound: reach_3prime_lower_bound_bp}
+  also:
+    - {column: mean_oe_3prime, answers: 'how strong the 3prime stripe is: the mean O/E over the band (every distance of the window by default), not how far it reaches: amplitude and reach are two properties, each read on its own'}
+    - {column: mean_oe_5prime, answers: 'the same amplitude toward the 5prime side'}
+  beside:
+    - {column: reach_5prime_bp, answers: 'the same toward the 5prime side (lower coordinates, or upstream of the motif with strand_column)', lower_bound: reach_5prime_lower_bound_bp}
+    - {column: far_near_3prime, answers: 'the farthest decade band''s mean O/E over the nearest''s, below 1 where the stripe is stronger near the anchor; it can move while the reach does not'}
+    - {column: insulation_strength, answers: 'how strongly the anchors separate the contacts on their two sides (coolpup.py insulation strength of the aggregate); a property of the window, not of the stripe''s length'}
+  across:
+    - {table: bands, column: mean_oe_3prime, by: band, at: summary, of: mean_oe_3prime, answers: 'the 3prime amplitude per decade band of distance: a rise near the anchor and a fall far from it average out over a band spanning both'}
+    - {table: bands, column: mean_oe_5prime, by: band, at: summary, of: mean_oe_5prime, answers: 'the same toward the 5prime side'}
+problems:
+  - kind: validity
+    when: 'reach_3prime_lower_bound_bp > 0'
+    object: 3prime reach
+    facts: [reach_3prime_lower_bound_bp]
+    means: 'the 3prime profile stays above reach_level to the edge of the window: the reach there is a lower bound (reach_3prime_lower_bound_bp), not where the stripe ends, and compare leaves that sample out of reach_3prime_bp'
+    action: 'flank=3000000 (the window of van Ruiten et al. 2022 Fig. 4e) reads a reach beyond the current window'
+  - kind: validity
+    when: 'reach_5prime_lower_bound_bp > 0'
+    object: 5prime reach
+    facts: [reach_5prime_lower_bound_bp]
+    means: 'the 5prime profile stays above reach_level to the edge of the window: the reach there is a lower bound (reach_5prime_lower_bound_bp), and compare leaves that sample out of reach_5prime_bp'
+    action: 'flank=3000000 (the window of van Ruiten et al. 2022 Fig. 4e) reads a reach beyond the current window'
+per: sample
+recipe: stripes.py
+image: custardpy-3.6.1
+inputs:
+  map: the sample's map (balanced, or read with weight NONE)
+  sites: 'optional: one site file used for every sample: BED, narrowPeak (header-less; columns take the narrowPeak names) or a headed table with chrom start end; its rows are named site_set sites'
+  site_sets: 'named files {name: path}, optional: several site files in one call (for example a class and its background), each piled on its own with the same parameters and one expected; give sites or site_sets'
+outputs:
+  summary: {file: summary.tsv, columns: {site_set: 'the set (sites for the sites input, else its name in site_sets)', 'far_near_*': 'farthest decade band over the nearest (bands.tsv; which two in far_near_*_bands)', reach_5prime_bp/reach_3prime_bp: distance where the running mean falls to reach_level (missing unless reached), reach_*_lower_bound_bp: the last supported distance when the profile stays above the level (censored), reach_*_flag: reached / censored / not_above_level / no_finite_profile, mean_oe_5prime/mean_oe_3prime: equal-weight mean O/E over the distance bins of the band, mean_oe_3prime_over_5prime: their ratio, insulation_strength: coolpup.py insulation strength of the aggregate (mean O/E of the two within-side quadrants over the two cross quadrants; first two diagonals and the centre row and column left out), n_windows: windows piled, 'band_low_bp/band_high_bp': 'the distances mean_oe_* averaged over (one bin to the flank when band is null)'}}
+  profiles: {file: profiles.tsv, columns: {site_set: the set, direction: '5prime (centre row, lower coordinates) or 3prime (centre column, higher coordinates)', distance_bp: distance from the anchor bin, value: mean O/E, n_valid: windows with a finite pixel there, reach_bp/reach_flag: the direction's reach}}
+  bands: {file: bands.tsv, columns: {site_set: the set, band: 'summary (the band of mean_oe_*) or a decade band low-high bp (low <= d < high)', 'band_low_bp/band_high_bp': distances, 'mean_oe_5prime/mean_oe_3prime': 'as in summary', 'n_bins_*': 'bins with a value'}}
+  aggregate: {file: aggregate.tsv, columns: {site_set: the set, offset_row_bp/offset_col_bp: offsets from the anchor, value: mean O/E, n_valid: windows}}
+summary: {table: summary, columns: [site_set, reach_5prime_bp, reach_3prime_bp, reach_5prime_lower_bound_bp, reach_3prime_lower_bound_bp, mean_oe_5prime, mean_oe_3prime, mean_oe_3prime_over_5prime, far_near_5prime, far_near_3prime, insulation_strength, n_windows, band_low_bp, band_high_bp]}
+cost: {cores: 2, minutes_per_sample_100kb: 2}
+parameters:
+  resolution: {default: finest, finest: {min: 5000}, type: int, level: question, source: 'finest = the finest layer every map has, at least 5 kb (library convention: the finest shared resolution; the 5 kb floor as for loops keeps a 3 Mb window tractable); the golden reference and van Ruiten et al. 2022 Fig. 4e at 10 kb'}
+  chroms: {default: all, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'all = every chromosome of the map; anchors elsewhere are not used; a chromosome shorter than the window holds no anchor'}
+  weight: {default: weight, type: str, level: convention, source: 'stored ICE weights (the cooler weight column); NONE = the stored pixel values over their own expected (cooltools expected_cis clr_weight_name None, count.avg; no balancing mask), for maps without weights: raw counts, or a matrix the authors balanced into the counts (as contact_map and decay_curve read them)', alternatives: {NONE: 'the stored values'}}
+  flank:
+    default: 100000
+    type: int
+    level: question
+    source: 'coolpup.py 1.1.0 --flank default 100 kb; a multiple of the bin size; the reach can only be read inside the window'
+    alternatives: {3000000: 'van Ruiten et al. 2022 Fig. 4e and Hi-C methods: a 6 Mb window centred on each peak'}
+    decision: 'The reach can only be read inside the window: at the 100 kb default (coolpup.py''s local pileup, the window insulation_strength is read at) a stripe that extends further is censored, and the call result says so as a problem. For how far contacts reach, give flank=3000000 (the paper''s window); for the insulation of the sites keep 100 kb. mean_oe_* and insulation_strength move with the window, so compare maps read at one flank.'
+  top_n:
+    default: null
+    type: int_or_null
+    level: question
+    source: 'null = every site (coolpup.py uses all features); give with rank_column'
+    alternatives: {10000: 'van Ruiten et al. 2022 Fig. 4e: the top 10,000 WT CTCF peaks (rank_column signalValue)'}
+  rank_column: {default: null, type: str_or_null, level: question, source: 'numeric column ranked descending for top_n (ties by chrom, start, end); header name or 1-based position; signalValue for narrowPeak'}
+  summit_column: {default: null, type: str_or_null, level: question, source: 'null = interval midpoint (coolpup.py local features); a zero-based offset column from start, e.g. narrowPeak peak (van Ruiten et al. 2022 centre on the summit)'}
+  strand_column: {default: null, type: str_or_null, level: question, source: 'null = genomic orientation (coolpup.py --flip_negative_strand off); a +/- motif strand column turns minus-strand windows so the directions are relative to the motif'}
+  ignore_diags: {default: 2, type: int, level: convention, source: 'coolpup.py 1.1.0 --ignore_diags default 2, or the map''s balancing mask if larger'}
+  reach_level:
+    default: 1.0
+    type: float
+    level: convention
+    source: 'O/E 1 is the distance expectation itself, the baseline of the measure; neither coolpup.py nor van Ruiten et al. 2022 read a reach (the paper compares LOESS traces by eye), so this is a library choice kept from the old library'
+    alternatives: {1.05: 'a 5% margin over the expectation, less sensitive to a profile drifting around 1'}
+  reach_window_bins: {default: 5, type: int, level: convention, source: 'library convention: a centred 5-bin running mean before the reach (a single bin scatters by a few percent); odd; 1 reads raw bins', alternatives: {1: raw bins}}
+  band:
+    default: null
+    type: list
+    level: question
+    source: 'null = every distance of the window (one bin to the flank) for mean_oe_*; [low_bp, high_bp] (closed) reads one band'
+    decision: 'mean_oe_* weighs every distance bin of the band equally, so a wide window reads mostly far bins near O/E 1, and a stripe that grows near the anchor and weakens far from it averages out; bands.tsv holds it per decade band. Say which band each amplitude claim reads, with the reach beside it. No source sets a band (coolpup.py averages the window it is given), so the default is the whole window.'
+  expected_value_col: {default: balanced.avg, type: str, level: locked, source: 'coolpup.py --expected with cooltools expected_cis balanced.avg, unsmoothed (van Ruiten et al. 2022 Fig. 4e divides by the distance-specific expected before aggregation)'}
+limits:
+  - The anchors decide the population; ranking, summits and strand orientation change it. Say how the anchors were chosen.
+  - Each finite window pixel counts equally in a sample's mean; samples with different valid bins average different windows (n_valid).
+  - A censored reach is a lower bound, not where the stripe ended; widen flank to read it. reach_*_bp is missing unless reached, so compare reads only reached values.
+  - The reach is one reading per sample and direction at one declared level; it moves with the level and the smoothing, and with depth through the noise of the profile.
+  - O/E is per distance, so a sample-wide change of the decay shifts the whole profile; read the mean O/E with the decay curve.
+  - insulation_strength depends on the window (flank) and the resolution; compare it only at one flank and resolution. Each sample averages its own finite pixels (averaging only the pixels finite in every sample differs by at most 0.0013 on a test set where the condition effect is about 0.1).
+  - 'With site_sets, each sample has one summary row per set (site_set column). compare reads one value per sample: give it the rows of one set (values.tsv filtered on site_set), or compare the sets within a sample from summary.tsv.'
+  - 'weight NONE reads the stored values: raw counts carry coverage bias, and an author-balanced matrix carries the authors'' normalization; compare only maps read the same way.'
+  - Depth not matched.
+sources:
+  - van Ruiten M.S. et al. 2022, Nat Struct Mol Biol 29:586-591 (Fig. 4e directional stripe profiles at CTCF peaks)
+  - Flyamer I.M. et al. 2020, Bioinformatics 36:2980-2985 (coolpup.py local pileups)
+  - Open2C et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis)
+reference: compared with a direct run of coolpuppy 1.1.0, cooltools 0.7.0, cooler 0.9.3 (image custardpy-3.6.1)

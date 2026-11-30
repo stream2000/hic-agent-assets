@@ -1,0 +1,65 @@
+name: anchor_overlap
+title: Sites at loop anchors, or loops with an anchor on intervals, with Fisher's exact test between sets
+keywords: [loops]
+question: 'Which share of a set of sites lies at loop anchors, or of loops has an anchor on a set of intervals, with a test between sets.'
+not_for: 'The CTCF motif orientation at the anchors (anchor_motif_orientation) or features between the anchors (loop_span_features).'
+says: >-
+  Counts overlaps between 1D sets and loop sets, by bedtools' rule of at least one base in common. sites_at_anchors:
+  for every site set (peaks, classes of sites and their background) and every loop set (Hi-C loop calls, ChIA-PET
+  interactions, any BEDPE), the number and share of sites that touch a loop anchor. loops_at_sites: for every loop set,
+  the number and share of loops with an anchor (either, or both) on the intervals. Between every two sets the 2x2
+  table (overlapping or not, by set) gets Fisher's exact test (two-sided) and the sample odds ratio, with BH q over the
+  table. A set whose items all belong to another set is tested against the rest of that set. It says whether one class
+  of sites sits at loop anchors more often than another, or whether one class of loops touches a set of regions more.
+read_first:
+  - 'p counts sites (or loops) as independent; neighbouring sites share anchors, so p is a description of the table, not of biological replicates.'
+  - 'The share depends on the anchor width (loop callers report bins of 5-25 kb, ChIA-PET anchors are peak-sized) and on anchor_flank_bp; compare sets against the same loop set only.'
+  - 'A class tested against a background that contains it is tested against the rest of the background (comparison column says so).'
+  - 'Three comparisons answer three questions: a class against all sites of its factor (against=<that set>; a class inside it is read against the rest of it) asks whether the class sits at anchors more or less than the factor''s sites as a whole; against a negative-control set (against=<it>: the same selection run where no effect is expected), whether more than that selection gives by itself; against other classes chosen by the same rule (the order line), whether sitting at anchors is particular to one class. A class can differ from all sites and be level with another class.'
+readings:
+  main: {column: share, ranks: counted_set, against: against, test: {rows: {count: n_counted, total: n_items}, blocks: {table: per_item, block: [chrom, chrom1], item: [chrom, start, end, name, chrom1, start1, end1, chrom2, start2, end2], count: [{at_anchor: true}, {overlapping: true}], nested: rest}}, answers: 'the share of each set''s sites at the anchors (or of its loops with an anchor on the intervals), per target set: which set sits at the anchors more often. Neighbouring sites share anchors (sites a few kb apart fall in one bin and at one anchor, and hits come in clusters along the genome), so two sets are put in order only where chromosome draws of per_item.tsv set their shares apart (the interval of the difference leaves out 0); Fisher''s exact test, which takes the items as independent, is given as a description. A set nested in another is set against the rest of it, as tests.tsv does; two sets that share some items are set against each other on the items each holds alone (the shared ones left out of both, their number said); two sets of the same items are not ordered; a share resting on a few items can change order with the loop set or the anchor width without either order being apart. With against=<set>, every set is set against that one first (the background the question names, all sites of a factor, or a negative control), each pair with its evidence, before the other pairs.'}
+  beside:
+    - {column: odds_ratio, table: tests, answers: 'the sample odds ratio of each 2x2 table of tests.tsv (set a against set b, or against the rest of b), with its Fisher p and BH q: how much more often a overlaps than b, the items taken as independent'}
+per: group
+recipe: anchor_overlap.py
+image: custardpy-3.6.1
+inputs:
+  sites: "named files {set name: BED}: site sets or interval sets"
+  loops: "a loop table (BEDPE first; reference_loops, a BEDPE or ChIA-PET interaction file), a per-sample loop_calls result (one set per sample), or {name: BEDPE}"
+outputs:
+  shares:
+    file: shares.tsv
+    columns: {site_set: site set, loop_set: loop set, n_sites: sites in the set, n_at_anchor: 'sites touching an anchor (sites_at_anchors)',
+      n_loops: loops in the set, n_overlapping: 'loops counted by loop_rule (loops_at_sites)', n_either: loops with an anchor on the intervals,
+      n_both: loops with both anchors on them, share: 'n_at_anchor / n_sites, or n_overlapping / n_loops', loop_rule: either or both,
+      counted_set: 'the set whose items are counted (site_set, or loop_set with loops_at_sites)', n_counted: 'n_at_anchor, or n_overlapping', n_items: 'n_sites, or n_loops'}
+  tests:
+    file: tests.tsv
+    columns: {loop_set/site_set: 'the target set the overlaps are with', set_a: first set, set_b: second set (or the larger set whose rest is used),
+      comparison: 'a vs b, or a vs the rest of b', a_overlapping/a_not/b_overlapping/b_not: the 2x2 table, share_a: share in a, share_b: share in b,
+      odds_ratio: '(a_overlapping x b_not) / (a_not x b_overlapping), scipy sample odds ratio', p: Fisher exact two-sided, q: Benjamini-Hochberg over the table}
+  per_item:
+    file: per_item.tsv
+    columns: {site_set/loop_set: sets, chrom/start/end/name: 'the site (sites_at_anchors)', at_anchor: 'touches an anchor',
+      chrom1..end2: 'the loop (loops_at_sites)', anchor1_overlaps: first anchor on the intervals, anchor2_overlaps: second anchor, overlapping: counted by loop_rule}
+summary: {table: shares, columns: [site_set, loop_set, counted_set, share, n_counted, n_items]}
+p_counts:
+  p: 'sites (or loops) of the 2x2 table, taken as independent; neighbouring sites share anchors, so not biological units'
+  q: 'the same, Benjamini-Hochberg over the table'
+cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+parameters:
+  direction: {default: sites_at_anchors, level: question, source: 'which side is counted: sites at anchors, or loops at intervals',
+    alternatives: {loops_at_sites: 'the share of each loop set with an anchor on the intervals (bedtools pairtobed)'}}
+  against: {default: null, type: str_or_null, level: question, source: 'library: null = every pair of sets ordered by its evidence, apart pairs first; a set name (the background the question names, as all sites of a factor, or a negative-control set): every other set is set against it first and all of them are printed, apart or not (a set nested in it against its rest)'}
+  anchor_flank_bp: {default: 0, type: int, level: convention, source: 'anchors as called (bedtools intersect on the anchor intervals); anchor_motif_orientation widens by one bin when it looks for peaks, a choice for the question', decision: 'The shares follow the anchor width: 0 reads the anchors as the caller gives them (a 5-25 kb bin of a Hi-C call, a peak-sized ChIA-PET anchor); anchor_motif_orientation widens each anchor by its own width, as a call is good to about one bin. Set sets against each other at one width on one loop set; to read sites as anchor_motif_orientation finds peaks, give the anchor width here (anchor_flank_bp = the bin size).'}
+  loop_rule: {default: either, level: convention, source: 'bedtools pairtobed -type either (default): a loop counts when one of its anchors overlaps',
+    alternatives: {both: 'bedtools pairtobed -type both: both anchors overlap'}}
+limits:
+  - Overlap is one base or more; no minimum fraction (bedtools intersect -f default).
+  - Sites on chromosomes the loop set does not have count as not overlapping (they are in n_sites).
+  - Fisher's test takes sites or loops as independent; clustered sites share anchors, so p is optimistic.
+  - Sets are identified by coordinates for the nesting rule; a background that holds the class under other coordinates (another peak caller) is not detected as nested.
+reference: 'bedtools 2 intersect -u (sites at anchors) and pairtobed -type either / both (loops at intervals); Fisher exact test as R stats::fisher.test p (two-sided). The reference run calls both tools.'
+sources:
+  - Quinlan A.R. and Hall I.M. 2010, Bioinformatics 26:841-842 (bedtools intersect, pairtobed)
+  - Fisher R.A. 1922, J R Stat Soc 85:87-94 (exact test of a 2x2 table); Virtanen P. et al. 2020, Nat Methods 17:261-272 (scipy.stats.fisher_exact)

@@ -1,0 +1,108 @@
+name: boundary_comparison
+title: TAD boundaries compared between conditions (shared and specific, change classes, insulation at fixed boundaries, domain contrast)
+keywords: [domains_and_boundaries]
+question: 'How TAD boundaries differ between two conditions end to end: shared and specific counts, how each boundary changes, and insulation at fixed boundaries, with the reading to report for each.'
+not_for: 'Contacts inside or between domains, per-domain change and links to genes: domain_strength, adjacent_domain_contacts, object_change, genes_near_boundaries.'
+says: >-
+  Compares domain boundaries of a condition with a reference condition on one bin layer and one insulation square,
+  with every step at equal depth beside full depth when the maps differ in depth. It counts consensus boundaries
+  shared and specific to each condition under two callers (insulation and Dixon's DI-HMM), classifies how boundaries
+  change between the two conditions' pooled maps (TADCompare: non-differential, shifted, merged, split, strength
+  changed, complex), reads insulation depth at fixed boundaries (held out, and the reference's pooled set) with the
+  design's test and per boundary, and the genome-wide domain contrast (insulation variance, boundary counts). Its run
+  log entry and its query report open with the result answer block: for each section the main reading, the
+  readings that agree in one clause and, where readings disagree, the sentence to carry.
+read_first:
+  - 'Counts of shared and specific boundaries follow the caller, the window and depth: the result answer block gives the insulation consensus at equal depth and, beside it, the DI-HMM order, the full-depth order and the held-out check of one-type calls; report the caller with every count.'
+  - 'Cost per branch, measured cold on 14 maps at 50 kb with 32 cores: insulation tracks 3 min and the readings at the fixed set and genome-wide 8 min; TADCompare 12 min per compared condition; DI-HMM 11 min (3 min on 4 maps at 40 kb); consensus counts with the equal-depth map draws 14 min (the draws are made once, by the first step that needs them); a second call reuses every finished step. The call runs TADCompare and the insulation readings first and writes a partial REPORT with items 2 to 4 before DI-HMM and the consensus; it prints each branch and its time to stderr. callers=insulation drops DI-HMM only; TADCompare, the standard change-class reading, stays unless tadcompare=none.'
+  - 'Position retention is not change classes: a boundary kept in place can still change strength. The TADCompare classes are of the two conditions'' pooled maps (one map per side); tadcompare=pooled+units adds the classes per unit pair and for two maps of the reference, which show how much of that classing two maps of one condition give.'
+readings_by_section:             # per section of the result answer block (its **<section>** label); step = the query result holding the table
+  sharing:
+    main: {step: consensus, table: pairs, where: {caller: insulation}, column: only_A_minus_only_B, also: [share_A_in_B, share_B_in_A], answers: 'which condition has more specific boundaries and the shared shares, on the insulation consensus (at equal depth when the maps differ in depth)'}
+    beside:
+      - {step: consensus, table: pairs, where: {caller: dihmm_domains}, column: only_A_minus_only_B, answers: 'the same on the DI-HMM consensus (Dixon et al. 2012): the order of specific counts can differ between callers; report the caller with every count', differs_by: 'boundary caller'}
+      - {step: consensus, table: pairs, column: only_A_heldout_minus_B_vs_matched, also: [only_B_heldout_minus_A_vs_matched], answers: 'held-out check: one-type calls read on replicates that did not select them; no deeper dip there than at matched calls means the calls sit below the other condition''s cutoff rather than being specific'}
+      - {step: consensus, table: pairs, column: only_A_above_matched_q25_in_B, also: [only_B_above_matched_q25_in_A], answers: 'dip in the other type: the share of one-type calls where the other condition''s insulation depth is at least the lower quartile of its matched boundaries; such a call is a boundary below the other condition''s calling cutoff, not one it lacks'}
+  insulation_strength:
+    main: {step: depth, column: held_out_median_depth_equal_depth, answers: 'insulation depth at fixed boundaries another reference map called (held out), at equal depth: a change of boundary strength free of selecting the set on the same map'}
+    beside:
+      - {step: depth, column: held_out_median_depth, answers: 'the same at full depth', differs_by: depth}
+      - {step: depth, column: median_depth, answers: 'depth at the reference''s pooled boundary set (selected on the reference)', differs_by: 'held-out or selected set'}
+      - {step: variance, column: variance_equal_depth, answers: 'the variance of the whole insulation track (the genome-wide domain contrast), at equal depth: it reads the track, not the dips at boundaries, so it can order conditions differently from the depth at fixed boundaries', differs_by: 'reading (depth at fixed boundaries or the variance of the whole track)'}
+  per_boundary_change:
+    main: {step: per_boundary, column: median_effect, also: [n_effect_positive, n_effect_negative], answers: 'the shift of the whole set: median effect over the fixed boundaries (condition minus reference) and how many boundaries move each way'}
+    beside:
+      - {step: per_boundary, column: n_q_at_or_below_alpha_equal_depth, also: [n_q_at_or_below_alpha], answers: 'another question: which single boundaries pass the design''s test with BH, at equal depth and full depth; when the design''s floor keeps BH from passing any (bh_needs_at_floor > 1) the call names it as a design problem'}
+  count:
+    main: {step: count, column: n_boundaries_equal_depth, answers: 'boundaries each map calls at equal depth (counts rise with depth)'}
+    beside:
+      - {step: count, column: n_boundaries, answers: 'the same at full depth', differs_by: depth}
+answers:
+  - how do TAD boundaries differ between two conditions
+  - how many TAD boundaries are shared between conditions and how many are specific to one
+  - do domain boundaries shift, merge, split or change strength after a treatment
+  - are TAD boundaries weaker or stronger in one condition
+  - is insulation at domain boundaries lost genome-wide
+  - which boundaries change between conditions
+methods: [replicates_are_the_unit, selected_on_the_same_data, depth_dependent_readings]
+code: boundary_comparison.py
+steps:
+  - insulation_track of every sample of the compared conditions on one layer (resolution) with the comparison measures' own square (window, 500 kb on the bin grid; Crane et al. 2015), autosomes by default
+  - tadcompare_boundary_classes of each compared condition against the reference (each side's raw maps summed; Cresswell and Dozmorov 2020), at full and equal depth
+  - reference_boundaries of the reference condition's pooled map (the fixed boundary set)
+  - boundary_insulation_change at that set and held out (each reference map's calls read on every other map), at full and equal depth
+  - boundary_per_boundary_change at that set with the design's test (paired sign flip or rank sum over units, BH), at full and equal depth
+  - insulation_variance and boundary_count_change of every sample, at full and equal depth
+  - compare (condition vs reference; units, strata and registered pairs from the registry) on the held-out and fixed-set depth, the insulation variance and the boundary count, each at both depths; the other conditions against the reference the same way; then a partial query report (every part but sharing)
+  - dihmm_domains of the same samples on the same layer (Dixon et al. 2012; callers=insulation drops it)
+  - boundary_consensus_retention of all conditions (insulation calls, and the DI-HMM calls as calls=; replicate consensus, shared and specific in both directions, circular-shift null, held-out check of one-type calls; equal depth beside full depth)
+  - with tadcompare=pooled+units, tadcompare_boundary_classes per registered pair (or per unit pair) and one within-reference pair of maps; then the full REPORT
+parameters:
+  reference: {default: null, level: question, source: 'the reference condition (control, wild type, the earlier stage): its pooled map gives the fixed boundary set, its maps the held-out callers, and it is matrix 1 of TADCompare'}
+  condition: {default: null, level: question, source: the condition compared with the reference}
+  others: {default: all, level: question, source: 'other conditions read against the reference the same way (all = every other registered condition with a map at the layer; [] = none). Each adds one TADCompare call and enters the consensus pairs'}
+  samples: {default: all, level: question, source: 'all = every sample of the conditions with a map at the layer; or a list of sample names'}
+  resolution:
+    default: auto
+    level: convention
+    source: 'auto = the layer every compared sample stores that is nearest 40 kb, the finer on a tie: the bin size Dixon et al. 2012 called domains and boundaries at (DI-HMM), between the TADCompare 1.20.0 vignette''s 50 kb and the 25 kb the insulation measures default to. One layer for every step, so the callers, the fixed set and the classes read the same bins; the 500 kb square is then 10 to 20 bins (the cooltools insulation tutorial uses 3 to 25)'
+    alternatives: {25000: 'deep maps (a Depth line map resolution at or below 25 kb), when boundary positions are needed finer; twice the bins of 50 kb per chromosome, so DI-HMM and TADCompare take longer than the times the REPORT lists at 50 kb', 10000: 'very deep maps and small domains (Crane et al. 2015 used 10 kb with the 500 kb square); TADCompare and DI-HMM then take much longer', 100000: 'shallow maps or maps stored only at 100 kb and coarser (the 500 kb square is 5 bins: the score is coarse)'}
+  window:
+    default: 500000
+    level: convention
+    source: 'the insulation square of the boundary comparison measures (boundary_consensus_retention, boundary_insulation_change, boundary_per_boundary_change, boundary_count_change, reference_boundaries): Crane et al. 2015 Methods (500 kb captures domain-scale boundaries), on the bin grid (nearest whole multiple of the bin size, a tie rounded up); every step reads the tracks made at it'
+    alternatives: {200000: 'sub-domain-scale boundaries (the insulation_track default): roughly doubles the boundary counts; compare only with readings made at 200 kb'}
+    decision: 'Which square, and so which boundaries. A 200 kb square also calls boundaries inside domains, so its boundary and shared counts run well above a 400-520 kb square''s, while the order between conditions can hold, and a test at fixed boundaries can cross 0.05 between windows and resolutions. 500 kb reads domain-scale boundaries (Crane et al. 2015). Take the scale the question asks about, give the window with every count and depth, and compare readings only at one window.'
+  chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: 'as insulation_track; DI-HMM and TADCompare read the chromosomes the insulation tracks cover'}
+  callers:
+    default: insulation+dihmm
+    choices: [insulation+dihmm, insulation]
+    level: convention
+    source: 'insulation+dihmm: the consensus counts under both callers side by side (TAD numbers and positions vary among callers and resolutions, Zufferey et al. 2018 Genome Biol 19:217; Dixon et al. 2012 counted shared and specific boundaries on DI-HMM calls). DI-HMM runs after the insulation readings and TADCompare: 11 min on 14 maps at 50 kb, 3 min on 4 maps at 40 kb (cold)'
+    alternatives: {insulation: 'drops DI-HMM only (the second caller of the shared and specific counts); TADCompare and every insulation reading stay. The counts then carry no second caller, and the REPORT says so'}
+  tadcompare:
+    default: pooled
+    choices: [pooled, pooled+units, none]
+    level: convention
+    source: 'pooled: TADCompare 1.20.0 (Cresswell and Dozmorov 2020) on each compared condition against the reference, each side''s raw maps summed, at full and equal depth: the standard reading of how boundaries change (shifted, merged, split, strength changed). It runs right after the insulation tracks: 12 min per compared condition on 14 maps at 50 kb (cold), and its classes are printed and on the partial REPORT before DI-HMM starts'
+    alternatives: {pooled+units: 'also each registered pair (or each pair of units, matched by name order when no pairs are registered) and one pair of reference maps: whether the classes repeat over units, and how much classing two maps of one condition give (one TADCompare call per pair, after the consensus)', none: 'drops the change classes, the standard reading of how boundaries change; only when the question asks no change classes. The REPORT then says they were not computed'}
+  equal_depth:
+    default: auto
+    choices: [auto, none]
+    level: convention
+    source: 'auto: when the compared maps differ in cis contacts, every step is redone with every map drawn per chromosome to the lowest cis contacts among them (one draw, seed 0; Yardimci et al. 2019 Genome Biol 20:57; TAD-call reproducibility grows with reads for every caller, Forcato et al. 2017 Nat Methods 14:679), beside the full-depth reading'
+    alternatives: {none: 'full depth only (each measure''s own default): faster; counts, variance and per-boundary lists then carry no equal-depth reading'}
+  strata: {default: auto, level: convention, source: 'registry cohort/batch/series when the samples span several; none to pool'}
+limits:
+  - 'The fixed boundary set is the reference condition''s pooled map (self_called marks its members); with one reference map the held-out depth is read at its own calls (the REPORT says so).'
+  - 'TADCompare classes are of one pair of pooled maps; pooling sums raw contacts, so the deeper side weighs more.'
+  - 'Boundary counts and the insulation variance follow the window and the layer; compare only readings of one query call.'
+  - 'Copy-number changes move insulation and contact counts; nothing here corrects for them.'
+sources:
+  - Dixon J.R. et al. 2012, Nature 485:376-380 (DI-HMM domains, boundaries shared between cell types)
+  - Crane E. et al. 2015, Nature 523:240-244 (insulation square, domain-scale boundaries)
+  - Cresswell K.G. and Dozmorov M.G. 2020, Front Genet 11:158 (TADCompare)
+  - Zufferey M. et al. 2018, Genome Biol 19:217 (callers and resolutions; matching radius)
+  - Yardimci G.G. et al. 2019, Genome Biol 20:57; Forcato M. et al. 2017, Nat Methods 14:679 (depth before comparing maps)
+  - Gibcus J.H. et al. 2018, Science 359:eaao6135 (insulation variance)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation)

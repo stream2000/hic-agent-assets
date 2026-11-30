@@ -1,0 +1,62 @@
+name: subcompartment_profile
+title: Subcompartments of a sample and how its classes differ in marks, replication, lamina and nucleolus association, and expression
+keywords: [compartments, object_association]
+question: 'Which subcompartment classes a map''s trans contacts give, and how the classes differ in marks, replication timing, lamina and nucleolus association and expression.'
+not_for: 'A/B compartment change between conditions: compartment_comparison.'
+says: >-
+  Calls subcompartment classes from each sample's trans contacts (Gaussian HMM, Rao et al. 2014: odd and even
+  autosomes fitted against each other, classes paired by contacts). Set local_chromosomes to add a separate
+  fit for each selected autosome against the other autosomes. The query puts each class on the A or B side by the
+  sample's E1, and profiles every class on the tracks given: each signal (histone marks, Repli-seq fractions, a lamin
+  log ratio) as the class median over the median of all classified bins with the rank-sum against the rest, each
+  interval set (NADs, LADs) as the bases in the class over its share and over random placements, and gene expression
+  of the class's genes against the rest. It does not name the classes A1..B4: REPORT.md lays out the profiles for the
+  reader to name them. The same profiles are available for the local fits.
+readings_by_section:             # per section of the result answer block (its **<section>** label); step = the query result holding the table
+  subclasses:
+    main: {step: signals, table: tests, column: estimate, answers: 'how each class differs in a mark, replication or lamina signal from the classified genome (class median over the median of all classified bins): the profile that names a class'}
+    beside:
+      - {step: states, table: classes, column: side, answers: 'the A or B side of each class from the sample''s E1 (A = GC-rich): where the E1 step names regions whose axis does not follow genes per bin, a class''s side there depends on the axis'}
+      - {step: annotations, table: overlap, column: fold_null, answers: 'bases of an interval annotation (NADs, LADs) in the class over their mean under rotated classes'}
+answers:
+  - what nuclear subcompartments can be distinguished in a Hi-C map
+  - how do subcompartments differ in chromatin marks, replication timing, transcription, lamina and nucleolus association
+  - which subcompartment is lamina- or nucleolus-associated
+code: subcompartment_profile.py
+steps:
+  - compartment_eigenvector of every sample (GC-phased E1; the A/B side of each class; with `genes` the step also names the regions where another leading vector follows genes per bin better, where a class's side can change), read with the same weight as the states (with a carried Juicer vector a .hic map is converted without ICE)
+  - subcompartment_states of every sample (k = n_states, odd/even fits matched, AIC/BIC sweep 2-14, rows above missing_cutoff left unclassified)
+  - subcompartment_states with row_scope=single_chromosome for each named local_chromosome (optional)
+  - signal_by_class (classes=labels) of every sample's classes on `signals`
+  - interval_class_overlap of every sample's classes with `annotations`
+  - expression_by_compartment (classes=labels) of every sample's classes with `genes` (value_column)
+parameters:
+  samples: {default: all, level: question, source: 'all = every sample with a map; or a list of names'}
+  resolution: {default: 100000, level: convention, source: 'Rao 2014 V.a.2 (100 kb)'}
+  n_states:
+    default: 5
+    level: convention
+    source: 'Rao 2014 V.a.2: five classes chosen by inspection of 2-14'
+    decision: 'How many classes (subcompartment_states n_states). Five is the paper''s choice by inspection for one deep cell line, not a criterion minimum: AIC and BIC usually keep falling up to 14 (the answer block says where BIC is lowest), so another k is as defensible and splits or merges classes. Keep 5 to compare with the paper''s classes; with another k, say which k the classes come from.'
+  missing_cutoff:
+    default: 0.3
+    level: convention
+    source: 'Rao 2014 V.a.2 (as subcompartment_states): trans rows and columns with more than 30% of their entries zero or undefined get no class'
+    decision: 'Which bins get a class (subcompartment_states missing_cutoff). On a map shallower than the paper''s the 30% cutoff can drop a large share of the bins, and the classes and every profile contrast are then of the bins kept; 0.5 (the paper''s single-chromosome value) keeps more sparse rows with noisier profiles. The answer block gives the share kept per sample; when it is low, say how a looser cutoff changes the contrast asked for.'
+  weight: {default: weight, level: convention, source: 'as subcompartment_states (ICE); juicer_gw_kr_mult for the paper''s GW_KR on a .hic (then the E1 step reads it too, and the .hic is converted without ICE)'}
+  sweep: {default: true, level: convention, source: as subcompartment_states}
+  local_chromosomes: {default: [], level: question, source: 'Rao 2014 V.a.4. List the autosomes to fit separately. Omit for a genome-wide fit alone.'}
+  local_n_states: {default: null, level: convention, source: 'Rao 2014 V.a.4 specifies the local fit separately. Omit to use n_states.'}
+  local_missing_cutoff: {default: 0.5, level: convention, source: 'Rao 2014 V.a.4 allows up to 50% missing contacts per row or column'}
+  local_sweep: {default: true, level: convention, source: 'the local fit inherits the subcompartment_states model sweep. Set false to fit just local_n_states.'}
+  signals: {default: {}, level: question, source: 'named bigWig/bedGraph files {name: path}: histone marks, Repli-seq fractions, lamin ...'}
+  annotations: {default: {}, level: question, source: 'named BED files {name: path}: NADs, LADs ...'}
+  genes: {default: null, level: question, source: 'a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand, for the expression rows (none = no expression rows)'}
+  value_column: {default: value, level: question, source: 'the per-gene value: a column of `values` or of the genes table, or a GTF attribute (RPKM1,RPKM2 = their mean)'}
+  values: {default: null, level: question, source: 'optional table of per-gene values joined on gene_id'}
+limits:
+  - Bins are the units of the signal and expression tests and are not independent; read the ratios, auc and rho for size.
+  - Tracks and interval sets from another cell type describe that cell type.
+  - The classes are clusters of contact profiles; naming them (A1, A2, B1 ...) is a reading of the profiles, not part of the fit.
+sources:
+  - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (Fig. 2, Extended Experimental Procedures V.a-b)

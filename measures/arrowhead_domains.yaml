@@ -1,0 +1,79 @@
+name: arrowhead_domains
+title: Contact domains called by Juicer Arrowhead on a sample's .hic, and which are loop domains
+keywords: [domains_and_boundaries]
+question: 'Which contact domains one map has by their corners (nested, may overlap), and which are loop domains.'
+not_for: 'Boundary sharing or strength between conditions: the boundary measures on insulation_track or reference_boundaries.'
+says: >-
+  Calls one sample's contact domains with Juicer Arrowhead (Rao et al. 2014) on its .hic as the lab pipeline calls it
+  (juicer_tools 1.22.01 arrowhead -m 2000 --ignore-sparsity, -k SCALE or KR when the .hic holds no SCALE) at
+  `resolution`, and gives the domains with Arrowhead's corner scores, their number, length quartiles and the bases they
+  cover. Arrowhead scores domain corners, so its domains nest and need not tile the genome. Given the sample's loop
+  calls, it also marks the loop domains (Rao 2014, Rao 2017): domains with a loop whose two anchors lie within
+  min(50 kb, 0.2 x domain length) of the domain's corners, and the share of domains that are loop domains. Per-sample
+  values; compare conditions with hicrun.compare; feed the domains to domain_strength, domain_score or
+  domain_rescaled_pileup to read every sample on one set.
+per: sample
+recipe: arrowhead.py
+image: custardpy-3.6.1
+inputs:
+  hic: the sample's .hic (from the registry)
+  loops: optional; the sample's loop calls (BEDPE, e.g. Juicer merged_loops.bedpe or loop_calls loops) for the loop-domain corner rule
+outputs:
+  domains: {file: domains.tsv, columns: {corner_score: Arrowhead corner score, uvar: upper triangle variance score, lvar: lower triangle variance score, usign: upper triangle sign score, lsign: lower triangle sign score, n_corner_loops: loops at the corners (with loops), loop_domain: true when a loop sits at the corners (with loops)}}
+  summary: {file: summary.tsv, columns: {n_domains: domains called, median_length_bp: median domain length, mean_length_bp: mean length, q25_length_bp: first quartile, q75_length_bp: third quartile, coverage_bp: bases covered by at least one domain, n_loop_domains: loop domains (with loops), loop_domain_fraction: n_loop_domains / n_domains (with loops), n_loops: cis loops given on the chromosomes, n_corner_loops: loops at a domain corner (with loops)}}
+  corner_loops: {file: corner_loops.tsv, columns: {n_domains: domains whose corners the loop sits at}}
+summary: {table: summary, columns: [n_domains, median_length_bp, coverage_bp, n_loop_domains, loop_domain_fraction]}
+cost: {cores: 4, minutes_per_sample_100kb: 20}
+parameters:
+  resolution:
+    default: 25000
+    type: int
+    level: question
+    source: '25000 (CustardPy 3.6.1 juicer_callTAD.sh calls Arrowhead at 25 kb; Rao 2014 called domains at 5-25 kb by map depth)'
+  normalization:
+    default: auto
+    prefer: [SCALE, KR]
+    type: str
+    choices: [auto, SCALE, KR, VC, VC_SQRT]
+    level: convention
+    source: 'SCALE, the -k of the lab pipeline (custardpy_process_hic -n; juicer_callTAD.sh) and the juicer_tools 1.22.01 default; KR, the default of earlier juicer_tools (Rao 2014, Rao 2017), when the .hic holds no SCALE. auto = the first of prefer that every selected sample''s .hic stores (registry files.hic.normalizations), one vector for the whole call; when the registry does not list a sample''s vectors each job picks the first its file holds (the note says so); give the normalization to fix it'
+    alternatives: {KR: 'juicer_tools 1.9.9 default (Juicer wiki Arrowhead; Rao 2014, Rao 2017)'}
+  matrix_size:
+    default: 2000
+    type: int
+    level: convention
+    source: 'CustardPy 3.6.1 juicer_callTAD.sh arrowhead -m 2000 (the Juicer wiki default sliding window size)'
+  chroms:
+    default: all
+    type: str
+    choices: [all, autosomes, autosomes+X, all_nuclear]
+    level: question
+    source: 'every chromosome of the .hic, as Juicer does without -c; a list of names selects them'
+  max_corner_offset:
+    default: 50000
+    type: int
+    level: convention
+    source: 'Rao et al. 2017 STAR Methods (loop domains: the loop peak within the smaller of 50 kb or 0.2 x the domain length of the corner)'
+  corner_length_fraction:
+    default: 0.2
+    type: float
+    level: convention
+    source: 'Rao et al. 2017 STAR Methods (as max_corner_offset)'
+limits:
+  - The calls depend on map depth and resolution; a shallower map calls fewer domains. Depth not matched; compare conditions with similar depth or read domain_strength on one fixed set.
+  - Reads .hic only (a cooler cannot be given to Arrowhead).
+  - Arrowhead domains nest and overlap; adjacent_domain_contacts refuses them, domain_strength, domain_score and domain_rescaled_pileup read them as given.
+  - The corner distance is measured from the corner coordinate to the anchor bin (0 inside it); the papers do not say which pixel edge is measured. Measuring to the HiCCUPS centroid instead gave 13 instead of 15 loop domains on one test chromosome.
+  - Loop domains depend on the loop calls given (their caller, resolution and depth).
+  - An empty call (Arrowhead exit 0, 0 domains written) is reported with n_domains 0, not as a failure.
+  - The Java heap is 12 GB (about 14 GB resident); a whole-genome call at 25 kb takes tens of minutes.
+sources:
+  - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (Arrowhead; loop domains)
+  - Rao S.S.P. et al. 2017, Cell 171:305-320 (loop domains after cohesin loss; STAR Methods corner rule)
+  - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer)
+reference: compared with a direct run of juicer_tools 1.22.01 (image custardpy-3.6.1)
+depth_sensitive:
+  draws: 0
+  source: 'domain calls grow with depth for every caller (Forcato et al. 2017 Nat Methods 14:679); the set matches depth for counts of called features (loop_calls, boundary_count_change: draws 1)'
+  why_off: 'Arrowhead reads the sample''s .hic and an equal-depth draw makes coolers, so the calls are made at full depth; set domain counts against each other only between maps of similar depth (the Depth line of a map-reading measure gives the ratio), and compare conditions by domain_strength or domain_score on one fixed set'
+methods: [depth_dependent_readings]

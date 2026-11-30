@@ -1,0 +1,79 @@
+name: boundary_per_boundary_change
+title: Per-boundary insulation change with the design's test
+keywords: [domains_and_boundaries]
+question: 'Which individual boundaries of a fixed set gain or lose insulation between conditions: the signed effect per boundary, the design''s test and BH (lab labels: boundary_clustering).'
+not_for: 'How a boundary moves or changes shape (tadcompare_boundary_classes) or one strength number per sample (boundary_insulation_change).'
+says: >-
+  At each boundary of a fixed set (positions evaluable in every sample's track), every sample's insulation depth and,
+  for each condition against reference_condition, the per-boundary effect: with registered pairs (paired_control) the
+  mean pair difference and an exact sign-flip test over independent units; otherwise the Hodges-Lehmann shift and an
+  exact rank-sum test over unit means. Benjamini-Hochberg over the boundaries of a contrast.
+read_first:
+  - 'This tests the insulation change at fixed positions, one boundary at a time; it does not say whether a boundary moved, merged or split. Those classes are tadcompare_boundary_classes; shared and condition-only boundary counts are boundary_consensus_retention (its classes.tsv rows can be the positions here).'
+  - 'Group boundaries by the signed effect, not by quantiles of it: when most boundaries weaken, the least-weakened fifth still weakens and holds no gain class. boundary_clustering gives the lab pipeline''s fixed-threshold Gain, Loss and Robust labels against one reference sample.'
+methods: [replicates_are_the_unit]
+per: group
+recipe: boundary_per_boundary.py
+image: custardpy-3.6.1
+inputs:
+  tracks: insulation_track results of the samples (one resolution; made again at this measure's `window`, 500 kb on the bin grid by default, when given at another)
+  boundaries: the fixed boundary set (reference_boundaries of the reference condition, a chrom/start table such as boundary_consensus_retention classes.tsv rows, a chrom/position table, or one sample's result of another caller such as dihmm_domains, whose domains become boundaries by the gap rule)
+  design: optional TSV with sample, condition, unit, paired_control (the registry's sample facts; without it, units and registered pairs come with the tracks)
+inputs_at: {tracks: {window: {param: window, grid: resolution}}}   # tracks given at another window are made again at this measure's window on their bin grid
+outputs:
+  boundaries: {file: boundaries.tsv, columns: {effect: 'depth, condition minus reference: mean pair difference (paired) or difference of unit means (unpaired)', hodges_lehmann: Hodges-Lehmann shift (unpaired), n_units: independent units (pairs) behind it, test: 'sign_flip, rank_sum_units or none (why)', p: exact test, q_bh: BH over the boundaries of the contrast, p_floor: smallest p the design can give, n_up: units with a positive difference, n_down: negative}}
+  depth: {file: depth.tsv, columns: {'<sample>': insulation depth (-log2 score) at the boundary}}
+  summary: {file: summary.tsv, columns: {n_boundaries: tested, test: 'the tests of the contrast''s boundaries (sign_flip, rank_sum_units, or none and why)', n_q_at_or_below_alpha: 'boundaries with q <= alpha; empty where no boundary has a p', n_with_p: boundaries with a p, p_floor: the design's floor, family_cannot_pass: '1 when the floor is above alpha / (boundaries with a p): no boundary passes BH on its own', bh_needs_at_floor: 'ceil(p_floor x boundaries with a p / alpha): how many boundaries must reach the floor before BH passes any (Benjamini and Hochberg 1995 step-up arithmetic)', n_at_floor: boundaries whose p is the floor, median_effect: median over boundaries, n_effect_positive: boundaries with a positive effect, n_effect_negative: negative}}
+summary: {table: summary, columns: [condition, reference, design, p_counts, n_boundaries, test, n_with_p, n_q_at_or_below_alpha, p_floor, family_cannot_pass, bh_needs_at_floor, n_at_floor, median_effect, n_effect_positive, n_effect_negative]}
+readings:
+  main: {column: median_effect, table: summary, answers: 'the typical change in insulation depth at the boundaries of the set, condition minus reference (negative = weaker boundaries); per boundary in boundaries.tsv (effect, n_up, n_down)'}
+  beside:
+    - {column: n_q_at_or_below_alpha, table: summary, why_empty: test, answers: 'another question: which single boundaries pass the design''s test with BH over the boundaries of the contrast (boundaries.tsv, q_bh); the count moves with alpha, the number of units and the number of boundaries, so it is not the direction of the set. Empty where no boundary of the contrast has a p (test none: no units known, or fewer than min_units on a side): no boundary was tested, which is not 0 passed'}
+    - {column: n_effect_positive, table: summary, answers: 'boundaries with a positive effect of any size (deeper in the condition), tested or not: no size cut-off, so a boundary moved only by noise counts too; with n_effect_negative it gives the balance of the set, not how many boundaries changed. Counts of changed boundaries need a size cut-off on one score scale (boundary_clustering: the lab pipeline''s Gain, Loss and Robust at its own threshold and scale) or a test with enough units'}
+    - {column: n_effect_negative, table: summary, answers: 'boundaries with a negative effect of any size (weaker in the condition), tested or not: no size cut-off, as for n_effect_positive; not a count of boundaries that changed'}
+    - {column: bh_needs_at_floor, table: summary, answers: 'how many boundaries must all reach the design''s smallest p before BH passes any (n_at_floor did): above 1, no single boundary passes on its own'}
+problems:
+  - kind: design
+    when: 'n_with_p == 0'
+    object: contrasts
+    facts: [test, design, p_counts, n_boundaries]
+    means: 'no boundary of the contrast has a p (test gives why: no units known, or fewer than min_units units or pairs on a side), so no boundary was tested: n_q_at_or_below_alpha is empty, not 0 passed, and the call says nothing about which single boundaries change.'
+    action: 'give boundary_per_boundary_change design= (sample, condition, unit, paired_control) so each sample is placed in its unit, or read median_effect with n_effect_positive and n_effect_negative for the direction of the set; boundary_insulation_change tests one strength reading per sample at fixed boundaries'
+  - kind: design
+    when: 'family_cannot_pass > 0'
+    object: contrasts
+    facts: [p_floor, n_with_p, bh_needs_at_floor, n_at_floor, n_q_at_or_below_alpha]
+    means: 'the design''s smallest p (p_floor, set by the number of units or pairs) is above alpha divided by the number of boundaries tested, so BH passes a boundary only where at least bh_needs_at_floor boundaries all reach that smallest p (n_at_floor did, n_q_at_or_below_alpha passed). A count of 0 at q <= alpha is then the floor of this design, not evidence that no boundary changed.'
+    action: 'read median_effect with n_effect_positive and n_effect_negative (per boundary: effect, n_up, n_down in boundaries.tsv) for the direction of the set; boundary_insulation_change tests one strength reading per sample at fixed boundaries; a list of changed boundaries needs a design with more units'
+cost: {cores: 1, minutes_per_sample_100kb: 0.2}
+parameters:
+  window:
+    default: 500000
+    type: int
+    level: convention
+    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). cworld rounds every non-multiple up, so at other bin sizes the square here can be up to half a bin smaller than cworld''s (45 kb bins: 495 kb here, 540 kb in cworld). The measure owns the tracks'' window (inputs_at): an insulation_track result given at another window is made again at this one, as the same insulation_track jobs (cached and shared), and the run log entry says so; tracks given as tables at another window stop the job, which names the window'
+    alternatives: {200000: 'sub-domain-scale comparisons: the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
+    decision: 'Which square, and so which boundaries'' insulation. The depth at a boundary and its change follow the square (200 kb reads sub-domain insulation, 500 kb domain-scale insulation; Crane et al. 2015), and the test of a change can cross 0.05 between windows and resolutions. Take the scale the question asks about, give the window with every depth, and compare only at one window.'
+  reference_condition: {default: null, type: str, level: question, source: 'the control condition (required)'}
+  min_units:
+    default: 3
+    type: int
+    level: locked
+    source: 'replicates_are_the_unit: n <= 2 units (or pairs) on a side gives effects and directions, no p; a larger value asks for more units'
+  alpha: {default: 0.05, type: float, level: convention, source: 'Benjamini and Hochberg 1995 (the conventional false discovery rate)'}
+limits:
+  - The test reads depth at the reference condition's boundaries; a boundary absent from the set (gained in the treated condition) is not tested.
+  - With few units the floor exceeds most BH thresholds over hundreds of boundaries (family_cannot_pass, bh_needs_at_floor; a design problem in the call result); read n_up / n_down and the effects then.
+sources:
+  - Fisher R.A. 1935, The Design of Experiments (randomisation sign-flip test)
+  - Hodges J.L., Lehmann E.L. 1963, Ann Math Stat 34:598-611
+  - Benjamini Y., Hochberg Y. 1995, J R Stat Soc B 57:289-300
+  - Crane E. et al. 2015, Nature 523:240-244 (insulation-score boundaries)
+reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (image custardpy-3.6.1)
+depth_sensitive:
+  draws: 0
+  source: 'asked by the caller (library convention: no default draws for this measure)'
+  why_off: 'the test is over units, so depth noise enters as spread between units rather than as a shift'
+p_counts:
+  p: 'the design''s units (the p_counts column: registered units, registered pairs, or libraries when no unit is registered)'
+  q_bh: 'Benjamini-Hochberg over the boundaries of one contrast'

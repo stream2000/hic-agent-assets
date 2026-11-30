@@ -1,0 +1,66 @@
+name: expression_change_by_compartment_switch
+title: Expression change of genes in bins that switch compartment against genes in stable bins
+keywords: [object_association, compartments]
+question: 'Whether genes in bins that switch compartment between two conditions change expression more than genes in bins that keep it.'
+not_for: 'Expression by class in one condition: expression_by_compartment; a graded E1 change against expression change: feature_association.'
+says: >-
+  Whether genes in bins that switch compartment change their expression more than genes in bins that keep it: each
+  bin's class is the pair of signs of the two conditions' mean E1 (A-to-A, A-to-B, B-to-A, B-to-B), and the per-gene
+  change (a log2 fold change) of A-to-B genes is compared with A-to-A genes and B-to-A with B-to-B: n, medians,
+  means, differences, two-sided Mann-Whitney U and auc, and beside them p_perm and block intervals of median_difference and
+  auc (genomic_objects_not_independent). classes=consensus takes the classes every map of a condition agrees on.
+read_first:
+  - 'The reading is the effect, median_difference with its interval md_block_low/high. p (two-sided Mann-Whitney U of the per-gene change, switched genes against genes that keep the class) and p_perm (the switch-class track shifted along each chromosome, genes fixed; genomic_objects_not_independent) are read beside it: both count genes or positions of one comparison of the two conditions (the values hold one change per gene), so neither tests a difference between the conditions (replicates_are_the_unit).'
+  - 'With classes=sign a bin''s class is the sign of condition means, so bins with E1 near 0 flip with sampling noise and dilute the switch classes; classes=consensus keeps only bins every map of each condition agrees on (e1_concordance consensus_bins.tsv''s rule).'
+methods: [genomic_objects_not_independent, replicates_are_the_unit]
+per: group
+references: [arms]
+recipe: gene_classes.py
+image: custardpy-3.6.1
+inputs: {tracks: compartment_eigenvector results of both conditions, genes: 'a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand', values: 'optional: a table with id_column and value_column (the change)'}
+outputs:
+  tests: {file: tests.tsv, columns: {class_a: A-to-B or B-to-A, class_b: A-to-A or B-to-B, median_difference: median switched - median stable, auc: U / (n_a n_b), p: two-sided Mann-Whitney U (genes as units), z: 'Mann-Whitney z of the two classes (tie-corrected normal statistic of the U test)', p_perm: 'two-sided p of z against circular shifts of the class track (genes fixed), floor 2 / (permutations + 1)', perm_z_sd: 'sd of z over the shifts: above 1 = neighbour dependence widens the exchangeable null by that factor', md_block_low/md_block_high: '95 % interval of median_difference from resampling chromosome arms', auc_block_low/auc_block_high: 'the same for auc', n_blocks: 'arms (or chromosomes) holding genes of the two classes', perm_z_mean: 'mean z over the shifts',
+    median_abs_difference: 'median |change| of the switched genes minus that of the stable genes (the same genes, the size of the change whatever its direction)', auc_abs: 'auc of |change|', p_abs: 'Mann-Whitney p of |change| (genes as units)',
+    'n_a_consensus/n_b_consensus/median_difference_consensus/auc_consensus/p_consensus': 'the same test with classes=consensus (with classes=consensus the columns end _sign and hold classes=sign)'}}
+  gene_classes: {file: gene_classes.tsv}
+summary: {table: tests, columns: [class_a, class_b, n_a, n_b, median_difference, md_block_low, md_block_high, auc, auc_block_low, auc_block_high, p, p_perm, z, perm_z_mean, perm_z_sd, median_abs_difference, auc_abs, median_difference_consensus, auc_consensus, n_a_consensus]}
+readings:
+  change: true                    # every reading is a switched-minus-stable difference: their signs are compared
+  main: {column: median_difference, table: tests, answers: 'whether switched genes change in the direction of the switch more than genes that keep the class (signed change; A-to-B against A-to-A, B-to-A against B-to-B): the effect to lead with, its 95 % interval md_block_low/high'}
+  beside:
+    - {column: median_difference_consensus, table: tests, answers: 'the same with switches every map of each condition agrees on (bins with E1 near 0 that flip with sampling noise left out)', differs_by: 'class rule (sign of the condition means, or replicate consensus)'}
+    - {column: median_abs_difference, table: tests, answers: 'whether switched genes change more in either direction (size of the change): another question than the signed reading, not a check of it'}   # not a fork: its sign is not compared with the main reading's
+    - {column: p, table: tests, answers: 'Mann-Whitney over genes: whether, in the one change per gene of this call''s values (one comparison of the two conditions), switched genes differ from genes that keep the class. Genes are the units, so it describes this comparison; it is not a test of a difference between the conditions, which needs three or more units a side of the libraries behind the values'}
+    - {column: p_perm, table: tests, answers: 'the same with the switch track shifted along each chromosome (positions kept): whether that difference is beyond what the layout of the genome gives, within this one comparison; not a test between the conditions either'}
+p_counts:
+  p: 'genes, taken as independent (the field''s usual test)'
+  p_perm: 'circular shifts of the switch-class track along each chromosome (permutations), not biological units'
+cost: {cores: 1, minutes_per_group: 0.5}
+parameters:
+  mode: {default: by_switch, choices: [by_switch], level: locked, source: this measure}
+  classes:
+    default: sign
+    choices: [sign, consensus]
+    level: convention
+    source: 'sign of the complete-replicate mean E1 of each condition (Lieberman-Aiden et al. 2009 sign convention)'
+    decision: 'Which bins count as switched. The sign of the condition means counts bins with E1 near 0 that flip with sampling noise; consensus keeps the switches every map agrees on. The expression reading can differ between the two; both are in every job (median_difference and median_difference_consensus).'
+    alternatives: {consensus: 'A or B only where every map of the condition agrees (e1_concordance consensus_bins.tsv; a one-map condition takes its sign): switches that replicate, without bins near E1 = 0 that flip with sampling noise'}
+  reference: {default: null, type: str, level: question, source: the reference condition}
+  condition: {default: null, type: str, level: question, source: the compared condition}
+  value_column: {default: value, type: str, level: question, source: "the column of the values table (or the genes table) with the per-gene number: TPM, RPKM, log2FoldChange ..."}
+  id_column: {default: gene_id, type: str, level: convention, source: "gene id column joining genes and values (a version suffix is ignored when needed)"}
+  track_column: {default: E1, type: str, level: convention, source: compartment_eigenvector output (or the label column of a class table)}
+  permutation:
+    default: circular_shift
+    choices: [circular_shift, none]
+    level: convention
+    source: 'genomic_objects_not_independent (regioneR-style circular shift): the switch-class track rotated along each chromosome by one random offset per draw, genes fixed'
+    alternatives: {none: 'only the gene-level p (genes as exchangeable): a description; on a genome-wide table it is optimistic'}
+  bootstrap_blocks: {default: arms, choices: [arms, chrom], level: convention}
+  permutations: {default: 1000, type: int, level: convention}
+  seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and the block resamples, for reproducibility only'}
+limits:
+  - p_perm compares the two classes with what any two classes of the same layout give, not only within the starting class.
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293
+reference: compared with a direct run of cooltools 0.7.0, edgeR 4.8.2, regioneR 1.42.0 (images hicagent-assets, regioner-1.42.0)

@@ -1,0 +1,61 @@
+name: reference_boundaries
+title: Fixed boundaries and domains of one condition's pooled map
+keywords: [domains_and_boundaries]
+question: 'One fixed set of boundaries and domains (one condition''s pooled map) on which every sample is read, so all are measured at the same positions.'
+not_for: 'Whether those boundaries are shared or how they changed: boundary_consensus_retention, tadcompare_boundary_classes.'
+says: >-
+  One fixed set of boundaries: the calls of one condition's pooled map (raw counts summed and rebalanced; one
+  member: its own map) by insulation_track's rule, and the domains between adjacent calls.
+  boundary_insulation_change, boundary_per_boundary_change and domain_strength read every sample at this set.
+read_first:
+  - 'Its members read high at the set (it was selected on their own dips): read a member''s depth at it as self-called, and prefer the held-out reading of boundary_insulation_change. Which maps make the set is a choice: the reference condition''s asks how its boundaries fare elsewhere and favours it; the maps of every compared condition (samples=) give positions no one condition selected.'
+  - 'The pooled map is deeper than a replicate, so it calls more, weaker boundaries than one replicate under the same rule.'
+methods: [selected_on_the_same_data]
+per: group
+recipe: reference_boundaries.py
+image: custardpy-3.6.1
+inputs: {maps: the reference condition's maps (samples=...)}
+outputs:
+  boundaries: {file: boundaries.tsv, columns: {strength: boundary strength, evaluable: as insulation_track, called_on: the pooled members}}
+  domains: {file: domains.tsv, columns: {start: a boundary start, end: the next boundary start}}
+  track: {file: track.tsv, columns: {log2_insulation_score: the pooled map's track}}
+summary: null
+cost: {cores: 8, minutes_per_sample_100kb: 2}
+parameters:
+  resolution:
+    default: nearest
+    nearest: {target: 25000}
+    type: int
+    level: question
+    source: 'as insulation_track: the resolution every member stores that is nearest 25 kb, the finer one on a tie; give the comparison measures tracks of the same layer'
+  window:
+    default: 500000
+    type: int
+    level: convention
+    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). cworld rounds every non-multiple up, so at other bin sizes the square here can be up to half a bin smaller than cworld''s (45 kb bins: 495 kb here, 540 kb in cworld). The pooled map is read at this window; give the comparison measures tracks of the same window'
+    alternatives: {200000: 'sub-domain-scale comparisons: the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
+    decision: 'Which square, and so which boundaries. A 200 kb square also calls boundaries inside domains, so its boundary and shared counts run well above a 400-520 kb square''s, while the order between conditions can hold. 500 kb reads domain-scale boundaries (Crane et al. 2015). Take the scale the question asks about, give the window with every count and share, and compare counts only at one window.'
+  chroms: {default: autosomes, type: str, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as insulation_track}
+  weight: {default: weight, type: str, level: convention, source: 'the members'' stored ICE weights; the pooled map is balanced into weight'}
+  balance_scope:
+    default: stored
+    choices: [stored, cis-only]
+    level: convention
+    source: >-
+      stored: the map's stored ICE weights (cooler balance; Imakaev et al. 2012), recovered once per map by hicrun
+      (map_weights) when unusable or unconverged: with the recorded settings; then genome-wide with the contigs outside
+      the nuclear chromosomes masked and up to 1000 iterations; then per chromosome (cooler balance --cis-only). The
+      run log entry names each recovered map and the scope read
+    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only). hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; the run log entry says so'}
+  ignore_diags: {default: 2, type: int, level: locked, source: as insulation_track}
+  threshold: {default: Li, type: str, level: convention, source: as insulation_track}
+  support_fraction: {default: 0.66, type: float, level: convention, source: as insulation_track}
+  crane_flank_bp: {default: 100000, type: int, level: locked, source: as insulation_track}
+  crane_min_strength: {default: 0.1, type: float, level: locked, source: as insulation_track}
+  max_iters: {default: 2000, type: int, level: convention, source: 'cooler balance --max-iters for a deep pooled map (as compartment_baseline)'}
+limits:
+  - 'The set is selected on the pooled members'' own dips: depth read at it on those members is biased upward (selected_on_the_same_data); boundary_insulation_change gives the held-out depth beside it.'
+sources:
+  - Crane E. et al. 2015, Nature 523:240-244
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooler merge and balance, cooltools insulation)
+reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (image custardpy-3.6.1)

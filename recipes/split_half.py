@@ -1,0 +1,120 @@
+"""compartment_split_half: within-map reproducibility of one map's A/B reading. The map's read pairs are split at random
+into two halves (_split: binomial thinning of every cis pixel, each half ICE-balanced per chromosome like the source);
+E1 is computed on each half with the compartment_eigenvector routine and parameters; the halves' signs are compared
+bin by bin; and the saddle is read held out (classes from one half's E1, contacts of the other half) beside the
+in-sample saddle of each half (classes and contacts from the same half).
+
+Inputs: map (cooler URI); genes and peaks optional (orientation gene_density / peaks, as compartment_eigenvector).
+References: gc, arms. Params: the compartment_eigenvector parameters (chroms, view, orientation, weight, n_eigs, axis,
+ignore_diags, clip_percentile), the compartment_strength grouping (n_groups, qrange, corner_fraction, min_diag) and
+seed.
+
+Outputs: halves.tsv (chrom start end E1_half1 E1_half2: each half's E1 per bin); split.tsv (one row: sign_agreement,
+bins_compared, heldout_strength = mean of half1->half2 and half2->half1, the two directions, insample_strength = mean
+of each half read on its own classes, contacts per half, seed); by_chrom.tsv (per chromosome: sign agreement, bins,
+held-out and in-sample strength from the sum of the chromosome's regions' saddles); by_extent.tsv (held-out and
+in-sample strength at the corner extents of compartment_strength strength_by_extent);
+by_distance.tsv (the same over all cis distances and in each decade band, as strength_by_distance). Files half1 and half2: the
+balanced halves (cooler), for any later reading that needs discover-on-one-half, read-on-the-other."""
+import cooler
+import numpy as np
+import pandas as pd
+
+from _compartment import eigenvector
+from _hic import Timer, read_job, select_chroms, write_result
+from _saddle import saddle_tables
+from _split import sign_agreement, split_balanced
+
+SADDLE_KEYS = ('chroms', 'view', 'n_groups', 'qrange', 'corner_fraction', 'min_diag')
+
+
+def _strength(path, track, p, arms):
+    """(genome strength, {chrom: strength}, {(corner_fraction, corner_bins): strength}, {(band, low_bp, high_bp):
+    strength}) of the map at
+    `path` grouped by `track` (column E1): the last two from strength_by_extent and strength_by_distance."""
+    sp = {k: p[k] for k in SADDLE_KEYS}
+    sp.update(weight='weight', classes='corners', distance_bands=[], track_column='E1', grouping='split-half')
+    tables, _, _ = saddle_tables(cooler.Cooler(path), track, sp, arms)
+    by_chrom, extent, distance = tables['by_chrom'], tables['strength_by_extent'], tables['strength_by_distance']
+    return (float(tables['strength']['strength'].iloc[0]),
+            dict(zip(by_chrom['chrom'], by_chrom['strength'])) if len(by_chrom) else {},
+            dict(zip(zip(extent['corner_fraction'], extent['corner_bins']), extent['strength'])),
+            dict(zip(zip(distance['band'], distance['low_bp'], distance['high_bp']), distance['strength'])))
+
+
+def _by(key_names, held, insample):
+    """Rows of held-out (mean of both directions, and each) and in-sample strength (mean of both halves) per key."""
+    (h12, h21), (i11, i22) = held, insample
+    return pd.DataFrame([{**dict(zip(key_names, key)), 'heldout_strength': np.nanmean([h12[key], h21[key]]),
+                          'heldout_strength_1to2': h12[key], 'heldout_strength_2to1': h21[key],
+                          'insample_strength': np.nanmean([i11[key], i22[key]])} for key in h12])
+
+
+def main():
+    job, out = read_job()
+    p = dict(job['params'])
+    timer = Timer()
+    clr = cooler.Cooler(job['inputs']['map'])
+    weight = str(p['weight'])
+    if weight.upper() == 'NONE' or weight not in clr.bins().columns:
+        raise ValueError(f'compartment_split_half splits read counts and balances each half like the source weight; the '
+                         f'map has no {weight!r} column (weight NONE reads stored values, which cannot be split into '
+                         'read halves)')
+    chroms = select_chroms(clr, p['chroms'])
+    paths, counts, converged, kw = split_balanced(clr, chroms, int(p['seed']), out, weight=weight,
+                                                  nproc=int(job.get('nproc', 1)))
+    tracks, half_facts, notes = [], [], []
+    for i, path in enumerate(paths, 1):
+        half = cooler.Cooler(path)
+        flags = converged.get(i) or []
+        bad = [c for c, ok in zip(half.chromnames, flags) if not ok and c in chroms] if flags else []
+        e1p = dict(p, weight='weight')
+        table, facts, e_notes, summary = eigenvector(half, e1p, job['references'], job['inputs'].get('genes'),
+                                                     bad_chroms=bad, peaks_path=job['inputs'].get('peaks'))
+        tracks.append(table[['chrom', 'start', 'end', 'E1']].copy())
+        half_facts.append({'half': i, 'contacts': sum(c[f'half{i}'] for c in counts.values()),
+                           'ice_nonconverged': bad, 'median_gc_rho': summary.get('median_gc_rho'),
+                           'regions_weak': summary.get('regions_weak'), 'regions_off_axis': summary.get('regions_off_axis')})
+        # the regions whose axis is weakly oriented or off-axis on a half (the eigenvector's own notes on GC rho)
+        notes += [f'half {i}: {n}' for n in e_notes if 'below 0.2' in n or 'follows' in n][:2]
+    halves = tracks[0].rename(columns={'E1': 'E1_half1'}).merge(
+        tracks[1].rename(columns={'E1': 'E1_half2'}), on=['chrom', 'start', 'end'], how='outer')
+    order = {ch: k for k, ch in enumerate(chroms)}
+    halves = (halves.assign(_order=halves.chrom.map(order)).sort_values(['_order', 'start'])
+              .drop(columns='_order').reset_index(drop=True))
+    halves.to_csv(out / 'halves.tsv', sep='\t', index=False, float_format='%.10g')
+    agreement, n_bins = sign_agreement(halves['E1_half1'], halves['E1_half2'])
+    arms = job['references'].get('arms')
+    h12, c12, e12, d12 = _strength(paths[1], tracks[0], p, arms)     # classes from half 1, contacts of half 2
+    h21, c21, e21, d21 = _strength(paths[0], tracks[1], p, arms)
+    i11, ci11, ei11, di11 = _strength(paths[0], tracks[0], p, arms)  # in-sample: classes and contacts from one half
+    i22, ci22, ei22, di22 = _strength(paths[1], tracks[1], p, arms)
+    _by(['corner_fraction', 'corner_bins'], (e12, e21), (ei11, ei22)).to_csv(
+        out / 'by_extent.tsv', sep='\t', index=False, float_format='%.6g')
+    _by(['band', 'low_bp', 'high_bp'], (d12, d21), (di11, di22)).to_csv(
+        out / 'by_distance.tsv', sep='\t', index=False, float_format='%.6g')
+    row = {'sign_agreement': agreement, 'bins_compared': n_bins,
+           'heldout_strength': np.nanmean([h12, h21]), 'heldout_strength_1to2': h12, 'heldout_strength_2to1': h21,
+           'insample_strength': np.nanmean([i11, i22]), 'contacts_half1': half_facts[0]['contacts'],
+           'contacts_half2': half_facts[1]['contacts'], 'seed': int(p['seed'])}
+    pd.DataFrame([row]).to_csv(out / 'split.tsv', sep='\t', index=False, float_format='%.6g')
+    per = []
+    for chrom in chroms:
+        one = halves[halves.chrom == chrom]
+        a, n = sign_agreement(one['E1_half1'], one['E1_half2'])
+        per.append({'chrom': chrom, 'sign_agreement': a, 'bins_compared': n,
+                    'heldout_strength': np.nanmean([c12.get(chrom, np.nan), c21.get(chrom, np.nan)]),
+                    'insample_strength': np.nanmean([ci11.get(chrom, np.nan), ci22.get(chrom, np.nan)])})
+    pd.DataFrame(per).to_csv(out / 'by_chrom.tsv', sep='\t', index=False, float_format='%.6g')
+    facts = {'chroms': chroms, 'seed': int(p['seed']), 'balance': kw, 'counts_by_chrom': counts, 'halves': half_facts,
+             'sign_agreement': agreement, 'bins_compared': n_bins, 'seconds': timer.seconds(),
+             'tool': 'binomial thinning of cis pixels (numpy PCG64); each half cooler balance --cis-only with the source '
+                     'filter settings; E1 by cooltools eigs_cis per region (compartment_eigenvector routine); saddle by '
+                     'the compartment_strength routine (cooltools 0.7.0 expected_cis + saddle)'}
+    write_result(job, tables={'split': out / 'split.tsv', 'halves': out / 'halves.tsv', 'by_chrom': out / 'by_chrom.tsv',
+                              'by_extent': out / 'by_extent.tsv', 'by_distance': out / 'by_distance.tsv'},
+                 files={'half1': paths[0], 'half2': paths[1]}, facts=facts, notes=notes)
+
+
+if __name__ == '__main__':
+    main()
