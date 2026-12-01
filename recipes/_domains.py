@@ -6,6 +6,9 @@ Functions:
                          between adjacent boundary starts within a view region, the two ends excluded (the rules
                          domain_strength uses)
 - `incident_sums`        Krijger 2016 domain score, each domain on its own bins
+- `CisPixels`, `diagonal_expected`, `block_oe`, `chrom_blocks`  one read of a chromosome's pixels for the domain
+                         measures: the cis expected (equal to cooltools expected_cis) and the O/E sums and pixel counts
+                         of domain blocks (equal to the dense region matrix's)
 - `rescaled_block`       the domain block of a coolpup.py rescaled pileup
 - `corner_pairs`         Rao 2014 / Rao 2017 corner rule
 
@@ -104,8 +107,100 @@ def bin_span(start, end, size, offset=0):
     return start // size - offset, -(-end // size) - offset
 
 
-def expected_curve(exp, region_name, n):
-    return exp.loc[exp.region1 == region_name].set_index('dist')['balanced.avg'].reindex(range(n)).to_numpy()
+class CisPixels:
+    """One chromosome's stored upper-triangle pixels read once (cooler's sparse fetch: the balanced value as cooler's
+    matrix gives it, divisive weights inverted; no pandas join), and its bins' weights. Serves the cis expected, the
+    O/E blocks and the domain score of the domain measures from the one read (each read the chromosome again before,
+    and the expected was cooltools' own pass over the pixels)."""
+
+    def __init__(self, clr, chrom, weight):
+        self.offset = int(clr.offset(chrom))
+        self.n = int(clr.extent(chrom)[1]) - self.offset
+        w = clr.bins().fetch(chrom)[weight].to_numpy(dtype=float) if weight else np.ones(self.n)
+        self.good = np.isfinite(w)
+        m = clr.matrix(balance=weight or False, sparse=True).fetch(chrom).tocoo()
+        keep = m.col >= m.row
+        self.i, self.j, self.v = m.row[keep].astype(np.int64), m.col[keep].astype(np.int64), m.data[keep].astype(float)
+
+    def region(self, lo, hi):
+        """(i, j, value, good) of the pixels with both bins in [lo, hi) (chromosome bins), counted from lo."""
+        keep = (self.i >= lo) & (self.j < hi)
+        return self.i[keep] - lo, self.j[keep] - lo, self.v[keep], self.good[lo:hi]
+
+
+def diagonal_expected(i, j, v, good, ignore_diags, own=None):
+    """cooltools 0.7.0 expected_cis (smooth off) of one view region, `balanced.avg` per diagonal d = 0 .. n - 1: the sum
+    of the balanced values on the diagonal (NaN skipped) over n_valid, the positions whose two bins both have a weight
+    (cooltools: n_total minus count_bad_pixels_per_diag); NaN below ignore_diags. `own`: the region's bins whose pixels
+    enter the sum; cooltools gives a bin that straddles two view regions to the later one (assign_supports) while
+    counting it in both regions' n_valid. check_domain_block_oe holds it equal to cooltools.expected_cis."""
+    n = len(good)
+    d = j - i
+    finite = np.isfinite(v) if own is None else np.isfinite(v) & own[i] & own[j]
+    total = np.bincount(d[finite], weights=v[finite], minlength=n)[:n]
+    g = good.astype(np.int64)
+    n_valid = np.convolve(g[::-1], g)[n - 1:]                   # good pairs at offset 0 .. n - 1
+    with np.errstate(invalid='ignore', divide='ignore'):
+        avg = total / n_valid
+    avg[:int(ignore_diags)] = np.nan
+    return avg
+
+
+def block_oe(i, j, v, good, min_diag, expected, blocks):
+    """Per block ((row_lo, row_hi), (col_lo, col_hi)) in bins of one view region (pixels counted from its first bin, as
+    CisPixels.region gives them): (sum, n) of the finite O/E values of its pixels (i, j) with j - i >= min_diag, the
+    map's zeros counted, exactly as the dense region matrix divided by `expected` at the pixel's diagonal reads them;
+    no dense matrix is made. A position counts when both bins have a finite weight and the expected at its diagonal is
+    finite and not 0 (a stored pixel there gives a finite O/E, an unstored one 0); the sum adds the stored pixels' O/E."""
+    import scipy.sparse as sp
+    n = len(good)
+    e = np.asarray(expected, dtype=float)[:n]
+    ok = np.isfinite(e) & (e != 0)
+    d = j - i
+    keep = (d >= min_diag) & (d >= 0) & np.isfinite(v)
+    i, j, d, v = i[keep], j[keep], d[keep], v[keep]
+    keep = ok[d]
+    oe = sp.csr_matrix((v[keep] / e[d[keep]], (i[keep], j[keep])), shape=(n, n))
+    usable = np.r_[ok, False]
+    out = []
+    for (r0, r1), (c0, c1) in blocks:
+        r0, r1, c0, c1 = max(r0, 0), min(r1, n), max(c0, 0), min(c1, n)
+        if r1 <= r0 or c1 <= c0:
+            out.append((0.0, 0))
+            continue
+        # pairs of good bins at each offset j - i: offsets c0 - r1 + 1 .. c1 - 1 - r0
+        pairs = np.convolve(good[r0:r1][::-1].astype(np.int64), good[c0:c1].astype(np.int64))
+        offset = np.arange(len(pairs)) + (c0 - r1 + 1)
+        take = (offset >= min_diag) & (offset >= 0)
+        count = int(pairs[take][usable[np.minimum(offset[take], n)]].sum())
+        out.append((float(oe[r0:r1, c0:c1].sum()), count))
+    return out
+
+
+def chrom_blocks(clr, chroms, view, weight, ignore_diags, blocks_of):
+    """Per chromosome of `chroms` with a view region: (chrom, CisPixels, {region name: [(sum, n), ...]}), the chromosome
+    read once, each region's expected from its pixels (diagonal_expected) and its blocks' O/E sums (block_oe).
+    blocks_of(region row, first bin of the region on its chromosome) gives the region's blocks in region bins (none:
+    the region is skipped). One chromosome's pixels are held at a time."""
+    size = int(clr.binsize)
+    for chrom in chroms:
+        regions = view[view.chrom == chrom]
+        if not len(regions):
+            continue
+        px = CisPixels(clr, chrom, weight)
+        owner = np.full(px.n, -1)                       # the last view region over each bin (cooltools assign_supports)
+        for k, region in enumerate(regions.itertuples()):
+            owner[region.start // size:min(-(-region.end // size), px.n)] = k
+        sums = {}
+        for k, region in enumerate(regions.itertuples()):
+            lo, hi = region.start // size, min(-(-region.end // size), px.n)
+            blocks = blocks_of(region, lo)
+            if not blocks:
+                continue
+            i, j, v, good = px.region(lo, hi)
+            e = diagonal_expected(i, j, v, good, ignore_diags, owner[lo:hi] == k)
+            sums[region.name] = block_oe(i, j, v, good, ignore_diags, e, blocks)
+        yield chrom, px, sums
 
 
 def nested(dom):
@@ -119,20 +214,17 @@ def nested(dom):
 
 # ------------------------------------------------------------------------------------------------- domain score
 
-def incident_sums(clr, chrom, spans, weight, min_diag):
+def incident_sums(clr, chrom, spans, weight, min_diag, pixels=None):
     """Per domain (bin spans [lo, hi) on one chromosome): (inside, touching, n_valid) of the balanced cis pixels of the
     whole chromosome, upper triangle with j - i >= min_diag, finite values, each pixel once. inside = pixels with both
     bins in the domain; touching = pixels with at least one bin in it (row sums + column sums - inside). Each domain
-    is read on its own bins, so nested domains are scored correctly."""
+    is read on its own bins, so nested domains are scored correctly. `pixels`: the chromosome's CisPixels when the
+    caller has read them already."""
     import scipy.sparse as sp
-    offset = clr.offset(chrom)
-    n = clr.extent(chrom)[1] - offset
-    px = clr.matrix(balance=weight, as_pixels=True).fetch(chrom)
-    i = px.bin1_id.to_numpy() - offset
-    j = px.bin2_id.to_numpy() - offset
-    v = px.balanced.to_numpy(dtype=float)
-    keep = (j - i >= min_diag) & np.isfinite(v)
-    i, j, v = i[keep], j[keep], v[keep]
+    px = pixels if pixels is not None else CisPixels(clr, chrom, weight)
+    n = px.n
+    keep = (px.j - px.i >= min_diag) & np.isfinite(px.v)
+    i, j, v = px.i[keep], px.j[keep], px.v[keep]
     m = sp.csr_matrix((v, (i, j)), shape=(n, n))
     ones = sp.csr_matrix((np.ones_like(v), (i, j)), shape=(n, n))
     rows = np.asarray(m.sum(axis=1)).ravel()

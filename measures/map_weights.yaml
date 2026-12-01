@@ -34,6 +34,7 @@ parameters:
       compartment_eigenvector balance_scope stored). cis-only: per-chromosome ICE whatever the stored scope (cooler
       balance --cis-only), asked by hicrun for every compared map when one of them has only cis-only weights.
     alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only), so that compared maps share one balancing when one of them has only cis-only weights; trans values are then not balanced'}
+    decision: 'Which balancing: genome-wide (stored, or recovered genome-wide) or per chromosome. Cis values move a little between the two (cis-only equalizes each chromosome''s rows within it, genome-wide over the genome); trans readings need genome-wide weights. Compared maps are read on one balancing, so one map with only cis-only weights sets cis-only for all; give the scope with values that depend on it.'
 limits:
   - A cis-only weight balances cis contacts only; trans readings refuse it.
   - The masked contigs (chrY, chrM, unplaced) get no weight on a masked genome-wide recovery.

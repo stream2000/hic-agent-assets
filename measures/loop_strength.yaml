@@ -2,39 +2,34 @@ name: loop_strength
 title: Loop strength at a fixed loop set (centre O/E, donut, APA P2LL)
 keywords: [loops]
 question: 'How strong the loops of one fixed set are in each map: the aggregate centre over expected, against the donut and the lower left.'
-not_for: 'Which loops are called again (loop_retention) or how far strength came back after a washout (loop_recovery).'
+not_for: 'Which loops are called again (loop_retention), how far strength came back after a washout (loop_recovery), or which loops weaken or strengthen one by one and what share (object_change: a fold or a count test per loop).'
 says: >-
   On one fixed set of loops (a BEDPE file: loops called on a reference sample, a published set, or the union of calls),
   every map is piled up the same way at the centre_window x centre_window central pixels, against the map's own
-  unsmoothed per-chromosome cis expected at that distance. A map's center_oe is the aggregate of the pileup over the
-  loops whose centre is valid in every map (common support): summed balanced observed over summed expected, as Juicer
-  APA and coolpup.py aggregate, so each loop weighs by its expected count and a long loop with an expected near zero
-  cannot carry it. center_oe_median is the median of the per-loop centre O/E beside it. 1 = the average contact at
-  that distance; higher = a stronger point enrichment. Beside it,
-  readings against the loop's own surroundings: the centre over shifted controls (both anchors moved together by
-  100 kb-1 Mb, coolpup.py), the loop over its HiCCUPS donut (center_over_donut) and Juicer APA's peak to lower left
-  (apa_p2ll, on the summed balanced observed windows), and the same centre pixels as a share of the whole map
-  (scaled_contacts: every map scaled to one total, which keeps a decay change that center_oe divides out). When the loops table names its callers (reference_loops),
-  each map is also read on the loops other samples called (held out). The per-map columns go to compare.
+  unsmoothed per-chromosome cis expected. A map's center_oe is the pileup aggregate over the loops whose centre is
+  valid in every map: summed balanced observed over summed expected (Juicer APA, coolpup.py), so a long loop with an
+  expected near zero cannot carry it; 1 = the average contact at that distance. The readings beside it set the loop
+  against its own surroundings, another window, another loop set and another normalization. Named classes of loops
+  (Up and Down loops, loops by anchor class) are read side by side in the same call. The per-map columns go to
+  compare.
 read_first:
   - 'Per-loop change with an edgeR test per loop (weakened and strengthened loops, paired by donor when the registry pairs them, and their share with an anchor in a region set): object_change(objects=<the loops, e.g. a reference_loops union>, resolution=<the calls'' bin size>, reference_condition=...).'
-  - 'Loops called on one condition favour it (they were chosen where it was high): a drop in the other conditions is partly selection. Read the held_out_* columns (each map on loops another sample called; self_called marks a map read at its own calls) and measure the union of the conditions'' calls (reference_loops set=union) beside the reference set.'
-  - 'center_oe is the pileup aggregate (summed observed / summed expected), not the mean of per-loop ratios: a loop tens of Mb long has an expected near zero and a per-loop O/E in the hundreds, which carried the former plain mean (center_oe_loop_mean, in summary.tsv). center_oe_median is the per-loop median.'
-  - 'center_oe moves with the expected at loop distances (cohesin depletion changes the decay); center_over_donut is against the loop''s own neighbourhood.'
+  - 'Loops called on one condition favour it: a drop in the other conditions is partly selection. With callers in the loops table (reference_loops) read the loop sets (the across line, held_out_center_oe), and measure the union of the conditions'' calls (reference_loops set=union) beside the reference set.'
 readings:
   main: {column: center_oe, answers: 'the loops'' point enrichment over each map''s own expected at their distance, the pileup aggregate (Juicer APA and coolpup.py): how much more the anchors contact each other than other loci at that distance'}
   beside:
     - {column: center_over_donut, answers: 'the loop centre over its HiCCUPS donut (Rao et al. 2014): the loop against its own neighbourhood; when the decay or the domain around the loop changes, center_oe moves with it and this does not, so the two can have opposite signs', differs_by: 'background (the loop''s donut)'}
     - {column: apa_p2ll, answers: 'Juicer APA peak to lower left (Durand et al. 2016) on the summed observed windows: the APA score, against the window corner nearer the diagonal', differs_by: 'background (the APA lower-left corner)'}
-    - {column: held_out_center_over_donut, answers: 'center_over_donut on the loops other samples called (needs a loops table with callers, reference_loops): free of the selection that favours the sample whose calls make the set; empty with a plain BEDPE', differs_by: 'loop set (loops other samples called)', of: center_over_donut}
-    - {column: held_out_center_oe, answers: 'center_oe on the loops other samples called (empty with a plain BEDPE)', differs_by: 'loop set (loops other samples called)'}
+    - {column: center_oe_pixel, answers: 'whether the called loop point itself changed: center_oe at the single centre pixel of the same loops, aggregated the same way (Juicer APA reads one centre pixel); center_oe (3 x 3) asks whether the loop within one bin of it did. Where the pixel holds the aggregate''s peak the two read one dot, the window with its flanks, so a change reads larger here; where it is below its neighbours the contacts sit beside the called pixel and the two read different things. The line On these data under the main reading says which holds on these maps (center_pixel_over_ring). Missing when center_window is 1 (center_oe is then this reading)', differs_by: 'window (the single centre pixel, or center_window x center_window pixels)', of: center_oe}
+    - {column: held_out_center_oe, answers: 'center_oe on the loops other samples called (needs callers in the loops table, reference_loops): whether a map is favoured by its own calls; each map is read on the other samples'' calls (a map that called none, on every caller''s), so two maps'' held-out values are over different loops: compare maps on one set with the across line (by_set.tsv)', differs_by: 'loop set (loops other samples called)'}
     - {column: scaled_contacts, answers: 'the same centre pixels as balanced contacts with every map scaled to one total (scaled_total balanced cis contacts; van Ruiten et al. 2022, the main reading of loop_anchor_pair_contacts): whether more of each map''s contacts fall on the loops, a change of the contact decay included; center_oe divides that change out, so the two can have opposite signs', differs_by: 'normalization (each map''s own distance expected, or one total for every map)'}
+  across:
+    - {table: by_set, column: center_oe, by: loop_set, at: all, differs_by: 'loop set (one caller''s loops, one class, or the whole set)', answers: 'center_oe of every map on one loop set beside the whole set (all): on one caller''s loops (a loops table with callers, reference_loops), every map is read on the same loops, so two maps compared on loops neither called are free of the selection and the caller is favoured there (own_calls 1); on a class (classes), the class''s strength in each map, so a class can be set against another in one map (whether it is already strong before a change) as well as across maps'}
 problems:
   - kind: left out
     when: 'n_loops_left_out > 0'
     object: loops
-    count: n_loops_left_out
-    facts: [n_loops_given, n_loops, n_eligible]
+    facts: [n_loops_left_out, n_loops_given, n_loops, n_eligible]
     means: 'of the distinct loops given, n_loops are cis on the analysed chromosomes within the distance range and n_eligible of them have a centre finite in every map; every reading is over those n_eligible (CARD.md gives the count per filter)'
     action: 'min_distance= / max_distance= widen the range; loops.tsv lists the loops measured'
 methods: [selected_on_the_same_data, depth_dependent_readings]
@@ -42,15 +37,15 @@ pools: n_eligible
 per: group
 recipe: loop_strength.py
 image: custardpy-3.6.1
-inputs: {maps: the samples' balanced maps (one resolution), loops: 'a BEDPE file of loops (first six columns chrom1 start1 end1 chrom2 start2 end2; header and # lines skipped)'}
+inputs: {maps: the samples' balanced maps (one resolution), loops: 'a BEDPE file of loops (first six columns chrom1 start1 end1 chrom2 start2 end2; header and # lines skipped)', classes: "named files {class: BEDPE path}, optional: loop classes measured with loops and read side by side on every map (by_set.tsv holds the whole set and the classes; each caller's loops are read by a call without classes). Under the main reading, first: where each class sits against every loop in each map (below or above by its block interval), then the classes' order. Classes made by a set of regions (loops with an anchor in them, the others) read how each class changes on average; the other way round, whether the loops that weakened one by one touch the regions more than those that strengthened, is object_change objects= then anchor_overlap loops_at_sites on its decreased.tsv and increased.tsv"}
 references: [arms]
 outputs:
-  summary: {file: summary.tsv, columns: {held_out_center_over_donut: 'with callers named: centre over donut on the loops of each other caller (as center_over_donut), mean over those callers', held_out_center_oe: 'the same for center_oe', held_out_callers: the callers averaged over, held_out_self_called: 'true when the map is the only caller (read at its own calls)', self_called: the map called some of the loops, center_oe: 'aggregate over eligible loops: summed balanced observed / summed expected at their centre pixels (Juicer APA, coolpup.py --not_ooe)', center_oe_median: median over eligible loops of the loop's centre O/E, center_oe_loop_mean: 'plain mean of the per-loop centre O/E (the former main reading; loops with an expected near zero can carry it)', n_loops: loops measured after the distance filter, n_eligible: loops whose centre is finite in every map, center_oe_shifted_control: 'aggregate centre O/E of the shifted controls (summed observed / summed expected)', center_oe_over_shifted_control: center_oe over it, donut_oe: 'aggregate O/E of the HiCCUPS donut over loops with a donut in every map', center_over_donut: 'aggregate centre O/E / aggregate donut O/E over the same loops', center_over_donut_median: median over those loops of the loop's centre O/E / its donut O/E, center_over_donut_loop_mean: 'mean centre O/E / mean donut O/E (the former reading)', donut_oe_loop_mean/center_oe_shifted_control_loop_mean/center_oe_over_shifted_control_loop_mean: 'the former plain-mean readings of the donut and the shifted controls', apa_p2ll: Juicer APA peak to lower left of the summed balanced observed windows, n_p2ll: loops in the APA (at least 30 bins apart), scaled_contacts: 'mean balanced contacts per centre pixel of the eligible loops, scaled to scaled_total balanced cis contacts (as loop_anchor_pair_contacts)', balanced_cis_total: the map's balanced cis contacts on the analysed chromosomes, n_scaled_pixels: centre pixels in scaled_contacts, n_loops_given: 'distinct loops given (before the distance filter)', n_loops_left_out: 'n_loops_given less n_eligible'}}
-  values: {file: values.tsv, columns: {feature_id: coordinate identity of the loop, center_oe: the loop's mean centre O/E (missing outside the common support), center_obs/center_exp: 'summed balanced observed and expected at its centre pixels (the aggregate sums them over loops)', n_valid: centre pixels used, center_oe_shifted_control: the loop's shifted controls, donut_oe: the loop's donut O/E, donut_obs/donut_exp: the donut's summed observed and expected}}
+  summary: {file: summary.tsv, columns: {held_out_center_over_donut: 'with callers named: centre over donut on the loops of each other caller (as center_over_donut), mean over those callers', held_out_center_oe: 'the same for center_oe', held_out_callers: the callers averaged over, held_out_self_called: 'true when the map is the only caller (read at its own calls)', self_called: the map called some of the loops, center_oe: 'aggregate over eligible loops: summed balanced observed / summed expected at their centre pixels (Juicer APA, coolpup.py --not_ooe)', center_oe_median: median over eligible loops of the loop's centre O/E, center_oe_pixel: 'center_window > 1: the same aggregate at the single centre pixel (summed observed / summed expected over the eligible loops; pileup.tsv value_aggregate at offset 0, 0)', center_pixel_over_ring: 'center_window > 1: center_oe_pixel over the same aggregate of its 8 neighbours (above 1: the called pixel holds the peak)', n_loops: loops measured after the distance filter, n_eligible: loops whose centre is finite in every map, center_oe_shifted_control: 'aggregate centre O/E of the shifted controls (summed observed / summed expected)', center_oe_over_shifted_control: center_oe over it, donut_oe: 'aggregate O/E of the HiCCUPS donut over loops with a donut in every map', center_over_donut: 'aggregate centre O/E / aggregate donut O/E over the same loops', center_over_donut_median: median over those loops of the loop's centre O/E / its donut O/E, apa_p2ll: Juicer APA peak to lower left of the summed balanced observed windows, n_p2ll: loops in the APA (at least 30 bins apart), scaled_contacts: 'mean balanced contacts per centre pixel of the eligible loops, scaled to scaled_total balanced cis contacts (as loop_anchor_pair_contacts)', balanced_cis_total: the map's balanced cis contacts on the analysed chromosomes, n_scaled_pixels: centre pixels in scaled_contacts, n_loops_given: 'distinct loops given (before the distance filter)', n_loops_left_out: 'n_loops_given less n_eligible'}}
+  values: {file: values.tsv, columns: {feature_id: coordinate identity of the loop, classes: 'the named classes holding the loop, ;-joined (with classes; loop_recovery loop_set= reads one)', center_oe: the loop's mean centre O/E (missing outside the common support), center_obs/center_exp: 'summed balanced observed and expected at its centre pixels (the aggregate sums them over loops)', n_valid: centre pixels used, center_oe_shifted_control: the loop's shifted controls, donut_oe: the loop's donut O/E, donut_obs/donut_exp: the donut's summed observed and expected, pixel_obs/pixel_exp: 'center_window > 1: the balanced observed and expected at the single centre pixel (center_oe_pixel sums them over loops)', ring_obs/ring_exp: 'the same over its 8 neighbours (center_pixel_over_ring = the pixel''s ratio over theirs)'}}
   pileup: {file: pileup.tsv, columns: {offset_x/offset_y: bins from the centre, value_aggregate: 'summed observed / summed expected at the pixel over the loops (coolpup.py --not_ooe)', observed_sum/expected_sum: its two sums, value_mean: mean O/E over the loops at pixels finite in every map, n_valid: loops at that pixel}}
   loops: {file: loops.tsv, columns: {feature_id: sha256 of the six coordinates (24 hex), chrom1..end2: the measured loop, callers: 'the samples that called it (when named)'}}
-  by_caller: {file: by_caller.tsv, columns: {calling_sample: a caller, sample: the map read, n_called: the caller's loops, n_eligible: of them in the common support, center_oe: 'mean centre O/E there', center_over_donut: 'centre over donut there', self_called: the map is the caller}}
-summary: {table: summary, columns: [held_out_center_over_donut, held_out_center_oe, center_over_donut, center_over_donut_median, center_oe, center_oe_median, n_eligible, center_oe_shifted_control, center_oe_over_shifted_control, donut_oe, apa_p2ll, scaled_contacts, n_loops_given, n_loops, n_loops_left_out]}
+  by_set: {file: by_set.tsv, columns: {loop_set: 'all (the whole set, as the summary), a caller (the loops it called) or a class (classes)', sample: the map read, condition: its condition, n_loops: loops of the set in the common support, center_oe: 'aggregate centre O/E there (as center_oe)', center_over_donut: 'centre over donut there', own_calls: '1 when the map called loops of the set (it is favoured there); 0 for a class', center_oe_pixel: 'the single centre pixel there (as center_oe_pixel)', center_pixel_over_ring: 'that pixel over its 8 neighbours there (below 1: the contacts sit beside the called pixel for this set)', center_oe_block_low/center_oe_block_high: 'chromosome-block interval of center_oe (_stats.block_interval: chromosomes drawn with replacement, 1000 draws, seed 0, 95 %; empty under 3 chromosomes)', center_oe_over_all: 'a caller''s or class''s center_oe over every loop''s in the same map (below 1: weaker loops than the call''s average there)', center_oe_over_all_block_low/center_oe_over_all_block_high: 'its interval in the same draws'}}
+summary: {table: summary, columns: [held_out_center_over_donut, held_out_center_oe, center_over_donut, center_over_donut_median, center_oe, center_oe_median, center_oe_pixel, n_eligible, center_oe_shifted_control, center_oe_over_shifted_control, donut_oe, apa_p2ll, scaled_contacts, n_loops_given, n_loops, n_loops_left_out]}
 depth_sensitive: {draws: 0, source: 'asked by the caller (library convention: equal depth on request only)', why_off: 'a ratio at fixed positions: depth changes its noise, not its expected value (a downsampling test)'}
 cost: {cores: 4, minutes_per_sample_100kb: 1}
 parameters:
@@ -59,7 +54,13 @@ parameters:
   view: {default: chrom, choices: [chrom, arms], level: convention, source: 'per-chromosome expected (Rao et al. 2014 APA uses the chromosome-wide expected)', alternatives: {arms: per-arm expected (cooltools pileup tutorial)}}
   weight: {default: weight, type: str, level: convention, source: stored ICE weights, alternatives: {juicer_kr_mult: 'Juicer KR of a converted .hic (1/KR): apa_p2ll is then Juicer APA -k KR (Juicer Tools 1.22.01 apa defaults at 10 kb, as Rao et al. 2017) to 7e-9 relative (old loop_apa measure; golden loop_apa); with ICE it reads 5 % below to 2 % above'}}
   flank: {default: 100000, type: int, level: convention, source: 'library convention and the reference run (+-100 kb window; cooltools pileup tutorial uses 100 kb); must be a multiple of the bin size'}
-  center_window: {default: 3, type: int, level: convention, source: 'library convention: the 3 x 3 central pixels (van Ruiten et al. 2022 Hi-C methods, GENOVA APA quantify size 3); odd', alternatives: {1: 'the single centre pixel, as Juicer APA (APARegionStatistics)'}}
+  center_window:
+    default: 3
+    type: int
+    level: convention
+    source: 'library convention: the 3 x 3 central pixels (van Ruiten et al. 2022 Hi-C methods, GENOVA APA quantify size 3); odd'
+    alternatives: {1: 'the single centre pixel, as Juicer APA (APARegionStatistics)'}
+    decision: 'The window is counted in bins: 3 x 3 is 30 kb around the loop at 10 kb and spans hundreds of kb at 100 kb. Whether the two windows read one thing is set by the data, not chosen: the job reads each map''s centre pixel over its 8 neighbours (center_pixel_over_ring) and says under the main reading whether the called pixel holds the peak in every map (one dot: the pixel reads a change larger, the window with its flanks) or not (the contacts sit beside the called pixel in some maps: report both, each with its window; in every map: read center_oe).'
   min_distance:
     default: null
     type: int_or_null
@@ -69,17 +70,18 @@ parameters:
   max_distance: {default: null, type: int_or_null, level: convention, source: 'null = no upper limit; a bp limit (closed), e.g. 2 Mb in the reference run'}
   shift_controls: {default: 10, type: int, level: convention, source: 'coolpup.py 1.1.0 --nshifts default 10 (random shifted controls); 0 turns them off'}
   min_shift: {default: 100000, type: int, level: convention, source: coolpup.py 1.1.0 --mindist default 100 kb}
-  max_shift: {default: 1000000, type: int, level: convention, source: coolpup.py 1.1.0 --maxdist default 1 Mb}
+  max_shift:
+    default: 1000000
+    type: int
+    level: convention
+    source: coolpup.py 1.1.0 --maxdist default 1 Mb
+    decision: 'Only center_oe_over_shifted_control uses the shifted copies (both anchors moved by min_shift to max_shift, coolpup.py''s range for mammalian loops); center_oe, center_oe_pixel, center_over_donut and apa_p2ll do not, so the range moves no other reading. On short chromosomes or short loops (small genomes, sub-kb Micro-C) many copies fall off the chromosome; the line On these data says so when fewer than half are left. Set min_shift and max_shift to the loops'' scale and say the range.'
   shift_seed: {default: 0, type: int, level: convention, source: 'seed 0, arbitrary (numpy RandomState draws, as coolpup.py)'}
   backgrounds: {default: [donut, p2ll], type: list, level: convention, source: 'the two local-background readings beside the centre O/E (HiCCUPS donut, Rao et al. 2014 and cooltools dots kernels; Juicer APA P2LL, Durand et al. 2016); [] turns them off'}
   scaled_total: {default: 100000000, type: float, level: convention, source: 'van Ruiten et al. 2022 Hi-C methods (ICE maps scaled to 100 million contacts; GENOVA), as loop_anchor_pair_contacts', alternatives: {null: centre O/E only}}
   expected_value_col: {default: balanced.avg, type: str, level: locked, source: 'cooltools expected_cis balanced.avg, unsmoothed'}
 limits:
-  - The held-out readings need the callers in the table (reference_loops names them; a plain BEDPE does not) and use exact coordinates of each caller's calls.
-  - Only loops whose centre is valid in every map count (common support); a map with many filtered bins removes loops for every map.
-  - O/E cancels a constant depth factor, but sparser maps give noisier loops and a different valid set.
-  - The donut and P2LL readings are against the loop's own surroundings and tell whether the loop changed relative to its neighbourhood.
-  - The donut reading needs 5-25 kb bins (cooltools kernels); at coarser bins it is missing.
+  - Only loops whose centre is valid in every map count; a map with many filtered bins removes loops for every map.
 sources:
   - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (HiCCUPS donut, APA)
   - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer APA, P2LL)

@@ -9,9 +9,6 @@ says: >-
   Boundaries are local minima whose prominence (boundary strength) passes a threshold set on the sample's own track.
   Every bin also gets `evaluable`. It is the shared step of the boundary family (insulation_variance, boundary_*
   measures).
-read_first:
-  - 'The window is in bp but works in bins: keep it at several bins of the chosen resolution (a window under about 3 bins gives a noisy score); scores and calls are comparable only at one window and one resolution.'
-  - 'The threshold follows each sample''s own track: a global weakening lowers the cutoff too, so boundary counts understate a global loss; read insulation at fixed positions (boundary_insulation_change).'
 readings:
   main: {column: log2_insulation_score, table: track, answers: 'the insulation score per bin (lower = more insulating); a change at fixed positions is boundary_insulation_change (held out)'}
   beside:
@@ -38,7 +35,7 @@ parameters:
     default: 200000
     type: int
     level: convention
-    source: 'library convention: 200 kb (8 bins at 25 kb); window sizes in use range from about 100 kb to 1 Mb. The boundary comparison measures (boundary_consensus_retention, boundary_retention, boundary_insulation_change, boundary_per_boundary_change, boundary_count_change, reference_boundaries) default to 500 kb on the bin grid (Crane et al. 2015) and need tracks made at their window'
+    source: 'library convention: 200 kb (8 bins at 25 kb); window sizes in use range from about 100 kb to 1 Mb. The boundary comparison measures (boundary_consensus_retention, boundary_retention, boundary_insulation_change, boundary_per_boundary_change, boundary_count_change, reference_boundaries) default to 500 kb on the bin grid (Crane et al. 2015) and make the tracks again at it'
     alternatives: {500000: 'domain-scale boundaries (Crane et al. 2015: a 500 kb square, 50 bins at 10 kb, captures best the major robust boundaries; the cworld matrix2insulation default), larger domains, or a coarse resolution where 200 kb is under about 5 bins; at a bin size 500 kb is not a multiple of, take the nearest multiple, a tie rounded up as the boundary comparisons do (520 kb at 40 kb)', 250000: 'a 50 kb layer (5 bins)', 100000: 'small domains on deep maps at 5-10 kb', 1000000: 'large domains or a 100 kb layer'}
     decision: 'Which square, and so which boundaries. 200 kb (8 bins at 25 kb) also resolves boundaries inside domains; the boundary comparison measures read 500 kb, the domain scale (Crane et al. 2015), and make tracks again at it. Counts and shared counts at 200 kb run well above those at 400-520 kb. Take the scale the question asks about, give the window with every score and count, and compare only at one window.'
   chroms:
@@ -65,14 +62,13 @@ parameters:
     level: convention
     source: 'cooltools 0.7.0 insulation threshold="Li" (skimage threshold_li over the track''s boundary strengths), set by each sample on its own track. Crane et al. 2015 Methods call boundaries differently (zero crossings of a delta vector 100 kb each side, boundary strength < 0.1 removed), which is threshold crane_delta. Li stays the default because the boundary strength here is the cooltools prominence of a minimum, on another scale than Crane''s delta difference, so the 0.1 cutoff does not carry over to it, and Li sets the cutoff on each track (Abdennur et al. 2024)'
     alternatives: {Otsu: 'cooltools threshold="Otsu" (over the finite strengths)', crane_delta: 'when boundaries should be called by the delta-vector rule (zero crossings of the 100 kb delta, strength < 0.1 removed; Crane et al. 2015 Methods)', '0.1': 'a fixed strength cutoff (a number), the same for every sample'}
+    decision: 'Which minima count as boundaries. Li and Otsu set the cutoff on each track''s own strengths, so on a map whose domains weaken or vanish the cutoff falls with them and the map can call as many boundaries as a map with clear domains, or more; Otsu calls fewer boundaries than Li on the same track. A number applies one strength to every map (boundary_count_change takes one as shared_cutoff, for example the reference sample''s cutoff). Compare counts only under one rule and give it with every count; a change of strength is read at fixed positions (boundary_insulation_change).'
   support_fraction: {default: 0.66, type: float, level: convention, source: 'cooltools 0.7.0 insulation min_frac_valid_pixels=0.66 (one rule for calling and for the evaluable mask). Crane et al. 2015 Methods state no such filter; cworld matrix2insulation skips a bin when more than half of its square is missing. 0.66 stays as the default of the implementation used (cooltools)'}
   crane_flank_bp: {default: 100000, type: int, level: locked, source: 'Crane et al. 2015 Methods (delta over 100 kb each side); only with threshold crane_delta'}
   crane_min_strength: {default: 0.1, type: float, level: locked, source: 'Crane et al. 2015 Methods (boundary strength < 0.1 removed); only with threshold crane_delta'}
 limits:
-  - A window of fewer than about 3 bins is named in the facts.
-  - 'Boundary counts rise with depth; compare counts between maps of similar depth.'
   - 'weight NONE reads the stored values: raw counts carry coverage bias and no bad-bin mask, an author-corrected matrix carries the authors'' normalization; compare only maps read the same way.'
 sources:
   - Crane E. et al. 2015, Nature 523:240-244 (insulation square, boundary calling)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation, find_boundaries)
-reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (images custardpy-3.6.1, hicagent-assets)
+reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (images custardpy-3.6.1, hicagent-assets); the diamond sums come from a range-sum kernel (one pass over the pixels instead of window^2), equal to cooltools' insul_diamond on fixtures (checks/check_insulation_kernel.py) and on 10 kb maps at 500 kb (score within 1e-10, the same calls)

@@ -2,7 +2,7 @@ name: anchor_overlap
 title: Sites at loop anchors, or loops with an anchor on intervals, with Fisher's exact test between sets
 keywords: [loops]
 question: 'Which share of a set of sites lies at loop anchors, or of loops has an anchor on a set of intervals, with a test between sets.'
-not_for: 'The CTCF motif orientation at the anchors (anchor_motif_orientation) or features between the anchors (loop_span_features).'
+not_for: 'The CTCF motif orientation at the anchors (anchor_motif_orientation) or features between the anchors (loop_span_features). Which loops changed between conditions: object_change objects= on the loops writes decreased.tsv and increased.tsv, one loop each line; pass them here as loops={decreased: ..., increased: ...} with loops_at_sites to ask whether the loops that weakened touch the intervals more often than those that strengthened.'
 says: >-
   Counts overlaps between 1D sets and loop sets, by bedtools' rule of at least one base in common. sites_at_anchors:
   for every site set (peaks, classes of sites and their background) and every loop set (Hi-C loop calls, ChIA-PET
@@ -57,7 +57,6 @@ parameters:
 limits:
   - Overlap is one base or more; no minimum fraction (bedtools intersect -f default).
   - Sites on chromosomes the loop set does not have count as not overlapping (they are in n_sites).
-  - Fisher's test takes sites or loops as independent; clustered sites share anchors, so p is optimistic.
   - Sets are identified by coordinates for the nesting rule; a background that holds the class under other coordinates (another peak caller) is not detected as nested.
 reference: 'bedtools 2 intersect -u (sites at anchors) and pairtobed -type either / both (loops at intervals); Fisher exact test as R stats::fisher.test p (two-sided). The reference run calls both tools.'
 sources:

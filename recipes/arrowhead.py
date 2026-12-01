@@ -1,12 +1,15 @@
 """arrowhead_domains: one sample's contact domains called by Juicer Arrowhead on its .hic (juicer_tools 1.22.01, Rao et
 al. 2014), as the lab pipeline calls it, and optionally which of them are loop domains.
 
-Inputs: hic (the .hic path from the registry); loops (optional): the sample's loop calls as BEDPE (chrom1 start1 end1
-chrom2 start2 end2 ...; Juicer merged_loops.bedpe, loop_calls loops, any table with these columns; header or not).
+Inputs: hic (the .hic path from the registry), or else map (a cooler layer at `resolution`: the maps of an equal-depth
+branch, and the full-depth maps they are drawn from); loops (optional): the sample's loop calls as BEDPE (chrom1 start1
+end1 chrom2 start2 end2 ...; Juicer merged_loops.bedpe, loop_calls loops, any table with these columns; header or not).
 Params: resolution, normalization (auto | SCALE | KR | VC | VC_SQRT), matrix_size, chroms, max_corner_offset,
 corner_length_fraction.
 
 Steps:
+0. a cooler (no .hic): its raw cis pixels go through Juicer pre with KR at `resolution` (_hiccups.prepare_cooler, the
+   loop_calls route), and that .hic is called;
 1. the .hic must hold `resolution` and the normalization; auto is SCALE when the .hic has it, else KR, else the
    call fails;
 2. java -Xmx12g -jar juicer_tools.1.22.01.jar arrowhead [-c chroms] -m matrix_size -r resolution --threads n -k norm
@@ -28,6 +31,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 
+import _hiccups
 from _domains import corner_pairs
 from _hic import Timer, name_map, read_job, select_chroms, write_result
 
@@ -57,6 +61,26 @@ def choose_norm(asked, available):
     if asked not in available:
         raise ValueError(f'the .hic has no normalization {asked} (it holds {available})')
     return asked, 'as given'
+
+
+def from_cooler(uri, res, asked, tmp, out):
+    """(.hic path, {facts, notes}) of a cooler layer at `res` through Juicer pre (raw cis pixels, -k KR, or the
+    normalization asked), the route loop_calls takes for a cooler."""
+    if not uri:
+        raise ValueError("arrowhead_domains needs the sample's .hic or a cooler layer (map)")
+    import cooler
+    binsize = cooler.Cooler(uri).binsize
+    if binsize != res:
+        raise ValueError(f'Arrowhead on a cooler reads the raw counts of its {res} bp layer; the map is at {binsize} bp')
+    norm = 'KR' if asked == 'auto' else asked
+    with open(out / 'pre.log', 'w') as log:
+        hic, plan, gaps, notes = _hiccups.prepare_cooler(uri, tmp, [res], norm, log)
+    notes = list(notes) + [f'no {norm} vector on {g["chrom"] or "every chromosome"} at {_hiccups.kb(g["resolution"])}: '
+                           f'{g["because"]}' for g in gaps]
+    return hic, {'notes': notes, 'facts': {
+        'input': f'raw cis pixels of the {res} bp cooler layer, Juicer pre -d -k {norm} -r {res}',
+        'java_heap_pre_gb': plan['heap_gb'], 'cis_pixels': plan['cis_pixels'],
+        **({'not_normalized': gaps} if gaps else {})}}
 
 
 def run_arrowhead(command, blocks, log):
@@ -105,24 +129,32 @@ def main():
     job, out = read_job()
     p = job['params']
     timer = Timer()
-    hic, res = job['inputs']['hic'], int(p['resolution'])
-    sizes, norms = hic_layout(hic, res)
+    inputs, res = job['inputs'] or {}, int(p['resolution'])
+    tmp = Path(job.get('tmp', out / 'tmp'))
+    tmp.mkdir(parents=True, exist_ok=True)
+    notes, facts = [], {}
+    hic = inputs.get('hic')
+    if not hic:
+        hic, route = from_cooler(inputs.get('map'), res, p['normalization'], tmp, out)
+        facts.update(route.pop('facts'))
+        notes += route['notes']
+    sizes, norms = hic_layout(str(hic), res)
     norm, norm_how = choose_norm(p['normalization'], norms)
     spec = p['chroms']
     chroms = None if spec in (None, 'all') else select_chroms(SimpleNamespace(chromnames=list(sizes)), spec)
-    tmp = Path(job.get('tmp', out / 'tmp'))
     calls = tmp / 'arrowhead'
     calls.mkdir(parents=True, exist_ok=True)
     command = ['java', f'-Djava.io.tmpdir={tmp}', HEAP, '-jar', JAR, 'arrowhead',
                *(['-c', ','.join(chroms)] if chroms else []), '-m', str(int(p['matrix_size'])), '-r', str(res),
-               '--threads', str(int(job.get('nproc', 1))), '-k', norm, '--ignore-sparsity', hic, str(calls)]
+               '--threads', str(int(job.get('nproc', 1))), '-k', norm, '--ignore-sparsity', str(hic), str(calls)]
     lines = run_arrowhead(command, calls / f'{res}_blocks.bedpe', out / 'arrowhead.log')
+    if not inputs.get('hic'):
+        Path(hic).unlink()
     rows = []
     for line in lines:
         f = line.split('\t')
         rows.append([f[0], int(f[1]), int(f[2]), *[float(x) for x in f[11:16]]])
     dom = pd.DataFrame(rows, columns=COLUMNS)
-    notes, facts = [], {}
     if not len(dom):
         notes.append(f'Arrowhead gave 0 domains at {res / 1000:g} kb (exit 0, "0 domains written to file"): the call '
                      'set is empty')

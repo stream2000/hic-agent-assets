@@ -22,8 +22,8 @@ outputs:
   strength: {file: strength.tsv, columns: {strength: (AA+BB)/(AB+BA) pixel-weighted, AA: mean O/E A-A corner, BB: B-B, AB: A-B, strength_product: AA x BB / AB^2 (Gu et al. 2026)}}
   classes: {file: classes.tsv, columns: {region: genome or one region of the view, low_bp/high_bp: distance band (-1 = no limit), AA_mean/BB_mean/AB_mean: class mean O/E, strength_product: AA x BB / AB^2, strength: (AA+BB)/(AB+BA)}}
   saddle: {file: saddle.tsv}
-  strength_by_extent: {file: strength_by_extent.tsv, columns: {corner_fraction: 'corner extent a side: 0.1 to 0.5 and the call''s', strength: as strength.tsv}}
-  strength_by_distance: {file: strength_by_distance.tsv, columns: {band: 'all, 0-1Mb, 1Mb-10Mb, 10Mb-', strength: as strength.tsv}}
+  strength_by_extent: {file: strength_by_extent.tsv, columns: {corner_fraction: 'corner extent a side: 0.1 to 0.5 and the call''s', strength: as strength.tsv, not_evaluable: 'why a row has no strength (a corner with no pixel)'}}
+  strength_by_distance: {file: strength_by_distance.tsv, columns: {band: 'all, 0-1Mb, 1Mb-10Mb, 10Mb-', strength: as strength.tsv, 'AA_count/BB_count/AB_count': pixels of each corner, not_evaluable: 'why a row has no strength (a corner with no pixel)'}}
   by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, n_regions: its regions in the view, strength: (AA+BB)/(AB+BA) of the sum of its regions' own saddles, AA_mean/BB_mean/AB_mean: class mean O/E, strength_product: AA x BB / AB^2}}
 summary: {table: strength, columns: [strength, AA, BB, AB, strength_product]}
 readings:
@@ -32,7 +32,7 @@ readings:
     - {column: strength_product, answers: 'AA x BB / AB^2 of the same saddle: the product weighs a fall in A-A and one in B-B alike, the sum ratio by their size. Some papers define compartment strength as this product, cooltools as the sum ratio: give the one the question or its paper names; where A-A and B-B move apart (one rises, the other falls), the two can differ in sign', differs_by: 'the statistic of one saddle (sum ratio or product)'}
   across:
     - {table: strength_by_extent, column: strength, by: corner_fraction, param: corner_fraction, answers: 'corners at each extent a side'}
-    - {table: strength_by_distance, column: strength, by: band, at: all, answers: 'cis contacts of each decade band only'}
+    - {table: strength_by_distance, column: strength, by: band, at: all, ranks: false, answers: 'cis contacts of each decade band only'}
 problems:
   - kind: design
     when: 'grouping == own and units_per_condition <= 1'

@@ -3,13 +3,15 @@ relation of a pair. Plain numpy/pandas; no engine import.
 
 Functions:
 - `pairs_of`        every two sites of one set on a chromosome whose midpoints lie min..max apart (closed), the
-                    upstream site as anchor 1 (coolpup.py pairwise mode, Flyamer 2020)
+                    upstream site as anchor 1 (coolpup.py pairwise mode, Flyamer 2020), with the pair's neighbour rank
+                    (1 = adjacent sites, 2 = one site between them, ...)
 - `cross_pairs_of`  one site of each of two sets, the same distance rule, the upstream site as anchor 1, each pair
                     once, a site in both sets never paired with itself (coolpup.py's bedpe of the A x B combinations)
 - `motif_class`     the orientation class of a pair from its two sites' motif strands (Rao 2014; the labels of
                     anchor_motif_orientation): convergent (+ then -), divergent (- then +), tandem_forward
                     (+ +), tandem_reverse (- -)
-- `domain_relation` within (both site midpoints inside one domain) or across
+- `domain_relation` within (both site midpoints inside one domain), across, or none (a midpoint in no domain)
+- `boundary_domains` the domains of a boundary table, boundary bin through boundary bin
 - `motif_strands`   each site's motif strand read from the genome, as anchor_motif_orientation reads an anchor's with
                     the site set as its own peaks (the FIMO port of _motifs.py)"""
 from pathlib import Path
@@ -21,9 +23,10 @@ BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
 CLASSES = ('all', 'convergent', 'divergent', 'tandem', 'tandem_forward', 'tandem_reverse')
 
 
-def pairs_of(sites, min_distance, max_distance):
+def pairs_of(sites, min_distance, max_distance, max_rank=None):
     """All cis pairs of sites (sorted by midpoint) whose midpoint distance is in [min_distance, max_distance]; the
-    sites' extra columns (strand) follow as strand1 / strand2."""
+    sites' extra columns (strand) follow as strand1 / strand2. `rank` is the pair's neighbour rank along the chromosome
+    (the number of sites from the upstream to the downstream one: 1 for adjacent sites); max_rank keeps ranks up to it."""
     out = []
     extra = 'strand' in sites.columns
     for chrom, group in sites.groupby('chrom', sort=False):
@@ -32,14 +35,16 @@ def pairs_of(sites, min_distance, max_distance):
         i, j = np.triu_indices(len(group), k=1)
         d = mids[j] - mids[i]
         keep = (d >= min_distance) & (d <= max_distance)
+        if max_rank is not None:
+            keep &= (j - i) <= int(max_rank)
         i, j = i[keep], j[keep]
         part = pd.DataFrame({'chrom1': chrom, 'start1': starts[i], 'end1': ends[i],
-                             'chrom2': chrom, 'start2': starts[j], 'end2': ends[j]})
+                             'chrom2': chrom, 'start2': starts[j], 'end2': ends[j], 'rank': (j - i).astype(np.int64)})
         if extra:
             s = group.strand.to_numpy()
             part['strand1'], part['strand2'] = s[i], s[j]
         out.append(part)
-    cols = BEDPE + (['strand1', 'strand2'] if extra else [])
+    cols = BEDPE + ['rank'] + (['strand1', 'strand2'] if extra else [])
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame(columns=cols)
 
 
@@ -93,11 +98,14 @@ def in_class(classes, wanted):
 
 
 def domain_relation(pairs, domains):
-    """'within' when both site midpoints lie inside one domain (any domain of the set, nested ones included), else
-    'across'."""
+    """'within' when one domain holds both site midpoints (any domain of the set, nested ones included: the largest
+    holding both decides), 'none' when a midpoint lies in no domain (before the first boundary, after the last, or in a
+    gap between called domains), else 'across'. Domains are half-open [start, end); a site in a boundary bin shared by
+    two domains (boundary_domains) lies in both."""
     m1 = ((pairs.start1 + pairs.end1) // 2).to_numpy()
     m2 = ((pairs.start2 + pairs.end2) // 2).to_numpy()
     within = np.zeros(len(pairs), bool)
+    placed = np.zeros(len(pairs), bool)
     for chrom, d in domains.groupby('chrom', sort=False):
         sel = np.flatnonzero(pairs.chrom1.to_numpy() == chrom)
         if not sel.size:
@@ -106,10 +114,27 @@ def domain_relation(pairs, domains):
         order = np.argsort(starts)
         starts, ends = starts[order], ends[order]
         for k in sel:
+            n1 = np.searchsorted(starts, m1[k], side='right')
+            n2 = np.searchsorted(starts, m2[k], side='right')
+            placed[k] = bool((ends[:n1] > m1[k]).any()) and bool((ends[:n2] > m2[k]).any())
             # domains starting at or before the upstream midpoint, ending after the downstream one
-            n = np.searchsorted(starts, m1[k], side='right')
-            within[k] = bool((ends[:n] > m2[k]).any())
-    return np.where(within, 'within', 'across')
+            within[k] = bool((ends[:n1] > m2[k]).any())
+    return np.where(within, 'within', np.where(placed, 'across', 'none'))
+
+
+def boundary_domains(boundaries, size):
+    """Domains from a boundary table, each from one boundary bin through the next (both bins included: a pair anchored
+    in the two boundary bins of one domain, the corner of a TAD, is within it), per chromosome; the stretches before
+    the first and after the last boundary are in no domain. A boundary bin's width is its row's end - start, else
+    `size`."""
+    rows = []
+    for chrom, g in boundaries.groupby(boundaries.chrom.astype(str), sort=False):
+        g = g.drop_duplicates('start').sort_values('start')
+        st = g.start.to_numpy(np.int64)
+        en = g.end.to_numpy(np.int64) if 'end' in g.columns else st + size
+        for i in range(len(st) - 1):
+            rows.append((chrom, int(st[i]), int(en[i + 1])))
+    return pd.DataFrame(rows, columns=['chrom', 'start', 'end'])
 
 
 def motif_strands(sites, genome, motif_path, threshold, flank_bins):
@@ -123,12 +148,11 @@ def motif_strands(sites, genome, motif_path, threshold, flank_bins):
     2. each site widened by flank_bins x its own width on both sides takes the motif sites of every site it overlaps;
     3. unanimous: all those motif sites on '+' -> '+', all on '-' -> '-', else ''."""
     import bioframe
-    import pyfaidx
     from _hic import name_map
-    from _motifs import COORDS, Fimo, read_meme, scan_regions
+    from _motifs import COORDS, Fimo, open_genome, read_meme, scan_regions
     name, alt, P, nsites = read_meme(motif_path)
     fimo = Fimo(P, nsites)
-    fa = pyfaidx.Fasta(str(genome), as_raw=True, sequence_always_upper=False, rebuild=False)
+    fa = open_genome(genome)          # a .2bit, or a FASTA with its .fai
     lengths = {k: len(fa[k]) for k in fa.keys()}
     mapping = name_map(sites.chrom.astype(str).unique(), list(lengths))
     peaks = sites[COORDS].assign(chrom=sites.chrom.astype(str).map(mapping)).reset_index(drop=True)

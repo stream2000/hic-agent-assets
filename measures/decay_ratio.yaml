@@ -1,15 +1,15 @@
 name: decay_ratio
 title: Raw P(s) per log distance bin and cis share per distance band
 keywords: [contact_decay]
-question: 'What share of each map''s cis contacts falls in each distance band, and its raw P(s) per distance bin to compare conditions.'
+question: 'What share of each map''s cis contacts falls in each distance band, how far its contacts reach (the distances within which a quarter, half, three quarters of them lie), and its raw P(s) per distance bin, to compare conditions.'
 not_for: 'Local against distal contacts per bin along the genome: distal_local_ratio, open_chromatin_index.'
 says: >-
   Per sample, the raw contact probability in each log distance bin (each chromosome's raw contacts at the bin's
   distances over its raw cis total and the bin's pixels, chromosomes averaged with equal weight), and the share of
-  the sample's raw cis contacts in each distance band. These are per-sample values; the ratio between conditions is
-  hicrun.compare's log2 ratio of a condition to the control per bin or band, over replicates.
+  the sample's raw cis contacts in each distance band (and of its balanced ones beside), and the distances within which
+  25, 50 and 75 % of its raw cis contacts between different bins lie: the quantiles of the cumulative contact-distance
+  curve. The ratio between conditions is hic.compare's, over replicates.
 read_first:
-  - 'It gives per-sample values, not a ratio: compare the per-bin or per-band columns between conditions with hicrun.compare. Its P(s) (raw, over each chromosome''s cis total, chromosomes equal) is not decay_curve''s (balanced, per valid pixel, chromosomes weighted by pixels).'
   - 'Shares of one total: a rise at one distance is a fall elsewhere, and a change of the trans share moves the cis total; read bins and bands together.'
 per: sample
 recipe: decay_ratio.py
@@ -18,12 +18,19 @@ inputs: {map: the sample's map (raw counts; bins without a weight are left out)}
 outputs:
   bins: {file: bins.tsv, columns: {logbin: floor(bins_per_decade log10 s), low_bp/high_bp: bin edges, probability: 'raw contacts / raw cis total / pixels, chromosomes averaged'}}
   chroms_bins: {file: chroms_bins.tsv, columns: {chrom: chromosome, probability: before the mean}}
-  shares: {file: shares.tsv, columns: {low_bp/high_bp: the band, fraction: raw contacts in the band / raw cis total, n_distances: diagonals in the band}}
+  shares: {file: shares.tsv, columns: {low_bp/high_bp: the band, fraction: raw contacts in the band / raw cis total, balanced_fraction: the same on balanced contacts, n_distances: diagonals in the band}}
   chroms_shares: {file: chroms_shares.tsv}
+  chroms_quantiles: {file: chroms_quantiles.tsv, columns: {chrom: chromosome, distance_q25/distance_q50/distance_q75: 'the distance quantiles within the chromosome (one row per sample and chromosome: a table for compare pair_by=chrom)'}}
   summary: {file: summary.tsv}
-summary: {table: summary, columns: [share_1, band_1, share_2, band_2, n_bins]}
+summary: {table: summary, columns: [share_1, band_1, share_2, band_2, balanced_share_1, balanced_share_2, distance_q25, distance_q50, distance_q75, n_bins]}
 readings:
-  main: {column: share_1, answers: 'the share of the raw cis contacts in band_1, compared over replicates (hic.compare). share_2 in the same table is another band of the same total: a rise in one band is a fall elsewhere by construction, so the two are read together, not as two ways to one answer. Balanced P(s) is decay_curve'}
+  main: {column: share_1, answers: 'the share of the raw cis contacts in band_1, compared over replicates (hic.compare); share_2 is another band of the same total, read with it. Balanced P(s) is decay_curve'}
+  beside:
+    - {column: balanced_share_1, answers: 'the share of band_1 on balanced contacts: where it moves otherwise than the raw share, report both', differs_by: 'raw or balanced counts: raw counts keep each map''s coverage biases, balancing divides them out and reweights the distances; read both and say which a claim uses'}
+    - {column: balanced_share_2, of: share_2, answers: 'the share of band_2 on balanced contacts: where it moves otherwise than the raw share, report both', differs_by: 'raw or balanced counts'}
+  also:
+    - {column: share_2, answers: 'the share of the raw cis contacts in band_2, read with share_1'}
+    - {column: distance_q50, answers: 'how far the contacts reach: the distance within which half of the raw cis contacts between different bins lie (distance_q25, distance_q75 beside it in values.tsv); larger is contacts reaching farther. A question about the cumulative contact-distance curve reads this one'}
 cost: {cores: 2, minutes_per_sample_100kb: 1}
 parameters:
   resolution: {default: 10000, type: int, level: question, source: 'as decay_slope: the lowest distance should be about 10 bins or more'}
@@ -39,10 +46,9 @@ parameters:
     default: [[100000, 1000000], [1000000, 10000000]]
     type: list
     level: question
-    source: 'as decay_slope'
+    source: 'library: decay_slope''s library ranges (the loop and compartment scales of mammalian maps; its auto cuts them at the chromosome-length tail); on short chromosomes set bands inside their lengths'
 limits:
-  - Raw counts carry each sample's own biases; the division by the sample's cis total makes samples of different depth comparable, but a condition that changes the trans share changes the cis total too.
-  - A share falls at one distance when it rises at another (shares of one total); read the bins and bands together.
+  - Raw counts carry each sample's own biases; the division by the sample's cis total makes samples of different depth comparable.
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (contact probability versus distance)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis)

@@ -1,7 +1,7 @@
 """The statistics layer (stage 3, step 1): tests, effects, intervals and corrections for comparing conditions.
 
 Plain Python with numpy and scipy, and no `hicagent` import, so the file can move to a genomics set unchanged
-(stage-3 DESIGN §2.4; the same rule and import check as `rules/`). Nothing calls it yet: no measure, plan or card uses it.
+(stage-3 DESIGN §2.4; the same rule and import check as `rules/`).
 
 Every function takes plain arrays and returns a plain dict (numbers, strings, lists, None): the statistic, `p`, the
 floor `p_floor` where one applies, the `unit` the test counts, `n` per side, and the `method` name. No hicagent object
@@ -17,6 +17,8 @@ What each test counts (the unit), and what its p is:
   sign_flip              sample pairs (a treated sample and its own control).
   jonckheere_terpstra, page, kendall_trend
                          ordered conditions, as named options.
+  block_interval         blocks of the genome (chromosomes): a percentile interval of any statistic of sums over
+                         loci, the loci of one chromosome drawn together (not a test; one map per condition is enough).
 
 p-values from random draws are (1 + b) / (1 + B), never 0 (Phipson & Smyth 2010). Exact enumeration is used when the
 number of assignments is at most EXACT_LIMIT (12 vs 12, DESIGN §8); above it there are B = 9,999 seeded draws, and the
@@ -981,3 +983,144 @@ def describe_small(reference, condition, *, effect_kind='difference'):
             'effect': _effect(cond.mean(), ref.mean(), effect_kind), 'effect_kind': effect_kind, 'flags': flags,
             'floor': exact_floor(ref.size, cond.size), 'unit': 'replicates',
             'n': {'reference': int(ref.size), 'condition': int(cond.size)}}
+
+
+# ------------------------------------------------------------------------------------- chromosome-block intervals
+
+BLOCK_DRAWS = 1000                    # as core hicrun.blocks and boundary_consensus: 1000 draws, seed 0, 95 % percentile
+BLOCK_SEED = 0
+BLOCK_FEWEST = 3                      # fewer blocks holding loci: no interval (replicates_are_the_unit)
+
+
+def block_weights(n, draws=BLOCK_DRAWS, seed=BLOCK_SEED):
+    """(draws, n) multiplicities: in each draw, n blocks drawn with replacement from n (seeded numpy generator)."""
+    rng = np.random.default_rng(seed)
+    picks = rng.integers(0, n, size=(draws, n))
+    w = np.zeros((draws, n), dtype=np.int64)
+    np.add.at(w, (np.repeat(np.arange(draws), n), picks.ravel()), 1)
+    return w
+
+
+def block_interval(sums, statistic, *, draws=BLOCK_DRAWS, seed=BLOCK_SEED, level=0.95, blocks=None):
+    """A percentile interval of a statistic of summed quantities, the blocks of the genome resampled.
+
+    Loci on one chromosome are not independent (they share domains, anchors, a compartment, the map's balancing), so
+    the unit drawn is the block: the cluster bootstrap of Davison & Hinkley 1997 §3.8 with chromosomes as clusters (the
+    ENCODE Genome Structure Correction kind, Bickel et al. 2010; core hicrun.blocks draws the same way).
+
+    sums: (blocks, k) array of additive per-block quantities (e.g. the summed observed and expected of every map over
+    the loci of each chromosome); statistic: a function of a (draws, k) array of totals returning (draws,) values,
+    vectorised over rows (it is also called on the (1, k) observed totals for the estimate). In each of `draws` draws
+    the blocks are drawn with replacement, every block entering its sums with its multiplicity.
+
+    Returns {estimate, low, high, level, n_blocks, draws, seed, n_finite, method}; low and high are None when fewer
+    than BLOCK_FEWEST blocks hold loci (a row of sums not all zero) or fewer than half the draws give a finite value."""
+    S = np.asarray(sums, dtype=float)
+    if S.ndim != 2:
+        raise ValueError('sums must be a (blocks, k) array')
+    held = ~np.all(S == 0, axis=1)
+    S = S[held]
+    names = [b for b, h in zip(blocks, held) if h] if blocks is not None else None
+    estimate = float(np.asarray(statistic(S.sum(axis=0)[None, :]), dtype=float).ravel()[0]) if len(S) else float('nan')
+    out = {'estimate': estimate, 'low': None, 'high': None, 'level': level, 'n_blocks': int(len(S)), 'draws': int(draws),
+           'seed': int(seed), 'n_finite': 0,
+           'method': 'chromosome-block bootstrap (percentile; blocks drawn with replacement, Davison & Hinkley 1997 §3.8)'}
+    if names is not None:
+        out['blocks'] = names
+    if len(S) < BLOCK_FEWEST:
+        return out
+    with np.errstate(invalid='ignore', divide='ignore'):
+        values = np.asarray(statistic(block_weights(len(S), draws, seed) @ S), dtype=float).ravel()
+    finite = values[np.isfinite(values)]
+    out['n_finite'] = int(finite.size)
+    if finite.size < 0.5 * draws:
+        return out
+    tail = (1 - level) / 2
+    out['low'], out['high'] = (float(x) for x in np.quantile(finite, [tail, 1 - tail]))
+    return out
+
+
+# ------------------------------------------------------------------------------- runs along the genome (new, 12-01)
+
+RUN_DRAWS = 200                       # shuffles of a run null; seed 0, 95th percentile
+
+
+def best_run(values):
+    """The largest sum of consecutive values above 0 (0 when none is); a value that is not above 0 (or NaN) ends a run."""
+    best = cur = 0.0
+    for v in values:
+        cur = cur + float(v) if v > 0 else 0.0
+        best = max(best, cur)
+    return best
+
+
+def correlation_length(series, max_lag=50):
+    """The first lag k at which the lag-k autocorrelation of the series, pooled over them (each centred on its own mean,
+    pairs taken within one series only, NaN pairs left out), is 0 or below: the distance, in steps, beyond which
+    neighbouring values no longer move together. 1 when lag 1 already is; max_lag when none is up to it."""
+    for k in range(1, max_lag + 1):
+        num = den = 0.0
+        for s in series:
+            x = np.asarray(s, dtype=float)
+            x = x - np.nanmean(x) if np.isfinite(x).any() else x
+            if len(x) > k:
+                a, b = x[:-k], x[k:]
+                ok = np.isfinite(a) & np.isfinite(b)
+                num += float(np.sum(a[ok] * b[ok]))
+            ok0 = np.isfinite(x)
+            den += float(np.sum(x[ok0] ** 2))
+        if den == 0 or num / den <= 0:
+            return k
+    return max_lag
+
+
+def integrated_correlation_length(series, max_lag=50):
+    """1 + 2 (rho_1 + ... + rho_K): the integrated autocorrelation time of the series, rho_k their lag-k autocorrelation
+    pooled as in `correlation_length` (each series centred on its own mean, pairs within one series, NaN pairs left
+    out), K the last lag before the first rho_k at or below 0 (Geyer 1992's initial positive sequence; max_lag at
+    most). The number of consecutive values that carry as much as one independent value: 1 when neighbours do not move
+    together, (1 + phi) / (1 - phi) for a first-order autoregression with coefficient phi. It sums every positive lag
+    rather than reading where the autocorrelation first crosses 0, so a noisy lag near 0 moves it little. A float."""
+    xs = []
+    for s in series:
+        x = np.asarray(s, dtype=float)
+        xs.append(x - np.nanmean(x) if np.isfinite(x).any() else x)
+    den = float(sum(np.sum(x[np.isfinite(x)] ** 2) for x in xs))
+    if den == 0:
+        return 1.0
+    total = 0.0
+    for k in range(1, max_lag + 1):
+        num = 0.0
+        for x in xs:
+            if len(x) > k:
+                a, b = x[:-k], x[k:]
+                ok = np.isfinite(a) & np.isfinite(b)
+                num += float(np.sum(a[ok] * b[ok]))
+        rho = num / den
+        if rho <= 0:
+            break
+        total += rho
+    return 1.0 + 2.0 * total
+
+
+def block_shuffle_max_run(series, block, *, draws=RUN_DRAWS, seed=0, level=0.95):
+    """A null of the best run along the genome that keeps neighbours together: each series (one chromosome's values in
+    order) is cut into consecutive blocks of `block` values (the last one shorter), the blocks are put in a random order
+    within their series, and the best run (`best_run`) over all series is kept; repeated `draws` times (seeded numpy
+    generator). block=1 shuffles single values. The moving-block idea of Künsch 1989 applied as a permutation: a run that
+    beats it is longer or higher than neighbouring values moving together make by chance.
+
+    Returns {cut (the `level` quantile of the draws' best runs), block, draws, seed, level, method}."""
+    rng = np.random.default_rng(seed)
+    cut_up = [[np.asarray(s, dtype=float)[i:i + block] for i in range(0, len(s), max(1, int(block)))] for s in series]
+    best = []
+    for _ in range(draws):
+        top = 0.0
+        for parts in cut_up:
+            if parts:
+                order = rng.permutation(len(parts))
+                top = max(top, best_run(np.concatenate([parts[i] for i in order])))
+        best.append(top)
+    return {'cut': float(np.quantile(best, level)) if best else float('nan'), 'block': int(block), 'draws': int(draws),
+            'seed': int(seed), 'level': level,
+            'method': f'best run with blocks of {int(block)} consecutive values shuffled within each series'}

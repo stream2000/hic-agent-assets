@@ -16,7 +16,7 @@ from _hic import regions_with_values, arms_view, select_chroms, weight_ignore_di
 # bands distance_bands asks for.
 DECADE_BANDS = [[0, 1000000], [1000000, 10000000], [10000000, -1]]
 DISTANCE_COLUMNS = ['band', 'low_bp', 'high_bp', 'strength', 'AA_mean', 'BB_mean', 'AB_mean', 'strength_product',
-                    'AA_count', 'BB_count', 'AB_count']
+                    'AA_count', 'BB_count', 'AB_count', 'not_evaluable']
 # the corner extents read on every call (strength_by_extent.tsv), beside the call's own corner_fraction: a library
 # grid from a tenth to a half of the track a side (no field standard; Schwarzer et al. 2017 take a fifth)
 EXTENTS = [0.1, 0.2, 0.3, 0.4, 0.5]
@@ -47,11 +47,25 @@ def by_extent(S, C, n, ratios, fraction):
             continue
         c = corner_stats(S, C, k)
         rows.append({'corner_fraction': f, 'corner_bins': k, 'strength': ratios[k], 'AA_mean': c['AA_mean'],
-                     'BB_mean': c['BB_mean'], 'AB_mean': c['AB_mean'], 'strength_product': c['strength_product']})
+                     'BB_mean': c['BB_mean'], 'AB_mean': c['AB_mean'], 'strength_product': c['strength_product'],
+                     'not_evaluable': why_empty(c) if not np.isfinite(ratios[k]) else ''})
     return pd.DataFrame(rows, columns=EXTENT_COLUMNS)
 
 
-EXTENT_COLUMNS = ['corner_fraction', 'corner_bins', 'strength', 'AA_mean', 'BB_mean', 'AB_mean', 'strength_product']
+EXTENT_COLUMNS = ['corner_fraction', 'corner_bins', 'strength', 'AA_mean', 'BB_mean', 'AB_mean', 'strength_product',
+                  'not_evaluable']
+
+
+def why_empty(c):
+    """Why a corner saddle has no strength (corner_stats `c`): a corner with no pixel of a finite O/E, or A-B contacts
+    that sum to 0; '' when it has one."""
+    if np.isfinite(c['strength']):
+        return ''
+    none = [n for n in ('AA', 'BB', 'AB') if not c[f'{n}_count']]
+    if none:
+        return 'no ' + ', '.join(f'{n[0]}-{n[1]}' for n in none) + ' corner pixels with a finite O/E (' + \
+            ', '.join(f'{n}_count 0' for n in none) + ')'
+    return 'the A-B corner O/E sums to 0'
 
 def corner_stats(S, C, k):
     """Corner sums, counts and means of an inner (outer groups dropped) saddle; k corner groups per side."""
@@ -203,7 +217,7 @@ def saddle_tables(clr, track, p, arms=None):
     for (lo, hi), band_rows, (tot_S, tot_C) in zip(bands, by_band, totals):
         genome = {'region': 'genome', 'low_bp': lo, 'high_bp': hi, **corner_stats(tot_S, tot_C, k)}
         if [lo, hi] in DECADE_BANDS or [lo, hi] == [0, -1]:
-            by_distance.append({'band': band_label(lo, hi), **genome})
+            by_distance.append({'band': band_label(lo, hi), **genome, 'not_evaluable': why_empty(genome)})
         if [lo, hi] in decades:
             continue
         rows += band_rows

@@ -12,17 +12,19 @@ says: >-
   chromosome (runs kept), with an empirical two-sided p. It says whether heterochromatic regions cluster with each
   other, within chromosomes and between them.
 readings:
-  main: {column: enrichment, table: enrichment, answers: 'within-class contacts over contacts with bins in no class (mean O/E), genome-wide'}
+  main: {column: enrichment, table: enrichment, answers: 'within-class contacts over contacts with bins in no class (mean O/E), genome-wide: how much more the class contacts itself than it contacts the rest of the genome'}
   beside:
-    - {column: within_oe, table: enrichment, answers: 'the numerator: mean O/E within the class'}
-    - {column: with_other_oe, table: enrichment, answers: 'the denominator: mean O/E with bins in no class'}
-    - {column: enrichment_interior, table: enrichment, why_empty: interior_why_empty, answers: 'the same with every class and other kept away_bp from the chromosome ends and the away_from classes: whether the class contacts itself beyond the clustering of ends and centromeres it sits at; no value unless away_bp (or away_from) is given', differs_by: 'class bins near chromosome ends and centromeres kept or left out'}
+    - {column: within_oe, table: enrichment, answers: 'the numerator: mean O/E between bins of the class, against the expected of their distance (cis) or of their chromosome pair (trans): whether the class contacts itself more than the map''s average contacts there, whatever its contacts with the rest'}
+    - {column: with_other_oe, table: enrichment, answers: 'the denominator: mean O/E between bins of the class and bins in no class. Between maps, enrichment can change because this one changes while within_oe does not (the class contacts the rest less, not itself more): when maps are compared, read the change of enrichment with the changes of within_oe and with_other_oe, and say which one a claim of a change uses'}
+    - {column: enrichment_interior, table: enrichment, why_empty: interior_why_empty, answers: 'the same with every class and other kept away_bp from the chromosome ends and the away_from classes: whether the class contacts itself beyond the clustering of ends and centromeres it sits at', differs_by: 'class bins near chromosome ends and centromeres kept or left out'}
     - {column: expected_self_share, table: enrichment, answers: 'cis: the share of the class''s own expected made of its own pixels; near 1 the cis O/E is near 1 by construction'}
+    - {column: enrichment_common_mask, table: enrichment, answers: 'with mask: the enrichment on the pixels every map of the comparison has. Report a change between maps under both (enrichment and this); where they differ, the change rests partly on bins only some maps read'}
     - {column: null_mean, table: enrichment, answers: 'the mean enrichment of the class shifted along each chromosome: what its length and runs alone give'}
   across:
     - {table: ends_by_width, column: enrichment, by: ends_bp, param: ends_bp, answers: 'every class''s enrichment at half and double ends_bp (no null)'}
 read_first:
-  - 'A class concentrated at chromosome ends or centromeres inherits their clustering (they contact each other in many genomes). enrichment_interior is the same enrichment with every class and other kept at least away_bp from the ends and from the away_from classes (give away_bp, and away_from=[<the centromere class>] with the centromeres as a class; with ends_bp alone the class bins inside the end windows are already overlap and out of both readings); read it beside enrichment before calling a mark self-associating.'
+  - 'Maps compared with each other mask different bins (with weight NONE, bins without contacts read as O/E 0). To read them on the same bins, call common_mask with the maps of the comparison at the same resolution and give its masked_bins.tsv as mask=: enrichment and enrichment_common_mask then stand side by side; report a change under both.'
+  - 'With ends_bp alone the class bins inside the end windows are in the overlap class and out of both enrichment and enrichment_interior; for a class at ends or centromeres give away_bp (see its decision).'
   - 'expected_self_share (cis): how much of the class''s own expected is made of its own pixels. For the chromosome_end class with view chrom, the pixels between a chromosome''s two ends sit on its farthest diagonals, whose expected is those pixels, so their cis O/E is near 1 by construction (with view arms they are between arms and not in cis at all): read the end class in trans, or the two ends of one chromosome with region_pair_contacts on per_million.'
   - 'enrichment is a ratio of two means of the same map, so depth cancels; compare samples on the same classes, resolution and weight.'
   - 'The null keeps each class''s length and runs along the chromosome; p is limited by the number of draws (p_floor) and pixels near each other are not independent, so read p as how far outside the shifts the value lies.'
@@ -31,7 +33,7 @@ read_first:
 per: sample
 recipe: interval_class_contacts.py
 image: custardpy-3.6.1
-inputs: {map: the sample's contact map at resolution, classes: "named files {class name: BED}, the same intervals for every sample"}
+inputs: {map: the sample's contact map at resolution, classes: "named files {class name: BED}, the same intervals for every sample", mask: 'optional, by content: the masked_bins.tsv of common_mask over the maps of the comparison, at the same resolution; the class sums are read again with those bins left out too'}
 references: [arms]
 outputs:
   enrichment:
@@ -39,11 +41,15 @@ outputs:
     columns: {contact: cis or trans, class_name: class, n_bins: valid bins of the class, within_oe: mean O/E within the class, with_other_oe: mean O/E with bins in no class,
       enrichment: within_oe / with_other_oe, enrichment_interior: 'the same away from the chromosome ends and the away_from classes (with away_bp or away_from)', n_bins_interior: valid bins of the class in that reading, interior_why_empty: 'why enrichment_interior is empty by definition, else empty',
       expected_self_share: 'cis: mean share of the within-class pixels'' diagonal O/E sums lying within the class', null_draws: shifts, null_mean: mean enrichment over the shifts, null_low/null_high: 2.5 and 97.5 percentiles,
-      enrichment_over_null: enrichment / null_mean, p_above/p_below: '(1 + shifts at or beyond) / (1 + draws)', p: 'min(1, 2 min(p_above, p_below))', p_floor: 'the smallest p the draws can give'}
+      enrichment_over_null: enrichment / null_mean, p_above/p_below: '(1 + shifts at or beyond) / (1 + draws)', p: 'min(1, 2 min(p_above, p_below))', p_floor: 'the smallest p the draws can give',
+      enrichment_common_mask/within_oe_common_mask/n_bins_common_mask: 'with mask: the same with the mask''s bins left out too, against the same expected (no null)'}
   pairs:
     file: pairs.tsv
     columns: {contact: cis or trans, class_a/class_b: 'two classes (other = no class, overlap = two or more classes)', n_pixels: 'finite O/E pixels, both triangles',
       mean_oe: sum of O/E over n_pixels (saddle interaction_sum / interaction_count), link_threshold/n_links/link_share: 'pixels with log2 O/E at or above the threshold, when one is given'}
+  by_mask:
+    file: by_mask.tsv
+    columns: {mask: 'each (this map''s own pixels) or common (the mask''s bins left out too); with mask only', contact/class_name/n_bins/within_oe/enrichment: 'as in enrichment.tsv'}
   ends_by_width:
     file: ends_by_width.tsv
     columns: {ends_bp: 'the row''s end width: half, the call''s own and double ends_bp', contact/class_name/enrichment: 'as in enrichment.tsv, no null'}
@@ -53,7 +59,7 @@ outputs:
   chromosome_pairs:
     file: chromosome_pairs.tsv
     columns: {chrom1/chrom2: chromosome pair, class_a/class_b: classes, n_pixels: finite pixels, mean_oe: mean O/E (by chromosome_pair only)}
-summary: {table: enrichment, columns: [contact, class_name, enrichment, enrichment_interior, expected_self_share, null_mean, p, within_oe, with_other_oe, interior_why_empty]}
+summary: {table: enrichment, columns: [contact, class_name, enrichment, enrichment_interior, expected_self_share, null_mean, p, within_oe, with_other_oe, enrichment_common_mask, within_oe_common_mask, interior_why_empty]}
 cost: {cores: 1, minutes_per_sample_100kb: 4}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'as compartment_strength (cooltools saddle on 100 kb maps); class domains of tens of kb want 10-50 kb'}

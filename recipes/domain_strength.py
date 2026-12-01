@@ -7,9 +7,12 @@ Params: resolution, chroms, view (arms | chrom), weight, ignore_diags.
 
 Per domain (as the reference run): the balanced
 map of the view region (a chromosome arm where the assembly has an arm table, else the chromosome; view=chrom forces
-chromosomes) divided by the cooltools cis expected of that region (balanced.avg, smooth off); domains lie within one
+chromosomes) divided by the cis expected of that region (cooltools expected_cis balanced.avg, smooth off, computed from
+the same pixels: _domains.diagonal_expected); domains lie within one
 region (from boundaries: adjacent starts within the region; given intervals crossing a region boundary are left out); the pixels (i, j) of the domain's bins with
-j - i >= ignore_diags (the upper triangle of the block), mean of the finite O/E values.
+j - i >= ignore_diags (the upper triangle of the block), mean of the finite O/E values (the map's zeros counted). Each
+chromosome's stored pixels are read once (_domains.chrom_blocks) for the expected, the block sums (block_oe, equal to
+the dense region matrix's) and the domain score.
 
 Beside it, from the same pixels and domains: pooled_intra_domain_oe, the mean over all the domains' finite O/E pixels
 together (each pixel once, so a long domain weighs by its pixels; as adjacent_domain_contacts' pooled reading), and
@@ -20,11 +23,10 @@ Outputs: domains.tsv (chrom start end region intra_domain_oe n_valid domain_scor
 intra_domain_oe = equal-weight mean over the domains with a value, median, pooled_intra_domain_oe, domain_score =
 equal-weight mean of the scores, n_domains, n_eligible)."""
 import cooler
-import cooltools
 import numpy as np
 import pandas as pd
 
-from _domains import bin_span, domains_in_view, expected_curve, incident_sums, read_domains, spell
+from _domains import bin_span, chrom_blocks, domains_in_view, incident_sums, read_domains, spell
 from _hic import Timer, arms_view, read_job, select_chroms, write_result
 
 
@@ -49,37 +51,24 @@ def main():
     # domains within one view region (adjacent boundary starts within each expected view region;
     # given intervals must lie inside one region)
     dom, dropped = domains_in_view(table, kind, view)
-    exp = cooltools.expected_cis(clr, view_df=view, ignore_diags=ig, smooth=False, clr_weight_name=p['weight'],
-                                 nproc=int(job.get('nproc', 1)))
-    rows, pooled_sum, pooled_n = [], 0.0, 0
-    for region in view.itertuples():
-        mine = dom[dom.region == region.name]
-        if not len(mine):
-            continue
-        r0 = region.start // size
-        M = clr.matrix(balance=p['weight']).fetch((region.chrom, region.start, region.end))
-        n = M.shape[0]
-        e = expected_curve(exp, region.name, n)
-        for a in mine.itertuples():
-            lo, hi = bin_span(a.start, a.end, size, r0)
-            block = M[lo:hi, lo:hi]
-            i, j = np.indices(block.shape)
-            d = j - i
-            with np.errstate(invalid='ignore', divide='ignore'):
-                oe = np.where(d >= ig, block / e[np.abs(d)], np.nan)
-            f = oe[np.isfinite(oe)]
-            pooled_sum += float(f.sum())
-            pooled_n += int(f.size)
-            rows.append((a.chrom, int(a.start), int(a.end), region.name, float(f.mean()) if f.size else np.nan,
-                         int(f.size)))
+
+    def blocks_of(region, r0):
+        return [(s, s) for s in (bin_span(a.start, a.end, size, r0) for a in dom[dom.region == region.name].itertuples())]
+
+    rows, score, pooled_sum, pooled_n = [], [], 0.0, 0
+    for chrom, px, sums in chrom_blocks(clr, used, view, p['weight'], ig, blocks_of):
+        spans = []
+        for region, blocks in sums.items():
+            for a, (total, count) in zip(dom[dom.region == region].itertuples(), blocks):
+                pooled_sum += total
+                pooled_n += count
+                rows.append((a.chrom, int(a.start), int(a.end), region, total / count if count else np.nan, count))
+                spans.append(bin_span(int(a.start), int(a.end), size))
+        # Krijger's domain score on the same domains (as recipes/domain_score.py: whole chromosome, upper triangle)
+        score += [inside / touching if valid > 0 and touching > 0 else np.nan
+                  for inside, touching, valid in incident_sums(clr, chrom, spans, p['weight'], ig, px)]
     res = pd.DataFrame(rows, columns=['chrom', 'start', 'end', 'region', 'intra_domain_oe', 'n_valid'])
-    # Krijger's domain score on the same domains (as recipes/domain_score.py: whole chromosome, upper triangle)
-    score = np.full(len(res), np.nan)
-    for chrom, idx in res.groupby('chrom', sort=False).groups.items():
-        spans = [bin_span(int(res.at[k, 'start']), int(res.at[k, 'end']), size) for k in idx]
-        for k, (inside, touching, valid) in zip(idx, incident_sums(clr, chrom, spans, p['weight'], ig)):
-            if valid > 0 and touching > 0:
-                score[k] = inside / touching
+    score = np.asarray(score, dtype=float)
     res['domain_score'] = score
     res.to_csv(out / 'domains.tsv', sep='\t', index=False, float_format='%.17g')
     v = res.intra_domain_oe.dropna()
@@ -96,8 +85,9 @@ def main():
     facts = {'bin_size': size, 'chroms': used, 'domains_source': source, 'ignore_diags': ig, 'weight': p['weight'],
              'view': view_kind, 'n_regions': int(len(view)), 'n_dropped_crossing': dropped, 'seconds': timer.seconds(),
              'chromosome_names': renamed or 'as given',
-             'tool': f'cooltools {cooltools.__version__} expected_cis ({view_kind} view, balanced.avg, smooth off); '
-                     'dense O/E blocks with numpy; domain_score with cooler pixels and scipy.sparse (_domains.incident_sums)'}
+             'tool': f'cooler {cooler.__version__} pixels read once per chromosome; cis expected as cooltools expected_cis '
+                     f'({view_kind} view, balanced.avg, smooth off; _domains.diagonal_expected); O/E block sums '
+                     '(_domains.block_oe); domain_score with scipy.sparse (_domains.incident_sums)'}
     write_result(job, tables={'summary': out / 'summary.tsv', 'domains': out / 'domains.tsv'}, facts=facts, notes=notes)
 
 if __name__ == '__main__':

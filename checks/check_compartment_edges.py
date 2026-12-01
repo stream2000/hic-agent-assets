@@ -1,8 +1,8 @@
 """compartment_edge_proximity: edges are the junctions of adjacent classified bins of opposite class (none across an
 unclassified gap); a point at a junction is at an edge, a point inside a bin is not; near_bp widens the window; the
-switch reading reads the bins touching a point; a headerless BED of labels and a signed E1 table give the same edges;
-the rotated null keeps the count of edges; Fisher of set against set as scipy gives it; objects with no classified
-junction in their window are left out. All by hand on a toy track."""
+switch reading reads the bins touching a point; a headerless BED of labels (an unclassified bin marked NA) and a signed
+E1 table give the same edges; the rotated null keeps the count of edges; Fisher of set against set as scipy gives it;
+objects with no classified junction in their window are left out. All by hand on a toy track."""
 import sys
 from pathlib import Path
 
@@ -19,7 +19,7 @@ signs = [1, 1, 1, -1, -1, -1, np.nan, -1, 1, 1]
 rows = [('chr1', i * W, (i + 1) * W, s) for i, s in enumerate(signs)]
 e1 = pd.DataFrame(rows, columns=['chrom', 'start', 'end', 'E1'])
 e1.to_csv(root / 'e1.tsv', sep='\t', index=False)
-lab = e1.assign(label=[('Strong A' if s > 0 else 'Weak B') if s == s else 'NaN' for s in e1.E1])
+lab = e1.assign(label=[('Strong A' if s > 0 else 'Weak B') if s == s else 'NA' for s in e1.E1])
 lab[['chrom', 'start', 'end', 'label']].to_csv(root / 'labels.bed', sep='\t', index=False, header=False)
 # the condition: bin 8 turns B
 cond = e1.copy()

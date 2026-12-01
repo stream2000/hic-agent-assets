@@ -1,9 +1,11 @@
-"""Signal helpers: a 1D track (bigWig or bedGraph) averaged over given bins, and interval classes of a track table.
+"""Signal helpers: a 1D track (bigWig or bedGraph) averaged over given bins, interval classes of a track table, and a
+compartment track read as A/B classes.
 
 Bin value = the mean of the track over the bases of the bin the track covers (bases without an interval are left out;
 a bin with none is NaN): pyBigWig stats(type='mean', exact=True) for a bigWig, the same covered-base mean computed
 from the intervals for a bedGraph (its intervals must not overlap)."""
 import gzip
+import re
 
 import numpy as np
 import pandas as pd
@@ -117,3 +119,43 @@ def classes_of(track, column, mode):
         s = track[column].astype(object)
         return s.where(s.notna() & s.astype(str).ne('') & s.astype(str).ne('nan'))
     raise ValueError(f'classes is sign or labels, got {mode!r}')
+
+
+MISSING = ('', 'nan', 'NaN', 'NA', 'N/A', 'None', '.')
+
+
+def read_class_track(path, column):
+    """chrom start end value of a compartment track: a headed table (value = column) or a headerless BED of labels
+    (value = 4th field)."""
+    opener = gzip.open if str(path).endswith('.gz') else open
+    with opener(path, 'rt') as fh:
+        head = fh.readline().rstrip('\n').split('\t')
+    if 'chrom' in head and 'start' in head:
+        t = pd.read_csv(path, sep='\t')
+        if column not in t.columns:
+            raise ValueError(f'track {path}: no column {column!r} (has {list(t.columns)}); set track_column')
+        t = t[['chrom', 'start', 'end', column]].rename(columns={column: 'value'})
+    else:
+        t = pd.read_csv(path, sep='\t', header=None, comment='#', usecols=[0, 1, 2, 3],
+                        names=['chrom', 'start', 'end', 'value'], keep_default_na=False)
+    t['chrom'] = t.chrom.astype(str)
+    t['start'] = t.start.astype(np.int64)
+    t['end'] = t.end.astype(np.int64)
+    return t
+
+
+def ab_class(values):
+    """+1 (A), -1 (B), 0 (no class) per row: numbers by sign (0 or missing: no class); labels by their last letter
+    once trailing digits are removed ('A', 'Strong B', 'A1'), a missing mark (NA, NaN, '.') and any other label no
+    class."""
+    num = pd.to_numeric(values, errors='coerce')
+    text = values.astype(str).str.strip()
+    missing = text.isin(MISSING)
+    if num.notna().any() and (num.notna() | missing).all():
+        v = num.to_numpy(float)
+        return np.where(v > 0, 1, np.where(v < 0, -1, 0)).astype(np.int8)
+    out = []
+    for x, m in zip(text, missing):
+        tail = '' if m else re.sub(r'\d+$', '', x)[-1:].upper()
+        out.append(1 if tail == 'A' else -1 if tail == 'B' else 0)
+    return np.array(out, dtype=np.int8)

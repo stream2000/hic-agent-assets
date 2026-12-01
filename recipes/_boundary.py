@@ -6,6 +6,7 @@ Functions:
 - `crane_boundaries`     Crane et al. 2015 delta rule
 - `match_counts`         boundaries of one set matched in another
 - `consensus`, `classify` consensus boundaries of replicates and their retention classes
+- `local_depth`          the dip at a fixed bin against the highest score within a window on each side
 - `circular_shift`, `start_within`  circular shift null and start matching (regioneR circularRandomizeRegions, Gel et
                          al. 2016)
 
@@ -36,8 +37,10 @@ def insulation_frame(clr, window, chroms, weight, ignore_diags, support_fraction
         raise ValueError(f'window {window} bp is not a multiple of the bin size {clr.binsize} bp')
     view = pd.DataFrame({'chrom': chroms, 'start': 0, 'end': [int(clr.chromsizes[c]) for c in chroms], 'name': chroms})
     tool_threshold = 'Li' if threshold in ('Otsu', CRANE) else threshold
-    frame = cooltools.insulation(clr, [window], view_df=view, ignore_diags=ignore_diags, clr_weight_name=weight,
-                                 min_frac_valid_pixels=float(support_fraction), threshold=tool_threshold, nproc=nproc)
+    with range_sum_kernel():
+        frame = cooltools.insulation(clr, [window], view_df=view, ignore_diags=ignore_diags, clr_weight_name=weight,
+                                     min_frac_valid_pixels=float(support_fraction), threshold=tool_threshold,
+                                     nproc=nproc)
     frame = frame.rename(columns={f'log2_insulation_score_{window}': 'log2_insulation_score',
                                   f'n_valid_pixels_{window}': 'n_valid_pixels',
                                   f'boundary_strength_{window}': 'boundary_strength',
@@ -71,6 +74,66 @@ def insulation_frame(clr, window, chroms, weight, ignore_diags, support_fraction
     frame['window_bp'] = window
     frame['chrom'] = frame.chrom.astype(str)
     return frame[TRACK_COLUMNS].reset_index(drop=True), facts
+
+
+def range_sum_diamond(pixel_query, bins, window=10, ignore_diags=2, norm_by_median=True, clr_weight_name='weight'):
+    """cooltools 0.7.0 `insul_diamond` with the same inputs and outputs, in one pass over the pixels.
+
+    cooltools adds a pixel (i, j) to every diamond centre k = i + a = j - b with 0 <= a, b < window and a + b >=
+    ignore_diags, by one bincount per (a, b): window^2 passes over the pixels, minutes per map at 10 kb and 500 kb. The
+    centres a pixel reaches are the run max(i, j - window + 1) .. min(i + window - 1, j), and only when ignore_diags <=
+    j - i <= 2 (window - 1); here each pixel adds its value to that run through a difference array. The sums are the
+    same up to the order of additions (checks/check_insulation_kernel.py compares the two on fixtures and a real map)."""
+    import cooler
+    from cooltools.api.insulation import get_n_pixels
+    lo = bins.index.min()
+    n = bins.index.max() + 1 - lo
+    bad = bins[clr_weight_name].isnull().values if clr_weight_name else np.repeat(False, len(bins))
+    n_pixels = get_n_pixels(bad, window=window, ignore_diags=ignore_diags)
+    d_counts, d_balanced, d_any, d_valid = (np.zeros(n + 1) for _ in range(4))
+    for chunk_dict in pixel_query.read_chunked():
+        chunk = pd.DataFrame(chunk_dict, columns=['bin1_id', 'bin2_id', 'count'])
+        sep = chunk.bin2_id.values - chunk.bin1_id.values
+        chunk = chunk[(sep >= ignore_diags) & (sep <= 2 * (window - 1))]
+        i, j = chunk.bin1_id.values - lo, chunk.bin2_id.values - lo
+        first, last = np.maximum(i, j - window + 1), np.minimum(i + window - 1, j) + 1
+        count = chunk['count'].values.astype(float)
+        d_counts += np.bincount(first, count, minlength=n + 1) - np.bincount(last, count, minlength=n + 1)
+        d_any += np.bincount(first, minlength=n + 1) - np.bincount(last, minlength=n + 1)
+        if clr_weight_name:
+            weights = cooler.annotate(chunk, bins[[clr_weight_name]])
+            value = (count * weights[clr_weight_name + '1'] * weights[clr_weight_name + '2']).to_numpy(float)
+            ok = np.isfinite(value)
+            d_balanced += (np.bincount(first[ok], value[ok], minlength=n + 1)
+                           - np.bincount(last[ok], value[ok], minlength=n + 1))
+            d_valid += np.bincount(first[ok], minlength=n + 1) - np.bincount(last[ok], minlength=n + 1)
+    # a centre no pixel reaches sums to exactly 0, as in cooltools (a running sum leaves a residue of the order of
+    # 1e-19 there, which over 0 valid pixels would read as an infinite score and move the median)
+    sum_counts = np.where(np.cumsum(d_any)[:n] > 0, np.cumsum(d_counts)[:n], 0.0)
+    sum_balanced = np.where(np.cumsum(d_valid if clr_weight_name else d_any)[:n] > 0, np.cumsum(d_balanced)[:n], 0.0)
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        score = (sum_balanced if clr_weight_name else sum_counts) / n_pixels
+        if norm_by_median:
+            score /= np.nanmedian(score)
+    return score, n_pixels, sum_balanced, sum_counts
+
+
+class range_sum_kernel:
+    """Context: cooltools' insulation reads its diamond sums from `range_sum_diamond` (the module function it calls
+    per region; worker processes forked inside the call inherit it). Everything else (log2, median normalization,
+    boundary strength, the threshold) stays cooltools'."""
+
+    def __enter__(self):
+        import cooltools.api.insulation as module
+        self.module, self.stock = module, module.insul_diamond
+        module.insul_diamond = range_sum_diamond
+        return self
+
+    def __exit__(self, *exc):
+        self.module.insul_diamond = self.stock
+        return False
 
 
 def evaluable(frame, window, support_fraction, chrom_ends):
@@ -285,6 +348,51 @@ def depth_matrix(tracks, positions):
         depth[label] = -idx.log2_insulation_score.reindex(key).to_numpy(float)
         ok[label] = idx.evaluable.reindex(key).fillna(False).to_numpy(bool)
     return pd.DataFrame(depth), pd.DataFrame(ok)
+
+
+def local_depth(track, positions, flank, side='lower'):
+    """Per position (aligned with `positions`): the lower of the highest log2 insulation scores within `flank` bins on
+    each side of the position's bin, minus the score at the bin (NaN where the bin has no finite score or one side has
+    none). The dip against its own flanks, like a minimum's prominence (cooltools boundary strength), bounded to `flank`
+    bins and read at the given bin. side='higher': the higher of the two instead, the highest score within `flank`
+    bins on either side (the ΔIS form of Zhang et al. 2021): one rising side is enough."""
+    out = np.full(len(positions), np.nan)
+    starts = positions.start.to_numpy(np.int64)
+    for chrom, ids in positions.groupby(positions.chrom.astype(str), sort=False).indices.items():
+        t = track[track.chrom.astype(str) == chrom].sort_values('start', kind='stable')
+        if not len(t):
+            continue
+        score = t.log2_insulation_score.to_numpy(float)
+        grid = t.start.to_numpy(np.int64)
+        idx = np.searchsorted(grid, starts[ids])
+        for k, i in zip(ids, idx):
+            if i >= len(grid) or grid[i] != starts[k] or not np.isfinite(score[i]):
+                continue
+            left, right = score[max(0, i - flank):i], score[i + 1:i + 1 + flank]
+            if np.isfinite(left).any() and np.isfinite(right).any():
+                pick = min if side == 'lower' else max
+                out[k] = pick(np.nanmax(left), np.nanmax(right)) - score[i]
+    return out
+
+
+def local_depth_all(track, flank, side='lower'):
+    """(centre depth, local dip, flank level) at every evaluable bin of a track: -score, the local dip as local_depth,
+    and the lower of the two flank maxima (score units; the local dip minus the depth). The values at an ordinary bin:
+    what each reading gives where no boundary was selected."""
+    centre, local, level = [], [], []
+    for _, t in track.groupby(track.chrom.astype(str), sort=False):
+        t = t.sort_values('start', kind='stable')
+        score = pd.Series(t.log2_insulation_score.to_numpy(float))
+        left = score.shift(1).rolling(flank, min_periods=1).max()
+        right = score[::-1].shift(1).rolling(flank, min_periods=1).max()[::-1]
+        low = (np.fmin if side == 'lower' else np.fmax)(left.to_numpy(), right.to_numpy())
+        low[~(np.isfinite(left.to_numpy()) & np.isfinite(right.to_numpy()))] = np.nan
+        ok = t.evaluable.to_numpy(bool) & np.isfinite(score.to_numpy())
+        centre.append(-score.to_numpy()[ok])
+        local.append((low - score.to_numpy())[ok])
+        level.append(low[ok])
+    cat = lambda xs: np.concatenate(xs) if xs else np.array([])
+    return cat(centre), cat(local), cat(level)
 
 
 # ------------------------------------------------------------------------------------------------- pooled maps

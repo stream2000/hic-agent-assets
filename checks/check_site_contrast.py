@@ -84,3 +84,11 @@ try:
 except ValueError as e:
     assert 'compare_to' in str(e)
 print('site_track_profile contrast checks pass')
+
+# a choice the site files cannot carry says so on its Choices line (facts not_read): these BED sites have no strand and
+# no summit, so use_strand reads genome order and reference=summit reads the centre
+assert r['facts']['not_read'] == {'use_strand': 'no site has a strand (+ or -) in every set: read in genome order'}, r['facts']
+s = job(root / 'summit', 'site_track_profile.py', {'tracks': tracks, 'sites': sites},
+        {**p, 'reference': 'summit', 'use_strand': False})
+assert s['facts']['not_read'] == {'reference': 'no site has a summit (narrowPeak column 10 or a peak column) in every '
+                                               'set: read at the centre'}, s['facts']

@@ -10,7 +10,7 @@ says: >-
   score, domains weighted equally. A fraction of contacts between 0 and 1, not an O/E: no expected enters it. The
   domains are given: an interval table (reference_boundaries domains, arrowhead_domains calls, any TAD list) or a
   boundary table (reference_boundaries boundaries, one sample's insulation_track) whose adjacent starts within a view
-  region bound them. Per-sample values on the same domains; compare conditions with hicrun.compare, and each
+  region bound them. A domain covers every bin it overlaps (from the bin holding its start to the bin holding its last base), so an interval off the bin grid gains up to a bin at each end; from a boundary table, a domain runs from one boundary bin's start to the next boundary's start, so it holds its left boundary bin and not its right one. Per-sample values on the same domains; compare conditions with hicrun.compare, and each
   domain between conditions with object_change.
 methods: [selected_on_the_same_data]
 read_first:

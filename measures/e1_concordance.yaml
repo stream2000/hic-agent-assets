@@ -4,21 +4,19 @@ keywords: [compartments]
 question: 'How alike samples'' compartment tracks are (correlation, clustering), and how many bins switch between A and B where replicates agree.'
 not_for: 'One map''s own sign noise (compartment_split_half), how segregated A and B are (compartment_strength: bins can keep their class while A and B mix more), or whether objects sit at A/B edges or switches (compartment_edge_proximity).'
 says: >-
-  How alike samples' compartment (E1) tracks are and how many bins change A/B between them. Given a reference
-  condition, the switching reading is the one replicates agree on: a bin is A (or B) in a condition when every sample
-  of that condition has that sign, mixed when they disagree; it reports, per other condition, how many bins starting
-  A or B are retained, switch or become mixed, and the switched fraction among bins consistent in both, with the mixed
-  shares as the noise floor. Per sample, the Pearson r and switched fraction against each reference sample (self and
-  own unit left out) go to compare; one row per sample and condition gives the median r with that condition's samples
-  (itself and its own unit left out, by_condition.tsv), so a sample's likeness to each condition reads beside the
-  within-condition r; also the correlation matrix and its clustering. Where the tracks carry their leading vectors
-  (E1_raw, E2_raw, ... beside the axis, as compartment_eigenvector writes them), axis_match.tsv says per pair and arm
-  which vector each map's axis is and how alike the two axes are there: a switch compares one pattern in two maps only
-  where both axes are that pattern.
+  How alike samples' compartment (E1) tracks are and how many bins change A/B between them. Pearson r per pair, per
+  chromosome and per sample against the reference samples (self and own unit left out; by_condition against each
+  condition), the correlation matrix and its clustering. Given a reference condition, the switching on the condition
+  means (every bin counts) by starting class, with its criterion on these data under the main reading: each sample's
+  switched share and direction against the reference samples beside the reference samples among themselves (compare
+  tests the difference); with five or more units that have samples in both conditions, the condition labels exchanged
+  within units beside it (label_exchange.tsv: does the condition-mean switching exceed exchanged labels); the switches
+  every sample shows and the mixed shares answer another question. With tracks
+  that carry their leading vectors (E1_raw, E2_raw, ...), axis_match.tsv says per pair and arm which vector each axis
+  is: a switch compares one pattern only where both axes are that pattern.
 read_first:
-  - 'The sign of bins with E1 near 0 flips with sampling noise; a switch counted on one sample or on a condition mean includes that noise. The replicate-consistent switch (consensus_switches.tsv) and the mixed shares beside it separate the two.'
+  - 'The sign of bins with E1 near 0 flips with sampling noise, so every switch count carries it; the line under the main reading (on these data) sets the condition''s samples against the reference samples'' own variation. With one unit a side compartment_split_half gives one map''s own noise.'
   - 'Correlation and switched fraction depend on depth: noisier E1 at lower depth gives lower r and more switches.'
-  - 'A switch compares the signs of two maps'' axes. Where compartment_eigenvector chose the vector per map (axis=genes, axis=gc, or a track built that way), two maps can use different leading vectors in one region, and their signs there set one pattern against another: axis_match.tsv gives per pair and region the two vectors, the r of the two axes and the switched fraction on them and on E1 of both (the order of eigenvectors can change between maps, so a differently numbered vector can be the same pattern; the r says which).'
   - 'A whole-chromosome r is one number over the chromosome: a stretch that changed (a long domain broken up) and the rest are averaged. With window= (bp) by_window.tsv gives r and the switched fraction per window along each chromosome, where the change sits.'
 methods: [selected_on_the_same_data]
 per: group
@@ -28,27 +26,35 @@ references: [arms]
 inputs: {tracks: compartment_eigenvector tables, reference: 'optional baseline track (compartment_baseline); a baseline pooled from the reference condition''s own samples holds each of them, so their agreement with it is raised and their switching lowered by construction (the facts name the members); reference_condition compares each sample with the others, itself and its unit left out'}
 outputs:
   pairs: {file: pairs.tsv, columns: {n: bins valid in both, pearson: Pearson r of E1, frac_switched: fraction of those bins with a different sign, same_unit: both libraries of one biological unit,
-    spearman: Spearman rho of E1 over the same bins, n_chroms: chromosomes with a correlation, median_chrom_pearson: median over chromosomes of the per-chromosome r, median_chrom_spearman: the same for rho}}
+    spearman: Spearman rho of E1 over the same bins, n_chroms: chromosomes with a correlation, median_chrom_pearson: median over chromosomes of the per-chromosome r, median_chrom_spearman: the same for rho,
+    stratum_a/stratum_b: 'with samples in two or more registered strata (stratum_field): each sample''s stratum', same_stratum: 'both in one stratum: a pair across strata differs by its stratum (enzyme, cohort, series) as well as by its conditions'}}
   by_chrom: {file: by_chrom.tsv, columns: {sample_a/sample_b: the pair, chrom: chromosome, n: bins valid in both, pearson: Pearson r on the chromosome, spearman: Spearman rho (scipy spearmanr), frac_switched: switched fraction}}
   by_window: {file: by_window.tsv, columns: {sample_a/sample_b: the pair, chrom: chromosome, start/end: the window (bins by start), n: bins valid in both, pearson: Pearson r of E1 in the window (3 bins or more), frac_switched: switched fraction in the window}}
   by_condition: {file: by_condition.tsv, columns: {sample: the sample, condition: its condition, against: the condition compared with, n: samples of it compared (itself and its own unit left out), median_r: median Pearson r of E1 with them, min_r: lowest, max_r: highest}}
   class_switches: {file: class_switches.tsv, columns: {n_A_to_B: bins A in sample_from and B in sample_to, frac_A_to_B: of the A bins of sample_from}}
   correlation: {file: correlation.tsv}
   clustering: {file: clustering.tsv, columns: {order: leaf order, sample: sample, group: condition}}
-  by_sample: {file: by_sample.tsv, columns: {mean_r_to_reference: mean Pearson r with the reference condition's samples (self and own unit left out), mean_switched_to_reference: mean switched fraction with them, n_compared: reference samples compared, own_control: the registered control (pair_with) in the reference condition, r_to_own_control: Pearson r with it, switched_to_own_control: switched fraction with it (no donor difference),
+  by_sample: {file: by_sample.tsv, columns: {mean_r_to_reference: mean Pearson r with the reference condition's samples (self and own unit left out), mean_switched_to_reference: mean switched fraction with them, direction_to_reference: 'mean over them of (A->B - B->A) / bins, A and B on the reference sample', direction_to_own_control: the same against its registered control, n_compared: reference samples compared, n_other_stratum: 'of them, in another registered stratum than the sample (empty with one stratum): the mean r of a sample whose compared samples are all in other strata reads a stratum difference too', own_control: the registered control (pair_with) in the reference condition, r_to_own_control: Pearson r with it, switched_to_own_control: switched fraction with it (no donor difference),
     regions_compared: 'regions (arms, else chromosomes) where the sample and a compared reference sample both have an axis whose vector is known (tracks with E<k>_raw columns)', regions_other_vector: 'of those, the regions where the sample''s axis is another leading vector than that of at least one compared reference sample', regions_other_vector_names: 'the first of them, each with the sample''s vector against the compared reference sample''s (every one in axis_match.tsv)', r_other_vector: 'median over those (reference sample, region) cells of the Pearson r of the two axes', switched_other_vector: 'switched fraction of their bins on the two axes', r_other_vector_E1: 'the same median r with E1_raw on both maps', switched_other_vector_E1: 'the switched fraction of the same bins with E1_raw on both', switched_same_vector: 'switched fraction on the axes over the cells where the two take one vector'}}
   axis_match: {file: axis_match.tsv, columns: {sample_a/sample_b: the pair, region: 'arm of the assembly''s arms table (<chrom>_<arm>), else the chromosome', start/end: its bins, n: bins valid in both axes, vector_a/vector_b: 'the leading vector each axis is there (the E<k>_raw whose absolute value the axis column has on most of the region''s bins)', same_vector: whether the two are one vector, pearson: Pearson r of the two axes over the region, frac_switched: switched fraction on the two axes, n_E1/pearson_E1/frac_switched_E1: the same over those bins with E1_raw on both}}
   agreement: {file: agreement.tsv, columns: {same_sign: fraction of bins with the baseline's sign, A_to_B: of baseline A bins, B_to_A: of baseline B bins, r_with_reference: Pearson r}}
-  consensus_switches: {file: consensus_switches.tsv, columns: {condition: the other condition, n_start_A/n_start_B: bins consistent A / B in the reference, A_retained/A_to_B/A_to_mixed: their fate in the condition (fractions of n_start_A), B_retained/B_to_A/B_to_mixed: the same from B, consistent_bins: bins consistent in both, switched_consistent: fraction of them with the other class, weak_bins: bins mixed in either, switched_mean_sign_weak: condition-mean sign differs among them, switched_mean_sign_all: condition-mean sign differs over every bin, mixed_share_reference/mixed_share_condition: share of bins whose samples disagree}}
+  consensus_switches: {file: consensus_switches.tsv, columns: {condition: the other condition, n_start_A/n_start_B: bins consistent A / B in the reference, A_retained/A_to_B/A_to_mixed: their fate in the condition (fractions of n_start_A), B_retained/B_to_A/B_to_mixed: the same from B, consistent_bins: bins consistent in both, switched_consistent: fraction of them with the other class, weak_bins: bins mixed in either, switched_mean_sign_weak: condition-mean sign differs among them, switched_mean_sign_all: condition-mean sign differs over every bin, mixed_share_reference/mixed_share_condition: share of bins whose samples disagree,
+    n_mean_A/n_mean_B: 'bins whose reference-condition mean E1 is A / B (every bin with a mean in both conditions)', mean_A_to_B/mean_B_to_A: 'of them, the share whose condition mean has the other sign', n_mean_A_to_B/n_mean_B_to_A: their counts}}
   consensus_bins: {file: consensus_bins.tsv, columns: {class_<condition>: A / B / mixed / missing, mean_E1_<condition>: mean E1 of its samples}}
+  label_exchange: {file: label_exchange.tsv, columns: {units_exchanged: units with samples in both conditions (each exchanged as a whole), labelings: 'every one up to 12 units (4096), else 4095 random and the given one', switched_share: condition-mean sign switching with the labels as given, null_median_share: its median over the labelings, p_share: share of labelings with at least the given switching (one-sided), direction: (A->B - B->A) / bins on the reference mean classes, p_direction: share of labelings with at least its absolute value, smallest_p: one over the labelings}}
   switching_by_strength: {file: switching_by_strength.tsv, columns: {quintile: of the reference mean abs E1, switched_mean_sign: condition-mean sign differs, mixed_share_either: bins mixed in either condition}}
-summary: {table: by_sample, columns: [mean_r_to_reference, mean_switched_to_reference, n_compared, r_to_own_control, switched_to_own_control, regions_compared, regions_other_vector, regions_other_vector_names, r_other_vector, switched_other_vector, r_other_vector_E1, switched_other_vector_E1, switched_same_vector]}
+summary: {table: by_sample, columns: [mean_r_to_reference, mean_switched_to_reference, direction_to_reference, n_compared, n_other_stratum, r_to_own_control, switched_to_own_control, direction_to_own_control, regions_compared, regions_other_vector, regions_other_vector_names, r_other_vector, switched_other_vector, r_other_vector_E1, switched_other_vector_E1, switched_same_vector]}
 readings:
-  main: {column: switched_consistent, table: consensus_switches, answers: 'with reference_condition: the fraction of bins consistent in both conditions that have the other class; mixed_share_reference and mixed_share_condition in the same row are its noise floor, and retention by starting class (A_retained, B_retained) the same switch read from each class'}
+  main: {column: switched_mean_sign_all, table: consensus_switches, answers: 'with reference_condition: the share of bins whose A/B sign differs between the conditions'' mean E1 (every bin counts, so it does not shrink with the number of samples; mean_A_to_B and mean_B_to_A give it by starting class). It carries the sign noise of bins near 0: the criterion under it sets it against the samples'' own variation'}
   also:
+    - {column: switched_consistent, table: consensus_switches, answers: 'another question: the switches every sample shows (every sample of both conditions has the sign). The rule tightens with the number of samples, so a small share is no absence of switching and compares only between designs of similar size'}
     - {column: pearson, table: by_window, answers: 'with window=: r per window along each chromosome, where one stretch changed while the whole-chromosome r stays high'}
   beside:
-    - {column: mean_r_to_reference, answers: 'per sample, the mean E1 Pearson r with the reference condition''s samples (itself and its own unit left out), sent to compare: how alike the tracks are over the whole genome'}
+    - {column: mean_switched_to_reference, answers: 'the criterion of the main reading, per sample: the switched share against the reference samples (self and own unit left out); the condition minus the reference (compare) is the switching beyond the samples'' own variation'}
+    - {column: direction_to_reference, answers: 'the same for which way: (A->B - B->A) / bins against the reference samples, near 0 among them'}
+    - {column: p_share, table: label_exchange, answers: 'another test of the main reading: whether the condition means switch more than with the condition labels exchanged within units (each unit with samples in both conditions moved as a whole). The criterion asks whether each sample exceeds the reference samples'' own differences; on the same data the two can give different evidence, so a claim says which one it uses'}
+    - {column: switched_mean_sign, table: switching_by_strength, answers: 'condition-mean sign switching per fifth of the reference mean |E1|: whether switching stays in bins near 0 or reaches strong ones'}
+    - {column: mean_r_to_reference, answers: 'per sample, the mean E1 Pearson r with the reference samples (self and own unit left out), sent to compare. Compared samples in another registered stratum (n_other_stratum) can lower r on one side only; pairs.tsv gives each pair''s strata'}
     - {column: regions_other_vector, answers: 'with reference_condition and tracks that carry their leading vectors: per sample, the regions where its axis is another leading vector than that of a compared reference sample, with the r of the two axes there (r_other_vector) and the switched fraction on them and on E1 of both: whether a switch there compares one pattern in two maps'}
 problems:
   - kind: depends on choice
@@ -65,6 +71,7 @@ parameters:
   method: {default: pearson, choices: [pearson, spearman], level: convention, source: 'Pearson r of PC1 profiles (Johnstone et al. 2020); used for the matrix and clustering; pairs.tsv and by_chrom.tsv carry both Pearson and Spearman', alternatives: {spearman: 'when a few chromosomes with large |E1| dominate r'}}
   linkage: {default: complete, choices: [complete, average], level: convention, source: Johnstone et al. 2020 (complete-linkage clustering), alternatives: {average: 'when one outlying sample should not set a whole cluster''s distance'}}
   reference_condition: {default: null, type: str, level: question, source: 'the condition the others are compared with (for instance normal tissue or untreated); null = no by_sample table'}
+  stratum_field: {default: auto, type: str_or_null, level: convention, source: 'the registry field whose levels are strata (auto = cohort, batch or series, the first that splits the samples, as compare; none = no strata): pairs.tsv says per pair whether both samples are in one stratum, and the facts give the between-condition r within one stratum and across two'}
   window:
     default: null
     type: int_or_null
@@ -72,9 +79,7 @@ parameters:
     source: 'null = no window table: r over whole chromosomes and the genome (Johnstone et al. 2020 compare PC1 profiles whole); a size in bp writes by_window.tsv'
     decision: 'Whether likeness is read over whole chromosomes or along them. A whole-chromosome r averages a stretch that changed with the rest, so a broken-up long domain can leave it high; windows of the scale the question names (a few Mb to tens of Mb) show where the change sits. No window size is a field standard: set one when the question asks where, or whether one part of a chromosome changed.'
 limits:
-  - Read any switched fraction against the mixed shares or the pairs within one condition (pairs.tsv).
-  - With more samples per condition the consistent class is stricter (every sample must agree), so switched_consistent and the mixed shares are comparable only between designs of similar size.
-  - r is dominated by bins with large |E1| and by differences between chromosomes, and is insensitive to local switches. The per-chromosome r and rho (by_chrom.tsv, their medians in pairs.tsv) remove the differences between chromosomes.
+  - r is dominated by bins with large |E1| and by differences between chromosomes, and is insensitive to local switches; the per-chromosome r (by_chrom.tsv, medians in pairs.tsv) removes the differences between chromosomes.
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A/B by the sign of the eigenvector)
   - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (PC1 correlation, complete-linkage clustering)

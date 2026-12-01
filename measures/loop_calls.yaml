@@ -18,10 +18,9 @@ says: >-
   percentile); per loop: its coordinates, length and the resolution it was called at. Larger n_loops = more loops
   called; larger lengths = longer loops.
 read_first:
-  - 'A count is one caller''s count at one depth (n_loops_equal_depth beside it); read the change at fixed positions with loop_strength.'
-  - 'The equal-depth draw matches the cis contacts of each chromosome, not the contacts at loop distances: a map whose contacts decay more slowly keeps more of them at 100 kb-1 Mb and can still call more loops at equal depth. Read the change in counts with loop_strength at fixed positions too.'
+  - 'The equal-depth draw matches the cis contacts of each chromosome, not the contacts at loop distances: a map whose contacts decay more slowly keeps more of them at 100 kb-1 Mb and can still call more loops at equal depth.'
 readings:
-  main: {column: n_loops, answers: 'how many loops this caller calls in the map at this depth (n_loops_equal_depth beside it when the depths differ): a count of calls, not of loops present; it moves with depth, caller and threshold. Whether loops weaken is read at fixed positions (loop_strength).'}
+  main: {column: n_loops, answers: 'how many loops this caller calls in the map (on maps drawn to equal depth when the depths differ, full depth beside): a count of calls, not of loops present; it moves with depth, caller and threshold. Whether loops weaken is read at fixed positions (loop_strength).'}
   beside:
     - {column: loop_length_median_bp, least_difference: anchor_bin_bp, answers: 'the median distance between the two anchors of the calls: whether the called loops are longer. A difference smaller than the widest anchor of the call (anchor_bin_bp) is within the precision of the calls and no direction'}
     - {column: loop_length_q90_bp, least_difference: anchor_bin_bp, answers: 'the 90th percentile of the call lengths: the long tail of the calls'}
@@ -47,7 +46,7 @@ outputs:
   resolution: {file: resolution.tsv, columns: {resolution_bp: anchor width, n_loops: calls at it, share: of the sample's calls, loop_length_median_bp: median length at it, n_total: all calls}}
   agreement: {file: agreement.tsv, columns: {caller: '<caller> (registered, lab)', sample: the sample, n_registered: 'registered loops (deduplicated; on the chromosomes read)', n_called: 'the call''s loops', n_shared_exact: 'same six coordinates', n_registered_only_exact/n_called_only_exact: 'in one list only', n_registered_near_a_call: 'registered loops with both anchors within the wider anchor width of a call', frac_registered_shared_exact/frac_called_shared_exact/frac_registered_near_a_call: 'the shares'}, note: 'only in the registered reading beside a call'}
 summary: {table: summary, columns: [n_loops, loop_length_median_bp, loop_length_mean_bp, loop_length_q25_bp, loop_length_q75_bp, loop_length_q90_bp, anchor_bin_bp]}
-depth_sensitive: {draws: 1, source: 'library convention for loop counts (one draw, seed 0, when the compared depths differ, full depth beside it); Rao et al. 2014 and Forcato et al. 2017 (calls grow with depth)'}
+depth_sensitive: {draws: 1, source: 'library convention for loop counts (one draw, seed 0, when the compared depths differ: the main reading at equal depth, full depth beside it); Rao et al. 2014 and Forcato et al. 2017 (calls grow with depth)'}
 cost: {cores: 16, minutes_per_sample_100kb: 60, gpu: {when: [{caller: hiccups}, {caller: auto, without: [registered_loop]}]}}
 parameters:
   caller:
@@ -90,7 +89,6 @@ limits:
   - 'HiCCUPS runs on the GPU path when hicrun has a CUDA device (HICRUN_GPU; the lab pipeline''s path, facts backend cuda), else on the CPU path (--cpu), which searches within 8 Mb of the diagonal. The two paths agree on almost every call; a few at the FDR edge differ (GPU single precision), so the backend is part of the job key and calls of one comparison should come from one backend. A chromosome or resolution Juicer gave up on (no vector, too little heap, failed balancing) has no calls; each one is listed in the facts and notes.'
   - 'Registered calls are another run''s calls (often another caller, normalization or depth): the caller column says (registered) and names the caller from the registry or the file; a Mustache or cooltools dots list is not a HiCCUPS call. caller=hiccups calls every sample here instead.'
   - 'With maps of different depth the equal-depth branch calls the drawn maps here, so the full-depth reading is called here too (the lab''s registered SCALE calls on the .hic and this call on a drawn cooler with KR would mix two methods in one depth comparison); the registered calls are then the reading beside it (its agreement table: loops shared with the call, own loops). The call takes hours per map; depth_draws=0 reads the registered calls as the main reading in seconds.'
-  - 'An absent call is not an absent contact: a loop below the caller''s threshold in one sample can still be enriched there (read loop_strength at fixed positions).'
 sources:
   - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (HiCCUPS; map resolution criterion)
   - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer Tools)

@@ -195,7 +195,7 @@ labels were identical, and scores agreed within 1.7e-4.
 **Goal served.** Correctness by the field's standard, and general use: anyone can rerun the reference with the
 standard tool.
 
-**Enforcement.** Partly. 46 of the 75 measures name in `reference:` the tool they were compared with. The reference
+**Enforcement.** Partly. 50 of the 81 measures name in `reference:` the tool they were compared with. The reference
 runs are kept by the maintainers, outside the set. hicrun does not read `reference:`, and nothing reruns them
 automatically on every change. `checks/run.sh` runs small fixture checks of
 recipe logic in the registered images. Those are not reference comparisons.
@@ -293,17 +293,20 @@ depth_sensitive:
 ```
 
 When the compared maps differ in depth, hicrun reruns the measure on maps drawn to the lowest cis contacts. It then
-puts `<column>_equal_depth` beside each summary column. The measure's `robust` line names its held-out check:
+puts `<column>_equal_depth` beside each summary column, and the equal-depth value becomes the main reading. The
+measure's held-out check was once its `robust` line; it is now a pair of beside readings:
 
 ```yaml
-robust: 'the held-out check (only_*_heldout_minus_*_vs_matched, heldout.tsv): a one-type call read on a replicate that did not select it, so a call one map makes by noise reads no deeper there; and the other condition''s insulation depth at one condition''s boundaries ... does not depend on the other condition''s cutoff; the counts do.'
+- {column: only_A_heldout_minus_B_vs_matched, table: pairs, answers: 'held-out check: an A-only call read on an A replicate that did not select it, against matched calls; a call one map makes by noise reads no deeper there (heldout.tsv per replicate)'}
 ```
 
 **Goal served.** Correctness and reproducibility. The agent does not have to remember to match depth or to hold data
 out, and every run gets the same robustness reading.
 
-**Enforcement and honesty.** Ten measures declare `depth_sensitive`, and the runtime does the draws. The 44 `robust`
-lines were written per measure, most of them when the measure cards' opening lines were rewritten. The evidence behind them is uneven, and nothing
+**Enforcement and honesty.** Fourteen measures declare `depth_sensitive`, and the runtime does the draws. The
+`robust` lines were written per measure, most of them when the measure cards' opening lines were rewritten; four
+remain (measures that compare nothing: `hic_to_cool`, `contact_map`, `contact_correlation_map`,
+`compartment_profiles`), the others now say it in `readings:`. The evidence behind such claims is uneven, and nothing
 audits them:
 
 - **True by construction.** A held-out reading cannot reuse the noise that selected its positions. This covers
@@ -317,7 +320,7 @@ audits them:
 
 Treat a `robust` line as the author's claim. Add a number to it when you have one. A measure can say the same in a
 structured `readings:` block (3.15), which the runtime prints with this call's values; measures carry `readings:` in
-place of `robust` as their analyses are converted, and `robust` stays only until a measure's analysis is done.
+place of `robust`, and every measure that compares samples has been converted.
 
 ### 3.9 Design facts are printed, not assumed
 
@@ -338,6 +341,12 @@ measure that reads maps gets a `Depth` line with each sample's total and cis con
 depth ratio. `compare` averages the libraries of one registered unit, such as one donor, before it tests. It uses
 strata and registered pairs, marks the primary row, and gives every p with the smallest p the design allows. When the
 registry declares a series, the card says how to compare time points inside it.
+
+A similarity averaged over pairs says how many of those pairs cross a registered stratum (batch, enzyme, cohort) on
+each side of a comparison, and gives the pairs within one stratum apart: where the two sides differ in that share,
+the difference can be the stratum's. Where every stratum holds one map a condition, `compare` gives the difference
+between strata at the reference as the yardstick of the change, and says in how many strata the change exceeds it;
+with `pair_by=` it pairs the change by chromosome within each map and says that this interval is within one map.
 
 **Goal served.** Correctness, specifically the avoidance of pseudoreplication. Gene-level and unit-level evidence are
 told apart on the page itself.
@@ -573,6 +582,97 @@ conclusion that holds at every value is said so.
 (up to twelve) and names the values where a contrast turns. Whether the agent uses these lines is measured in real
 runs.
 
+### 3.17 What each analysis type reads, and why
+
+The rules above, applied to each kind of analysis, settled a few readings that are worth stating once. Each is in
+the measure's own definition, with its source; this section says why the set reads it that way.
+
+**Common to every type.**
+
+- A fork whose branches are inputs (several site sets, several boundary sets, the loops of several classes) is read in
+  one call with each branch named, and the Result asks the answer for every branch: the input-side form of an across
+  reading. `site_pair_contacts` with `site_sets_combine: each` reads every site set on its own (`by_site_set` tables,
+  the sets side by side on the first Result line); `genes_near_boundaries` with `boundary_sets` reads several test
+  sets with the same genes and seed. A measure that tests several sets in one call adjusts them together:
+  `genes_near_boundaries` gives each p adjusted across the sets at each distance (Holm), so reading more sets does not
+  buy a smaller p.
+- A rule that tightens with the design answers another question at two samples than at fourteen: a class counted only
+  where every sample agrees passes few bins with many samples, so a small share there is no absence of change. Such a
+  reading is an `also` reading of its own question, and the main reading is one that does not shrink with the number
+  of samples (the sign of each condition's mean), with a criterion beside it set against the samples' own variation.
+- A reference line built from what two maps of one condition differ by (a ruler) is taken on the same footing as the
+  change it judges: one map against one map, over runs or windows of the same length, not the largest value one
+  pass over the genome gives.
+- Where the pixels a reading uses differ between the compared maps (bins one map masks and another reads), the
+  reading is given under each map's own pixels and under the pixels every map has (`common_mask`, given as `mask=`),
+  side by side: which set a change should be read on is not settled by the data. `common_mask` takes `weight=NONE`
+  for maps stored already normalized, where a bin is masked where its row holds no contact.
+
+**Boundaries and domains.**
+
+- Insulation at fixed boundaries is read against the chromosome mean of the score (the main depth) and against the
+  boundary's own flanks within one window (the local dip, as cooltools reads boundary strength); the depth is the local
+  dip minus the flank level, and the flank level and the local dip at ordinary bins (its floor) are printed with them.
+  The two part where the domains around the boundaries gain or lose contacts.
+- Recovery is read per boundary at fixed positions, not from calls: the gain of each boundary's dip from a baseline
+  condition as a share of the reference's gain (or, with no baseline, the end-point ratio), split at 1/3 and 2/3 with
+  the 1/2 cut beside, each share with its chromosome-block interval and against what one reference map gives against
+  its others. No published threshold settles the cut, so the split is the reading. The dip is read against both
+  flanks (both rise above the boundary: does it again separate both domains) and, beside it, against one rising
+  flank (the ΔIS form: does an insulation step come back there), each at the track window and at `window_beside`; the
+  two can put a boundary in different tiers, and the Result says where they part. Whether a condition still calls a
+  boundary is another question (`boundary_consensus_retention`), whose share of A's boundaries B lacks is given with
+  its upper bound (no B consensus nearby), its lower bound (no B call at all) and the per-replicate share.
+- Genome-wide balancing and per-chromosome balancing move cis values a little and decide trans readings, so the
+  scope of `map_weights` is a decision: compared maps are read on one balancing, and a trans reading needs
+  genome-wide weights.
+
+**Compartments.**
+
+- Switching is read on the conditions' mean E1, every bin counted, by starting class: of the bins A (B) on the
+  reference, the share kept and the share switched, the two classes apart since they differ in size. Under it, the
+  criterion: each sample against the reference samples (itself and its unit left out), tested over the design, beside
+  the reference samples among themselves. With five or more units holding samples of both conditions, the condition
+  labels exchanged within units are a second test beside it (`label_exchange.tsv`). The switches every sample shows are
+  the tightening rule above, an `also` reading.
+- The track correlation between conditions is set against a ruler: the libraries of one unit (one donor or line)
+  differ by library or method, not by condition, and the line says in how many condition pairs the change exceeds
+  every such library pair (yes, no, or k of K), as a clause of the main sentence.
+- Where in a compartment a change sits is read on segments: runs of one class bounded by the other on both sides
+  (`compartment_segments`), each cut into equal parts, the middle its centre and the outer ones its edges.
+  `compartment_segment_change` draws them on one random half of every sample's reads, pooled, and reads each sample's
+  other half over them (then the reverse), so no segment is chosen on the data it is read on; the other cuts and
+  segment lengths are read across in the same call, and the change of the whole classes comes first.
+
+**Loops and site pairs.**
+
+- Which loop window holds the change (the called pixel, or the window around it) is read from the data: the centre
+  pixel over its ring says whether the aggregate's peak is at the called pixel, printed as `On these data`. Site pairs
+  are read in classes of separation, equal on a log scale, nearest first, beside the pooled reading, with the pairs
+  inside one domain and across domains beside them: near and far pairs can change differently. These are scales and
+  subsets, not choices (`ranks: false`).
+- What counts as a weakened object has three definitions, and the data do not settle between them: any fall, a fall
+  of at least `min_fold`, or a fall the count test calls at the FDR (`object_change`); the three are printed
+  together. Recovery of single loops (`loop_recovery`) is likewise counted three ways (back at all, at least half
+  way, all the way) over two denominators (the loops that moved, every loop of the set), each with its
+  chromosome-block interval: the loosest counts the noise of one loop's reading too.
+- A site set made from tracks (`track_peaks`, MACS3) is read at every fold cutoff of a list beside the main one; a
+  count read over the sites moves with the set, and each cutoff's set is a file another measure can read.
+
+**Nuclear organization.**
+
+- The expected contact between two chromosomes is quasi-independence on the trans margins (the table has no
+  diagonal); the plain product of the totals is printed beside it. Which chromosomes prefer each other is read as a
+  group first (each chromosome's mean O/E with the tightest block), then pair by pair, each with its in-map interval.
+- A box whose pixels are largely masked (a quarter or more, a library cut) is read beside its share of all contacts,
+  which keeps every stored pixel.
+- A scan for regions that join a set of anchors (`anchor_set_partners`) sets each run of gaining windows against two
+  references: the best run that windows shuffled in blocks give (the block length the integrated correlation length
+  of the gain along the chromosomes, the top runs left out), and the ruler of what two maps of one condition differ
+  by over runs of the same length (the larger of that over the run itself and the 95th percentile over every
+  placement of that length; the largest over those placements beside it as the strict line). Half and double the
+  window width are read in the same call, under both pixel sets, with how many of them a run passes.
+
 ## 4. One measure, end to end: `expression_by_compartment`
 
 This measure shows most of the rules in a small space. It asks whether genes in A compartments have higher
@@ -596,16 +696,19 @@ and auc = P(A > B) + P(tie)/2. Beside these come the permutation p and the block
 
 **The read-first cautions.** `read_first` has two cautions. The first states the usual test and its one assumption, then
 the position-preserving readings, then which to report when they disagree, and why. The second is a property of the
-data: "Many zero values (ties) raise auc; read the medians with it." Then come the method-note line and the robust
-line:
+data: "Many zero values (ties) raise auc; read the medians with it." Then come the method-note line and the readings:
 
 ```yaml
-robust: 'auc and median_difference with their block intervals; p beside p_perm.'
+readings:
+  change: true
+  main: {column: median_difference, answers: 'per gene: median value of the class''s genes minus the other class''s (auc beside it, with md_block_low/high and p beside p_perm)'}
+  beside:
+    - {column: bin_median_difference, answers: 'per bin: ...', differs_by: 'the unit: one gene, or one bin ...'}
 methods: [genomic_objects_not_independent]
 ```
 
-This robust line is of the by-construction kind. An effect with a block interval does not move with the dependence
-between neighbouring genes. A p that assumes independence does.
+The main reading carries its block interval, which does not move with the dependence between neighbouring genes; a p
+that assumes independence does, so it is printed beside the permutation p.
 
 **Inputs and the image.** `track` is the sample's E1 table from `compartment_eigenvector`, or any class table. `genes`
 is a GTF/GFF or gene table. `values` is optional. The recipe `gene_classes.py` runs in `custardpy-3.6.1`. The
@@ -635,7 +738,7 @@ was compared with.
 
 **Cost.** `cost: {cores: 1, minutes_per_sample_100kb: 0.3}`. In practice a call takes 5–7 s with the 1,000 draws.
 
-Read in this order (`question`, `says`, `read_first` and `robust`, parameters at the question level, outputs), the definition
+Read in this order (`question`, `says`, `read_first` and `readings`, parameters at the question level, outputs), the definition
 tells an author what decisions were made, by whom and why. It tells the agent which reading to lead with.
 
 ## 5. What it has bought, and the limits of the evidence
@@ -727,7 +830,7 @@ drawn or split maps on sparse data), the agent copies the recipe into its own sc
 then come from the copy. The science is unchanged, but the result is no longer the verified one. Speed is a
 correctness issue in this narrow sense.
 
-**`robust` lines are claims of uneven strength** (section 3.8). No audit says which ones carry a number.
+**Which reading does not move with what is a claim of uneven strength** (section 3.8). No audit says which claims carry a number.
 
 **Reference runs are not rerun automatically.** They are rerun when a measure changes, by its author.
 

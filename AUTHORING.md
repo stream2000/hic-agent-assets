@@ -22,11 +22,24 @@ write_result(job, tables={'<output name>': out / 'x.tsv'}, files={'plot': out / 
   - a group measure gets `maps` or `tracks` as `[{label, path, group}]` (group = the sample's condition), and dicts
     `{name: path}` as given.
   - an input whose description starts with `named files` (for example signal tracks or BED annotations used by every
-    sample) gets the dict `{name: path}` as given, in every job; any other dict given to a per-sample measure is
-    one file per sample label. An input whose description says `optional` may be left out.
+    sample) gets the dict `{name: path}` as given, in every job; say in the description how the files are combined
+    (each read on its own, merged, shared). Any other dict given to a per-sample measure is one file per sample label.
+    An input whose description says `optional` may be left out.
+  - an input whose description says `by content` is bound as a copy named by its content (`<work>/content/<sha256>`),
+    so a job that reads a file another job wrote (a common mask over a call's maps, given to each map's own job) keeps
+    its key while the file holds the same, whatever call wrote it.
+  - a group measure's result given as another measure's input is its first declared output table; a per-sample
+    measure's result is one table per sample. A measure that hands several outputs of the same shape to others (one
+    site set per cutoff) writes them as the call's files (`write_result(files=...)`, for example `sites_at/fold<c>.tsv`)
+    and says in its parameter text which to pass.
+  - a genome input may be a UCSC `.2bit` or a FASTA with its `.fai`; the job reads the file in place.
 - `facts`: what a reader must know to trust the numbers, for example dropped regions, weights, axis choices or
   tool versions. `notes`: the same facts as short sentences. They appear under "Facts" in the call's run log entry
   (merged across samples when only numbers and sample names differ) and under "Facts to read" on the measure card.
+- `facts.on_these_data` (a sentence or a list): a criterion the job computes on its own data about which reading fits
+  it or whether two readings agree (the facts that settle a decision point here: a diagnostic, a share, a size). The
+  call result prints it as `On these data: ...` right under the Main line. Write it in the same form in every job, so
+  the maps' sentences that differ only in their numbers merge into one line with each number as its range.
 - Write tables as TSV with a header. A per-sample summary table has one row, and its columns are listed under
   `summary.columns`. hicrun merges those columns into `values.tsv` (one row per sample) for `compare`.
 - No verdict words in tables or notes (no "significant", "changed", "stronger"). Comparisons belong to
@@ -36,7 +49,10 @@ write_result(job, tables={'<output name>': out / 'x.tsv'}, files={'plot': out / 
   silently partial result. A region the tool cannot use (for example an arm without GC) is skipped and listed in the
   facts.
 - Shared helpers: `_hic.py` and `_stats.py` serve every family; change them only with the maintainers. A family's
-  helpers go in `_<family>.py`.
+  helpers go in `_<family>.py`. `_stats.block_interval` gives the chromosome-block interval of a value per row (1000
+  draws, seed 0, 95 %; none under three chromosomes).
+- Images: a recipe runs in the image its definition names. Not every registered image holds cooler (`macs3-3.0.4`
+  holds MACS3 and pyBigWig); a recipe there imports only helpers that load without cooler (`_hic`, `_tracks`).
 
 ## Definition fields
 
@@ -52,9 +68,12 @@ readings:                         # optional: the main reading and the readings 
   beside: [{column: <col>, table: <output>, answers: <what it answers>, differs_by: <the choice it differs by>}]
   across: [{table: <output>, column: <col>, by: <col of the choice's value>, param: <parameter> | at: <value>, answers: <what it answers>}]
   # optional on any reading (Readings set against each other, below): sense: opposite (a fork), least_difference:
-  # <number or column>, test: {binomial: [<a>, <b>]} | {p: <col>} | {rows: {count: <col>, total: <col>}}, ranks: <col>,
+  # <number or column>, test: {binomial: [<a>, <b>]} | {p: <col>} | {rows: {count: <col>, total: <col>}} (each may add
+  # blocks: {...}), ranks: <col> (an across reading: or false), against: <parameter>, neutral: <value>, found_when: {column: <col>,
+  # at_least: <number or parameter>}, absent: <text>, of: <column> | {column: <col>, where: {...}},
   # why_empty: <col>, defined_where: {<col>: <value or [values]>}, lower_bound: <col> (Cells empty by definition, below)
 problems: [{kind: validity, when: <summary-column condition>, object: <regions, samples...>, count: <col>, facts: [<summary cols>], means: <text>, action: <registered value, column or call>}]
+refuse: [{when: <parameter condition>, say: <why, and what to pass>}]   # optional: a combination refused at the call
 keywords: [<main>, <second>]   # one or two keys of keywords.yaml (Keywords below)
 question: <one sentence>        # what it answers, against its neighbours (Keywords below)
 not_for: <one sentence>         # what it does not answer, and which asset does
@@ -86,7 +105,7 @@ depth_sensitive:                  # optional: the numbers follow sequencing dept
   why_off: <when draws is 0: why full depth is the default>
 p_counts: {<p or q column>: <what it counts: units, bins, genes, regions, circular shifts>}   # when not units
 depth_line: false                 # optional: no Depth line (map_depth, map_draw themselves)
-inputs_at: {<input>: {<input param>: <own param>}}   # optional: the measure owns that setting of a given result; {param: <own>, grid: resolution} rounds to the input's bin grid
+inputs_at: {<input>: {<input param>: <own param>}}   # optional: the measure owns that setting of a given result; {param: <own>, grid: resolution} rounds to the input's bin grid; beside: <own param> also makes it at that value
 sources: [<papers and tools>]
 reference: <optional: the standard tool and version this measure was compared with, for example `compared with a direct run of cooltools 0.7.0 (image custardpy-3.6.1)`>
 methods: [<method note>]          # optional: the cross-cutting decisions (methods/) this measure applies
@@ -116,6 +135,15 @@ Runtime conventions (hicrun, not the recipe):
 - `inputs_at` makes hicrun redo a given result whose setting differs from the measure's own (for example insulation
   tracks at another window), as the same jobs of the same measure, so they are cached and shared; the run log
   entry says what was made again and how to compare at the given setting. The recipe still checks tables given as paths.
+  An entry that names `beside: <param>` also makes the input at that parameter's value (0, or the main value, makes
+  none), made again on the equal-depth draws too, and hands it to the recipe as `<input>_beside`; the recipe writes a
+  `by_<param>` table and declares an across reading along it.
+- `refuse: [{when, say}]` refuses a combination of parameter values at the call, before any map is converted or any
+  job runs: `when` compares parameters only (as a problem's `when`), `say` gives why and what to pass. Use it where
+  every job would fail on that combination; the recipe keeps its own refusal for direct runs.
+- `stratum_field` (a parameter, default `auto`): a measure that compares samples with each other gets each sample's
+  stratum in its group input. hicrun resolves `auto` as compare does (cohort, batch or series, the first that splits
+  the samples; `none` = no strata) and records the field it chose.
 - Units: group inputs carry `unit` and `unit_basis` per sample; with no unit registered each library is a unit and
   `unit_basis` says so. A recipe that tests over units writes `p_counts` (what n counts) beside its p.
 - A p or q that counts bins, genes, regions or shifts is declared in `p_counts`; the run log entry prints it. Where
@@ -158,6 +186,31 @@ Runtime conventions (hicrun, not the recipe):
     declares `ranks` prints its own order line, and the pairs past the first three are counted as apart and not
     apart. A fork's line names the reading it is set against (the main reading, or its `of:` reading), and the
     definition page lists the readings set against each other by direction.
+  - `test: {..., blocks: {table, block, ...}}`: the evidence over chromosome draws of an item table, where the items
+    of one chromosome are not independent (neighbouring sites share anchors). `block` names the table's column of
+    blocks (`chrom`), and one of `a:`/`b:` (the items of each count, with `binomial`), `count:` (with `rows: {count,
+    total}`; `total:` the items of the total, every item of the row when left out) or `value:` (one value per block,
+    with `ranks`). Two rows are then apart only where the interval of their difference over the draws leaves out 0;
+    the declared exact test is printed as a description. `nested: rest` sets a set nested in another against the rest
+    of it.
+  - `against: <parameter>` (with `ranks`): every row is set against the one that parameter names (a negative control,
+    the background the question names) first, each with its evidence, apart or not, before the other pairs.
+  - `neutral: <value>`: the value the reading's interval is set apart from. An observed/expected ratio declares
+    `neutral: 1`: its Result line counts rows `apart from 1`, and a fork between two such readings is read by the
+    side of 1 each lies on. A reading that declares none is read against 0. It changes nothing on a reading with no
+    interval.
+  - `found_when: {column, at_least}`: a value counts as found only where its evidence column reaches the threshold (a
+    number, or a parameter at this call's value), so a value under it is not a value found under one reading only.
+  - `absent: <text>`: a reading made only under some calls (a parameter given, two samples of a condition) says when
+    it is made and what to give. With no value, the Result prints this text instead of its answer.
+  - `of: {column, where}` names a reading with `where:` as a fork's base (`of: <column>` names one without).
+  - A beside reading that is the same quantity under an estimate the data settle (one known to be biased here) carries
+    no `differs_by`: it is printed for reference, not set against the main reading, and the job's `on_these_data` says
+    why the main line is the one to read. Two estimates that bound one quantity (an upper and a lower bound) are no
+    fork either: print one as the reading and give the bounds and what places the value between them in
+    `on_these_data`.
+  - Two readings the data cannot settle between (each map's own pixels, or the pixels every map has) are both
+    beside, each saying in its `answers` to report a change under both; they are not an across reading.
 - A reading along the values of one choice (`readings.across`): when the same reading can be taken at several values
   of one choice (a tail width, a flank width, a distance band, a threshold), the recipe writes one table with a row
   per value (times the usual rows) and the measure declares it under `across`: `{table, column, by, param | at,
@@ -169,6 +222,16 @@ Runtime conventions (hicrun, not the recipe):
   value and a few around it (a width and its halvings, in whole bins), or the decade bands of distance. compare runs
   its design once per value, and skips an across reading with more than twelve values (saying so). Two methods (a
   statistic, a background, a weighting) stay `beside`; a different question is `also`.
+
+  The rows at two values pair on every text column except `by` and the reading's `where` columns: write a flag that
+  differs between values (True/False, a per-value label) as a number (0/1), or the rows of one sample at two values
+  do not pair. Where the rows are counts or changes whose sign is compared (`change: true`), write a
+  `<column>_block_low/_high` interval per row; without one the runtime compares bare signs, and a difference near
+  zero reads as a flip. A level per sample with no direction (an O/E per class) is set against along the choice by
+  the order of its conditions within each group of rows. Declare `ranks: false` when the values are other scales or
+  subsets (distance ranges, bands, the pairs inside and across domains), not choices of one reading: an order that
+  turns along them is what the reading shows, so none is set against, and compare reads the effect at each value
+  against the main one.
 
   When the main reading's value is the call's own choice but that choice is a list (several fit ranges), name its row
   with a word (`fit: range_1`) and use `at:`; leave out a fixed row that would repeat it.

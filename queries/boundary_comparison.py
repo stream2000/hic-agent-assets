@@ -192,7 +192,7 @@ def run(hic, ds, params, folder):
     if params['callers'] == 'insulation+dihmm':
         say(f'DI-HMM on {len(samples)} maps' + (' and their equal-depth draws' if draws else '') + '...')
         calls = _check(hic, 'dihmm_domains', timed('dihmm_domains', lambda: hic.measure(
-            'dihmm_domains', ds, samples=samples, resolution=res, chroms=chroms)))
+            'dihmm_domains', ds, samples=samples, resolution=res, chroms=chroms, depth_draws=draws)))
         results['dihmm'] = calls
     cons_given = {'calls': calls} if calls is not None else {}
     say('consensus of shared and specific boundaries...')
@@ -247,6 +247,53 @@ def _skipped(params):
     if params['equal_depth'] == 'none':
         out.append('equal-depth readings (equal_depth=none; add them with equal_depth=auto)')
     return '; '.join(out)
+
+
+def _domains(count, cond, ref, eq_on):
+    """'; median domain size ...' from the count step's per-sample values (spans between consecutive calls)."""
+    col = 'median_domain_kb' + (EQUAL if eq_on else '')
+    try:
+        rows = count.values()
+    except Exception:
+        return ''
+    by = {}
+    for r in rows:
+        v = _f(r.get(col)) if col in r else _f(r.get('median_domain_kb'))
+        if v is not None and r.get('condition') in (cond, ref):
+            by.setdefault(r['condition'], []).append(v)
+    if len(by) < 2:
+        return ''
+    return (f'; median domain (span between consecutive calls) {ref} {sum(by[ref]) / len(by[ref]):.0f} kb, '
+            f'{cond} {sum(by[cond]) / len(by[cond]):.0f} kb')
+
+
+def _recovery_lines(depth, cond, ref):
+    """The per-boundary split of the depth step (recovery.tsv, main rule): how many of the reference's held-out
+    boundaries the condition keeps under 1/3, 1/3 to 2/3 and at least 2/3 of the reference's dip, the first with its
+    chromosome-block interval, and the first read with one rising flank (the other flank rule, same window)."""
+    try:
+        paths = depth.tables('recovery')
+    except Exception:
+        return []
+    out = []
+    for label, path in paths.items():
+        with open(path) as handle:
+            rows = [x for x in csv.DictReader(handle, delimiter='\t') if x.get('condition') == cond]
+        r = next((x for x in rows if x.get('role') == 'main'), None)
+        if not r:
+            continue
+        f = lambda k: _f(r.get(k))
+        lo, hi = f('share_not_recovered_block_low'), f('share_not_recovered_block_high')
+        high = next((x for x in rows if x.get('flank_rule') == 'higher' and x.get('rule') == r.get('rule')
+                     and x.get('window_bp') == r.get('window_bp')), None)
+        out.append(f'- Per boundary ({cond}\'s local dip as a share of {ref}\'s at the held-out boundaries'
+                   + (f', {label}' if len(paths) > 1 else '') + f'): under 1/3 {_pct(f("share_not_recovered"))}'
+                   + (f' [{_pct(lo)}-{_pct(hi)}]' if lo is not None and hi is not None else '')
+                   + f', 1/3 to 2/3 {_pct(f("share_partly_recovered"))}, at least 2/3 {_pct(f("share_recovered"))}'
+                   + (f'; with one rising flank under 1/3 {_pct(_f(high.get("share_not_recovered")))}' if high else '')
+                   + '. Neither the threshold nor the flank rule is set by the data: give the split with both; whether '
+                   'the condition still calls the boundaries is the sharing part.')
+    return out
 
 
 def _values(hic, ds, params, folder, results, samples, ref, cond, others, calls, comparisons=None):
@@ -806,6 +853,7 @@ def _answer(results, comparisons, rows, ref, cond, tad, params, partial=False):
     c_h = comparisons.get('held_out_median_depth')
     L.append(f'- At fixed boundaries (held-out insulation depth, at boundaries another {ref} map called): '
              f'{_reading(c_h, cond)}.')
+    L += _recovery_lines(results['depth'], cond, ref)
     keys = ('held_out_median_depth', 'held_out_median_depth' + EQUAL, 'median_depth', 'median_depth' + EQUAL)
     signs = {k: _sign(_prim(comparisons.get(k), cond).get('effect')) for k in keys}
     others = [(k, _effect(comparisons.get(k), cond)) for k in keys[1:] if comparisons.get(k) is not None]
@@ -843,45 +891,35 @@ def _answer(results, comparisons, rows, ref, cond, tad, params, partial=False):
     row = next((r for r in pb if r.get('condition') == cond), None)
     if row:
         q_full, q_eq = _f(row.get('n_q_at_or_below_alpha')), _f(row.get('n_q_at_or_below_alpha' + EQUAL))
-        L.append(f'**per_boundary_change**: which boundaries change ({row.get("design", "")} test per boundary, BH)')
         m_eq = _f(row.get('median_effect' + EQUAL))
+        L.append(f'**per_boundary_change** ({row.get("design", "")} test per boundary, BH)')
         L.append(f'- Median effect over the {_fmt(row.get("n_boundaries"))} fixed boundaries ({cond} minus {ref}): '
                  + (f'{_signed(m_eq)} at equal depth, ' if m_eq is not None else '')
                  + f'{_signed(row.get("median_effect"))} at full depth; up {_fmt(row.get("n_effect_positive"))}, down '
-                 f'{_fmt(row.get("n_effect_negative"))}.')
-        if q_full is None and q_eq is None:
-            # no boundary has a p (n_with_p 0): there is no count at q <= 0.05 to print
-            L.append(f'- Beside it, single boundaries: none tested ({_fmt(row.get("n_with_p")) or "0"} boundaries '
-                     'with a p).')
-        else:
-            L.append(f'- Beside it, single boundaries: {_fmt(q_full) or "none tested"} at q <= 0.05 at full depth'
-                     + (f', {_fmt(q_eq)} at equal depth' if q_eq is not None else '')
-                     + '.' + (f' p counts {row["p_counts"]}.' if row.get('p_counts') else ''))
-        floor = _f(row.get('p_floor'))
-        needs = _f(row.get('bh_needs_at_floor'))
+                 f'{_fmt(row.get("n_effect_negative"))}; single boundaries at q <= 0.05: '
+                 + (f'none tested ({_fmt(row.get("n_with_p")) or "0"} with a p)' if q_full is None and q_eq is None else
+                    f'{_fmt(q_full) or "none tested"} at full depth' + (f', {_fmt(q_eq)} at equal depth' if q_eq is not None else ''))
+                 + '.')
+        floor, needs = _f(row.get('p_floor')), _f(row.get('bh_needs_at_floor'))
         if floor is not None and floor > 0.05:
             # a BH q is never below its p, so no boundary can reach q <= 0.05 when the design's floor is above it
             L.append(f'- No single boundary can reach q <= 0.05 with this design (smallest p {_fmt(floor)}): give the '
-                     'counts of effects up and down, not a list.')
+                     'effects up and down, not a list.')
         elif needs is not None and needs > 1:
             # BH step-up: nothing passes unless at least ceil(floor * m / alpha) boundaries all reach the floor
-            L.append(f'- 0 here is the floor of the design, not "no change": with smallest p {_fmt(floor)} over '
-                     f'{_fmt(row.get("n_with_p"))} boundaries, BH passes one only where at least {_fmt(needs)} reach '
-                     f'that p ({_fmt(row.get("n_at_floor"))} did). Give the effects up and down and the median effect '
-                     f'({_fmt(row.get("median_effect"))}), not a list.')
-        if q_eq is not None and q_full is not None and q_eq < q_full:
-            L.append(f'- The list shrinks at equal depth ({_fmt(q_full)} -> {_fmt(q_eq)}): give the equal-depth list.')
+            L.append(f'- 0 is the design\'s floor, not "no change": BH passes one only where at least {_fmt(needs)} of '
+                     f'{_fmt(row.get("n_with_p"))} boundaries reach the smallest p {_fmt(floor)} ({_fmt(row.get("n_at_floor"))} '
+                     'did): give the effects up and down, not a list.')
         L.append('')
 
     # count
     c_n = comparisons.get('n_boundaries' + EQUAL) if eq_on else comparisons.get('n_boundaries')
-    L.append(f'**count**: boundaries each map calls (insulation caller{tag}, {cond} minus {ref})')
-    L.append(f'- {_reading(c_n, cond)}.')
     a = _sign(_prim(comparisons.get('n_boundaries'), cond).get('effect'))
     b = _sign(_prim(comparisons.get('n_boundaries' + EQUAL), cond).get('effect'))
-    if eq_on and a is not None and b is not None and a != b:
-        L.append('- The count changes sign between full and equal depth: counts rise with depth; give the equal-depth '
-                 'one.')
+    turns = eq_on and a is not None and b is not None and a != b
+    L.append(f'**count** (insulation caller{tag}, {cond} minus {ref})')
+    L.append(f'- {_reading(c_n, cond)}' + ('; the sign turns between full and equal depth (counts rise with depth): '
+                                            'give the equal-depth one' if turns else '') + _domains(results['count'], cond, ref, eq_on) + '.')
     L.append('')
 
     skipped = _skipped(params)
@@ -934,12 +972,23 @@ def _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, 
           'Consensus = called by every replicate of a condition within the tolerance. Columns with _equal_depth are the '
           'same on maps drawn to the lowest cis contacts. Card: ' + str(results['consensus'].folder / 'CARD.md'), '']
     cols = ['caller', 'condition_a', 'condition_b', 'n_A', 'n_B', 'matched_A_in_B', 'share_A_in_B', 'share_B_in_A',
-            'only_A', 'only_B', 'only_A_heldout_minus_B_vs_matched', 'only_B_heldout_minus_A_vs_matched']
+            'only_A', 'only_B', 'only_A_none', 'only_B_none', 'share_A_lacking_consensus_in_B',
+            'share_A_lacking_any_call_in_B', 'share_A_lacking_in_B_per_replicate', 'share_B_lacking_consensus_in_A',
+            'share_B_lacking_any_call_in_A', 'share_B_lacking_in_A_per_replicate', 'only_A_heldout_minus_B_vs_matched',
+            'only_B_heldout_minus_A_vs_matched']
     cons = _cons_rows(results)
     have = [c for c in cols if c in (cons[0] if cons else {})]
     eqc = [c + EQUAL for c in ('n_A', 'n_B', 'matched_A_in_B', 'only_A', 'only_B') if cons and c + EQUAL in cons[0]]
     L += _md_table(cons, have + eqc)
     job = next(iter(results['consensus'].jobs.values()))
+    settings = [dict(r, varied=k) for k in ('by_replicates', 'by_radius') if job.tables.get(k) for r in _read(job.tables[k])]
+    if settings:
+        L += ['', 'The same counts under the other replicate rules and radii (by_replicates.tsv, by_radius.tsv; one choice '
+              'changed at a time, the other at this call\'s value; full depth; only_*_none: no call of the other '
+              'condition in any replicate nearby):', '']
+        L += _md_table(settings, ['caller', 'condition_a', 'condition_b', 'varied', 'min_replicates', 'tolerance_bins',
+                                  'n_A', 'n_B', 'only_A', 'only_B', 'only_A_minus_only_B', 'only_A_none', 'only_B_none',
+                                  'share_A_in_B', 'share_A_lacking_consensus_in_B'])
     if job.tables.get('null'):
         L += ['', 'Matched share against a circular shift of the calls (null.tsv; p counts shifts, not units):', '']
         L += _md_table(_read(job.tables['null']), ['caller', 'condition', 'against', 'observed', 'null_mean', 'fold', 'p'])

@@ -110,6 +110,77 @@ def _cis_fit(bias, clr, spans, filters, chunksize, map, tol, max_iters, rescale_
     return bias, scales, variances
 
 
+# A genome-wide fit holds every filtered pixel in memory (about 30 bytes each: bin ids, count, data); above this many
+# stored pixels it reads them from disk at every pass as cooler does.
+GENOME_FIT_MAX_PIXELS = 400_000_000
+
+
+def _genome_fit(bias, clr, spans, filters, chunksize, map, tol, max_iters, rescale_marginals, use_lock):
+    """cooler 0.9.3 balance._balance_genomewide with the filtered pixels held in memory: per pass the same chunks (the
+    spans cooler partitions the pixels into), the same product vec[bin1] * vec[bin2] * data, the same two bincounts per
+    chunk added in chunk order onto zeros, the same scaling and convergence test, so the weights are the same bit for
+    bit. cooler reads every chunk from disk at every pass: on a 10 kb map with tens of millions of pixels and hundreds
+    of passes that took most of an hour."""
+    if int(clr.info['nnz']) > GENOME_FIT_MAX_PIXELS:
+        return _STOCK_GENOME(bias, clr, spans, filters, chunksize, map, tol, max_iters, rescale_marginals, use_lock)
+    from functools import reduce
+    from operator import add
+    n_bins = len(bias)
+    chunks = []
+    with clr.open('r') as grp:           # the chunks cooler's chunkgetter reads at every pass, read once
+        bins = get(grp['bins'], as_dict=True)
+        for a, b in spans:
+            chunk = {'bins': bins, 'pixels': get(grp['pixels'], a, b, as_dict=True)}
+            data = _ice._init(chunk)
+            for f in filters:
+                data = f(chunk, data)
+            chunks.append((chunk, data))
+    for _ in range(max_iters):
+        marg = reduce(add, (_ice._marginalize(c, _ice._timesouterproduct(bias, c, d)) for c, d in chunks),
+                      np.zeros(n_bins))
+        nzmarg = marg[marg != 0]
+        if not len(nzmarg):
+            scale = np.nan
+            bias[:] = np.nan
+            var = 0.0
+            break
+        marg = marg / nzmarg.mean()
+        marg[marg == 0] = 1
+        bias /= marg
+        var = nzmarg.var()
+        _ice.logger.info(f'variance is {var}')
+        if var < tol:
+            break
+    else:
+        import warnings
+        warnings.warn('Iteration limit reached without convergence.', _ice.ConvergenceWarning)
+    scale = nzmarg.mean()
+    bias[bias == 0] = np.nan
+    if rescale_marginals:
+        bias /= np.sqrt(scale)
+    return bias, scale, var
+
+
+_STOCK_GENOME = _ice._balance_genomewide
+
+
+class in_memory_fits:
+    """cooler's genome-wide and cis-only fits swapped for _genome_fit and _cis_fit while a map is balanced (cooler
+    0.9.3, the version both repeat); the stock fits are put back on exit."""
+
+    def __enter__(self):
+        if cooler.__version__ != '0.9.3':
+            raise RuntimeError(f'_split._genome_fit and _cis_fit repeat cooler 0.9.3\'s fits; this image has cooler '
+                               f'{cooler.__version__}: check them against that version first')
+        self.saved = _ice._balance_genomewide, _ice._balance_cisonly
+        _ice._balance_genomewide, _ice._balance_cisonly = _genome_fit, _cis_fit
+        return self
+
+    def __exit__(self, *exc):
+        _ice._balance_genomewide, _ice._balance_cisonly = self.saved
+        return False
+
+
 class _in_memory_cis:
     """cooler's cis-only fit swapped for _cis_fit while the halves are balanced (the image's cooler is 0.9.3, the
     version _cis_fit repeats)."""

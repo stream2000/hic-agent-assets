@@ -1,7 +1,7 @@
 name: boundary_count_change
-title: Number of insulation boundaries per sample
+title: Number of insulation boundaries, and of domains and their size, per sample
 keywords: [domains_and_boundaries]
-question: 'How many boundaries each sample''s map calls, to compare the number between conditions.'
+question: 'How many boundaries each sample''s map calls, and so how many domains it has and how large they are, to compare between conditions.'
 not_for: 'Which boundaries are shared (boundary_consensus_retention) or how they changed (tadcompare_boundary_classes); counts follow depth and caller.'
 says: >-
   One count per sample: the boundaries its own insulation_track calls (cooltools threshold rule on its own track).
@@ -15,13 +15,14 @@ image: custardpy-3.6.1
 inputs: {track: "the sample's insulation_track result (made again at this measure's `window`, 500 kb on the bin grid by default, when given at another)"}
 inputs_at: {track: {window: {param: window, grid: resolution}}}   # tracks given at another window are made again at this measure's window on their bin grid
 outputs:
-  counts: {file: counts.tsv, columns: {n_called_raw: every is_boundary bin, n_called_evaluable: of them on evaluable bins, n_boundaries: the count `calls` names, boundaries_per_mb: evaluable calls per Mb of evaluable bins, evaluable_mb: span of the evaluable bins, n_boundaries_shared_cutoff: 'evaluable local minima whose boundary strength is at or above shared_cutoff, the cooltools rule (empty without it)'}}
+  counts: {file: counts.tsv, columns: {n_called_raw: every is_boundary bin, n_called_evaluable: of them on evaluable bins, n_boundaries: the count `calls` names, boundaries_per_mb: evaluable calls per Mb of evaluable bins, evaluable_mb: span of the evaluable bins, n_boundaries_shared_cutoff: 'evaluable local minima whose boundary strength is at or above shared_cutoff, the cooltools rule (empty without it)', n_domains: 'spans between two consecutive counted calls on one chromosome', median_domain_kb: median of those spans, mean_domain_kb: mean of those spans}}
   by_chrom: {file: by_chrom.tsv}
-summary: {table: counts, columns: [window_bp, n_boundaries, n_called_raw, n_called_evaluable, boundaries_per_mb, n_boundaries_shared_cutoff]}
+summary: {table: counts, columns: [window_bp, n_boundaries, n_called_raw, n_called_evaluable, boundaries_per_mb, n_boundaries_shared_cutoff, n_domains, median_domain_kb, mean_domain_kb]}
 readings:
-  main: {column: n_boundaries, table: counts, answers: 'boundaries each map calls by the cutoff set on its own track (calls= all or evaluable); the count follows depth and the window'}
+  main: {column: n_boundaries, table: counts, answers: 'boundaries each map calls by the cutoff set on its own track (calls= all or evaluable), on maps drawn to equal depth when the depths differ (full depth beside); the count follows depth and the window'}
   beside:
     - {column: boundaries_per_mb, table: counts, answers: 'evaluable calls per Mb of evaluable bins: the count where the evaluable span differs between samples'}
+    - {column: median_domain_kb, table: counts, answers: 'the number and size of domains: a domain is the span between two consecutive counted calls on one chromosome (Crane et al. 2015); median and mean size here, their number n_domains in counts.tsv (the count less one per chromosome). Fewer, larger domains and more, smaller ones are read from the same calls, so depth, the window and the cutoff move them as they move the count'}
     - {column: n_boundaries_shared_cutoff, table: counts, answers: 'with shared_cutoff=: every sample''s evaluable calls at one strength cutoff; each map''s own cutoff falls with a global weakening, so this count can fall where n_boundaries does not'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.1}
 parameters:
@@ -29,7 +30,7 @@ parameters:
     default: 500000
     type: int
     level: convention
-    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). cworld rounds every non-multiple up, so at other bin sizes the square here can be up to half a bin smaller than cworld''s (45 kb bins: 495 kb here, 540 kb in cworld). The measure owns the tracks'' window (inputs_at): an insulation_track result given at another window is made again at this one, as the same insulation_track jobs (cached and shared), and the run log entry says so; tracks given as tables at another window stop the job, which names the window'
+    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). Tracks given as tables at another window stop the job'
     alternatives: {200000: 'sub-domain-scale comparisons: the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
     decision: 'Which square, and so which boundaries. A 200 kb square also calls boundaries inside domains, so its boundary and shared counts run well above a 400-520 kb square''s, while the order between conditions can hold. 500 kb reads domain-scale boundaries (Crane et al. 2015). Take the scale the question asks about, give the window with every count and share, and compare counts only at one window.'
   calls:
@@ -52,4 +53,4 @@ sources:
 reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (images custardpy-3.6.1, hicagent-assets)
 depth_sensitive:
   draws: 1
-  source: 'library convention for counts of called boundaries (one draw, seed 0, when the compared depths differ, full depth beside it); Yardimci et al. 2019 Genome Biol 20:57 (match depth before comparing maps); Forcato et al. 2017 Nat Methods 14:679 (TAD-call reproducibility grows with reads for every caller)'
+  source: 'library convention for counts of called boundaries (one draw, seed 0, when the compared depths differ: the main reading at equal depth, full depth beside it); Yardimci et al. 2019 Genome Biol 20:57 (match depth before comparing maps); Forcato et al. 2017 Nat Methods 14:679 (TAD-call reproducibility grows with reads for every caller)'

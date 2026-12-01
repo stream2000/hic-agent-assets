@@ -98,6 +98,7 @@ limits:
   - 'Arms with fewer than 10 GC-valued bins on a contig with GC reference are skipped. Areas with |rho(E1, GC)| < 0.2 are listed as weakly oriented.'
   - 'Unusable stored weights are retried with cooler ICE in the work folder using recorded settings. The card names any failed chromosomes. Summaries include readings excluding those chromosomes when any are flagged.'
   - Copy-number changes (tumours, cell lines) can move E1 without a compartment change; the eigenvector does not correct for it.
+  - 'E1 is the unit eigenvector of each region times the square root of its |eigenvalue| (cooltools eigs_cis), so its sum of squares over a region is that |eigenvalue|. A difference of E1 values between maps mixes a change of the eigenvalue (how much of the region''s O/E the first component carries) with a change of the bin''s position on the axis; signs, ranks and correlations do not depend on it.'
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (compartments from the eigenvector of the correlation map)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools: eigs_cis, saddle)

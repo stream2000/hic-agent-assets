@@ -61,6 +61,8 @@ for check in "$checks"/check_*.py; do
     selected+=("$check")
     if [[ $name == check_fractional_scc ]]; then
         run_one_args=(hicagent-assets.sif /opt/hicagent-assets/bin/python)
+    elif [[ $name == check_track_peaks ]]; then
+        run_one_args=(macs3-3.0.4.sif /usr/local/bin/python)
     else
         run_one_args=(custardpy.3.6.1.sif /opt/micromamba/bin/python)
     fi

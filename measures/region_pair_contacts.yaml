@@ -4,18 +4,14 @@ keywords: [nuclear_organization]
 question: 'How much two named windows contact each other (centromere flanks, the two ends of a chromosome), in cis or in trans.'
 not_for: 'Contacts within classes of regions genome-wide (interval_class_contacts) or inside one region (region_contact_counts).'
 says: >-
-  For named pairs of windows in one map, in cis and in trans: the observed/expected contact (the box's summed balanced
-  contacts over its summed distance expected), the same against an expected pooled over chromosomes, how much of that
-  expected is made of the box's own pixels, and the box's share of the whole map (per million, whole-map scaling).
-  Pairs come from a BEDPE, from the flanks of intervals (each interval's core, left and right flanks: across-flank,
-  within-flank and core-to-flank boxes, with the flank strength A / ((B + C) / 4) of Galazka 2016), or from the ends
-  of every chromosome (left end with right end of one chromosome, and end windows of different chromosomes). A class
-  row sums its pairs, as an aggregate. It says whether pericentromeric flanks, subtelomeres or the flanks of an
-  interspersed block contact each other, and how that changes between maps.
+  How much named pairs of windows contact each other in one map, in cis and in trans, as observed over expected and
+  as a share of the whole map. Pairs come from a BEDPE, from the flanks of intervals (core, left and right flanks and
+  the boxes between them, with the Galazka 2016 flank strength), or from the ends of every chromosome. A class row
+  sums its pairs. It says whether pericentromeric flanks, subtelomeres or the flanks of an interspersed block contact
+  each other, and how that changes between maps.
 read_first:
-  - 'expected_self_share is the part of the expected made of the box itself. For two windows near a chromosome''s two ends the farthest diagonals hold little but the box, so the share is near 1 and the O/E is near 1 whatever the contacts do: compare such pairs between maps on per_million (whole-map scaling), and read oe_pooled only where its own share is low.'
-  - 'per_million is a share of the whole map: a map whose cis/trans share or distance decay differs moves every per_million together; read it beside the map''s decay (decay_curve) and trans share.'
-  - 'Every box is the full rectangle of the symmetric matrix between its two windows (a window with itself is the full square), with |i - j| < ignore_diags left out; flank_strength = A / ((B + C) / 4) with A the across-flank box and B, C the two within-flank squares (Galazka 2016 Fig. 4C names the formula; its box sizes are the caller''s flank_bp).'
+  - 'Maps compared with each other mask different bins. To read them on the same pixels, call common_mask with the maps of the comparison at the same resolution and give its masked_bins.tsv as mask=: classes.tsv then holds oe (each map''s own pixels) and oe_common_mask side by side; there is no need to write a common-mask copy of the maps.'
+  - 'Every box is the full rectangle of the symmetric matrix between its two windows (a window with itself is the full square), with |i - j| < ignore_diags left out.'
 per: sample
 recipe: region_pairs.py
 image: custardpy-3.6.1
@@ -23,36 +19,48 @@ inputs:
   map: "the sample's map at resolution"
   pairs: 'optional: a BEDPE of window pairs (chrom1 start1 end1 chrom2 start2 end2; optional name and class columns)'
   flanked: 'named files (optional): {class: BED}; each interval''s core and flanks of flank_bp are paired'
+  mask: 'optional, by content: the masked_bins.tsv of common_mask over the maps of the comparison, at the same resolution; every box is read again with those bins left out too'
 outputs:
   classes:
     file: classes.tsv
-    columns: {class: 'the pair class (pairs'' class column, <flanked class>:<role>, chromosome_ends, chromosome_ends_trans)', contact: cis or trans, n_pairs: pairs, n_pixels: pixels summed,
+    columns: {class: 'the pair class (pairs'' class column, <flanked class>:<role>, chromosome_ends, chromosome_ends_trans)', contact: cis or trans, n_pairs: pairs, n_pixels: pixels summed, masked_share: 'share of the boxes'' pixels (past ignore_diags) with no balancing weight',
       oe: 'summed observed over summed expected (an aggregate)', oe_median: median pair O/E, oe_pooled: 'summed observed over the summed expected pooled over chromosomes (cis)',
       expected_self_share: 'expected-weighted share of the expected made of the boxes themselves', per_million: 'summed stored values over all stored values of the chosen chromosomes, x 1e6',
-      flank_strength_median: 'median flank_strength over the intervals (across_flanks rows)', oe_why_empty/oe_pooled_why_empty: 'why the cell is empty by definition (trans: no pooled expected; no finite pixel)'}
+      flank_strength_median: 'median flank_strength over the intervals (across_flanks rows)',
+      oe_common_mask: 'with mask: oe with the mask''s bins left out too (the pixels every map of the mask''s call has), against the same expected', masked_share_common_mask: 'with mask: the masked share under the common mask',
+      oe_why_empty/oe_pooled_why_empty/flank_strength_why_empty: 'why the cell is empty by definition (trans: no pooled expected; no finite pixel; no flank contacts)'}
   pairs:
     file: pairs.tsv
     columns: {class: pair class, name: 'the pair, interval or chromosome', interval: 'flanked: the interval', chrom1..end2: the two windows, contact: cis or trans, separation_bp: 'distance between window midpoints (cis)',
-      n_pixels: finite pixels summed, observed: summed balanced values, expected: 'summed expected (cis: the chromosome''s distance expected; trans: the chromosome pair''s mean)', oe: observed / expected,
+      n_pixels: finite pixels summed, n_box: 'pixels of the box past ignore_diags', n_masked: 'of these, pixels with no balancing weight', observed: summed balanced values, expected: 'summed expected (cis: the chromosome''s distance expected; trans: the chromosome pair''s mean)', oe: observed / expected,
       expected_pooled: summed pooled expected, oe_pooled: observed / expected_pooled, expected_self_share: 'share of expected made of the box', expected_pooled_self_share: 'the same for the pooled expected',
       stored: summed stored values, per_million: 'stored over the map''s stored total, x 1e6', flank_strength: 'across_flanks rows: A / ((B + C) / 4)', oe_why_empty/oe_pooled_why_empty: as in classes.tsv}
   ends_by_width:
     file: ends_by_width.tsv
-    columns: {ends_bp: 'the row''s end width', class/contact/per_million: 'as in classes.tsv, end classes only'}
+    columns: {ends_bp: 'the row''s end width', class/contact/per_million/masked_share: 'as in classes.tsv, end classes only'}
+  ends_by_side:
+    file: ends_by_side.tsv
+    columns: {end_sides: 'all, or the two windows'' ends (left_left, left_right, right_right; either order)', class/contact/n_pairs/n_pixels/masked_share/oe/oe_median/oe_pooled/expected_self_share/per_million/flank_strength_median/oe_why_empty/oe_pooled_why_empty/flank_strength_why_empty: 'as in classes.tsv, chromosome_ends_trans only'}
+  by_mask:
+    file: by_mask.tsv
+    columns: {mask: 'each (this map''s own pixels) or common (the mask''s bins left out too)', class/contact/n_pairs/n_pixels/masked_share/oe/oe_median/oe_pooled/expected_self_share/per_million/flank_strength_median/oe_why_empty/oe_pooled_why_empty/flank_strength_why_empty: 'as in classes.tsv, under that set of pixels'}
+  flanks_by_width:
+    file: flanks_by_width.tsv
+    columns: {flank_bp: 'the row''s flank width: half (whole bins), the call''s own and double flank_bp', class/contact/n_pairs/oe/oe_pooled/expected_self_share/per_million/flank_strength_median/masked_share/oe_why_empty/flank_strength_why_empty: 'as in classes.tsv, flanked classes only'}
   flanks:
     file: flanks.tsv
     columns: {group: flanked class, name: interval name, interval: the interval, A_across_flanks: summed left x right flank box, B_left_flank: summed left-flank square, C_right_flank: summed right-flank square, flank_strength: 'A / ((B + C) / 4)'}
-summary: {table: classes, columns: [class, contact, n_pairs, oe, oe_pooled, expected_self_share, per_million, flank_strength_median, oe_why_empty, oe_pooled_why_empty]}
+summary: {table: classes, columns: [class, contact, n_pairs, oe, oe_pooled, expected_self_share, per_million, flank_strength_median, oe_common_mask, masked_share_common_mask, oe_why_empty, oe_pooled_why_empty]}
 readings:
-  main: {column: oe, table: classes, why_empty: oe_why_empty, answers: 'observed over the expected of the pair''s own chromosome at its distance (cis) or of its chromosome pair (trans), summed over the class''s pairs: how much more the windows contact than their distance predicts; read expected_self_share (next line) with it'}
+  main: {column: oe, table: classes, why_empty: oe_why_empty, answers: 'observed over the expected of the pair''s own chromosome at its distance (cis) or of its chromosome pair (trans), summed over the class''s pairs: how much more the windows contact than their distance predicts'}
   beside:
-    - {column: expected_self_share, table: classes, answers: 'how much of the expected is the box itself: near 1 the O/E cannot move whatever the contacts do; this is the number to read before oe, given for every class'}
-    - {column: per_million, table: classes, answers: 'the boxes'' share of the whole map (whole-map scaling): the reading for pairs whose own expected is mostly the box itself (expected_self_share near 1, such as the two ends of a chromosome), where oe is near 1 by construction; it moves with the map''s cis/trans share and decay', differs_by: 'normalization (own distance expected or whole map)'}
-    - {column: oe_pooled, table: classes, why_empty: oe_pooled_why_empty, answers: 'the same O/E against a distance expected pooled over chromosomes (cis only), whose self share is lower for chromosome-length distances', differs_by: 'expected (own chromosome or pooled)'}
-    - {column: flank_strength_median, table: classes, where: {class: '*:across_flanks'}, answers: 'for flanked intervals, the Galazka 2016 flank strength A / ((B + C) / 4), the across-flank box over the within-flank squares: the reading of a flank change, at flanks on the scale of the interval'}
+    - {column: per_million, table: classes, answers: 'the boxes'' share of the whole map (stored values): how much of the map''s contacts the pair holds, whatever its distance; the reading for boxes that are most of their own expected (On these data names them). A map whose decay flattens or whose trans share rises moves every per_million while oe can stay: where the two move apart between maps, the difference lies in the map''s decay or trans share; say which a claim uses', differs_by: 'normalization (own distance expected or whole map)'}
+    - {column: flank_strength_median, table: classes, where: {class: '*:across_flanks'}, why_empty: flank_strength_why_empty, answers: 'the Galazka 2016 flank strength A / ((B + C) / 4): the across-flank box over the flanks'' own squares, with no distance expected. The squares hold the shortest distances, so a map whose contacts fall more slowly with distance raises it with no change across the interval. A claim that contacts across the interval rise or fall for their distance uses oe; flank strength is for comparison with figures made with it. Where the two move opposite ways between maps, the flanks'' own decay changed (decay_slope): give both, with that reason', differs_by: 'background of the across-flank contacts (the flanks'' own squares, or the distance expected)'}
+    - {column: oe_common_mask, table: classes, answers: 'with mask: the O/E on the pixels every map of the comparison has (by_mask.tsv has both sets per class). Report a change between maps under both oe and this; where they differ, the change rests partly on bins only some maps read'}
   across:
     - {table: ends_by_width, column: per_million, by: ends_bp, param: ends_bp, of: per_million, answers: 'the end classes'' per_million at half and double ends_bp'}
-cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+    - {table: flanks_by_width, column: oe, by: flank_bp, param: flank_bp, where: {class: '*:across_flanks'}, why_empty: oe_why_empty, answers: 'the across-flank O/E at half and double flank_bp (On these data gives each width as a multiple of the interval). A change between maps that holds at the width nearest the interval''s length is across the interval; one that shrinks or turns as the flanks widen past it lies next to the interval; one seen only at the wider flanks is in the neighbouring chromatin. Give the width with the claim and say at which widths it holds'}
+cost: {cores: 4, minutes_per_sample_100kb: 0.05}
 parameters:
   resolution: {default: null, type: int, level: question, source: 'the map layer read; no default (windows of a few bins want a layer of a tenth of the window or finer)'}
   chroms: {default: all_nuclear, level: question, source: 'trans pairs and the pooled expected read every nuclear chromosome; Y and the mitochondrion left out, as the set''s other genome-wide measures'}
@@ -63,7 +71,7 @@ parameters:
     type: int
     level: question
     source: 'flanked: the width of each flank; no default (Galazka 2016 Fig. 4C and Methods leave the box size unstated)'
-    decision: 'The flank width decides what is read. Flanks on the scale of the interval itself read the contacts across the block; flanks much wider than the block reach into the neighbouring chromatin, so a flank change is diluted by whatever that chromatin does. Give the width of the blocks (or a few widths, one call each) and say which width a claim uses.'
+    decision: 'The flank width decides what is read: flanks on the scale of the interval read the contacts across it, wider ones reach into the neighbouring chromatin. Give the width of the blocks; the Across line reads half and double it.'
   ends_bp:
     default: null
     type: int
@@ -73,7 +81,6 @@ parameters:
 limits:
   - 'The expected is computed on the whole chromosome (view chromosomes): arms are not separate regions, so a pair across a centromere is a cis pair at its distance.'
   - 'expected_self_share counts the box''s own upper-triangle values on each diagonal; for windows that partly overlap each other it is approximate.'
-  - 'One map per call; between maps compare oe (where the self share is low) or per_million with hicrun.compare or the ratio of the two maps'' values.'
 reference: 'The reference run computes the across-centromere-flank O/E, the chromosome-end pair and the flank strength of interspersed H3K9me3 blocks by hand with cooltools expected_cis and cooler on two published maps with interspersed heterochromatin blocks (wild type and a mutant).'
 sources:
   - Galazka J.M. et al. 2016, Genome Res 26:1069-1080 (Neurospora heterochromatin bundles; flank strength A / ((B + C) / 4), Fig. 4C; centromere-centred aggregates, Fig. 3D)

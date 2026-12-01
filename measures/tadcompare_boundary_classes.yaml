@@ -6,9 +6,8 @@ not_for: 'Shared and specific counts over replicates (boundary_consensus_retenti
 says: >-
   Runs Bioconductor TADCompare on raw cis contacts and reports the package class and spectral scores for each
   returned boundary. Counts and shares use the returned rows as the denominator. Select two maps in order
-  or select maps of two conditions to sum their raw pixels within each condition before classification. It says how
-  boundaries change between the two maps: non-differential, shifted, merged, split, strength changed or complex
-  (Cresswell and Dozmorov 2020), where boundary_retention and boundary_consensus_retention say only kept or not.
+  or select maps of two conditions to sum their raw pixels within each condition before classification (Cresswell
+  and Dozmorov 2020).
 read_first:
   - 'The classes are of one ordered map pair (two maps, or two conditions'' maps summed). Replicate support is not part of them: run it on registered replicate pairs too, or read the kept/condition-specific counts over replicates in boundary_consensus_retention beside it.'
 per: group
@@ -26,6 +25,8 @@ readings:
   beside:
     - {column: share, table: counts, answers: 'the share of every class (shifted, merged, split, strength changed, complex): how the boundaries that differ change'}
 cost: {cores: 8, minutes_per_sample_100kb: 2}
+methods: [depth_dependent_readings]
+depth_sensitive: {draws: 1, source: 'Forcato et al. 2017 Nat Methods 14:679 (boundary calls follow depth)'}
 parameters:
   resolution: {default: nearest, nearest: {target: 50000}, type: int, level: question, source: 'TADCompare 1.20.0 vignette, 50 kb worked example: the shared layer nearest 50 kb'}
   chroms: {default: all, level: question, source: 'the chromosomes every map holds when no list is given'}
@@ -36,8 +37,8 @@ parameters:
   pre_tads: {default: null, type: list, level: question, source: 'TADCompare() default calls its own boundaries. To supply intervals, give two lists of chr/start/end records in matrix order'}
 limits:
   - Each shifted boundary contributes two rows when the package returns both positions. Missing package classes count toward the denominator.
-  - A single call gives classes for one ordered map pair. For replicate-level readings, run the measure on the registered pairs separately. Put condition-level comparisons of counts on independent units through hicrun.compare.
-  - Raw depth and pooling can affect scores. The pooled reading has one map per condition. Chromosomes the method cannot score are listed in the job notes.
+  - Put condition-level comparisons of counts on independent units through hicrun.compare.
+  - Pooling can affect scores. The pooled reading has one map per condition. Chromosomes the method cannot score are listed in the job notes.
 reference: 'Calls Bioconductor TADCompare 1.20.0 TADCompare() on upper-triangle raw cis pixels and uses TAD_Frame rows. Pooling sums raw pixels. Counts include zero rows for known absent classes.'
 sources:
   - Cresswell K.G. and Dozmorov M.G. 2020, Frontiers in Genetics 11:158

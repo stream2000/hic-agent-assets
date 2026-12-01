@@ -14,8 +14,6 @@ from scipy.spatial.distance import squareform
 CHUNK = 20_000_000
 PRODUCT = 'product'
 QUASI_INDEPENDENCE = 'quasi_independence'
-PRODUCT_NOTE = 'the product model also gives mass to same-chromosome pairs'
-QUASI_NOTE = 'the quasi-independence fit matches each chromosome’s trans total'
 MIN_WINDOW_BANDS = 4  # a slope needs this many bands with a positive probability in its window
 SELECTED_BY = ('the node of the average-linkage tree of -log2 O/E with the largest ratio of its mean O/E inside to its mean '
                'O/E of the pairs with one chromosome inside, among nodes of min_block_size to max_block_share of the chromosomes')
@@ -212,13 +210,6 @@ def _fit_trans_margins(trans, total):
         if np.allclose(fitted.sum(axis=1), margins, rtol=1e-10, atol=0):
             return fitted * total
     raise RuntimeError('Chromosome-pair quasi-independence did not converge to the trans margins')
-
-
-def expected_sum_note(label, expected, total, model):
-    if not total:
-        return f'{label} has no observed trans contacts in scope.'
-    detail = PRODUCT_NOTE if model == PRODUCT else QUASI_NOTE
-    return f'For {label}, expected sums to {100 * sum(expected) / total:.1f}% of the observed trans contacts ({detail}).'
 
 
 def enrichment(matrix, scope, model=PRODUCT):

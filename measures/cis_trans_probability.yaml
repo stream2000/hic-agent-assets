@@ -10,7 +10,6 @@ says: >-
   falling and where it first reaches the chromosome's trans level (plateau.tsv, cis_vs_trans.tsv).
 read_first:
   - 'The plateau and the cis-meets-trans distance use library thresholds (slope, span, contacts per band) with no field standard; they describe one map with no interval. The curves, cis_fraction and last_cis_over_trans are the measurement.'
-  - 'Raw counts carry coverage biases: a chromosome with low mappability or copy number has lower cis and trans alike.'
 readings:
   main: {column: cis_fraction, answers: 'the share of the map''s contacts with both ends on one chromosome: how much contacts stay within chromosomes, one number per map'}
   also:
@@ -50,7 +49,6 @@ parameters:
   min_band_contacts: {default: 100, type: int, level: convention, source: 'library: a band with fewer contacts is not measurable (Poisson error about 10%)'}
 limits:
   - Raw counts carry coverage biases; a chromosome's trans level is its own pairs' mean, so a chromosome with low mappability has lower cis and trans alike.
-  - The plateau and crossing are readings of one map with library thresholds (window, slope, span, contacts); they are information, not a test, and one map gives one distance with no interval.
   - The band at 0-1 Mb at 1 Mb resolution holds no off-diagonal pixel and is left out; the main diagonal is never in a band.
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (Fig. 2A, cis probability by distance against trans)

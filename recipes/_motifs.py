@@ -30,6 +30,96 @@ for i, c in enumerate('ACGT'):
     CODE[ord(c)] = CODE[ord(c.lower())] = i
 
 
+class TwoBit:
+    """A UCSC .2bit genome read as pyfaidx.Fasta(as_raw=True, sequence_always_upper=False) reads a FASTA: keys(),
+    fa[name] (with len()) and fa[name][start:end] as a str, soft-masked bases lower case and N blocks as 'N' (the
+    format of twoBitToFa, kent source twoBit.c: a header, an index of names and offsets, then per sequence its size,
+    N blocks, mask blocks and the bases packed four to a byte, T C A G = 0 1 2 3, first base in the high bits)."""
+
+    def __init__(self, path):
+        import struct
+        self.path = str(path)
+        self._fh = open(self.path, 'rb')
+        head = self._fh.read(16)
+        sig = struct.unpack('<I', head[:4])[0]
+        self._e = '<' if sig == 0x1A412743 else '>'
+        if struct.unpack(self._e + 'I', head[:4])[0] != 0x1A412743:
+            raise ValueError(f'{self.path}: not a .2bit file')
+        version, count, _ = struct.unpack(self._e + 'III', head[4:16])
+        if version not in (0, 1):
+            raise ValueError(f'{self.path}: .2bit version {version} is not read')
+        off_fmt = 'Q' if version == 1 else 'I'
+        self._offsets = {}
+        for _ in range(count):
+            n = self._fh.read(1)[0]
+            name = self._fh.read(n).decode()
+            self._offsets[name] = struct.unpack(self._e + off_fmt, self._fh.read(struct.calcsize(off_fmt)))[0]
+        self._records = {}
+
+    def keys(self):
+        return list(self._offsets)
+
+    def _record(self, name):
+        import struct
+        if name not in self._records:
+            fh, e = self._fh, self._e
+            fh.seek(self._offsets[name])
+            size, n_n = struct.unpack(e + 'II', fh.read(8))
+            n_starts = np.frombuffer(fh.read(4 * n_n), dtype=e + 'u4').astype(np.int64)
+            n_sizes = np.frombuffer(fh.read(4 * n_n), dtype=e + 'u4').astype(np.int64)
+            n_m = struct.unpack(e + 'I', fh.read(4))[0]
+            m_starts = np.frombuffer(fh.read(4 * n_m), dtype=e + 'u4').astype(np.int64)
+            m_sizes = np.frombuffer(fh.read(4 * n_m), dtype=e + 'u4').astype(np.int64)
+            fh.read(4)
+            self._records[name] = (size, fh.tell(), (n_starts, n_sizes), (m_starts, m_sizes))
+        return self._records[name]
+
+    def fetch(self, name, start, end):
+        size, dna, (ns, nl), (ms, ml) = self._record(name)
+        start, end = max(0, int(start)), min(size, int(end))
+        if end <= start:
+            return ''
+        first, last = start // 4, (end - 1) // 4
+        self._fh.seek(dna + first)
+        packed = np.frombuffer(self._fh.read(last - first + 1), dtype=np.uint8)
+        codes = np.stack([(packed >> s) & 3 for s in (6, 4, 2, 0)], axis=1).ravel()[start - 4 * first:end - 4 * first]
+        letters = np.frombuffer(b'TCAG', dtype=np.uint8)[codes]
+        for (bs, be), fill in (((ns, ns + nl), ord('N')), ((ms, ms + ml), None)):
+            # the blocks (sorted, not overlapping) that end after start and begin before end
+            for k in range(np.searchsorted(be, start, side='right'), np.searchsorted(bs, end, side='left')):
+                lo, hi = max(int(bs[k]), start), min(int(be[k]), end)
+                if lo < hi:
+                    seg = slice(lo - start, hi - start)
+                    letters[seg] = fill if fill is not None else letters[seg] + 32    # soft mask: lower case
+        return letters.tobytes().decode()
+
+    def __getitem__(self, name):
+        if name not in self._offsets:
+            raise KeyError(name)
+        return _TwoBitSeq(self, name)
+
+
+class _TwoBitSeq:
+    def __init__(self, tb, name):
+        self.tb, self.name = tb, name
+
+    def __len__(self):
+        return self.tb._record(self.name)[0]
+
+    def __getitem__(self, sl):
+        if not isinstance(sl, slice) or sl.step not in (None, 1):
+            raise TypeError('a .2bit sequence is read by a slice [start:end]')
+        return self.tb.fetch(self.name, 0 if sl.start is None else sl.start, len(self) if sl.stop is None else sl.stop)
+
+
+def open_genome(path):
+    """The assembly sequence: a .2bit file (TwoBit) or a FASTA with its .fai (pyfaidx), both read the same way."""
+    if str(path).endswith('.2bit'):
+        return TwoBit(path)
+    import pyfaidx
+    return pyfaidx.Fasta(str(path), as_raw=True, sequence_always_upper=False, rebuild=False)
+
+
 def read_meme(path):
     """(name, alt name, probabilities w x 4, nsites) of the first motif of a MEME text file (jaspar2meme output)."""
     text = open(path).read()

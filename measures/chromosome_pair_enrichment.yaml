@@ -5,31 +5,26 @@ question: 'Which chromosomes contact each other more than their trans totals pre
 not_for: 'Cis against trans contact probability by distance: cis_trans_probability.'
 says: >-
   Whether two chromosomes contact each other more than their trans totals predict, in one map: O/E = raw contacts
-  between chromosomes i and j over the expected contacts E_ij (T_i the trans contacts of i, N all trans contacts):
-  T_i T_j / 2N with expected product, the quasi-independence fit of the trans margins with a zero diagonal with
-  expected quasi_independence (the expected the call used is in its facts); above 1 means
-  preferred partners. Beside it, each pair's trans_probability (contacts over length1 x length2 in bp^2, an equal rate
-  for every pair, as cis_trans_probability), which ranks a chromosome's partners by raw contact rate rather than by
-  preference beyond the two trans totals; chromosomes.tsv names each chromosome's top partner by either. Also each
-  chromosome's cis and trans contacts and trans fraction, and the block of chromosomes that contact each other most
-  (blocks.tsv).
+  between chromosomes i and j over the expected E_ij from the trans totals (quasi-independence; the product T_i T_j / 2N beside), per pair
+  with an in-map block-bootstrap interval; above 1 means preferred partners. Also each chromosome's cis and trans
+  contacts and trans fraction, and the block of chromosomes that contact each other most (blocks.tsv).
 read_first:
-  - 'The pair O/E table is the measurement. The block (a tree node with two permutation p values) is a library reading with no field rule, and its n is chromosomes of one map, not replicates.'
   - 'Raw counts: copy-number and sex-chromosome dosage differences move O/E; leave out chromosomes whose copy number differs between the samples compared.'
-  - 'Each pair has an in-map 95% interval and one-sided p from a genomic block bootstrap (oe_low, oe_high, p_enriched, q_enriched; p_enriched_half_block and p_enriched_double_block at other block sizes). A per-read Poisson test overstates certainty: contacts of nearby loci are correlated, so the counts are overdispersed (se_ratio = bootstrap SE over per-read Poisson SE).'
+  - 'The interval and p come from a genomic block bootstrap; a per-read Poisson test overstates certainty, because contacts of nearby loci are correlated (se_ratio = bootstrap SE over per-read Poisson SE).'
 readings:
-  main: {column: oe, table: pairs, answers: 'which pairs contact each other more than their trans totals predict (Lieberman-Aiden et al. 2009 read the O/E matrix and the group of chromosomes that prefer one another, with no test): the product T_i T_j absorbs each chromosome''s coverage and trans propensity; read each pair with its in-map interval (oe_low, oe_high, same row). A count of pairs that pass a test (p_enriched, q_enriched) says how many pairs this map''s within-map variation separates from 1; it moves with the expected model (O/E centres above 1 under product, on 1 under quasi_independence), the bootstrap block size (p_enriched_half_block, p_enriched_double_block) and the correction (BH here; BY from the p columns), so a count is given with what it was counted under. The pairs with their intervals and the group (blocks.tsv) say which pairs and which chromosomes'}
+  main: {column: oe, table: pairs, neutral: 1, answers: 'which pairs contact each other more than their two chromosomes'' trans totals predict (Lieberman-Aiden et al. 2009 read the O/E matrix, with no test). The answer comes as a group first: the block and the chromosomes that contact it (the oe_with_block line, and On these data for where the group ends); then the pairs, each with its in-map interval (oe_low, oe_high). How many pairs pass a test (q_enriched) moves with the bootstrap block size (p_enriched_half_block, p_enriched_double_block) and the correction (BH here; BY from the p columns), so the count is not the finding: give it with what it was counted under'}
   also:
-    - {column: oe_ratio, table: blocks, answers: 'the group reading: mean O/E inside the block of chromosomes that contact each other most over the pairs with one chromosome inside (block_members.tsv lists it); a library reading of the figure with no field rule, its n is chromosomes of one map'}
+    - {column: oe_with_block, table: chromosomes, neutral: 1, answers: 'the group reading: each chromosome''s mean O/E with the chromosomes of the block (the tightest node of the tree; a member with the other members), with its in-map interval. Which chromosomes prefer each other is this ranking: the members, then the chromosomes above 1, in order. On these data says whether the largest step down to 1 holds in the bootstrap draws (then it bounds the group) or not (then the ranking is the answer). A library reading of one map with no field rule; its n is chromosomes'}
   beside:
-    - {column: trans_probability, table: pairs, answers: 'contacts per possible bp^2 of the two chromosomes: which partner a chromosome contacts most often per unit length (top_partner_probability in chromosomes.tsv, beside top_partner_oe); a partner can rank differently by it than by O/E', differs_by: 'expected (an equal rate per bp^2)'}
+    - {column: oe_ratio, table: blocks, answers: 'how tight the block is: mean O/E inside the block over the pairs with one chromosome inside, with its label and selection nulls (p_label, p_selected); it measures the block, not which chromosomes join it'}
+    - {column: oe_other_expected, table: pairs, neutral: 1, answers: 'the same pair O/E under the other expected model (other_expected names it), from the same bootstrap draws: product sums to less than the trans total, so every pair sits a few percent higher (On these data gives the share); the line for figures made with product, not for counting pairs above 1'}
 per: sample
 recipe: chromosome_pairs.py
 image: custardpy-3.6.1
 inputs: {map: the sample's map (raw counts; the coarsest layer of the same .mcool is read)}
 outputs:
-  pairs: {file: pairs.tsv, columns: {observed: raw contacts, trans1/trans2: T_i and T_j, trans_total: N, expected: E_ij (T_i T_j / 2N with expected product; the quasi-independence fit with expected quasi_independence), oe: observed / expected, log2_oe: log2 oe, oe_low/oe_high: 95% percentile interval of O/E over the block bootstrap draws (observed counts with trans margins and the expected model recomputed in every draw), log2_oe_se: bootstrap SE of log2 O/E, p_enriched: one-sided bootstrap p for O/E > 1 ((1 + draws with O/E <= 1) / (1 + draws)), p_depleted: the same for O/E < 1, q_enriched: Benjamini-Hochberg q of p_enriched over the pairs, q_depleted: the same of p_depleted, p_enriched_half_block/p_enriched_double_block: p_enriched with blocks of half and twice bootstrap_block_bp, poisson_log2_se: the SE of log2 O/E a per-read Poisson count would give (1 / (ln 2 sqrt(observed))), se_ratio: log2_oe_se / poisson_log2_se, bootstrap_draws: finite draws, possible_bp2: length1 x length2 (chromosome sizes of the map), trans_probability: observed / possible_bp2 (as cis_trans_probability trans_pairs.tsv)}}
-  chromosomes: {file: chromosomes.tsv, columns: {cis: both ends on the chromosome (main diagonal included), trans: with the other chromosomes in scope, trans_fraction: trans / (cis + trans), top_partner_oe: the partner with the largest oe, top_partner_probability: the partner with the largest trans_probability}}
+  pairs: {file: pairs.tsv, columns: {observed: raw contacts, trans1/trans2: T_i and T_j, trans_total: N, expected: E_ij (T_i T_j / 2N with expected product; the quasi-independence fit with expected quasi_independence), oe: observed / expected, log2_oe: log2 oe, oe_low/oe_high: 95% percentile interval of O/E over the block bootstrap draws (observed counts with trans margins and the expected model recomputed in every draw), log2_oe_se: bootstrap SE of log2 O/E, p_enriched: one-sided bootstrap p for O/E > 1 ((1 + draws with O/E <= 1) / (1 + draws)), p_depleted: the same for O/E < 1, q_enriched: Benjamini-Hochberg q of p_enriched over the pairs, q_depleted: the same of p_depleted, p_enriched_half_block/p_enriched_double_block: p_enriched with blocks of half and twice bootstrap_block_bp, poisson_log2_se: the SE of log2 O/E a per-read Poisson count would give (1 / (ln 2 sqrt(observed))), se_ratio: log2_oe_se / poisson_log2_se, bootstrap_draws: finite draws, possible_bp2: length1 x length2 (chromosome sizes of the map), trans_probability: observed / possible_bp2 (as cis_trans_probability trans_pairs.tsv), other_expected: the other expected model, oe_other_expected: observed over that model's expected, oe_other_expected_low/oe_other_expected_high: its 95% interval over the same bootstrap draws}}
+  chromosomes: {file: chromosomes.tsv, columns: {cis: both ends on the chromosome (main diagonal included), trans: with the other chromosomes in scope, trans_fraction: trans / (cis + trans), top_partner_oe: the partner with the largest oe, top_partner_probability: the partner with the largest trans_probability, oe_with_block: mean O/E with the chromosomes of the block (a member with the other members), oe_with_block_low/oe_with_block_high: its 95% interval from the same bootstrap draws (block fixed)}}
   blocks: {file: blocks.tsv, columns: {block_chroms: the block, oe_ratio: mean O/E inside / mean O/E with one inside, p_label: random sets of the same size, p_selected: shuffled O/E with the selection redone, p_floor: 1 / (B + 1)}}
   block_members: {file: block_members.tsv}
   summary: {file: summary.tsv}
@@ -44,11 +39,11 @@ parameters:
     source: 'every nuclear chromosome (no Y, M or contigs). The scope changes every O/E a little through T_i and N'
     alternatives: {autosomes: 'when X (or Y) copy number differs between the samples compared'}
   expected:
-    default: product
-    choices: [product, quasi_independence]
+    default: quasi_independence
+    choices: [quasi_independence, product]
     level: convention
-    source: 'Lieberman-Aiden et al. 2009 Fig. 2B; Wang et al. 2013 PLoS One 8:e58793 Methods (E_ij = f_i f_j N with f_i the share of trans read ends)'
-    alternatives: {quasi_independence: 'expected fitted to the trans margins with a zero diagonal (Goodman 1968; Bishop, Fienberg & Holland 1975 ch. 5)'}
+    source: 'the table of trans contacts has no diagonal (a chromosome has no trans contacts with itself), so independence of the two chromosomes is fitted to the trans margins with a zero diagonal (quasi-independence; Goodman 1968; Bishop, Fienberg & Holland 1975 ch. 5): its expected matches every chromosome''s trans total and O/E centre on 1. The product T_i T_j / 2N puts the share sum s_i^2 of the trans total on the diagonal, so every O/E sits above 1 by it, the more so with fewer chromosomes; it is printed beside'
+    alternatives: {product: 'Lieberman-Aiden et al. 2009 Fig. 2B; Wang et al. 2013 PLoS One 8:e58793 Methods (E_ij = f_i f_j N with f_i the share of trans read ends): to reproduce a figure made with it'}
   B: {default: 1000, type: int, level: convention, source: 'library: draws of each block null; p never below 1 / (B + 1)'}
   seed: {default: 0, type: int, level: convention, source: library seed of the block nulls}
   min_block_size: {default: 3, type: int, level: convention, source: 'library: a block has at least 3 chromosomes; at least twice as many chromosomes are needed'}
@@ -62,16 +57,15 @@ parameters:
   bootstrap_draws: {default: 1000, type: int, level: convention, source: 'library: block bootstrap draws (seed); p never below 1 / (draws + 1). 0 = no interval'}
 limits:
   - One number per chromosome pair; it says nothing about which regions of the two chromosomes contact each other.
-  - 'O/E and trans_probability answer different questions: O/E is a pair''s preference beyond its two chromosomes'' trans totals, trans_probability the raw rate per bp^2, which keeps each chromosome''s coverage and trans propensity. Say which one a ranking of partners uses.'
-  - Raw counts; the marginals T_i absorb each chromosome's coverage and trans propensity, so O/E is the preference of a pair beyond them. Copy-number changes are not corrected.
-  - The block and its p values describe one map (n is the number of chromosomes, not of replicates); the clustering and node rule are the library's reading of the figure.
+  - 'O/E is a pair''s preference beyond its two chromosomes'' trans totals; trans_probability (pairs.tsv, top_partner_probability in chromosomes.tsv) is the raw rate per bp^2, which keeps each chromosome''s coverage and trans propensity: say which one a ranking of partners uses.'
   - The block-bootstrap interval and p describe variation within one map (which loci carry the contacts), not between replicates or individuals; a pair needs replicate maps for a between-sample statement (hicrun.compare).
   - Blocks are resampled within each chromosome; a chromosome with few blocks contributes little variation, so its pairs' intervals are narrower than the data warrant.
-  - 'q values are Benjamini-Hochberg (1995), the usual false discovery rate over many tests: pairs that share a chromosome share its margin, so their tests are dependent; BH keeps its FDR under positive dependence (Benjamini & Yekutieli 2001), and with negatively dependent pairs it is approximate. Benjamini-Yekutieli q (BH times sum 1/k over the pairs, about 6.1 for 253 pairs) holds under any dependence and can be computed from the p columns.'
-  - p_enriched and p_depleted test O/E against 1. Under expected product, expected sums to less than the observed trans total (a note gives the share), so pair O/E centre above 1 and more pairs have a low p_enriched; under quasi_independence expected matches each chromosome's trans total and O/E centre on 1.
+  - 'q values are Benjamini-Hochberg (1995); pairs that share a chromosome share its margin, so their tests are dependent and BH is approximate for negatively dependent pairs. Benjamini-Yekutieli q (BH times sum 1/k, about 6.1 for 253 pairs) holds under any dependence and can be computed from the p columns.'
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (Fig. 2B)
   - Wang Z. et al. 2013, PLoS One 8:e58793 (expected trans contacts from trans read shares)
+  - Goodman L.A. 1968, J Am Stat Assoc 63:1091-1131 (quasi-independence in tables with structural zeros)
+  - Bishop Y.M.M., Fienberg S.E. & Holland P.W. 1975, Discrete Multivariate Analysis, ch. 5 (incomplete tables)
   - Abdennur N. & Mirny L.A. 2020, Bioinformatics 36:311-316 (cooler)
   - Kuensch H.R. 1989, Ann Stat 17:1217-1241 (block bootstrap for dependent data)
   - Bickel P.J. et al. 2010, Ann Appl Stat 4:1660-1697 (block subsampling for genome-wide statistics)

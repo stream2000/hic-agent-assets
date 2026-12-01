@@ -9,15 +9,12 @@ says: >-
   (self_distance to dlr_distance, 3 Mb), distal (cis beyond dlr_distance) and trans (other chromosomes).
   DLR = log2((distal + 1) / (local + 1)): higher means more distal relative to local contacts, read as decompaction.
   ICF = trans / all contacts: the bin's inter-chromosomal share. Raw read counts, as HOMER counts reads. The same pass
-  writes both scores without the near-diagonal band (cis partners under near_distance, 15 kb as in Heinz et al. 2018
-  Methods): dlr_without_near (local from near_distance) and icf_without_near (that band out of the denominator), and
-  the band's share of each library's contacts (near_share). The per-bin table is a track for site_track_profile
-  (column dlr, icf, dlr_without_near or icf_without_near) and for a difference between conditions.
+  writes both scores without the near-diagonal band (*_without_near, near_distance) and the band's share of each
+  library (near_share). The per-bin table is a track for site_track_profile (column dlr, icf, dlr_without_near or
+  icf_without_near; pool=[trans, coverage] reads a region set's ICF as one pool of contact ends).
 read_first:
-  - 'DLR and ICF depend on depth only through noise (both are ratios of one row), but they do depend on the resolution and on dlr_distance; compare samples at one resolution and one dlr_distance.'
+  - 'DLR and ICF depend on the resolution and on dlr_distance: compare samples at one of each. Depth adds noise and, at bins with few contacts, the pseudocount pulls DLR toward 0.'
   - 'The median DLR and the pooled ICF in summary.tsv are the per-sample numbers for a condition test (hic.compare); the per-bin table is a track, not independent units.'
-  - 'For a change between conditions: a library''s DLR shifts genome-wide with its depth and quality, and with center none (HOMER''s output) a difference at a region set carries that shift. Heinz et al. 2018 zero-centre the infection minus mock difference genome-wide; center=genome_median centres each sample on its genome median. Or read the change in site_track_profile, which gives it at the centre, against the set''s flanks and against a comparison set (compare_to, e.g. windows matched for activity), with the range over library pairs.'
-  - 'Whether the near-diagonal band counts is a fork the data do not settle: HOMER''s score (self_distance 1 kb, the main columns) counts every partner beyond 1 kb as local and every contact in the ICF denominator; Heinz et al. 2018 Methods leave contacts under 15 kb out. At fine bins that band is mostly ligation products and its share differs between libraries (near_share), so a change between conditions can take another sign without it. Read dlr and dlr_without_near, icf and icf_without_near side by side (in values.tsv, and as tracks in site_track_profile column=), and say which a claim uses.'
   - 'A bin without contacts has no value (HOMER writes 0 there). Each contact counts at both of its ends, so a bin''s contact with itself counts twice, as HOMER counts read ends.'
 recipe: distal_local_ratio.py
 image: custardpy-3.6.1
@@ -28,6 +25,7 @@ outputs:
     columns: {chrom: chromosome, start: bin start, end: bin end, dlr: 'log2((distal + 1) / (local + 1)), minus the genome median with center genome_median',
       icf: trans / coverage, coverage: 'all contacts of the bin, counted at both ends', self: partners under self_distance, local: cis partners from self_distance to dlr_distance,
       distal: cis partners at dlr_distance or more, trans: partners on other chosen chromosomes, near: 'cis partners under near_distance (the bin itself included)',
+      coverage_without_near: 'coverage - near: the icf_without_near denominator (site_track_profile pool=[trans, coverage_without_near] pools it over a region set)',
       dlr_without_near: 'log2((distal + 1) / (cis partners from near_distance to dlr_distance + 1)), centred as dlr', icf_without_near: 'trans / (coverage - near)',
       dlr_uncentred: 'the DLR before centring (center genome_median)'}
   summary:
@@ -40,10 +38,11 @@ outputs:
 summary: {table: summary, columns: [median_dlr, median_dlr_without_near, pooled_icf, pooled_icf_without_near, near_share, median_icf, n_bins_with_contacts]}
 readings:
   main: {column: median_dlr, answers: 'the DLR with local from self_distance (HOMER''s 1 kb by default: every cis partner outside the bin itself up to dlr_distance is local)'}
-  beside:
-    - {column: median_dlr_without_near, answers: 'the DLR with local from near_distance (15 kb by default, Heinz et al. 2018 Methods): the near-diagonal band, mostly ligation products at fine bins, counts neither as local nor distal; near_share is the band''s share of each library', differs_by: 'whether contacts under near_distance count as local (self_distance against near_distance)'}
+  also:
     - {column: pooled_icf, answers: 'the ICF: all trans contacts over all contacts of the library, the trans share rather than distal against local'}
-    - {column: pooled_icf_without_near, of: pooled_icf, answers: 'the ICF with the band under near_distance left out of the denominator (Heinz et al. 2018): a library with more near-diagonal ligation products reads a lower ICF by that band alone', differs_by: 'whether contacts under near_distance count as local (self_distance against near_distance)'}
+  beside:
+    - {column: median_dlr_without_near, answers: 'the DLR with local from near_distance (15 kb by default, Heinz et al. 2018 Methods): the near-diagonal band, mostly ligation products at fine bins, counts neither as local nor distal; near_share is the band''s share of each library; where the two DLRs move otherwise, report both', differs_by: 'whether contacts under near_distance count as local (self_distance against near_distance)'}
+    - {column: pooled_icf_without_near, of: pooled_icf, answers: 'the ICF with the band under near_distance left out of the denominator (Heinz et al. 2018): a library with more near-diagonal ligation products reads a lower ICF by that band alone; where the two ICFs move otherwise, report both', differs_by: 'whether contacts under near_distance count as local (self_distance against near_distance)'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.5}
 parameters:
   resolution: {default: nearest, nearest: {target: 5000}, type: int, level: question, source: 'HOMER analyzeHiC -res has no Hi-C-scale default (10 Mb); Heinz et al. 2018 and Wang et al. 2022 computed DLR and ICF at 5 kb. The layer nearest 5 kb; coarser layers for shallow maps (map_depth)'}
@@ -74,7 +73,6 @@ parameters:
 limits:
   - HOMER's -window (overlapping windows wider than the step) is not offered; the bins are the map's fixed bins (HOMER's default, -window = -res).
   - A shallow map at a fine resolution gives many bins with few contacts and noisy ratios; choose the resolution from map_depth.
-  - open_chromatin_index (Chandra et al. 2015) splits the same row with other cuts (distal = trans or cis beyond 20 Mb, a percentage, local medians subtracted); read the two as different scores.
 reference: 'HOMER v4.11.1 analyzeHiC -compactionStats (SeqTag.cpp: self < 1 kb, local < dlrDistance, distal, trans; DLR = log2((distal+1)/(local+1)), ICF = trans/all) on a tag directory of the same contacts; golden runs HOMER itself.'
 sources:
   - Heinz S. et al. 2018, Cell 174:1522-1536 (DLR and ICF; HOMER analyzeHiC -compactionStats)

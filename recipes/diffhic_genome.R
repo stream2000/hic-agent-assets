@@ -38,6 +38,10 @@ if (any(n_per < 2))
 
 bare <- function(x) { x <- sub("^chr", "", x, ignore.case = TRUE); ifelse(toupper(x) %in% c("M", "MT"), "MT", x) }
 is_autosome <- function(x) { b <- bare(x); grepl("^[0-9]+$", b) & suppressWarnings(as.numeric(b)) <= 200 }
+# as _hic.autosome_names: numbers up to 200, numbered arms (2L, 3R) and, on maps named in roman numerals (I and II among
+# them), every numeral; X is the tenth autosome only when IX or XI is a name too, else the X chromosome
+roman_numerals <- as.character(utils::as.roman(1:30))
+autosome_names <- function(x) { b <- toupper(bare(x)); roman <- all(c("I", "II") %in% b); tenth <- roman && any(c("IX", "XI") %in% b); is_autosome(x) | grepl("^[0-9]+[LR]$", b) | (roman & b %in% roman_numerals & (b != "X" | tenth)) }
 
 read_cooler <- function(uri) {
   parts <- strsplit(uri, "::", fixed = TRUE)[[1]]
@@ -66,8 +70,8 @@ chosen <- if (is.list(spec) || length(spec) > 1) {
   want <- bare(unlist(spec)); hit <- names_all[bare(names_all) %in% want]
   miss <- setdiff(want, bare(hit)); if (length(miss)) stop("chromosomes ", paste(miss, collapse = ", "), " are not in the maps")
   hit
-} else if (identical(spec, "all")) names_all else if (identical(spec, "autosomes")) names_all[is_autosome(names_all)] else if (identical(spec, "all_nuclear")) {
-  names_all[!(bare(names_all) %in% c("Y", "MT", "W")) & (is_autosome(names_all) | bare(names_all) %in% c("X", "Z"))]
+} else if (identical(spec, "all")) names_all else if (identical(spec, "autosomes")) names_all[autosome_names(names_all)] else if (identical(spec, "all_nuclear")) {
+  names_all[!(bare(names_all) %in% c("Y", "MT", "W")) & (autosome_names(names_all) | bare(names_all) %in% c("X", "Z"))]
 } else stop("chroms is 'all', 'autosomes', 'all_nuclear' or a list, got ", spec)
 if (!length(chosen)) stop("chroms ", spec, " selects no chromosome of the maps (they have ", paste(head(names_all, 12), collapse = ", "), "); give a list")
 

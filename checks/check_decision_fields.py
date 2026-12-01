@@ -108,8 +108,16 @@ def check_reading(where, r, cols_of, params=None):
             bad.append(f'{where}: defined_where column {c!r} is not in that table')
     # hicrun writes each sample's name, condition and unit (and registry fields) beside a per-sample summary row
     added = {'sample', 'condition', 'unit', 'replicate', 'cohort', 'batch', 'series'}
-    if r.get('ranks') is not None and r['ranks'] not in cols and not (r['ranks'] in added and r.get('step') is None):
+    # ranks: false (an across whose values are other scales, not choices) names no column
+    if r.get('ranks') not in (None, False) and r['ranks'] not in cols and not (r['ranks'] in added and r.get('step') is None):
         bad.append(f'{where}: ranks column {r["ranks"]!r} is not in that table')
+
+
+def names(of, reading):
+    # as hicrun.result.names_reading: a column names the reading with no where:, {column:, where:} the one with it
+    if isinstance(of, dict):
+        return reading.get('column') == of.get('column') and (reading.get('where') or {}) == (of.get('where') or {})
+    return reading.get('column') == of and not reading.get('where')
 
 
 def check_readings(name, record, cols_of, scope='', params=None):
@@ -131,8 +139,11 @@ def check_readings(name, record, cols_of, scope='', params=None):
     for i, r in enumerate(block.get('beside') or []):
         check_reading(f'{name} readings{scope}.beside[{i}]', r, cols_of, params)
     # across: one table along the values of a choice, set against the rows at the main value
-    bases = [x.get('column') for x in [block['main'], *(block.get('also') or []), *(block.get('beside') or [])]
-             if isinstance(x, dict) and not x.get('where')]
+    readings = [x for x in [block['main'], *(block.get('also') or []), *(block.get('beside') or [])] if isinstance(x, dict)]
+    for i, r in enumerate(block.get('beside') or []):
+        if isinstance(r, dict) and 'of' in r and not any(names(r['of'], x) for x in readings if x is not r):
+            bad.append(f'{name} readings{scope}.beside[{i}]: of {r["of"]!r} names no other reading (a column with no '
+                       'where, or {column:, where:})')
     for i, a in enumerate(block.get('across') or []):
         where = f'{name} readings{scope}.across[{i}]'
         if not isinstance(a, dict) or not a.get('table'):
@@ -147,8 +158,8 @@ def check_readings(name, record, cols_of, scope='', params=None):
             bad.append(f'{where}: one of param: (the parameter whose value the main reading uses) or at:')
         if 'param' in a and params is not None and a['param'] not in params:
             bad.append(f'{where}: param {a["param"]!r} is not a parameter of the measure')
-        if 'of' in a and a['of'] not in bases:
-            bad.append(f'{where}: of {a["of"]!r} is not the column of a reading with no where ({bases})')
+        if 'of' in a and not any(names(a['of'], x) for x in readings):
+            bad.append(f'{where}: of {a["of"]!r} names no reading (a column with no where, or {{column:, where:}})')
         if a.get('lower_bound') is not None and a['lower_bound'] not in cols:
             bad.append(f'{where}: lower_bound column {a["lower_bound"]!r} is not in that table')
 

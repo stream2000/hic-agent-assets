@@ -7,15 +7,10 @@ says: >-
   From one primary loop set, each loop's 5' anchor is paired with every other 3' anchor of the set on its chromosome
   beyond its partner, the target midpoint 100 kb - 3 Mb from the 5' anchor's, leaving out pairs that are primary loops
   themselves (van Ruiten et al. 2022 extended loops). Every distinct pair is piled up the same way on every map at its
-  3 x 3 central pixels, against the map's own unsmoothed per-chromosome cis expected at that distance. Two readings per
-  map, over the pairs whose centre is valid in every map. scaled_contacts: the balanced contacts at those pixels with
-  every map scaled to 100 million balanced cis contacts (the paper's unit); it keeps a change of the contact decay.
-  center_oe: summed balanced observed over summed expected (as Juicer APA and coolpup.py aggregate), with
-  center_oe_median, the median per-pair O/E, beside it; 1 = the average contact at that distance, higher = more contact
-  between the anchors than expected; it divides a decay change out. Both readings are also given within distance
-  classes (the pairs cut into equal-count classes by their separation; the nearest and farthest class in the summary,
-  every class in by_distance.tsv), because a change near the anchors and a change far from them can have opposite
-  signs. The per-map columns go to compare.
+  3 x 3 central pixels, over the pairs whose centre is valid in every map. The main reading is the paper's: balanced
+  contacts at those pixels with every map scaled to 100 million balanced cis contacts; center_oe over each map's own
+  expected is beside it, and both are given for the nearest and farthest distance class. The per-map columns go to
+  compare.
 readings:
   main: {column: scaled_contacts, answers: 'contacts between the anchors with every map scaled to one total (van Ruiten et al. 2022: ICE maps scaled to 100 million contacts, GENOVA APA): whether more contacts reach the alternate anchors, a change of the contact decay included'}
   also:
@@ -25,18 +20,19 @@ readings:
     - {column: center_oe_farthest, answers: 'center_oe over the farthest quarter of the pairs'}
   beside:
     - {column: center_oe, answers: 'the same pairs over each map''s own expected at their distance: whether the anchors contact each other more than other loci at that distance; a broad gain or loss of long-range contacts (a decay change) cancels, so it can have the other sign than scaled_contacts', differs_by: 'normalization (each map''s own distance expected, or one total for every map)'}
+    - {column: center_oe_pixel, answers: 'center_oe at the single centre pixel of the same pairs (Juicer APA reads one pixel): a change concentrated at the anchor pixel reads larger here than over the center_window x center_window window; missing when center_window is 1', differs_by: 'window (the single centre pixel, or center_window x center_window pixels)', of: center_oe}
 pools: n_eligible
 per: group
 recipe: loop_anchor_pairs.py
 image: custardpy-3.6.1
 inputs: {maps: the samples' balanced maps (one resolution), loops: 'the primary loop set as BEDPE (first six columns; header and # lines skipped), the same for every map'}
 outputs:
-  summary: {file: summary.tsv, columns: {center_oe: 'aggregate over eligible pairs: summed balanced observed / summed expected at their centre pixels', center_oe_median: median of the per-pair centre O/E, center_oe_loop_mean: 'plain mean of the per-pair centre O/E (the former main reading)', n_links: primary-to-target links, n_pairs: distinct coordinate pairs piled up, n_eligible: pairs whose centre is finite in every map, scaled_contacts: mean balanced contacts per centre pixel scaled to scaled_total balanced cis contacts, balanced_cis_total: the map's balanced cis contacts on the analysed chromosomes, n_scaled_pixels: centre pixels in the scaled reading, scaled_contacts_nearest/scaled_contacts_farthest: 'scaled_contacts over the nearest / farthest distance class (by_distance.tsv)', center_oe_nearest/center_oe_farthest: 'center_oe over the nearest / farthest distance class'}}
+  summary: {file: summary.tsv, columns: {center_oe: 'aggregate over eligible pairs: summed balanced observed / summed expected at their centre pixels', center_oe_median: median of the per-pair centre O/E, center_pixel_over_ring: 'center_window > 1: center_oe_pixel over the same aggregate of its 8 neighbours', center_oe_pixel: 'center_window > 1: the same aggregate at the single centre pixel', n_links: primary-to-target links, n_pairs: distinct coordinate pairs piled up, n_eligible: pairs whose centre is finite in every map, scaled_contacts: mean balanced contacts per centre pixel scaled to scaled_total balanced cis contacts, balanced_cis_total: the map's balanced cis contacts on the analysed chromosomes, n_scaled_pixels: centre pixels in the scaled reading, scaled_contacts_nearest/scaled_contacts_farthest: 'scaled_contacts over the nearest / farthest distance class (by_distance.tsv)', center_oe_nearest/center_oe_farthest: 'center_oe over the nearest / farthest distance class'}}
   values: {file: values.tsv, columns: {feature_id: the pair's coordinate identity, primary_loop_id: identity of the primary loop, primary_start2/primary_end2: its partner anchor, distance_bp: midpoint separation of the pair, target_rank: near-to-far rank among the primary's targets, center_oe: the pair's mean centre O/E (missing outside the common support)}}
   pairs: {file: pairs.tsv, columns: {feature_id: the pair, primary_loop_id: its primary loop, target_rank: near-to-far rank}}
   by_distance: {file: by_distance.tsv, columns: {distance_class: '1..distance_classes, nearest first', low_bp/high_bp: 'class edges (quantiles of the eligible pairs'' midpoint separation; left-closed)', n_pairs: eligible pairs in the class, center_oe: 'summed observed / summed expected over the class', scaled_contacts: 'mean balanced contacts per centre pixel of the class, scaled as scaled_contacts'}}
   pileup: {file: pileup.tsv, columns: {offset_x/offset_y: bins from the centre, value_mean: mean O/E over the pairs at pixels finite in every map, value_aggregate: summed observed / summed expected at the pixel}}
-summary: {table: summary, columns: [scaled_contacts, center_oe, center_oe_median, scaled_contacts_nearest, scaled_contacts_farthest, center_oe_nearest, center_oe_farthest, n_eligible, balanced_cis_total]}
+summary: {table: summary, columns: [scaled_contacts, center_oe, center_oe_median, center_oe_pixel, scaled_contacts_nearest, scaled_contacts_farthest, center_oe_nearest, center_oe_farthest, n_eligible, balanced_cis_total]}
 cost: {cores: 4, minutes_per_sample_100kb: 1}
 parameters:
   resolution: {default: finest, finest: {min: 5000}, type: int, level: question, source: 'finest = the finest layer every map has, at least 5 kb; loops are called at 5/10 kb (Rao et al. 2014 HiCCUPS); the golden reference at 10 kb'}
@@ -72,10 +68,8 @@ parameters:
 limits:
   - The pairs come from one primary loop set; loops called on one sample favour that sample at the primary loops, less so at the extended pairs. Say where the primary set comes from.
   - Only pairs whose centre is valid in every map count; a sparse map reduces the shared support for every map.
-  - center_oe divides each pair by the map's expected at its distance, so a broad gain of long-range contacts (a decay change) cancels; scaled_contacts keeps it. When they move apart, report both (compare reads both and says when the signs differ).
-  - The distance classes are equal-count classes of this call's pairs; their edges move with the loop set and the distance range. Compare classes only between maps of one call.
   - scaled_contacts scales to the balanced cis contacts of the analysed chromosomes only (the paper scaled the whole map); compare it between maps of one run.
-  - Depth is not matched; O/E cancels a constant depth factor but sparser maps give noisier pairs and a smaller valid set.
+  - Depth: O/E cancels a constant depth factor; sparser maps give noisier pairs and a smaller valid set.
 sources:
   - van Ruiten M.S. et al. 2022, Nat Struct Mol Biol 29:586-591 (extended loops, 3-Mb region, GENOVA APA)
   - van der Weide R.H. et al. 2021, Cell Rep Methods 1:100040 (GENOVA scaling)

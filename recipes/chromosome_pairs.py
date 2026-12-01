@@ -33,6 +33,24 @@ PAIR_COLUMNS = ['chrom1', 'chrom2', 'observed', 'trans1', 'trans2', 'trans_total
 CHROM_COLUMNS = ['chrom', 'cis', 'trans', 'total', 'trans_fraction']
 
 
+def expected_basis(rows, other_rows, model):
+    """The sentence of the Result line on this map: the share of the trans total the product expected sums to, how
+    much higher every product O/E sits, the two medians, and which line reads the pairs against independence."""
+    if not rows or not rows[0]['trans_total']:
+        return ''
+    product, quasi = (rows, other_rows) if model == T.PRODUCT else (other_rows, rows)
+    share = sum(r['expected'] for r in product) / rows[0]['trans_total']
+    med = lambda rs: float(np.nanmedian([r['oe'] for r in rs]))
+    said = (f"the product expected T_i T_j / 2N sums to {100 * share:.1f}% of this map's trans contacts (short by the "
+            f"sum of the squared shares of each chromosome's trans contacts, in every genome), so each product O/E sits "
+            f"about {100 * (1 / share - 1):.1f}% above the quasi-independence one (median O/E {med(product):.3g} against "
+            f"{med(quasi):.3g}); the quasi-independence expected matches every chromosome's trans total")
+    if model == T.PRODUCT:
+        return (said + '; this call asked for product, so the pairs above and below 1 against independence are read on '
+                'oe_other_expected')
+    return said + ', so the main line reads which pairs lie above and below 1; the product line is for comparison with figures made with it'
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -48,6 +66,14 @@ def main():
     matrix = full[np.ix_(idx, idx)]
     rows = T.enrichment(matrix, scope, p['expected'])
     pairs = pd.DataFrame(rows, columns=PAIR_COLUMNS)
+    # the same O/E under the other expected model, beside: the product expected of Lieberman-Aiden et al. 2009 falls
+    # short of the trans total by the squared trans shares (sum s_i^2), so its O/E all sit above 1 by that share; the
+    # quasi-independence fit matches every chromosome's trans total. The job says which line to read and why (basis)
+    other = T.QUASI_INDEPENDENCE if p['expected'] == T.PRODUCT else T.PRODUCT
+    other_rows = T.enrichment(matrix, scope, other)
+    pairs['other_expected'] = other
+    pairs['oe_other_expected'] = [r['oe'] for r in other_rows]
+    basis = expected_basis(rows, other_rows, p['expected'])
     floats = matrix.dtype.kind == 'f'
     chroms = []
     for i, chrom in enumerate(scope):
@@ -57,7 +83,7 @@ def main():
     chroms = pd.DataFrame(chroms, columns=CHROM_COLUMNS)
     block_params = {'B': int(p['B']), 'seed': int(p['seed']), 'min_block_size': int(p['min_block_size']),
                     'max_block_share': float(p['max_block_share'])}
-    boot_facts = bootstrap(clr_blocks(job['inputs']['map'], int(p['bootstrap_block_bp'])), scope, pairs, p)
+    boot_facts, replicates = bootstrap(clr_blocks(job['inputs']['map'], int(p['bootstrap_block_bp'])), scope, pairs, p)
     block, members = T.one_sample(pairs, block_params)
     # the other normalization of a pair (cis_trans_probability's trans_probability): contacts per possible bp^2, an
     # equal rate for every pair; it ranks a chromosome's partners by raw contact rate, not by preference beyond T_i T_j
@@ -67,6 +93,8 @@ def main():
     chroms['top_partner_oe'] = [_top(pairs, c, 'oe') for c in chroms.chrom]
     chroms['top_partner_probability'] = [_top(pairs, c, 'trans_probability') for c in chroms.chrom]
     blocks = pd.DataFrame([block]).reindex(columns=T.BLOCK_COLUMNS)
+    chroms['oe_with_block'], chroms['oe_with_block_low'], chroms['oe_with_block_high'], group = with_block(
+        pairs, list(chroms.chrom), str(block.get('block_chroms') or ''), replicates)
     members = pd.DataFrame(members, columns=['chrom', 'in_block'])
     cis_all, trans_all = chroms.cis.sum(), chroms.trans.sum() / 2
     summary = dict(n_chroms=len(scope), trans_total=int(pairs.trans_total.iloc[0]) if len(pairs) else 0,
@@ -81,8 +109,7 @@ def main():
         frame.to_csv(path, sep='\t', index=False, float_format='%.17g')
         tables[name] = path
     notes = []
-    if rows:
-        notes.append(T.expected_sum_note('this map', (r['expected'] for r in rows), rows[0]['trans_total'], p['expected']))
+    # the share the product expected sums to is in on_these_data (expected_basis), printed under the main reading
     if boot_facts.get('draws'):
         notes.append(f"Each pair O/E has a 95% interval and one-sided p from {boot_facts['draws']} genomic block "
                      f"bootstrap draws ({boot_facts['block_bp'] / 1e6:g} Mb blocks reweighted within chromosomes, the expected "
@@ -99,9 +126,74 @@ def main():
         notes.append(f'no chromosome block: {block["not_evaluable"]}')
     left_out = [c for c in names if c not in scope]
     facts = dict(read=f'{read_uri} ({clr.binsize} bp)', chroms=scope, chroms_left_out=left_out, expected=p['expected'],
+                 on_these_data=[t for t in (basis, group) if t],
                  counts='raw counts summed over every pixel of that layer (no balancing; the sums do not depend on the '
                         'resolution)', block=dict(block_params, selected_by=T.SELECTED_BY), bootstrap=boot_facts, seconds=timer.seconds())
     write_result(job, tables=tables, facts=facts, notes=notes)
+
+
+def with_block(pairs, chroms, block_chroms, replicates=None):
+    """Each chromosome's mean O/E with the chromosomes of the block (a member: with the other members), its 95% in-map
+    interval from the pair bootstrap draws (the block kept fixed), and the sentence of the group reading on this data.
+    The block is the tightest node of the tree. The chromosomes outside it that contact it above 1 are ranked and cut at
+    the largest step down to 1: the ones above the step contact the block nearly as much as its members do. The step
+    sets a group apart only where it holds in the draws: the 95% interval of the paired difference, in each draw,
+    between the lowest chromosome above it and the highest one below it (or 1) lies above 0. Otherwise the ranking runs
+    on within the in-map variation and the ranking, not a boundary, is the reading. Chromosomes whose own interval reaches
+    1 are named. No field rule fixes a group."""
+    def means(oe_of):
+        out = []
+        for c in chroms:
+            partners = [oe_of.get((c, b), np.nan) for b in block if b != c]
+            out.append(float(np.nanmean(partners)) if np.isfinite(partners).any() else np.nan)
+        return out
+
+    def lookup(values):
+        oe = {}
+        for a, b, v in zip(pairs.chrom1, pairs.chrom2, values):
+            oe[(a, b)] = oe[(b, a)] = float(v)
+        return oe
+
+    nan = [np.nan] * len(chroms)
+    block = [c for c in block_chroms.split(',') if c]
+    if not block:
+        return nan, nan, nan, ''
+    values = means(lookup(pairs.oe))
+    low, high, draws = nan, nan, None
+    if replicates is not None and len(replicates):
+        draws = np.array([means(lookup(r)) for r in replicates])
+        with np.errstate(invalid='ignore'):
+            low, high = list(np.nanquantile(draws, 0.025, axis=0)), list(np.nanquantile(draws, 0.975, axis=0))
+    rank = sorted(((v, i) for i, (c, v) in enumerate(zip(chroms, values)) if c not in block and np.isfinite(v) and v > 1),
+                  reverse=True)
+    head = f'the block {", ".join(block)}'
+    if not rank:
+        return values, low, high, (f'{head} is the group on this map: no other chromosome\'s mean O/E with it is above 1 '
+                                   '(the oe_with_block line)')
+    steps = [v for v, _ in rank] + [1.0]
+    cut = int(np.argmax([steps[i] - steps[i + 1] for i in range(len(rank))]))
+    above = ', '.join(chroms[i] for _, i in rank[:cut + 1])
+    ranking = ', '.join(f'{chroms[i]} {values[i]:.2f}' for _, i in rank)
+    at_one = [chroms[i] for _, i in rank if np.isfinite(low[i]) and low[i] <= 1]
+    ones = (f'; the interval of {", ".join(at_one)} reaches 1' if at_one else '')
+    if draws is None:
+        return values, low, high, (f'{head}; the largest step down to 1 in the other chromosomes\' mean O/E with it lies '
+                                   f'after {chroms[rank[cut][1]]}, with no bootstrap draws to set it against: report the '
+                                   f'block and the ranking above 1: {ranking} (the oe_with_block line){ones}')
+    last = rank[cut][1]
+    first = rank[cut + 1][1] if cut + 1 < len(rank) else None
+    diff = draws[:, last] - (draws[:, first] if first is not None else 1.0)
+    diff = diff[np.isfinite(diff)]
+    lo, hi = (np.quantile(diff, 0.025), np.quantile(diff, 0.975)) if len(diff) else (np.nan, np.nan)
+    gap = f'(the step {steps[cut] - steps[cut + 1]:.2f}, interval {lo:.2f} to {hi:.2f} in the same draws)'
+    if lo > 0:
+        return values, low, high, (f'{head} with {above} is the group read off this map: {above} {"lies" if cut == 0 else "lie"} above the largest '
+                                   f'step down to 1 in the other chromosomes\' mean O/E with the block {gap}, and the '
+                                   f'others are outside it (above 1: {ranking}; the oe_with_block line){ones}')
+    return values, low, high, (f'{head} is the group on this map, with the other chromosomes ranked by their mean O/E '
+                               f'with it (the oe_with_block line) and no boundary in that ranking: the largest step down '
+                               f'to 1, after {chroms[rank[cut][1]]} {gap}, reaches 0. Report the block and the ranking '
+                               f'above 1: {ranking}{ones}')
 
 
 def _top(pairs, chrom, column):
@@ -134,7 +226,7 @@ def bootstrap(read, scope, pairs, p):
     """Add the block-bootstrap columns to `pairs` (in place) and return the facts."""
     draws, block_bp = int(p['bootstrap_draws']), int(p['bootstrap_block_bp'])
     if draws <= 0 or not len(pairs):
-        return {'draws': 0}
+        return {'draws': 0}, None
     clr, uri = read
     facts = {'draws': draws, 'block_bp': block_bp, 'read': f'{uri} ({clr.binsize} bp)', 'seed': int(p['seed']),
              'weights': 'Bayesian bootstrap (flat Dirichlet) over the blocks of each chromosome'}
@@ -152,8 +244,15 @@ def bootstrap(read, scope, pairs, p):
         replicates = T.pair_bootstrap(matrix, chrom_of_block, len(scope), p['expected'], draws, int(p['seed']))
         columns, finite = T.bootstrap_columns(pairs.oe.to_numpy(float), replicates)
         if prefix == '':
+            main_replicates = replicates
             for name in columns:
                 pairs[name] = columns[name].to_numpy()
+            # the other expected model's interval from the same draws (same seed: the same block weights)
+            other = T.pair_bootstrap(matrix, chrom_of_block, len(scope), pairs.other_expected.iloc[0], draws,
+                                     int(p['seed']))
+            other_columns, _ = T.bootstrap_columns(pairs.oe_other_expected.to_numpy(float), other)
+            pairs['oe_other_expected_low'] = other_columns['oe_low'].to_numpy()
+            pairs['oe_other_expected_high'] = other_columns['oe_high'].to_numpy()
             pairs['q_enriched'] = T.bh(pairs.p_enriched.to_numpy())
             pairs['q_depleted'] = T.bh(pairs.p_depleted.to_numpy())
             facts['fdr'] = 'Benjamini-Hochberg 1995 over the pairs, separately for p_enriched and p_depleted'
@@ -165,7 +264,7 @@ def bootstrap(read, scope, pairs, p):
         pairs['poisson_log2_se'] = 1 / (np.log(2) * np.sqrt(pairs.observed.to_numpy(float)))
     pairs['se_ratio'] = pairs.log2_oe_se / pairs.poisson_log2_se
     facts['median_se_ratio'] = float(pairs.se_ratio.median())
-    return facts
+    return facts, main_replicates
 
 
 if __name__ == '__main__':

@@ -14,7 +14,7 @@ says: >-
 read_first:
   - 'frac_retained is the share of the fixed set the sample calls again; frac_calls_in_fixed the share of the sample''s own calls found in the set: two denominators, so two questions, each read on its own.'
 readings:
-  main: {column: frac_retained, answers: 'the share of the fixed set the sample calls again (Juicer matching): a share of calls, which moves with depth and calling threshold; the strength at the same positions is loop_strength'}
+  main: {column: frac_retained, answers: 'the share of the fixed set the sample calls (Juicer matching): with a class of loops as the set (loops that gained after a change) and a baseline sample''s calls, the share of the class already called before the change, against new; a share of calls, which moves with depth and calling threshold; the strength at the same positions in each map is loop_strength (classes: the class against other loops in the baseline map)'}
   also:
     - {column: frac_calls_in_fixed, answers: 'the other direction: the share of the sample''s own calls found in the set (the sample''s calls as denominator, not the set''s)'}
   beside:

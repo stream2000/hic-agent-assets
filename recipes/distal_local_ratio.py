@@ -14,7 +14,7 @@ Beside them, in the same pass (the near-diagonal band of Heinz et al. 2018 Metho
   near   = cis partners at distance < near_distance
   dlr_without_near = log2((distal + 1) / (local_beyond_near + 1)), local_beyond_near = cis partners from
            near_distance to dlr_distance (HOMER's score with its constant set to near_distance)
-  icf_without_near = trans / (coverage - near)
+  icf_without_near = trans / coverage_without_near (coverage - near, a column: site_track_profile pool reads it)
 Distances are between bin starts, as HOMER measures them. With a weight, each pixel is count x w_i x w_j and bins
 without a weight have no value.
 
@@ -101,8 +101,9 @@ def main():
         frame['dlr_without_near'] = frame.dlr_without_near - median_wn
     elif p['center'] != 'none':
         raise ValueError(f"center is 'none' or 'genome_median', got {p['center']!r}")
+    frame['coverage_without_near'] = (frame.coverage - frame.near).clip(lower=0)    # the icf_without_near denominator
     frame = frame[['chrom', 'start', 'end', 'dlr', 'icf', 'coverage', 'self', 'local', 'distal', 'trans', 'near',
-                   'dlr_without_near', 'icf_without_near']
+                   'coverage_without_near', 'dlr_without_near', 'icf_without_near']
                   + (['dlr_uncentred'] if 'dlr_uncentred' in frame else [])]
     total = float(frame.coverage.sum())
     far_total = total - float(frame.near.sum())

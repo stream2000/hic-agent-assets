@@ -36,7 +36,7 @@ parameters:
     default: 500000
     type: int
     level: convention
-    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). cworld rounds every non-multiple up, so at other bin sizes the square here can be up to half a bin smaller than cworld''s (45 kb bins: 495 kb here, 540 kb in cworld). The measure owns the tracks'' window (inputs_at): an insulation_track result given at another window is made again at this one, as the same insulation_track jobs (cached and shared), and the run log entry says so; tracks given as tables at another window stop the job, which names the window'
+    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). Tracks given as tables at another window stop the job'
     alternatives: {200000: 'sub-domain-scale comparisons: the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
     decision: 'Which square, and so which boundaries. A 200 kb square also calls boundaries inside domains, so its boundary and shared counts run well above a 400-520 kb square''s, while the order between conditions can hold. 500 kb reads domain-scale boundaries (Crane et al. 2015). Take the scale the question asks about, give the window with every count and share, and compare counts only at one window.'
   tolerance_bins:
@@ -64,6 +64,6 @@ sources:
 reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (images custardpy-3.6.1, hicagent-assets)
 depth_sensitive:
   draws: 1
-  source: 'library convention for counts of called boundaries (one draw, seed 0, when the compared depths differ, full depth beside it); Yardimci et al. 2019 Genome Biol 20:57 (match depth before comparing maps); Forcato et al. 2017 Nat Methods 14:679 (TAD-call reproducibility grows with reads for every caller)'
+  source: 'library convention for counts of called boundaries (one draw, seed 0, when the compared depths differ: the main reading at equal depth, full depth beside it); Yardimci et al. 2019 Genome Biol 20:57 (match depth before comparing maps); Forcato et al. 2017 Nat Methods 14:679 (TAD-call reproducibility grows with reads for every caller)'
 p_counts:
   p_above_null: 'circular shifts of A''s calls along each chromosome (null_draws draws; pairs.tsv), not biological units'

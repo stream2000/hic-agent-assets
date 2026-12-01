@@ -30,3 +30,9 @@ bioconductor-diffhic-1.42.0:
   size: 511578112
   interpreter: [Rscript, --vanilla]
   contains: R with diffHic 1.42.0, csaw 1.44.0, edgeR 4.8.2, rhdf5, jsonlite; no Python
+macs3-3.0.4:
+  local: macs3-3.0.4.sif
+  sha256: 345da103a76121b51fb867cfa476d8c4f08787264b9da4db38f1bb75a3b6f6e1
+  size: 184238080
+  python: /usr/local/bin/python
+  contains: MACS3 3.0.4 (biocontainers macs3:3.0.4--py311hbd8efe9_0; the macs3 command), pyBigWig 0.3.24, pandas 2.3.3, numpy 2.4.2, scipy 1.17.1, Python 3.11 (built by images/macs3-3.0.4.def)

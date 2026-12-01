@@ -36,18 +36,30 @@ def _strength(path, track, p, arms):
     sp.update(weight='weight', classes='corners', distance_bands=[], track_column='E1', grouping='split-half')
     tables, _, _ = saddle_tables(cooler.Cooler(path), track, sp, arms)
     by_chrom, extent, distance = tables['by_chrom'], tables['strength_by_extent'], tables['strength_by_distance']
+    e_key = list(zip(extent['corner_fraction'], extent['corner_bins']))
+    d_key = list(zip(distance['band'], distance['low_bp'], distance['high_bp']))
     return (float(tables['strength']['strength'].iloc[0]),
             dict(zip(by_chrom['chrom'], by_chrom['strength'])) if len(by_chrom) else {},
-            dict(zip(zip(extent['corner_fraction'], extent['corner_bins']), extent['strength'])),
-            dict(zip(zip(distance['band'], distance['low_bp'], distance['high_bp']), distance['strength'])))
+            dict(zip(e_key, extent['strength'])), dict(zip(d_key, distance['strength'])),
+            {**dict(zip(e_key, extent['not_evaluable'])), **dict(zip(d_key, distance['not_evaluable']))})
 
 
-def _by(key_names, held, insample):
-    """Rows of held-out (mean of both directions, and each) and in-sample strength (mean of both halves) per key."""
+def _by(key_names, held, insample, why=()):
+    """Rows of held-out (mean of both directions, and each) and in-sample strength (mean of both halves) per key; a key
+    with no held-out strength says why (not_evaluable: the saddle's reason in each direction)."""
     (h12, h21), (i11, i22) = held, insample
-    return pd.DataFrame([{**dict(zip(key_names, key)), 'heldout_strength': np.nanmean([h12[key], h21[key]]),
-                          'heldout_strength_1to2': h12[key], 'heldout_strength_2to1': h21[key],
-                          'insample_strength': np.nanmean([i11[key], i22[key]])} for key in h12])
+    rows = []
+    for key in h12:
+        with np.errstate(invalid='ignore'):
+            held_out = np.nanmean([h12[key], h21[key]]) if np.isfinite([h12[key], h21[key]]).any() else np.nan
+        said = [str(w.get(key) or '') for w in why]
+        rows.append({**dict(zip(key_names, key)), 'heldout_strength': held_out,
+                     'heldout_strength_1to2': h12[key], 'heldout_strength_2to1': h21[key],
+                     'insample_strength': np.nanmean([i11[key], i22[key]]) if np.isfinite([i11[key], i22[key]]).any()
+                     else np.nan,
+                     'not_evaluable': '; '.join(dict.fromkeys(x for x in said if x and x != 'nan'))
+                     if not np.isfinite(held_out) else ''})
+    return pd.DataFrame(rows)
 
 
 def main():
@@ -85,13 +97,13 @@ def main():
     halves.to_csv(out / 'halves.tsv', sep='\t', index=False, float_format='%.10g')
     agreement, n_bins = sign_agreement(halves['E1_half1'], halves['E1_half2'])
     arms = job['references'].get('arms')
-    h12, c12, e12, d12 = _strength(paths[1], tracks[0], p, arms)     # classes from half 1, contacts of half 2
-    h21, c21, e21, d21 = _strength(paths[0], tracks[1], p, arms)
-    i11, ci11, ei11, di11 = _strength(paths[0], tracks[0], p, arms)  # in-sample: classes and contacts from one half
-    i22, ci22, ei22, di22 = _strength(paths[1], tracks[1], p, arms)
-    _by(['corner_fraction', 'corner_bins'], (e12, e21), (ei11, ei22)).to_csv(
+    h12, c12, e12, d12, w12 = _strength(paths[1], tracks[0], p, arms)     # classes from half 1, contacts of half 2
+    h21, c21, e21, d21, w21 = _strength(paths[0], tracks[1], p, arms)
+    i11, ci11, ei11, di11, _ = _strength(paths[0], tracks[0], p, arms)  # in-sample: classes and contacts from one half
+    i22, ci22, ei22, di22, _ = _strength(paths[1], tracks[1], p, arms)
+    _by(['corner_fraction', 'corner_bins'], (e12, e21), (ei11, ei22), (w12, w21)).to_csv(
         out / 'by_extent.tsv', sep='\t', index=False, float_format='%.6g')
-    _by(['band', 'low_bp', 'high_bp'], (d12, d21), (di11, di22)).to_csv(
+    _by(['band', 'low_bp', 'high_bp'], (d12, d21), (di11, di22), (w12, w21)).to_csv(
         out / 'by_distance.tsv', sep='\t', index=False, float_format='%.6g')
     row = {'sign_agreement': agreement, 'bins_compared': n_bins,
            'heldout_strength': np.nanmean([h12, h21]), 'heldout_strength_1to2': h12, 'heldout_strength_2to1': h21,

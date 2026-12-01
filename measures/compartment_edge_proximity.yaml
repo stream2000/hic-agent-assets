@@ -2,7 +2,7 @@ name: compartment_edge_proximity
 title: Objects at A/B compartment edges (segments or boundaries against rotated compartments)
 keywords: [compartments, object_association]
 question: 'Whether objects (changed segments, boundaries) sit at A/B edges of a reference track more often than chance, and one set more than another.'
-not_for: 'Which bins switch between conditions (compartment_comparison) or genes near boundaries (genes_near_boundaries).'
+not_for: 'Which bins switch between conditions (compartment_comparison), a track read over segment centres and edges (compartment_segments), or genes near boundaries (genes_near_boundaries).'
 says: >-
   Places sets of objects (named BEDs: changed segments, domain boundaries as points or bins) on a reference
   compartment track (a compartment_baseline result, one sample's E1 table, or a BED of A/B labels) and asks whether

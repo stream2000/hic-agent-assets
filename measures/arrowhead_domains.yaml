@@ -16,13 +16,18 @@ per: sample
 recipe: arrowhead.py
 image: custardpy-3.6.1
 inputs:
-  hic: the sample's .hic (from the registry)
+  hic: 'optional: the sample''s .hic (from the registry); not bound when an equal-depth branch runs'
+  map: 'the sample''s cooler at `resolution` (called through Juicer pre when no .hic is bound)'
   loops: optional; the sample's loop calls (BEDPE, e.g. Juicer merged_loops.bedpe or loop_calls loops) for the loop-domain corner rule
 outputs:
   domains: {file: domains.tsv, columns: {corner_score: Arrowhead corner score, uvar: upper triangle variance score, lvar: lower triangle variance score, usign: upper triangle sign score, lsign: lower triangle sign score, n_corner_loops: loops at the corners (with loops), loop_domain: true when a loop sits at the corners (with loops)}}
   summary: {file: summary.tsv, columns: {n_domains: domains called, median_length_bp: median domain length, mean_length_bp: mean length, q25_length_bp: first quartile, q75_length_bp: third quartile, coverage_bp: bases covered by at least one domain, n_loop_domains: loop domains (with loops), loop_domain_fraction: n_loop_domains / n_domains (with loops), n_loops: cis loops given on the chromosomes, n_corner_loops: loops at a domain corner (with loops)}}
   corner_loops: {file: corner_loops.tsv, columns: {n_domains: domains whose corners the loop sits at}}
 summary: {table: summary, columns: [n_domains, median_length_bp, coverage_bp, n_loop_domains, loop_domain_fraction]}
+readings:
+  main: {column: n_domains, answers: 'domains Arrowhead calls in the map (on maps drawn to equal depth when the depths differ, full depth beside): a count of calls, which moves with depth, resolution and normalization; domain strength on one fixed set is domain_strength or domain_score'}
+  beside:
+    - {column: median_length_bp, answers: 'the median length of the called domains'}
 cost: {cores: 4, minutes_per_sample_100kb: 20}
 parameters:
   resolution:
@@ -60,8 +65,7 @@ parameters:
     level: convention
     source: 'Rao et al. 2017 STAR Methods (as max_corner_offset)'
 limits:
-  - The calls depend on map depth and resolution; a shallower map calls fewer domains. Depth not matched; compare conditions with similar depth or read domain_strength on one fixed set.
-  - Reads .hic only (a cooler cannot be given to Arrowhead).
+  - The calls depend on map depth and resolution; a shallower map calls fewer domains. With maps of different depth every map is called at both depths on its cooler through Juicer pre, not on its .hic (one route at both depths); depth_draws=0 calls the .hic at full depth only.
   - Arrowhead domains nest and overlap; adjacent_domain_contacts refuses them, domain_strength, domain_score and domain_rescaled_pileup read them as given.
   - The corner distance is measured from the corner coordinate to the anchor bin (0 inside it); the papers do not say which pixel edge is measured. Measuring to the HiCCUPS centroid instead gave 13 instead of 15 loop domains on one test chromosome.
   - Loop domains depend on the loop calls given (their caller, resolution and depth).
@@ -73,7 +77,6 @@ sources:
   - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer)
 reference: compared with a direct run of juicer_tools 1.22.01 (image custardpy-3.6.1)
 depth_sensitive:
-  draws: 0
-  source: 'domain calls grow with depth for every caller (Forcato et al. 2017 Nat Methods 14:679); the set matches depth for counts of called features (loop_calls, boundary_count_change: draws 1)'
-  why_off: 'Arrowhead reads the sample''s .hic and an equal-depth draw makes coolers, so the calls are made at full depth; set domain counts against each other only between maps of similar depth (the Depth line of a map-reading measure gives the ratio), and compare conditions by domain_strength or domain_score on one fixed set'
+  draws: 1
+  source: 'library convention for counts of called features (one draw, seed 0); domain calls grow with depth for every caller (Forcato et al. 2017 Nat Methods 14:679)'
 methods: [depth_dependent_readings]

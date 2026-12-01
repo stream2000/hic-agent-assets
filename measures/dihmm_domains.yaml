@@ -10,7 +10,11 @@ says: >-
   of short gaps between domains.
 read_first:
   - 'To count boundaries shared between conditions or specific to one, give this result as calls= to boundary_consensus_retention (or boundary_retention) with the insulation_track results of the same samples at the same resolution: its DI-HMM row (gap boundaries, the Dixon 2012 rule) comes beside the insulation row.'
-  - 'DI follows depth: when the compared maps differ in depth, the comparison''s equal-depth branch redoes this fit on the drawn maps (it is the slow step: cost below).'
+  - 'DI follows depth: when the compared maps differ in depth the fit is redone on maps drawn to equal depth (the slow step: cost below), and depth_draws=0 gives the full-depth calls only.'
+readings:
+  main: {column: n_domains, answers: 'domains this map calls (on maps drawn to equal depth when the depths differ, full depth beside): a count of DI-HMM calls, which moves with depth and resolution; where boundaries are shared or specific is read with calls= in boundary_consensus_retention'}
+  beside:
+    - {column: n_gap_boundaries, answers: 'boundaries by the Dixon 2012 gap rule (the midpoints of short gaps between domains), the calls a calls= reading takes'}
 per: sample
 recipe: dihmm_domains.py
 image: hmmlearn-0.2.2
@@ -43,9 +47,8 @@ limits:
   - Chromosomes with too few observations or without three occupied states yield no calls. Check job notes for the reasons.
   - Domains use zero-based half-open coordinates. The boundaries table includes unique domain endpoints. The gap_boundaries table omits chromosome ends and gives one midpoint per qualifying gap.
 depth_sensitive:
-  draws: 0
-  source: 'DI scales with depth and domain calls grow with depth for every caller (Forcato et al. 2017 Nat Methods 14:679); the set matches depth for counts of called boundaries (boundary_count_change: draws 1)'
-  why_off: 'the fit is the slow step (cost) and boundary_comparison compares these calls at equal depth through the consensus; n_domains and n_boundaries do follow depth, so give depth_draws=1 before setting them against each other between maps of different depth'
+  draws: 1
+  source: 'library convention for counts of called domains and boundaries (one draw, seed 0, when the compared depths differ: the main reading at equal depth, full depth beside it); DI scales with depth and domain calls grow with depth for every caller (Forcato et al. 2017 Nat Methods 14:679)'
 methods: [depth_dependent_readings]
 reference: 'Dixon et al. 2012 domain calling. Uses the documented gap-fill hmmlearn 0.2.2 fit developed when the original PMTK3 fit failed in Octave, with Dixon initialization, relative convergence and AIC, posterior ranking, and Ren lab run correction. Both readings, domain edges and gap regions, are written.'
 sources:

@@ -22,8 +22,8 @@ readings:
     - {column: far_near_3prime, answers: 'the farthest decade band''s mean O/E over the nearest''s, below 1 where the stripe is stronger near the anchor; it can move while the reach does not'}
     - {column: insulation_strength, answers: 'how strongly the anchors separate the contacts on their two sides (coolpup.py insulation strength of the aggregate); a property of the window, not of the stripe''s length'}
   across:
-    - {table: bands, column: mean_oe_3prime, by: band, at: summary, of: mean_oe_3prime, answers: 'the 3prime amplitude per decade band of distance: a rise near the anchor and a fall far from it average out over a band spanning both'}
-    - {table: bands, column: mean_oe_5prime, by: band, at: summary, of: mean_oe_5prime, answers: 'the same toward the 5prime side'}
+    - {table: bands, column: mean_oe_3prime, by: band, at: summary, ranks: false, of: mean_oe_3prime, answers: 'the 3prime amplitude per decade band of distance: a rise near the anchor and a fall far from it average out over a band spanning both'}
+    - {table: bands, column: mean_oe_5prime, by: band, at: summary, ranks: false, of: mean_oe_5prime, answers: 'the same toward the 5prime side'}
 problems:
   - kind: validity
     when: 'reach_3prime_lower_bound_bp > 0'
@@ -89,13 +89,10 @@ parameters:
 limits:
   - The anchors decide the population; ranking, summits and strand orientation change it. Say how the anchors were chosen.
   - Each finite window pixel counts equally in a sample's mean; samples with different valid bins average different windows (n_valid).
-  - A censored reach is a lower bound, not where the stripe ended; widen flank to read it. reach_*_bp is missing unless reached, so compare reads only reached values.
   - The reach is one reading per sample and direction at one declared level; it moves with the level and the smoothing, and with depth through the noise of the profile.
-  - O/E is per distance, so a sample-wide change of the decay shifts the whole profile; read the mean O/E with the decay curve.
-  - insulation_strength depends on the window (flank) and the resolution; compare it only at one flank and resolution. Each sample averages its own finite pixels (averaging only the pixels finite in every sample differs by at most 0.0013 on a test set where the condition effect is about 0.1).
+  - insulation_strength depends on the window (flank) and the resolution; compare it only at one flank and resolution.
   - 'With site_sets, each sample has one summary row per set (site_set column). compare reads one value per sample: give it the rows of one set (values.tsv filtered on site_set), or compare the sets within a sample from summary.tsv.'
   - 'weight NONE reads the stored values: raw counts carry coverage bias, and an author-balanced matrix carries the authors'' normalization; compare only maps read the same way.'
-  - Depth not matched.
 sources:
   - van Ruiten M.S. et al. 2022, Nat Struct Mol Biol 29:586-591 (Fig. 4e directional stripe profiles at CTCF peaks)
   - Flyamer I.M. et al. 2020, Bioinformatics 36:2980-2985 (coolpup.py local pileups)

@@ -524,6 +524,52 @@ def from_maps(job, p, notes, out):
     return table, strata, summary, extra_tables, facts, ref, others, key
 
 
+def fell_by_definition(table, summary, ref, p, mode):
+    """What counts as an object that fell (or rose), three ways side by side: any change of that sign (fraction_decreased),
+    a change of at least min_fold (fraction_decreased_fold, on the log2 ratio), and a change the count test calls at the
+    FDR (n_decreased_fdr, objects= with two units a side). objects.tsv gets fold_call; the stratum=all rows of
+    summary.tsv get the fold counts and shares; one sentence per condition (facts on_these_data) puts the three
+    shares together, since the data cannot say which one a question's "weakened" means."""
+    fold = p.get('min_fold')
+    if not fold:
+        return summary, []
+    fold = float(fold)
+    if fold <= 1:
+        raise ValueError(f'min_fold is a fold change above 1 (2 = halved or doubled), got {fold}')
+    cut = np.log2(fold)
+    l2 = pd.to_numeric(table['change_log2_ratio'], errors='coerce')
+    table['fold_call'] = np.select([l2 <= -cut, l2 >= cut, np.isfinite(l2)], ['decreased', 'increased', 'within'], '')
+    said = []
+    for cond in summary.loc[summary.stratum.eq('all'), 'condition']:
+        part = table[table.condition.eq(cond)]
+        n = int((part.fold_call != '').sum())
+        dec, inc = int((part.fold_call == 'decreased').sum()), int((part.fold_call == 'increased').sum())
+        at = summary.index[summary.condition.eq(cond) & summary.stratum.eq('all')]
+        summary.loc[at, ['min_fold', 'n_with_log2_ratio', 'n_decreased_fold', 'n_increased_fold']] = [fold, n, dec, inc]
+        summary.loc[at, 'fraction_decreased_fold'] = dec / n if n else np.nan
+        summary.loc[at, 'fraction_increased_fold'] = inc / n if n else np.nan
+        row = summary.loc[at[0]]
+        nw = int(row.n_with_change)
+        g = f'{fold:g}'
+        if 'n_decreased_fdr' in summary.columns and pd.notna(row.get('n_decreased_fdr')):
+            nt = int(row.n_tested)
+            test = (f"called at FDR {float(row.fdr):g} by the count test: {int(row.n_decreased_fdr)} of {nt} tested "
+                    f"({row.n_decreased_fdr / nt:.1%}) fell, {int(row.n_increased_fdr)} ({row.n_increased_fdr / nt:.1%}) "
+                    "rose" if nt else 'no object passed the count filter for the test')
+        elif mode == 'objects':
+            test = 'no count test (it needs two units in each condition)'
+        else:
+            test = 'no count test from tables= (objects= on raw-count maps with two units a side tests each object)'
+        said.append(
+            f'{cond} against {ref}, what counts as an object that fell (rose): any fall {row.n_decreased:.0f} of {nw} '
+            f'({row.fraction_decreased:.1%}; any rise {row.fraction_increased:.1%}); a fall of at least {g}-fold '
+            f'{dec} of {n} ({dec / n if n else np.nan:.1%}; a rise of at least {g}-fold {inc / n if n else np.nan:.1%}); '
+            f'{test}. The three are three definitions of a weakened (strengthened) object and can stand on either side '
+            'of a half: in the answer give the share of the definition the question names (a fold, a test), or the '
+            'three with the definition named beside each.')
+    return summary, said
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -552,6 +598,9 @@ def main():
     # (readings: fraction_decreased, test.blocks over objects.tsv)
     change = pd.to_numeric(table['change'], errors='coerce')
     table['change_sign'] = np.select([change < 0, change > 0, change == 0], ['decreased', 'increased', 'none'], '')
+    summary, said = fell_by_definition(table, summary, ref, p, mode)
+    if said:
+        facts['on_these_data'] = said
     tables = {}
     for name, frame in [('objects', table), ('summary', summary)] + ([('strata', strata)] if strata is not None else []) \
             + list(extra.items()):

@@ -37,3 +37,15 @@ except ValueError as error:
 else:
     raise AssertionError('a chosen chromosome one member lacks must stop the pool')
 assert not list(root.glob('pool-*')), 'the restricted copies are removed'
+
+# a member naming the chromosomes without chr ('1' beside 'chr1') is pooled under the first member's names
+bare = toy(root / 'bare.cool', ('1', '2', 'M'), scale=3)
+set_attrs(bare, cis_only=True, converged=[True, True, False], min_nnz=0, ignore_diags=0)
+uri, _, notes = pool_maps([members[0], {'label': 'bare', 'path': bare.uri}], root / 'mixed.cool', max_iters=1)
+mixed = cooler.Cooler(uri)
+assert list(mixed.chromnames) == ['chr1', 'chr2', 'chrM'], mixed.chromnames
+for chrom, own in (('chr1', '1'), ('chr2', '2')):
+    assert cis_sum(mixed, chrom) == cis_sum(a, chrom) + cis_sum(bare, own)
+assert any('bare name the chromosomes otherwise than a' in note for note in notes), notes
+assert not any('different chromosome lists' in note for note in notes), notes
+assert not list(root.glob('pool-*')), 'the restricted copies are removed'

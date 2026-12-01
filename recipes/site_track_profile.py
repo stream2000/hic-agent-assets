@@ -30,7 +30,14 @@ In scale_regions mode the summary also reads each set with its intervals weighte
 the mean over sites of the body value weighted by end - start, so long intervals weigh by their bases, as pooling the
 bases of the whole set does; flank_mean_bp_weighted the same over the two outermost positions), and contrast.tsv adds
 the readings center_bp_weighted and vs_flanks_bp_weighted (their changes; library-pair range, no block interval or
-shift null).
+shift null). With pool = [numerator, denominator] (two count columns of the track, as trans and coverage of
+distal_local_ratio), it also reads the set as one pool of contacts: center_pooled = the numerator summed over the
+set's bodies merged into one set of bases (overlapping intervals count their shared bases once, so each contact end
+counts once) / the denominator summed the same way (bins where both have a value), flank_mean_pooled the same over the
+two outermost windows of every site merged, less the bases of any body of the set, and contrast.tsv adds
+center_pooled and vs_flanks_pooled (library-pair range; with the spatial reading, a 95 % arm-block interval: the merged
+pieces by the arm of their middle, the same arm draws as the other readings): a ratio of sums, where
+center_bp_weighted is a mean of the bins' ratios.
 
 contrast_by_flank.tsv (with the spatial reading): the vs_flanks change at the flank and at a half, a quarter and an
 eighth of it (whole bins, at least one; the two windows that far from the site, or from the body's ends), with its
@@ -189,7 +196,20 @@ class Track:
         s, e, v, ok, cv, cl = self.chroms[_bare(chrom)]
         return self._means(s, e, v, ok, cv, cl, a, b)
 
+    def sums(self, chrom, a, b):
+        """(sum of value x bases, bases with a value) over [a, b) for arrays of windows on one chromosome."""
+        s, e, v, ok, cv, cl = self.chroms[_bare(chrom)]
+        return self._sums(s, e, v, ok, cv, cl, a, b)
+
     def _means(self, s, e, v, ok, cv, cl, a, b):
+        total, covered = self._sums(s, e, v, ok, cv, cl, a, b)
+        a, b = np.asarray(a, np.int64), np.asarray(b, np.int64)
+        if self.missing == 'zero':
+            return total / (b - a)
+        with np.errstate(invalid='ignore', divide='ignore'):
+            return np.where(covered > 0, total / np.where(covered > 0, covered, 1), np.nan)
+
+    def _sums(self, s, e, v, ok, cv, cl, a, b):
         a, b = np.asarray(a, np.int64), np.asarray(b, np.int64)
         i0 = np.searchsorted(e, a, side='right')     # first bin ending after a
         i1 = np.searchsorted(s, b, side='left')      # bins starting before b: [i0, i1)
@@ -204,10 +224,99 @@ class Track:
         cut = np.where(has & ok[g], np.clip(e[g] - b, 0, None), 0).astype(float)
         total -= cut * np.where(has & ok[g], v[g], 0.0)
         covered -= cut
-        if self.missing == 'zero':
-            return total / (b - a)
-        with np.errstate(invalid='ignore', divide='ignore'):
-            return np.where(covered > 0, total / np.where(covered > 0, covered, 1), np.nan)
+        return total, covered
+
+
+def merged(chrom, a, b):
+    """{chrom: (starts, ends)} of the windows [a, b) merged into non-overlapping pieces (empty windows dropped)."""
+    chrom, a, b = np.asarray(chrom).astype(str), np.asarray(a, np.int64), np.asarray(b, np.int64)
+    a = np.maximum(a, 0)
+    out = {}
+    for c in dict.fromkeys(chrom):
+        on = (chrom == c) & (b > a)
+        if not on.any():
+            continue
+        order = np.argsort(a[on], kind='stable')
+        sa, sb = a[on][order], b[on][order]
+        reach = np.maximum.accumulate(sb)
+        new = np.concatenate([[True], sa[1:] > reach[:-1]])          # a piece starts past every earlier end
+        idx = np.flatnonzero(new)
+        out[c] = (sa[idx], np.maximum.reduceat(sb, idx))
+    return out
+
+
+def less(pieces, minus):
+    """{chrom: (starts, ends)} of `pieces` without the bases of `minus` (both merged)."""
+    out = {}
+    for c, (sa, sb) in pieces.items():
+        ma, mb = minus.get(c, (np.zeros(0, np.int64), np.zeros(0, np.int64)))
+        ra, rb = [], []
+        for x, y in zip(sa, sb):
+            i = np.searchsorted(mb, x, side='right')                  # the first body ending after x
+            while x < y and i < len(ma) and ma[i] < y:
+                if ma[i] > x:
+                    ra.append(x)
+                    rb.append(ma[i])
+                x = max(x, mb[i])
+                i += 1
+            if x < y:
+                ra.append(x)
+                rb.append(y)
+        if ra:
+            out[c] = (np.array(ra, np.int64), np.array(rb, np.int64))
+    return out
+
+
+def pool_pieces(sites, a, b, centre_cols, k, short):
+    """(bodies, flanks): the set's bodies merged, and its two outermost windows merged less every body; each
+    {chrom: (starts, ends)}."""
+    keep = ~short
+    chrom = sites.chrom.astype(str).to_numpy()[keep]
+    bodies = merged(chrom, sites.start.to_numpy(np.int64)[keep], sites.end.to_numpy(np.int64)[keep])
+    if not k:
+        return bodies, {}
+    ends = merged(np.concatenate([chrom, chrom]), np.concatenate([a[keep, 0], a[keep, -1]]),
+                  np.concatenate([b[keep, 0], b[keep, -1]]))
+    return bodies, less(ends, bodies)
+
+
+def pool_sums(pieces, num, den):
+    """(chrom per piece, middle per piece, numerator sum per piece, denominator sum per piece)."""
+    cs, mids, ns, ds = [], [], [], []
+    for c, (sa, sb) in pieces.items():
+        cs += [c] * len(sa)
+        mids.append(sa + (sb - sa) // 2)
+        has = num.has(c) and den.has(c)        # a chromosome this sample's track lacks adds nothing (same pieces)
+        ns.append(num.sums(c, sa, sb)[0] if has else np.zeros(len(sa)))
+        ds.append(den.sums(c, sa, sb)[0] if has else np.zeros(len(sa)))
+    cat = lambda x, t: np.concatenate(x) if x else np.zeros(0, t)
+    return np.array(cs, dtype=object), cat(mids, np.int64), cat(ns, float), cat(ds, float)
+
+
+def pooled_ratio(n, d, w=None):
+    w = np.ones(len(n)) if w is None else w
+    den = float(np.sum(w * d))
+    return float(np.sum(w * n)) / den if den > 0 else np.nan
+
+
+def not_read(sets, p):
+    """{parameter: reason} for a choice the site files could not carry, said on its Choices line (facts not_read):
+    reference=summit where no site of a set has a summit, start or end and use_strand where no site of a set has a
+    strand (each then reads the centre, or genome order)."""
+    def which(test):
+        miss = [n for n, s in sets.items() if test(s)]
+        return '' if not miss else 'every set' if len(miss) == len(sets) else ', '.join(miss)
+    no_strand = which(lambda s: not s.strand.isin(['+', '-']).any())
+    out = {}
+    if p['mode'] == 'reference_point' and p['reference'] == 'summit':
+        w = which(lambda s: not (s.summit >= 0).any())
+        if w:
+            out['reference'] = f'no site has a summit (narrowPeak column 10 or a peak column) in {w}: read at the centre'
+    elif p['mode'] == 'reference_point' and p['reference'] in ('start', 'end') and p['use_strand'] and no_strand:
+        out['reference'] = f'no site has a strand (+ or -) in {no_strand}: its {p["reference"]} is read in genome order'
+    if p['use_strand'] and no_strand:
+        out['use_strand'] = f'no site has a strand (+ or -) in {no_strand}: read in genome order'
+    return out
 
 
 def reference_point(sites, p, minus):
@@ -329,6 +438,8 @@ def contrasts(summ, tracks, ref, others):
         readings = [('center', None), ('vs_flanks', None)] + [(f'vs {o}', o) for o in others if o != set_name]
         if 'center_bp_weighted' in summ:
             readings += [('center_bp_weighted', None), ('vs_flanks_bp_weighted', None)]
+        if 'center_pooled' in summ:
+            readings += [('center_pooled', None), ('vs_flanks_pooled', None)]
         for cond, plist in pairs.items():
             for reading, other in readings:
                 def value(x):
@@ -341,6 +452,10 @@ def contrasts(summ, tracks, ref, others):
                         return r.center_bp_weighted
                     if reading == 'vs_flanks_bp_weighted':
                         return r.center_bp_weighted - r.flank_mean_bp_weighted
+                    if reading == 'center_pooled':
+                        return r.center_pooled
+                    if reading == 'vs_flanks_pooled':
+                        return r.center_pooled - r.flank_mean_pooled
                     return r.center - by.loc[(other, x)].center
                 mine = [value(x) for x, c in cond_of.items() if c == cond]
                 theirs = [value(x) for x, c in cond_of.items() if c == ref]
@@ -365,6 +480,8 @@ def contrast_notes(contrast, how):
             what = {'center': 'at the centre', 'vs_flanks': 'against its flanks',
                     'center_bp_weighted': 'at the centre with intervals weighted by length',
                     'vs_flanks_bp_weighted': 'against its flanks with intervals weighted by length',
+                    'center_pooled': 'at the centre as one pool of contacts',
+                    'vs_flanks_pooled': 'against its flanks as one pool of contacts',
                     'vs_permuted': 'against the same sites shifted along each chromosome'}.get(r.reading, f'against {r.reading[3:]}')
             spatial = ''
             if np.isfinite(getattr(r, 'block_low', np.nan)):
@@ -519,7 +636,26 @@ def needed_columns(centre_cols, k, n):
     return cols, np.arange(len(centre)), np.arange(len(centre), len(cols))
 
 
-def spatial_contrast(kept, built, p, step, ref, others, references, notes):
+def pooled_changes(parts, conds, ref, w_c=None, w_f=None):
+    """{(set, condition, center_pooled | vs_flanks_pooled): condition mean - reference mean} of the pooled ratios, the
+    pieces weighted by their arms' multiplicities (w_c, w_f: per set, per piece)."""
+    out = {}
+    for name, per in parts.items():
+        vals = []
+        for (_, _, nc, dc), (_, _, nf, df) in per:
+            c = pooled_ratio(nc, dc, None if w_c is None else w_c[name])
+            f = pooled_ratio(nf, df, None if w_f is None else w_f[name]) if len(nf) else np.nan
+            vals.append((c, c - f))
+        for cond in dict.fromkeys(c for c in conds if c and c != ref):
+            for j, reading in enumerate(('center_pooled', 'vs_flanks_pooled')):
+                def mean(cc):
+                    v = np.array([x[j] for x, c in zip(vals, conds) if c == cc], float)
+                    return np.nanmean(v) if np.isfinite(v).any() else np.nan
+                out[(name, cond, reading)] = mean(cond) - mean(ref)
+    return out
+
+
+def spatial_contrast(kept, built, p, step, ref, others, references, notes, pool_parts=None):
     """Rows {(set, condition, reading): {block_low, block_high, n_blocks, p_perm, perm_mean, perm_low, perm_high}}."""
     conds = [c for _, c, _ in built]
     sets = list(kept)
@@ -533,8 +669,10 @@ def spatial_contrast(kept, built, p, step, ref, others, references, notes):
     allsites = pd.concat([kept[n][0][['chrom', 'start', 'end']].assign(_set=n) for n in sets], ignore_index=True)
     mid = (allsites.start + (allsites.end - allsites.start) // 2).to_numpy(np.int64)
     arms = references.get('arms') if p.get('bootstrap_blocks', 'arms') == 'arms' else None
-    block, _, kind = arm_blocks(allsites.chrom.map(_bare), mid, arms, notes)
+    block, block_names, kind = arm_blocks(allsites.chrom.map(_bare), mid, arms, notes)
     n_blocks = len(np.unique(block))
+    pool_parts = pool_parts or {}
+    observed.update(pooled_changes(pool_parts, conds, ref))
     boot = {key: [] for key in observed}
     if n_blocks >= 2:
         rng = np.random.default_rng([seed, 1])
@@ -545,6 +683,18 @@ def spatial_contrast(kept, built, p, step, ref, others, references, notes):
             sites, mats, centre_cols, k, short = kept[name]
             cols, ci, fi = needed_columns(centre_cols, k, mats[0].shape[1])
             sliced[name] = ([m[:, cols] for m in mats], ci, fi, allsites._set.eq(name).to_numpy())
+        index = {n: i for i, n in enumerate(block_names)}
+
+        def piece_blocks(chroms, mids):
+            # a merged piece by the arm of its middle, in the sites' block space (an arm with no site: no weight)
+            if not len(chroms):
+                return np.zeros(0, int)
+            b, names, _ = arm_blocks(pd.Series(chroms).map(_bare), mids, arms)
+            at = np.array([index.get(n, -1) for n in names[b]], int)
+            pos = np.searchsorted(present, np.maximum(at, 0))
+            ok = (at >= 0) & (pos < len(present)) & (present[np.minimum(pos, len(present) - 1)] == at)
+            return np.where(ok, pos, -1)
+        pieces = {name: tuple(piece_blocks(*per[0][j][:2]) for j in (0, 1)) for name, per in pool_parts.items()}
         for _ in range(draws):
             counts = np.bincount(rng.integers(0, len(present), size=len(present)), minlength=len(present))
             w_all = counts[local].astype(float)
@@ -554,6 +704,12 @@ def spatial_contrast(kept, built, p, step, ref, others, references, notes):
                 vals[name] = reading_values(ms, ci, fi, w_all[mine])
             for key, v in changes(vals, conds, ref, sets, others).items():
                 boot[key].append(v)
+            if pool_parts:
+                weigh = lambda loc: np.where(loc >= 0, counts[np.maximum(loc, 0)], 0).astype(float)
+                w_c = {n: weigh(x[0]) for n, x in pieces.items()}
+                w_f = {n: weigh(x[1]) for n, x in pieces.items()}
+                for key, v in pooled_changes(pool_parts, conds, ref, w_c, w_f).items():
+                    boot[key].append(v)
     # circular shift of every set (one offset per chromosome and draw, shared by the sets)
     first = built[0][2]
     chroms = sorted({_bare(c) for n in sets for c in kept[n][0].chrom})
@@ -665,6 +821,21 @@ def main():
     if missing not in ('skip', 'zero'):
         raise ValueError(f"missing is 'skip' or 'zero', got {missing!r}")
     built = [(label, cond, Track(frame, column, missing)) for label, cond, frame in tracks]
+    pool = p.get('pool')
+    pooled = {}
+    if pool is not None:
+        if p['mode'] != 'scale_regions' or not isinstance(pool, (list, tuple)) or len(pool) != 2:
+            raise ValueError(f'pool takes [numerator, denominator] (two count columns of the track) in scale_regions '
+                             f'mode; got {pool!r} in {p["mode"]}')
+        for label, _, frame in tracks:
+            off = [c for c in pool if c not in frame.columns]
+            if off:
+                raise ValueError(f'pool: track of {label} has no column {off} (columns {list(frame.columns)})')
+            both = frame.copy()
+            fin = np.isfinite(pd.to_numeric(both[pool[0]], errors='coerce')) & \
+                np.isfinite(pd.to_numeric(both[pool[1]], errors='coerce'))
+            both.loc[~fin, list(pool)] = np.nan          # a bin counts where both counts have a value
+            pooled[label] = tuple(Track(both, c, 'skip') for c in pool)
     sizes = {t.bin_size for _, _, t in built}
     step = int(p['bin_size']) if p['bin_size'] else min(sizes)
     grid, support = p.get('grid', 'site'), p.get('support', 'own')
@@ -685,6 +856,7 @@ def main():
     labels = None
     rows_read = {}
     kept = {}
+    pool_parts = {}             # {set: (bodies, flanks) and per sample the sums of each piece}
     for set_name, path in sets.items():
         sites, rows_read[set_name] = read_sites(path)
         n_all = len(sites)
@@ -714,6 +886,9 @@ def main():
                 notes.append(f'{set_name}: {lost} of {len(sites)} sites have no centre value in every sample and are left '
                              'out at the centre (support every_sample)')
         kept[set_name] = (sites, mats, centre_cols, k, short)
+        if pool is not None and p['mode'] == 'scale_regions':
+            pieces = pool_pieces(sites, a, b, centre_cols, k, short)
+            pool_parts[set_name] = [tuple(pool_sums(x, *pooled[label]) for x in pieces) for label, _, _ in built]
         for (label, cond, track), m, own in zip(built, mats, own_mats):
             with np.errstate(invalid='ignore'):
                 mean = np.nanmean(np.where(np.isfinite(m), m, np.nan), axis=0) if len(m) else np.full(m.shape[1], np.nan)
@@ -744,6 +919,10 @@ def main():
                 edges = [wmean(m[:, j]) for j in (0, -1)] if k else []
                 row['flank_mean_bp_weighted'] = (float(np.nanmean(edges)) if edges and np.isfinite(edges).any()
                                                  else np.nan)
+                if pool is not None:
+                    (_, _, nc, dc), (_, _, nf, df) = pool_parts[set_name][[x[0] for x in built].index(label)]
+                    row['center_pooled'] = pooled_ratio(nc, dc)
+                    row['flank_mean_pooled'] = pooled_ratio(nf, df) if k else np.nan
             if p['share_threshold'] is not None:
                 fin = np.isfinite(centre)
                 row['share_above'] = float((centre[fin] > float(p['share_threshold'])).mean()) if fin.any() else np.nan
@@ -780,7 +959,8 @@ def main():
         others = compare_to(p, sets)
         contrast, pairing = contrasts(summ, job['inputs']['tracks'], ref, others)
         if len(contrast) and p.get('permutation', 'none') != 'none':   # a measure that declares it (not insulation_profile)
-            srows, sfacts = spatial_contrast(kept, built, p, step, ref, others, job.get('references') or {}, notes)
+            srows, sfacts = spatial_contrast(kept, built, p, step, ref, others, job.get('references') or {}, notes,
+                                             pool_parts)
             extra = pd.DataFrame([srows.get((r.set, r.condition, r.reading), {}) for r in contrast.itertuples()])
             contrast = pd.concat([contrast.reset_index(drop=True), extra], axis=1)
             shifted = contrast[contrast.reading.eq('center') & contrast.get('perm_mean', pd.Series(dtype=float)).notna()].copy()
@@ -821,7 +1001,7 @@ def main():
                  support=('at each position the sites with a value in every sample' if support == 'every_sample'
                           else 'each sample\'s own sites with a value'),
                  sites_read=rows_read, track_bin_sizes=sorted(sizes), sets=list(sets), seconds=timer.seconds(),
-                 **sfacts_all,
+                 **sfacts_all, **({'not_read': unread} if (unread := not_read({n: v[0] for n, v in kept.items()}, p)) else {}),
                  tool='deepTools computeMatrix window definition (3.5.5 heatmapper: base-weighted mean of covered bases; '
                       'profile = nan-mean over sites), numpy')
     write_result(job, tables=tables, facts=facts, notes=notes)

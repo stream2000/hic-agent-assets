@@ -18,7 +18,7 @@ image: custardpy-3.6.1
 inputs: {map: the sample's balanced map, classes: a fixed baseline track (compartment_baseline)}
 outputs:
   ab_ratio: {file: ab_ratio.tsv, columns: {class: A or B (baseline), score: log2 OE to A - log2 OE to B}}
-  summary: {file: summary.tsv}
+  summary: {file: summary.tsv, columns: {A_to_A: 'mean log2 OE of A bins to A bins (A_to_B, B_to_A, B_to_B alike; A_mean = A_to_A - A_to_B, B_mean = B_to_A - B_to_B)'}}
 summary: {table: summary, columns: [segregation, A_mean_abs, B_mean_abs, A_mean, B_mean, A_bins, B_bins, n_bins_one_sided]}
 readings:
   main: {column: segregation, answers: 'mean A score minus mean B score on the classes given. Which classes is a fork the data do not settle: one condition''s classes favour its samples (a sample whose compartments moved reads as mixed), the sample''s own E1 or a track pooled over every compared condition does not; read it on own or pooled classes beside the reference''s and say which a claim uses'}

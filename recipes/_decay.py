@@ -31,6 +31,14 @@ PEAK_COLUMNS = ['peak_bp', 'peak_ps', 'search_low_bp', 'search_high_bp', 'n_poin
 
 
 # ----------------------------------------------------------------------------------------------------------- views
+def tail_start(sizes):
+    """Half the N50 of the chromosome lengths `sizes` (bp): the distance past which the pooled P(s) reads the
+    chromosome-length tail. Past half a chromosome's length L, every pair at distance s joins a locus within L - s of
+    one end to a locus within L - s of the other, so a curve read past it reads contacts between chromosome ends."""
+    lengths = np.sort(np.asarray(sizes, float))[::-1]
+    return float(lengths[np.searchsorted(np.cumsum(lengths), lengths.sum() / 2)]) / 2
+
+
 def chrom_view(clr, chroms):
     """One cooltools view region per chromosome (whole chromosomes)."""
     sizes = clr.chromsizes
@@ -392,6 +400,38 @@ def band_fractions(raw, ranges):
                                fraction=float(ins['count.sum'].sum()) / t if t else np.nan,
                                n_distances=int(ins.distance_bp.nunique())))
     return pd.DataFrame(rows), pd.DataFrame(chroms)
+
+
+def balanced_band_fractions(raw, ranges):
+    """band_fractions on balanced contacts (balanced.sum of the same expected_cis): the balanced contacts at distances in
+    [lo, hi] over the balanced cis total, chromosomes summed. The beside reading of the raw share: raw counts keep each
+    map's coverage biases, balanced ones divide them out."""
+    bal = raw.assign(**{'count.sum': raw['balanced.sum'].fillna(0.0)})
+    return band_fractions(bal, ranges)
+
+
+def distance_quantiles(raw, qs):
+    """{q: distance_bp}: the distance within which a share q of the raw cis contacts between different bins lie
+    (diagonals 1 and up, chromosomes summed), linear between the distances of neighbouring diagonals; with the same
+    per chromosome as [{chrom, q: distance}]. The quantiles of the cumulative contact-distance curve."""
+    def one(part):
+        part = part.loc[part.dist.gt(0)].groupby('distance_bp')['count.sum'].sum().sort_index()
+        total = float(part.sum())
+        if total <= 0:
+            return {q: np.nan for q in qs}
+        d = part.index.to_numpy(dtype=float)
+        cum = np.cumsum(part.to_numpy(dtype=float)) / total
+        out = {}
+        for q in qs:
+            k = int(np.searchsorted(cum, q))
+            if k == 0:
+                out[q] = float(d[0])
+            else:
+                f0, f1 = cum[k - 1], cum[k]
+                out[q] = float(d[k - 1] + (d[k] - d[k - 1]) * ((q - f0) / (f1 - f0) if f1 > f0 else 0.0))
+        return out
+    per = [{'chrom': c, **one(part)} for c, part in raw.groupby('region1', sort=False)]
+    return one(raw), per
 
 
 def check_ranges(ranges, name):

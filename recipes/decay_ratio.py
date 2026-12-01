@@ -7,11 +7,15 @@ raw = cooltools expected_cis (view chrom, ignore_diags 0, smooth off, clr_weight
 the pixels of bins without a weight left out, and n_total (the possible pixels). Per chromosome, the raw contacts at the
 diagonals of log bin floor(bins_per_decade log10 s) over the chromosome's raw cis total and over the bin's pixels, then
 the equal-weight mean over chromosomes, for the bins whose geometric mid-distance lies in ratio_range. Band share = raw
-contacts at distances in [lo, hi] (ends included) over the raw cis total (main diagonal included), chromosomes summed.
-Core set contact_decay.decay_logbins, decay_bin_values and decay_band_fraction, logic unchanged.
+contacts at distances in [lo, hi] (ends included) over the raw cis total (main diagonal included), chromosomes summed;
+the balanced share is the same on balanced.sum (the beside reading: raw or balanced counts). Distance quantiles: the
+distance within which 25, 50, 75 % of the raw cis contacts between different bins lie (diagonals 1 and up, linear
+between neighbouring diagonals), genome-wide and per chromosome. Core set contact_decay.decay_logbins,
+decay_bin_values and decay_band_fraction, logic unchanged.
 
-Outputs: bins.tsv, chroms_bins.tsv, shares.tsv, chroms_shares.tsv, summary.tsv (one row: share_1, share_2, ... of the
-slope_ranges bands and the number of P(s) bins)."""
+Outputs: bins.tsv, chroms_bins.tsv, shares.tsv, chroms_shares.tsv, chroms_quantiles.tsv, summary.tsv (one row:
+share_1, share_2, ... of the slope_ranges bands, balanced_share_1, ..., distance_q25, distance_q50, distance_q75 and
+the number of P(s) bins)."""
 import cooler
 import cooltools
 import numpy as np
@@ -33,13 +37,23 @@ def main():
     raw = D.raw_expected(clr, D.chrom_view(clr, chroms), p['weight'], int(job.get('nproc', 1)))
     bins, chroms_bins, without = D.logbin_probability(raw, density, lo, hi)
     shares, chroms_shares = D.band_fractions(raw, bands)
+    balanced, chroms_balanced = D.balanced_band_fractions(raw, bands)
+    shares['balanced_fraction'] = balanced.fraction.to_numpy()
+    chroms_shares['balanced_fraction'] = chroms_balanced.fraction.to_numpy()
+    qs = (0.25, 0.5, 0.75)
+    whole, per_chrom = D.distance_quantiles(raw, qs)
+    name_of = {q: f'distance_q{round(q * 100)}' for q in qs}
+    chroms_quantiles = pd.DataFrame([{'chrom': r['chrom'], **{name_of[q]: r[q] for q in qs}} for r in per_chrom])
     summary = {'n_bins': len(bins)}
     for i, row in shares.iterrows():
         summary[f'share_{i + 1}'] = row.fraction
+        summary[f'balanced_share_{i + 1}'] = row.balanced_fraction
         summary[f'band_{i + 1}'] = f'{row.low_bp:.0f}-{row.high_bp:.0f}'
+    summary.update({name_of[q]: whole[q] for q in qs})
     tables = {}
     for name, frame in [('bins', bins), ('chroms_bins', chroms_bins), ('shares', shares),
-                        ('chroms_shares', chroms_shares), ('summary', pd.DataFrame([summary]))]:
+                        ('chroms_shares', chroms_shares), ('chroms_quantiles', chroms_quantiles),
+                        ('summary', pd.DataFrame([summary]))]:
         path = out / f'{name}.tsv'
         frame.to_csv(path, sep='\t', index=False, float_format='%.17g')
         tables[name] = path

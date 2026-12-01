@@ -7,7 +7,8 @@ Inputs: map (cooler URI); classes: a table chrom/start/end/<class_column>; a bin
 Params: chroms, weight, ignore_diags, class_column, min_partners.
 
 Outputs: ab_ratio.tsv per bin (chrom start end class score to_A to_B), summary.tsv one row (per class: mean, median and
-mean absolute score, and the number of bins)."""
+mean absolute score, the number of bins, and the mean log2 O/E of its bins with A and with B: <class>_to_A,
+<class>_to_B, whose difference is the class's mean score)."""
 import cooler
 import numpy as np
 import pandas as pd
@@ -39,6 +40,12 @@ def summarize(table):
         summary[f'{cls}_bins'] = int(s.size)
     summary['segregation'] = summary['A_mean'] - summary['B_mean']
     summary['n_bins_one_sided'] = int(table['one_sided'].sum()) if 'one_sided' in table else 0
+    for cls in ('A', 'B'):
+        # the two terms of the score on the same bins (score = log2 to_A - log2 to_B), so a change in a class's mean
+        # score can be read as a change of its contacts with A, with B, or both
+        scored = (table['class'] == cls) & table.score.notna()
+        for to in ('A', 'B'):
+            summary[f'{cls}_to_{to}'] = float(np.log2(table.loc[scored, f'to_{to}']).mean()) if scored.any() else np.nan
     return summary
 
 

@@ -94,4 +94,39 @@ p = parameters('interval_class_contacts', resolution=BIN, chroms='all', ignore_d
 r = job(root / 'plain', 'interval_class_contacts.py', {'map': uri, 'classes': {'X': str(root / 'x.bed')}}, p)
 assert 'enrichment_interior' not in pd.read_csv(r['tables']['enrichment'], sep='\t').columns
 assert any('away_from' in n for n in r['notes']), r['notes']
-print('interval_class_contacts interior checks pass')
+# mask= (common_mask's masked_bins.tsv): enrichment_common_mask is the class sums with the mask's rows and columns left
+# out too, against the expected of the whole map; enrichment stays this map's own reading; by_mask.tsv has both
+MASKED = {('chr1', 19), ('chr1', 20), ('chr1', 30), ('chr2', 12)}
+pd.DataFrame([(c, b * BIN, (b + 1) * BIN) for c, b in sorted(MASKED)], columns=['chrom', 'start', 'end']).to_csv(
+    root / 'mask.tsv', sep='\t', index=False)
+p = parameters('interval_class_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, view='chrom', null_draws=0)
+r = job(root / 'masked', 'interval_class_contacts.py', {'map': uri, 'classes': {'X': str(root / 'x.bed')},
+                                                        'mask': str(root / 'mask.tsv')}, p)
+e = pd.read_csv(r['tables']['enrichment'], sep='\t').set_index(['contact', 'class_name'])
+plain = pd.read_csv(job(root / 'unmasked', 'interval_class_contacts.py', {'map': uri, 'classes': {'X': str(root / 'x.bed')}},
+                        p)['tables']['enrichment'], sep='\t').set_index(['contact', 'class_name'])
+assert np.allclose(e.loc[plain.index, 'enrichment'], plain.enrichment, rtol=1e-12), 'the mask moved the main reading'
+s = np.zeros(4)
+for c in ('chr1', 'chr2'):
+    m = clr.matrix(balance=False).fetch(c).astype(float)
+    exp = np.array([np.diagonal(m, d).mean() for d in range(N)])
+    d = np.abs(np.arange(N)[:, None] - np.arange(N)[None, :])
+    oe = np.where(d >= MIN, m / exp[d], np.nan)
+    ok = np.array([(c, b) not in MASKED for b in range(N)])
+    fin = np.isfinite(oe) & np.outer(ok, ok)
+    w, wo = np.outer(in_x[c], in_x[c]) & fin, np.outer(in_x[c], ~in_x[c]) & fin
+    s += [oe[w].sum(), w.sum(), oe[wo].sum(), wo.sum()]
+want = (s[0] / s[1]) / (s[2] / s[3])
+got = e.loc[('cis', 'X')]
+assert np.isclose(got.enrichment_common_mask, want, rtol=1e-6), (got.enrichment_common_mask, want)
+assert np.isclose(got.within_oe_common_mask, s[0] / s[1], rtol=1e-6), (got.within_oe_common_mask, s[0] / s[1])
+assert got.n_bins_common_mask == got.n_bins - 3, (got.n_bins, got.n_bins_common_mask)
+assert np.isfinite(e.loc[('trans', 'X'), 'enrichment_common_mask'])
+bm = pd.read_csv(r['tables']['by_mask'], sep='\t').set_index(['mask', 'contact', 'class_name'])
+assert np.isclose(bm.loc[('common', 'cis', 'X'), 'enrichment'], want, rtol=1e-6)
+assert bm.loc[('each', 'cis', 'X'), 'enrichment'] == e.loc[('cis', 'X'), 'enrichment']
+od = r['facts']['on_these_data'][0]
+assert od.startswith('mask given (4 bins)') and 'report the change under both' in od or 'no class moves' in od, od
+# without mask: no common columns, no by_mask table, no on_these_data
+assert 'enrichment_common_mask' not in plain.columns
+print('interval_class_contacts interior and mask checks pass')

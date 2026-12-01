@@ -1,0 +1,51 @@
+"""loop_recovery per loop, how many came back (shares.tsv and the On these data line): planted loops on six
+chromosomes, 16 per chromosome that rise from vehicle (1) to stim (2) and 4 that fall (2 to 1.5), the rising ones at kd
+with a known recovery r = (kd - stim) / (vehicle - stim) of -0.2, 0.2, 0.6 and 1.2 (2, 4, 6 and 4 loops). With
+reference vehicle and treated stim the set rose, so the loops that rose are the ones evaluated: back toward vehicle at
+all (r > 0) 14, at least half way 10, all the way 4 of the 16 per chromosome, over the loops that moved and over every
+loop. Called the other way round (reference stim, treated vehicle) the same loops are evaluated, each with 1 - r. Every
+chromosome holds the same loops, so each interval is the estimate itself."""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from _fixture import job, parameters
+
+root = Path(sys.argv[1])
+R = [-0.2] * 2 + [0.2] * 4 + [0.6] * 6 + [1.2] * 4
+rows = []
+for c in range(6):
+    plan = [(1.0, 2.0, 2.0 - r) for r in R] + [(2.0, 1.5, 1.7)] * 4
+    for k, (veh, stim, kd) in enumerate(plan):
+        for smp, level in (('veh', veh), ('stim', stim), ('kd', kd)):
+            e = 10.0
+            rows.append(dict(feature_id=f'L{c}_{k}', chrom1=f'chr{c + 1}', start1=k * 10_000, end1=k * 10_000 + 5_000,
+                             chrom2=f'chr{c + 1}', start2=k * 10_000 + 200_000, end2=k * 10_000 + 205_000, sample=smp,
+                             condition={'veh': 'vehicle', 'stim': 'stim', 'kd': 'kd'}[smp], center_oe=level,
+                             center_obs=level * e, center_exp=e))
+pd.DataFrame(rows).to_csv(root / 'values.tsv', sep='\t', index=False)
+
+
+def call(name, ref, treated):
+    res = job(root / name, 'loop_recovery.py', {'values': str(root / 'values.tsv')},
+              parameters('loop_recovery', reference=ref, treated=treated, recovery=['kd'], tail_fraction=None))
+    return res, pd.read_csv(res['tables']['shares'], sep='\t').set_index('back')
+
+
+for name, ref, treated, want in (('gain', 'vehicle', 'stim', {'at all': 14, 'at least half way': 10, 'all the way': 4}),
+                                 ('turned', 'stim', 'vehicle', {'at all': 12, 'at least half way': 6, 'all the way': 2})):
+    res, sh = call(name, ref, treated)
+    for back, n in want.items():
+        row = sh.loc[back]
+        assert row.n_back == 6 * n and row.n_moved == 96 and row.n_set == 120, (name, row)
+        assert np.isclose(row.share_of_moved, n / 16) and np.isclose(row.share_of_set, 6 * n / 120), (name, row)
+        assert np.isclose(row.share_of_moved_block_low, n / 16) and np.isclose(row.share_of_moved_block_high, n / 16), row
+    line = res['facts']['on_these_data'][0]
+    way = 'rose' if name == 'gain' else 'fell'
+    assert line.startswith(f'loop by loop, the loops whose strength {way} from {ref} to {treated}'), line
+    n = want['at all']
+    assert f'{6 * n:,} back toward {ref} at all ({n / 16:.0%} of those that {way}; {6 * n / 120:.0%} of every loop)' in line, line
+    assert 'give both' in line and 'denominator named' in line, line
+    assert res['facts']['per_loop']['n_ranked'] == 96 and res['facts']['per_loop']['set_moved'] == way, res['facts']
+print('ok loop_recovery shares: back at all / half / all the way over the loops that moved and every loop, both ways round')

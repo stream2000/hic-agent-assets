@@ -22,7 +22,10 @@ expected_self_share (cis): over the class's within-class pixels, the mean share 
 within the class: near 1, the class's own pixels make its expected (two ends of one chromosome with view chrom) and its
 O/E is pulled toward 1.
 
-Inputs: map, classes. Params: resolution, chroms, weight, ignore_diags, view, ends_bp, away_from, away_bp, null_draws,
+mask (optional, common_mask's masked_bins.tsv): the class sums again with those bins left out too, against the same
+expected; enrichment_common_mask, within_oe_common_mask and by_mask.tsv (each: this map's own pixels; common).
+
+Inputs: map, classes, mask. Params: resolution, chroms, weight, ignore_diags, view, ends_bp, away_from, away_bp, null_draws,
 null_seed, link_threshold_cis, link_threshold_trans, by.
 """
 import itertools
@@ -155,6 +158,19 @@ class Blocks:
                 self.trans.append((c1, c2, np.arange(*clr.extent(c1)), np.arange(*clr.extent(c2)))
                                   + self._pack(oe, links[1]))
 
+    def masked(self, bad):
+        """The same blocks with the rows and columns of the bins in `bad` (a boolean over the map's bins) left out too:
+        their O/E zeroed and their pixels out of the finite count, the expected unchanged."""
+        keep = (~np.asarray(bad, bool)).astype(np.float32)
+        out = Blocks.__new__(Blocks)
+        out.cis = [(idx, oe0 * np.outer(keep[idx], keep[idx]), fin * np.outer(keep[idx], keep[idx]),
+                    None if link is None else link * np.outer(keep[idx], keep[idx]))
+                   for idx, oe0, fin, link in self.cis]
+        out.trans = [(c1, c2, i, j, oe0 * np.outer(keep[i], keep[j]), fin * np.outer(keep[i], keep[j]),
+                      None if link is None else link * np.outer(keep[i], keep[j]))
+                     for c1, c2, i, j, oe0, fin, link in self.trans]
+        return out
+
     @staticmethod
     def _pack(oe, threshold):
         fin = np.isfinite(oe)
@@ -194,6 +210,41 @@ class Blocks:
 def enrichment(S, N, k, other):
     with np.errstate(invalid='ignore', divide='ignore'):
         return (S[k, k] / N[k, k]) / (S[k, other] / N[k, other])
+
+
+def read_mask(path, clr):
+    """The mask input (common_mask's masked_bins.tsv: chrom, start, end) as a boolean over the map's bins, on the map's
+    bin grid."""
+    t = pd.read_csv(path, sep='\t')
+    bad = np.zeros(int(clr.info['nbins']), bool)
+    if not len(t):
+        return bad
+    res = int(clr.binsize)
+    if (t.start % res).any() or ((t.end - t.start) > res).any():
+        raise ValueError(f'mask: its bins are not this map\'s {res} bp bins; call common_mask at resolution={res}')
+    by_bare = {_bare(n): n for n in clr.chromnames}
+    for c, g in t.groupby('chrom', sort=False):
+        name = str(c) if str(c) in clr.chromnames else by_bare.get(_bare(str(c)))
+        if name is not None:
+            bad[clr.offset(name) + (g.start.to_numpy() // res)] = True
+    return bad
+
+
+def mask_basis(by_mask, n_bins, step=0.05, most=6):
+    """The On these data sentence with a mask: per class and contact the enrichment under the map's own pixels and
+    under the common ones, the classes whose enrichment moves most (5 % or more) first."""
+    w = by_mask.pivot_table(index=['contact', 'class_name'], columns='mask', values='enrichment', sort=False)
+    if not {'each', 'common'} <= set(w.columns):
+        return ''
+    w = w.assign(d=(w['common'] / w['each'] - 1).abs()).sort_values('d', ascending=False)
+    moved = w[w.d >= step].head(most)
+    lead = (f'mask given ({n_bins} bins): enrichment under this map\'s own pixels (the main) and under the pixels every '
+            'map of the mask\'s call has (enrichment_common_mask)')
+    if not len(moved):
+        return lead + ': no class moves by 5% or more, so the two read the same'
+    parts = '; '.join(f'{cls} {contact} {r.each:.3g} own, {r.common:.3g} common' for (contact, cls), r in moved.iterrows())
+    return (f'{lead}: {parts}. A change between maps read on each map\'s own pixels also compares bins one map masks and '
+            'another reads: report the change under both')
 
 
 def end_widths(e, res):
@@ -339,8 +390,29 @@ def main():
         notes.append(f"chromosome_end cis: {end_cis[0]['expected_self_share']:.2f} of its within-class expected is its own "
                      'pixels (the two ends of a chromosome sit on its farthest diagonals), so its cis O/E is pulled toward 1; '
                      'read it in trans, or the ends of one chromosome with region_pair_contacts(ends_bp=...) on per_million.')
+    # with a mask (common_mask over the maps of a comparison): the class sums again with the mask's bins left out too,
+    # against the same expected; both written, this map's own pixels the main (no null drawn for the common reading)
+    by_mask, on_data = [], []
+    if job['inputs'].get('mask'):
+        bad = read_mask(job['inputs']['mask'], clr)
+        mc, nc_, mt, nt_ = blocks.masked(bad).sums(one_hot(code, K + 2))[:4]
+        for row in enr:
+            k = names.index(row['class_name'])
+            S, N = (mc, nc_) if row['contact'] == 'cis' else (mt, nt_)
+            with np.errstate(invalid='ignore', divide='ignore'):
+                row.update(enrichment_common_mask=float(enrichment(S, N, k, K)),
+                           within_oe_common_mask=float(S[k, k] / N[k, k]),
+                           n_bins_common_mask=int(((code == k) & valid & ~bad).sum()))
+            for mk, e, wo, nb in (('each', row['enrichment'], row['within_oe'], row['n_bins']),
+                                  ('common', row['enrichment_common_mask'], row['within_oe_common_mask'],
+                                   row['n_bins_common_mask'])):
+                by_mask.append(dict(mask=mk, contact=row['contact'], class_name=row['class_name'], n_bins=nb,
+                                    within_oe=wo, enrichment=e))
+        on_data.append(mask_basis(pd.DataFrame(by_mask), int(bad.sum())))
     tables = {}
     frames = [('enrichment', pd.DataFrame(enr)), ('pairs', pair_means)]
+    if by_mask:
+        frames.append(('by_mask', pd.DataFrame(by_mask)))
     if by_width:
         frames.append(('ends_by_width', pd.DataFrame(by_width)))
     if p['by'] == 'chromosome_pair' and pairs:
@@ -370,6 +442,7 @@ def main():
     if len(chroms) < 2:
         notes.append('one chromosome: no trans pairs')
     facts = dict(bin_size=int(clr.binsize), chroms=chroms, weight=weight or 'NONE', min_diag=min_diag,
+                 **({'on_these_data': [t for t in on_data if t]} if on_data else {}),
                  view=list(view['name']), classes=names, null_draws=draws, seconds=timer.seconds(),
                  tool=f'cooltools {cooltools.__version__} expected_cis / expected_trans, saddle O/E definition '
                       '(class-pair sum over count of finite pixels), numpy')

@@ -3,13 +3,15 @@
 Inputs: tracks: [{label, path, group, unit}] E1 tables; reference (optional): a baseline track table (column E1).
 Params: column, method (pearson|spearman, for the matrix and clustering), linkage (complete|average),
 reference_condition (optional: the condition whose samples each sample is compared with one by one), window (optional,
-bp: the per-window table).
+bp: the per-window table), stratum_field (resolved by hicrun: each track item then carries its `stratum`).
 
 Every pairwise number is over the bins whose E1 is finite and non-zero in both tracks (a bin with E1 exactly 0 has no
 A/B sign).
 
 Outputs:
 - pairs.tsv: every unordered pair: n, Pearson r, fraction of bins whose sign differs, Spearman rho, and the median over chromosomes of the per-chromosome r and rho;
+  with samples in two or more registered strata (stratum_field: cohort, batch or series), each pair's two strata and
+  whether they are one (a pair across strata differs by its stratum as well, as two restriction enzymes or cohorts);
 - by_chrom.tsv: every pair and chromosome: n, Pearson r, Spearman rho (scipy spearmanr), switched fraction;
 - by_window.tsv (window set, in bp): every pair, chromosome and window of `window` bp along it (bins by start, from
   0): n, Pearson r and switched fraction over the bins valid in both (r with 3 bins or more), where one stretch of a
@@ -19,9 +21,10 @@ Outputs:
 - class_switches.tsv: every ordered pair (from, to): bins A in `from` that are B in `to`, and B to A;
 - correlation.tsv and clustering.tsv: the sample x sample matrix (`method`) and the leaf order of hierarchical clustering
   on 1 - r (`linkage`);
-- by_sample.tsv: per sample, the mean r and mean switched fraction against the samples of `reference_condition`,
+- by_sample.tsv: per sample, the mean r, mean switched fraction and mean direction ((A->B - B->A) / bins, A and B on
+  the reference sample) against the samples of `reference_condition`,
   leaving out the sample itself and every sample of the same biological unit (so a reference sample is not compared
-  with itself or its own replicate library), and n_compared; when the reference condition has a single unit, its
+  with itself or its own replicate library), and n_compared (n_other_stratum of them in another registered stratum); when the reference condition has a single unit, its
   libraries are compared with the unit's other libraries (same_unit_only true);
 - agreement.tsv (with `reference`): per sample against the baseline track: same sign, A->B, B->A, r. A member of the
   baseline is part of it, so its agreement is higher by construction (the facts say which samples are members).
@@ -32,10 +35,20 @@ Outputs:
   consensus_switches.tsv: per other condition against the reference condition: bins starting A (consistent A in the
   reference) that stay A, go B or become mixed, the same from B (retention by starting class); the switched fraction
   among bins consistent in both conditions; beside it the switched fraction of the condition-mean sign among the weak
-  bins (mixed in either condition) and over every bin (the plain mean-sign reading); and the share of mixed bins in each
-  condition, the noise floor of a replicate-consistent switch;
+  bins (mixed in either condition) and over every bin (the plain mean-sign reading), and by starting class (bins
+  whose reference-condition mean is A that have a B condition mean, and B to A: every bin counts, so this reading
+  does not shrink with the number of samples as the replicate-consistent one does); and the share of mixed bins in
+  each condition, the noise floor of a replicate-consistent switch;
   switching_by_strength.tsv: the condition-mean-sign switched fraction by quintile of the reference condition's mean
-  |E1| (where switching concentrates). Group values, one row per condition: not sent to compare.
+  |E1| (where switching concentrates). Group values, one row per condition: not sent to compare;
+  label_exchange.tsv (at least EXCHANGE_MIN_UNITS units with samples in both conditions): per other condition, the
+  condition-mean switched share and direction ((A->B - B->A) / bins, A and B on the reference mean) against the same
+  with the condition labels exchanged within units (every sample of a unit changes side; samples of a unit in one
+  condition only keep theirs): every labeling up to EXCHANGE_EXACT_UNITS units, else EXCHANGE_DRAWS random ones; the
+  null median, the one-sided p of the share (at least the observed) and the two-sided p of the direction, the
+  identity labeling counted. It asks whether the condition means differ more than under exchanged labels; the
+  per-sample criterion (by_sample against the reference samples) asks whether each sample exceeds the reference
+  samples' own differences: on the same data the two can give different evidence.
 - axis_match.tsv (tracks carrying the leading vectors E<k>_raw beside the axis column, as compartment_eigenvector and
   compartment_baseline write them): every pair and eigenvector region (an arm of the assembly's arms table, else the
   chromosome): which leading vector each map's axis is there (the E<k>_raw whose absolute value is the axis column's
@@ -58,6 +71,10 @@ from scipy.stats import spearmanr
 from _hic import Timer, name_map, read_job, write_result
 
 QUINTILES = 5
+EXCHANGE_MIN_UNITS = 5                # 2^5 = 32 labelings: the smallest one-sided p is 1/32
+EXCHANGE_EXACT_UNITS = 12             # up to 4096 labelings enumerated; more units take random labelings
+EXCHANGE_DRAWS = 4095
+EXCHANGE_CHUNK = 128
 NAMED = 6                             # regions named per sample in by_sample (all in axis_match.tsv)
 RAW = re.compile(r'^E(\d+)_raw$')     # the leading vectors beside the axis (compartment_eigenvector e1.tsv)
 
@@ -102,6 +119,14 @@ def consensus_tables(wide, groups, ref_cond):
         ms = np.isfinite(mean[ref_cond]) & np.isfinite(mean[c]) & (mean[ref_cond] != 0) & (mean[c] != 0)
         flip = ms & ((mean[ref_cond] > 0) != (mean[c] > 0))
         weak = ms & ((r == 'mixed') | (k == 'mixed'))
+        # the same switch by starting class on the condition means: every bin with a mean in both counts, none is set
+        # aside because one sample disagrees, so it does not shrink with the number of samples (it carries the sign
+        # noise of bins near 0 instead: switching_by_strength)
+        for start, other, side in (('A', 'B', mean[ref_cond] > 0), ('B', 'A', mean[ref_cond] < 0)):
+            n = int((ms & side).sum())
+            go = int((ms & side & flip).sum())
+            row.update({f'n_mean_{start}': n, f'n_mean_{start}_to_{other}': go,
+                        f'mean_{start}_to_{other}': go / n if n else np.nan})
         row.update({'consistent_bins': int(consistent.sum()), 'n_switched_consistent': int(switched.sum()),
                     'switched_consistent': switched.sum() / consistent.sum() if consistent.sum() else np.nan,
                     'weak_bins': int(weak.sum()),
@@ -286,6 +311,15 @@ def window_values(a, b, chrom, start, chroms, window):
     return rows
 
 
+def direction(a, b):
+    """(A->B - B->A) / bins valid in both, A and B on track a: which way the signs differ, as a share of the bins."""
+    ok = valid(a, b)
+    if not ok.sum():
+        return float('nan')
+    fa, fb = a[ok] > 0, b[ok] > 0
+    return float(((fa & ~fb).sum() - (~fa & fb).sum()) / ok.sum())
+
+
 def switch_rates(a, b):
     ok = valid(a, b)
     fa, fb = a[ok] > 0, b[ok] > 0
@@ -293,6 +327,143 @@ def switch_rates(a, b):
     nab, nba = int((fa & ~fb).sum()), int((~fa & fb).sum())
     return {'n_valid': int(ok.sum()), 'n_from_A': na, 'n_A_to_B': nab, 'frac_A_to_B': nab / na if na else np.nan,
             'n_from_B': nb, 'n_B_to_A': nba, 'frac_B_to_A': nba / nb if nb else np.nan}
+
+
+def stratum_lines(pairs):
+    """One note: the median over chromosomes of the per-chromosome E1 r (median_chrom_pearson) of the pairs of two
+    conditions, within one registered stratum and across two, beside the pairs of one condition across two strata:
+    with samples in several strata a pair across strata differs by its stratum too."""
+    parts = []
+    for label, m in (('two conditions, one stratum', (pairs.condition_a != pairs.condition_b) & pairs.same_stratum),
+                     ('two conditions, two strata', (pairs.condition_a != pairs.condition_b) & ~pairs.same_stratum),
+                     ('one condition, two strata', (pairs.condition_a == pairs.condition_b) & ~pairs.same_stratum)):
+        v = pairs.loc[m, 'median_chrom_pearson'].dropna()
+        if len(v):
+            parts.append(f'{label} {v.median():.3f} ({v.min():.3f}-{v.max():.3f}, {len(v)} pairs)')
+    return (['E1 r per chromosome (median over chromosomes) of pairs by registered stratum: ' + '; '.join(parts)
+             + '. Per pair: pairs.tsv (stratum_a, stratum_b, same_stratum).'] if parts else [])
+
+
+def label_exchange(wide, groups, units, ref_cond, seed=0):
+    """label_exchange.tsv rows (module docstring): per other condition with at least EXCHANGE_MIN_UNITS units that have
+    samples in both conditions. The condition means are those of consensus_tables (bins where every sample of the two
+    conditions has a finite, non-zero E1); exchanging a unit moves all its samples to the other side."""
+    out = []
+    ref_m = [l for l in wide.columns if groups[l] == ref_cond]
+    for c in sorted({g for g in groups.values() if g != ref_cond}):
+        con_m = [l for l in wide.columns if groups[l] == c]
+        paired = sorted({units[l] for l in ref_m} & {units[l] for l in con_m}, key=str)
+        if len(paired) < EXCHANGE_MIN_UNITS:
+            continue
+        X = wide[ref_m + con_m].to_numpy(float)
+        ok = np.isfinite(X).all(axis=1) & (X != 0).all(axis=1)
+        if not ok.any():
+            continue
+        R = wide.loc[ok, ref_m]
+        C = wide.loc[ok, con_m]
+        part = lambda frame, u: frame[[l for l in frame.columns if units[l] == u]]
+        sum_r = R[[l for l in ref_m if units[l] not in paired]].sum(axis=1).to_numpy(float)
+        sum_c = C[[l for l in con_m if units[l] not in paired]].sum(axis=1).to_numpy(float)
+        n_r = sum(units[l] not in paired for l in ref_m)
+        n_c = sum(units[l] not in paired for l in con_m)
+        UR = np.column_stack([part(R, u).sum(axis=1).to_numpy(float) for u in paired])
+        UC = np.column_stack([part(C, u).sum(axis=1).to_numpy(float) for u in paired])
+        nR = np.array([part(R, u).shape[1] for u in paired], float)
+        nC = np.array([part(C, u).shape[1] for u in paired], float)
+        k = len(paired)
+        if k <= EXCHANGE_EXACT_UNITS:
+            F = ((np.arange(2 ** k)[:, None] >> np.arange(k)) & 1).astype(float)      # row 0: the labels as given
+            exact = True
+        else:
+            rng = np.random.default_rng(seed)
+            F = np.vstack([np.zeros(k), rng.integers(0, 2, size=(EXCHANGE_DRAWS, k))]).astype(float)
+            exact = False
+        share, way = [], []
+        bins = int(ok.sum())
+        for i in range(0, len(F), EXCHANGE_CHUNK):
+            f = F[i:i + EXCHANGE_CHUNK]
+            mr = (sum_r[:, None] + UR @ (1 - f).T + UC @ f.T) / (n_r + (1 - f) @ nR + f @ nC)
+            mc = (sum_c[:, None] + UC @ (1 - f).T + UR @ f.T) / (n_c + (1 - f) @ nC + f @ nR)
+            ab = ((mr > 0) & (mc < 0)).sum(axis=0)
+            ba = ((mr < 0) & (mc > 0)).sum(axis=0)
+            share.append((ab + ba) / bins)
+            way.append((ab - ba) / bins)
+        share, way = np.concatenate(share), np.concatenate(way)
+        out.append({'condition': c, 'reference_condition': ref_cond, 'units_exchanged': k,
+                    'units': ','.join(map(str, paired)), 'labelings': len(F), 'exact': exact, 'bins': bins,
+                    'switched_share': share[0], 'null_median_share': float(np.median(share)),
+                    'p_share': float(np.mean(share >= share[0] - 1e-12)),
+                    'direction': way[0], 'null_median_direction': float(np.median(way)),
+                    'p_direction': float(np.mean(np.abs(way) >= abs(way[0]) - 1e-12)),
+                    'smallest_p': 1 / len(F)})
+    return pd.DataFrame(out)
+
+
+def exchange_line(row, ref_cond):
+    """The label exchange of one condition as a fact line (on_these_data)."""
+    n = int(row['units_exchanged'])
+    how = f"all {int(row['labelings']):,} labelings" if row['exact'] else f"{int(row['labelings']) - 1:,} random labelings"
+    return (f"{row['condition']} vs {ref_cond}, exchanging the condition labels within the {n} units with samples in "
+            f"both ({how}; label_exchange.tsv): the condition means differ in sign in {row['switched_share']:.1%} of "
+            f"bins against a median {row['null_median_share']:.1%} under exchanged labels, p {row['p_share']:.3g} "
+            f"(one-sided, smallest {row['smallest_p']:.3g}); direction (A->B - B->A) / bins {row['direction']:+.2%}, "
+            f"p {row['p_direction']:.3g}. This asks whether the condition means differ more than under exchanged "
+            f"labels; the per-sample criterion asks whether each sample exceeds the {ref_cond} samples' own "
+            f"differences, and the two can give different evidence: say which one a claim uses")
+
+
+def mean_direction(row, c, ref_cond):
+    """Which way the condition means switch, as a clause: A->B and B->A bins (of the bins A and B on the {ref_cond}
+    mean) and which is larger, by bins and by share of the starting class; both named when the two disagree. '' when
+    the counts are missing."""
+    try:
+        ab, ba = int(row['n_mean_A_to_B']), int(row['n_mean_B_to_A'])
+        na, nb = int(row['n_mean_A']), int(row['n_mean_B'])
+    except (KeyError, TypeError, ValueError):
+        return ''
+    fa, fb = (ab / na if na else np.nan), (ba / nb if nb else np.nan)
+    by_bins = 'A->B' if ab > ba else 'B->A' if ba > ab else None
+    by_share = 'A->B' if fa > fb else 'B->A' if fb > fa else None
+    head = f" (genome-wide, on the condition means: A->B {ab:,} of {na:,} A, {fa:.1%}; B->A {ba:,} of {nb:,} B, {fb:.1%}"
+    scope = '; a count over chosen regions is another scope and can go the other way)'
+    if by_bins is None and by_share is None:
+        return head + ': as many each way' + scope
+    if by_bins == by_share:
+        return head + f': more {by_bins} on the {c} means, by bins and by share of the starting class' + scope
+    return head + (f': more {by_bins} by bins, more {by_share} by share of the starting class; say which one a claim '
+                   f'about the direction uses' + scope)
+
+
+def switching_criterion(rows, switches, ref_cond):
+    """What these data say about the main reading (facts on_these_data): per other condition, the share of bins whose
+    condition means differ in sign, beside the per-sample share against the reference samples of other units for that
+    condition and for the reference samples among themselves (their own variation), and the same for the direction.
+    The share is switching between the conditions only as far as the condition's samples exceed the reference samples'
+    own spread; compare on by_sample gives the test. Empty where the reference has no two samples of other units."""
+    by = pd.DataFrame(rows)
+    ref_sw = by.loc[(by.group == ref_cond) & ~by.same_unit_only, 'mean_switched_to_reference'].dropna()
+    ref_dir = by.loc[(by.group == ref_cond) & ~by.same_unit_only, 'direction_to_reference'].dropna()
+    said = []
+    for row in switches.to_dict('records'):
+        c = row['condition']
+        sw = by.loc[by.group == c, 'mean_switched_to_reference'].dropna()
+        dr = by.loc[by.group == c, 'direction_to_reference'].dropna()
+        if not len(sw):
+            continue
+        way = mean_direction(row, c, ref_cond)
+        if len(ref_sw) < 2:
+            said.append(f"{c} vs {ref_cond}: the condition means differ in sign in {row['switched_mean_sign_all']:.1%} of "
+                        f"bins{way}; fewer than two {ref_cond} samples of other units read the samples' own variation, so "
+                        f"a split-half floor (compartment_split_half) is the only floor for this share")
+            continue
+        said.append(
+            f"{c} vs {ref_cond}: the condition means differ in sign in {row['switched_mean_sign_all']:.1%} of bins{way}; per "
+            f"sample against the {ref_cond} samples of other units, another sign in median {sw.median():.1%} of bins for "
+            f"{c} ({len(sw)}) and {ref_sw.median():.1%} among the {ref_cond} samples ({len(ref_sw)}, their own variation): "
+            f"the share is switching between the conditions only as far as {c} exceeds that. Which way, (A->B - B->A) / "
+            f"bins: {c} {dr.median():+.2%}, {ref_cond} {ref_dir.median():+.2%}. compare on by_sample "
+            f"mean_switched_to_reference and direction_to_reference tests both")
+    return said
 
 
 def condition_r(pairs, labels, groups, units, ref_cond=None):
@@ -340,6 +511,11 @@ def main():
                             else ''))
     groups = {it['label']: it.get('group', '') for it in items}
     units = {it['label']: it.get('unit') or it['label'] for it in items}
+    # the registered stratum of each sample (stratum_field: cohort, batch or series), when the samples span several:
+    # a pair of two strata differs by its stratum as well as by its conditions
+    strata = {it['label']: str(it.get('stratum') or '') for it in items}
+    if len({v for v in strata.values() if v}) < 2:
+        strata = {}
     controls = {it['label']: it.get('pair_with') or '' for it in items}
     frames, raw_frames = [], {}
     for item in items:
@@ -364,7 +540,10 @@ def main():
         rho = [x['spearman'] for x in per if np.isfinite(x['spearman'])]
         cr = [x['pearson'] for x in per if np.isfinite(x['pearson'])]
         rows.append({'sample_a': a, 'condition_a': groups[a], 'sample_b': b, 'condition_b': groups[b],
-                     'same_unit': units[a] == units[b], 'n': n, 'pearson': r, 'frac_switched': sw,
+                     'same_unit': units[a] == units[b],
+                     **({'stratum_a': strata[a], 'stratum_b': strata[b],
+                         'same_stratum': bool(strata[a]) and strata[a] == strata[b]} if strata else {}),
+                     'n': n, 'pearson': r, 'frac_switched': sw,
                      'spearman': spearman(arr[a], arr[b]), 'n_chroms': len(cr),
                      'median_chrom_pearson': float(np.median(cr)) if cr else np.nan,
                      'median_chrom_spearman': float(np.median(rho)) if rho else np.nan})
@@ -409,6 +588,9 @@ def main():
              'bins_all': int(wide.notna().all(axis=1).sum()), 'method': p['method'], 'linkage': p['linkage'],
              'window': window}
     notes = condition_lines
+    if strata:
+        facts['strata'] = {'field': p.get('stratum_field'), 'by_sample': strata}
+        notes += stratum_lines(pairs)
     match = axis_match(arr, raw, labels, groups, chrom, wide.index.get_level_values('start').to_numpy(np.int64),
                        (job.get('references') or {}).get('arms'))
     if match is not None:
@@ -446,11 +628,15 @@ def main():
             own = controls.get(s, '')
             own_vals = pair_values(arr[s], arr[own]) if own in arr and groups.get(own) == ref_cond else None
             row = {'sample': s, 'group': groups[s], 'n_compared': len(others), 'same_unit_only': same,
+                   'n_other_stratum': sum(strata[m] != strata[s] for m in others) if strata else np.nan,
                    'mean_r_to_reference': float(np.mean([v[1] for v in vals])) if vals else float('nan'),
                    'mean_switched_to_reference': float(np.mean([v[2] for v in vals])) if vals else float('nan'),
+                   'direction_to_reference': float(np.mean([direction(arr[m], arr[s]) for m in others])) if others
+                   else float('nan'),
                    'own_control': own if own_vals else '',
                    'r_to_own_control': own_vals[1] if own_vals else float('nan'),
-                   'switched_to_own_control': own_vals[2] if own_vals else float('nan')}
+                   'switched_to_own_control': own_vals[2] if own_vals else float('nan'),
+                   'direction_to_own_control': direction(arr[own], arr[s]) if own_vals else float('nan')}
             if match is not None and raw.get(s):
                 vec, diff = other_vector(match, s, others)
                 row.update(vec)
@@ -492,10 +678,20 @@ def main():
                     f"start B retained {row['B_retained']:.4f}, to A {row['B_to_A']:.4f}, to mixed {row['B_to_mixed']:.4f}. "
                     f"Mixed bins (samples disagree): {row['mixed_share_reference']:.4f} of {ref_cond}, "
                     f"{row['mixed_share_condition']:.4f} of {row['condition']}; among them the condition-mean sign "
-                    f"differs in {row['switched_mean_sign_weak']:.4f}")
+                    f"differs in {row['switched_mean_sign_weak']:.4f}. On the condition means (every bin, none set aside "
+                    f"for a sample that disagrees): A to B {row['mean_A_to_B']:.4f} ({row['n_mean_A_to_B']} of "
+                    f"{row['n_mean_A']}), B to A {row['mean_B_to_A']:.4f} ({row['n_mean_B_to_A']} of {row['n_mean_B']})")
             if single:
                 notes.append(f'{", ".join(single)}: one sample, so its consensus class is that sample\'s sign (agreement '
                              'between replicates cannot be checked there)')
+            said = switching_criterion(rows, switches, ref_cond)
+            exchanged = label_exchange(wide, groups, units, ref_cond)
+            if len(exchanged):
+                exchanged.to_csv(out / 'label_exchange.tsv', sep='\t', index=False, float_format='%.6g')
+                tables['label_exchange'] = out / 'label_exchange.tsv'
+                said += [exchange_line(x, ref_cond) for x in exchanged.to_dict('records')]
+            if said:            # printed under the main reading of the Result (facts on_these_data)
+                facts['on_these_data'] = said
 
     if job['inputs'].get('reference'):
         ref = pd.read_csv(job['inputs']['reference'], sep='\t')

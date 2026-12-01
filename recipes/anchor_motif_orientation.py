@@ -80,10 +80,10 @@ def respell(frame, names, column='chrom'):
 def scan(peaks, genome, motif_path, threshold, loop_names, tmp):
     """FIMO sites (0-based half-open, in the loops' chromosome spelling) in the pooled peaks (the peak table of every
     definition)."""
-    import pyfaidx
+    from _motifs import open_genome
     name, alt, P, nsites = read_meme(motif_path)
     fimo = Fimo(P, nsites)
-    fa = pyfaidx.Fasta(str(genome), as_raw=True, sequence_always_upper=False, rebuild=False)
+    fa = open_genome(genome)          # a .2bit, or a FASTA with its .fai
     lengths = {k: len(fa[k]) for k in fa.keys()}
     pooled = respell(peaks[COORDS].drop_duplicates(), list(lengths))
     missing = sorted(set(pooled.chrom) - set(lengths))

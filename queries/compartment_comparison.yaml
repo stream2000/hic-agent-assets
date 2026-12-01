@@ -1,29 +1,29 @@
 name: compartment_comparison
 title: A/B compartments compared between conditions (tracks, concordance, strength, mixing)
 keywords: [compartments]
-question: 'How A/B compartments differ between two conditions end to end: switching that replicates agree on, segregation strength and A-B mixing, track similarity and contact change by class pair.'
-not_for: 'Subcompartments (subcompartment_profile) or expression and marks by class (expression_by_compartment, signal_by_class).'
+question: 'How A/B compartments differ between two conditions end to end: which bins switch and whether more than the samples show between themselves, segregation strength and A-B mixing, track similarity and contact change by class pair.'
+not_for: 'Subcompartments (subcompartment_profile), expression and marks by class (expression_by_compartment, signal_by_class), or whether a change sits in segment centres or at their edges (compartment_segment_change).'
 says: >-
   Compares A/B compartments of a condition with a reference condition, per sample and over the registered design, and
-  places other conditions against both. It reports switching that replicates agree on (retention of bins starting A
-  and starting B, switching among bins consistent in both conditions, the mixed bins as noise floor), how segregated
-  the compartments are (saddle strength and A/B contact ratio, genome-wide and per chromosome) on classes no single
+  places other conditions against both. It reports which bins switch on the condition means of E1 with its criterion
+  on these data (each sample against the reference samples' own variation, tested over the design) and the switches
+  every sample shows; how segregated the compartments are (saddle strength and A/B contact ratio, genome-wide and per chromosome) on classes no single
   condition chose (each sample's own E1; the E1 of one map pooled over both conditions) and on the reference
   baseline's classes, how alike the tracks are (correlation, clustering), the contact change by class pair, and the
   tests over independent units.
 read_first:
   - 'Saddle strength answers two questions, one row each (class_set). On one class set for every sample (the E1 of the map pooled over both conditions, which no condition chose alone): do the same regions segregate more or less, and does every pair or patient? On each map''s own E1: how strongly does each map segregate on its own layout; where compartments move, a change of the classes is mixed into that strength. Set class_set for the question asked; where the two disagree pair by pair, give both. Readings on the reference baseline''s classes favour the reference (its samples are members of that baseline).'
-  - 'A switch counted on one sample or on a condition mean includes the sign noise of bins with E1 near 0; the replicate-consistent switch and the mixed shares beside it separate the two.'
+  - 'Every switch count carries the sign noise of bins with E1 near 0, and a count of A->B against B->A bins is no direction by itself. The criterion line under the main switching reading says whether the switching and its direction exceed the samples'' own variation (each sample against the reference samples, tested over the design); with one map per condition the split halves (noise_floor) give each map''s own sign disagreement instead, and a switch fraction no larger than it is not switching. The criterion asks whether each sample differs in sign from the reference samples more than they differ among themselves; with five or more registered units in both conditions the line under it exchanges the condition labels within units (each donor or line as a whole) and asks another question, whether the condition means differ more than under the exchanged labels. On the same data the two can give different evidence; then a problem says so, and the answer gives both, each with what it asks.'
   - 'A shift of the A share can be read on each sample''s own axis (its own E1, as here) or with every map projected on one shared eigenvector; the two answer different questions and can differ in direction and significance. This query reads own axes and classes no condition chose; it does not project maps on a shared axis. Say which axis a claim about an overall shift uses.'
   - 'A chromosome the question compares is no draw of one genome: homolog contigs of a phased map (registry contig_base: chrXmat and chrXpat) and a sex chromosome beside the autosomes are read apart in the parts section (switches, strength, E1 r per part); the genome-wide readings pool them, and a problem says so.'
-  - 'With one map per condition there is no replicate to separate switches from sign noise: the split halves in the result answer block (noise_floor) give each map''s own sign disagreement and the switches that reproduce on both halves; a switch fraction no larger than a map''s own disagreement is not switching.'
 readings_by_section:             # a measure's readings: shape per section; the answer block orders its lines by it
   # per section of the result answer block (its **<section>** label); step = the query step whose table holds the column (values = the
   # query's per-sample values.tsv)
   concordance:
-    main: {step: concordance, table: consensus_switches, column: A_retained, also: [B_retained], answers: 'of the bins A (B) in the reference on which its samples agree, the share that stays A (B) in the condition: how much of each compartment is kept, by starting class'}
+    main: {step: concordance, table: consensus_switches, column: mean_A_to_B, also: [mean_B_to_A, switched_mean_sign_all], answers: 'the retention of each starting class, A and B apart (the answer gives both: the classes differ in size, so one share over every bin hides which class moves): of the bins A (B) on the reference condition''s mean E1, the share with the same sign and the share with the other sign on the condition''s mean (with one sample a condition, that sample''s sign); the criterion under it (switched_to_ref_samples, direction_to_ref_samples) says whether it exceeds the samples'' own variation'}
+    also:
+      - {step: concordance, table: consensus_switches, column: switched_consistent, answers: 'Another question: the switches every sample shows (all samples of both conditions share the sign); the rule tightens with the number of samples, so a small share is no absence of switching'}
     beside:
-      - {step: concordance, table: consensus_switches, column: switched_consistent, answers: 'The share of bins that switch in every sample; among bins whose samples agree in both conditions, the share with the other class; with many samples few bins pass, and none passing does not mean no bin switched', differs_by: 'what counts as a switch (by starting class, or shared by every sample)'}
       - {step: concordance_gene_axis, table: consensus_switches, column: A_to_B, also: [B_to_A], answers: 'The same switching on the gene-density axis (axis=genes, with genes=); each region on the vector that follows genes per bin best; where the call names regions whose E1 does not follow genes, the direction can change with the axis', differs_by: 'axis (E1 or genes)'}
       - {step: concordance_gene_axis_protein_coding, table: consensus_switches, column: A_to_B, also: [B_to_A], answers: 'The same switching with protein-coding genes per bin; each region on the vector those genes choose; the larger direction can change with the gene count', differs_by: 'gene count of the axis (every gene or protein-coding)'}
   strength:
@@ -51,12 +51,12 @@ steps:
   - compartment_eigenvector for every sample of the compared conditions (per arm, E1 phased by GC)
   - compartment_baseline of the reference condition (E1 of its pooled map), of the compared condition, and of both pooled together (the track no condition chose alone)
   - compartment_profiles along `profile_chrom` (all samples, baseline on top)
-  - e1_concordance of all samples (pair r and switching; each sample against the reference samples one by one; the replicate-consistent switching table with retention by starting class)
+  - e1_concordance of all samples (pair r and switching, split by registered stratum where the registry declares one; each sample against the reference samples one by one; the switching on each condition's mean E1 and the switches every sample shows)
   - with genes= (the eigenvector facts then carry gene_rhos and best_gene_vector per region, and the eigenvector call names the regions where another vector follows genes better), e1_concordance and compartment_strength (own grouping) again on tracks whose regions take the vector that follows gene density best where it is not E1 (axis=genes of compartment_eigenvector), and e1_concordance on the vector protein-coding genes choose; the result answer block gives switch counts and strength under E1 (the default) and under the gene axis in one line, and says when the direction or sign changes. Without genes, the regions where another vector follows GC better are named beside the switching table
   - ab_contact_ratio of every sample on the reference baseline (Johnstone et al. 2020) and on the pooled track
   - compartment_strength of every sample with its own E1, with the pooled track and with the reference baseline (genome-wide and per chromosome; strength and AA x BB / AB^2 per sample in each grouping's card)
   - class_contact_change on all chosen chromosomes with the reference's and the condition's classes (figure of `contact_chrom`)
-  - compartment_split_half of every sample of a compared condition with one unit (split_half auto): each map's reads halved at random, E1 sign agreement between the halves, held-out saddle strength; with one split map on each side of a contrast, the switches that reproduce across halves beside each map's own sign disagreement (result answer block)
+  - compartment_split_half of every sample of a compared condition with one unit (split_half auto): each map's reads halved at random, E1 sign agreement between the halves, held-out saddle strength; with one split map on each side of a contrast, the switches that reproduce across halves beside each map's own sign disagreement, and with three or more conditions of one split map each the same between every pair of the other conditions (result answer block; split_switching.tsv)
   - compare (condition vs reference; strata and registered pairs from the registry) on both strengths of each grouping, both segregations, |A| and |B| ratios, r and switching against the reference samples, and the class contact ratios; the other conditions are compared with the reference the same way
 parameters:
   reference: {default: null, level: question, source: the reference condition (for instance normal tissue); its mean E1 is the baseline}
@@ -86,7 +86,7 @@ limits:
   - Another baseline choice (compartment_track_mean) can move small contrasts.
   - The pooled track of both conditions is weighted by depth; a much deeper condition sets more of it.
   - Copy-number changes in tumours and cell lines move E1 and contact frequencies; nothing here corrects for them.
-  - The replicate-consistent class is stricter with more samples per condition; compare switched_consistent between designs of similar size.
+  - With two units or fewer a side the switching criterion gives values and no test.
   - Where another leading vector follows GC or gene density better than E1, the switch counts of those chromosomes follow the vector chosen there; the larger switching direction can change with that choice (the axis line under the switching table reads both). An axis has a direction only where its A->B and B->A counts are apart from equal (two-sided exact binomial, p < 0.05): 1 bin against 0 is no direction.
 sources:
   - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (Fig. 2, S4, STAR Methods)

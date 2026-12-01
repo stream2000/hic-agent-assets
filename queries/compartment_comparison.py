@@ -149,7 +149,8 @@ def run(hic, ds, params, folder):
                       'pair_with': s.pair_with} for s in ok}
     for row in results['ab_ratio'].values():
         table[row['sample']].update(segregation=row['segregation'], A_mean_abs=row['A_mean_abs'],
-                                    B_mean_abs=row['B_mean_abs'])
+                                    B_mean_abs=row['B_mean_abs'],
+                                    **{k: row.get(k, '') for k in ('A_to_A', 'A_to_B', 'B_to_A', 'B_to_B')})
     for row in results['ab_ratio_pooled'].values():
         table[row['sample']]['segregation_pooled'] = row['segregation']
     for key in ('strength_own', 'strength_pooled', 'strength_baseline', 'strength_own_gene_axis'):
@@ -165,6 +166,11 @@ def run(hic, ds, params, folder):
         if row['sample'] in table:
             table[row['sample']].update(r_to_ref_samples=row['mean_r_to_reference'],
                                         switched_to_ref_samples=row['mean_switched_to_reference'],
+                                        direction_to_ref_samples=row.get('direction_to_reference', ''),
+                                        direction_to_own_control=row.get('direction_to_own_control', ''),
+                                        n_ref_compared=row.get('n_compared', ''),
+                                        ref_same_unit_only=row.get('same_unit_only', ''),
+                                        n_ref_other_stratum=row.get('n_other_stratum', ''),
                                         own_control=row.get('own_control', ''),
                                         r_to_own_control=row.get('r_to_own_control', ''),
                                         switched_to_own_control=row.get('switched_to_own_control', ''))
@@ -211,6 +217,8 @@ def run(hic, ds, params, folder):
                ('A_mean_abs', f'mean |score| of A bins [classes chosen on {ref}]'), ('B_mean_abs', f'mean |score| of B bins [classes chosen on {ref}]'),
                ('r_to_ref_samples', f'mean Pearson r of E1 with the {ref} samples one by one (self and own unit left out)'),
                ('switched_to_ref_samples', f'mean fraction of bins with another A/B sign than each {ref} sample (self and own unit left out)'),
+               ('direction_to_ref_samples', f'mean (A->B - B->A) / bins against each {ref} sample, A and B on the {ref} '
+                                            'sample (self and own unit left out)'),
                ('chr_seg_ref_classes', f'(AA+BB)/(2AB) mean O/E, all chosen chromosomes, with the reference baseline classes '
                                        f'[classes chosen on {ref}]'),
                ('chr_seg_cond_classes', f'(AA+BB)/(2AB) mean O/E, all chosen chromosomes, with the condition baseline classes '
@@ -247,6 +255,7 @@ def run(hic, ds, params, folder):
     sw = [r for r in _switching(results, cond, ref, []) if r['condition'] == cond]
     return hic.QueryResult('compartment_comparison', folder, results, answer='\n'.join(answer),
                            problems=split_problems(hic.problem, split_rows, split_warn, cond)
+                           + exchange_problems(hic.problem, results, comparisons, ref, cond)
                            + parts_problems(hic.problem, results, sw, per_chrom, parts, homologs, ref, cond)
                            + class_set_problems(hic.problem, class_set_rows(rows, ref, cond, others)[1], ref, cond)
                            + baseline_axis_problems(hic.problem, results, ref, cond)
@@ -302,6 +311,70 @@ def baseline_axis_problems(problem, results, ref, cond):
             'both) and say which track each conclusion uses',
             n=len(off), unit='regions', items=[reg for reg, *_ in off], measure='compartment_comparison'))
     return out
+
+
+def _exchange_row(results, key, cond):
+    """The label_exchange.tsv row of {cond} in the step `key` (e1_concordance), or None."""
+    res = results.get(key)
+    if res is None:
+        return None
+    job = next(iter(res.jobs.values()))
+    if 'label_exchange' not in job.tables:
+        return None
+    return next((x for x in _read(job.tables['label_exchange']) if x.get('condition') == cond), None)
+
+
+def _exchange_evidence(results, comparisons, cond):
+    """(criterion p, exchange p) when both exist and one is under 0.05 and the other not, else None."""
+    x = _exchange_row(results, 'concordance', cond)
+    c = _prim(comparisons.get('switched_to_ref_samples'), cond)
+    pc, px = (_f(c.get('p')) if c else None), (_f(x.get('p_share')) if x else None)
+    if pc is None or px is None or (pc < 0.05) == (px < 0.05):
+        return None
+    return pc, px
+
+
+def _exchange_line(results, comparisons, ref, cond):
+    """The label exchange under the criterion (e1_concordance label_exchange.tsv): the condition-mean switching against
+    exchanged labels within registered units, its direction, the gene axis beside; what it asks against the criterion,
+    and, where the two give different evidence, that the answer gives both."""
+    x = _exchange_row(results, 'concordance', cond)
+    if x is None:
+        return []
+    n, lab = int(_f(x['units_exchanged'])), int(_f(x['labelings']))
+    how = f'all {lab:,} labelings' if str(x.get('exact')) == 'True' else f'{lab - 1:,} random labelings'
+    g = _exchange_row(results, 'concordance_gene_axis', cond)
+    gene = (f'; on the gene axis {_pct(g.get("switched_share"))} against {_pct(g.get("null_median_share"))}, '
+            f'p {_f(g.get("p_share")):.3g}' if g else '')
+    both = _exchange_evidence(results, comparisons, cond)
+    return [f'- Beside the criterion, exchanging the condition labels within the {n} registered units with samples in '
+            f'both ({how}; label_exchange.tsv): the condition means switch in {_pct(x.get("switched_share"))} of bins '
+            f'against a median {_pct(x.get("null_median_share"))} under exchanged labels, p {_f(x.get("p_share")):.3g} '
+            f'(one-sided, smallest {_f(x.get("smallest_p")):.3g}); direction (A->B - B->A) / bins '
+            f'{_f(x.get("direction")):+.2%}, p {_f(x.get("p_direction")):.3g}{gene}. It asks whether the condition '
+            f'means differ more than under exchanged labels; the criterion above asks whether each sample differs '
+            f'from the {ref} samples more than they differ among themselves.'
+            + (f' Here the two give different evidence (criterion p {both[0]:.3g}, exchange p {both[1]:.3g}): the '
+               f'answer gives both, each with what it asks.' if both else '')]
+
+
+def exchange_problems(problem, results, comparisons, ref, cond):
+    """A fork where the criterion and the label exchange give different evidence on the switching."""
+    both = _exchange_evidence(results, comparisons, cond)
+    if not both:
+        return []
+    pc, px = both
+    return [problem(
+        'depends on choice', 'switching beyond noise by test',
+        f'The two tests of the switching give different evidence: the criterion (each {cond} sample against the {ref} '
+        f'samples of other units, over the design) p {pc:.3g}; the condition labels exchanged within registered units '
+        f'(label_exchange.tsv) p {px:.3g}.',
+        f'whether the switching exceeds noise depends on the test: the criterion asks whether each sample differs from '
+        f'the {ref} samples more than they differ among themselves, the exchange whether the condition means differ '
+        f'more than under exchanged labels',
+        'give both p values, each with what it asks, and say which one a claim about switching beyond noise uses',
+        n=1, of=2, unit='tests', items=['criterion', 'label exchange'], measure='compartment_comparison',
+        fork=_fork_of('evidence differs', 'criterion', 'label exchange', n=1, of=2, unit='tests'))]
 
 
 def split_problems(problem, split_rows, split_warn, cond):
@@ -586,6 +659,187 @@ def _switching(results, cond, ref, others):
     return rows
 
 
+def _sign_switches(ref_vals, cond_vals):
+    """(A->B bins, B->A bins, {chromosome: [A->B, B->A]}, A bins, B bins) of two signed tracks given as
+    [(chrom, value)] on the same bins: a bin counts where both have a non-zero value; it starts A (B) on ref_vals."""
+    ab = ba = na = nb = 0
+    blocks = {}
+    for (chrom, a), (_, b) in zip(ref_vals, cond_vals):
+        if a is None or b is None or a == 0 or b == 0:
+            continue
+        if a > 0:
+            na += 1
+            if b < 0:
+                ab += 1
+                blocks.setdefault(chrom, [0, 0])[0] += 1
+        else:
+            nb += 1
+            if b > 0:
+                ba += 1
+                blocks.setdefault(chrom, [0, 0])[1] += 1
+    return ab, ba, blocks, na, nb
+
+
+def _mean_sign_switches(results, ref, cond):
+    """The switching by starting class on the condition means of E1 (e1_concordance consensus_bins.tsv mean_E1_*):
+    every bin with a mean in both conditions counts, none is set aside because one sample disagrees."""
+    job = next(iter(results['concordance'].jobs.values()))
+    if 'consensus_bins' not in job.tables:
+        return None
+    rows = _read(job.tables['consensus_bins'])
+    a, b = f'mean_E1_{ref}', f'mean_E1_{cond}'
+    if not rows or a not in rows[0] or b not in rows[0]:
+        return None
+    return _sign_switches([(r['chrom'], _f(r[a])) for r in rows], [(r['chrom'], _f(r[b])) for r in rows])
+
+
+def _pooled_map_switches(results):
+    """The switching by starting class between the pooled map of each condition (compartment_baseline of the
+    reference and of the condition: one E1 each, on the same bins)."""
+    tracks = []
+    for step in ('baseline_reference', 'baseline_condition'):
+        res = results.get(step)
+        job = next(iter(res.jobs.values()), None) if res is not None else None
+        if job is None or 'reference' not in (job.tables or {}):
+            return None
+        tracks.append({(r['chrom'], r['start']): _f(r.get('E1')) for r in _read(job.tables['reference'])})
+    keys = [k for k in tracks[0] if k in tracks[1]]
+    return _sign_switches([(k[0], tracks[0][k]) for k in keys], [(k[0], tracks[1][k]) for k in keys])
+
+
+def _range_text(vals, signed=False):
+    vals = sorted(v for v in vals if v is not None)
+    if not vals:
+        return ''
+    f = (lambda x: f'{100 * x:+.2f}%') if signed else _pct
+    if len(vals) == 1:
+        return f(vals[0])
+    return f'median {f(statistics.median(vals))} ({f(vals[0])} to {f(vals[-1])}, {len(vals)})' if signed else \
+        f'median {f(statistics.median(vals))} ({f(vals[0])}-{f(vals[-1])}, {len(vals)})'
+
+
+def _criterion_lines(rows, comparisons, ref, cond):
+    """The criterion of the switching on these data, under the main reading: each sample against the {ref} samples of
+    other units (e1_concordance by_sample.tsv), the {ref} samples among themselves beside it, as a switched share and as
+    a direction; the {cond} minus {ref} difference over the design (compare) is the switching, and its direction, beyond
+    the samples' own variation. Returns (lines, whether a test was read)."""
+    mine = [_f(x.get('switched_to_ref_samples')) for x in rows if x['condition'] == cond]
+    own = [_f(x.get('switched_to_ref_samples')) for x in rows if x['condition'] == ref]
+    if not any(v is not None for v in mine) or not any(v is not None for v in own):
+        return [], False
+    paired = [_f(x.get('switched_to_own_control')) for x in rows if x['condition'] == cond
+              and _f(x.get('switched_to_own_control')) is not None]
+    c = _prim(comparisons.get('switched_to_ref_samples'), cond)
+    p = _f(c.get('p')) if c else None
+    tested = p is not None
+    verdict = ('' if not tested else
+               f': more switching between the conditions than among the {ref} samples' if p < 0.05 and _f(c.get('effect')) > 0
+               else f': no more switching between the conditions than among the {ref} samples')
+    # a reference with no second unit is read against its other libraries of the same unit: their difference is one of
+    # library or method, not the samples' own variation
+    one_unit = all(str(x.get('ref_same_unit_only')) == 'True' for x in rows if x['condition'] == ref)
+    L = [f'- On these data, the criterion: per sample, the share of bins with another sign than the {ref} samples of '
+         f'other units: {cond} {_range_text(mine)}; '
+         + (f'the {ref} libraries of one unit against each other {_range_text(own)} (no second {ref} unit: a library '
+            'or method difference, not the samples\' own variation)' if one_unit else
+            f'the {ref} samples among themselves {_range_text(own)}')
+         + (f'; each {cond} sample against its own registered control {_range_text(paired)}' if paired else '')
+         + f'. {cond} minus {ref}: {_reading(comparisons.get("switched_to_ref_samples"), cond)}{verdict}. '
+         + ('With one {ref} unit nothing here reads the samples\' own variation: the split halves (noise_floor) are the '
+            'floor for the share above.'.format(ref=ref) if one_unit else
+            ('This decides whether the share above is switching between the conditions.' if tested else
+             'With no test over units, read the two ranges against each other.'))]
+    dm = [_f(x.get('direction_to_ref_samples')) for x in rows if x['condition'] == cond]
+    dr = [_f(x.get('direction_to_ref_samples')) for x in rows if x['condition'] == ref]
+    if any(v is not None for v in dm) and any(v is not None for v in dr):
+        d = _prim(comparisons.get('direction_to_ref_samples'), cond)
+        pd_ = _f(d.get('p')) if d else None
+        eff = _f(d.get('effect')) if d else None
+        side = ('A->B' if eff > 0 else 'B->A') if pd_ is not None and pd_ < 0.05 and eff else None
+        L.append(f'- Which way, per sample ((A->B - B->A) / bins, A and B on the {ref} sample): {cond} '
+                 f'{_range_text(dm, signed=True)}; the {ref} ' + ('libraries of one unit against each other' if one_unit else
+                                                   'samples among themselves') + f' {_range_text(dr, signed=True)}. '
+                 f'{cond} minus {ref}: {_reading(comparisons.get("direction_to_ref_samples"), cond)}'
+                 + ((f': {side} beyond the samples\' own variation' if side else
+                     ': no direction beyond the samples\' own variation') if pd_ is not None else '')
+                 + '.')
+    return L, tested
+
+
+def _class_rule_lines(results, rows, comparisons, sw, ref, cond):
+    """The switching section: the main reading on the condition means and, under it, its criterion on these data (each
+    sample against the {ref} samples, the {ref} samples among themselves beside it, as a share and as a direction, with
+    the test over the design), where the switching sits by |E1|; then the readings that answer other questions, each
+    named by what it answers: the switches every sample shows (a subset that tightens with the number of samples) and
+    the pooled maps (the main question read on depth-weighted pooled maps). With one sample a condition the main reading
+    is that sample's sign and the split halves are its noise floor. Without a test over units, one line of fact when
+    the larger direction differs between the readings (chromosome draws and the binomial, as on the axis line)."""
+    L, sides = [], []
+    r = sw[0]
+    n_ref, n_cond = r.get('n_samples_reference'), r.get('n_samples_condition')
+    consistent = _direction(sw, cond)
+    single = _f(n_ref) == 1 and _f(n_cond) == 1
+    mean = None if single else _mean_sign_switches(results, ref, cond)
+    pooled = None if single else _pooled_map_switches(results)
+    beyond = _beyond_libraries(_r_groups(results, ref, cond, [x['sample'] for x in rows], col='frac_switched'), ref, cond)
+    if mean is not None:
+        ab, ba, blocks, na, nb = mean
+        L.append(f'- Main reading, the retention of each starting class (answer with A and B apart: the classes differ '
+                 f'in size, so one share over every bin hides which class moves): of the {na:,} bins A on the {ref} '
+                 f'mean, {_pct(1 - ab / na if na else None)} stay A ({ab:,}, {_pct(ab / na if na else None)}, have a B '
+                 f'{cond} mean); of the {nb:,} B, {_pct(1 - ba / nb if nb else None)} stay B ({ba:,}, '
+                 f'{_pct(ba / nb if nb else None)}, have an A mean); together {ab + ba:,} of {na + nb:,} bins '
+                 f'({_pct((ab + ba) / (na + nb) if na + nb else None)}) switch. On the condition means of E1 (every bin '
+                 f'counts, so it does not shrink with the number of samples)'
+                 + (f'; on the pooled map of each condition (compartment_baseline) {_pct(pooled[0] / pooled[3] if pooled[3] else None)} '
+                    f'of A and {_pct(pooled[1] / pooled[4] if pooled[4] else None)} of B switch' if pooled else '')
+                 + (f'. Per pair of samples (pairs.tsv frac_switched): {beyond}' if beyond else '') + '.')
+        sides.append(('condition means', (ab, ba, blocks)))
+    elif single:
+        # retained: e1_concordance A_retained / B_retained (one sample a condition: nothing is mixed)
+        stay = lambda k, x: r.get(k) if _f(r.get(k)) is not None else (None if _f(x) is None else 1 - _f(x))
+        L.append(f'- Main reading, the retention of each starting class (answer with A and B apart: the classes differ '
+                 f'in size, so one share over every bin hides which class moves), on the sign of each condition\'s one '
+                 f'sample: of the {_count(r.get("n_start_A"))} bins A in {ref}, {_pct(stay("A_retained", r.get("A_to_B")))} '
+                 f'stay A ({_pct(r.get("A_to_B"))} are B in {cond}); of the {_count(r.get("n_start_B"))} B, '
+                 f'{_pct(stay("B_retained", r.get("B_to_A")))} stay B ({_pct(r.get("B_to_A"))} are A).')
+    crit, tested = _criterion_lines(rows, comparisons, ref, cond)
+    L += crit + (_exchange_line(results, comparisons, ref, cond) if crit else [])
+    if single:
+        L.append('- On these data one sample a condition: no sample of either condition reads the samples\' own '
+                 'variation; the noise_floor section gives each map\'s own sign noise.')
+    job = next(iter(results['concordance'].jobs.values()))
+    if 'switching_by_strength' in job.tables:
+        q = [x for x in _read(job.tables['switching_by_strength']) if x.get('condition') == cond]
+        if len(q) >= 2:
+            lo, hi = q[0], q[-1]
+            moved = [(_f(x.get('bins')) or 0) * (_f(x.get('switched_mean_sign')) or 0) for x in q]
+            held = (f'; the weakest fifth holds {_pct(moved[0] / sum(moved))} of the switched bins'
+                    if sum(moved) and all(x.get('bins') not in (None, '') for x in q) else '')
+            L.append(f'- Where it sits, by the {ref} mean |E1| (quintiles; switching_by_strength.tsv): '
+                     f'{_pct(lo.get("switched_mean_sign"))} of the weakest fifth (mixed in either condition '
+                     f'{_pct(lo.get("mixed_share_either"))}) and {_pct(hi.get("switched_mean_sign"))} of the strongest '
+                     f'(mixed {_pct(hi.get("mixed_share_either"))}){held}.')
+    if not single:
+        if consistent is not None:
+            sides.insert(0, ('every sample agrees', consistent))
+        L.append(f'- Another question, the switches every sample shows (all '
+                 + (f'{_count(n_ref)} + {_count(n_cond)} samples' if n_ref not in (None, '') and n_cond not in (None, '')
+                    else 'samples of both conditions')
+                 + ' share the sign; the rule tightens with the number of samples, so a small share is no absence of '
+                 f'switching): {_pct(r.get("switched_consistent"))} of {_count(r.get("consistent_bins"))} bins'
+                 + (f' ({consistent[0]:,} A->B, {consistent[1]:,} B->A)' if consistent else '') + '.')
+    if pooled is not None:
+        sides.append(('pooled maps', pooled[:3]))
+    if not tested and len(sides) > 1:
+        got = [(name, _side(x[0], x[1], x[2])) for name, x in sides]
+        known = {v for _, v in got if v}
+        if len(known) > 1 or (known and any(v is None for _, v in got)):
+            L.append('- The larger switching direction differs by what makes a bin A or B in a condition: '
+                     + '; '.join(f'{name} {_counts(*x)}' for name, x in sides) + '.')
+    return L
+
+
 def _corr_summary(path, groups):
     rows = _read(path)
     names = [k for k in rows[0] if k not in ('', 'Unnamed: 0')]
@@ -624,43 +878,114 @@ def _per_sample_r(conc, conds):
             for w in out]
 
 
-def _e1_correlation_line(results, ref, cond, ok):
-    """The per-chromosome E1 correlation between the compared conditions beside the spread within each condition and
-    between libraries of one unit (median over chromosomes of the per-chromosome Pearson r, as e1_concordance
-    pairs.tsv gives it per pair). `ok`: the samples, or their names."""
+def _r_groups(results, ref, cond, ok, col='median_chrom_pearson'):
+    """{group: [(value, 'a/b', rho)]} of the sample pairs of e1_concordance pairs.tsv on one column (the median over
+    chromosomes of the per-chromosome Pearson r, or frac_switched): {cond} vs {ref} (by stratum when the samples carry
+    strata), within each condition, and libraries of one unit (of one condition, together and per condition as
+    'libraries of one unit, <condition>'; a pair of one unit across the compared conditions is a registered pair, its
+    own group). `ok`: the samples, or their names."""
     job = next(iter(results['concordance'].jobs.values()))
     if 'pairs' not in job.tables:
-        return []
+        return {}
     names = {getattr(s, 'name', s) for s in ok}
     groups = {}
     for r in _read(job.tables['pairs']):
         if r['sample_a'] not in names or r['sample_b'] not in names:
             continue
-        v = _f(r.get('median_chrom_pearson'))
+        v = _f(r.get(col))
         if v is None:
             continue
         ca, cb = r['condition_a'], r['condition_b']
+        strat = str(r.get('same_stratum', '')).lower()
         if str(r.get('same_unit', '')).lower() == 'true':
-            key = 'libraries of one unit'
+            # libraries of one unit: of one condition they differ by library or method only; across the compared
+            # conditions they are a registered pair (one donor or line), which differs by its condition too
+            if ca == cb:
+                key = 'libraries of one unit'
+                if ca in (ref, cond):
+                    groups.setdefault(f'libraries of one unit, {ca}', []).append(
+                        (v, f"{r['sample_a']}/{r['sample_b']}", _f(r.get('median_chrom_spearman'))))
+            elif {ca, cb} == {ref, cond}:
+                key = f'{cond} vs {ref}, one unit'
+            else:
+                continue
+        elif {ca, cb} == {ref, cond} and strat in ('true', 'false'):
+            # with samples in several registered strata a pair across strata differs by its stratum too
+            key = f'{cond} vs {ref}, ' + ('one stratum' if strat == 'true' else 'two strata')
         elif {ca, cb} == {ref, cond}:
             key = f'{cond} vs {ref}'
         elif ca == cb and ca in (ref, cond):
             key = f'within {ca}'
         else:
             continue
-        groups.setdefault(key, []).append((v, f"{r['sample_a']}/{r['sample_b']}"))
+        groups.setdefault(key, []).append((v, f"{r['sample_a']}/{r['sample_b']}", _f(r.get('median_chrom_spearman'))))
+    return groups
+
+
+def _beyond_libraries(groups, ref, cond):
+    """The ruler of the per-pair switched share as one clause of the main reading: libraries of one unit differ by
+    their library or method (a restriction enzyme, a protocol, a batch) and not by condition. Set against the {ref} ones
+    (else the {cond} ones) the {cond} vs {ref} pairs of one unit (a registered pair: one donor or line), else those
+    within one stratum, else every {cond} vs {ref} pair: how many switch more than every library pair. Yes when all
+    do, no when none does, else k of K; the {cond} libraries beside it when they give another answer. '' without
+    libraries of one unit of a compared condition."""
+    side = next((c for c in (ref, cond) if groups.get(f'libraries of one unit, {c}')), None)
+    key = next((k for k in (f'{cond} vs {ref}, one unit', f'{cond} vs {ref}, one stratum', f'{cond} vs {ref}')
+                if groups.get(k)), None)
+    if side is None or key is None:
+        return ''
+    mine = [v for v, _, _ in groups[key]]
+
+    def verdict(c):
+        lib = [v for v, _, _ in groups[f'libraries of one unit, {c}']]
+        k = sum(v > max(lib) for v in mine)
+        say = 'yes' if k == len(mine) else 'no' if k == 0 else 'partly'
+        return say, (f'{say} ({k} of {len(mine)} pairs above {"the highest" if len(lib) > 1 else "it"})'), \
+            ', '.join(_pct(v) for v in sorted(lib))
+
+    say, text, lib = verdict(side)
+    out = (f'{key} pairs {", ".join(_pct(v) for v in sorted(mine))}; switch more than two libraries of one {side} unit '
+           f'(no condition between them, only their library or method; {lib}): {text}')
+    other = cond if side == ref and groups.get(f'libraries of one unit, {cond}') else None
+    if other:
+        say2, text2, lib2 = verdict(other)
+        if say2 != say:
+            out += f'; against the {other} libraries of one unit ({lib2}): {text2}'
+    return out
+
+
+def _e1_correlation_line(results, ref, cond, ok):
+    """The per-chromosome E1 correlation between the compared conditions beside the spread within each condition and
+    between libraries of one unit (median over chromosomes of the per-chromosome Pearson r, as e1_concordance
+    pairs.tsv gives it per pair). `ok`: the samples, or their names."""
+    groups = _r_groups(results, ref, cond, ok)
     if not groups:
         return []
+
+    order = [k for k in (f'{cond} vs {ref}', f'{cond} vs {ref}, one unit', f'{cond} vs {ref}, one stratum',
+                         f'{cond} vs {ref}, two strata', f'within {ref}', f'within {cond}', 'libraries of one unit')
+             if k in groups]
+    # Spearman rho beside Pearson only where it orders the groups of pairs otherwise (by their medians): the same order
+    # is the same reading of these tracks, said in one clause
+    rank = lambda xs: [x[1] for x in sorted(xs, key=lambda x: x[0])]
+    med = lambda k, i: statistics.median(x[i] for x in groups[k]) if all(x[i] is not None for x in groups[k]) else None
+    has_rho = all(x[2] is not None for k in order for x in groups[k])
+    same = has_rho and rank([(med(k, 0), k) for k in order]) == rank([(med(k, 2), k) for k in order])
+    show_rho = has_rho and not same
 
     def part(key):
         vals = sorted(groups[key])
         if len(vals) <= 3:
-            return f'{key}: ' + ', '.join(f'{name} {v:.3f}' for v, name in vals)
-        return (f'{key}: median {statistics.median(v for v, _ in vals):.3f} (range {vals[0][0]:.3f}-{vals[-1][0]:.3f}, '
-                f'{len(vals)} pairs)')
-    order = [k for k in (f'{cond} vs {ref}', f'within {ref}', f'within {cond}', 'libraries of one unit') if k in groups]
-    return ['E1 correlation per chromosome (median over chromosomes of the Pearson r of E1; e1_concordance pairs.tsv '
-            f'and by_chrom.tsv): ' + '; '.join(part(k) for k in order) + '.']
+            return f'{key}: ' + ', '.join(f'{name} {v:.3f}' + (f' (rho {rho:.3f})' if show_rho else '')
+                                          for v, name, rho in vals)
+        rho = [x[2] for x in vals if x[2] is not None]
+        return (f'{key}: median {statistics.median(v for v, _, _ in vals):.3f} (range {vals[0][0]:.3f}-{vals[-1][0]:.3f}, '
+                f'{len(vals)} pairs' + (f'; rho median {statistics.median(rho):.3f}' if show_rho and rho else '') + ')')
+    return ['E1 correlation per chromosome (median over chromosomes of the Pearson r of E1'
+            + (', Spearman rho beside it: the two order these groups differently' if show_rho else
+               '; Spearman rho orders these groups the same way' if same else '')
+            + '; e1_concordance pairs.tsv and by_chrom.tsv' + (', by registered stratum' if any('stratum' in k for k in order)
+                                                               else '') + '): ' + '; '.join(part(k) for k in order) + '.']
 
 
 def _conditions_r_line(conc, ref, cond, others):
@@ -709,6 +1034,34 @@ def _conditions_r_line(conc, ref, cond, others):
             'other; overlapping a range, as like as some two of those samples. Johnstone et al. 2020 (Fig. 2B) cluster '
             'samples on their pairwise PC1 r with complete linkage (e1_concordance clustering.tsv, on the genome-wide '
             'r). No threshold with a source: the ranges are the reading.')
+
+
+def _alike_line(conc, conds):
+    """With three or more conditions, the pairs of conditions from most to least alike: per pair of conditions the
+    median, over their sample pairs, of the statistic of the track similarity line (pairs.tsv, libraries of one unit
+    left out). Every pair up to six, else the three most alike and the least. '' with fewer than three conditions."""
+    job = next(iter(conc.jobs.values()))
+    conds = list(dict.fromkeys(conds))
+    if len(conds) < 3 or 'pairs' not in job.tables:
+        return ''
+    by, cross = {}, 0
+    for r in _read(job.tables['pairs']):
+        v = _f(r.get('median_chrom_pearson'))
+        ca, cb = r['condition_a'], r['condition_b']
+        if v is None or ca == cb or ca not in conds or cb not in conds or str(r.get('same_unit', '')).lower() == 'true':
+            continue
+        key = tuple(sorted((ca, cb), key=conds.index))
+        by.setdefault(key, []).append(v)
+        cross += str(r.get('same_stratum', '')).lower() == 'false'
+    if len(by) < 3:
+        return ''
+    ranked = sorted(((statistics.median(v), k, len(v)) for k, v in by.items()), key=lambda x: -x[0])
+    shown = ranked if len(ranked) <= 6 else ranked[:3] + ranked[-1:]
+    text = '; '.join(f'{a} and {b} {m:.3f}' + (f' ({n} pairs)' if n > 1 else '') for m, (a, b), n in shown)
+    return (f'- Which conditions are most alike (per pair of conditions, the median over their sample pairs of the '
+            f'statistic of the track similarity line; pairs.tsv), most alike first'
+            + ('' if len(shown) == len(ranked) else f', the three most alike and the least of {len(ranked)}') + f': {text}.'
+            + (f' {cross} of these sample pairs cross registered strata and differ by their stratum too.' if cross else ''))
 
 
 def _split_samples(mode, ok, ref, cond, others):
@@ -794,7 +1147,9 @@ def _split_readings(split, ok, ref, cond, others, folder, stratum_of=None, off_a
     """First-screen lines of the split halves: each split map's sign agreement and held-out saddle, and for every
     pair of split maps across a contrast (the one map of each side, or the maps of one stratum when the samples carry
     strata) the switches that reproduce across halves against both maps' own noise, those in regions off the GC or
-    gene axis of either map counted apart (`off_axis`: _off_axis_regions)."""
+    gene axis of either map counted apart (`off_axis`: _off_axis_regions). With three or more conditions of one split
+    map each, every pair of the other conditions too (in call order: a series of stages read pair by pair), in the
+    table and in one line (_other_pairs_text)."""
     if split is None:
         return [], [], []
     vals = {r['sample']: r for r in split.values()}
@@ -823,8 +1178,8 @@ def _split_readings(split, ok, ref, cond, others, folder, stratum_of=None, off_a
             r = _split_switch(a, b, [*(off_axis or {}).get(ra, ()), *(off_axis or {}).get(cb, ())])
             if r is None:
                 continue
-            rows.append({'condition': c, 'stratum': stratum_of.get(ra, ''), 'sample_reference': ra,
-                         'sample_condition': cb, **r})
+            rows.append({'condition': c, 'reference_condition': ref, 'stratum': stratum_of.get(ra, ''),
+                         'sample_reference': ra, 'sample_condition': cb, **r})
             floor = max(r['disagreement_ref'], r['disagreement_cond'])
             half = (r['switched_half1'] + r['switched_half2']) / 2
             noisy = cb if r['disagreement_cond'] >= r['disagreement_ref'] else ra
@@ -840,20 +1195,51 @@ def _split_readings(split, ok, ref, cond, others, folder, stratum_of=None, off_a
                             f'switch the same way on both halves ({r["switched_both_halves"]:.1%}; {half:.1%} on a half): '
                             f'the switches that reproduce on both halves are the part beyond that noise, beside the per-half or '
                             'full-map fraction')
-    if rows:
+    series = list(dict.fromkeys([ref, cond, *others]))
+    one = {c: [s.name for s in ok if s.condition == c and s.name in vals] for c in series}
+    extra = []
+    if len(series) >= 3 and all(len(v) == 1 for v in one.values()):
+        for i, ca in enumerate(series[1:], 1):
+            for cb in series[i + 1:]:
+                a, b = _halves(split, one[ca][0]), _halves(split, one[cb][0])
+                r = None if a is None or b is None else _split_switch(
+                    a, b, [*(off_axis or {}).get(one[ca][0], ()), *(off_axis or {}).get(one[cb][0], ())])
+                if r is not None:
+                    extra.append({'condition': cb, 'reference_condition': ca, 'stratum': '',
+                                  'sample_reference': one[ca][0], 'sample_condition': one[cb][0], **r})
+    if rows or extra:
         path = folder / 'split_switching.tsv'
         with path.open('w', newline='') as handle:
-            w = csv.DictWriter(handle, fieldnames=list(rows[0]), delimiter='\t')
+            w = csv.DictWriter(handle, fieldnames=list((rows or extra)[0]), delimiter='\t')
             w.writeheader()
-            w.writerows({k: (f'{v:.6g}' if isinstance(v, float) else v) for k, v in r.items()} for r in rows)
+            w.writerows({k: (f'{v:.6g}' if isinstance(v, float) else v) for k, v in r.items()} for r in rows + extra)
+    if rows:
         lines.append('Switches on split halves (one map each side, or the maps of one stratum): ' + '; '.join(
             f"{r['sample_condition']} vs {r['sample_reference']}: {r['switched_half1']:.1%} / {r['switched_half2']:.1%} of bins switch on half 1 / "
             f"half 2, {r['switch_agreement']:.0%} of them the same way on both halves ({r['switched_both_halves']:.1%} "
             f"of bins; own sign disagreement {r['sample_reference']} {r['disagreement_ref']:.1%}, "
             f"{r['sample_condition']} {r['disagreement_cond']:.1%})" + _off_axis_text(r) for r in rows)
             + f'. Table: {path}')
+    if extra:
+        lines.append(_other_pairs_text(extra, series) + f' Table: {path}')
     lines += [f'Split-half noise: {w}.' for w in warn]
-    return lines, rows, warn
+    return lines, rows + extra, warn
+
+
+def _other_pairs_text(extra, series):
+    """One sentence on the split switching between the other conditions (rows of _split_readings with another
+    reference_condition): every pair up to three, else the pairs next to each other in call order and the pair with
+    the most switches on both halves."""
+    nxt = {(a, b) for a, b in zip(series[1:], series[2:])}
+    top = max(extra, key=lambda r: r['switched_both_halves'])
+    shown = extra if len(extra) <= 3 else [r for r in extra if (r['reference_condition'], r['condition']) in nxt
+                                            or r is top]
+    return ('Between the other conditions (one split map each; ' + ('every pair' if shown is extra else
+            f'the pairs next to each other in call order and the one with the most switches, of {len(extra)}')
+            + '): ' + '; '.join(
+                f"{r['condition']} vs {r['reference_condition']} {r['switched_both_halves']:.1%} of bins switch the same "
+                f"way on both halves (own sign disagreement {r['disagreement_ref']:.1%}, {r['disagreement_cond']:.1%})"
+                for r in shown) + f'; most switches: {top["condition"]} vs {top["reference_condition"]}.')
 
 
 def _off_axis_text(r):
@@ -1153,6 +1539,54 @@ def _placements(rows, ref, others):
     return out
 
 
+def _placement_line(rows, ref, cond, keys):
+    """Each {cond} sample against the range of the {ref} samples, per reading in `keys` (values.tsv): how many sit below
+    the lowest, inside, or above the highest. With registered strata the range is that of the {ref} samples of the
+    sample's own stratum (a cohort or batch moves the value too, so the range of every stratum together is wider than
+    any one of them); the count against the range of every {ref} sample together is given beside it where it differs.
+    '' when no reading has values on both sides."""
+    strat = lambda r: str(r.get('stratum') or '')
+    by_stratum = any(strat(r) for r in rows if r['condition'] in (ref, cond))
+    parts = []
+    for key in keys:
+        refs = [(strat(r), _f(r.get(key))) for r in rows if r['condition'] == ref and _f(r.get(key)) is not None]
+        mine = [(strat(r), _f(r.get(key))) for r in rows if r['condition'] == cond and _f(r.get(key)) is not None]
+        if not refs or not mine:
+            continue
+
+        def place(pairs, pool):
+            n = {'below': 0, 'within': 0, 'above': 0, 'none': 0}
+            for st, v in pairs:
+                rv = [x for t, x in pool if t == st] if by_stratum else [x for _, x in pool]
+                n['none' if not rv else 'below' if v < min(rv) else 'above' if v > max(rv) else 'within'] += 1
+            return n
+        n = place(mine, refs)
+        text = f'{key} {n["below"]} of {len(mine)} below, {n["within"]} within, {n["above"]} above'
+        if n['none']:
+            text += f', {n["none"]} with no {ref} sample in its stratum'
+        if by_stratum:
+            per = []
+            for st in sorted({t for t, _ in mine}, key=lambda t: (len(t), t)):
+                rv = [x for t, x in refs if t == st]
+                m = [(t, v) for t, v in mine if t == st]
+                if rv:
+                    k = place(m, refs)
+                    per.append(f'stratum {st or "none"}: {k["below"]} of {len(m)} below the range {_fmt(min(rv), 3)} to '
+                               f'{_fmt(max(rv), 3)}')
+            text += ' (' + '; '.join(per) + ')' if per else ''
+            whole = {'below': sum(v < min(x for _, x in refs) for _, v in mine),
+                     'above': sum(v > max(x for _, x in refs) for _, v in mine)}
+            if (whole['below'], whole['above']) != (n['below'], n['above']):
+                text += (f'; against every {ref} sample together {whole["below"]} below and {whole["above"]} above '
+                         f'(range {_fmt(min(x for _, x in refs), 3)} to {_fmt(max(x for _, x in refs), 3)})')
+        parts.append(text)
+    if not parts:
+        return ''
+    return (f'- Each {cond} sample against the range of the {ref} samples'
+            + (' of its own registered stratum (values.tsv; a stratum moves the value too): ' if by_stratum else
+               ' (values.tsv): ') + '; '.join(parts) + '.')
+
+
 # each registered pair is one map a side, so no pair has an interval; the other pairs' changes give the scale
 # beside a pair near 0, so every pair is listed up to PAIRS_LISTED (then the pairs that turn and the two nearest 0)
 PAIRS_LISTED = 8
@@ -1299,21 +1733,12 @@ def _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows
                f'; {r0.get("test")}, smallest p {_fmt(r0.get("p_floor"), 3)}. Each p below is that test over the units.')
     L = ['## For your answer', '', design, '']
 
-    # concordance: retention by starting class, the replicate-consistent switch beside it
+    # concordance: the switching on the condition means with its criterion on these data (each sample against the
+    # reference samples, the reference samples among themselves beside it)
     sw = [r for r in _switching(results, cond, ref, []) if r['condition'] == cond]
-    L.append(f'**concordance**: which bins switch between A and B ({ref} -> {cond}; a bin is A or B in a condition when '
-             'all its samples agree, mixed otherwise)')
+    L.append(f'**concordance**: which bins switch between A and B ({ref} -> {cond})')
     if sw:
-        r = sw[0]
-        L.append(f'- Main reading, retention by starting class. Of the {_count(r.get("n_start_A"))} bins A in {ref}: {_pct(r.get("A_retained"))} stay A, '
-                 f'{_pct(r.get("A_to_B"))} become B, {_pct(r.get("A_to_mixed"))} mixed. Of the '
-                 f'{_count(r.get("n_start_B"))} bins B: {_pct(r.get("B_retained"))} stay B, {_pct(r.get("B_to_A"))} '
-                 f'become A, {_pct(r.get("B_to_mixed"))} mixed.')
-        L.append(f'- Beside it, switches every sample shows: among the {_count(r.get("consistent_bins"))} bins whose samples '
-                 f'agree in both conditions {_pct(r.get("switched_consistent"))} switch (with many samples few bins pass, '
-                 'so a small share here does not mean that no bin switched); mixed share '
-                 f'{ref} {_pct(r.get("mixed_share_reference"))}, {cond} {_pct(r.get("mixed_share_condition"))}. The '
-                 'per-sample switched fractions include the sign noise of bins with E1 near 0; these do not.')
+        L += _class_rule_lines(results, rows, comparisons, sw, ref, cond)
         axis = _axis_direction(results, gene_axis, sw, ref, forks)
         if axis:
             L.append(axis)
@@ -1323,16 +1748,29 @@ def _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows
     corr = _e1_correlation_line(results, ref, cond, [r['sample'] for r in rows])
     beside = (f'mean r of E1 with the {ref} samples, {cond} minus {ref}: '
               f'{_reading(comparisons.get("r_to_ref_samples"), cond)}')
-    L.append(f'- Track similarity: {corr[0][:-1]}. Beside it, the {beside}.' if corr else
-             f'- Track similarity: {beside}.')
+    cross = {c: [(x['sample'], _f(x.get('n_ref_other_stratum')), _f(x.get('n_ref_compared'))) for x in rows
+                 if x['condition'] == c] for c in (ref, cond)}
+    if any(n for c in cross.values() for _, n, _ in c):
+        # the mean of each sample is over the reference samples it is compared with; some sit in another registered
+        # stratum, and the two sides can hold different shares of such pairs
+        beside += ('; of the sample pairs these means are taken over, those across registered strata: '
+                   + ', '.join(f'{c} {_count(sum(n or 0 for _, n, _ in v))} of {_count(sum(m or 0 for _, _, m in v))}'
+                               for c, v in cross.items())
+                   + ' (per sample n_ref_other_stratum in values.tsv; the r by stratum before it gives the pairs apart)')
+    L.append((f'- Track similarity: {corr[0][:-1]}. ' if corr else '- Track similarity: ')
+             + (f'Beside it, the {beside}.' if corr else f'{beside}.'))
     placed = _conditions_r_line(results['concordance'], ref, cond, others)
     if placed:
         L.append(placed)
+    alike = _alike_line(results['concordance'], [ref, cond, *others])
+    if alike:
+        L.append(alike)
     L.append('')
 
     # noise_floor: split halves, when run
-    mine = [r for r in split_rows if r['condition'] == cond]
-    if mine or split_warn:
+    mine = [r for r in split_rows if r['condition'] == cond and r.get('reference_condition', ref) == ref]
+    extra = [r for r in split_rows if r.get('reference_condition', ref) != ref]
+    if mine or split_warn or extra:
         L.append('**noise_floor**: sign disagreement from one map\'s own sampling noise (reads halved at random)')
         for r in mine:
             L.append(f'- {r["sample_condition"]} vs {r["sample_reference"]}: {_pct(r["switched_both_halves"])} of bins '
@@ -1340,6 +1778,8 @@ def _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows
                      f'{r["sample_reference"]} {_pct(r["disagreement_ref"])}, {r["sample_condition"]} '
                      f'{_pct(r["disagreement_cond"])}' + _off_axis_text(r) + '.')
         L += [f'- {w[0].upper() + w[1:]}.' for w in split_warn]
+        if extra:
+            L.append('- ' + _other_pairs_text(extra, list(dict.fromkeys([ref, cond, *others]))) + ' split_switching.tsv.')
         L.append('')
 
     # strength: two questions, one row each (a decision point: class_set). One class set for every sample, chosen by
@@ -1386,6 +1826,9 @@ def _answer(params, results, rows, comparisons, ref, cond, gene_axis, split_rows
                                'not settle it; say which axis each conclusion uses',
                         unit='readings', items=['strength_own', 'strength_own_gene_axis']))
             L.append(line + '.')
+    placed = _placement_line(rows, ref, cond, [rows_of[x][0] for x in order])
+    if placed:
+        L.append(placed)
     signs = {k: _sign_of(comparisons.get(k), cond) for k, _ in main_keys}
     if 'strength_heldout' in comparisons:
         signs['strength_heldout'] = _sign_of(comparisons.get('strength_heldout'), cond)
@@ -1531,7 +1974,7 @@ def _axis_direction(results, gene_axis, sw, ref, forks=None):
         axes.append(short)
     if not parts:
         return ''
-    main = f'axis used {_counts(*a)} bins; beside it, '
+    main = f'switches every sample shows, axis used {_counts(*a)} bins; beside it, '
     counts.insert(0, a)
     if not any(x[0] or x[1] for x in counts):
         return f'- No bin switches on any axis: {main}{"; ".join(parts)}.'

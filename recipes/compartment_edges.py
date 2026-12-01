@@ -32,50 +32,15 @@ another length; the rotation keeps each object's own shape.
 
 Outputs: objects.tsv (one row per object), sets.tsv (one row per set: the summary), pairs.tsv (set against set)."""
 import gzip
-import re
 
 import numpy as np
 import pandas as pd
 from scipy.stats import fisher_exact
 
 from _hic import Timer, _bare, read_job, write_result
+from _tracks import ab_class, read_class_track
 
 TAIL = 0.025
-
-
-def read_table(path, column):
-    """chrom start end value from a headed table (value = column) or a headerless BED (value = 4th field)."""
-    opener = gzip.open if str(path).endswith('.gz') else open
-    with opener(path, 'rt') as fh:
-        first = fh.readline()
-    head = first.rstrip('\n').split('\t')
-    if 'chrom' in head and 'start' in head:
-        t = pd.read_csv(path, sep='\t')
-        if column not in t.columns:
-            raise ValueError(f'track {path}: no column {column!r} (has {list(t.columns)}); set track_column')
-        t = t[['chrom', 'start', 'end', column]].rename(columns={column: 'value'})
-    else:
-        t = pd.read_csv(path, sep='\t', header=None, comment='#', usecols=[0, 1, 2, 3],
-                        names=['chrom', 'start', 'end', 'value'], keep_default_na=False)
-    t['chrom'] = t.chrom.astype(str)
-    t['start'] = t.start.astype(np.int64)
-    t['end'] = t.end.astype(np.int64)
-    return t
-
-
-def class_of(values):
-    """+1 (A), -1 (B), 0 (no class) per row."""
-    num = pd.to_numeric(values, errors='coerce')
-    text = values.astype(str).str.strip()
-    missing = text.isin(['', 'nan', 'NaN', 'NA', 'None', '.'])
-    if num.notna().any() and (num.notna() | missing).all():
-        v = num.to_numpy(float)
-        return np.where(v > 0, 1, np.where(v < 0, -1, 0)).astype(np.int8)
-    out = []
-    for x in values.astype(str):
-        tail = re.sub(r'\d+$', '', x.strip())[-1:].upper()
-        out.append(1 if tail == 'A' else -1 if tail == 'B' else 0)
-    return np.array(out, dtype=np.int8)
 
 
 def read_objects(path):
@@ -155,8 +120,8 @@ def main():
                              f'({", ".join(x["label"] for x in track_in)}): give one (result.table(sample)) or a '
                              'compartment_baseline result')
         track_in = track_in[0]['path']
-    track = read_table(track_in, p['track_column'])
-    track['cls'] = class_of(track.value)
+    track = read_class_track(track_in, p['track_column'])
+    track['cls'] = ab_class(track.value)
     track['bare'] = track.chrom.map(_bare)
     cond = None
     cond_in = job['inputs'].get('condition_track')
@@ -165,8 +130,8 @@ def main():
             raise ValueError('condition_track: give one track')
         cond_in = cond_in[0]['path']
     if cond_in:
-        c = read_table(cond_in, p['track_column'])
-        c['cls2'] = class_of(c.value)
+        c = read_class_track(cond_in, p['track_column'])
+        c['cls2'] = ab_class(c.value)
         c['bare'] = c.chrom.map(_bare)
         track = track.merge(c[['bare', 'start', 'end', 'cls2']], on=['bare', 'start', 'end'], how='left')
         track['cls2'] = track.cls2.fillna(0).astype(np.int8)

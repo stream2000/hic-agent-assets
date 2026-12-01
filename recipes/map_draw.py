@@ -8,7 +8,8 @@ computes them from map_depth), seed, weight (the source weight column whose bala
 Each chromosome's cis block is thinned binomially to targets[chrom] in expectation (cooltools sample, exact=False,
 frac = target / source capped at 1, one numpy legacy stream seeded once: _maps.draw_cis, scope chromosome_cis); trans pixels and chromosomes without a target are left out. The drawn map is ICE-balanced on cis
 into `weight` with the settings recorded on the source weight column (mad_max, min_nnz, ignore_diags, ...;
-_maps.balance_like with cis_only). Basis: Yardimci et al. 2019 (Genome Biol 20:57,
+_maps.balance_like with cis_only), each chromosome's pixels held in memory (_split._in_memory_cis: cooler 0.9.3's
+passes repeated, the same weights bit for bit; cooler reads them from disk at every pass, minutes on a thinned map). Basis: Yardimci et al. 2019 (Genome Biol 20:57,
 match sequencing depth before comparing maps); one draw, seed 0, when compared depths differ.
 
 Outputs: the drawn cooler (file `cool`) and draws.tsv (per chromosome: source, target, realized contacts)."""
@@ -19,6 +20,7 @@ import pandas as pd
 
 from _hic import Timer, read_job, weight_attrs, write_result
 from _maps import balance_like, draw_cis
+from _split import _in_memory_cis
 
 # cooltools sample logs 'fallback to serial implementation' at INFO once per chromosome, which hid the job's own lines
 logging.getLogger().setLevel(logging.WARNING)
@@ -39,7 +41,8 @@ def main():
     counts = draw_cis(clr, chroms, targets, int(p.get('seed', 0)), path, out / 'tmp')
     weight = str(p.get('weight') or 'weight')
     attrs = weight_attrs(clr, weight) if weight in clr.bins().columns else {}
-    kw, converged = balance_like(path, attrs, 2000, cis_only=True)
+    with _in_memory_cis():
+        kw, converged = balance_like(path, attrs, 2000, cis_only=True)
     rows = [dict(chrom=c, seed=int(p.get('seed', 0)), **v) for c, v in counts.items()]
     pd.DataFrame(rows).to_csv(out / 'draws.tsv', sep='\t', index=False)
     notes = []

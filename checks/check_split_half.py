@@ -58,6 +58,10 @@ def main():
     full = distance[distance.band == 'all'].iloc[0]
     assert np.isclose(full.heldout_strength, split.heldout_strength, rtol=1e-5), (full, split)
     assert len(distance) == 4, distance
+    # a band with no pixel (this map has none beyond 1 Mb) has no held-out strength and says why
+    far = distance[distance.band == '10Mb-'].iloc[0]
+    assert np.isnan(far.heldout_strength) and 'AB_count 0' in far.not_evaluable, far
+    assert not isinstance(full.not_evaluable, str), full
     for name in ('half1', 'half2'):
         attrs = weight_attrs(cooler.Cooler(result['files'][name]))
         assert attrs['cis_only'], attrs

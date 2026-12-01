@@ -35,3 +35,14 @@ assert np.isnan(classes.loc['chr1', 'strength_product'])
 assert np.isfinite(classes.loc['chr2', 'strength_product'])
 assert np.isfinite(result_table(result, 'strength').iloc[0].strength)
 assert any('chr1' in note and 'A–B' in note for note in result['notes'])
+
+# a decade band with no pixel (this 24 kb map has none beyond 1 Mb) has no strength, and its row says why
+# (not_evaluable), so the across reading of the bands reads it as empty by definition, not as a value not found
+bands = result_table(result, 'strength_by_distance').set_index('band')
+for band in ('all', '0-1Mb'):
+    assert np.isfinite(bands.loc[band, 'strength']) and not isinstance(bands.loc[band, 'not_evaluable'], str), bands
+for band in ('1Mb-10Mb', '10Mb-'):
+    assert np.isnan(bands.loc[band, 'strength']), bands
+    assert 'A-B corner pixels' in bands.loc[band, 'not_evaluable'] and 'AB_count 0' in bands.loc[band, 'not_evaluable']
+extent = result_table(result, 'strength_by_extent')
+assert 'not_evaluable' in extent.columns

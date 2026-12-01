@@ -10,7 +10,6 @@ says: >-
   percentage and the median raw percentage go to compare.
 read_first:
   - 'The corrected OCI is relative within each chromosome and neighbourhood: a genome-wide shift of distal contacts shows only in the summary (distal_percent), not in the track.'
-  - 'With the default scope distal_percent is the map''s trans share, which also rises with random ligation (library quality), not only with chromatin opening.'
 per: sample
 recipe: oci.py
 image: custardpy-3.6.1
@@ -23,6 +22,9 @@ readings:
   main: {column: distal_percent, answers: 'the map''s pooled distal percentage (summed distal over local plus distal, kept bins), compared over replicates of similar library quality: with the default scope it is the trans share, which random ligation also raises. Where distal contacts change along the genome is the corrected per-bin track (track.tsv ratio)'}
   beside:
     - {column: median_raw_ratio, answers: 'the median of the per-bin raw percentage: each bin counts once, so bins with many contacts weigh no more than others', differs_by: 'pooled over contacts or the median over bins'}
+refuse:
+  - when: 'distal_scope == cis and local_distance_bp == None'
+    say: 'distal_scope=cis needs local_distance_bp (the distance from which cis contacts are distal; the default null is for distal_scope=genome): pass local_distance_bp=20000000 (Chandra et al. 2015 Fig. S1E-F, the cis variant), another distance in bp, or distal_scope=genome'
 cost: {cores: 1, minutes_per_sample_100kb: 2}
 parameters:
   resolution: {default: 200000, type: int, level: question, source: 'Chandra et al. 2015 Supplemental Information p. 2, Calculation of OCI: windows of 200 kb (part of the index''s definition)'}
@@ -44,7 +46,6 @@ parameters:
   smoothing_bp: {default: 20000000, type: int, level: convention, source: 'Chandra et al. 2015 Supplemental Information p. 2: smoothing subtraction quantitation with a 20 Mb window (SeqMonk SmoothingSubtractionQuantitation); the mean of finite values within +-10 Mb; 0 turns it off'}
 limits:
   - Computed on fixed map bins from raw pixel counts, not SeqMonk's read-level rolling windows; the median and smoothing corrections are applied as the paper describes.
-  - The paper's removal of extreme windows has no published threshold, so no cap is applied by default.
 sources:
   - Chandra T. et al. 2015, Cell Rep 10:471-483 (open chromatin index, Supplemental Information p. 2)
   - SeqMonk (Babraham Bioinformatics) HiCCisTransQuantitation and SmoothingSubtractionQuantitation, commit 11e720b9

@@ -5,17 +5,19 @@ Inputs: map (cooler URI at `resolution`); domains: an interval table that does n
 _domains.py). Params: resolution, chroms, view (arms | chrom), weight, ignore_diags.
 
 Per pair: within one view
-region, consecutive domains in start order; the balanced map of the region divided by the cooltools cis expected of
-that region (balanced.avg, smooth off) at the pixel's diagonal, pixels with j - i >= ignore_diags, mean of the finite
-values. Summary: the equal-weight mean over the pairs (each block once) and, beside it, the pooled mean (all blocks'
+region, consecutive domains in start order; the balanced map of the region divided by the cis expected of that region
+(cooltools expected_cis balanced.avg, smooth off, from the same pixels: _domains.diagonal_expected) at the pixel's
+diagonal, pixels with j - i >= ignore_diags, mean of the finite
+values (the map's zeros counted; summed from the chromosome's pixels read once, _domains.chrom_blocks and block_oe, equal to the dense
+matrix's). Summary: the equal-weight mean over the pairs (each block once) and, beside it, the pooled mean (all blocks'
 finite pixels together, each pixel once).
 
 Outputs: pairs.tsv (chrom start1 end1 start2 end2 region adjacent_domain_oe n_valid), summary.tsv (one row)."""
-import cooltools
+import cooler
 import numpy as np
 import pandas as pd
 
-from _domains import bin_span, expected_curve, nested, prepare
+from _domains import bin_span, chrom_blocks, nested, prepare
 from _hic import Timer, read_job, write_result
 
 
@@ -28,29 +30,22 @@ def main():
         raise ValueError('the domains overlap or nest (Arrowhead calls do), so "adjacent" is not defined; give a tiling '
                          '(reference_boundaries domains, or a boundary table) or non-overlapping intervals')
     size, ig = int(clr.binsize), int(p['ignore_diags'])
-    exp = cooltools.expected_cis(clr, view_df=view, ignore_diags=ig, smooth=False, clr_weight_name=p['weight'],
-                                 nproc=int(job.get('nproc', 1)))
+    def pairs(region):
+        return list(dom[dom.region == region].sort_values('start').itertuples())
+
+    def blocks_of(region, r0):
+        doms = pairs(region.name)
+        return [(bin_span(a.start, a.end, size, r0), bin_span(b.start, b.end, size, r0)) for a, b in zip(doms, doms[1:])]
+
     rows, pooled_sum, pooled_n = [], 0.0, 0
-    for region in view.itertuples():
-        mine = dom[dom.region == region.name].sort_values('start')
-        if len(mine) < 2:
-            continue
-        r0 = region.start // size
-        M = clr.matrix(balance=p['weight']).fetch((region.chrom, region.start, region.end))
-        e = expected_curve(exp, region.name, M.shape[0])
-        doms = list(mine.itertuples())
-        for a, b in zip(doms, doms[1:]):
-            lo1, hi1 = bin_span(a.start, a.end, size, r0)
-            lo2, hi2 = bin_span(b.start, b.end, size, r0)
-            i, j = np.meshgrid(np.arange(lo1, hi1), np.arange(lo2, hi2), indexing='ij')
-            d = j - i
-            with np.errstate(invalid='ignore', divide='ignore'):
-                oe = np.where(d >= ig, M[lo1:hi1, lo2:hi2] / e[np.abs(d)], np.nan)
-            f = oe[np.isfinite(oe)]
-            pooled_sum += float(f.sum())
-            pooled_n += int(f.size)
-            rows.append((a.chrom, int(a.start), int(a.end), int(b.start), int(b.end), region.name,
-                         float(f.mean()) if f.size else np.nan, int(f.size)))
+    for _, _, sums in chrom_blocks(clr, chroms, view, p['weight'], ig, blocks_of):
+        for region, blocks in sums.items():
+            doms = pairs(region)
+            for (a, b), (total, count) in zip(zip(doms, doms[1:]), blocks):
+                pooled_sum += total
+                pooled_n += count
+                rows.append((a.chrom, int(a.start), int(a.end), int(b.start), int(b.end), region,
+                             total / count if count else np.nan, count))
     res = pd.DataFrame(rows, columns=['chrom', 'start1', 'end1', 'start2', 'end2', 'region', 'adjacent_domain_oe',
                                       'n_valid'])
     if not len(res):
@@ -67,8 +62,9 @@ def main():
         notes.append(f'{len(res) - v.size} of {len(res)} adjacent pairs have no finite O/E pixel')
     facts.update({'ignore_diags': ig, 'seconds': timer.seconds(),
                   'pairs': 'consecutive domains in start order within one view region (a gap between them is allowed)',
-                  'tool': f'cooltools {cooltools.__version__} expected_cis ({facts["view"]} view, balanced.avg, smooth '
-                          'off); dense O/E blocks with numpy'})
+                  'tool': f'cooler {cooler.__version__} pixels read once per chromosome; cis expected as cooltools '
+                          f'expected_cis ({facts["view"]} view, balanced.avg, smooth off; _domains.diagonal_expected); '
+                          'O/E block sums (_domains.block_oe)'})
     write_result(job, tables={'summary': out / 'summary.tsv', 'pairs': out / 'pairs.tsv'}, facts=facts, notes=notes)
 
 

@@ -52,7 +52,6 @@ parameters:
     source: compartment_baseline output
     decision: 'Which classes decide the A-A, B-B and A-B pixels is set by the classes input: a fork the data do not settle. Under one condition''s classes a change can come from where the classes of the two conditions differ; give the reference''s and the condition''s class tracks together (classes={name: track}), and a track pooled over both where possible, and read a direction that holds under each (classes_from rows) as the reading; say which track a claim uses.'
 limits:
-  - The per-map O/E removes depth and the distance decay but not copy-number changes along a chromosome.
   - The condition means weight every map the same; a deep and a shallow map count alike.
 sources:
   - Johnstone S.E. et al. 2020, Cell 182:1474-1489, Fig. 2C and S4 (chr1 tumour/normal log2 fold change read with normal and tumour classes)

@@ -101,6 +101,30 @@ def is_autosome(name):
     return bare.isdigit() and int(bare) <= AUTOSOME_LIMIT
 
 
+def _roman(n):
+    out = ''
+    for value, letters in ((10, 'X'), (9, 'IX'), (5, 'V'), (4, 'IV'), (1, 'I')):
+        while n >= value:
+            out, n = out + letters, n - value
+    return out
+
+
+ROMAN_NUMERALS = {_roman(i): i for i in range(1, 31)}
+ARM_NAME = re.compile(r'\d+[LR]')   # a numbered chromosome arm named as a chromosome (Drosophila 2L, 3R)
+
+
+def autosome_names(names):
+    """The autosomes among a map's chromosome names: numbers up to AUTOSOME_LIMIT, numbered arms (2L, 3R), and, on a
+    map that names its chromosomes in roman numerals (I and II among them), each numeral; X is the tenth autosome
+    there only when IX or XI is also a name (I..XVI), and the X chromosome otherwise (I..V with X)."""
+    bare = {n: _unphased(n).upper() for n in names}
+    numerals = {ROMAN_NUMERALS[b] for b in bare.values() if b in ROMAN_NUMERALS}
+    roman = {1, 2} <= numerals
+    tenth = roman and bool({9, 11} & numerals)
+    return {n for n, b in bare.items()
+            if is_autosome(n) or ARM_NAME.fullmatch(b) or (roman and b in ROMAN_NUMERALS and (b != 'X' or tenth))}
+
+
 def select_chroms(clr, spec):
     """The chromosomes of `spec` the map has: 'all' (every chromosome of the map), 'autosomes', 'autosomes+X', 'all_nuclear' (no Y, no M), or a list."""
     names = list(clr.chromnames)
@@ -113,12 +137,13 @@ def select_chroms(clr, spec):
         if missing:
             raise ValueError(f'chromosomes {missing} are not in the map (it has {names[:30]})')
         return chosen
+    autosomes = autosome_names(names)
     if spec == 'autosomes':
-        chosen = [n for n in names if is_autosome(n)]
+        chosen = [n for n in names if n in autosomes]
     elif spec == 'autosomes+X':
-        chosen = [n for n in names if is_autosome(n) or _unphased(n) == 'X']
+        chosen = [n for n in names if n in autosomes or _unphased(n) == 'X']
     elif spec == 'all_nuclear':
-        chosen = [n for n in names if _bare(n) not in ('Y', 'MT', 'W') and (is_autosome(n) or _unphased(n) in ('X', 'Z'))]
+        chosen = [n for n in names if _bare(n) not in ('Y', 'MT', 'W') and (n in autosomes or _unphased(n) in ('X', 'Z'))]
     else:
         raise ValueError(f"chroms is 'all', 'autosomes', 'autosomes+X', 'all_nuclear' or a list, got {spec!r}")
     if not chosen and _NUCLEAR:
@@ -354,6 +379,8 @@ def prepare_weights(clr, weight, chroms, work, nproc=1, *, recover=True, cis_fal
        1000 iterations without the mask;
     3. when `cis_fallback`, per chromosome (cooler balance --cis-only), up to RETRY_MAX_ITERS iterations. The weight it
        stores is marked cis_only, so trans readings refuse it.
+    Every fit holds the pixels in memory (_split.in_memory_fits: cooler 0.9.3's genome-wide and cis-only passes
+    repeated, the same weights bit for bit; cooler reads every chunk from disk at every pass).
     With none converged the last usable attempt is kept. `scope='cis-only'` rebalances per chromosome whatever the
     stored weights are (used to give every compared map one balancing). The facts name the scope used (`scope`,
     `attempts`, `masked_chromosomes`, `cis_fallback`)."""
@@ -423,7 +450,9 @@ def prepare_weights(clr, weight, chroms, work, nproc=1, *, recover=True, cis_fal
             print(f'Rebalancing {weight!r} ({reason}): {attempt_scope} ICE, up to {settings["max_iters"]} iterations'
                   + (f', {", ".join(masked)} masked' if masked else '')
                   + (', starting from the stored weights' if warm else '') + '.', flush=True)
-            stats = balance_copy(fixed, nproc, column, x0=start if warm else None, **options)
+            from _split import in_memory_fits      # the same weights bit for bit, each pixel read from disk once
+            with in_memory_fits():
+                stats = balance_copy(fixed, nproc, column, x0=start if warm else None, **options)
             fixed = cooler.Cooler(str(copy))
             ok = usable(fixed.bins()[:][['chrom', column]], column)
             converged = bool(np.all(stats['converged']))
@@ -817,8 +846,11 @@ def _shared_chromosomes(inputs, chroms, out_path, notes):
                              f'{first.binsize} bp; the members of a pooled map need one bin size')
     if all(list(c.chromnames) == list(first.chromnames) and c.chromsizes.equals(first.chromsizes) for _, c in inputs[1:]):
         return inputs, None
+    # a member may name the chromosomes with or without chr ('1' beside 'chr1'): matched by name_map, its copy
+    # takes the first member's names
+    own = [name_map(first.chromnames, c.chromnames) for _, c in inputs]
     sizes = [c.chromsizes for _, c in inputs]
-    shared = [n for n in first.chromnames if all(n in s.index and int(s[n]) == int(sizes[0][n]) for s in sizes[1:])]
+    shared = [n for n in first.chromnames if all(n in o and int(s[o[n]]) == int(sizes[0][n]) for o, s in zip(own[1:], sizes[1:]))]
     wanted = select_chroms(first, chroms) if chroms not in (None, 'all') else list(first.chromnames)
     missing = [n for n in wanted if n not in shared]
     if chroms not in (None, 'all') and missing:
@@ -827,26 +859,38 @@ def _shared_chromosomes(inputs, chroms, out_path, notes):
     kept = [n for n in wanted if n in shared]
     if not kept:
         raise ValueError('the members of a pooled map share no chromosome at the same length')
-    for m, c in inputs:
-        order = [n for n in c.chromnames if n in kept]
+    for (m, c), o in zip(inputs, own):
+        back = {o[n]: n for n in kept}
+        order = [back[n] for n in c.chromnames if n in back]
         if order != kept:
             raise ValueError(f'{m["label"]} lists the shared chromosomes in another order than {inputs[0][0]["label"]}')
-    differ = sorted({n for _, c in inputs for n in c.chromnames} - set(shared))
+    renamed = [m['label'] for (m, c), o in zip(inputs, own) if any(o[n] != n for n in kept)]
+    differ = sorted({n for (_, c), o in zip(inputs, own) for n in c.chromnames} - {o[n] for o in own for n in shared})
     shown = ', '.join(differ[:12]) + (f' and {len(differ) - 12} more' if len(differ) > 12 else '')
-    notes.append(f'The members have different chromosome lists ({shown} not in every member at the same length); '
-                 f'the pooled map holds only the {len(kept)} ' + ('chosen ' if chroms not in (None, 'all') else '')
-                 + ('chromosome' if len(kept) == 1 else 'chromosomes')
-                 + ('' if chroms not in (None, 'all') else ' every member has') + '.')
-    print(notes[-1], flush=True)
+    said = []
+    if differ:
+        said.append(f'The members have different chromosome lists ({shown} not in every member at the same length); '
+                    f'the pooled map holds only the {len(kept)} ' + ('chosen ' if chroms not in (None, 'all') else '')
+                    + ('chromosome' if len(kept) == 1 else 'chromosomes')
+                    + ('' if chroms not in (None, 'all') else ' every member has') + '.')
+    if renamed:
+        said.append(f'{", ".join(renamed)} name the chromosomes otherwise than {inputs[0][0]["label"]} (with or without '
+                    'chr, equal lengths): each was read under its own names; the pooled map uses '
+                    f'{inputs[0][0]["label"]}\'s.')
+    notes += said
+    print(*said, sep='\n', flush=True)
     stage = Path(tempfile.mkdtemp(prefix='pool-', dir=Path(out_path).parent))
     import cooler
-    subset = [(m, cooler.Cooler(str(_chrom_subset(c, kept, stage / f'{i}.cool')))) for i, (m, c) in enumerate(inputs)]
+    subset = [(m, cooler.Cooler(str(_chrom_subset(c, [o[n] for n in kept], stage / f'{i}.cool',
+                                                  {o[n]: n for n in kept}))))
+              for i, ((m, c), o) in enumerate(zip(inputs, own))]
     return subset, stage
 
 
-def _chrom_subset(clr, kept, path):
+def _chrom_subset(clr, kept, path, rename=None):
     """A copy of `clr` with only the chromosomes `kept` (the map's own order): bins with every column and its attrs
-    (per-chromosome attrs such as converged and scale cut to the kept chromosomes), and the pixels among them."""
+    (per-chromosome attrs such as converged and scale cut to the kept chromosomes), and the pixels among them; with
+    `rename` ({own name: new name}) the copy names them so."""
     import cooler
     import h5py
     names = list(clr.chromnames)
@@ -870,7 +914,9 @@ def _chrom_subset(clr, kept, path):
                     yield pd.DataFrame({'bin1_id': b1[ok], 'bin2_id': b2[ok], 'count': f['pixels/count'][a:b][ok]})
 
     table = bins.loc[keep_bin].reset_index(drop=True)
-    table['chrom'] = pd.Categorical(table.chrom.astype(str), categories=kept, ordered=True)
+    rename = rename or {}
+    table['chrom'] = pd.Categorical(table.chrom.astype(str).map(lambda n: rename.get(n, n)),
+                                    categories=[rename.get(n, n) for n in kept], ordered=True)
     cooler.create_cooler(str(path), table, pixels(), ordered=True, symmetric_upper=clr.storage_mode == 'symmetric-upper',
                          dtypes={'count': clr.pixels()[:1]['count'].dtype}, h5opts={}, assembly=clr.info.get('genome-assembly'))
     with clr.open('r') as source, h5py.File(path, 'r+') as dest:

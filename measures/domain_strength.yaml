@@ -11,7 +11,7 @@ says: >-
   value. Beside it, from the same job: the pooled mean of all the domains' pixels (a long domain weighs by its pixels)
   and Krijger's domain score (the share of a domain's balanced cis contacts that stay inside it, no expected; the
   domain_score measure's value on the same domains). The domains are given: an interval table (reference_boundaries domains, TAD calls), or a boundary table
-  (reference_boundaries boundaries, one sample's insulation_track) whose adjacent starts within a region bound them.
+  (reference_boundaries boundaries, one sample's insulation_track) whose adjacent starts within a region bound them. A domain covers every bin it overlaps (from the bin holding its start to the bin holding its last base), so an interval off the bin grid gains up to a bin at each end; from a boundary table, a domain runs from one boundary bin's start to the next boundary's start, so it holds its left boundary bin and not its right one.
   Per-sample values on the same domains; compare conditions with hicrun.compare, and each
   domain between conditions with object_change.
 readings:

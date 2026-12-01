@@ -54,11 +54,12 @@ def chroms_of(clr, spec):
 def read_bedpe(path):
     """The first six columns of a BEDPE file as chrom1..end2. Lines starting with '#' and header lines (a second field
     that is not an integer) are skipped, so Juicer's merged_loops.bedpe, a headed table or a plain BEDPE all read."""
-    rows = []
+    rows, lines = [], 0
     with open(path) as fh:
         for line in fh:
             if not line.strip() or line.startswith('#'):
                 continue
+            lines += 1
             f = line.rstrip('\n').split('\t')
             if len(f) < 6:
                 f = line.split()
@@ -66,6 +67,12 @@ def read_bedpe(path):
                 rows.append((f[0], int(float(f[1])), int(float(f[2])), f[3], int(float(f[4])), int(float(f[5]))))
             except (ValueError, IndexError):
                 continue
+    if not rows and lines <= 1:
+        # a header or nothing: a list with no loop (loop_calls writes its header only when the caller called none)
+        raise ValueError(f'{path} holds no loop (0 rows), so there is nothing to measure: a loop_calls result that '
+                         'called none at this depth and thresholds is a real 0 of calls, not an absence of loops. Give '
+                         'loops= a list that has loops: a registered loop set, or loop_calls on another map, at a '
+                         'coarser resolution= or at full depth')
     if not rows:
         raise ValueError(f'{path}: no BEDPE rows (six tab-separated columns chrom1 start1 end1 chrom2 start2 end2)')
     return pd.DataFrame(rows, columns=BEDPE)
@@ -349,6 +356,163 @@ def _map_worker(task):
                 mask=mask, mask_source=mask_source)
 
 
+def set_reading(values, ids):
+    """{sample: n, center_oe, center_oe_pixel, center_pixel_over_ring, center_over_donut} of every map over the loops
+    `ids` in the common support (centre finite in every map), summed as joint_pileup's summary sums them: observed over
+    expected at the centre pixels (the 3 x 3 window, the single centre pixel, its 8 neighbours; the donut over the loops
+    whose donut is finite in every map)."""
+    sub = values[values.feature_id.isin(set(ids))]
+    piv = sub.pivot_table(index='feature_id', columns='sample', values='center_oe', aggfunc='first')
+    support = piv.index[piv.notna().all(axis=1)]
+    donut = pd.Index([])
+    if 'donut_oe' in sub:
+        dpiv = sub.pivot_table(index='feature_id', columns='sample', values='donut_oe', aggfunc='first')
+        donut = dpiv.index[dpiv.notna().all(axis=1)].intersection(support)
+
+    def ratio(g, o, e):
+        if o not in g or not len(g):
+            return np.nan
+        den = g[e].sum()
+        return float(g[o].sum() / den) if den > 0 else np.nan
+
+    out = {}
+    for smp, g in sub.groupby('sample', sort=False):
+        g = g.set_index('feature_id')
+        k = g.loc[g.index.intersection(support)]
+        row = dict(n=int(len(k)), center_oe=ratio(k, 'center_obs', 'center_exp'),
+                   center_oe_pixel=ratio(k, 'pixel_obs', 'pixel_exp'), center_pixel_over_ring=np.nan,
+                   center_over_donut=np.nan)
+        ring = ratio(k, 'ring_obs', 'ring_exp')
+        if np.isfinite(row['center_oe_pixel']) and np.isfinite(ring) and ring > 0:
+            row['center_pixel_over_ring'] = row['center_oe_pixel'] / ring
+        d = g.loc[g.index.intersection(donut)]
+        dd = ratio(d, 'donut_obs', 'donut_exp')
+        if len(d) and np.isfinite(dd) and dd > 0:
+            row['center_over_donut'] = ratio(d, 'center_obs', 'center_exp') / dd
+        out[smp] = row
+    return out
+
+
+def _span(values):
+    lo, hi = min(values), max(values)
+    return f'{lo:.2f}' if round(lo, 2) == round(hi, 2) else f'{lo:.2f} to {hi:.2f}'
+
+
+def window_criterion(rows, by_class=None):
+    """The sentence for the Result's main section that says what the 3 x 3 centre (center_oe) and the single centre
+    pixel (center_oe_pixel) read on these maps, from each map's centre pixel over its 8 neighbours; with classes
+    (by_class: by_set rows of the named classes) also the classes where the pixel is below its neighbours in some map.
+    None without a centre window wider than one pixel."""
+    ratio = {r['sample']: r.get('center_pixel_over_ring') for r in rows}
+    ratio = {k: v for k, v in ratio.items() if v is not None and np.isfinite(v)}
+    if not ratio:
+        return None
+    below = sorted((k for k, v in ratio.items() if v < 1), key=ratio.get)
+    classes = []
+    if by_class is not None and 'center_pixel_over_ring' in by_class:
+        for c, g in by_class.groupby('loop_set', sort=False):
+            low = g[g.center_pixel_over_ring < 1].sort_values('center_pixel_over_ring')
+            if len(low):
+                classes.append(f'{c} (' + ', '.join(f'{r.sample} {r.center_pixel_over_ring:.2f}'
+                                                    for r in low.head(4).itertuples())
+                               + (f' and {len(low) - 4} more' if len(low) > 4 else '') + ')')
+    tail = ''
+    if classes:
+        tail = ('; by class, the pixel is below its 8 neighbours for ' + '; '.join(classes[:6])
+                + (f' and {len(classes) - 6} more classes' if len(classes) > 6 else '')
+                + ': for those classes the two windows read different things, report both')
+    if not below:
+        return (f'the centre pixel is the aggregate\'s peak in every map ({_span(ratio.values())}): center_oe_pixel and '
+                f'center_oe (3 x 3) read one dot; name the window with each number' + tail + '.')
+    names = ', '.join(f'{k} {ratio[k]:.2f}' for k in below[:6]) + (f' and {len(below) - 6} more' if len(below) > 6 else '')
+    if len(below) == len(ratio):
+        return (f'the centre pixel is below its 8 neighbours in every map ({names}): the contacts sit beside the called '
+                'pixel, not at it, so center_oe_pixel reads a point beside the focus and center_oe (3 x 3) the loop '
+                'within one bin of it. Read center_oe' + tail + '.')
+    return (f'in {len(below)} of {len(ratio)} maps the centre pixel is below its 8 neighbours ({names}): there the '
+            'contacts sit beside the called pixel, not at it, so the two read different things. center_oe_pixel asks '
+            'whether the called loop point changed, center_oe (3 x 3) whether the loop within one bin of it did; a '
+            'difference between these maps and the others mixes strength with where the contacts sit. Report both, '
+            'each with its window' + tail + '.')
+
+
+def set_intervals(values, chrom_of, ids, whole_ids=None):
+    """{sample: {center_oe_block_low/_high, center_oe_over_all, center_oe_over_all_block_low/_high}} of every map over
+    the loops `ids` in the common support (as set_reading), the chromosome blocks drawn with replacement
+    (_stats.block_interval): center_oe of the set, and center_oe of the set over center_oe of `whole_ids` (every loop of
+    the call) in the same draws. chrom_of: {feature_id: chromosome}."""
+    from _stats import block_interval
+
+    def support(fids):
+        sub = values[values.feature_id.isin(set(fids))]
+        piv = sub.pivot_table(index='feature_id', columns='sample', values='center_oe', aggfunc='first')
+        return set(piv.index[piv.notna().all(axis=1)])
+
+    def per_chrom(fids, smp):
+        g = values[(values['sample'] == smp) & values.feature_id.isin(fids)]
+        g = g.assign(chrom=g.feature_id.map(chrom_of))
+        return g.groupby('chrom')[['center_obs', 'center_exp']].sum()
+
+    keep = support(ids)
+    every = support(whole_ids) if whole_ids is not None else None
+    out = {}
+    for smp in values['sample'].unique():
+        own = per_chrom(keep, smp)
+        row = {}
+        iv = block_interval(own.values, lambda t: t[:, 0] / t[:, 1], blocks=list(own.index))
+        row['center_oe_block_low'], row['center_oe_block_high'] = iv['low'], iv['high']
+        if every is not None:
+            both = pd.concat([own, per_chrom(every, smp)], axis=1).fillna(0.0)
+            iv = block_interval(both.values, lambda t: (t[:, 0] / t[:, 1]) / (t[:, 2] / t[:, 3]), blocks=list(both.index))
+            row['center_oe_over_all'] = iv['estimate']
+            row['center_oe_over_all_block_low'], row['center_oe_over_all_block_high'] = iv['low'], iv['high']
+        out[smp] = row
+    return out
+
+
+def class_order(by_class, whole=None):
+    """The first sentence under the Result's main reading when classes are given: where each named class sits in each map: its center_oe
+    (3 x 3) against every loop of the call there (`whole`: the by_set rows of loop_set all), below or above it by the
+    chromosome-block interval of the class over every loop (center_oe_over_all), then the classes' order between them
+    and whether it is the same in every map. Read in the map before a change, a class below every loop was a weak set
+    of loops before it."""
+    every = {} if whole is None else dict(zip(whole['sample'], whole.center_oe))
+
+    def side(r):
+        lo, hi = r.get('center_oe_over_all_block_low'), r.get('center_oe_over_all_block_high')
+        if lo is None or hi is None or not (np.isfinite(lo) and np.isfinite(hi)):
+            w = every.get(r['sample'])
+            return '' if w is None or not np.isfinite(w) else \
+                ('below' if r['center_oe'] < w else 'above') + ' every loop (no interval: fewer than 3 chromosomes)'
+        return ('below' if hi < 1 else 'above' if lo > 1 else 'within the interval of') + ' every loop'
+
+    per_map, orders = [], {}
+    for smp, g in by_class.groupby('sample', sort=False):
+        g = g[np.isfinite(g.center_oe)].sort_values('center_oe')
+        if not len(g):
+            continue
+        w = every.get(smp)
+        parts = {}
+        for r in g.to_dict('records'):
+            parts.setdefault(side(r), []).append(f'{r["loop_set"]} {r["center_oe"]:.3g}')
+        said = '; '.join(f'{k}: {", ".join(v)}' if k else ', '.join(v) for k, v in parts.items())
+        per_map.append(f'{smp} (every loop {w:.3g}): {said}' if w is not None and np.isfinite(w) else f'{smp}: {said}')
+        orders.setdefault(' < '.join(g.loop_set), []).append(smp)
+    if not per_map:
+        return None
+    text = '; '.join(per_map[:8]) + (f'; and {len(per_map) - 8} more maps' if len(per_map) > 8 else '')
+    lead = (f'where each class sat against every loop of the call, map by map (center_oe 3 x 3; below or above by the '
+            f'chromosome-block interval of the class over every loop): {text}. Give it in the answer beside each '
+            'class\'s change: a class below every loop in the map before the change was a set of weaker loops before '
+            'it, one above, of stronger loops.')
+    if by_class.loop_set.nunique() == 1:
+        return lead
+    if len(orders) == 1:
+        return lead + f' The classes keep one order in every map: {next(iter(orders))}.'
+    return lead + ' Their order between them: ' + '; '.join(
+        f'{o} in {", ".join(m[:4])}{f" and {len(m) - 4} more" if len(m) > 4 else ""}' for o, m in orders.items()) + '.'
+
+
 def joint_pileup(maps, anchors, p, nproc=1, arms=None):
     """Pile up the same loops on every map with the common-centre support. `maps`: [{label, path, group}]; `anchors`: the
     measured loops (BEDPE + feature_id); p: chroms, weight, flank, center_window, min_diag, expected_value_col,
@@ -406,6 +570,12 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
     donut_obs = np.full((len(maps), n_loops), np.nan)
     donut_exp = np.full((len(maps), n_loops), np.nan)
     donut_values = np.full((len(maps), n_loops), np.nan)
+    # per loop, the single centre pixel and its 8 neighbours (center_window > 1): the summary's center_oe_pixel and
+    # center_pixel_over_ring are these summed over the eligible loops, so any subset (a class, a chromosome) reads the
+    # same way from values.tsv
+    near = slice(middle - 1, middle + 2)
+    pix = cw > 1
+    pixel_obs, pixel_exp, ring_obs, ring_exp = (np.full((len(maps), n_loops), np.nan) for _ in range(4))
     obs_sums = np.zeros((len(maps), width, width))
     exp_sums = np.zeros((len(maps), width, width))
     ctrl_obs = np.zeros(len(maps))
@@ -425,6 +595,11 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
             k = keep[sl]
             centre_obs[i, sl] = np.where(k, ob[:, c, c].sum(axis=(1, 2)), np.nan)
             centre_exp[i, sl] = np.where(k, ex[:, c, c].sum(axis=(1, 2)), np.nan)
+            if pix:
+                po, pe = ob[:, middle, middle], ex[:, middle, middle]
+                pixel_obs[i, sl], pixel_exp[i, sl] = np.where(k, po, np.nan), np.where(k, pe, np.nan)
+                ring_obs[i, sl] = np.where(k, ob[:, near, near].sum(axis=(1, 2)) - po, np.nan)
+                ring_exp[i, sl] = np.where(k, ex[:, near, near].sum(axis=(1, 2)) - pe, np.nan)
             if donut:
                 fin = np.isfinite(Si) & np.isfinite(ex) & ring
                 o = np.where(fin, ob, 0).sum(axis=(-2, -1))
@@ -444,37 +619,36 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
             ctrl_exp[i] = float(np.where(cuse, cex, 0).sum())
     rows = []
     for i, m in enumerate(maps):
-        valid = int(n_valid.sum())
-        loop_mean = float(np.where(keep, central[i].sum(axis=(1, 2)), 0).sum() / valid) if valid else np.nan
         e_sum = float(np.nansum(centre_exp[i][keep]))
         aggregate = float(np.nansum(centre_obs[i][keep]) / e_sum) if keep.any() and e_sum > 0 else np.nan
         row = dict(sample=m['label'], condition=m.get('group'), n_loops=int(n_loops), n_eligible=int(keep.sum()),
                    center_oe=aggregate,
-                   center_oe_median=float(np.median(centre[i][keep])) if keep.any() else np.nan,
-                   center_oe_loop_mean=loop_mean)
+                   center_oe_median=float(np.median(centre[i][keep])) if keep.any() else np.nan)
+        if cw > 1:      # the single centre pixel of the same loops, aggregated the same way (Juicer APA's centre)
+            e_mid = exp_sums[i][middle, middle]
+            row['center_oe_pixel'] = float(obs_sums[i][middle, middle] / e_mid) if keep.any() and e_mid > 0 else np.nan
+            # the centre pixel over its 8 neighbours (each aggregated the same way): above 1 the called pixel holds the
+            # aggregate's peak; below 1 the contacts sit beside it
+            o8 = obs_sums[i][near, near].sum() - obs_sums[i][middle, middle]
+            e8 = exp_sums[i][near, near].sum() - e_mid
+            row['center_pixel_over_ring'] = (row['center_oe_pixel'] / float(o8 / e8)
+                                             if keep.any() and e8 > 0 and o8 > 0 else np.nan)
         if controls is not None:
             control = float(ctrl_obs[i] / ctrl_exp[i]) if ctrl_exp[i] > 0 else np.nan
-            plain = float(ctrl_sum[i].sum() / ctrl_valid.sum()) if ctrl_valid.sum() else np.nan
             row.update(center_oe_shifted_control=control,
                        center_oe_over_shifted_control=aggregate / control if control else np.nan,
-                       n_control_eligible=ctrl_eligible, center_oe_shifted_control_loop_mean=plain,
-                       center_oe_over_shifted_control_loop_mean=loop_mean / plain if plain else np.nan)
+                       n_control_eligible=ctrl_eligible)
         if p.get('donut'):
             both = keep & np.isfinite(donut_values).all(axis=0) if donut else np.zeros(n_loops, bool)
             if both.any():
                 d_agg = float(donut_obs[i][both].sum() / donut_exp[i][both].sum())
                 c_agg = float(centre_obs[i][both].sum() / centre_exp[i][both].sum())
                 ratio = centre[i][both] / donut_values[i][both]
-                ring_mean = donut_values[i][both].mean()
-                row.update(donut_oe=d_agg, donut_oe_loop_mean=float(ring_mean),
-                           center_over_donut=c_agg / d_agg if d_agg > 0 else np.nan,
+                row.update(donut_oe=d_agg, center_over_donut=c_agg / d_agg if d_agg > 0 else np.nan,
                            center_over_donut_median=float(np.median(ratio[np.isfinite(ratio)]))
-                           if np.isfinite(ratio).any() else np.nan,
-                           center_over_donut_loop_mean=float(centre[i][both].mean() / ring_mean) if ring_mean > 0
-                           else np.nan, n_donut=int(both.sum()))
+                           if np.isfinite(ratio).any() else np.nan, n_donut=int(both.sum()))
             else:
-                row.update(donut_oe=np.nan, donut_oe_loop_mean=np.nan, center_over_donut=np.nan, center_over_donut_median=np.nan,
-                           center_over_donut_loop_mean=np.nan, n_donut=0)
+                row.update(donut_oe=np.nan, center_over_donut=np.nan, center_over_donut_median=np.nan, n_donut=0)
         if p.get('p2ll'):
             apa, n_apa = parts[i]['apa']
             row.update(apa_p2ll=p2ll(apa, apa_corner(size)) if n_apa else np.nan, n_p2ll=n_apa)
@@ -493,6 +667,9 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
         v['sample'], v['condition'] = m['label'], m.get('group')
         v['center_oe'], v['n_valid'] = centre[i], n_valid
         v['center_obs'], v['center_exp'] = centre_obs[i], centre_exp[i]
+        if pix:
+            v['pixel_obs'], v['pixel_exp'] = pixel_obs[i], pixel_exp[i]
+            v['ring_obs'], v['ring_exp'] = ring_obs[i], ring_exp[i]
         if controls is not None:
             v['center_oe_shifted_control'], v['n_valid_control'] = ctrl_mean[i], ctrl_valid
         if p.get('donut'):
@@ -516,8 +693,8 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
              'common_support': 'a loop counts where its centre is finite in every map',
              'aggregate': ('center_oe = sum of balanced observed / sum of expected over the centre pixels of the '
                            'eligible loops (Juicer APA and coolpup.py --not_ooe sum before dividing); center_oe_median '
-                           '= median of the per-loop centre O/E; center_oe_loop_mean = their plain mean (one loop with '
-                           'a near-zero expected can dominate it)'),
+                           '= median of the per-loop centre O/E; center_oe_pixel (center_window > 1) = the same '
+                           'aggregate at the single centre pixel'),
              'shifted_controls': ({'n_shifts': n_shifts, 'min_shift': p['min_shift'], 'max_shift': p['max_shift'],
                                    'seed': p['shift_seed'], 'n_control_windows': int(len(controls))} if n_shifts else None),
              'donut_kernel': list(donut) if donut else None}

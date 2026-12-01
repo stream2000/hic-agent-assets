@@ -1,0 +1,58 @@
+name: compartment_segments
+title: A and B compartment segments, each cut into a centre and two edges (intervals to read a track over)
+keywords: [compartments]
+question: 'Where the A and B segments of a compartment track are, and their centres and edges, as intervals a per-bin track (E1, a contact preference) is read over: whether a change sits in segment interiors or at their edges.'
+not_for: 'Whether objects sit at A/B edges (compartment_edge_proximity) or which bins switch between conditions (compartment_comparison).'
+says: >-
+  Calls the A and B segments of one compartment track (a compartment_baseline result, one sample's E1 table, a
+  half of compartment_split_half, or a BED of A/B labels): runs of adjacent bins of one class, kept where a run has
+  min_bins bins or more and the other class on both sides (require_bounded). Each segment is cut into `pieces` equal
+  parts at bin boundaries: the first and last part are its edges, the middle part (or the middle two) its centre.
+  Per class it writes the whole segments, the centres and the edges as interval tables (A_whole, A_centre, A_edge,
+  B_whole, B_centre, B_edge); site_track_profile reads a per-bin track of every sample over them (sites = these
+  tables, scale_regions), and with reference_condition and compare_to (the edge set against the centre set of a
+  class) gives each change at the centres against the edges.
+read_first:
+  - 'A change between conditions at centres against edges: compartment_segment_change runs this with site_track_profile on held-out halves (segments drawn on one half of the reads, read on the other, both folds), on E1 and on the contact preference, per segment and per base. Called alone, draw the segments on another track than the one read over them (a held-out half, or a map pooled over every compared condition): a segment drawn on a map''s own E1 is where that E1 has one sign, so the same E1 read over it is far from 0 by construction; and read per segment and per base (site_track_profile center, center_bp_weighted), which can differ in direction.'
+methods: [selected_on_the_same_data, genomic_objects_not_independent]
+per: group
+recipe: compartment_segments.py
+image: custardpy-3.6.1
+inputs: {track: 'one compartment track: a compartment_baseline result, one sample''s compartment_eigenvector table, a compartment_split_half halves table (track_column E1_half1 or E1_half2), or a headerless BED of A/B labels'}
+outputs:
+  classes: {file: classes.tsv, columns: {class: A or B, runs: runs of the class, segments: runs kept as segments, bins_in_runs: bins in its runs, bins_in_segments: bins in its segments, share_bins_in_segments: their share, median_length_bp: median segment length, short: runs below min_bins, unbounded: runs without the other class on both sides}}
+  segments: {file: segments.tsv, columns: {chrom: chromosome, start: start of the run, end: end, class: A or B, bins: bins in the run, bounded_left: the bin before it is adjacent and of the other class, bounded_right: the same after it, used: kept as a segment, why_not: why a run is not kept}}
+  A_whole: {file: A_whole.tsv, columns: {name: 'the segment, chrom:start-end'}}
+  A_centre: {file: A_centre.tsv, columns: {name: the segment the centre belongs to}}
+  A_edge: {file: A_edge.tsv, columns: {name: 'the segment the edge belongs to (two rows per segment)'}}
+  B_whole: {file: B_whole.tsv, columns: {name: 'the segment, chrom:start-end'}}
+  B_centre: {file: B_centre.tsv, columns: {name: the segment the centre belongs to}}
+  B_edge: {file: B_edge.tsv, columns: {name: 'the segment the edge belongs to (two rows per segment)'}}
+summary: {table: classes, columns: [class, runs, segments, share_bins_in_segments, median_length_bp, short, unbounded]}
+readings:
+  main: {column: segments, table: classes, answers: 'per class, the runs kept as segments (min_bins or more, bounded by the other class on both sides with require_bounded); share_bins_in_segments says how much of the class they hold, so how much of the genome a reading over them covers'}
+cost: {cores: 1, minutes_per_group: 1}
+parameters:
+  track_column: {default: E1, type: str, level: convention, source: 'compartment_eigenvector / compartment_baseline output column; E1_half1 or E1_half2 for a compartment_split_half halves table; ignored for a headerless BED of labels'}
+  min_bins:
+    default: 5
+    type: int
+    level: convention
+    source: 'library: a segment needs a bin in each of its pieces (5 with the default pieces); shorter runs sit where E1 crosses 0 and carry its sign noise'
+    decision: 'How short a run still counts as a segment. Short runs are many and mostly near an A/B crossing: keeping them adds segments whose centre is one bin from their edge, dropping them reads long segments only. No field standard: set the length the question names (in bins of the track: 500 kb at 100 kb is 5); with none, read a second length and say whether the centre-against-edge direction holds.'
+    alternatives: {3: 'more and shorter segments (with pieces 3: thirds of one bin each)', 10: 'long segments only, whose centre is far from their edges'}
+  pieces:
+    default: 5
+    type: int
+    level: convention
+    source: 'library: five equal parts, the middle one the centre and the outer ones the edges; 3 gives thirds, 4 the middle half against the outer quarters'
+    decision: 'How a segment is cut into centre and edges. A thin edge reads the bins next to the A/B junction, a wide one reaches into the interior; the centre-against-edge difference can change size, and for a class whose change is small its direction, with the cut. Set the cut the question names; with none, read a second cut (pieces 3) and say whether the direction holds.'
+    alternatives: {3: thirds, 4: 'the middle half against the outer quarters'}
+  require_bounded: {default: true, type: bool, level: convention, source: 'library: a segment has an edge only where it meets the other class; a run ending at a chromosome end, a gap or an unclassified bin has no edge there'}
+limits:
+  - 'Edges are as fine as the track''s bins: a part is whole bins, so a segment of min_bins bins has parts of one bin.'
+  - Unclassified bins (E1 0 or missing) end a run and leave both neighbours unbounded on that side.
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A/B compartments from the eigenvector)
+  - Ramirez F. et al. 2016, Nucleic Acids Res 44:W160-W165 (deepTools computeMatrix scale-regions, read by site_track_profile)
+reference: 'compared with a direct pandas run-length segmentation of the same track (runs bounded by the other class on both sides, length at least min_bins): segment counts and bounds identical (checks/check_compartment_segments.py)'
