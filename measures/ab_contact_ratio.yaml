@@ -1,0 +1,58 @@
+name: ab_contact_ratio
+title: A/B contact ratio per bin (compartment mixing)
+keywords: [compartments]
+question: 'How much A and B mix in one map on given classes: each bin''s contacts with A bins against B bins, and the segregation of the A and B scores.'
+not_for: 'Saddle strength on bins ranked by the eigenvector: compartment_strength.'
+says: >-
+  How far apart A and B stay in one map, on a given set of A/B classes: each bin's log2 mean cis O/E with A bins
+  minus its log2 mean cis O/E with B bins (A bins score positive, B bins negative), and per sample segregation =
+  mean(A score) - mean(B score); higher means more segregated, closer to 0 more A-B mixing. Also the mean, median
+  and mean absolute score of A and of B bins.
+read_first:
+  - 'It reads the classes it is given. On one condition''s baseline it measures whether that condition''s A and B are still apart in this sample: a sample whose compartments moved reads as more mixed even when its own compartments are as segregated as before.'
+  - 'Every cis distance counts, pixel by pixel, so long-range pixels dominate the score by number.'
+methods: [selected_on_the_same_data]
+per: sample
+recipe: ab_ratio.py
+image: custardpy-3.6.1
+inputs: {map: the sample's balanced map, classes: a fixed baseline track (compartment_baseline)}
+outputs:
+  ab_ratio: {file: ab_ratio.tsv, columns: {class: A or B (baseline), score: log2 OE to A - log2 OE to B}}
+  summary: {file: summary.tsv, columns: {A_to_A: 'mean log2 OE of A bins to A bins (A_to_B, B_to_A, B_to_B alike; A_mean = A_to_A - A_to_B, B_mean = B_to_A - B_to_B)'}}
+summary: {table: summary, columns: [segregation, A_mean_abs, B_mean_abs, A_mean, B_mean, A_bins, B_bins, n_bins_one_sided]}
+readings:
+  main: {column: segregation, answers: 'mean A score minus mean B score on the classes given. Which classes is a fork the data do not settle: one condition''s classes favour its samples (a sample whose compartments moved reads as mixed), the sample''s own E1 or a track pooled over every compared condition does not; read it on own or pooled classes beside the reference''s and say which a claim uses'}
+  beside:
+    - {column: A_mean, answers: 'mean score of the A bins: whether A bins keep to A partners; a change in segregation can come from A, from B or from both'}
+    - {column: B_mean, answers: 'mean score of the B bins (negative when B bins keep to B partners)'}
+cost: {cores: 1, minutes_per_sample_100kb: 3}
+parameters:
+  resolution: {default: 100000, type: int, level: question, source: 'the common compartment layer, as compartment_eigenvector'}
+  chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
+  weight: {default: weight, type: str, level: convention, source: stored ICE weights}
+  balance_scope:
+    default: stored
+    choices: [stored, cis-only]
+    level: convention
+    source: >-
+      stored: the map's stored ICE weights (cooler balance; Imakaev et al. 2012). Unusable or unconverged weights are
+      rebalanced in the work folder: with the recorded settings; then genome-wide with the contigs outside the nuclear
+      chromosomes masked (chrY, chrM, unplaced; cooler balance --blacklist: a sparse chrY can keep a genome-wide fit
+      from converging, and their bins then get no weight) and up to 1000 iterations (cooler balance --max-iters, default 200; ICE stops at its
+      tolerance, so the cap only bounds a fit that has not converged); then per chromosome (cooler balance --cis-only).
+      The facts say which (weight_scope, weight_recovery)
+    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only). hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; the run log entry says so'}
+  ignore_diags: {default: 2, type: int, level: convention, source: cooltools 0.7.0 expected_cis default}
+  min_partners: {default: 10, type: int, level: convention, source: 'library: a bin needs some A and some B partners to have a ratio'}
+  class_column:
+    default: E1
+    type: str
+    level: convention
+    source: compartment_baseline output
+    decision: 'Which classes the bins are read on is set by the classes input (this column of it): a fork the data do not settle, and the sign of a change can follow it. One condition''s baseline favours its members (selected_on_the_same_data): a sample whose compartments moved reads as mixed on them. The sample''s own E1 (a compartment_eigenvector result) asks whether its own A and B are apart; a baseline pooled over every compared condition reads all samples on bins no condition chose alone. Read the change on own or pooled classes beside the reference''s (compartment_comparison gives them together) and say which classes each claim uses.'
+limits:
+  - 'The classes are the given track''s; a sample whose own compartments differ is scored on bins that are not its own A/B.'
+  - 'Uses all cis distances with the same weight; long-range contacts dominate by number.'
+  - 'The score follows depth: on a shallow map the class means are noisier and sparse pixels shrink the A and B scores toward 0. depth_draws=1 is the depth-matched null: every compared map drawn per chromosome to the lowest cis contacts and the measure redone (segregation_equal_depth beside segregation in values.tsv); classes given as a compartment_eigenvector or compartment_baseline result are computed again on the drawn maps, classes given as a file stay as they are. A deeper map''s segregation minus its segregation_equal_depth is what depth alone moves.'
+sources:
+  - Johnstone S.E. et al. 2020, Cell 182:1474-1489, STAR Methods (log2 mean O/E to A minus to B per 100 kb window)

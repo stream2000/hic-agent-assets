@@ -1,0 +1,56 @@
+name: cis_trans_probability
+title: Cis contact probability by distance against trans contact probability
+keywords: [nuclear_organization]
+question: 'How much contacts stay within chromosomes: cis contact probability by distance against each chromosome pair''s trans probability.'
+not_for: 'Which chromosomes contact each other most: chromosome_pair_enrichment.'
+says: >-
+  How much one map's contacts stay within chromosomes: per chromosome, the raw cis contact probability per 1 Mb
+  distance band (contacts per bp^2), and the raw trans contact probability of every chromosome pair (contacts over
+  length1 x length2); cis above trans means contacts stay within the chromosome. Also where each cis curve stops
+  falling and where it first reaches the chromosome's trans level (plateau.tsv, cis_vs_trans.tsv).
+read_first:
+  - 'The plateau and the cis-meets-trans distance use library thresholds (slope, span, contacts per band) with no field standard; they describe one map with no interval. The curves, cis_fraction and last_cis_over_trans are the measurement.'
+readings:
+  main: {column: cis_fraction, answers: 'the share of the map''s contacts with both ends on one chromosome: how much contacts stay within chromosomes, one number per map'}
+  also:
+    - {column: median_last_cis_over_trans, answers: 'cis probability at the longest measurable distance over the chromosome''s pooled trans level (its summed trans contacts over summed areas), median over chromosomes: whether cis contacts stay above trans even far along the chromosome (per chromosome in cis_vs_trans.tsv), a ratio of probabilities per bp^2 at one distance, not a share of the contacts'}
+  beside:
+    - {column: trans_mean, answers: 'the mean trans contact probability of the chromosome pairs (contacts per bp^2; every pair in trans_pairs.tsv)'}
+per: sample
+recipe: cis_trans.py
+image: custardpy-3.6.1
+inputs: {map: the sample's map (raw counts are read)}
+outputs:
+  probabilities: {file: probabilities.tsv, columns: {chrom: focal chromosome, distance_low_bp/distance_high_bp/distance_mid_bp: the band, cis_contacts: raw contacts, cis_possible_bp2: area, cis_probability: contacts per bp^2, trans_max/trans_aggregate/trans_min/trans_mean: the chromosome's trans levels}}
+  trans_pairs: {file: trans_pairs.tsv, columns: {observed: raw contacts between the two chromosomes, possible_bp2: length1 x length2, trans_probability: observed / possible}}
+  trans_baselines: {file: trans_baselines.tsv, columns: {trans_max_partner/trans_min_partner: the partner chromosomes of the largest and smallest trans probability}}
+  plateau: {file: plateau.tsv, columns: {plateau_reached: the slope stops falling before the longest measurable band, plateau_distance_bp: where, plateau_slope: median slope from there, max_slope_after: largest slope after it, not_evaluable: why there is none}}
+  cis_vs_trans: {file: cis_vs_trans.tsv, columns: {cis_reaches_trans: a measurable band at or below the pooled trans level, cis_reaches_trans_distance_bp: the first such band, last_cis_over_trans: cis / pooled trans at the longest measurable band}}
+  summary: {file: summary.tsv}
+summary: {table: summary, columns: [cis_fraction, trans_mean, median_last_cis_over_trans]}
+cost: {cores: 1, minutes_per_sample_100kb: 2}
+parameters:
+  resolution:
+    default: 1000000
+    type: int
+    level: question
+    source: 'the band width (1 Mb bands): one band per diagonal; a finer layer gives the same bands from more diagonals'
+  chroms:
+    default: all_nuclear
+    choices: [all, autosomes, autosomes+X, all_nuclear]
+    level: question
+    source: 'every nuclear chromosome, no Y, M or contigs. The scope sets the trans pairs and every trans baseline'
+    alternatives: {autosomes: 'when X (or Y) copy number differs between the samples compared'}
+  cis_chroms: {default: [], type: list, level: question, source: 'empty = every chromosome in chroms gets a cis curve; a list limits the cis curves'}
+  cis_distance_bin_width: {default: 1000000, type: int, level: locked, source: 'Lieberman-Aiden et al. 2009 Fig. 2A (1 Mb distance bins)'}
+  slope_window_factor: {default: 1.25, type: float, level: convention, source: 'library (no field standard): the local slope is fitted over the bands within a factor 1.25 in distance (at least 4 bands)'}
+  max_decay_slope: {default: 0.25, type: float, level: convention, source: 'library (no field standard): a slope below -0.25 is still falling; information only'}
+  min_level_span: {default: 1.5, type: float, level: convention, source: 'library: the plateau spans at least 1.5x in distance'}
+  min_band_contacts: {default: 100, type: int, level: convention, source: 'library: a band with fewer contacts is not measurable (Poisson error about 10%)'}
+limits:
+  - Raw counts carry coverage biases; a chromosome's trans level is its own pairs' mean, so a chromosome with low mappability has lower cis and trans alike.
+  - The band at 0-1 Mb at 1 Mb resolution holds no off-diagonal pixel and is left out; the main diagonal is never in a band.
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (Fig. 2A, cis probability by distance against trans)
+  - Abdennur N. & Mirny L.A. 2020, Bioinformatics 36:311-316 (cooler)
+reference: compared with a direct run of cooler 0.9.3 (image hicagent-assets)

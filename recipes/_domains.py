@@ -1,0 +1,286 @@
+"""Domain family helpers (domain_strength, domain_score, adjacent_domain_contacts, domain_rescaled_pileup,
+arrowhead_domains). Plain numpy/pandas/cooler/cooltools in the registered image; no engine import.
+
+Functions:
+- `read_domains`, `domains_in_view`  the domains of a measure: given intervals inside one view region, or the intervals
+                         between adjacent boundary starts within a view region, the two ends excluded (the rules
+                         domain_strength uses)
+- `incident_sums`        Krijger 2016 domain score, each domain on its own bins
+- `CisPixels`, `diagonal_expected`, `block_oe`, `chrom_blocks`  one read of a chromosome's pixels for the domain
+                         measures: the cis expected (equal to cooltools expected_cis) and the O/E sums and pixel counts
+                         of domain blocks (equal to the dense region matrix's)
+- `rescaled_block`       the domain block of a coolpup.py rescaled pileup
+- `corner_pairs`         Rao 2014 / Rao 2017 corner rule
+
+A domains input is an interval table (chrom start end ...; reference_boundaries' domains, arrowhead_domains' domains,
+any TAD list) or a boundary table (reference_boundaries' boundaries with `evaluable`, an insulation_track table with
+`is_boundary`): then the domains lie between adjacent boundary starts within one view region."""
+import numpy as np
+import pandas as pd
+
+from _boundary import domains_between
+
+COORDS = ['chrom', 'start', 'end']
+
+
+def read_domains(path, chroms):
+    """(table, kind, source): kind 'boundaries' (rows are boundary bins) or 'intervals' (rows are domains), on the
+    selected chromosomes, chromosome names as the table spells them."""
+    table = pd.read_csv(path, sep='\t', dtype={'chrom': str}, comment=None)
+    if 'chrom' not in table.columns:
+        # a header-less BED: chrom start end ...
+        table = pd.read_csv(path, sep='\t', header=None, dtype={0: str}, comment='#')
+        table = table.rename(columns={0: 'chrom', 1: 'start', 2: 'end'})
+    for col in ('start', 'end') if 'end' in table.columns else ('start',):
+        table[col] = pd.to_numeric(table[col]).astype('int64')
+    if 'is_boundary' in table.columns:
+        table = table[table.is_boundary.astype(str).str.lower().isin(['true', '1'])]
+        kind, source = 'boundaries', 'between adjacent boundaries of an insulation track'
+    elif 'evaluable' in table.columns and 'strength' in table.columns:
+        kind, source = 'boundaries', 'between adjacent boundaries of a boundary table'
+    else:
+        kind, source = 'intervals', 'the given intervals'
+    return table, kind, source
+
+
+def spell(table, clr_names):
+    """The table with its chromosomes spelled as the map spells them ('1' ~ 'chr1'); rows elsewhere dropped."""
+    from _hic import name_map
+    mapping = name_map(table.chrom.astype(str).unique(), clr_names)
+    out = table.assign(chrom=table.chrom.astype(str).map(mapping))
+    return out.dropna(subset=['chrom']).reset_index(drop=True), {k: v for k, v in mapping.items() if k != v}
+
+
+def domains_in_view(table, kind, view):
+    """(domains with a `region` column, n given intervals left out because they cross a region end). Boundary tables:
+    adjacent starts within each region; intervals: those whose start lies in a region and whose end does not pass it
+    (domains lie within one expected view region)."""
+    parts, dropped = [], 0
+    for region in view.itertuples():
+        inside = table[(table.chrom == region.chrom) & (table.start >= region.start) & (table.start < region.end)]
+        if kind == 'boundaries':
+            d = domains_between(inside)
+        else:
+            d = inside[COORDS].copy()
+            keep = d.end <= region.end
+            dropped += int((~keep).sum())
+            d = d[keep]
+        parts.append(d.assign(region=region.name))
+    if not parts:
+        return pd.DataFrame(columns=COORDS + ['region']), dropped
+    dom = pd.concat(parts, ignore_index=True).sort_values(['chrom', 'start'], kind='stable').reset_index(drop=True)
+    return dom, dropped
+
+
+def prepare(job):
+    """The shared first steps of a per-sample domain measure: (clr, chroms, domains with region, view, facts, notes).
+    Params read: resolution, chroms, view, weight."""
+    import cooler
+    from _hic import arms_view, select_chroms
+    p = job['params']
+    clr = cooler.Cooler(job['inputs']['map'])
+    if int(clr.binsize) != int(p['resolution']):
+        raise ValueError(f'the map has {clr.binsize} bp bins, not resolution={p["resolution"]}')
+    chroms = select_chroms(clr, p['chroms'])
+    table, kind, source = read_domains(job['inputs']['domains'], chroms)
+    table, renamed = spell(table, clr.chromnames)
+    table = table[table.chrom.isin(chroms)]
+    used = [c for c in chroms if (table.chrom == c).any()]
+    if not used:
+        raise ValueError(f'no domain or boundary lies on the selected chromosomes {chroms[:10]}; the table has '
+                         f'{sorted(table.chrom.unique())[:10]}')
+    arms = (job.get('references') or {}).get('arms')
+    view = arms_view(clr, arms, used, p.get('view', 'arms'))
+    dom, dropped = domains_in_view(table, kind, view)
+    view_kind = 'chrom' if (p.get('view') == 'chrom' or arms is None) else 'arms'
+    facts = {'bin_size': int(clr.binsize), 'chroms': used, 'domains_source': source, 'domains_kind': kind,
+             'view': view_kind, 'n_regions': int(len(view)), 'n_dropped_crossing': dropped,
+             'chromosome_names': renamed or 'as given', 'weight': p['weight']}
+    notes = []
+    if dropped:
+        notes.append(f'{dropped} given domains cross a view region boundary (a centromere with view arms) and are left out')
+    return clr, used, dom, view, facts, notes
+
+
+def bin_span(start, end, size, offset=0):
+    """Bins [lo, hi) of an interval: floor(start / size) to ceil(end / size), minus offset."""
+    return start // size - offset, -(-end // size) - offset
+
+
+class CisPixels:
+    """One chromosome's stored upper-triangle pixels read once (cooler's sparse fetch: the balanced value as cooler's
+    matrix gives it, divisive weights inverted; no pandas join), and its bins' weights. Serves the cis expected, the
+    O/E blocks and the domain score of the domain measures from the one read (each read the chromosome again before,
+    and the expected was cooltools' own pass over the pixels)."""
+
+    def __init__(self, clr, chrom, weight):
+        self.offset = int(clr.offset(chrom))
+        self.n = int(clr.extent(chrom)[1]) - self.offset
+        w = clr.bins().fetch(chrom)[weight].to_numpy(dtype=float) if weight else np.ones(self.n)
+        self.good = np.isfinite(w)
+        m = clr.matrix(balance=weight or False, sparse=True).fetch(chrom).tocoo()
+        keep = m.col >= m.row
+        self.i, self.j, self.v = m.row[keep].astype(np.int64), m.col[keep].astype(np.int64), m.data[keep].astype(float)
+
+    def region(self, lo, hi):
+        """(i, j, value, good) of the pixels with both bins in [lo, hi) (chromosome bins), counted from lo."""
+        keep = (self.i >= lo) & (self.j < hi)
+        return self.i[keep] - lo, self.j[keep] - lo, self.v[keep], self.good[lo:hi]
+
+
+def diagonal_expected(i, j, v, good, ignore_diags, own=None):
+    """cooltools 0.7.0 expected_cis (smooth off) of one view region, `balanced.avg` per diagonal d = 0 .. n - 1: the sum
+    of the balanced values on the diagonal (NaN skipped) over n_valid, the positions whose two bins both have a weight
+    (cooltools: n_total minus count_bad_pixels_per_diag); NaN below ignore_diags. `own`: the region's bins whose pixels
+    enter the sum; cooltools gives a bin that straddles two view regions to the later one (assign_supports) while
+    counting it in both regions' n_valid. check_domain_block_oe holds it equal to cooltools.expected_cis."""
+    n = len(good)
+    d = j - i
+    finite = np.isfinite(v) if own is None else np.isfinite(v) & own[i] & own[j]
+    total = np.bincount(d[finite], weights=v[finite], minlength=n)[:n]
+    g = good.astype(np.int64)
+    n_valid = np.convolve(g[::-1], g)[n - 1:]                   # good pairs at offset 0 .. n - 1
+    with np.errstate(invalid='ignore', divide='ignore'):
+        avg = total / n_valid
+    avg[:int(ignore_diags)] = np.nan
+    return avg
+
+
+def block_oe(i, j, v, good, min_diag, expected, blocks):
+    """Per block ((row_lo, row_hi), (col_lo, col_hi)) in bins of one view region (pixels counted from its first bin, as
+    CisPixels.region gives them): (sum, n) of the finite O/E values of its pixels (i, j) with j - i >= min_diag, the
+    map's zeros counted, exactly as the dense region matrix divided by `expected` at the pixel's diagonal reads them;
+    no dense matrix is made. A position counts when both bins have a finite weight and the expected at its diagonal is
+    finite and not 0 (a stored pixel there gives a finite O/E, an unstored one 0); the sum adds the stored pixels' O/E."""
+    import scipy.sparse as sp
+    n = len(good)
+    e = np.asarray(expected, dtype=float)[:n]
+    ok = np.isfinite(e) & (e != 0)
+    d = j - i
+    keep = (d >= min_diag) & (d >= 0) & np.isfinite(v)
+    i, j, d, v = i[keep], j[keep], d[keep], v[keep]
+    keep = ok[d]
+    oe = sp.csr_matrix((v[keep] / e[d[keep]], (i[keep], j[keep])), shape=(n, n))
+    usable = np.r_[ok, False]
+    out = []
+    for (r0, r1), (c0, c1) in blocks:
+        r0, r1, c0, c1 = max(r0, 0), min(r1, n), max(c0, 0), min(c1, n)
+        if r1 <= r0 or c1 <= c0:
+            out.append((0.0, 0))
+            continue
+        # pairs of good bins at each offset j - i: offsets c0 - r1 + 1 .. c1 - 1 - r0
+        pairs = np.convolve(good[r0:r1][::-1].astype(np.int64), good[c0:c1].astype(np.int64))
+        offset = np.arange(len(pairs)) + (c0 - r1 + 1)
+        take = (offset >= min_diag) & (offset >= 0)
+        count = int(pairs[take][usable[np.minimum(offset[take], n)]].sum())
+        out.append((float(oe[r0:r1, c0:c1].sum()), count))
+    return out
+
+
+def chrom_blocks(clr, chroms, view, weight, ignore_diags, blocks_of):
+    """Per chromosome of `chroms` with a view region: (chrom, CisPixels, {region name: [(sum, n), ...]}), the chromosome
+    read once, each region's expected from its pixels (diagonal_expected) and its blocks' O/E sums (block_oe).
+    blocks_of(region row, first bin of the region on its chromosome) gives the region's blocks in region bins (none:
+    the region is skipped). One chromosome's pixels are held at a time."""
+    size = int(clr.binsize)
+    for chrom in chroms:
+        regions = view[view.chrom == chrom]
+        if not len(regions):
+            continue
+        px = CisPixels(clr, chrom, weight)
+        owner = np.full(px.n, -1)                       # the last view region over each bin (cooltools assign_supports)
+        for k, region in enumerate(regions.itertuples()):
+            owner[region.start // size:min(-(-region.end // size), px.n)] = k
+        sums = {}
+        for k, region in enumerate(regions.itertuples()):
+            lo, hi = region.start // size, min(-(-region.end // size), px.n)
+            blocks = blocks_of(region, lo)
+            if not blocks:
+                continue
+            i, j, v, good = px.region(lo, hi)
+            e = diagonal_expected(i, j, v, good, ignore_diags, owner[lo:hi] == k)
+            sums[region.name] = block_oe(i, j, v, good, ignore_diags, e, blocks)
+        yield chrom, px, sums
+
+
+def nested(dom):
+    """True when two domains of one region overlap (Arrowhead domains nest; a tiling does not)."""
+    for _, g in dom.groupby('region', sort=False):
+        g = g.sort_values(['start', 'end'])
+        if (g.start.to_numpy()[1:] < g.end.to_numpy()[:-1]).any():
+            return True
+    return False
+
+
+# ------------------------------------------------------------------------------------------------- domain score
+
+def incident_sums(clr, chrom, spans, weight, min_diag, pixels=None):
+    """Per domain (bin spans [lo, hi) on one chromosome): (inside, touching, n_valid) of the balanced cis pixels of the
+    whole chromosome, upper triangle with j - i >= min_diag, finite values, each pixel once. inside = pixels with both
+    bins in the domain; touching = pixels with at least one bin in it (row sums + column sums - inside). Each domain
+    is read on its own bins, so nested domains are scored correctly. `pixels`: the chromosome's CisPixels when the
+    caller has read them already."""
+    import scipy.sparse as sp
+    px = pixels if pixels is not None else CisPixels(clr, chrom, weight)
+    n = px.n
+    keep = (px.j - px.i >= min_diag) & np.isfinite(px.v)
+    i, j, v = px.i[keep], px.j[keep], px.v[keep]
+    m = sp.csr_matrix((v, (i, j)), shape=(n, n))
+    ones = sp.csr_matrix((np.ones_like(v), (i, j)), shape=(n, n))
+    rows = np.asarray(m.sum(axis=1)).ravel()
+    cols = np.asarray(m.sum(axis=0)).ravel()
+    rc = np.r_[0.0, np.cumsum(rows)]
+    cc = np.r_[0.0, np.cumsum(cols)]
+    out = []
+    for lo, hi in spans:
+        inside = float(m[lo:hi, lo:hi].sum())
+        out.append((inside, float(rc[hi] - rc[lo] + cc[hi] - cc[lo] - inside), int(ones[lo:hi, lo:hi].nnz)))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ rescaled pileup
+
+def rescaled_block(size, flank):
+    """Start and stop of the domain block in a rescaled matrix of `size` bins: the window is the domain plus `flank`
+    domain sizes on each side."""
+    unit = size / (1 + 2 * flank)
+    return int(round(flank * unit)), int(round((flank + 1) * unit))
+
+
+def rescaled_readouts(matrix, flank):
+    """domain_oe: mean of the domain block; flank_oe: mean of the two blocks between the domain and its flanks in the
+    upper triangle (upstream flank x domain, domain x downstream flank; the pileup is symmetric); NaN pixels left out."""
+    n = matrix.shape[0]
+    lo, hi = rescaled_block(n, flank)
+    between = np.concatenate([matrix[:lo, lo:hi].ravel(), matrix[lo:hi, hi:].ravel()])
+    with np.errstate(invalid='ignore'):
+        return {'domain_oe': float(np.nanmean(matrix[lo:hi, lo:hi])) if np.isfinite(matrix[lo:hi, lo:hi]).any() else np.nan,
+                'flank_oe': float(np.nanmean(between)) if np.isfinite(between).any() else np.nan,
+                'block': [lo, hi]}
+
+
+# ------------------------------------------------------------------------------------------------- loop domains
+
+def gap(point, start, end):
+    """Distance from a coordinate to an interval (0 inside it)."""
+    return np.maximum(0, np.maximum(start - point, point - end))
+
+
+def corner_pairs(domains, loops, max_offset, length_fraction):
+    """Pairs (domain index, loop index, offset_start, offset_end, tolerance) of a domain and a loop whose anchors lie
+    within min(max_offset, length_fraction x domain length) of the domain's start and end (Rao 2014 / Rao 2017 STAR
+    Methods); the distance is from the corner coordinate to the anchor bin (0 inside it), as the reference
+    run reads it. Cis loops on the domain's chromosome only."""
+    pairs = []
+    for chrom, d in domains.groupby('chrom', sort=False):
+        l = loops[(loops.chrom1 == chrom) & (loops.chrom2 == chrom)]
+        if not len(l):
+            continue
+        s1, e1 = l.start1.to_numpy(), l.end1.to_numpy()
+        s2, e2 = l.start2.to_numpy(), l.end2.to_numpy()
+        for di, ds, de in zip(d.index, d.start.to_numpy(), d.end.to_numpy()):
+            tol = min(float(max_offset), float(length_fraction) * (de - ds))
+            o1, o2 = gap(ds, s1, e1), gap(de, s2, e2)
+            for li in np.flatnonzero((o1 <= tol) & (o2 <= tol)):
+                pairs.append((di, l.index[li], int(o1[li]), int(o2[li]), tol))
+    return pd.DataFrame(pairs, columns=['domain', 'loop', 'offset_start', 'offset_end', 'tolerance'])

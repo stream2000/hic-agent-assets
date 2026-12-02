@@ -1,0 +1,64 @@
+name: expression_by_compartment
+title: Gene expression (or any per-gene value) of A against B compartment genes, per sample
+keywords: [object_association, compartments]
+question: 'Whether genes in A bins have higher expression (or any per-gene value) than genes in B bins, per sample, with a position-preserving null beside the usual test.'
+not_for: 'Expression change where bins switch: expression_change_by_compartment_switch; signals that are not per gene: signal_by_class.'
+says: >-
+  Per sample, whether genes in A bins differ in a per-gene value (expression, a change) from genes in B bins: genes
+  placed by their TSS's bin, n, mean and median per class, A - B differences, the two-sided Mann-Whitney U and auc =
+  P(A > B) + P(tie)/2, and beside them p_perm and block intervals of median_difference and auc
+  (genomic_objects_not_independent). With classes=labels each label of a partition (for instance subcompartments)
+  against all other labelled genes. Beside the per-gene test, the same job reads the classes over bins: each
+  classified bin holds the summed value of the genes whose TSS it contains (0 without one), so the bin reading
+  carries gene density (bin_* columns).
+read_first:
+  - 'p: two-sided Mann-Whitney U of the per-gene values, A genes against B genes. p_perm (the class track shifted along each chromosome, genes fixed), md_block_low/high and auc_block_low/high: genomic_objects_not_independent; dependence that is not spatial (gene families on several chromosomes) stays in p_perm.'
+  - 'Many zero values (ties) raise auc; read the medians with it.'
+  - 'Per gene or per bin is a fork the data do not settle: per gene asks whether a typical gene of a class is more expressed (a gene-rich class does not weigh more); the bin sum asks how much transcription a class''s bins carry, gene density included. The two can differ in size and significance and, between close classes, in sign. Both come from every call; say which a claim uses.'
+readings:
+  change: true
+  main: {column: median_difference, answers: 'per gene: median value of the class''s genes minus the other class''s (auc beside it, with md_block_low/high and p beside p_perm)'}
+  beside:
+    - {column: bin_median_difference, answers: 'per bin: median of the summed gene values of the class''s bins minus the other class''s; carries gene density (bin_auc, bin_mean_difference and bin_p, bins as units, in the same row)', differs_by: 'the unit: one gene, or one bin with the sum of its genes'}
+methods: [genomic_objects_not_independent]
+per: sample
+references: [arms]
+recipe: gene_classes.py
+image: custardpy-3.6.1
+inputs: {track: the sample's E1 table (compartment_eigenvector) or a class table, genes: 'a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand', values: 'optional: a table with id_column and value_column'}
+outputs:
+  tests: {file: tests.tsv, columns: {n_a: genes in class_a with a value, median_difference: median a - median b, auc: U / (n_a n_b), p: two-sided Mann-Whitney U (genes as units), z: 'Mann-Whitney z of the two classes (tie-corrected normal statistic of the U test)', p_perm: 'two-sided p of z against circular shifts of the class track (genes fixed), floor 2 / (permutations + 1)', perm_z_sd: 'sd of z over the shifts: above 1 = neighbour dependence widens the exchangeable null by that factor', md_block_low/md_block_high: '95 % interval of median_difference from resampling chromosome arms', auc_block_low/auc_block_high: 'the same for auc', n_blocks: 'arms (or chromosomes) holding genes of the two classes', perm_z_mean: 'mean z over the shifts',
+    bin_n_a/bin_n_b: 'classified bins of each class (by_compartment)', bin_median_difference: 'median a - median b of the per-bin sums of gene values (0 for a bin without a gene value)', bin_mean_difference: the same with means, bin_auc: 'auc over bins', bin_p: 'two-sided Mann-Whitney U over bins (bins as units)'}}
+  gene_classes: {file: gene_classes.tsv}
+summary: {table: tests, columns: [class_a, n_a, n_b, median_difference, md_block_low, md_block_high, auc, auc_block_low, auc_block_high, p, p_perm, z, perm_z_mean, perm_z_sd, bin_n_a, bin_n_b, bin_median_difference, bin_mean_difference, bin_auc, bin_p]}
+p_counts:
+  p: 'genes, taken as independent (the field''s usual test)'
+  p_perm: 'circular shifts of the class track along each chromosome (permutations), not biological units'
+  bin_p: 'bins, taken as independent'
+cost: {cores: 1, minutes_per_sample_100kb: 0.3}
+parameters:
+  mode: {default: by_compartment, choices: [by_compartment], level: locked, source: this measure}
+  classes:
+    default: sign
+    choices: [sign, labels]
+    level: convention
+    source: 'A = E1 > 0, B = E1 < 0 (Lieberman-Aiden et al. 2009)'
+    alternatives: {labels: 'the labels of a class partition in track_column (for instance subcompartment_states), each against all other labelled genes: when the classes are more than A and B'}
+  value_column: {default: value, type: str, level: question, source: "the column of the values table, or of the genes table / a GTF attribute (RPKM1 of an ENCODE gene GTF), with the per-gene number: TPM, RPKM, log2FoldChange ...; names joined by commas (RPKM1,RPKM2) give their mean"}
+  id_column: {default: gene_id, type: str, level: convention, source: "gene id column joining genes and values (a version suffix is ignored when needed)"}
+  track_column: {default: E1, type: str, level: convention, source: compartment_eigenvector output (or the label column of a class table)}
+  permutation:
+    default: circular_shift
+    choices: [circular_shift, none]
+    level: convention
+    source: 'genomic_objects_not_independent (regioneR-style circular shift): the class track rotated along each chromosome by one random offset per draw, genes fixed'
+    alternatives: {none: 'only the gene-level p (genes as exchangeable): a description; on a genome-wide table it is optimistic'}
+  bootstrap_blocks: {default: arms, choices: [arms, chrom], level: convention}
+  permutations: {default: 1000, type: int, level: convention}
+  seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and the block resamples, for reproducibility only'}
+limits:
+  - A gene is placed by its TSS alone.
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A compartments gene-rich and active)
+  - Phipson B. & Smyth G.K. 2010, Stat Appl Genet Mol Biol 9:39 (permutation p never zero)
+reference: compared with a direct run of cooltools 0.7.0, regioneR 1.42.0 (images hicagent-assets, regioner-1.42.0)

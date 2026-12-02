@@ -1,0 +1,184 @@
+"""Run the original Bioconductor operator on two raw cis maps in the TADCompare image."""
+import subprocess
+import sys
+
+
+# Inline the R program so its source is included in the Python recipe's job key.
+_TADCOMPARE = r"""
+suppressPackageStartupMessages({library(jsonlite); library(rhdf5); library(TADCompare); library(parallel)})
+job <- fromJSON(commandArgs(trailingOnly = TRUE)[[1]], simplifyVector = FALSE)
+p <- job$params
+maps <- job$inputs$maps
+if (length(maps) < 2L) stop("TADCompare needs at least two registered maps")
+
+groups <- vapply(maps, function(m) m$group, "")
+condition <- unique(groups)
+if (length(maps) == 2L && is.null(p$reference_condition)) {
+  first <- 1L
+  second <- 2L
+} else {
+  if (length(condition) != 2L) stop("select two maps or maps of exactly two conditions")
+  reference <- if (is.null(p$reference_condition)) condition[1] else p$reference_condition
+  if (!(reference %in% condition)) stop("reference_condition is absent from the selected maps")
+  first <- which(groups == reference)
+  second <- which(groups != reference)
+}
+
+read_map <- function(m) {
+  uri <- strsplit(m$path, "::", fixed = TRUE)[[1]]
+  m$file <- uri[1]
+  m$root <- if (length(uri) == 1L) "" else sub("/$", "", uri[2])
+  read <- function(path) h5read(m$file, paste0(m$root, "/", path))
+  names <- as.character(read("chroms/name"))
+  m$keys <- bare(names)
+  if (anyDuplicated(m$keys)) stop("ambiguous chromosome aliases in ", m$label)
+  attrs <- h5readAttributes(m$file, if (m$root == "") "/" else m$root, bit64conversion = "double")
+  if (!isTRUE(as.numeric(attrs[["bin-size"]]) == p$resolution)) {
+    stop("expected fixed ", p$resolution, " bp bins in ", m$label)
+  }
+  m$lengths <- setNames(as.numeric(read("chroms/length")), m$keys)
+  m$offset <- as.numeric(read("indexes/chrom_offset"))
+  m
+}
+
+bare <- function(x) {
+  x <- sub("^chr", "", x, ignore.case = TRUE)
+  x[tolower(x) %in% c("m", "mt")] <- "MT"
+  x
+}
+
+# Keep the upper triangle and give TADCompare bin-start coordinates in bp.
+# A full-square cooler stores the same upper triangle, so b2 >= b1 applies to both storage modes.
+read_pixels <- function(m, k) {
+  read <- function(path, ids) {
+    as.numeric(h5read(m$file, paste0(m$root, "/", path), index = list(ids), bit64conversion = "double"))
+  }
+  lo <- m$offset[k]
+  hi <- m$offset[k + 1L]
+  starts <- read("bins/start", seq.int(lo + 1, hi))
+  offset <- read("indexes/bin1_offset", c(lo + 1, hi + 1))
+  rows <- seq_len(offset[2] - offset[1]) + offset[1]
+  if (!length(rows)) return(data.frame(start1 = numeric(), start2 = numeric(), count = numeric()))
+  b1 <- read("pixels/bin1_id", rows)
+  b2 <- read("pixels/bin2_id", rows)
+  count <- read("pixels/count", rows)
+  keep <- b2 >= b1 & b2 < hi
+  data.frame(start1 = starts[b1[keep] - lo + 1], start2 = starts[b2[keep] - lo + 1], count = count[keep])
+}
+
+pool_pixels <- function(side, key) {
+  pixels <- lapply(maps[side], function(m) read_pixels(m, match(key, m$keys)))
+  if (length(pixels) == 1L) return(pixels[[1]])
+  combined <- do.call(rbind, pixels)
+  if (!nrow(combined)) return(combined)
+  pooled <- aggregate(count ~ start1 + start2, data = combined, FUN = sum)
+  pooled[order(pooled$start1, pooled$start2), ]
+}
+
+maps <- lapply(maps, read_map)
+chrom_names <- as.character(h5read(maps[[first[1]]]$file, paste0(maps[[first[1]]]$root, "/chroms/name")))
+key_names <- setNames(chrom_names, bare(chrom_names))
+common <- Reduce(intersect, lapply(maps, function(m) m$keys))
+requested <- unlist(p$chroms)
+if (identical(requested, "all")) {
+  scope <- common
+} else {
+  scope <- unique(bare(requested))
+  missing <- setdiff(scope, common)
+  if (length(missing)) stop("chromosomes missing from at least one selected map: ", paste(missing, collapse = ", "))
+}
+if (!length(scope)) stop("the selected maps share no chromosomes to score")
+
+pre_tads <- p$pre_tads
+if (!is.null(pre_tads)) {
+  if (length(pre_tads) != 2L) stop("pre_tads needs one list of intervals for each side")
+  pre_tads <- lapply(pre_tads, function(rows) {
+    table <- if (length(rows)) do.call(rbind, lapply(rows, as.data.frame)) else
+      data.frame(chr = character(), start = numeric(), end = numeric())
+    if (!all(c("chr", "start", "end") %in% names(table))) stop("pre_tads rows need chr, start and end")
+    table[, c("chr", "start", "end")]
+  })
+}
+min_bins <- 2L * p$window_size + 1L
+skipped <- list()
+if (identical(requested, "all")) {
+  for (key in setdiff(unique(unlist(lapply(maps, function(m) m$keys))), common)) {
+    skipped[[key]] <- "absent from at least one selected map"
+  }
+}
+# Chromosomes are independent TADCompare calls: run them on job$nproc cores (mclapply forks; each child reads its own
+# pixels), then keep the results in chromosome order, so the tables are the same as the serial loop gives.
+score_chrom <- function(key) {
+  chrom <- key_names[[key]]
+  lengths <- vapply(maps, function(m) m$lengths[[key]], 0)
+  if (length(unique(lengths)) != 1L) stop(chrom, ": chromosome lengths differ across maps")
+  n_bins <- ceiling(lengths[1] / p$resolution)
+  if (n_bins < min_bins) {
+    return(list(chrom = chrom, skip = sprintf("%d bins, at least %d needed for the scoring window", n_bins, min_bins)))
+  }
+  a <- pool_pixels(first, key)
+  b <- pool_pixels(second, key)
+  if (!nrow(a) || !nrow(b)) return(list(chrom = chrom, skip = "one or both maps have no cis pixels on this chromosome"))
+  regions <- if (is.null(pre_tads)) NULL else lapply(pre_tads, function(x) x[bare(x$chr) == key, , drop = FALSE])
+  if (!is.null(regions) && !any(vapply(regions, nrow, 1L))) regions <- NULL
+  res <- tryCatch(
+    TADCompare(a, b, resolution = p$resolution, z_thresh = p$z_thresh, window_size = p$window_size,
+               gap_thresh = p$gap_thresh, pre_tads = regions)$TAD_Frame,
+    error = function(e) {
+      if (grepl("too small", conditionMessage(e), fixed = TRUE)) return(conditionMessage(e))
+      stop(chrom, ": ", conditionMessage(e), call. = FALSE)
+    }
+  )
+  if (is.character(res)) return(list(chrom = chrom, skip = res))
+  res$chrom <- rep(chrom, nrow(res))
+  list(chrom = chrom, frame = res)
+}
+cores <- max(1L, min(length(scope), as.integer(if (is.null(job$nproc)) 1L else job$nproc)))
+scored <- if (cores > 1L) mclapply(scope, score_chrom, mc.cores = cores, mc.preschedule = FALSE) else
+  lapply(scope, score_chrom)
+frames <- list()
+for (r in scored) {
+  if (inherits(r, "try-error")) stop(as.character(r), call. = FALSE)
+  if (!is.null(r$skip)) skipped[[r$chrom]] <- r$skip else frames[[r$chrom]] <- r$frame
+}
+if (!length(frames)) {
+  stop("TADCompare could score no chromosomes: ", paste(names(skipped), skipped, collapse = "; "))
+}
+table <- do.call(rbind, frames)
+table$condition_a <- rep(groups[first[1]], nrow(table))
+table$condition_b <- rep(groups[second[1]], nrow(table))
+table <- table[, c("condition_a", "condition_b", "chrom", "Boundary", "Type", "Differential",
+                   "Enriched_In", "Gap_Score", "TAD_Score1", "TAD_Score2")]
+types <- c("Non-Differential", "Shifted", "Merge", "Split", "Complex", "Strength Change")
+counts <- as.data.frame(table(factor(table$Type, levels = union(types, na.omit(table$Type))), useNA = "ifany"),
+                        responseName = "Count", stringsAsFactors = FALSE)
+names(counts)[1] <- "Type"
+counts$share <- if (nrow(table)) counts$Count / nrow(table) else NA_real_
+counts$condition_a <- groups[first[1]]
+counts$condition_b <- groups[second[1]]
+counts$n_boundaries <- nrow(table)
+
+dir.create(job$out_dir, recursive = TRUE, showWarnings = FALSE)
+files <- list(boundaries = file.path(job$out_dir, "boundaries.tsv"),
+              counts = file.path(job$out_dir, "type_counts.tsv"))
+write_tsv <- function(frame, path) write.table(frame, path, sep = "	", row.names = FALSE, quote = FALSE, na = "")
+write_tsv(table, files$boundaries)
+write_tsv(counts, files$counts)
+labels <- vapply(maps, function(m) m$label, "")
+type_names <- ifelse(is.na(counts$Type), "unclassified", as.character(counts$Type))
+type_notes <- paste(type_names, counts$Count, sep = " = ", collapse = ", ")
+notes <- c(sprintf("TADCompare matrix 1 (%s) uses %s. Matrix 2 (%s) uses %s.",
+                   groups[first[1]], paste(labels[first], collapse = ", "),
+                   groups[second[1]], paste(labels[second], collapse = ", ")),
+           sprintf("%d boundary rows on %d chromosomes. Counts include each returned row.",
+                   nrow(table), length(frames)),
+           paste0("Rows by package class: ", type_notes, "."))
+for (c in names(skipped)) notes <- c(notes, sprintf("%s: %s.", c, skipped[[c]]))
+facts <- list(matrix1 = as.list(labels[first]), matrix2 = as.list(labels[second]), tool = "TADCompare 1.20.0",
+              chromosomes_scored = as.list(names(frames)), chromosomes_skipped = skipped, n_boundaries = nrow(table))
+write(toJSON(list(tables = files, facts = facts, notes = as.list(notes)), auto_unbox = TRUE), job$result)
+"""
+
+
+if __name__ == '__main__':
+    subprocess.run(['Rscript', '--vanilla', '-', sys.argv[1]], input=_TADCOMPARE, text=True, check=True)

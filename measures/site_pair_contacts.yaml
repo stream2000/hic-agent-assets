@@ -1,0 +1,111 @@
+name: site_pair_contacts
+title: Contacts between pairs of 1D sites over shifted controls (pileup centred on each pair)
+keywords: [loops]
+question: 'Whether pairs of sites (convergent CTCF sites, enhancers and promoters) contact more than other pairs at the same distance.'
+not_for: 'Loops called on the map (loop_strength) or contacts out of single sites (site_stripe_profile).'
+says: >-
+  Contacts between pairs of sites of one 1D set (CTCF peaks, super-enhancers, a factor's peaks), or between the sites
+  of two sets (enhancers x promoters), on every map. Every two sites on a chromosome whose midpoints are min_distance
+  to max_distance apart form a pair (coolpup.py pairwise mode); given the sites' motif strands (a column, or read from
+  the genome with the CTCF motif) the pairs can be cut to one orientation class, and given domains read within one
+  domain and across domains beside every pair. Each pair is piled up as a loop on the map's own cis expected; the main reading is
+  coolpup.py's enrichment over shifted copies of the pairs, with the centre O/E and the distance classes beside it,
+  and optionally per neighbour rank (adjacent sites, the next but one, ...).
+  Per-map values; compare conditions with hicrun.compare.
+read_first:
+  - 'No published cut says how large a site_bin_share leaves the readings uninformative, so the call prints the share and does not judge it: with a large share (22-46 % of the bins of a mouse map at 100 kb), a value near 1 under either background, or a small condition change, is not evidence about the sites. Report the share with the reading; use a finer resolution, cut the set (top_n, rank_column), or keep the bins with several sites (min_sites_per_bin=k).'
+readings:
+  main: {column: pooled_observed_over_shifted_control, answers: 'coolpup.py''s enrichment of the pairs over shifted copies of them at the same separation: whether the sites contact each other more than random positions the same distance apart (1 = no more; close pairs weigh more). Read site_bin_share beside it first: when the sites hold a large share of the bins, the pairs are close to all pairs at those distances and both readings sit near their background whatever the factor does.'}
+  beside:
+    - {column: center_oe, answers: 'the pairs over the distance expected: whether the sites contact each other more than an average pair of bins at that distance (the aggregate centre O/E over each map''s own expected; 1 = the expected); the expected keeps the compartments and site density the shifted copies share with the pairs, so it can sit below 1 where the main reading is at 1, and a condition change can differ between the two', differs_by: 'background (shifted copies of the pairs, or the distance expected)'}
+    - {column: site_bin_share, answers: 'the share of the analysed bins at this resolution that hold a site midpoint (partner_bin_share for a second set), before min_sites_per_bin'}
+    - {column: center_oe_median, answers: 'the median of the per-pair centre O/E: the typical pair, each pair weighed equally (center_oe sums observed and expected over the pairs)'}
+    - {column: scaled_contacts, answers: 'the same centre pixels as balanced contacts with every map scaled to 100 million balanced cis contacts (van Ruiten et al. 2022, the main reading of loop_anchor_pair_contacts): whether more of each map''s contacts fall on the pairs, a change of the contact decay included; center_oe divides that change out, so the two can have opposite signs', differs_by: 'normalization (each map''s own distance expected, or one total for every map)', of: center_oe}
+  across:
+    - {table: by_relation, column: center_oe, by: domain_relation, at: any, ranks: false, of: center_oe, differs_by: 'domain relation (the pairs inside one domain, those across a boundary, or every pair)', answers: 'center_oe of the pairs inside one domain and of those across domains, in the same call (with domains and domain_relation any): the pairs can sit at different levels and change differently; the main reading pools them'}
+    - {table: by_distance, column: center_oe, by: distance_range, at: all, ranks: false, of: center_oe, differs_by: 'distance (the pairs of one separation class, or every pair min_distance to max_distance)', answers: 'center_oe within each class of pair separation (classes equal on a log scale from min_distance to max_distance, nearest first; all = every pair, as the summary): near and far pairs can change differently, and the pooled readings weigh the classes by their pairs; read the classes before saying the contacts between the sites rose or fell'}
+pools: n_eligible
+per: group
+recipe: site_pairs.py
+image: custardpy-3.6.1
+inputs:
+  maps: the samples' balanced maps (one resolution)
+  sites: 'optional: the 1D sites: BED, narrowPeak (header-less; columns take the narrowPeak names) or a headed table with chrom start end (from signal tracks without a peak file: track_peaks sites); the same for every map; give sites or site_sets'
+  site_sets: 'named files {set name: BED, narrowPeak or a headed table}, optional: several site sets (e.g. one peak set per condition, or track_peaks'' sites at its cutoffs) combined in the call by site_sets_combine, or with each read one by one side by side, in place of sites; combined: their intervals only (strands from genome)'
+  partners: 'optional: a second site set; then every pair is one site of each set'
+  domains: 'optional: domains (an interval table, nested allowed, or a boundary table: each domain from one boundary bin through the next, both included) for domain_relation; one set for every map, so the conditions are read on the same domains (reference_boundaries pools the samples)'
+  genome: "optional: the assembly as a UCSC .2bit, or a FASTA with its .fai (e.g. the UCSC mm10 genome.fa); the sites are scanned for the motif and each gets its motif strand, for motif_class"
+outputs:
+  summary: {file: summary.tsv, columns: {pooled_observed_over_shifted_control: coolpup.py enrichment of the pairs over their shifted copies (pooled balanced observed centre), n_pairs: pairs piled up, n_eligible: pairs whose centre is finite in every map, center_oe: 'aggregate over the eligible pairs: summed balanced observed / summed expected at their centre pixels', center_oe_median: median of the per-pair centre O/E, center_oe_shifted_control: 'the aggregate over the copies finite in every map', center_oe_over_shifted_control: their ratio, n_control_windows: copies, n_control_eligible: copies finite in every map, n_pooled_pixels: pair centre pixels pooled in this map, site_bin_share: 'share of the analysed chromosomes'' bins at the map''s bin size that hold a site midpoint (the site set as read, before min_sites_per_bin)', partner_bin_share: 'the same for the partner set (with partners)', scaled_contacts: 'mean balanced contacts per centre pixel of the eligible pairs, scaled to 100 million balanced cis contacts on the analysed chromosomes (as loop_anchor_pair_contacts)', balanced_cis_total: the map's balanced cis contacts on the analysed chromosomes}}
+  values: {file: values.tsv, columns: {feature_id: the pair, distance_bp: midpoint separation, center_oe: the pair's mean centre O/E (missing outside the common support), center_obs/center_exp: 'the pair''s summed balanced observed and expected at its centre pixels (eligible pairs)', center_oe_shifted_control: mean centre O/E of its copies, n_valid_control: copy pixels}}
+  pairs: {file: pairs.tsv, columns: {feature_id: the pair, distance_bp: midpoint separation, rank: 'neighbour rank (sites in midpoint order on the chromosome: 1 = adjacent; one site set)', strand1/strand2: 'motif strands (+ / -, empty when none or both; with strand_column or genome)', motif_class: 'convergent / divergent / tandem_forward / tandem_reverse, empty when a site has no strand (with strand_column or genome)', domain_relation: within / across / none (with domains)}}
+  pileup: {file: pileup.tsv, columns: {offset_x/offset_y: bins from the centre, value_mean: mean O/E over the eligible pairs (pixels finite in this map), n_valid: pairs at the pixel}}
+  by_distance: {file: by_distance.tsv, columns: {distance_range: 'all, or a class of midpoint separation (low-high kb; classes equal on a log scale from min_distance to max_distance, left-closed)', low_bp/high_bp: the class edges, n_pairs: eligible pairs in the class, center_oe: 'summed observed / summed expected over the class (as center_oe)', center_oe_over_shifted_control: 'the same over the copies of the class''s pairs', scaled_contacts: 'as scaled_contacts, over the class', center_oe_block_low/center_oe_block_high: 'chromosome-block interval of center_oe (95 %, chromosomes drawn with replacement; none under 3 chromosomes)', center_oe_over_shifted_control_block_low/_high: the same for the over-control ratio, n_blocks: chromosomes holding pairs}}
+  by_relation: {file: by_relation.tsv, columns: {domain_relation: 'any (every pair, the summary), within, across, none (a midpoint in no domain: before the first boundary, after the last, in a gap; only when there are such pairs)', n_pairs: eligible pairs, center_oe/center_oe_over_shifted_control/scaled_contacts: 'as in by_distance, with the same block intervals'}}
+  by_rank: {file: by_rank.tsv, columns: {neighbour_rank: 'all, 1..neighbour_ranks (1 = adjacent sites), or k+ (the ranks past neighbour_ranks pooled)', n_pairs: eligible pairs, center_oe/center_oe_over_shifted_control/scaled_contacts: 'as in by_distance, with the same block intervals'}}
+  by_site_set: {file: by_site_set.tsv, columns: {site_set: 'the set''s name (site_sets_combine each; the first set''s rows are summary.tsv''s)', n_sites: the set's sites on the analysed chromosomes, '...': the columns of summary.tsv for that set}}
+  by_site_set_rank: {file: by_site_set_rank.tsv, columns: {site_set: the set's name (site_sets_combine each with neighbour_ranks), '...': the columns of by_rank.tsv for that set}}
+summary: {table: summary, columns: [pooled_observed_over_shifted_control, center_oe, center_oe_median, center_oe_over_shifted_control, n_pairs, n_eligible, site_bin_share, partner_bin_share, scaled_contacts]}
+cost: {cores: 6, minutes_per_sample_100kb: 2}
+parameters:
+  resolution: {default: finest, finest: {min: 5000}, type: int, level: question, source: 'the finest resolution shared by the maps, at least 5 kb (the loop scale; HiCCUPS 5/10 kb, Rao et al. 2014); the reference run at 5 kb'}
+  chroms: {default: all, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'all = every chromosome of the maps; sites elsewhere are not used'}
+  weight: {default: weight, type: str, level: convention, source: stored ICE weights, says: 'Every map of the call is read with this column; a map without it fails the call and the error names it. Leaving such a map out reads its condition on fewer libraries than the others: balance it (weight=weight, the ICE weights hicrun gives every converted map) or give the conditions on one sample set and say which libraries each reading holds.'}
+  min_distance: {default: 100000, type: int, level: convention, source: '100 kb, coolpup.py 1.1.0 CoordCreator mindist (the reference run)'}
+  max_distance: {default: 2000000, type: int, level: convention, source: 'library convention: 2 Mb (the reference run)', says: 'The readings pool every pair from min_distance to max_distance, close pairs weighing more in the main one; pairs near and far apart can change differently: the across line under the main reading gives center_oe per distance class (by_distance.tsv). Narrow min_distance and max_distance only for a question about one range.'}
+  flank: {default: 100000, type: int, level: convention, source: '100 kb (coolpup.py --flank default); a multiple of the bin size; a window must lie inside the chromosome'}
+  center_window: {default: 3, type: int, level: convention, source: '3 (coolpup.py get_enrichment 3)', alternatives: {1: 'single centre pixel (Juicer APA)'}}
+  shift_controls: {default: 10, type: int, level: convention, source: 'coolpup.py 1.1.0 --nshifts default 10; 0 turns the controls and the main reading off'}
+  min_shift: {default: 100000, type: int, level: convention, source: 'coolpup.py 1.1.0 --minshift default 100 kb'}
+  max_shift: {default: 1000000, type: int, level: convention, source: 'coolpup.py 1.1.0 --maxshift default 1 Mb'}
+  shift_seed: {default: 0, type: int, level: convention, source: 'seed 0, arbitrary (reproducibility only)'}
+  distance_classes: {default: 4, type: int, level: convention, source: 'library convention: four classes equal on a log scale from min_distance to max_distance (100-211-447-946-2,000 kb at the defaults), as contact decay is read in log-spaced bins (cooltools logbin_expected); site pairs grow with distance, so equal-count classes would start the second class past 500 kb; the same edges for every map of the call; 0 turns them off'}
+  top_n: {default: null, type: int_or_null, level: question, source: 'null = every site; with rank_column, the top_n sites by that column (descending, ties by position), taken before the chromosome restriction (as site_stripe_profile)'}
+  rank_column: {default: null, type: str_or_null, level: question, source: 'numeric column ranked for top_n; header name or 1-based position; signalValue for narrowPeak'}
+  strand_column: {default: null, type: str_or_null, level: question, source: 'null = no strand from the table (give genome to scan); a column holding each site''s motif strand (+/-); header name or 1-based position; not with genome'}
+  motif: {default: MA0139.1, type: str, level: convention, source: 'JASPAR MA0139.1, the CTCF matrix (recipes/motifs holds the matrices, as anchor_motif_orientation)'}
+  p_threshold: {default: 0.0001, type: float, level: convention, source: 'fimo --thresh default 1e-4 (MEME suite 5.5.1; Grant et al. 2011)', alternatives: {0.001: 'the threshold of the Juicer MotifFinder genome-wide CTCF tables'}}
+  motif_flank_bins: {default: 1, type: int, level: convention, source: 'library convention: a site widened by its own width on both sides takes the motif sites of the sites it overlaps (as anchor_motif_orientation flank_bins, with the sites as peaks)'}
+  motif_class:
+    default: all
+    type: str
+    choices: [all, convergent, divergent, tandem, tandem_forward, tandem_reverse]
+    level: question
+    source: 'all = every pair (the classes of anchor_motif_orientation, Rao et al. 2014 and Wutz et al. 2017); one class per call'
+    alternatives:
+      convergent: 'motifs pointing at each other (upstream +, downstream -), the orientation of most CTCF loop anchors (Rao et al. 2014); needs genome or strand_column'
+      divergent: 'motifs pointing away from each other (upstream -, downstream +)'
+      tandem: 'both motifs on one strand, either strand'
+      tandem_forward: 'both motifs on +'
+      tandem_reverse: 'both motifs on -'
+  min_sites_per_bin: {default: 1, type: int, level: question, source: '1 = every site; k > 1 keeps the bins (at the map''s bin size) holding k or more site midpoints, each as one site: site clusters, as de Wit et al. 2013 piled up contacts between clusters of factor sites'}
+  site_sets_combine:
+    default: shared
+    choices: [shared, any, each]
+    level: question
+    source: 'shared = the sites present in every set (a site kept when a site of every other set overlaps half of either one: the ENCODE naive overlap, as anchor_motif_orientation combines replicates), merged; any = the sites of every set merged; with site_sets only; each = every set read on its own'
+    alternatives: {any: 'the sites of every set merged: a question about the sites of each condition, or sites gained or lost between conditions read with their own pairs', each: 'every set read on its own pairs, as sites= reads one, side by side in one call: the readings (with neighbour_ranks the reach) per set on the first line of the Result, every set''s summary in by_site_set.tsv; for a fork in which sites (track_peaks'' sites at its cutoffs, peaks of two sources); the tables are of the first set'}
+    decision: 'Which sites. Shared sites give every condition the same pairs, so a change between conditions is read on one population; any adds the sites bound in only some conditions, whose pairs can change because the binding changes. The data do not settle it: name the sets and the combine with every reading, and read the other one beside where a conclusion rests on a small change. Several sets that each answer the question (a peak cutoff and the cutoffs either side, two peak sources): site_sets_combine each reads them side by side in one call, and the answer gives the reading at every set.'
+  neighbour_ranks: {default: null, type: int_or_null, level: question, source: 'null = off; k = the pairs of the k-th next site along the chromosome read one rank at a time for ranks 1..k (ranks past k pooled), in by_rank.tsv, for sites spaced along the chromosome such as cohesin sites (how many sites the contacts reach); one site set (or every set on its own with site_sets_combine each), not with partners; set min_distance below the sites'' spacing so adjacent pairs are kept; with it the distance-class line is left out of the Result (the rank line answers), by_distance.tsv keeps the classes'}
+  domain_relation:
+    default: any
+    type: str
+    choices: [any, within, across]
+    level: question
+    source: 'any = every pair, with domains the within and across pairs beside it in by_relation.tsv (Bonev et al. 2017 split CTCF pairs by whether they lie inside one TAD); a pair with a midpoint in no domain is neither; needs domains'
+    alternatives: {within: 'one domain holds both site midpoints (nested domains: the largest holding both decides; a pair at the two corners of a TAD is within)', across: 'each site in a domain, no domain holding both: pairs separated by a boundary'}
+limits:
+  - The sites decide the population; a site set called on one sample favours that sample. Say where the sites and their strands come from.
+  - The controls are random copies; another shift_seed gives a slightly different control (on the test set a few percent).
+  - Pairs grow with the square of the site density; a genome-wide set of tens of thousands of peaks within 2 Mb gives millions of pairs and long runs. Cut with chroms, top_n, motif_class or max_distance; the pair counts are in the facts.
+  - 'With genome, a site''s strand is the strand of every motif site in it and in the sites it overlaps once widened (unanimous): a site with no motif hit or hits on both strands has no strand, and its pairs no class. Read pairs_by_motif_class and motif_scan in the facts; the classes are of the oriented pairs only.'
+  - 'Depth: O/E at fixed pairs cancels a constant depth factor; a sparser map gives noisier pairs and can leave pairs out of the common support (n_eligible).'
+sources:
+  - Flyamer I.M. et al. 2020, Bioinformatics 36:2980-2985 (coolpup.py pairwise mode, shifted controls)
+  - Open2C et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis, pileup)
+  - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (CTCF motif orientation at loop anchors)
+  - Grant C.E. et al. 2011, Bioinformatics 27:1017-1018 (FIMO)
+  - Bonev B. et al. 2017, Cell 171:557-572 (contacts between convergent CTCF sites across differentiation)
+  - de Wit E. et al. 2013, Nature 501:227-231 (PE-SCAN: pileups between clusters of factor sites)
+  - Davison A.C. & Hinkley D.V. 1997, Bootstrap Methods and their Application, §3.8 (cluster bootstrap: the chromosome-block intervals)
+reference: compared with a direct run of coolpuppy 1.1.0 (image custardpy-3.6.1)

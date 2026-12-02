@@ -1,0 +1,55 @@
+name: decay_ratio
+title: Raw P(s) per log distance bin and cis share per distance band
+keywords: [contact_decay]
+question: 'What share of each map''s cis contacts falls in each distance band, how far its contacts reach (the distances within which a quarter, half, three quarters of them lie), and its raw P(s) per distance bin, to compare conditions.'
+not_for: 'Local against distal contacts per bin along the genome: distal_local_ratio, open_chromatin_index.'
+says: >-
+  Per sample, the raw contact probability in each log distance bin (each chromosome's raw contacts at the bin's
+  distances over its raw cis total and the bin's pixels, chromosomes averaged with equal weight), and the share of
+  the sample's raw cis contacts in each distance band (and of its balanced ones beside), and the distances within which
+  25, 50 and 75 % of its raw cis contacts between different bins lie: the quantiles of the cumulative contact-distance
+  curve. The ratio between conditions is hic.compare's, over replicates.
+read_first:
+  - 'Shares of one total: a rise at one distance is a fall elsewhere, and a change of the trans share moves the cis total; read bins and bands together.'
+per: sample
+recipe: decay_ratio.py
+image: custardpy-3.6.1
+inputs: {map: the sample's map (raw counts; bins without a weight are left out)}
+outputs:
+  bins: {file: bins.tsv, columns: {logbin: floor(bins_per_decade log10 s), low_bp/high_bp: bin edges, probability: 'raw contacts / raw cis total / pixels, chromosomes averaged'}}
+  chroms_bins: {file: chroms_bins.tsv, columns: {chrom: chromosome, probability: before the mean}}
+  shares: {file: shares.tsv, columns: {low_bp/high_bp: the band, fraction: raw contacts in the band / raw cis total, balanced_fraction: the same on balanced contacts, n_distances: diagonals in the band}}
+  chroms_shares: {file: chroms_shares.tsv}
+  chroms_quantiles: {file: chroms_quantiles.tsv, columns: {chrom: chromosome, distance_q25/distance_q50/distance_q75: 'the distance quantiles within the chromosome (one row per sample and chromosome: a table for compare pair_by=chrom)'}}
+  summary: {file: summary.tsv}
+summary: {table: summary, columns: [share_1, band_1, share_2, band_2, balanced_share_1, balanced_share_2, distance_q25, distance_q50, distance_q75, n_bins]}
+readings:
+  main: {column: share_1, answers: 'the share of the raw cis contacts in band_1, compared over replicates (hic.compare); share_2 is another band of the same total, read with it. Balanced P(s) is decay_curve'}
+  beside:
+    - {column: balanced_share_1, answers: 'the share of band_1 on balanced contacts: where it moves otherwise than the raw share, report both', differs_by: 'raw or balanced counts: raw counts keep each map''s coverage biases, balancing divides them out and reweights the distances; read both and say which a claim uses'}
+    - {column: balanced_share_2, of: share_2, answers: 'the share of band_2 on balanced contacts: where it moves otherwise than the raw share, report both', differs_by: 'raw or balanced counts'}
+  also:
+    - {column: share_2, answers: 'the share of the raw cis contacts in band_2, read with share_1'}
+    - {column: distance_q50, answers: 'how far the contacts reach: the distance within which half of the raw cis contacts between different bins lie (distance_q25, distance_q75 beside it in values.tsv); larger is contacts reaching farther. A question about the cumulative contact-distance curve reads this one'}
+cost: {cores: 2, minutes_per_sample_100kb: 1}
+parameters:
+  resolution: {default: 10000, type: int, level: question, source: 'as decay_slope: the lowest distance should be about 10 bins or more'}
+  chroms: {default: all_nuclear, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'every nuclear chromosome; the mean over chromosomes gives each chromosome equal weight, so contigs and chrM are left out by default'}
+  weight: {default: weight, type: str, level: convention, source: 'the stored weight column marks the bins whose pixels are counted (cooltools expected_cis count.sum leaves out bins without a weight)'}
+  bins_per_decade: {default: 10, type: int, level: locked, source: 'cooltools 0.7.0 logbin_expected default spacing; edges floor(10 log10 s), the same for every sample'}
+  ratio_range:
+    default: [100000, 10000000]
+    type: list
+    level: question
+    source: 'library: the distances whose log bins are reported, 100 kb-10 Mb; set it for shorter or longer distances'
+  slope_ranges:
+    default: [[100000, 1000000], [1000000, 10000000]]
+    type: list
+    level: question
+    source: 'library: decay_slope''s library ranges (the loop and compartment scales of mammalian maps; its auto cuts them at the chromosome-length tail); on short chromosomes set bands inside their lengths'
+limits:
+  - Raw counts carry each sample's own biases; the division by the sample's cis total makes samples of different depth comparable.
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (contact probability versus distance)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis)
+reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (image hicagent-assets)

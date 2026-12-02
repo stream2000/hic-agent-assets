@@ -1,0 +1,31 @@
+name: map_draw
+title: A map drawn per chromosome to given cis contacts (equal-depth draw)
+keywords: [map_quality]
+question: 'A map thinned per chromosome to given cis contacts, for reading depth-sensitive measures at equal depth.'
+not_for: 'The depth of each map: map_depth. A measure that follows depth draws its own equal-depth maps (depth_draws), with no map_draw call.'
+says: >-
+  One sample's map thinned binomially, chromosome by chromosome, to given cis contact counts (cooltools sample,
+  exact=False), trans left out, then ICE-balanced on cis with the source weight column's settings. hicrun uses it for
+  the equal-depth reading of depth-sensitive measures (depth_draws=): every compared map is drawn to the lowest cis
+  contacts of each chromosome among them and the measure is redone on the drawn maps. Not usually called directly.
+per: sample
+recipe: map_draw.py
+image: custardpy-3.6.1
+inputs: {map: the sample's map at the reading measure's resolution}
+outputs:
+  draws: {file: draws.tsv, columns: {source: cis contacts before, target: asked, realized: after the draw}}
+summary: null
+cost: {cores: 1, minutes_per_sample_100kb: 0.5}
+depth_line: false
+parameters:
+  resolution: {default: 100000, type: int, level: question, source: the reading measure's resolution}
+  targets: {default: null, type: str, level: question, source: 'hicrun: {chrom: the lowest cis contacts of that chromosome among the compared maps}'}
+  seed: {default: 0, type: int, level: convention, source: 'arbitrary, for reproducibility (one draw, seed 0)'}
+  weight: {default: weight, type: str, level: convention, source: the weight column whose balancing settings are reused}
+limits:
+  - Trans contacts are dropped; equal-depth readings speak for cis only.
+  - A draw is not a biological replicate; several seeds show the spread of the draw alone.
+  - Maps that store fractional counts (a corrected signal) cannot be thinned binomially and are refused.
+sources:
+  - Yardimci G.G. et al. 2019, Genome Biol 20:57 (match depth before comparing maps)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools sample)

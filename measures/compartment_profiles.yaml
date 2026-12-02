@@ -1,0 +1,31 @@
+name: compartment_profiles
+title: Compartment profiles along one chromosome (plot)
+keywords: [compartments]
+question: 'What several samples'' compartment tracks look like along one chromosome, as a picture and a table grouped by condition.'
+not_for: 'A number for track similarity or switching: e1_concordance.'
+says: >-
+  A picture and a table of several samples' E1 tracks along one chromosome (or a window of it): one row per sample,
+  grouped by condition, A (E1 > 0) red and B blue, with a baseline track on top when given.
+read_first:
+  - 'A picture: how alike the tracks are, and how many bins switch, are numbers in e1_concordance.'
+  - 'E1 near 0 flips sign with noise; a colour change at a weak bin is not a switch.'
+robust: 'the table (bins x samples) for the values behind the picture.'
+per: group
+recipe: profile_plot.py
+image: custardpy-3.6.1
+inputs:
+  tracks: compartment_eigenvector tables
+  reference: optional baseline track
+outputs:
+  profiles: {file: profiles.tsv, columns: {start: bin start, '<sample>': its E1}}
+summary: null
+cost: {cores: 1}
+parameters:
+  chrom: {default: first, type: str, level: question, source: 'a display choice: first = the first chromosome with values; name the chromosome the question asks for'}
+  column: {default: E1, type: str, level: convention, source: compartment_eigenvector output}
+  start: {default: null, type: int, level: question, source: whole chromosome}
+  end: {default: null, type: int, level: question, source: whole chromosome}
+limits:
+  - A picture of the tracks; how alike they are is e1_concordance.
+sources:
+  - Johnstone S.E. et al. 2020, Cell 182:1474-1489, Fig. 2A

@@ -1,0 +1,69 @@
+name: boundary_retention
+title: Retention of one sample's boundaries in another
+keywords: [domains_and_boundaries]
+question: 'What share of one sample''s boundaries another sample also calls, for every pair of samples, against a shifted chance level.'
+not_for: 'Condition-level consensus counts (boundary_consensus_retention) or how boundaries changed (tadcompare_boundary_classes).'
+says: >-
+  For every ordered pair of samples (A, B): of A's evaluable boundary calls, the fraction that B also calls (an
+  evaluable call of B whose start lies within tolerance_bins bins, inclusive), with both counts. Pairs within one
+  condition show the replicates' reproducibility, pairs across conditions the boundaries kept. Beside it, the same
+  share when A's calls are moved along each chromosome by one random offset (circular shift): the share expected by
+  chance at that boundary density. The insulation calls of the tracks are always compared; another registered caller's
+  calls (calls=, e.g. dihmm_domains) get their own rows (caller column). Pair values only; no verdict.
+read_first:
+  - 'Kept or lost is all this gives. How boundaries change between two maps or two pooled conditions (shifted, merged, split, strength changed) is tadcompare_boundary_classes; shared and condition-specific boundaries reproduced across replicates are boundary_consensus_retention.'
+  - 'The share follows the caller and its cutoff: give calls=<dihmm_domains result> (or another caller''s) for that caller''s rows beside the insulation rows, and read each caller''s shares against its own null. The insulation shares follow the window: this comparison reads domain-scale boundaries at 500 kb on the bin grid (Crane et al. 2015; 520 kb at 40 kb bins), and tracks given at another window (the insulation_track default is 200 kb, which also counts sub-domain boundaries) are made again at it, as the same insulation_track jobs, and the run log entry says so; window=200000 here compares at the given 200 kb tracks.'
+readings:
+  main: {column: frac_retained_in_b, table: pairs, where: {caller: insulation}, answers: 'share of A''s insulation calls B also calls within tolerance_bins, per ordered pair (kind: within_condition pairs are the replicate level, across_condition pairs the boundaries kept)'}
+  beside:
+    - {column: fold_over_null, table: pairs, where: {caller: insulation}, answers: 'the same share over its circular-shift chance level at that boundary density: reads shares of maps that call different numbers of boundaries'}
+    - {column: frac_retained_in_b, table: pairs, where: {caller: '*_domains'}, answers: 'the share on the calls= caller''s calls (read against that caller''s own null)'}
+methods: [depth_dependent_readings]
+per: group
+recipe: boundary_retention.py
+image: custardpy-3.6.1
+inputs:
+  tracks: insulation_track results of the samples (one resolution; made again at this measure's `window` when given at another)
+  calls: 'optional: the same samples'' calls of another registered caller (a per-sample result such as dihmm_domains or arrowhead_domains, or {sample: table} with chrom and position or start), compared beside the insulation calls'
+inputs_at: {tracks: {window: {param: window, grid: resolution}}}   # tracks given at another window are made again at this measure's window on their bin grid
+outputs:
+  pairs: {file: pairs.tsv, columns: {caller: insulation or the given caller, frac_retained_in_b: share of A's evaluable calls matched in B, n_called_a: A's evaluable calls, n_retained_in_b: matched, kind: within_condition or across_condition, null_mean: share under the circular-shift null, fold_over_null: observed over null mean, p_above_null: '(1 + draws >= observed) / (1 + draws)', p_floor: 1 / (draws + 1)}}
+  matched: {file: matched.tsv, columns: {retained: A's call has a match in B}}
+summary: {table: pairs, columns: [caller, sample_a, sample_b, kind, n_called_a, n_retained_in_b, frac_retained_in_b, null_mean, fold_over_null]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.5}
+parameters:
+  window:
+    default: 500000
+    type: int
+    level: convention
+    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). Tracks given as tables at another window stop the job'
+    alternatives: {200000: 'sub-domain-scale comparisons: the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
+    decision: 'Which square, and so which boundaries. A 200 kb square also calls boundaries inside domains, so its boundary and shared counts run well above a 400-520 kb square''s, while the order between conditions can hold. 500 kb reads domain-scale boundaries (Crane et al. 2015). Take the scale the question asks about, give the window with every count and share, and compare counts only at one window.'
+  tolerance_bins:
+    default: 2
+    type: int
+    level: convention
+    source: 'Zufferey et al. 2018 Genome Biol 19:217, Results and Fig. 4a (a boundary is shared within 2 bins; radii 0-5 bins tested)'
+    alternatives: {1: 'one bin: a stricter match', 5: 'TADCompare cutoff for a shifted boundary'}
+    decision: 'How near counts as the same boundary. The share retained grows with the radius (Zufferey et al. 2018 Fig. 4a tested 0 to 5 bins), so a share is read only against shares at the same radius: within-condition pairs against across-condition pairs, or the shifted chance level (fold_over_null), never against a share from another radius or window.'
+  null_draws: {default: 1000, type: int, level: convention, source: 'Crane et al. 2015 and Nakato et al. 2023 (1,000 random placements); 0 skips the null'}
+  null_seed: {default: 0, type: int, level: locked, source: library (reproducibility)}
+  calls_rule: {default: auto, type: str, choices: [auto, gaps, ends], level: convention, source: 'as boundary_consensus_retention calls_rule: a domain table becomes one boundary per gap between consecutive domains (Dixon et al. 2012 Supplementary Information p. 9; the old DI-HMM gap_regions reading), or its domain ends when the domains are nested'}
+  max_gap_bp: {default: 400000, type: int, level: convention, source: 'Dixon et al. 2012 Supplementary Information p. 9 (as dihmm_domains max_gap_bp); calls_rule gaps only'}
+  caller_name: {default: null, type: str, level: question, source: 'library: the label of the calls rows; null = the measure that wrote the calls'}
+limits:
+  - Retention follows the tolerance and the window; cis_ratio_a_over_b gives each pair's depth ratio.
+  - The circular shift does not avoid gaps and low-coverage regions, so the null share is somewhat low and the fold somewhat high.
+  - The pair table is not tested here, and hicrun.compare does not yet take pair tables (STATS-DESIGN 1.2 names a label permutation of within- vs across-condition pair values for this).
+sources:
+  - Dixon J.R. et al. 2012, Nature 485:376-380 (boundaries shared between replicates and cell types)
+  - Zufferey M. et al. 2018, Genome Biol 19:217 (matching radius)
+  - Crane E. et al. 2015, Nature 523:240-244 (500 kb insulation square for domain-scale boundaries)
+  - Open2C cooltools insulation and boundaries tutorial (windows of 3 to 25 bins; small windows resolve local structure, large ones larger-scale insulation)
+  - Gel B. et al. 2016, Bioinformatics 32:289-291 (regioneR circular randomisation)
+reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (images custardpy-3.6.1, hicagent-assets)
+depth_sensitive:
+  draws: 1
+  source: 'library convention for counts of called boundaries (one draw, seed 0, when the compared depths differ: the main reading at equal depth, full depth beside it); Yardimci et al. 2019 Genome Biol 20:57 (match depth before comparing maps); Forcato et al. 2017 Nat Methods 14:679 (TAD-call reproducibility grows with reads for every caller)'
+p_counts:
+  p_above_null: 'circular shifts of A''s calls along each chromosome (null_draws draws; pairs.tsv), not biological units'

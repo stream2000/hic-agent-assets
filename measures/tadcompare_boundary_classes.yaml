@@ -1,0 +1,45 @@
+name: tadcompare_boundary_classes
+title: TADCompare boundary classes between two contact maps
+keywords: [domains_and_boundaries]
+question: 'How each boundary changes between two maps or conditions: unchanged, shifted, merged, split, strength changed or complex (the retention measures say only kept or not).'
+not_for: 'Shared and specific counts over replicates (boundary_consensus_retention) or a per-boundary test over the design (boundary_per_boundary_change).'
+says: >-
+  Runs Bioconductor TADCompare on raw cis contacts and reports the package class and spectral scores for each
+  returned boundary. Counts and shares use the returned rows as the denominator. Select two maps in order
+  or select maps of two conditions to sum their raw pixels within each condition before classification (Cresswell
+  and Dozmorov 2020).
+read_first:
+  - 'The classes are of one ordered map pair (two maps, or two conditions'' maps summed). Replicate support is not part of them: run it on registered replicate pairs too, or read the kept/condition-specific counts over replicates in boundary_consensus_retention beside it.'
+per: group
+recipe: tadcompare_boundary_classes.py
+image: bioconductor-tadcompare-1.20.0
+inputs: {maps: "two registered maps in order or registered maps from two conditions"}
+outputs:
+  boundaries:
+    file: boundaries.tsv
+    columns: {condition_a: matrix 1 condition, condition_b: matrix 2 condition, chrom: chromosome, Boundary: package boundary coordinate in bp, Type: package class, Differential: package label, Enriched_In: package map label, Gap_Score: package gap score, TAD_Score1: matrix 1 score, TAD_Score2: matrix 2 score}
+  counts: {file: type_counts.tsv, columns: {Type: package class, Count: returned rows, share: fraction of all returned rows, n_boundaries: all returned rows}}
+summary: null
+readings:
+  main: {column: share, table: counts, where: {Type: Non-Differential}, answers: 'share of the returned boundary rows the package classes non-differential between the two maps (a shifted boundary is two rows; the denominator is every returned row, n_boundaries)'}
+  beside:
+    - {column: share, table: counts, answers: 'the share of every class (shifted, merged, split, strength changed, complex): how the boundaries that differ change'}
+cost: {cores: 8, minutes_per_sample_100kb: 2}
+methods: [depth_dependent_readings]
+depth_sensitive: {draws: 1, source: 'Forcato et al. 2017 Nat Methods 14:679 (boundary calls follow depth)'}
+parameters:
+  resolution: {default: nearest, nearest: {target: 50000}, type: int, level: question, source: 'TADCompare 1.20.0 vignette, 50 kb worked example: the shared layer nearest 50 kb'}
+  chroms: {default: all, level: question, source: 'the chromosomes every map holds when no list is given'}
+  reference_condition: {default: null, type: str, level: question, source: 'the control is matrix 1. With no reference specified, matrix 1 follows the selected sample order'}
+  z_thresh: {default: 2, type: float, level: convention, source: 'TADCompare 1.20.0 TADCompare() default'}
+  window_size: {default: 15, type: int, level: convention, source: 'TADCompare 1.20.0 TADCompare() default, in bins'}
+  gap_thresh: {default: 0.2, type: float, level: convention, source: 'TADCompare 1.20.0 TADCompare() default'}
+  pre_tads: {default: null, type: list, level: question, source: 'TADCompare() default calls its own boundaries. To supply intervals, give two lists of chr/start/end records in matrix order'}
+limits:
+  - Each shifted boundary contributes two rows when the package returns both positions. Missing package classes count toward the denominator.
+  - Put condition-level comparisons of counts on independent units through hicrun.compare.
+  - Pooling can affect scores. The pooled reading has one map per condition. Chromosomes the method cannot score are listed in the job notes.
+reference: 'Calls Bioconductor TADCompare 1.20.0 TADCompare() on upper-triangle raw cis pixels and uses TAD_Frame rows. Pooling sums raw pixels. Counts include zero rows for known absent classes.'
+sources:
+  - Cresswell K.G. and Dozmorov M.G. 2020, Frontiers in Genetics 11:158
+  - Bioconductor TADCompare 1.20.0, Input_Data and Running TADCompare vignettes

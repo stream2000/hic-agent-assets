@@ -1,0 +1,38 @@
+# Compute images the recipes run in. `local` is the SIF file name under the images root; sha256 is the registered
+# digest.
+custardpy-3.6.1:
+  local: custardpy.3.6.1.sif
+  sha256: f9e185232a4a23716b1c5ac163d9de7af7200433ce89fe61c3362b0975614473
+  size: 20748713984
+  python: /opt/micromamba/bin/python
+  contains: cooler 0.9.3, cooltools 0.7.0, numpy 1.26.4, pandas 2.2.1, scipy 1.11.4, statsmodels, scikit-learn, pyarrow
+hicagent-assets:
+  local: hicagent-assets.sif
+  sha256: a4b055fe797b08ffdec5394b0631acdf4e0c505a23af198fb7a7a490247cc484
+  size: 1003769856
+  python: /opt/hicagent-assets/bin/python
+  contains: hicreppy 0.1.0, cooler 0.9.3, cooltools 0.7.0, numpy 1.26.4, pandas 2.3.3, scipy 1.17.1 (the image many reference runs ran in; its environment record is hicagent-assets.sif.json beside it, environment_sha256 7cf3fe1a9361a344d5cb735e7fdb9c5d9d121bddc4c21fe0b78930a363e090a0, the environment file as of assets 973154a8; images/hicagent-assets.environment.yml is that file with comment-only edits)
+hmmlearn-0.2.2:
+  local: hmmlearn-0.2.2.sif
+  sha256: c39af74fa96153ae26cd1082bfd90c3f097fab57f84f1f20df7aa7f5635ea413
+  size: 1421426688
+  python: /opt/micromamba/envs/python_base/bin/python3.10
+  contains: hmmlearn 0.2.2, numpy 2.2.6, scipy 1.15.2, scikit-learn 1.7.2, pandas 2.3.3, cooler 0.10.4 (the image of the gap-fill subcompartment reference)
+bioconductor-tadcompare-1.20.0:
+  local: bioconductor-tadcompare-1.20.0.sif
+  sha256: 1b575b32c6bfea174e682029741997cbc98f0e2e8c34ad6cc90b54356deb3c3f
+  size: 649940992
+  python: /usr/local/bin/python
+  contains: R 4.5.2, TADCompare 1.20.0, jsonlite, rhdf5
+bioconductor-diffhic-1.42.0:
+  local: bioconductor-diffhic-1.42.0.sif
+  sha256: 3f580a8fe022620e5ca9e5820e7c0a3bc6b5f9567caadb5b898262b5c6e83454
+  size: 511578112
+  interpreter: [Rscript, --vanilla]
+  contains: R with diffHic 1.42.0, csaw 1.44.0, edgeR 4.8.2, rhdf5, jsonlite; no Python
+macs3-3.0.4:
+  local: macs3-3.0.4.sif
+  sha256: 345da103a76121b51fb867cfa476d8c4f08787264b9da4db38f1bb75a3b6f6e1
+  size: 184238080
+  python: /usr/local/bin/python
+  contains: MACS3 3.0.4 (biocontainers macs3:3.0.4--py311hbd8efe9_0; the macs3 command), pyBigWig 0.3.24, pandas 2.3.3, numpy 2.4.2, scipy 1.17.1, Python 3.11 (built by images/macs3-3.0.4.def)

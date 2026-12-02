@@ -1,0 +1,43 @@
+name: map_weights
+title: A map's ICE weights checked and recovered once (prepare_weights), for every measure that reads it
+keywords: [map_quality]
+question: 'Whether a map''s ICE weights are usable at one resolution, and the weights balanced again once when they are not.'
+not_for: 'Converting a .hic map: hic_to_cool.'
+says: >-
+  Checks one sample's ICE weight column at one resolution and, when it has no usable weight in the chromosomes read or
+  a convergence flag is false, ICE-balances a copy once: with the recorded settings, then genome-wide with the contigs
+  outside the nuclear chromosomes masked and up to 1000 iterations, then per chromosome (cis-only). hicrun runs it
+  before any measure that reads the map with an ICE weight, and every job of every measure reads the recovered copy, so
+  the recovery is done once per map, resolution and scope. When one compared map has only cis-only weights, hicrun
+  asks every compared map for cis-only weights (measures with a balance_scope parameter), so the maps share one
+  balancing. Not usually called directly.
+read_first:
+  - 'The run log entry of the reading measure names, in its status, each map whose weights were recovered and the scope read (genome-wide, genome-wide with contigs masked, cis-only).'
+per: sample
+recipe: map_weights.py
+image: custardpy-3.6.1
+inputs: {map: the sample's map at the reading measure's resolution}
+outputs: {}
+summary: null
+cost: {cores: 2, minutes_per_sample_100kb: 1}
+depth_line: false
+parameters:
+  resolution: {default: 100000, type: int, level: question, source: the reading measure's resolution}
+  weight: {default: weight, type: str, level: convention, source: 'the reading measure''s weight column (stored ICE weights, Imakaev et al. 2012); raw values, Juicer vectors and registrations that say the values are already normalized are read as stored'}
+  chroms: {default: autosomes, type: str, level: question, source: 'the reading measure''s chroms: the chromosomes whose weights must be usable'}
+  scope:
+    default: stored
+    choices: [stored, cis-only]
+    level: convention
+    source: >-
+      stored: the map's own weights, recovered only when unusable or unconverged (the retries of
+      compartment_eigenvector balance_scope stored). cis-only: per-chromosome ICE whatever the stored scope (cooler
+      balance --cis-only), asked by hicrun for every compared map when one of them has only cis-only weights.
+    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only), so that compared maps share one balancing when one of them has only cis-only weights; trans values are then not balanced'}
+    decision: 'Which balancing: genome-wide (stored, or recovered genome-wide) or per chromosome. Cis values move a little between the two (cis-only equalizes each chromosome''s rows within it, genome-wide over the genome); trans readings need genome-wide weights. Compared maps are read on one balancing, so one map with only cis-only weights sets cis-only for all; give the scope with values that depend on it.'
+limits:
+  - A cis-only weight balances cis contacts only; trans readings refuse it.
+  - The masked contigs (chrY, chrM, unplaced) get no weight on a masked genome-wide recovery.
+sources:
+  - Imakaev M. et al. 2012, Nat Methods 9:999-1003 (ICE)
+  - cooler 0.9.3 balance (Abdennur and Mirny 2020, Bioinformatics 36:311-316; --blacklist, --cis-only, --max-iters)

@@ -1,0 +1,82 @@
+name: compartment_segment_change
+title: Whether a compartment change sits in A and B segment centres or at their edges, between two conditions, on held-out halves
+keywords: [compartments]
+question: 'Whether a change between two conditions sits in the interiors of A and B compartment segments or at their edges (centre against edge per class), with the segments drawn on one half of the reads and read on the other.'
+not_for: 'Which bins switch between A and B, or segregation strength (compartment_comparison); whether objects sit at A/B edges (compartment_edge_proximity).'
+says: >-
+  Splits every sample's reads into two random halves (compartment_split_half). Draws the A and B segments on the map
+  pooled over every sample's first half (compartment_baseline, then compartment_segments: runs of one class bounded by
+  the other, each cut into a centre and two edges) and reads each sample's second half over them: its E1 and its
+  contact preference (ab_contact_ratio on the first half's classes). Then the reverse, and each sample's two folds are
+  averaged. A segment is read only where its centre and both edges have a value in every sample, so every sample and
+  both parts are read on the same segments. Per sample and class it gives the centre, the edge and centre minus edge
+  (B with its sign turned, so a larger value is further into the class), per segment and per base, and compares the
+  condition with the reference over the samples. Before it, the whole classes of the held-out half (A, B and their
+  segregation, no segments): whether the separation changed at all. The other cuts and segment lengths
+  (pieces_across, min_bins_across) are read in the same call, and an Across line says whether each class's direction
+  holds.
+read_first:
+  - 'The segments come from the reads of one half and the values from the other, so a value is not far from 0 just because the segment was drawn where it has one sign. A reading on the full map, with segments drawn on the data read, is another question and needs compartment_segments with site_track_profile on the same track.'
+  - 'Two readings are main, because which one the question means is a fork the data do not settle: E1 (each half''s own axis) and the contact preference (contacts to A over B on the other half''s classes); and two weightings, per segment (the many short segments) and per base (the few long ones). A problem names a class whose sign differs by track or by weighting.'
+readings_by_section:             # per section of the result answer block (its **<section>** label); step = the query step whose table holds the column (values = the query's per-sample values.tsv)
+  whole_class:
+    main: {step: ratios, table: summary, column: segregation, also: [A_mean, B_mean], answers: 'the change of the whole classes'' contact preference on the held-out half (ab_contact_ratio on the discovery half''s classes, both folds averaged, whole_class.tsv): whether A and B keep more or less to themselves, before where in the segments it sits'}
+  segments:
+    main: {step: segments, table: classes, column: segments, answers: 'the segments drawn per class (one call per fold), and how many are read (centre and both edges with a value in every sample)'}
+  centre_edge:
+    main: {step: values, column: A_centre_minus_edge, also: [B_centre_minus_edge], answers: 'per class, the change of centre minus edge (condition minus reference) per segment and per base, on E1 and on the contact preference: above 0 the centre moves further into its class than the edges do'}
+    also:
+      - {step: values, column: A_centre, also: [A_edge, B_centre, B_edge], answers: 'the parts the difference comes from: the change at the centres and at the edges of each class'}
+answers:
+  - does a compartment change sit in segment interiors or at their edges
+  - do A and B compartment centres change more than their borders between conditions
+  - is the change of compartment strength between conditions at the A/B boundaries or inside the domains
+methods: [selected_on_the_same_data, replicates_are_the_unit, genomic_objects_not_independent]
+code: compartment_segment_change.py
+steps:
+  - compartment_split_half of every sample of the two conditions (reads halved at random with `seed`; each half ICE-balanced per chromosome; its E1 per bin)
+  - for each half in turn (discovery half, then the other way round) compartment_baseline of the discovery halves of every sample pooled (cis-only balancing), and ab_contact_ratio of each sample's other half on those classes
+  - compartment_segments on the discovery baseline (`pieces`, `min_bins`); the segments kept where every bin of the centre and both edges has E1 and a contact preference in every sample's other half
+  - site_track_profile (scale_regions, one body piece, flank 0, every_sample support) of each sample's other half over the centres and edges, once on E1 and once on the contact preference
+  - per sample, its two folds averaged; per class the centre, the edge (a segment's two edges as one, by width) and centre minus edge, per segment and per base, B with its sign turned; the X apart from the autosomes
+  - the same segments, sites and profiles at every other cut of pieces_across and min_bins_across (the split, the baselines and the held-out contact preference are reused), their two folds averaged
+  - the whole classes of each held-out half (ab_contact_ratio summary A_mean, B_mean, segregation), both folds averaged per sample
+  - compare (condition vs reference; registered strata and pairs) on every value of every track, weighting and scope, on the whole classes, and on centre minus edge at every other cut (across.tsv)
+parameters:
+  reference: {default: null, level: question, source: the reference condition}
+  condition: {default: null, level: question, source: the condition compared with the reference}
+  samples: {default: all, level: question, source: 'all = every sample of the two conditions with a map; or a list of names'}
+  resolution:
+    default: 100000
+    type: int
+    level: question
+    source: 'the common compartment layer (as compartment_comparison); every step reads its map at this bin size'
+    decision: 'At which bin size the segments are drawn and read. On shallow maps a fine bin gives each half a noisy E1 and fewer segments with every part read in every sample; a coarse bin keeps more of them but cuts each segment into wider parts, so an edge reaches further into the interior. The evidence for a class can cross the test''s cut between two bin sizes. When the call has a problem that the bin size is finer than the maps support (map_depth), read the coarser size it names as well; with none, read a second size and say whether the direction and its evidence hold.'
+    alternatives: {250000: 'shallow maps (a few hundred million contacts or fewer): more segments read in every sample, wider parts', 50000: 'deep maps and a question about short segments'}
+  chroms: {default: autosomes, choices: [autosomes, autosomes+X], level: question, source: 'as compartment_eigenvector; with autosomes+X the X is read apart beside the autosomes'}
+  pieces:
+    default: 5
+    type: int
+    level: convention
+    source: 'as compartment_segments: five equal parts, the middle one the centre and the outer ones the edges'
+    decision: 'How a segment is cut into centre and edges (compartment_segments pieces). A thin edge reads the bins next to the A/B junction, a wide one reaches into the interior; for a class whose change is small its direction can change with the cut. Set the cut the question names; with none, the cuts of pieces_across are read in the same call and the Across line says whether the direction holds; where it turns, a problem names it and the answer gives both.'
+    alternatives: {3: thirds, 4: 'the middle half against the outer quarters'}
+  min_bins:
+    default: 5
+    type: int
+    level: convention
+    source: 'as compartment_segments: a segment needs a bin in each of its pieces'
+    decision: 'How short a run still counts as a segment (compartment_segments min_bins). Short runs are many and mostly near an A/B crossing; dropping them reads long segments only, and per segment and per base then weigh more alike. Set the length the question names (in bins: 500 kb at 100 kb is 5); with none, the lengths of min_bins_across are read in the same call and the Across line says whether the direction holds; where it turns, a problem names it and the answer gives both.'
+    alternatives: {3: 'more and shorter segments', 10: 'long segments only'}
+  pieces_across: {default: [3], type: list, level: convention, source: 'library: the other cut read beside the main one (thirds); empty for none'}
+  min_bins_across: {default: [3, 10], type: list, level: convention, source: 'library: a shorter and a longer least segment length read beside the main one, at the main pieces or, for a length below it, at as many pieces as bins (3 bins: thirds); empty for none'}
+  seed: {default: 0, type: int, level: convention, source: 'compartment_split_half seed: which reads go to which half; another seed gives other halves of the same reads'}
+limits:
+  - 'Each value is read on half of a sample''s reads, so it is noisier than one on the full map; the two folds averaged use every read once for drawing and once for reading.'
+  - 'Segments and parts are whole bins: at a coarse bin a segment of min_bins bins has parts of one bin.'
+  - 'With two or three samples a side the test''s smallest p is large (3 against 3: 0.10); a class can read as apart from 0 at one choice and not at another by one sample''s order.'
+  - 'Copy-number changes move E1 and contacts; nothing here corrects for them.'
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A/B compartments from the eigenvector)
+  - Ramirez F. et al. 2016, Nucleic Acids Res 44:W160-W165 (deepTools computeMatrix scale-regions, read by site_track_profile)
+  - Landt S.G. et al. 2012, Genome Res 22:1813-1831 (pseudoreplicates: one sample's reads split in two)

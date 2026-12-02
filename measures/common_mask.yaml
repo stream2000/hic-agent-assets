@@ -1,0 +1,42 @@
+name: common_mask
+title: The bins with no balancing weight in any map of a comparison, so that every map is read on the same pixels
+keywords: [nuclear_organization, contact_maps]
+question: 'Which bins one map of a comparison masks and another reads, and the one set of pixels every map has.'
+not_for: 'The balancing weights themselves (map_weights) or a measure that already reads both sets of pixels in one call (anchor_set_partners, mask=).'
+says: >-
+  The bins with no balancing weight in at least one map of the call (filtered by the balancing, blacklisted or
+  unmappable), one row a bin, and for each map how much the union takes away beyond its own masked bins. Maps of one
+  comparison mask different bins, so a change read on each map's own pixels also compares pixels one map masks and
+  another reads. Given as mask= to a measure that takes it, the union reads every map on the same pixels; the measure
+  prints its reading under both sets of pixels.
+read_first:
+  - 'Call it with the maps of the comparison and the resolution of the measure that reads it, then give its masked_bins.tsv as mask= to that measure (region_pair_contacts): the measure reads its value under each map''s own pixels and under the common ones, side by side.'
+  - 'The common mask depends on the maps of the call: the maps of another comparison give another one.'
+per: group
+recipe: common_mask.py
+image: custardpy-3.6.1
+inputs:
+  maps: the samples' balanced maps (built from `samples` and `resolution`)
+outputs:
+  masked_bins:
+    file: masked_bins.tsv
+    columns: {chrom/start/end: 'a bin with no balancing weight in at least one map of the call', n_maps_masked: 'maps that mask it', maps_masked: 'their labels'}
+  summary:
+    file: summary.tsv
+    columns: {sample: map, condition: its condition, n_bins: 'bins on the chosen chromosomes', masked_own: 'bins this map masks', masked_common: 'bins any map masks (the common mask)',
+      masked_own_share: masked_own / n_bins, masked_common_share: masked_common / n_bins, added_share: 'bins the common mask takes from this map''s read bins, as a share of them'}
+summary: {table: summary, columns: [sample, condition, masked_own_share, masked_common_share, added_share]}
+readings:
+  main: {column: added_share, table: summary, answers: 'the share of the map''s read bins that the other maps mask: what a reading under the common mask leaves out of this map. Where it is large in one map, a change read on each map''s own pixels rests partly on bins only some maps read; read the change under both sets of pixels'}
+cost: {cores: 1, minutes_per_group: 0.5}
+parameters:
+  resolution: {default: null, type: int, level: question, source: 'the map layer read: the bin size of the measure the mask is given to; no default'}
+  chroms: {default: all_nuclear, level: question, source: 'every nuclear chromosome, as the measures it is given to; Y and the mitochondrion left out'}
+  weight: {default: weight, level: convention, source: 'stored ICE weights (cooltools clr_weight_name default): a bin is masked where its weight is not finite',
+    alternatives: {NONE: 'a map stored already normalized, with no weight column: a bin is masked where its row has no contact (no finite non-zero stored value); the measures given the mask read such maps with weight NONE, where those bins count as O/E 0'}}
+limits:
+  - 'A bin is masked or read whole: pixels that one map lacks inside bins every map weights (a zero count) are read as zeros in every map, as each map''s own reading does.'
+reference: 'The check builds three small maps with different masked bins and compares the union and each map''s shares with a hand count; with weight NONE, maps with different empty rows.'
+sources:
+  - Abdennur N. & Mirny L.A. 2020, Bioinformatics 36:311-316 (cooler bin table and balancing weights)
+  - Imakaev M. et al. 2012, Nat Methods 9:999-1003 (iterative correction; bins filtered before balancing carry no weight)

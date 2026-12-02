@@ -1,0 +1,26 @@
+name: compartment_track_mean
+title: Mean E1 track of several samples
+keywords: [compartments]
+question: 'The bin-by-bin mean of several samples'' compartment tracks: a condition mean, or a baseline when maps cannot be pooled.'
+not_for: 'The eigenvector of a pooled map: compartment_baseline.'
+says: >-
+  The bin-by-bin mean of several samples' E1 tracks (a condition mean, or a baseline when maps cannot be pooled
+  because their bins differ). It averages tracks, each sample with equal weight; it is not the E1 of a pooled map
+  (compartment_baseline).
+read_first:
+  - 'Bins where members disagree in sign average toward 0; the facts give each member''s sign agreement with the mean.'
+  - 'Each sample has equal weight, so a deep sample does not set the track; the E1 of a pooled map (compartment_baseline) weighs samples by depth. Use the mean where maps cannot be pooled.'
+methods: [selected_on_the_same_data]
+per: group
+recipe: track_mean.py
+image: custardpy-3.6.1
+inputs: {tracks: compartment_eigenvector tables of the reference samples}
+outputs:
+  reference: {file: reference.tsv, columns: {E1: mean E1, n_samples: tracks with a value at the bin}}
+parameters:
+  column: {default: E1, type: str, level: convention, source: compartment_eigenvector output}
+  min_samples: {default: 2, type: int, level: convention, source: 'library: a mean needs more than one sample'}
+limits:
+  - A member far below the others is not represented by the mean.
+sources:
+  - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (one normal baseline for every specimen)

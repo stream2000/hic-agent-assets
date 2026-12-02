@@ -1,0 +1,214 @@
+"""Readings of the boundary comparisons that sit beside their main reading: the local dip at fixed boundaries
+(boundary_insulation_change: the dip against the highest score within one window on each side, which equals scipy's
+peak prominence bounded to that window at a minimum with no deeper one nearby), and the consensus counts under the
+other replicate rules and radii (boundary_consensus_retention by_replicates.tsv, by_radius.tsv) with the strict
+specific class (no call of the other condition nearby); the share of one condition's boundaries the other lacks (two
+bounds and the per-replicate share); the flank level and background of the dip; both measures at a second window
+(tracks_beside); the per-boundary recovery split at fixed positions and the floor sentence; domain number and size."""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy.signal import peak_prominences
+
+from _fixture import BIN, job, parameters, result_table
+from _boundary import local_depth
+
+root = Path(sys.argv[1])
+n = 60
+W = 3                        # window in bins: the local dip looks 3 bins to each side
+
+
+def write(path, score, called, window=W):
+    i = np.arange(n)
+    pd.DataFrame({'chrom': 'chr1', 'start': i * BIN, 'end': (i + 1) * BIN, 'is_bad_bin': False,
+                  'log2_insulation_score': score, 'n_valid_pixels': 10,
+                  'boundary_strength': np.where(np.isin(i, list(called)), 1., np.nan),
+                  'is_boundary': np.isin(i, list(called)), 'evaluable': (i >= 3) & (i < n - 3),
+                  'window_bp': window * BIN}).to_csv(path, sep='\t', index=False)
+    return str(path)
+
+
+# --- the local dip against the scipy reference
+score = np.zeros(n)
+score[17:20], score[20], score[21:24] = [0.2, 0.5, 0.1], -1.0, [0.3, 0.0, 0.4]
+track = pd.read_csv(write(root / 'one.tsv', score, {20}), sep='\t', dtype={'chrom': str})
+pos = pd.DataFrame({'chrom': ['chr1', 'chr1'], 'start': [20 * BIN, 2 * BIN], 'end': [21 * BIN, 3 * BIN]})
+got = local_depth(track, pos, W)
+reference = peak_prominences(-score, [20], wlen=2 * W + 1)[0][0]
+assert np.isclose(got[0], 1.4) and np.isclose(got[0], reference), (got, reference)
+assert np.isfinite(got[1])          # bin 2 has a left flank of two bins: still read
+
+# --- boundary_insulation_change: depth and local dip beside it
+# A: dips of -0.8 at 20 and 40 in a flat track (depth 0.8, local 0.8); B: the same boundaries at -0.5 with raised flanks
+# (0.5 within the window): depth 0.5 against the chromosome mean, local dip 1.0 against its flanks, so the two
+# readings order A and B the other way
+a = np.zeros(n)
+a[[20, 40]] = -0.8
+b = np.zeros(n)
+for k in (20, 40):
+    b[k - W:k + W + 1] = 0.5
+    b[k] = -0.5
+tracks = [{'label': f'A{r}', 'group': 'A', 'path': write(root / f'A{r}.tsv', a, {20, 40})} for r in (1, 2)]
+tracks += [{'label': f'B{r}', 'group': 'B', 'path': write(root / f'B{r}.tsv', b, {20, 40})} for r in (1, 2)]
+res = job(root / 'depth', 'boundary_depth.py', {'tracks': tracks},
+          parameters('boundary_insulation_change', window=W * BIN, reference_condition='A'))
+summary = result_table(res, 'summary').set_index('sample')
+assert np.isclose(summary.loc['B1', 'held_out_median_depth'], 0.5) and np.isclose(summary.loc['A2', 'held_out_median_depth'], 0.8)
+assert np.isclose(summary.loc['B1', 'held_out_median_local_depth'], 1.0)
+assert np.isclose(summary.loc['A2', 'held_out_median_local_depth'], 0.8)
+by_chrom = result_table(res, 'by_chrom').set_index('sample')
+assert np.isclose(by_chrom.loc['B2', 'held_out_median_local_depth'], 1.0)
+# the flank level parts the two readings: B's flanks sit 0.5 above the chromosome mean, A's at it
+assert np.isclose(summary.loc['B1', 'held_out_median_flank_level'], 0.5)
+assert np.isclose(summary.loc['A2', 'held_out_median_flank_level'], 0.0)
+assert np.isclose(summary.loc['B1', 'held_out_median_local_depth'],
+                  summary.loc['B1', 'held_out_median_depth'] + summary.loc['B1', 'held_out_median_flank_level'])
+assert (summary.background_median_local_depth >= 0).all() and np.isfinite(summary.background_median_depth).all()
+# a second window (tracks_beside, made by the core at window_beside): B's dips are deeper there
+b2 = np.zeros(n)
+b2[[20, 40]] = -2.0
+side = [{**t, 'path': write(root / f'side-{t["label"]}.tsv', a if t['group'] == 'A' else b2, {20, 40}, 2 * W)}
+        for t in tracks]
+wres = job(root / 'depth-window', 'boundary_depth.py', {'tracks': tracks, 'tracks_beside': side},
+           parameters('boundary_insulation_change', window=W * BIN, window_beside=2 * W * BIN, reference_condition='A'))
+bw = result_table(wres, 'by_window').set_index(['sample', 'window_bp'])
+assert np.isclose(bw.loc[('B1', W * BIN), 'held_out_median_depth'], 0.5)
+assert np.isclose(bw.loc[('B1', 2 * W * BIN), 'held_out_median_depth'], 2.0)
+assert wres['facts']['window_beside_bp'] == 2 * W * BIN
+said = wres['facts']['on_these_data']           # printed under the main reading: what these data say
+assert said[0].startswith('the depth and the local dip at the held-out positions order the conditions the other way'), said
+assert 'flank level' in said[0] and any(x.startswith('the local dip at the held-out positions is') for x in said), said
+assert any(x.startswith('at the second window') for x in said), said
+# per-boundary recovery at fixed positions (recovery.tsv): R (three maps) dips 0.8 at five boundaries, the baseline C
+# has none, B keeps 0.8, 0.8, 0.4, 0.1, 0.1 of it: under 1/3 at 2 of 5 (not recovered), 0.5 at 1 (partly: not under
+# 1/2, under 2/3), at least 2/3 at 2; one R map against the others reads 1 everywhere (nothing under any threshold)
+sites = [10, 20, 30, 40, 50]
+r_ = np.zeros(n)
+r_[sites] = -0.8
+b_ = np.zeros(n)
+b_[sites] = [-0.8, -0.8, -0.4, -0.1, -0.1]
+rtracks = [{'label': f'R{k}', 'group': 'R', 'path': write(root / f'R{k}.tsv', r_, set(sites))} for k in (1, 2, 3)]
+rtracks += [{'label': f'C{k}', 'group': 'C', 'path': write(root / f'C{k}.tsv', np.zeros(n), set())} for k in (1, 2)]
+rtracks += [{'label': f'B{k}', 'group': 'B', 'path': write(root / f'RB{k}.tsv', b_, set(sites))} for k in (1, 2)]
+rres = job(root / 'recovery', 'boundary_depth.py', {'tracks': rtracks},
+           parameters('boundary_insulation_change', window=W * BIN, reference_condition='R', baseline_condition='C'))
+recovery_all = result_table(rres, 'recovery')
+rec = recovery_all[recovery_all.flank_rule == 'lower'].set_index(['condition', 'rule'])
+main = rec.loc[('B', 'gain')]
+# the other flank rule: here both flanks are flat at 0, so one rising flank reads the same dips and the same split
+high = recovery_all[recovery_all.flank_rule == 'higher'].set_index(['condition', 'rule']).loc[('B', 'gain')]
+assert high.role == 'beside' and np.isclose(high.share_not_recovered, 0.4) and (recovery_all.window_bp == W * BIN).all()
+assert main.role == 'main' and main.baseline == 'C' and main.n_callers == 3 and main.n_positions == 5, main
+assert np.isclose(main.share_not_recovered, 0.4) and np.isclose(main.share_partly_recovered, 0.2), main
+assert np.isclose(main.share_recovered, 0.4) and np.isclose(main.share_under_half, 0.4), main
+assert np.isclose(main.share_under_third_replicate, 0.4) and main.share_under_two_thirds_reference_replicate == 0, main
+assert rec.loc[('B', 'ratio')].role == 'beside' and ('C', 'gain') not in rec.index
+said = rres['facts']['on_these_data']
+assert any("regains under 1/3, 1/3 to 2/3 and at least 2/3 of R's gain from C" in x and 'B 0.40 / 0.20 / 0.40 (0.40)' in x
+           and 'its others' not in x and 'interval' not in x for x in said), said    # one chromosome: no block interval
+assert any(x.startswith('not recovered read another way (main: both flanks at') and 'B: one rising flank 0.40' in x
+           and 'apart' not in x for x in said), said
+# the split's chromosome-block interval: per chromosome and caller the positions read and those under 1/3 and 2/3; the
+# estimate is the callers' mean share, as in the table
+import boundary_depth as bd  # noqa: E402
+per = [pd.DataFrame({'n': [10.] * 8, 'third': [2., 3, 4, 5, 2, 3, 4, 5], 'two_thirds': [6.] * 8},
+                    index=[f'chr{i}' for i in range(1, 9)]) for _ in range(2)]
+iv = bd.split_intervals(per)
+nr = iv['share_not_recovered']
+assert np.isclose(nr['estimate'], 0.35) and nr['low'] < 0.35 < nr['high'] and nr['n_blocks'] == 8, nr
+assert np.isclose(iv['share_recovered']['estimate'], 0.4) and np.isclose(iv['share_recovered']['low'], 0.4), iv
+# the floor sentence names the samples whose dip is within a small multiple of their floor (C: no dip at all)
+low = [x for x in said if 'times its own floor' in x]
+assert low and 'C1' in low[0] and 'R1' not in low[0] and 'B1' not in low[0], said
+# without a baseline the end point is the main rule; a reference of one map writes no recovery table
+nb = job(root / 'recovery-ratio', 'boundary_depth.py', {'tracks': rtracks},
+         parameters('boundary_insulation_change', window=W * BIN, reference_condition='R'))
+nbr = result_table(nb, 'recovery')
+assert nbr[nbr.flank_rule == 'lower'].set_index(['condition', 'rule']).loc[('B', 'ratio')].role == 'main'
+assert not any('per boundary' in x for x in nb['facts']['on_these_data'])     # the sentence is for a recovery question
+one = job(root / 'recovery-one', 'boundary_depth.py', {'tracks': rtracks[:1] + rtracks[3:]},
+          parameters('boundary_insulation_change', window=W * BIN, reference_condition='R'))
+assert 'recovery' not in (one.get('tables') or {}), one.get('tables')
+
+given = job(root / 'given', 'boundary_depth.py', {'tracks': tracks, 'boundaries': tracks[0]['path']},
+            parameters('boundary_insulation_change', window=W * BIN))
+g = result_table(given, 'summary').set_index('sample')
+assert np.isclose(g.loc['B1', 'median_depth'], 0.5) and np.isclose(g.loc['B1', 'median_local_depth'], 1.0)
+assert 'local_definition' in given['facts']
+
+# --- boundary_consensus_retention: A has three replicates, B two
+# site 10: every replicate; 20, 26, 32: A1 and A2 only; 44: B1 and B2. All replicates: A {10}, B {10, 44}, so
+# A-only 0, B-only 1 (-1); majority (two of three, two of two): A {10, 20, 26, 32}, A-only 3 (+2): the sign turns
+calls = {'A1': {10, 20, 26, 32}, 'A2': {10, 20, 26, 32}, 'A3': {10}, 'B1': {10, 44}, 'B2': {10, 44}}
+ctracks = []
+for label, sites in calls.items():
+    sc = np.zeros(n)
+    sc[list(sites)] = -1.0
+    ctracks.append({'label': label, 'group': label[0], 'path': write(root / f'c{label}.tsv', sc, sites)})
+p = parameters('boundary_consensus_retention', null_draws=10, window=W * BIN)
+cres = job(root / 'consensus', 'boundary_consensus.py', {'tracks': ctracks}, p)
+pairs = result_table(cres, 'pairs').iloc[0]
+assert (pairs.only_A, pairs.only_B, pairs.only_A_minus_only_B) == (0, 1, -1)
+assert (pairs.only_A_none, pairs.only_B_none, pairs.only_none_A_minus_only_none_B) == (0, 1, -1)
+rule = result_table(cres, 'by_replicates').astype({'min_replicates': str}).set_index('min_replicates')
+assert list(rule.index) == ['all', 'majority', '1'], list(rule.index)
+for col in ('n_A', 'n_B', 'only_A', 'only_B', 'only_A_minus_only_B', 'share_A_in_B'):
+    assert rule.loc['all', col] == pairs[col], col          # the row at the call's value is the main row
+assert (rule.loc['majority', 'min_replicates_a'], rule.loc['majority', 'min_replicates_b']) == (2, 2)
+assert (rule.loc['majority', 'only_A'], rule.loc['majority', 'only_A_minus_only_B']) == (3, 2)
+# one chromosome: the block interval is the one value
+assert rule.loc['majority', 'only_A_minus_only_B_block_low'] == rule.loc['majority', 'only_A_minus_only_B_block_high'] == 2
+radius = result_table(cres, 'by_radius').set_index('tolerance_bins')
+assert list(radius.index) == [1, 2, 4], list(radius.index)
+for col in ('n_A', 'n_B', 'only_A_minus_only_B', 'share_A_in_B'):
+    assert radius.loc[2, col] == pairs[col], col
+# the share of one condition's boundaries the other lacks: B {10, 44} against A {10}: 44 lacks a consensus and any
+# A call (0.5 both ways of counting); per replicate, B's own held-out replicate finds both, A's maps miss 44: 0.5
+assert (pairs.evaluable_B_in_A, pairs.share_B_lacking_consensus_in_A, pairs.share_B_lacking_any_call_in_A) == (2, 0.5, 0.5)
+assert (pairs.replicate_miss_B_own, pairs.replicate_miss_B_in_A, pairs.share_B_lacking_in_A_per_replicate) == (0, 0.5, 0.5)
+# A {10} in B: nothing lacking; per replicate A3 held out misses 20, 26, 32 as B's maps do: 0 beyond A's own rate
+assert (pairs.share_A_lacking_consensus_in_B, pairs.share_A_lacking_any_call_in_B) == (0, 0)
+assert np.isclose(pairs.replicate_miss_A_own, 0.25) and np.isclose(pairs.replicate_miss_A_in_B, 0.25)
+assert np.isclose(pairs.share_A_lacking_in_B_per_replicate, 0)
+reps = result_table(cres, 'replicates')
+assert len(reps[(reps.condition == 'A') & (reps.held_out == 'A3') & (reps.read_condition == 'A')]) == 1
+assert rule.loc['majority', 'share_A_lacking_consensus_in_B'] == 0.75          # A {10, 20, 26, 32}: three lack in B
+# a second window (tracks_beside): B also calls 20 there
+side = []
+for t in ctracks:
+    sites = calls[t['label']] | ({20} if t['group'] == 'B' else set())
+    sc = np.zeros(n)
+    sc[list(sites)] = -1.0
+    side.append({**t, 'path': write(root / f'cside-{t["label"]}.tsv', sc, sites, 2 * W)})
+wc = job(root / 'consensus-window', 'boundary_consensus.py', {'tracks': ctracks, 'tracks_beside': side},
+         {**p, 'window_beside': 2 * W * BIN})
+bw = result_table(wc, 'by_window').set_index('window_bp')
+assert list(bw.index) == [W * BIN, 2 * W * BIN] and bw.loc[W * BIN, 'only_A_minus_only_B'] == pairs.only_A_minus_only_B
+assert (bw.loc[2 * W * BIN, 'only_B'], bw.loc[2 * W * BIN, 'window']) == (2, 2 * W * BIN)
+said = wc['facts']['on_these_data']
+assert said[0].startswith("of A's boundaries B lacks 0 with no B consensus nearby (upper bound)"), said
+assert 'per replicate' in said[0] and said[-1].startswith('at the second window'), said
+# two replicates each: majority asks as much as all, so only all and 1 are written
+two = [t for t in ctracks if t['label'] != 'A3']
+rule2 = result_table(job(root / 'two', 'boundary_consensus.py', {'tracks': two}, p), 'by_replicates')
+assert list(rule2.min_replicates.astype(str)) == ['all', '1'], list(rule2.min_replicates)
+print('ok')
+
+# --- boundary_count_change: domain number and size (spans between consecutive counted calls on one chromosome)
+cnt = job(root / 'count', 'boundary_count.py', {'track': write(root / 'count.tsv', np.zeros(n), {10, 20, 40})},
+          parameters('boundary_count_change', window=W * BIN))
+c = result_table(cnt, 'counts').iloc[0]
+assert c.n_boundaries == 3 and c.n_domains == 2, c
+assert np.isclose(c.median_domain_kb, 15 * BIN / 1e3) and np.isclose(c.mean_domain_kb, 15 * BIN / 1e3), c
+
+# --- the floor sentence: conditions whose local dips differ by less than their floors do are named
+from boundary_depth import close_pairs
+# L and S: dips 0.002 apart, floors 0.003 apart (the order may be the floor's); S and G: dips 0.01 apart, floors equal
+f = pd.DataFrame({'condition': ['L', 'S', 'G', 'F'], 'dip': [0.043, 0.045, 0.055, 0.73],
+                  'floor': [0.018, 0.015, 0.015, 0.033]})
+said = close_pairs(f, 'dip', 'floor')
+assert said.startswith('; their dips differ by less than their floors do') and 'L and S (0.043, 0.045)' in said, said
+assert 'G' not in said and 'F' not in said, said
+assert close_pairs(f.iloc[1:], 'dip', 'floor') == ''
