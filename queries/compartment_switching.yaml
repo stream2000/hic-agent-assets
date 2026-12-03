@@ -35,7 +35,7 @@ answers:
 methods: [replicates_are_the_unit, selected_on_the_same_data]
 code: compartment_switching.py
 steps:
-  - compartment_eigenvector for every sample (per arm, E1 phased by GC)
+  - compartment_eigenvector for every sample (whole chromosomes, E1 phased by GC)
   - compartment_baseline of the reference condition (E1 of its pooled map)
   - compartment_split_half of every sample of a condition with one unit (split_half auto)
   - e1_concordance of all samples on E1 against the reference samples and the baseline (with the split halves, regions and min_delta given)

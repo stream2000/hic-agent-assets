@@ -35,7 +35,7 @@ answers:
 methods: [replicates_are_the_unit, selected_on_the_same_data]
 code: compartment_segregation.py
 steps:
-  - compartment_eigenvector for every sample (per arm, E1 phased by GC)
+  - compartment_eigenvector for every sample (whole chromosomes, E1 phased by GC)
   - compartment_baseline of the reference condition, of the compared condition, and of both pooled together (the track no condition chose alone)
   - compartment_split_half of every sample of a condition with one unit (split_half auto): held-out saddle strength
   - e1_concordance of all samples on E1 (the kappa gate, the fit of the reference classes; the same jobs as compartment_switching's)

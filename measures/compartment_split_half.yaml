@@ -41,7 +41,7 @@ cost: {cores: 4, minutes_per_sample_100kb: 3}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: as compartment_eigenvector}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear, all], level: question, source: as compartment_eigenvector}
-  view: {default: arms, choices: [arms, chrom], level: convention, source: as compartment_eigenvector}
+  view: {default: chrom, choices: [chrom, arms], level: convention, source: as compartment_eigenvector}
   orientation: {default: gc, choices: [gc, gene_density, peaks], level: convention, source: as compartment_eigenvector (each half is phased by the same track)}
   weight: {default: weight, type: str, level: convention, source: 'the map''s ICE weight column; its filter and convergence settings balance each half (cooler balance --cis-only; _maps.balance_like). Maps with stored normalized values (weight NONE) cannot be split into read halves'}
   n_eigs: {default: 3, type: int, level: convention, source: as compartment_eigenvector}

@@ -29,7 +29,7 @@ cost: {cores: 8, minutes_per_sample_100kb: 1}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: as compartment_eigenvector}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
-  view: {default: arms, choices: [arms, chrom], level: convention, source: as compartment_eigenvector}
+  view: {default: chrom, choices: [chrom, arms], level: convention, source: as compartment_eigenvector}
   orientation:
     default: gc
     choices: [gc, gene_density]

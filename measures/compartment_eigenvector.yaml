@@ -4,8 +4,8 @@ keywords: [compartments]
 question: 'Where the A and B compartments of one map are: the cis eigenvector per bin, oriented so that A is the GC-rich (or gene-rich) side.'
 not_for: 'Finer classes (compartment_quartile_classes, subcompartment_states) or one class set for all samples (compartment_baseline).'
 says: >-
-  The cis eigenvector of a balanced contact map, computed per chromosome arm (whole chromosomes when the assembly has
-  no arms table; the facts say which), oriented so that A (positive) is the GC-rich side (gene-rich with orientation
+  The cis eigenvector of a balanced contact map, computed per whole chromosome (per arm with view=arms where the
+  assembly has an arms table; the facts say which), oriented so that A (positive) is the GC-rich side (gene-rich with orientation
   gene_density). The axis is the leading vector by |eigenvalue| (cooltools order) among the vectors with a positive
   eigenvalue: a vector whose eigenvalue is not positive is no checkerboard. Whether the axis is a checkerboard is read
   on the data: a region whose axis holds almost every bin on one side, or is two blocks (an arm-wide step, a
@@ -58,11 +58,12 @@ parameters:
     level: question
     source: common practice; sex chromosomes differ in copy number between samples
   view:
-    default: arms
-    choices: [arms, chrom]
+    default: chrom
+    choices: [chrom, arms]
     level: convention
-    source: 'arms where the assembly has an arms table: the cooltools eigs_cis docstring and tutorial compute per arm, so the centromere and the arms do not drive the eigenvector, and the cis entry points of GENOVA and hiclib are per arm. Whole chromosomes elsewhere: CustardPy, nf-core/hic 3.0.0 and the ENCODE Hi-C pipeline 1.15.1 compute whole chromosomes; Juicer Tools eigenvector can only; HOMER runHiCpca.pl does by default (arms or any region with -customRegions); the cooltools eigs-cis command line does unless given a view'
-    alternatives: {chrom: 'whole chromosomes, as CustardPy, nf-core/hic, the ENCODE pipeline, Juicer Tools and HOMER''s default'}
+    source: 'whole chromosomes in every end-to-end pipeline, none of which has a per-arm entry: CustardPy 3.6.1 (its .hic branch decomposes the whole-chromosome matrix Juicer Tools exports; its .cool branch calls cooltools without a view), nf-core/hic 3.0.0, the ENCODE Hi-C pipeline 1.15.1, HiC-bench (through HOMER), FAN-C 0.9.28 and HiCExplorer 3.7.2. Of the tools under them, Juicer Tools 1.22.01 eigenvector takes whole chromosomes only, HOMER runHiCpca.pl whole chromosomes by default (arms or any region with -customRegions), and the cooltools eigs-cis command line whole chromosomes unless given a view'
+    decision: 'Whole chromosomes, decided by the library: the pipelines all compute them, and papers that state a unit mostly do, those that split did so for a reason in one condition (an abnormal karyotype, a known boundary such as the inactive X macrosatellite). The arm-wide structure that can lead a whole chromosome is caught on the data: a two-block axis is a fact of the problem regions whose axis is not a checkerboard (axes.tsv the fit and breakpoint), with no action until its cutoff is set on the data. What it does not catch: on shallow maps arm-wide structure and compartments can mix in one vector (on recorded human maps whole-chromosome and per-arm E1 had r 0.76 to 0.84 on chr4p, chr5p and chr20p, with a two-block fit of at most 0.37); maps of one cell type compared with each other share it'
+    alternatives: {arms: 'per chromosome arm where the assembly has an arms table (whole chromosomes for the others): the cooltools eigs_cis docstring and tutorial, so that the centromere and the arms do not drive the eigenvector, and the cis entry points of GENOVA and hiclib'}
   orientation:
     default: gc
     choices: [gc, gene_density, peaks]
