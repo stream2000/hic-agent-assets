@@ -5,8 +5,8 @@ question: 'Whether genes in A bins have higher expression (or any per-gene value
 not_for: 'Expression change where bins switch: expression_change_by_compartment_switch; signals that are not per gene: signal_by_class.'
 says: >-
   Per sample, whether genes in A bins differ in a per-gene value (expression, a change) from genes in B bins: genes
-  placed by their TSS's bin (as Q01's and Q18's papers and four more do; three papers place by gene body, which
-  moved 0.8-2.5 % of genes and no auc across 0.5 on Q15 and Q18), n, mean and median per class, A - B differences, the two-sided Mann-Whitney U and auc =
+  placed by their TSS's bin (as six papers do; three papers place by gene body, which
+  moved 0.8-2.5 % of genes and no auc across 0.5 on two data sets), n, mean and median per class, A - B differences, the two-sided Mann-Whitney U and auc =
   P(A > B) + P(tie)/2, and beside them p_perm and block intervals of median_difference and auc
   (genomic_objects_not_independent). With classes=labels each label of a partition (for instance subcompartments)
   against all other labelled genes. Beside the per-gene test, the same job reads the classes over bins: each
@@ -59,6 +59,6 @@ parameters:
   seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and the block resamples, for reproducibility only'}
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A compartments gene-rich and active)
-  - 'TSS placement: the papers of Q01 (Gu 2025) and Q18 (PMC6635386), PMC12758403, PMC13218939, PMC6122591, PMC7880997; gene body: PMC10920751, PMC12350610, PMC3847776'
+  - 'TSS placement: Gu 2025, PMC6635386, PMC12758403, PMC13218939, PMC6122591, PMC7880997; gene body: PMC10920751, PMC12350610, PMC3847776'
   - Phipson B. & Smyth G.K. 2010, Stat Appl Genet Mol Biol 9:39 (permutation p never zero)
 reference: compared with a direct run of cooltools 0.7.0, regioneR 1.42.0 (images hicagent-assets, regioner-1.42.0)

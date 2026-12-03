@@ -70,7 +70,7 @@ parameters:
   permutations: {default: 1000, type: int, level: convention, source: 'Monte Carlo draws (regioneR-style chromosome shifts). The number of finite draws sets the two-sided floor, 2 / (perm_draws + 1), capped at 1.'}
   seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and the block resamples, for reproducibility only'}
 limits:
-  - 'Comparators in papers: all stable genes (3 papers), the four classes drawn apart (2), the stable genes of the same start (1); the paper of Q01 names none.'
+  - 'Comparators in papers: all stable genes (3 papers), the four classes drawn apart (2), the stable genes of the same start (1); Gu 2025 names none.'
   - p_perm compares the two classes with what any two classes of the same layout give, not only within the starting class.
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293
