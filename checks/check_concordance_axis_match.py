@@ -1,10 +1,11 @@
 """e1_concordance axis_match.tsv: per pair and region (the view regions the maps were decomposed in, their region
 column), which leading vector each map's axis is (read from its E<k>_raw columns), whether the two are the same, the
 signed r of every pair of leading vectors, and the r and switched fraction on the two axes and on E1 of both;
-with reference_condition, per sample the regions on another vector than a compared reference sample, a declared
-problem. Where two maps took different vectors of different patterns the axes do not correlate and about half the bins
-read as switched while E1 of both agrees; a differently numbered vector that is the same pattern correlates; every map
-on E1 gives no problem; tracks without the leading vectors give no table."""
+where the two axes are different structures (their r^2 under 0.5 while an axis follows the other map's vector of
+another number), the region is left out of the pair's readings and of the condition comparison, and by_sample names
+it (a validity problem). Different vectors of different patterns are flagged; a differently numbered vector that is
+the same pattern is not; one vector number that is two structures (the eigenvalue order changed) is; every map on one
+structure gives no problem; tracks without the leading vectors give no table."""
 import sys
 from pathlib import Path
 
@@ -60,28 +61,51 @@ assert row.pearson_E1 > 0.9 and row.frac_switched_E1 < 0.1, row                 
 assert row.r_E1_E1 > 0.9 and abs(row.r_E1_E2) < 0.3 and row.r_E2_E2 > 0.9, row
 p_arm = match[(match.sample_a == 'ctrl1') & (match.sample_b == 'kd1') & (match.region == 'chr1_p')].iloc[0]
 assert p_arm.same_vector and p_arm.pearson > 0.9, p_arm
+# the two axes are different structures on the q arm (r^2 < 0.5 while each axis follows the other map's vector of
+# the other number), so the q arm is left out of the pair's readings and of the condition comparison
+assert row.other_structure == True and "ctrl1's axis E1 follows kd1's E1" in row.other_structure_by, row  # noqa: E712
+assert "kd1's axis E2 follows ctrl1's E2" in row.other_structure_by, row
+assert p_arm.other_structure == False, p_arm  # noqa: E712
+pairs = result_table(result, 'pairs').set_index(['sample_a', 'sample_b'])
+assert pairs.loc[('ctrl1', 'kd1'), 'bins_left_out'] == 150 and pairs.loc[('ctrl1', 'kd1'), 'n'] == 150
+assert pairs.loc[('ctrl1', 'kd1'), 'frac_switched'] < 0.1 and pairs.loc[('ctrl1', 'ctrl2'), 'bins_left_out'] == 0
 by = result_table(result, 'by_sample').set_index('sample')
-assert by.loc['kd1', 'regions_other_vector'] == 1 and by.loc['kd1', 'regions_compared'] == 2, by
-assert by.loc['ctrl1', 'regions_other_vector'] == 0 and by.loc['ctrl2', 'regions_other_vector'] == 0
-assert by.loc['kd1', 'switched_other_vector'] > 0.25 and by.loc['kd1', 'switched_other_vector_E1'] < 0.1
-assert by.loc['kd1', 'regions_other_vector_names'] == 'kd1: chr1_q E2 against E1', by.loc['kd1']
-assert any(note.startswith('kd1: in 1 of 2 regions its axis is another leading vector') and 'chr1_q (E2 against E1)' in note
-           for note in result['notes']), result['notes']
+assert by.loc['kd1', 'regions_other_structure'] == 1 and by.loc['kd1', 'regions_compared'] == 2, by
+assert by.loc['ctrl1', 'regions_other_structure'] == 0 and by.loc['ctrl2', 'regions_other_structure'] == 0
+assert by.loc['kd1', 'regions_other_structure_names'].startswith('kd1: chr1_q against ctrl'), by.loc['kd1']
+assert by.loc['kd1', 'mean_switched_to_reference'] < 0.1, by.loc['kd1']        # the q arm's "switches" left out
+cs = result_table(result, 'consensus_switches').iloc[0]
+assert cs.bins_left_out == 150 and cs.n_mean_A + cs.n_mean_B == 150, cs
+bins = result_table(result, 'consensus_bins')
+assert (bins.class_kd[150:] == 'left out').all() and bins.mean_E1_kd[150:].isna().all()
+assert result['facts']['bins_left_out_by_condition'] == {'kd': 150}
+assert any('left out of the condition comparison' in x for x in result['facts']['on_these_data'])
+assert any('compare different structures' in note for note in result['notes']), result['notes']
 found = declared_problems(record, result_table(result, 'by_sample').to_dict('records'))
-assert [(f['kind'], f['n'], f['of'], f['items']) for f in found] == [('depends on choice', 1, 3, ['kd1'])], found
-assert 'r_other_vector' in found[0]['text'] and 'axis_match.tsv' in found[0]['text'], found[0]
+assert [(f['kind'], f['n'], f['of'], f['items']) for f in found] == [('validity', 1, 3, ['kd1'])], found
+assert 'regions_other_structure_names' in found[0]['text'] and 'axis_match.tsv' in found[0]['text'], found[0]
 
-# every map on E1: one vector everywhere, no problem
+# one vector number on both maps, two structures: the knockdown's eigenvalue order changed on both arms (its E1 is the
+# trend) and every map keeps E1. same_vector says nothing is wrong; the rule finds it (the case of an arm step as E1)
+result = run('numbered', items([('ctrl1', track('ctrl1')), ('ctrl2', track('ctrl2')), ('kd1', track('kd1', swap=True))]))
+match = result_table(result, 'axis_match')
+cells = match[(match.sample_b == 'kd1')]
+assert cells.same_vector.all() and cells.other_structure.all(), cells
+assert all("ctrl" in x and "axis E1 follows kd1's E2" in x for x in cells.other_structure_by), list(cells.other_structure_by)
+assert result_table(result, 'by_sample').set_index('sample').loc['kd1', 'regions_other_structure'] == 2
+
+# every map on E1 and one structure: no cell flagged, nothing left out, no problem
 result = run('same', items([('ctrl1', track('ctrl1')), ('ctrl2', track('ctrl2')), ('kd1', track('kd1'))]))
-assert result_table(result, 'axis_match').same_vector.all()
+assert result_table(result, 'axis_match').same_vector.all() and not result_table(result, 'axis_match').other_structure.any()
 assert declared_problems(record, result_table(result, 'by_sample').to_dict('records')) == []
-assert not any('another leading vector' in note for note in result['notes'])
+assert (result_table(result, 'pairs').bins_left_out == 0).all()
+assert not any('different structures' in note for note in result['notes'])
 
 # the knockdown's eigenvalue order changed (its E2 is the pattern) and its axis took E2 on the q arm: differently
 # numbered, one pattern; the r of the two axes says so
 result = run('swap', items([('ctrl1', track('ctrl1')), ('ctrl2', track('ctrl2')), ('kd1', track('kd1', 'E2', swap=True))]))
 row = result_table(result, 'axis_match').query("sample_a == 'ctrl1' and sample_b == 'kd1' and region == 'chr1_q'").iloc[0]
-assert not row.same_vector and row.pearson > 0.9 and row.frac_switched < 0.1, row
+assert not row.same_vector and row.pearson > 0.9 and row.frac_switched < 0.1 and row.other_structure == False, row  # noqa: E712
 
 # the regions are those the maps were decomposed in: a map decomposed whole against maps per arm is compared on each
 # combination, and a track with no region column on whole chromosomes
@@ -107,5 +131,5 @@ for label in ('ctrl1', 'ctrl2', 'kd1'):
     plain.append((label, path))
 result = run('plain', items(plain))
 assert 'axis_match' not in result['tables'] and 'why_not' in result['facts']['axis_match'], result['facts']
-assert 'regions_other_vector' not in result_table(result, 'by_sample')
+assert 'regions_other_structure' not in result_table(result, 'by_sample')
 print('ok')
