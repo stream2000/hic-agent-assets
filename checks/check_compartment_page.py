@@ -167,19 +167,28 @@ main._rows += [{'sample': 'o0', 'condition': 'other', 'mean_r_to_reference': 0.7
 R, sec = cc.others_records(state(main, others=['other']))
 assert len(R) == 1 and R[0]['label'] == 'other', R
 
-# 8. A product strength change adds its two log2 side changes and reports opposite movements.
+# 8. A product strength change adds its two log2 side changes; the sides are compare's forks of the product, and a side
+#    compare reports against the product (A and B moving in opposite directions) is an open fork of the page.
+from hicrun import result as hicresult
 before = cc._corner.corner_product([4, 4, 4, 4, 4, 4])
 after = cc._corner.corner_product([8, 4, 3, 4, 4, 4])
 changes = [math.log2(y / x) for x, y in zip(before, after)]
 assert changes[1] > 0 > changes[2] and math.isclose(changes[0], changes[1] + changes[2])
-seg = dict(zip(('strength_own', 'side_a_strength_own', 'side_b_strength_own'), map(Compared, changes)))
-seg.update(strength_pooled=Compared(0.1), strength_heldout=Compared(0.2))
+own = Compared(changes[0])
+own.beside = dict(zip(cc.SIDES, map(Compared, changes[1:])))
+own.problems = [hicresult.problem('depends on choice', 'BB_over_AB', 'The effect on strength_product and on BB_over_AB: '
+                                  'opposite signs', 'the direction depends on the side read', 'read both sides',
+                                  n=1, of=1, unit='contrasts', items=[f'{COND} vs {REF}'], measure='compartment_strength',
+                                  fork={'base': 'strength_product', 'reading': 'BB_over_AB', 'kinds': []})]
+seg = {'strength_own': own, 'strength_pooled': Compared(0.1), 'strength_heldout': Compared(0.2)}
 rows = []
 s = state(concordance('m10', 60, 20))
 R, F, G, sec, cols = cc.segregation_records(s, rows, seg, {})
 strength = [r for r in R if r['label'].startswith('saddle strength')]
-assert len(strength) == 3 and strength[0].get('note') and not F, (R, F)
-assert all(cc._signed(effect) in strength[0]['value'] for effect in changes)
+assert len(strength) == 3 and all(cc._signed(effect) in strength[0]['value'] for effect in changes), R
+assert len(F) == 1 and 'BB_over_AB' in F[0]['by'] and F[0]['status'] == 'open', F
+own.problems = []
+assert not cc.segregation_records(s, rows, seg, {})[1]
 # 9. Explicit depth matching adds a reading beside full depth and keeps the comparison's cis ratio visible.
 R, F, G, sec, cols = cc.segregation_records(s, rows, {**seg, 'strength_own_equal_depth': Compared(-0.02)},
                                          {}, draws=1, ratio=8.0)

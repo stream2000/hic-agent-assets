@@ -20,17 +20,17 @@ def compose(hic, ds, params, folder, query=NAME, s=None):
         'compartment_profiles', ds, samples=s['ok'], tracks=s['e1'], reference=s['base_ref'],
         chrom=params.get('profile_chrom', 'first')), query)
     table = cx.switching_rows(ds, s)
-    metrics = []
+    comparisons = {}
     if cx.all_collapsed(s):
         results['strength_baseline'] = strength_baseline = cx._check(hic, 'compartment_strength', hic.measure(
             'compartment_strength', ds, samples=s['ref_s'] + s['cond_s'], track=s['base_ref'],
             label='baseline', **s['common']), query)
         for r in strength_baseline.values():
             if r['sample'] in table:
-                table[r['sample']]['strength_baseline'] = r.get('strength', '')
-        metrics.append('strength_baseline')
+                table[r['sample']]['strength_baseline'] = r.get('strength_product', '')
+        comparisons['strength_baseline'] = cx.compare_strength(hic, ds, strength_baseline, s, cx.strata_of(params),
+                                                               'strength_baseline')
     rows = list(table.values())
-    comparisons = cx.compare_all(hic, ds, rows, metrics, s['ref'], s['cond'], s['others'], s['ok'], cx.strata_of(params))
     results['comparisons'] = comparisons
     return s, results, rows, comparisons
 

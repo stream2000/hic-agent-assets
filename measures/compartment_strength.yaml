@@ -10,7 +10,7 @@ says: >-
   GENOVA uses the same product with a per-arm view. The sum ratio is kept for comparison with cooltools.
 read_first:
   - 'The track picks the corner bins, and which track is set by the question, not by the data; the facts name it from the track''s source (grouping: own, baseline, pooled, or unknown for a file of no library job). Each map''s own E1 (Schwarzer et al. 2017; cooltools saddle tutorial) asks how strongly the map segregates on its own layout. A fixed reference track (the reference condition''s pooled-map E1, or a control''s E1) asks how much of the reference layout is left in the map: a low reading on a layout unlike the reference is the signal itself, and the reference samples'' own selection is only a part of it. A map pooled over the compared conditions, each drawn to equal cis contacts (compartment_baseline; the conditions'' shares in its facts), is the library''s own construct with no paper reading strength on it: a sensitivity reading of which condition chose the corners. Say which track each claim uses.'
-  - 'Compare strength_product on the log2 scale. AA_over_AB and BB_over_AB show whether both sides move together. Specify distance_bands=[[lo, hi], ...] to read particular cis distance bands (bp, hi -1 = no limit).'
+  - 'Compare strength_product on the log2 scale. compare runs the same design on the two side factors (AA_over_AB, BB_over_AB) and reports a side whose change runs against the product: then A and B move in opposite directions and the product alone hides it. Specify distance_bands=[[lo, hi], ...] to read particular cis distance bands (bp, hi -1 = no limit).'
 methods: [selected_on_the_same_data]
 per: sample
 recipe: saddle.py
@@ -26,7 +26,10 @@ outputs:
   parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', strength_product: product saddle strength, regions_without_track: 'regions excluded because the track has too few values or none on weighted bins', corner_pixels: valid corner pixels}}
 summary: {table: strength, columns: [strength_product, AA_over_AB, BB_over_AB, AA, BB, AB, strength]}
 readings:
-  main: {column: strength_product, answers: 'AA × BB / AB². Compare on the log2 scale, with the two side factors AA/AB and BB/AB. For own-E1 corners the held-out reading is compartment_split_half heldout_strength.'}
+  main: {column: strength_product, answers: 'AA × BB / AB². Compare on the log2 scale (effect_kind=log2_ratio). For own-E1 corners the held-out reading is compartment_split_half heldout_strength.'}
+  beside:
+    - {column: AA_over_AB, answers: 'the A side: A-A over A-B contacts of the same corners', differs_by: 'the side of the saddle read (the two sides add up to the product on the log2 scale)'}
+    - {column: BB_over_AB, answers: 'the B side: B-B over A-B contacts of the same corners', differs_by: 'the side of the saddle read (the two sides add up to the product on the log2 scale)'}
   across:
     - {table: strength_by_distance, column: strength_product, by: band, at: all, ranks: false, answers: 'cis contacts of each decade band only'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.3}

@@ -39,6 +39,10 @@ OWN_CORNERS = 'corners chosen on the map they are read on'
 # corners chosen on the map read are set against corners chosen on the other half of its reads (corners_records)
 OWN_STRENGTH = ('compartment_segregation', 'compartment_comparison')
 CORNER_BLOCKS = ('AA', 'BB', 'AB')
+# the compartment_strength steps, each compared on its own result (compare_strength), and the two side factors the
+# measure declares as forks of its product: compare sets each side's change against the product's
+STRENGTH_STEPS = ('strength_own', 'strength_pooled', 'strength_baseline')
+SIDES = ('AA_over_AB', 'BB_over_AB')
 COARSE_RESOLUTION = 250_000
 # ------------------------------------------------------------------------------------------------- small readers
 
@@ -260,7 +264,7 @@ def compare_all(hic, ds, rows, metrics, ref, cond, others, ok, strata):
     out = {}
     for metric in metrics:
         vals = {r['sample']: _f(r.get(metric)) for r in rows if _f(r.get(metric)) is not None}
-        if metric.startswith(('strength_', 'side_a_', 'side_b_')):
+        if metric.startswith('strength_'):
             vals = {sample: math.log2(v) for sample, v in vals.items() if v > 0}
         conds = [cond] if metric.startswith('chr_seg') else \
             [cond] + [c for c in others if any(s.condition == c and s.name in vals for s in ok)]
@@ -270,6 +274,33 @@ def compare_all(hic, ds, rows, metrics, ref, cond, others, ok, strata):
         except hic.MeasureError as exc:
             out[metric] = str(exc)
     return out
+
+
+def compare_strength(hic, ds, step, s, strata, label):
+    """The CompareResult (or the error text) of one compartment_strength step's product on the log2 scale, the
+    condition and the other conditions against the reference. compare runs the same design on the two side factors the
+    measure declares as forks of the product and reports a side whose change runs against it (A and B moving in
+    opposite directions); the page reads that report (side_forks) and the sides' changes (side_effects)."""
+    have = {r['sample'] for r in step.values() if _f(r.get('strength_product')) is not None}
+    conds = [s['cond']] + [c for c in s['others'] if any(x.condition == c and x.name in have for x in s['ok'])]
+    try:
+        return hic.compare(step, ds, value='strength_product', effect_kind='log2_ratio', reference=s['ref'],
+                           conditions=conds, strata=strata, label=label)
+    except hic.MeasureError as exc:
+        return str(exc)
+
+
+def side_effects(c, cond):
+    """(A side, B side) change of the condition from a compare_strength result, None where not compared."""
+    beside = getattr(c, 'beside', None) or {}
+    return tuple(_f(_prim(beside.get(side), cond).get('effect')) for side in SIDES)
+
+
+def side_forks(c, step):
+    """The open forks of a compare_strength result whose reading is a side factor: compare found a side whose change
+    runs against the product's (opposite signs, or a change under one only), as the forks of a step are read."""
+    return [hicpage.fork_of_problem([(p, f'step {step} (compare)')]) for p in getattr(c, 'problems', None) or []
+            if p['kind'] == 'depends on choice' and (p.get('fork') or {}).get('reading') in SIDES]
 
 
 def strata_of(params):
@@ -648,13 +679,12 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     primary = ('pooled' if collapsed else 'own') if chosen == 'both' or (collapsed and chosen == 'own') else chosen
     beside = 'own' if primary != 'own' and not collapsed else 'pooled' if primary != 'pooled' else 'reference'
     main_key = keys[primary]
-    a, b = (comparisons.get(f'side_{side}_{main_key}') for side in ('a', 'b'))
-    ea, eb = (_f(_prim(c, cond).get('effect')) for c in (a, b))
-    notes = 'A and B move in opposite directions' if ea is not None and eb is not None and ea * eb < 0 else ''
     c = comparisons.get(main_key)
     if c is not None and not isinstance(c, str):
+        ea, eb = side_effects(c, cond)
         sides = f' (A {_signed(ea)}, B {_signed(eb)})' if ea is not None and eb is not None else ''
-        add(f'saddle strength, {labels[primary]} (log2 change)', _diff(c, cond) + sides, _p(c, cond), note=notes)
+        add(f'saddle strength, {labels[primary]} (log2 change)', _diff(c, cond) + sides, _p(c, cond))
+        F += side_forks(c, main_key)
     other_key = keys[beside]
     if _sign(c, cond) and _sign(comparisons.get(other_key), cond) not in (None, _sign(c, cond)):
         other_note = 'opposite direction on this class set'
@@ -837,10 +867,8 @@ def segregation_rows(ds, s, results):
                                   if r['sample'] in table]
     put('ab_ratio', 'segregation', 'segregation')
     put('ab_ratio_pooled', 'segregation', 'segregation_pooled')
-    for step in ('strength_own', 'strength_pooled', 'strength_baseline'):
+    for step in STRENGTH_STEPS:
         put(step, 'strength_product', step)
-        put(step, 'AA_over_AB', f'side_a_{step}')
-        put(step, 'BB_over_AB', f'side_b_{step}')
     if 'strength_own_equal_depth' in results:
         put('strength_own_equal_depth', 'strength_product_equal_depth', 'strength_own_equal_depth')
     for b in CORNER_BLOCKS:
@@ -861,10 +889,9 @@ def segregation_rows(ds, s, results):
     return table
 
 
-SEGREGATION_METRICS = ('strength_own', 'strength_own_equal_depth', 'strength_pooled',
-                       'segregation_pooled', 'segregation', 'strength_baseline', 'strength_heldout', 'strength_insample', 'chr_seg_ref_classes',
-                       'chr_seg_cond_classes', *[f'corner_{b}' for b in CORNER_BLOCKS],
-                       *(f'side_{side}_strength_{kind}' for side in ('a', 'b') for kind in ('own', 'pooled', 'baseline')))
+SEGREGATION_METRICS = ('strength_own', 'strength_pooled', 'strength_baseline', 'strength_own_equal_depth', 'segregation_pooled', 'segregation',
+                       'strength_heldout', 'strength_insample', 'chr_seg_ref_classes', 'chr_seg_cond_classes',
+                       *[f'corner_{b}' for b in CORNER_BLOCKS])   # STRENGTH_STEPS compared on their results
 
 
 # ---------------------------------------------------------------------------------------------------------- parts
