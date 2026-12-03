@@ -66,12 +66,7 @@ def main():
     assert split.heldout_low <= split.heldout_strength <= split.heldout_high, split
     assert chrom_sums.heldout_strength.notna().all()
     assert split.contacts_half1 + split.contacts_half2 == sum(c['source'] for c in counts.values())
-    # by_extent and by_distance: the row of the call's corner extent and the all-distance row are the split readings
-    extent = pd.read_csv(result['tables']['by_extent'], sep='\t')
-    assert list(extent.corner_bins) == [1, 2] and 0.25 in list(extent.corner_fraction), extent
-    one = extent[extent.corner_fraction == 0.25].iloc[0]
-    for col in ('heldout_strength', 'insample_strength'):
-        assert np.isclose(one[col], split[col], rtol=1e-5), (col, one[col], split[col])
+    # by_distance: the all-distance row is the split reading
     distance = pd.read_csv(result['tables']['by_distance'], sep='\t')
     full = distance[distance.band == 'all'].iloc[0]
     assert np.isclose(full.heldout_strength, split.heldout_strength, rtol=1e-5), (full, split)

@@ -21,7 +21,6 @@ outputs:
   strength: {file: strength.tsv, columns: {strength: 'pixel-weighted sum ratio (AA+BB)/(AB+BA), for comparison with cooltools saddle_strength', AA: mean O/E A-A corner, BB: B-B, AB: A-B, strength_product: 'AA × BB / AB² (Schwarzer et al. 2017, GENOVA and FAN-C)', AA_over_AB: A-side factor, BB_over_AB: B-side factor}}
   classes: {file: classes.tsv, columns: {region: genome or one region of the view, low_bp/high_bp: distance band (-1 = no limit), AA_mean/BB_mean/AB_mean: class mean O/E, strength_product: AA x BB / AB^2, strength: (AA+BB)/(AB+BA)}}
   saddle: {file: saddle.tsv}
-  strength_by_extent: {file: strength_by_extent.tsv, columns: {corner_fraction: 'corner extent a side: 0.1 to 0.5 and the call''s', strength_product: as strength.tsv, strength: as strength.tsv, not_evaluable: 'why a row has no strength (a corner with no pixel)'}}
   strength_by_distance: {file: strength_by_distance.tsv, columns: {band: 'all, 0-1Mb, 1Mb-10Mb, 10Mb-', strength_product: as strength.tsv, strength: as strength.tsv, 'AA_count/BB_count/AB_count': pixels of each corner, not_evaluable: 'why a row has no strength (a corner with no pixel)'}}
   by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, n_regions: its regions in the view, strength: (AA+BB)/(AB+BA) of the sum of its regions' own saddles, AA_mean/BB_mean/AB_mean: class mean O/E, strength_product: AA x BB / AB^2, 'aa_sum_genome/aa_count_genome/bb_sum_genome/bb_count_genome/ab_sum_genome/ab_count_genome': 'A-A, B-B and A-B corner sums and counts under the genome groups, for draws of chromosome blocks'}}
   parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', strength_product: product saddle strength, regions_without_track: 'regions excluded because the track has too few values or none on weighted bins', corner_pixels: valid corner pixels}}
@@ -29,7 +28,6 @@ summary: {table: strength, columns: [strength_product, AA_over_AB, BB_over_AB, A
 readings:
   main: {column: strength_product, answers: 'AA × BB / AB². Compare on the log2 scale, with the two side factors AA/AB and BB/AB. For own-E1 corners the held-out reading is compartment_split_half heldout_strength.'}
   across:
-    - {table: strength_by_extent, column: strength_product, by: corner_fraction, param: corner_fraction, answers: 'corners at each extent a side'}
     - {table: strength_by_distance, column: strength_product, by: band, at: all, ranks: false, answers: 'cis contacts of each decade band only'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.3}
 parameters:

@@ -13,8 +13,7 @@ Outputs: halves.tsv (chrom start end E1_half1 E1_half2: each half's E1 per bin);
 bins_compared, heldout_strength = mean of half1->half2 and half2->half1 with its chromosome-block interval
 (heldout_low, heldout_high), the two directions, insample_strength = mean of each half read on its own classes, contacts
 per half, seed); by_chrom.tsv (per chromosome: sign agreement, bins, and the corner sums and counts of both held-out
-directions under the genome groups, which add up to the held-out strength); by_extent.tsv (held-out and
-in-sample strength at the corner extents of compartment_strength strength_by_extent);
+directions under the genome groups, which add up to the held-out strength);
 by_distance.tsv (the same over all cis distances and in each decade band, as strength_by_distance). Files half1 and half2: the
 balanced halves (cooler), for any later reading that needs discover-on-one-half, read-on-the-other."""
 import cooler
@@ -45,18 +44,16 @@ def chance_agreement(e1_a, e1_b):
 
 
 def _strength(path, track, p, arms):
-    """({chrom: its GENOME_SUMS}, {(corner_fraction, corner_bins): strength}, {(band, low_bp, high_bp):
-    strength}, {key: why not evaluable}) of the map at `path` grouped by `track` (column E1): the per-chromosome corner
-    sums under the genome groups (they add up to the genome strength), strength_by_extent and strength_by_distance."""
+    """({chrom: its GENOME_SUMS}, {(band, low_bp, high_bp): strength}, {key: why not evaluable}) of the map at `path`
+    grouped by `track` (column E1): the per-chromosome corner sums under the genome groups (they add up to the genome
+    strength) and strength_by_distance."""
     sp = {k: p[k] for k in SADDLE_KEYS}
     sp.update(view=p['saddle_view'], weight='weight', classes='corners', distance_bands=[], track_column='E1')
     tables, _, _ = saddle_tables(cooler.Cooler(path), track, sp, arms)
-    by_chrom, extent, distance = tables['by_chrom'], tables['strength_by_extent'], tables['strength_by_distance']
-    e_key = list(zip(extent['corner_fraction'], extent['corner_bins']))
+    by_chrom, distance = tables['by_chrom'], tables['strength_by_distance']
     d_key = list(zip(distance['band'], distance['low_bp'], distance['high_bp']))
     return ({r['chrom']: [r[c] for c in GENOME_SUMS] for r in by_chrom.to_dict('records')},
-            dict(zip(e_key, extent['strength_product'])), dict(zip(d_key, distance['strength_product'])),
-            {**dict(zip(e_key, extent['not_evaluable'])), **dict(zip(d_key, distance['not_evaluable']))})
+            dict(zip(d_key, distance['strength_product'])), dict(zip(d_key, distance['not_evaluable'])))
 
 
 def _by(key_names, held, insample, why=()):
@@ -111,12 +108,10 @@ def main():
               .drop(columns='_order').reset_index(drop=True))
     halves.to_csv(out / 'halves.tsv', sep='\t', index=False, float_format='%.10g')
     arms = job['references'].get('arms')
-    c12, e12, d12, w12 = _strength(paths[1], tracks[0], p, arms)     # classes from half 1, contacts of half 2
-    c21, e21, d21, w21 = _strength(paths[0], tracks[1], p, arms)
-    c11, ei11, di11, _ = _strength(paths[0], tracks[0], p, arms)    # in-sample: classes and contacts from one half
-    c22, ei22, di22, _ = _strength(paths[1], tracks[1], p, arms)
-    _by(['corner_fraction', 'corner_bins'], (e12, e21), (ei11, ei22), (w12, w21)).to_csv(
-        out / 'by_extent.tsv', sep='\t', index=False, float_format='%.6g')
+    c12, d12, w12 = _strength(paths[1], tracks[0], p, arms)     # classes from half 1, contacts of half 2
+    c21, d21, w21 = _strength(paths[0], tracks[1], p, arms)
+    c11, di11, _ = _strength(paths[0], tracks[0], p, arms)    # in-sample: classes and contacts from one half
+    c22, di22, _ = _strength(paths[1], tracks[1], p, arms)
     _by(['band', 'low_bp', 'high_bp'], (d12, d21), (di11, di22), (w12, w21)).to_csv(
         out / 'by_distance.tsv', sep='\t', index=False, float_format='%.6g')
     n_sums = len(GENOME_SUMS)
@@ -164,7 +159,7 @@ def main():
                      'filter settings; E1 by cooltools eigs_cis per region (compartment_eigenvector routine); saddle by '
                      'the compartment_strength routine (cooltools 0.7.0 expected_cis + saddle)'}
     write_result(job, tables={'split': out / 'split.tsv', 'halves': out / 'halves.tsv', 'by_chrom': out / 'by_chrom.tsv',
-                              'parts': out / 'parts.tsv', 'by_extent': out / 'by_extent.tsv', 'by_distance': out / 'by_distance.tsv'},
+                              'parts': out / 'parts.tsv', 'by_distance': out / 'by_distance.tsv'},
                  files={'half1': paths[0], 'half2': paths[1]}, facts=facts, notes=notes)
 
 

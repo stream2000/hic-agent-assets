@@ -31,10 +31,7 @@ ceil(lo / bin)) and max_diag = ceil(hi / bin) - 1 (hi -1 = no limit).
 
 Outputs: strength.tsv (one row, all distances, genome: strength = (AA+BB)/(AB+BA) pixel-weighted (cooltools
 saddle_strength), AA, BB, AB, strength_product = AA x BB / AB^2 (Gu 2026)); classes.tsv (per region and band: corner
-sums, counts, means, AA/AB, BB/AB, product, strength); saddle.tsv (mean O/E matrix, groups from B to A);
-strength_by_extent.tsv (genome strength, corner means and product with the corners at a tenth to a half of the track
-a side and at the call's corner_fraction, each k = round(fraction x n_groups) groups whose A and B corners do not
-overlap; empty with sign classes); strength_by_distance.tsv (genome strength, corner means and product over all cis
+sums, counts, means, AA/AB, BB/AB, product, strength); saddle.tsv (mean O/E matrix, groups from B to A); strength_by_distance.tsv (genome strength, corner means and product over all cis
 distances (band all) and in each decade band, below 1 Mb, 1-10 Mb and 10 Mb and more, read on every call: the same
 corners, contacts at those distances only); by_chrom.tsv (per chromosome, all
 distances, the sum of its regions' own saddles, so a chromosome's corners come from its own quantile groups: strength,
@@ -65,7 +62,7 @@ def grouping_of(path, track, label):
     return ('pooled' if len(conds) > 1 else 'baseline'), f'compartment_baseline pooled over {", ".join(conds)}'
 
 
-FILES = ('strength', 'classes', 'saddle', 'strength_by_extent', 'strength_by_distance', 'by_chrom', 'parts')
+FILES = ('strength', 'classes', 'saddle', 'strength_by_distance', 'by_chrom', 'parts')
 
 
 def main():

@@ -44,5 +44,3 @@ for band in ('all', '0-1Mb'):
 for band in ('1Mb-10Mb', '10Mb-'):
     assert np.isnan(bands.loc[band, 'strength']), bands
     assert 'A-B corner pixels' in bands.loc[band, 'not_evaluable'] and 'AB_count 0' in bands.loc[band, 'not_evaluable']
-extent = result_table(result, 'strength_by_extent')
-assert 'not_evaluable' in extent.columns

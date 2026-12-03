@@ -18,9 +18,6 @@ from _hic import regions_with_values, arms_view, chromosome_parts, select_chroms
 DECADE_BANDS = [[0, 1000000], [1000000, 10000000], [10000000, -1]]
 DISTANCE_COLUMNS = ['band', 'low_bp', 'high_bp', 'strength', 'AA_mean', 'BB_mean', 'AB_mean', 'strength_product',
                     'AA_count', 'BB_count', 'AB_count', 'not_evaluable']
-# the corner extents read on every call (strength_by_extent.tsv), beside the call's own corner_fraction: a library
-# grid from a tenth to a half of the track a side (no field standard; Schwarzer et al. 2017 take a fifth)
-EXTENTS = [0.1, 0.2, 0.3, 0.4, 0.5]
 
 
 def band_label(lo, hi):
@@ -31,30 +28,6 @@ def band_label(lo, hi):
     def bp(x):
         return '0' if x == 0 else f'{x / 1e6:g}Mb' if x >= 1000000 else f'{x / 1e3:g}kb'
     return f'{bp(int(lo))}-' + ('' if int(hi) < 0 else bp(int(hi)))
-
-
-def by_extent(S, C, n, ratios, fraction):
-    """Saddle strength at the corner extents of EXTENTS and the call's corner_fraction (k = round(fraction x n) groups a
-    side, as the main reading takes its corners), one row per k whose A and B corners do not overlap (k <= n / 2):
-    corner_fraction (the parameter value that gives the extent; the call's own where two give one k), corner_bins,
-    strength (cooltools saddle_strength at k) and the corner means and product of the same corners."""
-    own = max(1, int(round(float(fraction) * n)))
-    picked = {own: float(fraction)}
-    for f in EXTENTS:
-        picked.setdefault(max(1, int(round(f * n))), f)
-    rows = []
-    for k, f in sorted(picked.items()):
-        if k > n // 2:
-            continue
-        c = corner_stats(S, C, k)
-        rows.append({'corner_fraction': f, 'corner_bins': k, 'strength': ratios[k], 'AA_mean': c['AA_mean'],
-                     'BB_mean': c['BB_mean'], 'AB_mean': c['AB_mean'], 'strength_product': c['strength_product'],
-                     'not_evaluable': why_empty(c)})
-    return pd.DataFrame(rows, columns=EXTENT_COLUMNS)
-
-
-EXTENT_COLUMNS = ['corner_fraction', 'corner_bins', 'strength', 'AA_mean', 'BB_mean', 'AB_mean', 'strength_product',
-                  'not_evaluable']
 
 
 def why_empty(c):
@@ -274,9 +247,6 @@ def _saddle_part(clr, track, p, arms, chroms):
               'classes': classes,
               'saddle': pd.DataFrame(saddle, index=[f'g{i + 1}' for i in range(n)],
                                      columns=[f'g{i + 1}' for i in range(n)]),
-              # sign classes take every bin with a sign: no corner extent to vary
-              'strength_by_extent': by_extent(S, C, n, ratios, p['corner_fraction']) if mode == 'corners'
-              else pd.DataFrame(columns=EXTENT_COLUMNS),
               'strength_by_distance': pd.DataFrame(by_distance)[DISTANCE_COLUMNS],
               'by_chrom': by_chrom}
     facts = {'bin_size': size, 'chroms': chroms, 'n_regions': len(view),
