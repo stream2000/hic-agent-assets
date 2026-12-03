@@ -162,7 +162,7 @@ for table in ('track.tsv', 'group_bins.tsv', 'segments.tsv', 'summary.tsv', 'pai
     assert (root / 'drf_nproc1' / 'out' / table).read_bytes() == (root / 'drf_bare' / 'out' / table).read_bytes(), table
 assert any('S name the chromosomes otherwise than the reference map R' in n for n in res_bare['notes']), res_bare['notes']
 
-# compartment_quartile_classes vs classifyCompartment.py add_compartment (missing PC1 -> Strong B by default)
+# compartment_quartile_classes vs classifyCompartment.py add_compartment (missing PC1 -> Strong B with missing=strong_b)
 script = runpy.run_path('/opt/scripts_juicer/classifyCompartment.py', run_name='classify')
 e1 = rng.normal(size=80)
 e1[[3, 10, 40]] = np.nan
