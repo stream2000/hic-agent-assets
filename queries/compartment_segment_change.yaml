@@ -51,8 +51,8 @@ parameters:
     type: int
     level: question
     source: 'the common compartment layer (as compartment_comparison); every step reads its map at this bin size'
-    decision: 'At which bin size the segments are drawn and read. On shallow maps a fine bin gives each half a noisy E1 and fewer segments with every part read in every sample; a coarse bin keeps more of them but cuts each segment into wider parts, so an edge reaches further into the interior. The evidence for a class can cross the test''s cut between two bin sizes. When the call has a problem that the bin size is finer than the maps support (map_depth), read the coarser size it names as well; with none, read a second size and say whether the direction and its evidence hold.'
-    alternatives: {250000: 'shallow maps (a few hundred million contacts or fewer): more segments read in every sample, wider parts', 50000: 'deep maps and a question about short segments'}
+    decision: 'At which bin size the segments are drawn and read. On shallow maps a fine bin gives each half a noisy E1 and fewer segments with every part read in every sample; a coarse bin keeps more of them but cuts each segment into wider parts, so an edge reaches further into the interior. The evidence for a class can cross the test''s cut between two bin sizes. Held-out H and its chromosome-block interval describe reproducibility at the chosen layer. Where it is weak, explicitly inspect a coarser layer and report the readout at both resolutions. The map-depth screen counts total contacts including trans, while E1 uses cis.'
+    alternatives: {250000: 'a coarser layer to inspect explicitly when 100 kb held-out segregation is weak; coarser bins widen segment parts', 50000: 'deep maps and a question about short segments'}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X], level: question, source: 'as compartment_eigenvector; with autosomes+X the X is read apart beside the autosomes'}
   pieces:
     default: 5

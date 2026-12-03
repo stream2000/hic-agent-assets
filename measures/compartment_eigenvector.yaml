@@ -58,8 +58,8 @@ parameters:
     default: 100000
     type: int
     level: question
-    source: cooltools compartments tutorial (Open2C) and Johnstone et al. 2020 (100 kb windows)
-    alternatives: {250000: shallow maps, 1000000: Lieberman-Aiden et al. 2009 (1 Mb)}
+    source: '100 kb as in HiC-bench, the cooltools tutorial and Johnstone et al. 2020. CustardPy and ENCODE provide 25, 50 and 100 kb layers. Of 144 maps checked, one did not give a readable 100 kb held-out result.'
+    alternatives: {250000: 'a coarser layer to inspect explicitly when 100 kb held-out segregation is weak; E1 uses cis contacts', 1000000: Lieberman-Aiden et al. 2009 (1 Mb)}
   chroms:
     default: autosomes
     choices: [autosomes, autosomes+X, all_nuclear, all]
