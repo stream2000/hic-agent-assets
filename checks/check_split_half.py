@@ -9,7 +9,7 @@ import cooler
 import numpy as np
 import pandas as pd
 
-from _fixture import SET, gc_table, job, parameters, set_attrs, toy
+from _fixture import SET, gc_table, job, parameters, result_table, set_attrs, toy
 from _hic import weight_attrs
 from _split import sign_agreement, split_cis
 
@@ -76,6 +76,29 @@ def main():
         assert attrs['cis_only'], attrs
     halves = pd.read_csv(result['tables']['halves'], sep='\t')
     assert {'E1_half1', 'E1_half2'} <= set(halves.columns)
+
+    # the halves' saddle is read in compartment_strength's regions (saddle_view, its view default arms), not in the
+    # E1 regions (view, whole chromosomes): with an arms table each half's in-sample strength is compartment_strength
+    # called on that half with its own E1
+    arms = root / 'arms.tsv'
+    arms.write_text('chrom\tstart\tend\tname\n' + ''.join(f'{c}\t0\t12000\t{c}_p\n{c}\t12000\t24000\t{c}_q\n'
+                                                       for c in ('chr1', 'chr2')))
+    p = parameters('compartment_split_half', chroms='autosomes', resolution=1000, n_groups=4, corner_fraction=0.25)
+    assert p['view'] == 'chrom' and p['saddle_view'] == 'arms', p
+    armed = job(root / 'armed', 'split_half.py', {'map': src.uri}, p, {'gc': str(gc), 'arms': str(arms)})
+    halves = pd.read_csv(armed['tables']['halves'], sep='\t')
+    sp = parameters('compartment_strength', chroms='autosomes', resolution=1000, n_groups=4, corner_fraction=0.25,
+                    classes='corners', grouping='own')
+    direct = []
+    for h in (1, 2):
+        track = root / f'track{h}.tsv'
+        halves.rename(columns={f'E1_half{h}': 'E1'})[['chrom', 'start', 'end', 'E1']].to_csv(track, sep='\t', index=False)
+        got = job(root / f'direct{h}', 'saddle.py', {'map': armed['files'][f'half{h}'], 'track': str(track)}, sp,
+                  {'arms': str(arms)})
+        assert set(result_table(got, 'by_chrom').n_regions) == {2}, result_table(got, 'by_chrom')
+        direct.append(float(result_table(got, 'strength').iloc[0].strength))
+    insample = pd.read_csv(armed['tables']['split'], sep='\t').iloc[0].insample_strength
+    assert np.isclose(insample, np.mean(direct), rtol=1e-5), (insample, direct)
 
     print('split_half ok')
 

@@ -53,6 +53,7 @@ parameters:
     decision: 'Which leading vector is the A/B axis of each half, as for the full map (compartment_eigenvector axis): read the split on the axis the full-map readings use, so that the noise floor and the switches it is set against are of the same vector.'
   ignore_diags: {default: null, type: int_or_null, level: convention, source: as compartment_eigenvector (the halves carry the source's ignore_diags)}
   clip_percentile: {default: 99.9, type: float, level: convention, source: as compartment_eigenvector}
+  saddle_view: {default: arms, choices: [arms, chrom], level: convention, source: 'as compartment_strength view: the saddle of each half is read in the regions the full map''s saddle is (view stays the E1 regions)', alternatives: {chrom: 'as compartment_strength view chrom: set both together, so the halves'' strength is read as the full map''s'}}
   n_groups: {default: 50, type: int, level: convention, source: as compartment_strength}
   qrange: {default: [0, 1], type: list, level: convention, source: as compartment_strength}
   corner_fraction: {default: 0.2, type: float, level: convention, source: as compartment_strength}

@@ -6,8 +6,8 @@ in-sample saddle of each half (classes and contacts from the same half).
 
 Inputs: map (cooler URI); genes and peaks optional (orientation gene_density / peaks, as compartment_eigenvector).
 References: gc, arms. Params: the compartment_eigenvector parameters (chroms, view, orientation, weight, n_eigs, axis,
-ignore_diags, clip_percentile), the compartment_strength grouping (n_groups, qrange, corner_fraction, min_diag) and
-seed.
+ignore_diags, clip_percentile: view is where E1 is decomposed), the compartment_strength grouping (saddle_view: its view,
+n_groups, qrange, corner_fraction, min_diag) and seed.
 
 Outputs: halves.tsv (chrom start end E1_half1 E1_half2: each half's E1 per bin); split.tsv (one row: sign_agreement,
 bins_compared, heldout_strength = mean of half1->half2 and half2->half1, the two directions, insample_strength = mean
@@ -25,7 +25,7 @@ from _hic import Timer, read_job, select_chroms, write_result
 from _saddle import saddle_tables
 from _split import sign_agreement, split_balanced
 
-SADDLE_KEYS = ('chroms', 'view', 'n_groups', 'qrange', 'corner_fraction', 'min_diag')
+SADDLE_KEYS = ('chroms', 'n_groups', 'qrange', 'corner_fraction', 'min_diag')
 
 
 def chance_agreement(e1_a, e1_b):
@@ -46,7 +46,8 @@ def _strength(path, track, p, arms):
     strength}) of the map at
     `path` grouped by `track` (column E1): the last two from strength_by_extent and strength_by_distance."""
     sp = {k: p[k] for k in SADDLE_KEYS}
-    sp.update(weight='weight', classes='corners', distance_bands=[], track_column='E1', grouping='split-half')
+    sp.update(view=p['saddle_view'], weight='weight', classes='corners', distance_bands=[], track_column='E1',
+              grouping='split-half')
     tables, _, _ = saddle_tables(cooler.Cooler(path), track, sp, arms)
     by_chrom, extent, distance = tables['by_chrom'], tables['strength_by_extent'], tables['strength_by_distance']
     e_key = list(zip(extent['corner_fraction'], extent['corner_bins']))
