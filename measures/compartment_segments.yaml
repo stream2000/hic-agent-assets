@@ -39,14 +39,14 @@ parameters:
     type: int
     level: convention
     source: 'library: a segment needs a bin in each of its pieces (5 with the default pieces); shorter runs sit where E1 crosses 0 and carry its sign noise'
-    decision: 'How short a run still counts as a segment. Short runs are many and mostly near an A/B crossing: keeping them adds segments whose centre is one bin from their edge, dropping them reads long segments only. No field standard: set the length the question names (in bins of the track: 500 kb at 100 kb is 5); with none, read a second length and say whether the centre-against-edge direction holds.'
+    decision: 'How short a run still counts as a segment. Short runs are many and mostly near an A/B crossing: keeping them adds segments whose centre is one bin from their edge, dropping them reads long segments only. Set the length the question names (in bins of the track: 500 kb at 100 kb is 5). Use min_bins_across in compartment_segment_change to compare another length.'
     alternatives: {3: 'more and shorter segments (with pieces 3: thirds of one bin each)', 10: 'long segments only, whose centre is far from their edges'}
   pieces:
     default: 5
     type: int
     level: convention
-    source: 'library: five equal parts, the middle one the centre and the outer ones the edges; 3 gives thirds, 4 the middle half against the outer quarters'
-    decision: 'How a segment is cut into centre and edges. A thin edge reads the bins next to the A/B junction, a wide one reaches into the interior; the centre-against-edge difference can change size, and for a class whose change is small its direction, with the cut. Set the cut the question names; with none, read a second cut (pieces 3) and say whether the direction holds.'
+    source: 'Dalcher et al. 2020: five equal parts, the middle one the centre and the outer ones the edges; 3 gives thirds, 4 the middle half against the outer quarters'
+    decision: 'How a segment is cut into centre and edges. A thin edge reads the bins next to the A/B junction, a wide one reaches into the interior; the centre-against-edge difference can change size, and for a class whose change is small its direction, with the cut. Set the cut the question names; Use pieces_across in compartment_segment_change to compare another width.'
     alternatives: {3: thirds, 4: 'the middle half against the outer quarters'}
   require_bounded: {default: true, type: bool, level: convention, source: 'library: a segment has an edge only where it meets the other class; a run ending at a chromosome end, a gap or an unclassified bin has no edge there'}
 limits:
@@ -54,5 +54,6 @@ limits:
   - Unclassified bins (E1 0 or missing) end a run and leave both neighbours unbounded on that side.
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A/B compartments from the eigenvector)
+  - Dalcher et al. 2020 (five-part segment definition, PMC7705451)
   - Ramirez F. et al. 2016, Nucleic Acids Res 44:W160-W165 (deepTools computeMatrix scale-regions, read by site_track_profile)
 reference: 'compared with a direct pandas run-length segmentation of the same track (runs bounded by the other class on both sides, length at least min_bins): segment counts and bounds identical (checks/check_compartment_segments.py)'
