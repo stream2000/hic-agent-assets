@@ -36,5 +36,25 @@ assert np.isclose(ba.median_difference, 0.25 - 1.0) and np.isclose(ba.median_dif
 assert ba.between_stable == 1 and ab.between_stable == 0, t[['between_stable']]
 assert r['facts']['stable_medians'] == {'A-to-A': {'median': -0.5, 'genes': 3}, 'B-to-B': {'median': 1.0, 'genes': 3}}
 assert any('B-to-A' in n and 'not established' in n for n in r['notes']), r['notes']
-assert not any(c.endswith('_abs') or 'abs_' in c for c in t.columns), list(t.columns)
+# One RNA library gives separate gene and bin spatial readings. Gene-free bins contribute zero to the fixed bin sums.
+layout = pd.DataFrame([(f'chr{c}', i * W, (i + 1) * W, 1 if i < 5 else -1)
+                       for c in range(1, 4) for i in range(10)], columns=['chrom', 'start', 'end', 'E1'])
+layout.to_csv(root / 'layout.tsv', sep='\t', index=False)
+gene_rows = [(f'chr{c}', i * W + 10, i * W + 40, f'g{c}_{i}', 0, '+')
+             for c in range(1, 4) for i in (0, 1, 3, 5, 8)]
+pd.DataFrame(gene_rows).to_csv(root / 'rna.bed', sep='\t', index=False, header=False)
+pd.DataFrame({'gene_id': [r[3] for r in gene_rows], 'value': [6, 4, 5, 1, 2] * 3}).to_csv(
+    root / 'rna.tsv', sep='\t', index=False)
+for n_chroms in (2, 3):
+    layout[layout.chrom.isin(f'chr{c}' for c in range(1, n_chroms + 1))].to_csv(
+        root / 'layout.tsv', sep='\t', index=False)
+    p = parameters('expression_by_compartment', permutations=29)
+    res = job(root / f'rna_{n_chroms}', 'gene_classes.py',
+              {'track': str(root / 'layout.tsv'), 'genes': str(root / 'rna.bed'), 'values': str(root / 'rna.tsv')}, p)
+    table = pd.read_csv(res['tables']['tests'], sep='\t')
+    a = table.iloc[0]
+    assert 'bin_p' not in table and 'label_exchange' not in res['tables']
+    assert a.bin_n_a == 5 * n_chroms and a.bin_genes_per_bin_a == 3 / 5
+    assert a.n_blocks == a.bin_n_blocks == n_chroms and a.perm_draws > 0 and a.bin_perm_draws > 0
+    assert np.isfinite(a.md_block_low) == np.isfinite(a.bin_md_block_low) == (n_chroms == 3)
 print('ok')

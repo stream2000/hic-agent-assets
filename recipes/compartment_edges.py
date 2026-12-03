@@ -30,9 +30,7 @@ Beside the null: the median distance, and per pair of sets a two-sided Fisher ex
 at-switch) counts (scipy.stats.fisher_exact); a set nested in another (every object of it in the other, by
 coordinates) is tested against the rest of the other (comparison column), as anchor_overlap does. No genome-wide share
 of bins is given as background: a bin has two junctions and a point one, so the share of bins at an edge is not the
-chance level of points or of segments of another length (Q04's segments, median 75 kb on a 25 kb track: 0.086 of bins
-at an edge against a rotated mean of 0.180, a fold of 3.8 where the rotation gives 1.8; Q07's 25 kb boundaries 0.086
-against 0.090); the rotation keeps each object's own shape.
+chance level of points or of segments of another length. The rotation keeps each object's own shape.
 
 Outputs: objects.tsv (one row per object), sets.tsv (one row per set: the summary), pairs.tsv (set against set)."""
 import gzip
