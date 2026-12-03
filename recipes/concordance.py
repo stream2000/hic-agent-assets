@@ -801,17 +801,22 @@ def switching_criterion(rows, switches, ref_cond):
     condition means differ in sign, beside the per-sample share against the reference samples of other units for that
     condition and for the reference samples among themselves (their own variation), and the same for the direction.
     The share is switching between the conditions only as far as the condition's samples exceed the reference samples'
-    own spread; compare on by_sample gives the test. Empty where the reference has no two samples of other units."""
+    own spread; compare on by_sample gives the test. Empty where the reference has no two samples of other units.
+    switches gains switched_over_reference: the condition's median per-sample share over the reference samples' (a
+    fact beside the test, no cut)."""
     by = pd.DataFrame(rows)
     ref_sw = by.loc[(by.group == ref_cond) & ~by.same_unit_only, 'mean_switched_to_reference'].dropna()
     ref_dir = by.loc[(by.group == ref_cond) & ~by.same_unit_only, 'direction_to_reference'].dropna()
     said = []
-    for row in switches.to_dict('records'):
+    switches['switched_over_reference'] = np.nan
+    for i, row in switches.iterrows():
         c = row['condition']
         sw = by.loc[by.group == c, 'mean_switched_to_reference'].dropna()
         dr = by.loc[by.group == c, 'direction_to_reference'].dropna()
         if not len(sw):
             continue
+        if len(ref_sw) and ref_sw.median():
+            switches.loc[i, 'switched_over_reference'] = sw.median() / ref_sw.median()
         way = mean_direction(row, c, ref_cond)
         if len(ref_sw) < 2:
             said.append(f"{c} vs {ref_cond}: the condition means differ in sign in {row['switched_mean_sign_all']:.1%} of "
@@ -1141,6 +1146,7 @@ def main():
             cbins, switches, by_strength, single = consensus_tables(compared, groups, ref_cond)
             switches['bins_left_out'] = [int(cdrop[c].sum()) if c in cdrop else 0 for c in switches.condition]
             switches['regions_left_out'] = ['; '.join(sorted(cregions.get(c, ()))) for c in switches.condition]
+            said = switching_criterion(rows, switches, ref_cond)
             cbins.to_csv(out / 'consensus_bins.tsv', sep='\t', index=False, float_format='%.6g')
             switches.to_csv(out / 'consensus_switches.tsv', sep='\t', index=False, float_format='%.6g')
             by_strength.to_csv(out / 'switching_by_strength.tsv', sep='\t', index=False, float_format='%.6g')
@@ -1161,7 +1167,6 @@ def main():
             if single:
                 notes.append(f'{", ".join(single)}: one sample, so its consensus class is that sample\'s sign (agreement '
                              'between replicates cannot be checked there)')
-            said = switching_criterion(rows, switches, ref_cond)
             exchanged = label_exchange(compared, groups, units, ref_cond)
             if len(exchanged):
                 exchanged.to_csv(out / 'label_exchange.tsv', sep='\t', index=False, float_format='%.6g')
