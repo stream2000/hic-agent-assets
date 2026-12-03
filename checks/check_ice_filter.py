@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-from _fixture import BIN, N, compartment, job, parameters, result_table, set_attrs, toy
+from _fixture import BIN, N, compartment, gc_table, job, parameters, result_table, set_attrs, toy
 
 root = Path(sys.argv[1])
 clr = toy(root / 'map.cool', ('chr1', 'chr2'))
@@ -26,7 +26,8 @@ def same_weights(work, nproc, store=False, store_name='weight', **kwargs):
 
 
 with patch('_hic.balance_with', same_weights):
-    result = compartment(root / 'e1', clr, view='chrom')
+    gc_table(root / 'gc.parquet', clr)
+    result = compartment(root / 'e1', clr, refs={'gc': str(root / 'gc.parquet')}, view='chrom')
     track = result_table(result, 'e1')
     summary = result_table(result, 'summary').iloc[0]
     assert result['facts']['ice_nonconverged_chromosomes'] == ['chr2']

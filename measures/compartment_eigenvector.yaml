@@ -33,7 +33,7 @@ problems:
     count: regions_unoriented
     facts: [regions_with_axis]
     means: 'in these regions the orientation track (GC, or genes per bin) gave no usable rho with the axis, so no side of it is A: E1 is empty there and every reading of E1 (A_fraction, A/B calls, switches, saddle corners, the correlation of two maps) leaves them out, their vector kept in the raw columns; when regions_unoriented equals regions_with_axis no region of the map has an A/B sign and so no E1 (a GC track whose chromosome names or bins do not match the map, or no GC at this bin size); facts regions_unoriented in CARD.md names them'
-    action: 'give the map an orientation track it can use (the assembly''s GC at this bin size, or its FASTA to compute it; or orientation=gene_density with genes=, which the compartment queries pass on) and run again; until then say that these regions are left out'
+    action: 'give the map an orientation track it can use (the assembly''s GC at this bin size, or its FASTA to compute it; or a compartment_eigenvector call with orientation=gene_density and genes=, which the compartment queries pass on as orientation=) and run again; until then say that these regions are left out'
     table: axes.tsv
   - kind: validity
     when: 'regions_not_checkerboard > 0'
