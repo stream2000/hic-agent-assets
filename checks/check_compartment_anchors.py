@@ -5,7 +5,7 @@ block pattern (the trend) stronger than the A/B pattern (E1 is the trend, E2 the
   axis=reference takes the vector most like a reference track (the pattern), signed by it, and records its r;
 - trans_anchor under the default axis writes every vector's trans rho beside the GC rho without changing the axis;
 - a chromosome whose pattern holds almost every bin on one side is one-sided: axes.tsv minority_share and the
-  declared validity problem, with the share in the facts; the other chromosomes are not;
+  declared validity problem (its axis is not a checkerboard), with the share in the facts; the other chromosomes are not;
 - axis=trans on one chromosome and axis=reference without a track are refused with the reason."""
 import sys
 from pathlib import Path
@@ -121,9 +121,12 @@ for result in (default, by_ref):
     assert not a.loc[['chr1', 'chr2'], 'one_sided'].astype(bool).any(), a
     row = result_table(result, 'summary').iloc[0]
     assert row.regions_one_sided == 1 and abs(row.one_sided_share_min - 0.06) < 0.03, row
+    assert row.regions_not_checkerboard == 1 and np.isnan(row.regions_two_block), row    # no two-block cutoff yet
+    assert bool(a.loc['chr3', 'not_checkerboard']) and a.loc['chr3', 'n_A_bins'] + a.loc['chr3', 'n_B_bins'] > 90
     found = [f for f in declared_problems(record, result_table(result, 'summary').assign(sample='m').to_dict('records'))
              if f['kind'] == 'validity']
     assert len(found) == 1 and 'one side' in found[0]['means'] and 'one_sided_share_min 0.06' in found[0]['text'], found
+    assert found[0]['object'] == 'regions whose axis is not a checkerboard', found
     assert any(x.startswith('chr3 (A 0.9') or x.startswith('chr3 (A 0.0') for x in result['facts']['regions_one_sided'])
 assert any('holds almost every bin on one side' in n and 'chr3' in n for n in default['notes'])
 # a stricter share leaves it out

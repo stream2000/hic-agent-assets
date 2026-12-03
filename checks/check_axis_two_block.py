@@ -3,7 +3,9 @@ second to the first, and each vector's two-block fit (the share of its variance 
 explain, and where): on a synthetic map whose chr1 carries an arm-wide step (contacts depleted between its two halves,
 as PC1 of whole chromosomes in Lieberman-Aiden et al. 2009) stronger than its A/B pattern, E1 of chr1 is that step (two
 blocks, the breakpoint at the planted one) and another positive vector the pattern; chr2 carries the pattern only, and its E1 is no step.
-The fit equals a brute-force search over every breakpoint."""
+The fit equals a brute-force search over every breakpoint. With no cutoff (two_block_r2 null, the default) the fit of
+each axis is a fact and no region counts; with a cutoff the step region counts in the problem 'axis is not a
+checkerboard', and the axis stays E1 (no switch)."""
 import sys
 from pathlib import Path
 
@@ -11,7 +13,10 @@ import cooler
 import numpy as np
 import pandas as pd
 
-from _fixture import job, parameters, result_table
+import yaml
+
+from _fixture import SET, job, parameters, result_table
+from hicrun.result import declared_problems
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'recipes'))
 from _compartment import two_block  # noqa: E402
@@ -81,4 +86,19 @@ for c in chroms:
                 best = (r2, int(starts[b]))
         assert np.isclose(axes.loc[c, f'step_r2_E{k}'], best[0]) and axes.loc[c, f'step_break_E{k}'] == best[1], (c, k)
 assert two_block(np.arange(10.), np.arange(10)) == (None, None)               # too few bins
+
+record = yaml.safe_load((SET / 'measures' / 'compartment_eigenvector.yaml').read_text())
+problems = lambda r: [f for f in declared_problems(record, result_table(r, 'summary').assign(sample='m').to_dict('records'))
+                      if f['object'] == 'regions whose axis is not a checkerboard']
+summary = result_table(result, 'summary').iloc[0]
+assert summary.regions_not_checkerboard == 0 and np.isnan(summary.regions_two_block), summary
+assert np.isclose(summary.axis_step_r2_max, a.axis_step_r2) and summary.axis_step_r2_region.startswith('chr1 (break'), summary
+assert problems(result) == [] and 'largest' in result['facts']['axis_two_block_fit']
+cut = job(root / 'cut', 'e1.py', {'map': clr.uri}, dict(p, two_block_r2=0.6), {'gc': str(root / 'gc.parquet')})
+cs = result_table(cut, 'summary').iloc[0]
+assert cs.regions_two_block == 1 and cs.regions_not_checkerboard == 1, cs
+found = problems(cut)
+assert len(found) == 1 and found[0]['n'] == 1 and 'two blocks' in found[0]['means'], found
+assert [r['chosen'] for r in cut['facts']['regions']] == ['E1', 'E1']                   # not switched
+assert cut['facts']['regions_two_block'][0].startswith('chr1 (fit') and any('two blocks' in n for n in cut['notes'])
 print('ok')

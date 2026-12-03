@@ -10,9 +10,9 @@ from scipy.stats import spearmanr
 from _hic import _bare, arms_view, gc_track, select_chroms, weight_facts, weight_ignore_diags
 
 SEED = 42    # scipy's iterative eigensolver uses the numpy RNG
-# one-sided axes: a region whose axis holds fewer than this share of its bins on one side (library convention, not a
-# field standard: below half the saddle's 20 % corner extent, Schwarzer et al. 2017, the region's minority corner is
-# mostly bins of the other sign); compartment_eigenvector one_sided_share sets it
+# one-sided axes: a region whose axis holds fewer than this share of its bins on one side is no checkerboard (one of
+# the two shapes of the problem 'axis is not a checkerboard'). The cutoff is to be set on the data (the minority shares
+# over the compartment questions' outputs); until then the value used so far. compartment_eigenvector one_sided_share
 ONE_SIDED_SHARE = 0.1
 # the genome-wide trans eigenvector (cooltools eigs_trans routine trans_eig) holds several dense copies of the
 # genome-wide matrix: a map with more bins than this is summed into blocks of whole bins per chromosome first (memory
@@ -159,7 +159,9 @@ def axis_table(table, regions, raw):
         part = part[[f'{c}_raw' for c in raw] + tracks].rename(columns={f'{c}_raw': c for c in raw})
         row = {'region': r['region'], 'chrom': r['chrom'], 'start': r['start'], 'end': r['end'], 'chosen': r['chosen'],
                'A_fraction': r.get('A_fraction'), 'minority_share': r.get('minority_share'),
-               'one_sided': r.get('one_sided')}
+               'n_A_bins': r.get('n_A_bins'), 'n_B_bins': r.get('n_B_bins'), 'one_sided': r.get('one_sided'),
+               'axis_step_r2': r.get('step_r2'), 'axis_step_break': r.get('step_break'),
+               'two_block': r.get('two_block'), 'not_checkerboard': r.get('not_checkerboard')}
         # per vector: its signed eigenvalue, its rank by signed value (1 = the largest; the |eigenvalue| rank is its
         # number), and its two-block fit; the ratio of the second to the first eigenvalue as a fact
         lams = r.get('eigvals') or {}
@@ -398,6 +400,10 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
                           'reference': 'axis=reference chooses the vector by a reference track: give reference_track= '
                                        '(a compartment_baseline or compartment_eigenvector table)'}[axis])
     one_sided_share = float(p.get('one_sided_share', ONE_SIDED_SHARE))
+    # the other shape: an axis that is two blocks (two_block). No cutoff until it is set on the data: null reports the
+    # fit of every region's axis as a fact and flags none
+    two_block_r2 = p.get('two_block_r2')
+    two_block_r2 = None if two_block_r2 in (None, '', 'null') else float(two_block_r2)
     # axis genes: per region the leading vector with the largest |Spearman rho| with genes per bin, signed so that it
     # rises with gene density (cooltools eigs_cis phasing_track=genes, sort_metric=spearmanr). The default E1 keeps
     # the first eigenvector; the gene and GC rho of every vector are facts (axes.tsv), no rule for choosing the axis
@@ -442,16 +448,23 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
             else:
                 info['axis_from'] = f'E1: the {axis} track cannot rank the vectors here'
                 info['anchor_fallback'] = True
-        a_fraction = None
+        a_fraction = step_r2 = step_break = None
+        n_a = n_b = 0
         if info['chosen']:
             chosen_track.loc[within] = sign * vectors[info['chosen']]
             phased.loc[vectors.index[vectors[info['chosen']].notna()]] = info['phased']
             used = chosen_track.loc[within].dropna()
             a_fraction = float((used > 0).mean()) if len(used) else None
+            n_a, n_b = int((used > 0).sum()), int((used < 0).sum())
+            order = table.loc[within, 'start'].sort_values().index
+            step_r2, step_break = two_block(chosen_track.loc[order].to_numpy(float), table.loc[order, 'start'].to_numpy())
         minority = None if a_fraction is None else min(a_fraction, 1 - a_fraction)
+        one_sided = None if minority is None else bool(minority < one_sided_share)
+        two = None if two_block_r2 is None or step_r2 is None else bool(step_r2 >= two_block_r2)
         entry = {'region': region.name, 'chrom': region.chrom, 'start': int(region.start), 'end': int(region.end), **info,
-                 'A_fraction': a_fraction, 'minority_share': minority,
-                 'one_sided': None if minority is None else bool(minority < one_sided_share)}
+                 'A_fraction': a_fraction, 'minority_share': minority, 'n_A_bins': n_a, 'n_B_bins': n_b,
+                 'one_sided': one_sided, 'step_r2': step_r2, 'step_break': step_break, 'two_block': two,
+                 'not_checkerboard': bool(one_sided or two)}
         for name, (rhos_a, best_a) in anchor_rhos.items():
             entry[f'{name}_rhos'], entry[f'best_{name}_vector'] = rhos_a, best_a
         if anchored:
@@ -529,11 +542,21 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     # regions whose sign the orientation track could not set (no usable GC or gene rho): their A/B is arbitrary
     summary['regions_unphased'] = len(unphased)
     summary['regions_with_axis'] = sum(1 for r in regions if r['chosen'])
-    # a region whose axis holds almost every bin on one side: an arm-wide trend, a centromere, a copy-number block or a
-    # map with no A/B pattern there (mitotic chromosomes), not two compartments; the share is given, not hidden
+    # a region whose axis is no checkerboard, in either of two shapes: almost every bin on one side (an arm-wide trend,
+    # a centromere, a map with no A/B pattern there, as mitotic chromosomes) or two blocks (an arm-wide step, a
+    # translocation, a copy-number block). Both are facts of every region (axes.tsv minority_share, axis_step_r2);
+    # a region counts where a cutoff is set: one_sided_share, two_block_r2 (none until it is set on the data). The axis
+    # is not switched here: the vector to take instead waits for the same cutoff
     one_sided = [r for r in regions if r.get('one_sided')]
+    two_blocks = [r for r in regions if r.get('two_block')]
+    summary['regions_not_checkerboard'] = sum(bool(r.get('not_checkerboard')) for r in regions)
     summary['regions_one_sided'] = len(one_sided)
     summary['one_sided_share_min'] = float(min(r['minority_share'] for r in one_sided)) if one_sided else np.nan
+    summary['regions_two_block'] = len(two_blocks) if two_block_r2 is not None else np.nan
+    fits = [r for r in regions if r.get('step_r2') is not None]
+    top = max(fits, key=lambda r: r['step_r2']) if fits else None
+    summary['axis_step_r2_max'] = top['step_r2'] if top else np.nan
+    summary['axis_step_r2_region'] = (f"{top['region']} (break {top['step_break']:,})" if top else '')
     if one_sided:
         notes.append(f'The axis holds almost every bin on one side (fewer than {one_sided_share:.0%} on the other; '
                      'one_sided_share) in ' + ', '.join(
@@ -541,6 +564,12 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
                      + (f' and {len(one_sided) - 12} more' if len(one_sided) > 12 else '')
                      + ': no A/B checkerboard there, so A/B calls, switches and corner classes of these regions read '
                        'one side against a handful of bins; axes.tsv minority_share per region.')
+    if two_blocks:
+        notes.append(f'The axis is two blocks (two-block fit at least {two_block_r2:g}; two_block_r2) in ' + ', '.join(
+            f"{r['region']} ({r['chosen']}, fit {r['step_r2']:.2f}, break {r['step_break']:,})" for r in two_blocks[:12])
+            + (f' and {len(two_blocks) - 12} more' if len(two_blocks) > 12 else '')
+            + ': an arm-wide step, a translocation or a copy-number block, not an A/B checkerboard; axes.tsv gives '
+              'every vector\'s eigenvalue and two-block fit per region.')
     summary.update(axis_anchor_r_median=np.nan, axis_anchor_r_min=np.nan, regions_anchor_fallback=np.nan)
     if anchored:
         used = [abs(r['anchor_r']) for r in regions if r.get('anchor_r') is not None]
@@ -584,9 +613,13 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
              'orientation_check_track': check_name, 'orientation_check': check_text,
              **({'regions_opposite_sign_on_check_track': [r['region'] for r in opposite]} if check_name else {}),
              'regions_orientation_unchecked': unchecked, 'regions_unphased': unphased,
-             'one_sided_share': one_sided_share,
+             'one_sided_share': one_sided_share, 'two_block_r2': two_block_r2,
+             'axis_two_block_fit': (f'the two-block fit of each region\'s axis (axes.tsv axis_step_r2; largest '
+                                    f'{top["step_r2"]:.3f} in {top["region"]}): a fact, no region is flagged by it until '
+                                    'two_block_r2 is set' if two_block_r2 is None and top else None),
              **({'trans_sign': trans_sign} if trans_sign else {}),
              'regions_one_sided': [f"{r['region']} (A {r['A_fraction']:.3f})" for r in one_sided],
+             'regions_two_block': [f"{r['region']} (fit {r['step_r2']:.3f}, break {r['step_break']})" for r in two_blocks],
              **({'anchors': {name: ('Spearman rho' if m == 'spearman' else 'Pearson r') + ' of the track with each '
                              'E<i>_raw as written' for name, m in ANCHORS.items() if name in table}}
                 if any(name in table for name in ANCHORS) else {}),

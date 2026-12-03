@@ -77,7 +77,7 @@ problems:
     object: samples whose E1 no longer follows the reference
     facts: [kappa_to_reference, mean_r_to_reference, mean_switched_to_reference]
     means: 'these samples'' A/B labels agree with the compared reference samples'' at most fairly beyond what their A shares give by chance: their E1 no longer follows the reference pattern (a map with no compartments left, as mitotic chromosomes, a map too shallow for this resolution, or a pattern of its own), so their switched share and its direction read that loss of pattern, not bins that switch between A and B of one pattern; a reference sample here differs from the other reference samples'
-    action: 'read no switches for these samples: read how much of the reference pattern they keep on the reference''s fixed classes (compartment_strength with grouping baseline; ab_contact_ratio with the reference baseline as its classes) and their E1 r with it; compartment_eigenvector (regions_one_sided) and compartment_split_half (sign_agreement) say whether the map holds a pattern of its own; a coarser resolution when depth is the cause'
+    action: 'read no switches for these samples: read how much of the reference pattern they keep on the reference''s fixed classes (compartment_strength with grouping baseline; ab_contact_ratio with the reference baseline as its classes) and their E1 r with it; compartment_eigenvector (regions whose axis is not a checkerboard) and compartment_split_half (sign_agreement) say whether the map holds a pattern of its own; a coarser resolution when depth is the cause'
   - kind: validity
     when: 'split_pairs_at_chance > 0'
     object: samples switching at chance on split halves
