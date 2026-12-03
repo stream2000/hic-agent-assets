@@ -57,6 +57,7 @@ result = job(root / 'e1', 'e1.py', {'map': clr.uri}, p, {'gc': str(root / 'gc.pa
 axes = result_table(result, 'axes').set_index('region')
 e1 = result_table(result, 'e1')
 
+assert (e1.region == e1.chrom).all()                                         # view=chrom: each bin's region
 a = axes.loc['chr1']
 assert a.step_r2_E1 > 0.7 and a.step_break_E1 == CUT * BIN, a                 # E1 of chr1: the planted step
 assert a[f'step_r2_{a.best_gc_vector}'] < 0.3 and a.best_gc_vector != 'E1', a  # the pattern (follows GC): no step

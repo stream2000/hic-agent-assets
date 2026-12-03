@@ -388,6 +388,9 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
                          'side of every axis it chose, is that of the eigensolver.')
         trans_sign = {'rho_with_orientation_track': rho if np.isfinite(rho) else None, 'track': orientation}
     chosen_track = pd.Series(np.nan, index=table.index)
+    # the view region each bin was decomposed in (an arm, or the whole chromosome): a comparison of two maps reads the
+    # vectors region by region on these, not on an arms table it guesses (e1_concordance axis_match)
+    region_of = pd.Series(np.nan, index=table.index, dtype=object)
     phased = pd.Series(pd.NA, index=table.index, dtype='boolean')
     regions = []
     axis = p['axis']
@@ -417,6 +420,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     for region in view.itertuples():
         within = (table.chrom == region.chrom) & (table.start >= region.start) & (table.start < region.end)
         lams = eigvals.get(region.name, {})
+        region_of.loc[within] = region.name
         candidates = [c for c in raw if lams.get(c) is not None and lams[c] > 0]
         vectors, info = _phase_region(table.loc[within], raw, 'gc' if axis == 'gc' else 'E1', candidates)
         info.update(eigvals=lams, candidates=candidates)
@@ -494,7 +498,9 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     table['orientation_phased'] = phased
     table['ice_nonconverged'] = table.chrom.isin(bad_chroms)
     extra = [c for c in ('genes', 'genes_protein_coding', 'peaks', *ANCHORS) if c in table]
-    table = table[['chrom', 'start', 'end', 'E1', *[f'{col}_raw' for col in raw], 'GC', *extra, 'orientation_phased', 'ice_nonconverged']]
+    table['region'] = region_of
+    table = table[['chrom', 'start', 'end', 'E1', *[f'{col}_raw' for col in raw], 'GC', *extra, 'orientation_phased',
+                   'ice_nonconverged', 'region']]
 
     unphased = [r['region'] for r in regions if r['chosen'] and not r['phased']]
     fallback_axis = [r['region'] for r in regions if r['fallback_axis']]

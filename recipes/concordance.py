@@ -50,8 +50,10 @@ Outputs:
   per-sample criterion (by_sample against the reference samples) asks whether each sample exceeds the reference
   samples' own differences: on the same data the two can give different evidence.
 - axis_match.tsv (tracks carrying the leading vectors E<k>_raw beside the axis column, as compartment_eigenvector and
-  compartment_baseline write them): every pair and eigenvector region (an arm of the assembly's arms table, else the
-  chromosome): which leading vector each map's axis is there (the E<k>_raw whose absolute value is the axis column's
+  compartment_baseline write them): every pair and eigenvector region (the view region each map was decomposed in,
+  e1.tsv region: an arm or the whole chromosome; the chromosome for a track without it; '<a>/<b>' where the two maps
+  were decomposed differently), the signed Pearson r of each leading vector of one map with each of the other
+  (r_E<i>_E<j>), which leading vector each map's axis is there (the E<k>_raw whose absolute value is the axis column's
   on most of the region's bins: axis=genes and axis=gc choose per map and region), whether the two are the same, and
   over the bins valid in both the Pearson r of the two axes and their switched fraction, beside the same on E1_raw of
   both. A switch or an r between two maps compares two patterns where their axes are different vectors; the r of the
@@ -84,7 +86,7 @@ from scipy.cluster.hierarchy import dendrogram, linkage
 from scipy.spatial.distance import squareform
 from scipy.stats import norm, spearmanr
 
-from _hic import Timer, _bare, name_map, read_job, write_result
+from _hic import Timer, _bare, read_job, write_result
 from _stats import block_interval
 
 QUINTILES = 5
@@ -187,18 +189,13 @@ def bin_vectors(axis, raw):
     return out
 
 
-def bin_regions(chrom, start, arms_path):
-    """Per bin its eigenvector region: the arm of the assembly's arms table holding the bin's start (named
-    <chrom>_<arm>, as compartment_eigenvector names its view regions), the whole chromosome where the table has none."""
-    names = chrom.astype(object).copy()
-    if arms_path and Path(arms_path).is_file():
-        arms = pd.read_csv(arms_path, sep='\t')
-        mapping = name_map(arms.chrom.astype(str).unique(), list(dict.fromkeys(chrom)))
-        for r in arms.itertuples(index=False):
-            c = mapping.get(str(r.chrom))
-            if c is not None:
-                names[(chrom == c) & (start >= int(r.start)) & (start < int(r.end))] = f'{c}_{str(r.name).split("_")[-1]}'
-    return names.astype(str)
+def pair_regions(chrom, region_a, region_b):
+    """Per bin the region a pair of maps is compared on: the view region each map was decomposed in (e1.tsv region:
+    an arm, or the whole chromosome), the chromosome for a track that does not say; where the two maps were decomposed
+    differently (one per arm, one whole) the bins of each combination ('<a region>/<b region>')."""
+    ra = chrom if region_a is None else np.where(pd.isna(region_a), chrom, region_a).astype(str)
+    rb = chrom if region_b is None else np.where(pd.isna(region_b), chrom, region_b).astype(str)
+    return np.where(ra == rb, ra, np.char.add(np.char.add(ra.astype(str), '/'), rb.astype(str)))
 
 
 def _region_r(x, y, idx, size):
@@ -214,28 +211,35 @@ def _region_r(x, y, idx, size):
     return n.astype(int), np.clip(r, -1, 1), flips.astype(int)
 
 
-def axis_match(arr, raw, labels, groups, chrom, start, arms_path):
+def _raw_names(raw):
+    return sorted(raw, key=lambda c: int(RAW.match(c).group(1)))
+
+
+def axis_match(arr, raw, labels, groups, chrom, start, regions_of):
     """axis_match.tsv rows (see the module docstring), or None when fewer than two tracks carry their leading vectors.
-    A map's vector in a region is the one its axis is on most of the region's bins."""
+    A map's vector in a region is the one its axis is on most of the region's bins. Each pair is read on the regions
+    its two maps were decomposed in (pair_regions), and every region gives the signed Pearson r of each leading vector
+    of one map with each of the other (r_E<i>_E<j>: map a's E<i>_raw against map b's E<j>_raw, as written)."""
     have = [l for l in labels if raw.get(l)]
     if len(have) < 2:
         return None
-    region = bin_regions(chrom, start, arms_path)
-    names, idx = np.unique(region, return_inverse=True)
-    size = len(names)
-    lo = pd.Series(start).groupby(idx).min().reindex(range(size)).to_numpy()
-    hi = pd.Series(start).groupby(idx).max().reindex(range(size)).to_numpy()
     width = int(np.median(np.diff(np.unique(start)))) if len(np.unique(start)) > 1 else 0
-    chrom_of = pd.Series(chrom).groupby(idx).first().reindex(range(size)).to_numpy()
-    major = {}
-    for l in have:
-        v = bin_vectors(arr[l], raw[l])
-        kinds = sorted({x for x in v if x is not None})
-        counts = np.array([np.bincount(idx[v == k], minlength=size) for k in kinds]) if kinds else np.zeros((0, size))
-        major[l] = [kinds[int(np.argmax(counts[:, i]))] if len(kinds) and counts[:, i].max() > 0 else ''
-                    for i in range(size)]
-    rows = []
+    vectors = {l: bin_vectors(arr[l], raw[l]) for l in have}
+    rows, rcols = [], []
     for a, b in combinations(have, 2):
+        region = pair_regions(chrom, regions_of.get(a), regions_of.get(b))
+        names, idx = np.unique(region, return_inverse=True)
+        size = len(names)
+        lo = pd.Series(start).groupby(idx).min().reindex(range(size)).to_numpy()
+        hi = pd.Series(start).groupby(idx).max().reindex(range(size)).to_numpy()
+        chrom_of = pd.Series(chrom).groupby(idx).first().reindex(range(size)).to_numpy()
+        major = {}
+        for l in (a, b):
+            v = vectors[l]
+            kinds = sorted({x for x in v if x is not None})
+            counts = np.array([np.bincount(idx[v == k], minlength=size) for k in kinds]) if kinds else np.zeros((0, size))
+            major[l] = [kinds[int(np.argmax(counts[:, i]))] if len(kinds) and counts[:, i].max() > 0 else ''
+                        for i in range(size)]
         ok = valid(arr[a], arr[b])
         n, r, flips = _region_r(arr[a][ok], arr[b][ok], idx[ok], size)
         e1a, e1b = raw[a].get('E1_raw'), raw[b].get('E1_raw')
@@ -244,6 +248,15 @@ def axis_match(arr, raw, labels, groups, chrom, start, arms_path):
             nE, rE, flipsE = _region_r(e1a[okE], e1b[okE], idx[okE], size)
         else:
             nE, rE, flipsE = np.zeros(size, int), np.full(size, np.nan), np.zeros(size, int)
+        table = {}
+        for ka in _raw_names(raw[a]):
+            for kb in _raw_names(raw[b]):
+                x, y = raw[a][ka], raw[b][kb]
+                okk = valid(x, y)
+                col = f'r_{ka[:-len("_raw")]}_{kb[:-len("_raw")]}'
+                table[col] = _region_r(x[okk], y[okk], idx[okk], size)[1]
+                if col not in rcols:
+                    rcols.append(col)
         for i in np.flatnonzero(n):
             va, vb = major[a][i], major[b][i]
             rows.append({'sample_a': a, 'condition_a': groups[a], 'sample_b': b, 'condition_b': groups[b],
@@ -252,10 +265,12 @@ def axis_match(arr, raw, labels, groups, chrom, start, arms_path):
                          'same_vector': (va == vb) if va and vb else None, 'pearson': r[i],
                          'n_switched': int(flips[i]), 'frac_switched': flips[i] / n[i],
                          'n_E1': int(nE[i]), 'pearson_E1': rE[i], 'n_switched_E1': int(flipsE[i]),
-                         'frac_switched_E1': flipsE[i] / nE[i] if nE[i] else np.nan})
+                         'frac_switched_E1': flipsE[i] / nE[i] if nE[i] else np.nan,
+                         **{c: v[i] for c, v in table.items()}})
     return pd.DataFrame(rows, columns=['sample_a', 'condition_a', 'sample_b', 'condition_b', 'region', 'chrom', 'start',
                                        'end', 'n', 'vector_a', 'vector_b', 'same_vector', 'pearson', 'n_switched',
-                                       'frac_switched', 'n_E1', 'pearson_E1', 'n_switched_E1', 'frac_switched_E1'])
+                                       'frac_switched', 'n_E1', 'pearson_E1', 'n_switched_E1', 'frac_switched_E1',
+                                       *rcols])
 
 
 def other_vector(match, s, others):
@@ -814,19 +829,26 @@ def main():
     if len({v for v in strata.values() if v}) < 2:
         strata = {}
     controls = {it['label']: it.get('pair_with') or '' for it in items}
-    frames, raw_frames = [], {}
+    frames, raw_frames, region_frames = [], {}, {}
     for item in items:
-        # the leading vectors beside the axis, when the track carries them: which vector the axis is per region
-        raw_cols = [c for c in pd.read_csv(item['path'], sep='\t', nrows=0).columns if RAW.match(c)]
-        t = pd.read_csv(item['path'], sep='\t', usecols=list(dict.fromkeys(['chrom', 'start', 'end', col, *raw_cols])))
-        t['chrom'] = t.chrom.astype(str)
+        # the leading vectors beside the axis, when the track carries them: which vector the axis is per region; and
+        # the view region each bin was decomposed in (compartment_eigenvector e1.tsv region)
+        head = pd.read_csv(item['path'], sep='\t', nrows=0).columns
+        raw_cols = [c for c in head if RAW.match(c)]
+        extra = ['region'] if 'region' in head else []
+        t = pd.read_csv(item['path'], sep='\t',
+                        usecols=list(dict.fromkeys(['chrom', 'start', 'end', col, *raw_cols, *extra])),
+                        dtype={'chrom': str, **({'region': str} if extra else {})})
         t = t.set_index(['chrom', 'start', 'end'])
         frames.append(t[col].rename(item['label']))
         raw_frames[item['label']] = t[raw_cols]
+        if extra:
+            region_frames[item['label']] = t['region']
     wide = pd.concat(frames, axis=1)
     labels = list(wide.columns)
     arr = {l: wide[l].to_numpy(float) for l in labels}
     raw = {l: {c: f[c].reindex(wide.index).to_numpy(float) for c in f.columns} for l, f in raw_frames.items()}
+    regions_of = {l: f.reindex(wide.index).to_numpy(object) for l, f in region_frames.items()}
 
     chrom = wide.index.get_level_values('chrom').to_numpy(str)
     chroms = list(dict.fromkeys(chrom))
@@ -893,13 +915,15 @@ def main():
         facts['strata'] = {'field': p.get('stratum_field'), 'by_sample': strata}
         notes += stratum_lines(pairs)
     match = axis_match(arr, raw, labels, groups, chrom, wide.index.get_level_values('start').to_numpy(np.int64),
-                       (job.get('references') or {}).get('arms'))
+                       regions_of)
     if match is not None:
         match.to_csv(out / 'axis_match.tsv', sep='\t', index=False, float_format='%.6g')
         tables['axis_match'] = out / 'axis_match.tsv'
         known = match[match.same_vector.notna()]
         facts['axis_match'] = {'pair_regions': int(len(known)), 'pair_regions_other_vector': int((known.same_vector == False).sum()),  # noqa: E712
-                               'tracks_without_vectors': [l for l in labels if not raw.get(l)]}
+                               'tracks_without_vectors': [l for l in labels if not raw.get(l)],
+                               'regions': 'each pair on the view regions its two maps were decomposed in (e1.tsv region)',
+                               'tracks_without_regions': [l for l in labels if raw.get(l) and l not in regions_of]}
         if not p.get('reference_condition') and (known.same_vector == False).any():  # noqa: E712
             notes.append(f"{facts['axis_match']['pair_regions_other_vector']} of {len(known)} pair and region cells have "
                          'axes that are different leading vectors in the two maps (axis_match.tsv: the two vectors, the r '
