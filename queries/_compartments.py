@@ -400,26 +400,18 @@ def no_switch_gate(s):
     return None
 
 
-def structure_rows(s, every=False):
-    """The by_sample rows of the compared condition's maps (every=True: of every condition's) with regions where their
-    axis and a compared reference map's are different structures (e1_concordance regions_other_structure)."""
-    return [r for r in s['conc'].values() if (every or r.get('condition') == s['cond'])
-            and (_f(r.get('regions_other_structure')) or 0) > 0]
-
-
 def structure_reading(s, section):
-    """One reading: the regions where the compared maps' axes are different structures, left out of every count (the
-    e1_concordance rule; its problem gives them too), with the bins the condition comparison lost; None without."""
-    rows = structure_rows(s)
-    if not rows:
-        return None
+    """One reading: the regions where a map of the compared condition and a reference map have axes of different
+    structures, left out of the condition comparison (e1_concordance consensus_switches regions_left_out; its problem
+    names them per sample), with the bins it lost; None without."""
     path = _table(s['conc'], 'consensus_switches')
-    cs = next((r for r in _read(path) if r.get('condition') == s['cond']), None) if path else None
-    left = _f((cs or {}).get('bins_left_out'))
+    cs = next((r for r in _read(path) if r.get('condition') == s['cond']), {}) if path else {}
+    left = _f(cs.get('bins_left_out'))
+    if not left:
+        return None
     return hicpage.reading("regions where the compared maps' axes are different structures (left out of the counts)",
-                           '; '.join(r['regions_other_structure_names'] for r in rows if r.get('regions_other_structure_names')),
-                           f'{left:,.0f} bins left out of {s["cond"]} vs {s["ref"]}' if left else '', section=section,
-                           table='axis_match.tsv of e1_concordance')
+                           cs.get('regions_left_out') or '', f'{left:,.0f} bins left out of {s["cond"]} vs {s["ref"]}',
+                           section=section, table='axis_match.tsv of e1_concordance')
 
 
 # ----------------------------------------------------------------------------------------------- the switching
@@ -856,29 +848,6 @@ def parts_records(ds, s):
 
 # ------------------------------------------------------------------------------------------------------- the page
 
-def structure_report(s):
-    """REPORT.md lines: per map of every condition (the problem names them all) the regions where its axis and a
-    compared reference map's are different structures (left out of every count), and the regions where a map's own
-    axis is not a checkerboard (each map's axes.tsv)."""
-    rows = structure_rows(s, every=True)
-    out = ['## The A/B axis', '', "Regions where the compared maps' axes are different structures (e1_concordance "
-           'regions_other_structure, axis_match.tsv other_structure; left out of every count):', '',
-           '| sample | regions | of | bins | which way |', '|---|---|---|---|---|']
-    out += [f'| {r["sample"]} | {r["regions_other_structure"]} | {r["regions_compared"]} | {r.get("bins_other_structure", "")} | '
-            f'{r.get("regions_other_structure_names", "")} |' for r in rows] or ['| (none) | | | | |']
-    shaped = []
-    for label, job in (getattr(s['e1'], 'jobs', None) or {}).items():
-        path = (job.tables or {}).get('axes')
-        for r in (_read(path) if path and Path(path).is_file() else []):
-            if str(r.get('not_checkerboard')).lower() == 'true':
-                shaped.append(f'{label} {r["region"]} (minority share {_pct(r.get("minority_share"))}, two-block fit '
-                              f'{_fmt(r.get("axis_step_r2"), 3)})')
-    out += ['', f'Regions whose axis is not a checkerboard ({len(shaped)}): '
-            + ('; '.join(shaped[:40]) + (f'; +{len(shaped) - 40} more (axes.tsv)' if len(shaped) > 40 else '')
-               if shaped else 'none'), '']
-    return out
-
-
 def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, switching=True, segregation=None,
                 more=()):
     """The QueryResult of a compartment query: the switching section (switching=True), the segregation section
@@ -905,8 +874,8 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
             readings.append(hicpage.reading('switch direction (A->B / B->A)', dir_text(*m[:3]), section=first))
     if gate is not None:
         gates.insert(0, gate)
-    elif structure_reading(s, first) is not None:
-        readings.append(structure_reading(s, first))
+    elif (structure := structure_reading(s, first)) is not None:
+        readings.append(structure)
     R, _ = others_records(s)
     readings += R
     R, pg, pf = parts_records(ds, s)
@@ -915,8 +884,8 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
     forks += pf
     keys = ('strength_pooled', 'segregation_pooled', 'switched_to_ref_samples') if segregation else \
         ('r_to_ref_samples', 'switched_to_ref_samples', 'direction_to_ref_samples')
-    detail = structure_report(s) + ['## Per-sample values', '', f'{folder / "values.tsv"} (one row per sample; the '
-                                                                 'steps\' result files in steps.tsv)', '']
+    detail = ['## Per-sample values', '', f'{folder / "values.tsv"} (one row per sample; the steps\' result files in '
+              'steps.tsv)', '']
     return hic.QueryResult(name, folder, results, gates=gates, readings=readings, forks=forks,
                            design=design_text(rows, comparisons, s['ref'], s['cond'], keys),
                            subject=subject_text(ds, params, s['ref'], s['cond']), columns=columns, more=list(more),
