@@ -253,7 +253,9 @@ def run(hic, ds, params, folder):
                 profiles[column] = _read(prof.table('per_site'))
             fold_rows += [{'fold': tag, 'pieces': pieces, 'min_bins': min_bins, **r} for r in profile_values(profiles, scopes)]
     components = [f'{v}_{part}' for v in VALUES for part in ('same', 'opposite')]
-    value_fields = ['sample', 'condition', 'track', 'scope', 'weighting', *VALUES, *components]
+    cols = ['sample', 'condition', 'track', 'scope', 'weighting', 'A_centre', 'A_edge', 'B_centre', 'B_edge',
+            'A_centre_minus_edge', 'B_centre_minus_edge']
+    value_fields = cols + components
     _write(folder / 'per_sample_by_fold.tsv', fold_rows or [{}], ['fold', 'pieces', 'min_bins', *value_fields])
     _write(folder / 'segments_read.tsv', cover or [{}],
            ['fold', 'pieces', 'min_bins', 'class', 'scope', 'segments', 'segments_read'])

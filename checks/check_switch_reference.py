@@ -45,6 +45,8 @@ gene_rows = [(f'chr{c}', i * W + 10, i * W + 40, f'g{c}_{i}', 0, '+')
 pd.DataFrame(gene_rows).to_csv(root / 'rna.bed', sep='\t', index=False, header=False)
 pd.DataFrame({'gene_id': [r[3] for r in gene_rows], 'value': [6, 4, 5, 1, 2] * 3}).to_csv(
     root / 'rna.tsv', sep='\t', index=False)
+mark = layout.assign(signal=np.where(layout.E1 == 1, 3, 1))
+mark[['chrom', 'start', 'end', 'signal']].to_csv(root / 'mark.bedgraph', sep='\t', index=False, header=False)
 for n_chroms in (2, 3):
     layout[layout.chrom.isin(f'chr{c}' for c in range(1, n_chroms + 1))].to_csv(
         root / 'layout.tsv', sep='\t', index=False)
@@ -57,4 +59,11 @@ for n_chroms in (2, 3):
     assert a.bin_n_a == 5 * n_chroms and a.bin_genes_per_bin_a == 3 / 5
     assert a.n_blocks == a.bin_n_blocks == n_chroms and a.perm_draws > 0 and a.bin_perm_draws > 0
     assert np.isfinite(a.md_block_low) == np.isfinite(a.bin_md_block_low) == (n_chroms == 3)
+    signal = job(root / f'mark_{n_chroms}', 'signal_classes.py',
+                 {'track': str(root / 'layout.tsv'), 'signals': {'mark': str(root / 'mark.bedgraph')}},
+                 parameters('signal_by_class', permutations=29))
+    mark_test = pd.read_csv(signal['tables']['tests'], sep='\t').iloc[0]
+    assert mark_test.n_blocks == n_chroms and np.isfinite(mark_test.md_block_low) == (n_chroms == 3)
+    assert np.isclose(a.bin_perm_p_floor, 2 / (a.bin_perm_draws + 1))
+    assert np.isclose(mark_test.perm_p_floor, 2 / (mark_test.perm_draws + 1))
 print('ok')

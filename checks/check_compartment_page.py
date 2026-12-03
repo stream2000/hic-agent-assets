@@ -12,12 +12,13 @@ import sys
 from pathlib import Path
 
 from hicrun import page as hicpage
-from _fixture import np
+import numpy as np
+
+from _fixture import RECIPES
 from concordance import switch_direction
 
 root = Path(sys.argv[1])
-here = Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location('cc', here.parent / 'queries' / '_compartments.py')
+spec = importlib.util.spec_from_file_location('cc', RECIPES.parent / 'queries' / '_compartments.py')
 cc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cc)
 

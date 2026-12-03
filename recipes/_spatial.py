@@ -274,6 +274,7 @@ def class_reading(values, track_row, track_class, rotation, block, a, b, *, draw
         out.update(_tails(z, null, 'z'))
     else:
         out.update(_tails(np.nan, np.zeros(0), 'z'))
+    out['perm_p_floor'] = shift_floor(out['perm_draws']) if out['perm_draws'] else np.nan
     if bootstrap and np.isfinite(auc):
         blk = s.sort(np.asarray(block)[ok])
         held = np.unique(blk[in_a | in_b])
