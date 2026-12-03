@@ -293,7 +293,7 @@ assert any('1.2 | 2.4' in line for line in detail if line.startswith('| weak |')
 # binds with the halves and split summary in different directories, neither beside the other.
 record = yaml.safe_load((SET / 'measures/e1_concordance.yaml').read_text())
 test_samples = [S('a', REF), S('b')]
-paths = {key: {} for key in ('halves', 'split')}
+paths = {key: {} for key in ('halves', 'parts')}
 tracks = []
 for sample in test_samples:
     coords = [dict(chrom=c, start=i, end=i + 1) for c in CHROMS[:3] for i in range(40)]
@@ -305,7 +305,7 @@ for sample in test_samples:
         directory = root / f'{sample.name}-{key}'
         directory.mkdir()
         rows = ([dict(r, E1_half1=x, E1_half2=x) for r, x in zip(coords, axis)] if key == 'halves'
-                else [dict(heldout_strength=2.1, heldout_low=1.8, heldout_high=2.4)])
+                else [dict(part='autosomes', heldout_strength=2.1, heldout_low=1.8, heldout_high=2.4)])
         paths[key][sample.name] = write(directory / f'{key}.tsv', rows)
 split_result = SimpleNamespace(name='compartment_split_half', jobs={}, tables=paths.__getitem__)
 e1_rows = [{'sample': x.name, 'regions_unoriented': 0, 'regions_with_axis': 3} for x in test_samples]

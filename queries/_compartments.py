@@ -918,12 +918,19 @@ SEGREGATION_METRICS = ('strength_own', 'strength_pooled', 'strength_baseline', '
 
 # ---------------------------------------------------------------------------------------------------------- parts
 def parts_records(s):
-    """Read the recipe's chromosome-part results for the reference and condition."""
+    """Read the recipe's chromosome-part results for the reference and condition: per part the E1 r, the switches
+    and, for the condition's samples, the part's own gate and state (by_sample_parts: the whole map's rule on the
+    part's bins and held-out strength); a part whose E1 shares too little with the reference reads no switches."""
     path = _table(s['conc'], 'parts')
     switch_path = _table(s['conc'], 'switching_by_part')
+    state_path = _table(s['conc'], 'by_sample_parts')
     ref, cond = s['ref'], s['cond']
     pairs = [r for r in (_read(path) if path else []) if {r['condition_a'], r['condition_b']} == {ref, cond}]
     switches = {r['part']: r for r in (_read(switch_path) if switch_path else []) if r['condition'] == cond}
+    states = {}
+    for r in (_read(state_path) if state_path else []):
+        if r['group'] == cond:
+            states.setdefault(r['part'], []).append(r)
     parts = list(dict.fromkeys(r['part'] for r in pairs))
     if len(parts) < 2:
         return []
@@ -933,8 +940,17 @@ def parts_records(s):
         r_span = _span([_f(r['pearson']) for r in rows])
         n_span = _span([_f(r['n']) for r in rows], lambda n: f'{n:,.0f}')
         bits = [f'E1 r {r_span} ({n_span} valid bins per pair)'] if r_span else []
+        mine = states.get(name, [])
+        little = bool(mine) and all(str(r.get('shares_little')).lower() == 'true' for r in mine)
+        if mine:
+            bits.append(f'{cond} on its own E1: ' + '; '.join(
+                f"{r['sample']} {r['own_segregation']}" + (f" (held-out strength {_fmt(r.get('heldout_strength'), 3)} "
+                                                           f"[{_fmt(r.get('heldout_low'), 3)}, {_fmt(r.get('heldout_high'), 3)}])"
+                                                           if _f(r.get('heldout_low')) is not None else '') for r in mine))
         row = switches.get(name)
-        if row:
+        if little:
+            bits.append('E1 shares under 16 % of its variance with the reference here: switches not read')
+        elif row:
             ab, ba = row['n_mean_A_to_B'], row['n_mean_B_to_A']
             n = int(row['n_mean_A']) + int(row['n_mean_B'])
             bits.append(f'A→B {ab}, B→A {ba} ({n:,} bins on the condition means)')

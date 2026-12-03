@@ -10,7 +10,10 @@
 - regions= and min_delta= read the condition-mean switching inside the intervals, outside them and over the genome,
   among every bin and among |delta E1| >= min_delta; by_interval.tsv per interval;
 - without halves, regions and min_delta the call writes none of those tables and its main reading is the same;
-- regions= without reference_condition and a negative min_delta are refused."""
+- regions= without reference_condition and a negative min_delta are refused;
+- an X beside the autosomes goes through the same gate and state on its own bins and its own held-out strength
+  (by_sample_parts): a sample whose X alone is noise is gated on X and not on the autosomes, and one X with a
+  held-out strength but no interval cannot be judged."""
 import sys
 from pathlib import Path
 
@@ -144,6 +147,29 @@ assert full['facts']['scope']['regions'] == 4
 assert not {'split_switching', 'scoped_switching', 'by_interval'} & set(plain['tables']), plain['tables']
 assert result_table(plain, 'by_sample').split_pairs.isna().all()
 pd.testing.assert_frame_equal(result_table(plain, 'consensus_switches'), result_table(full, 'consensus_switches'))
+
+# the X part: its own gate and state, never pooled with the autosomes
+xframe = pd.concat([frame, frame[frame.chrom == 'chr1'].assign(chrom='chrX')], ignore_index=True)
+xsignal = np.concatenate([signal, signal[:N]])
+xtracks, xsplit = [], []
+for label, cond, e1 in (('c1', 'ctrl', xsignal), ('c2', 'ctrl', xsignal + rng.normal(0, 0.1, len(xframe))),
+                        ('x1', 'treat', np.concatenate([signal + rng.normal(0, 0.1, len(frame)), rng.normal(0, 1, N)]))):
+    path = root / f'x-{label}.tsv'
+    xframe.assign(E1=e1).to_csv(path, sep='\t', index=False)
+    xtracks.append({'label': label, 'path': str(path), 'group': cond, 'unit': label})
+    spath = root / f'x-{label}.parts.tsv'
+    pd.DataFrame([dict(part='autosomes', heldout_strength=2.0, heldout_low=1.6, heldout_high=2.4),
+                  dict(part='chrX', heldout_strength=1.5, heldout_low=np.nan, heldout_high=np.nan)]).to_csv(
+        spath, sep='\t', index=False)
+    xsplit.append({'label': label, 'path': str(spath)})
+xr = job(root / 'x', 'concordance.py', {'tracks': xtracks, 'split_summary': xsplit},
+         parameters('e1_concordance', reference_condition='ctrl'))
+whole = result_table(xr, 'by_sample').set_index('sample')
+xparts = result_table(xr, 'by_sample_parts').set_index('sample')
+assert whole.loc['x1', 'mean_r_to_reference'] > 0.9 and xparts.loc['x1', 'part'] == 'chrX', xparts
+assert bool(xparts.loc['x1', 'shares_little']) and not bool(xparts.loc['c2', 'shares_little']), xparts
+assert xparts.own_segregation.str.startswith('cannot be judged').all(), xparts.own_segregation
+assert not whole.own_segregation.str.startswith('cannot be judged').any(), whole.own_segregation
 
 # refusals
 for name, params, said_ in (('no-ref', {'reference_condition': None}, 'give reference_condition='),

@@ -71,9 +71,12 @@ Outputs:
   signs beyond what their A shares give by chance (1 the same labels, 0 chance). A sample whose genome E1 r with the
   reference samples is at most R_SHARED (by_sample mean_r_to_reference) shares under 16 % of its variance with them: a
   validity problem, its bin-by-bin switches against them are not read. With halves, by_sample own_segregation says
-  which of three states the map is in (own_segregation): no reproducible segregation on its own E1 (the
-  chromosome-block interval of its held-out strength holds 1), a pattern of its own unlike the reference (the r gate
-  holds and the interval does not hold 1), or following the reference (no gate).
+  which state the map is in (own_segregation): no reproducible segregation on its own E1 (the chromosome-block
+  interval of its held-out strength holds 1), a pattern of its own unlike the reference (the r gate holds and the
+  interval does not hold 1), following the reference (no gate), or cannot be judged (a held-out strength with no
+  interval: fewer than three chromosomes). by_sample_parts reads each other part (a sex chromosome, a phased copy) the
+  same way on its own bins and its own held-out strength (compartment_split_half parts.tsv): one gate, one state
+  rule, the part never pooled with the autosomes.
 - by_sample within_unit / r_within_unit: each library's other libraries of the same biological unit, named with their
   E1 r (the spread between libraries of one unit, the ruler a difference between units is read against).
 - split_switching.tsv (halves: compartment_split_half results): per pair across conditions (with reference_condition
@@ -437,25 +440,34 @@ def four_halves(ref, cond):
 
 
 def read_heldout(items):
-    """H and its interval by sample from the explicitly bound split tables."""
+    """{sample: {part: (H, low, high)}} from the explicitly bound split parts tables (compartment_split_half
+    parts.tsv: the main part first, then each sex chromosome or phased copy)."""
     if isinstance(items, dict):
         items = [{'label': k, 'path': v} for k, v in items.items()]
-    columns = ['heldout_strength', 'heldout_low', 'heldout_high']
-    return {it['label']: tuple(pd.read_csv(it['path'], sep='\t', usecols=columns).iloc[0][columns])
-            for it in items or []}
+    columns = ['part', 'heldout_strength', 'heldout_low', 'heldout_high']
+    return {it['label']: {r[0]: tuple(r[1:]) for r in pd.read_csv(it['path'], sep='\t', usecols=columns)
+                          .itertuples(index=False, name=None)} for it in items or []}
 
 
-def own_segregation(gated, low, high):
-    """The state of a map (one function for the switching gate and the strength readings): 'no reproducible
-    segregation' when the chromosome-block interval of its held-out strength holds 1; else 'a pattern of its own' when
-    its E1 shares too little with the reference (gated) and the interval is known; 'unlike the reference' when gated
-    with no halves; else 'follows the reference'."""
+def own_segregation(shares_little, held, low, high):
+    """The state of a map or of one part of it (one function for the switching gate and the strength readings): 'no
+    reproducible segregation' when the chromosome-block interval of its held-out strength holds 1; 'cannot be judged'
+    when it has a held-out strength but no interval (fewer than three chromosomes); else 'a pattern of its own' when its
+    E1 shares too little with the reference (gated); 'unlike the reference' when gated with no halves; else 'follows
+    the reference'."""
     at_one = interval_holds_one(low, high)
     if at_one:
         return 'no reproducible segregation'
-    if gated:
+    if at_one is None and held is not None and np.isfinite(held):
+        return 'cannot be judged (no interval: fewer than three chromosomes)'
+    if shares_little:
         return 'a pattern of its own' if at_one is False else 'unlike the reference'
     return 'follows the reference'
+
+
+def gated(r_to_reference):
+    """Whether E1 shares too little with the reference samples to read sign differences as switches (r <= R_SHARED)."""
+    return bool(np.isfinite(r_to_reference) and r_to_reference <= R_SHARED)
 
 
 def split_pair(ref, cond):
@@ -1115,11 +1127,31 @@ def main():
             compared.loc[m, cols] = np.nan
         split_said = split_switching(job, groups, units, strata, labels, members, rows, out, tables, cdrop, wide.index, primary_mask)
         held = read_heldout(job['inputs'].get('split_summary'))
+        none = (np.nan, np.nan, np.nan)
         for r in rows:
-            h, lo, hi = held.get(r['sample'], (np.nan, np.nan, np.nan))
-            gated = bool(np.isfinite(r['mean_r_to_reference']) and r['mean_r_to_reference'] <= R_SHARED)
-            r.update(heldout_strength=h, heldout_low=lo, heldout_high=hi, own_segregation=own_segregation(gated, lo, hi))
-        collapsed = [r for r in rows if np.isfinite(r['mean_r_to_reference']) and r['mean_r_to_reference'] <= R_SHARED]
+            h, lo, hi = next(iter(held[r['sample']].values())) if r['sample'] in held else none
+            r.update(heldout_strength=h, heldout_low=lo, heldout_high=hi,
+                     own_segregation=own_segregation(gated(r['mean_r_to_reference']), h, lo, hi))
+        # every other part (a sex chromosome, a phased copy) through the same gate and state, on its own bins and its
+        # own held-out strength
+        part_rows = []
+        for name, mask in part_masks.items():
+            if name == primary:
+                continue
+            for r in rows:
+                s = r['sample']
+                others = [m for m in members if m != s and units[m] != units[s]] or [m for m in members if m != s]
+                rs = [pair_values(*cut(s, m, mask))[1] for m in others]
+                r_ref = float(np.nanmean(rs)) if np.isfinite(rs).any() else float('nan')
+                h, lo, hi = held.get(s, {}).get(name, none)
+                part_rows.append({'sample': s, 'group': groups[s], 'part': name, 'chroms': ', '.join(parts[name]),
+                                  'mean_r_to_reference': r_ref, 'shares_little': gated(r_ref), 'heldout_strength': h,
+                                  'heldout_low': lo, 'heldout_high': hi,
+                                  'own_segregation': own_segregation(gated(r_ref), h, lo, hi)})
+        if part_rows:
+            pd.DataFrame(part_rows).to_csv(out / 'by_sample_parts.tsv', sep='\t', index=False, float_format='%.10g')
+            tables['by_sample_parts'] = out / 'by_sample_parts.tsv'
+        collapsed = [r for r in rows if gated(r['mean_r_to_reference'])]
         collapse_said = [f"{r['sample']}: its E1 r with the {ref_cond} samples is {r['mean_r_to_reference']:.3f}, under "
                          f"16 % of the variance shared, so its sign differences against them ({r['mean_switched_to_reference']:.1%} "
                          f"of bins) are not read as switches; on its own E1: {r['own_segregation']}"
