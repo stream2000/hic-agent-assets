@@ -2,7 +2,8 @@
 unclassified gap); a point at a junction is at an edge, a point inside a bin is not; near_bp widens the window; the
 switch reading reads the bins touching a point; a headerless BED of labels (an unclassified bin marked NA) and a signed
 E1 table give the same edges; the rotated null keeps the count of edges; Fisher of set against set as scipy gives it;
-objects with no classified junction in their window are left out. All by hand on a toy track."""
+objects with no classified junction in their window are left out; a set nested in another is set against the rest of
+it. All by hand on a toy track."""
 import sys
 from pathlib import Path
 
@@ -50,6 +51,17 @@ pairs = pd.read_csv(r['tables']['pairs'], sep='\t')
 edge = pairs[pairs.reading == 'edge'].iloc[0]
 odds, pv = fisher_exact([[2, 1], [0, 2]])
 assert np.isclose(edge.p_fisher, pv) and (np.isinf(edge.odds_ratio) and np.isinf(odds)), edge
+assert edge.comparison == 'a vs b', edge
+
+# all objects of the kind as one set: a nested in it is read against the rest of it (the objects of b)
+pd.concat([pts, pd.read_csv(root / 'b.bed', sep='\t', header=None)]).to_csv(root / 'all.bed', sep='\t', index=False,
+                                                                           header=False)
+rn = job(root / 'nest', 'compartment_edges.py', {'track': str(root / 'e1.tsv'),
+                                                 'objects': {**objects, 'all': str(root / 'all.bed')}}, p)
+pn = pd.read_csv(rn['tables']['pairs'], sep='\t').set_index('comparison')
+row = pn.loc['a vs the rest of all']
+assert (row.set_a, row.set_b, row.at_a, row.read_a, row.at_b, row.read_b) == ('a', 'all', 2, 3, 0, 2), row
+assert np.isclose(row.p_fisher, pv), row
 
 # labels give the same edges; near_bp 1500 brings the point inside bin 1 to the edge at 3000, 600 does not
 r2 = job(root / 'lab', 'compartment_edges.py', {'track': str(root / 'labels.bed'), 'objects': objects},

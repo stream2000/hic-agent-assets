@@ -6,7 +6,7 @@ tiny gene files with recipes/_genes.py to show the named formats are the ones it
   headerless BED6/BED12, with the strand. "GTF/GFF or gene table" sent agents to the source.
 - Three comparisons of a set (compartment_edge_proximity, anchor_overlap): read_first says what each comparison
   answers (against chance or all sites, against a negative control, against the other sets of the same rule), and
-  compartment_edge_proximity's negative_control source says what a set above the control means, not "say more than
+  compartment_edge_proximity's against source says what a set above the control means, not "say more than
   that".
 - The rescaled block (adjacent_domain_contacts, domain_rescaled_pileup): the main reading names
   domain_rescaled_pileup flank_oe with the choices it differs in (flank of the domain's own length, one grid, mean of
@@ -63,12 +63,12 @@ for name, text in files.items():
 # three comparisons of a set
 edge = load('measures/compartment_edge_proximity.yaml')
 first = ' '.join(edge['read_first'])
-for w in ('Three comparisons answer three questions', 'against negative_control', 'selected by the same rule'):
+for w in ('Three comparisons answer three questions', 'against=<it>', 'the rest of the objects of its kind'):
     if w not in first:
         bad.append(f'compartment_edge_proximity read_first lacks "{w}"')
-nc = edge['parameters']['negative_control']['source']
+nc = edge['parameters']['against']['source']
 if 'say more than that' in nc or 'more than the screen' not in nc:
-    bad.append(f'compartment_edge_proximity negative_control source: {nc[-160:]}')
+    bad.append(f'compartment_edge_proximity against source: {nc[-160:]}')
 anchor = ' '.join(load('measures/anchor_overlap.yaml')['read_first'])
 for w in ('Three comparisons answer three questions', 'against all sites', 'negative-control set', 'the same rule'):
     if w not in anchor:
