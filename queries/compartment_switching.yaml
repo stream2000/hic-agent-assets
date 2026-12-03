@@ -24,7 +24,7 @@ readings_by_section:             # per section of the decision page (its heading
       - {step: values, column: switched_to_ref_samples, answers: 'Another question: the criterion, whether each condition sample differs in sign from the reference samples more than they differ among themselves (tested over the design)'}
       - {step: concordance, table: pairs, column: frac_switched, also: [pearson, median_chrom_pearson], answers: 'Another question: the libraries of one unit within one condition (same_unit), the ruler a pair of conditions is read against'}
       - {step: concordance, table: consensus_switches, column: switched_consistent, answers: 'Another question: the switches every sample shows; the rule tightens with the number of samples, so a small share is no absence of switching'}
-      - {step: concordance, table: split_switching, column: n_same_way, also: [expected_same_way, p_over_chance], answers: 'Another question: one map a side, the switches on both read halves against chance within the reference class'}
+      - {step: concordance, table: split_switching, column: n_same_way, also: [expected_same_way, over_chance_low, over_chance_high], answers: 'Another question: one map a side, the switches on both read halves against chance within the reference class (the chromosome-block interval of their ratio to chance)'}
       - {step: concordance, table: scoped_switching, column: switched_share, also: [direction, n_A_to_B, n_B_to_A], answers: 'Another question: with regions= or min_delta=, the switching and its direction inside and outside the intervals and on bins that move by at least min_delta'}
 answers:
   - which bins switch between A and B between two conditions
