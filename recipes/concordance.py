@@ -37,8 +37,9 @@ Outputs:
   among bins consistent in both conditions; beside it the switched fraction of the condition-mean sign among the weak
   bins (mixed in either condition) and over every bin (the plain mean-sign reading), and by starting class (bins
   whose reference-condition mean is A that have a B condition mean, and B to A: every bin counts, so this reading
-  does not shrink with the number of samples as the replicate-consistent one does); and the share of mixed bins in
-  each condition, the noise floor of a replicate-consistent switch;
+  does not shrink with the number of samples as the replicate-consistent one does); the large changes beside it (the
+  same switches with |delta E1| over (P85 - P15) / 2 of the reference mean, per chromosome: large_switches); and the
+  share of mixed bins in each condition, the noise floor of a replicate-consistent switch;
   switching_by_strength.tsv: the condition-mean-sign switched fraction by quintile of the reference condition's mean
   |E1| (where switching concentrates). Group values, one row per condition: not sent to compare;
   label_exchange.tsv (two or more units with samples in both conditions): per other condition, the
@@ -125,9 +126,29 @@ def consensus(values):
     return np.where(~ok, 'missing', np.where(pos, 'A', np.where(neg, 'B', 'mixed')))
 
 
+def large_switches(ref, con, ms, flip, chrom):
+    """The large-change reading beside the condition-mean sign (consensus_switches): the switches whose |delta E1| is
+    over t = (P85 - P15) / 2 of the reference mean over the bins compared (Haarhuis et al. 2017's data-relative cut),
+    with t in E1 units and as multiples of the sd of the reference mean and of delta (t is invariant only to a positive
+    scale shared by both tracks, no general unit), and the counts per chromosome."""
+    if ms.sum() < 2:
+        return {}
+    x, d = ref[ms], (con - ref)[ms]
+    p15, p85 = np.percentile(x, [15, 85])
+    t = (p85 - p15) / 2
+    big = flip & ms & (np.abs(con - ref) > t)
+    ab, ba = big & (ref > 0), big & (ref < 0)
+    per = [f'{c} {int((ab & (chrom == c)).sum())}:{int((ba & (chrom == c)).sum())}'
+           for c in dict.fromkeys(chrom[big])]
+    return {'threshold_large': float(t), 'threshold_large_sd_reference': float(t / x.std()) if x.std() else np.nan,
+            'threshold_large_sd_delta': float(t / d.std()) if d.std() else np.nan,
+            'n_large_A_to_B': int(ab.sum()), 'n_large_B_to_A': int(ba.sum()), 'large_by_chrom': '; '.join(per)}
+
+
 def consensus_tables(wide, groups, ref_cond):
     """(bins, switches, by_strength, single) for every condition against ref_cond (see the module docstring)."""
     conds = sorted(set(groups.values()), key=lambda c: (c != ref_cond, c))
+    chrom = wide.index.get_level_values('chrom').to_numpy(str)
     members = {c: [l for l in wide.columns if groups[l] == c] for c in conds}
     cls = {c: consensus(wide[members[c]].to_numpy(float)) for c in conds}
     mean = {c: wide[members[c]].where(wide[members[c]] != 0).mean(axis=1, skipna=False).to_numpy(float) for c in conds}
@@ -164,6 +185,7 @@ def consensus_tables(wide, groups, ref_cond):
             go = int((ms & side & flip).sum())
             row.update({f'n_mean_{start}': n, f'n_mean_{start}_to_{other}': go,
                         f'mean_{start}_to_{other}': go / n if n else np.nan})
+        row.update(large_switches(mean[ref_cond], mean[c], ms, flip, chrom))
         row.update({'consistent_bins': int(consistent.sum()), 'n_switched_consistent': int(switched.sum()),
                     'switched_consistent': switched.sum() / consistent.sum() if consistent.sum() else np.nan,
                     'weak_bins': int(weak.sum()),
@@ -757,6 +779,14 @@ def mean_direction(row, c, ref_cond):
     by_bins = 'A->B' if ab > ba else 'B->A' if ba > ab else None
     by_share = 'A->B' if fa > fb else 'B->A' if fb > fa else None
     head = f" (genome-wide, on the condition means: A->B {ab:,} of {na:,} A, {fa:.1%}; B->A {ba:,} of {nb:,} B, {fb:.1%}"
+    try:
+        lab, lba = int(row['n_large_A_to_B']), int(row['n_large_B_to_A'])
+        large = 'A->B' if lab > lba else 'B->A' if lba > lab else None
+    except (KeyError, TypeError, ValueError):
+        large = None
+    if large and by_bins and large != by_bins:
+        head += (f"; the large changes (|delta E1| over {float(row['threshold_large']):.3g}) go the other way, "
+                 f"A->B {lab:,}, B->A {lba:,}: small sign changes near 0 and large moves differ in direction")
     scope = '; a count over chosen regions is another scope and can go the other way)'
     if by_bins is None and by_share is None:
         return head + ': as many each way' + scope

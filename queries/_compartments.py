@@ -330,9 +330,10 @@ def design_text(rows, comparisons, ref, cond, keys):
 # equal (hicrun.blocks.share_interval); bins of one chromosome are no independent units (recorded runs varied 9.5 to 232
 # times more than a binomial allows), so the binomial of the two counts is a description beside it.
 
-def mean_switches(conc, ref, cond):
+def mean_switches(conc, ref, cond, threshold=None):
     """(A->B, B->A, {chromosome: [A->B, B->A]}, A bins, B bins) on the condition means of E1 (consensus_bins.tsv
-    mean_E1_*): every bin with a mean in both conditions; a bin starts A (B) on the reference mean. None without it."""
+    mean_E1_*): every bin with a mean in both conditions; a bin starts A (B) on the reference mean. With `threshold`
+    only the switches whose |delta E1| is over it count (the large changes). None without it."""
     path = _table(conc, 'consensus_bins')
     rows = _read(path) if path else []
     a, b = f'mean_E1_{ref}', f'mean_E1_{cond}'
@@ -344,17 +345,55 @@ def mean_switches(conc, ref, cond):
         x, y = _f(r[a]), _f(r[b])
         if not x or not y:
             continue
+        big = threshold is None or abs(y - x) > threshold
         if x > 0:
             na += 1
-            if y < 0:
+            if y < 0 and big:
                 ab += 1
                 blocks.setdefault(r['chrom'], [0, 0])[0] += 1
         else:
             nb += 1
-            if y > 0:
+            if y > 0 and big:
                 ba += 1
                 blocks.setdefault(r['chrom'], [0, 0])[1] += 1
     return ab, ba, blocks, na, nb
+
+
+def large_threshold(conc, cond):
+    """The large-change cut of e1_concordance for `cond` (consensus_switches threshold_large) with its two sd
+    multiples, or None."""
+    path = _table(conc, 'consensus_switches')
+    row = next((r for r in _read(path) if r.get('condition') == cond), {}) if path else {}
+    t = _f(row.get('threshold_large'))
+    return (t, _f(row.get('threshold_large_sd_reference')), _f(row.get('threshold_large_sd_delta'))) if t else None
+
+
+def direction_records(s, section):
+    """(readings, forks) of the switch direction: every sign change of the condition means and, beside it, the large
+    changes (|delta E1| over e1_concordance's threshold_large); an open fork only when the two go opposite ways (a
+    direction lost or gained in one of them shows in the counts)."""
+    m = mean_switches(s['conc'], s['ref'], s['cond'])
+    if m is None:
+        return [], []
+    R = [hicpage.reading('switch direction (A->B / B->A)', dir_text(*m[:3]), section=section)]
+    cut = large_threshold(s['conc'], s['cond'])
+    if cut is None:
+        return R, []
+    large = mean_switches(s['conc'], s['ref'], s['cond'], threshold=cut[0])
+    what = (f'|delta E1| over {_fmt(cut[0], 3)} ({_fmt(cut[1], 2)} sd of the {s["ref"]} mean, {_fmt(cut[2], 2)} sd of '
+            'delta)')
+    R.append(hicpage.reading('switch direction, large changes', dir_text(*large[:3]), what, section=section,
+                             table='consensus_switches.tsv of e1_concordance (large_by_chrom)'))
+    every, big = side(*m[:3]), side(*large[:3])
+    if 'more' not in every or 'more' not in big or every == big:
+        return R, []
+    return R, [hicpage.fork('every sign change of the condition means, or the large changes', 'switch direction',
+                            [('every sign change', dir_text(*m[:3]), every), (f'large changes ({what})',
+                                                                              dir_text(*large[:3]), big)],
+                            status='open', section=section, key='switching:large changes',
+                            choose_by='small sign changes near E1 0 can lean one way from a drift every replicate '
+                                      'shares; a magnitude cut removes it, and its cut is data-relative, no general '
+                                      'unit')]
 
 
 def side(ab, ba, blocks):
@@ -875,9 +914,9 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
         first = first or sec
     gate = no_switch_gate(s)
     if switching and gate is None:
-        m = mean_switches(s['conc'], s['ref'], s['cond'])
-        if m is not None:
-            readings.append(hicpage.reading('switch direction (A->B / B->A)', dir_text(*m[:3]), section=first))
+        R, F = direction_records(s, first)
+        readings += R
+        forks += F
     if gate is not None:
         gates.insert(0, gate)
     elif (structure := structure_reading(s, first)) is not None:

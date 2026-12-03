@@ -94,6 +94,26 @@ assert cc.no_switch_gate(s) is None
 #    none: no reading
 assert cc.structure_reading(state(concordance('m2', 60, 20)), 's') is None
 
+# 1b. the large changes beside every sign change: a fork only when the two directions are opposite. Many small A->B
+#     sign changes (delta 0.1) against fewer large B->A ones (delta 2), cut 0.5
+def directions(name, big_ba):
+    bins = []
+    for i in range(1600):
+        c = CHROMS[i % 8]
+        if i < 800:
+            a, b = 0.05, (-0.05 if i < 400 else 0.05)
+        else:
+            a, b = -1.0, (1.0 if i < 800 + big_ba else -1.0)
+        bins.append({'chrom': c, 'start': i, 'end': i + 1, f'mean_E1_{REF}': a, f'mean_E1_{COND}': b})
+    return Result({'consensus_bins': write(root / f'{name}_bins.tsv', bins),
+                   'consensus_switches': write(root / f'{name}_cs.tsv', [{'condition': COND, 'threshold_large': 0.5,
+                                                                         'threshold_large_sd_reference': 1.1,
+                                                                         'threshold_large_sd_delta': 3.0}])})
+R, F = cc.direction_records(state(directions('d1', 200)), 's')
+assert len(R) == 2 and [f['key'] for f in F] == ['switching:large changes'] and F[0]['status'] == 'open', (R, F)
+R, F = cc.direction_records(state(directions('d2', 0)), 's')       # no large change: a direction lost, no fork
+assert len(R) == 2 and F == [], F
+
 # 5. collapse: E1 of every condition sample no longer follows the reference (kappa gate): one gate, no switches
 gated = [{'kind': 'validity', 'object': cc.COLLAPSED, 'measure': 'e1_concordance', 'items': ['ko0']}]
 main = concordance('m7', 450, 450, problems=gated)
