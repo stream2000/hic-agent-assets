@@ -83,7 +83,7 @@ def _phase_track(clr, chroms, orientation, references, genes_path, peaks_path=No
         raise ValueError('orientation peaks needs a peak set: give peaks=<BED of peaks of an active mark>')
     if genes_path and len(gc):
         # genes per bin whenever an annotation is given: the phasing track for gene_density, and the gene rho of
-        # every vector (facts gene_rhos) under either orientation
+        # every vector (facts regions track_rhos) under either orientation
         from _genes import gene_density, read_genes
         genes = read_genes(genes_path)
         gc['genes'] = gene_density(genes, gc[['chrom', 'start', 'end']]).genes
@@ -143,42 +143,32 @@ def _num(x):
     return x if np.isfinite(x) else None
 
 
-def _gene_rhos(part, raw, among=None):
-    return _track_rhos(part, raw, 'genes', among=among)
+# the per-bin tracks each vector is correlated with, written per region in axes.tsv as <name>_rho_E<k> and
+# best_<name>_vector (track column, name, correlation)
+RHO_TRACKS = (('GC', 'gc', 'spearman'), ('genes', 'gene', 'spearman'), ('genes_protein_coding', 'pc_gene', 'spearman'),
+              ('trans', 'trans', ANCHORS['trans']), ('reference', 'reference', ANCHORS['reference']))
 
 
-def axis_table(table, regions, raw):
-    """One row per region: the chosen vector, each vector's signed Spearman rho with GC and with genes per bin (when an
-    annotation was given), and the vector each track follows best: the GC and gene-density axis checks side by side."""
+def axis_table(regions, raw):
+    """One row per region: the chosen vector, its sides, and per vector its signed eigenvalue, two-block fit and
+    signed correlation with each track (the region loop computed them; this only writes them out)."""
     rows = []
     for r in regions:
-        part = table.loc[(table.chrom == r['chrom']) & (table.start >= r['start']) & (table.start < r['end'])]
-        part = part.sort_values('start')
-        starts = part.start.to_numpy()
-        tracks = [t for t in ('GC', 'genes', 'genes_protein_coding', *ANCHORS) if t in part]
-        part = part[[f'{c}_raw' for c in raw] + tracks].rename(columns={f'{c}_raw': c for c in raw})
         row = {'region': r['region'], 'chrom': r['chrom'], 'start': r['start'], 'end': r['end'], 'chosen': r['chosen'],
                'A_fraction': r.get('A_fraction'), 'minority_share': r.get('minority_share'),
                'n_A_bins': r.get('n_A_bins'), 'n_B_bins': r.get('n_B_bins'), 'one_sided': r.get('one_sided'),
-               'axis_step_r2': r.get('step_r2'), 'axis_step_break': r.get('step_break'),
-               'two_block': r.get('two_block'), 'not_checkerboard': r.get('not_checkerboard')}
-        # per vector: its signed eigenvalue, its rank by signed value (1 = the largest; the |eigenvalue| rank is its
-        # number), and its two-block fit; the ratio of the second to the first eigenvalue as a fact
-        lams = r.get('eigvals') or {}
-        order = sorted((c for c in raw if lams.get(c) is not None), key=lambda c: -lams[c])
+               'not_checkerboard': r.get('not_checkerboard')}
+        lams, fits = r.get('eigvals') or {}, r.get('step_fits') or {}
         for c in raw:
             row[f'eigval_{c}'] = lams.get(c)
-            row[f'eigval_rank_{c}'] = order.index(c) + 1 if c in order else None
-            row[f'step_r2_{c}'], row[f'step_break_{c}'] = two_block(part[c].to_numpy(float), starts)
+            row[f'step_r2_{c}'], row[f'step_break_{c}'] = fits.get(c, (None, None))
+        row['axis_step_r2'], row['axis_step_break'] = fits.get(r['chosen'], (None, None))
         if lams.get('E1') and lams.get('E2') is not None:
             row['eigval_ratio_2_1'] = lams['E2'] / lams['E1']
-        for track, name, method in (('GC', 'gc', 'spearman'), ('genes', 'gene', 'spearman'),
-                                    ('genes_protein_coding', 'pc_gene', 'spearman'),
-                                    ('trans', 'trans', ANCHORS['trans']), ('reference', 'reference', ANCHORS['reference'])):
-            if track in part:
-                rhos, best = _track_rhos(part, raw, track, method, r.get('candidates'))
-                row.update({f'{name}_rho_{c}': rhos[c] for c in raw})
-                row[f'best_{name}_vector'] = best
+        for _, name, _ in RHO_TRACKS:
+            if name in r.get('track_rhos', {}):
+                row.update({f'{name}_rho_{c}': r['track_rhos'][name].get(c) for c in raw})
+                row[f'best_{name}_vector'] = r['track_best'][name]
         if r.get('anchor') is not None:
             row['axis_anchor_r'] = r.get('anchor_r')
         rows.append(row)
@@ -222,11 +212,11 @@ def _phase_region(part, raw, axis, candidates=None):
         signed[col] = rho is not None
     finite = {k: v for k, v in rhos.items() if v is not None and k in candidates}
     best = max(finite, key=finite.get) if finite else None
-    # no vector with a positive eigenvalue (a region too small to decompose has none finite): E1, empty there
-    first = candidates[0] if candidates else 'E1'
+    # no vector with a positive eigenvalue: no axis there (the vectors stay in the table for diagnosis)
+    first = candidates[0] if candidates else None
     chosen = (best or first) if axis == 'gc' else first
-    n_bins = int(vectors[chosen].notna().sum())
-    return vectors, {'chosen': chosen if n_bins else None, 'rho': rhos[chosen], 'rhos': rhos, 'signed': signed,
+    n_bins = int(vectors[chosen].notna().sum()) if chosen else 0
+    return vectors, {'chosen': chosen if n_bins else None, 'rho': rhos.get(chosen), 'rhos': rhos, 'signed': signed,
                      'best_gc_vector': best, 'n_bins': n_bins,
                      'phased': bool(n_bins and signed[chosen]),
                      'fallback_axis': axis == 'gc' and best is None and n_bins > 0}
@@ -237,7 +227,6 @@ def _summary(table, regions):
     rhos = [abs(r['rho']) for r in regions if r['rho'] is not None]
     return {'bins_with_E1': n, 'A_fraction': float((table.E1 > 0).sum() / n) if n else np.nan,
             'regions': len(regions), 'regions_without_E1': sum(r['chosen'] is None for r in regions),
-            'regions_off_axis': sum(bool(r['best_gc_vector']) and r['best_gc_vector'] != r['chosen'] for r in regions),
             'regions_weak': sum(rho < 0.2 for rho in rhos),
             'median_gc_rho': float(np.median(rhos)) if rhos else np.nan}
 
@@ -403,10 +392,6 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
                           'reference': 'axis=reference chooses the vector by a reference track: give reference_track= '
                                        '(a compartment_baseline or compartment_eigenvector table)'}[axis])
     one_sided_share = float(p.get('one_sided_share', ONE_SIDED_SHARE))
-    # the other shape: an axis that is two blocks (two_block). No cutoff until it is set on the data: null reports the
-    # fit of every region's axis as a fact and flags none
-    two_block_r2 = p.get('two_block_r2')
-    two_block_r2 = None if two_block_r2 in (None, '', 'null') else float(two_block_r2)
     # axis genes: per region the leading vector with the largest |Spearman rho| with genes per bin, signed so that it
     # rises with gene density (cooltools eigs_cis phasing_track=genes, sort_metric=spearmanr). The default E1 keeps
     # the first eigenvector; the gene and GC rho of every vector are facts (axes.tsv), no rule for choosing the axis
@@ -427,9 +412,13 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
         if axis == 'E1' and info['chosen'] not in (None, 'E1'):
             info['axis_from'] = f"{info['chosen']}: E1 has eigenvalue {_fmt(lams.get('E1'))} (not positive)"
         table.loc[within, raw] = vectors
-        gene_rhos = best_gene = None
-        if 'genes' in table:
-            gene_rhos, best_gene = _gene_rhos(vectors.assign(genes=table.loc[within, 'genes']), raw, candidates)
+        # once per vector: its signed correlation with every track (the vector each follows best among the candidates)
+        # and its two-block fit in genomic order
+        tracked = {name: _track_rhos(vectors.assign(**{col: table.loc[within, col]}), raw, col, method, candidates)
+                   for col, name, method in RHO_TRACKS if col in table}
+        gene_rhos, best_gene = tracked.get('gene', (None, None))
+        order = table.loc[within, 'start'].sort_values().index
+        fits = {c: two_block(vectors.loc[order, c].to_numpy(float), table.loc[order, 'start'].to_numpy()) for c in raw}
         sign = 1.0
         if by_genes:
             if best_gene and info['n_bins']:
@@ -438,11 +427,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
                 info['n_bins'] = int(vectors[best_gene].notna().sum())
             else:
                 info['axis_from'] = 'E1: genes per bin cannot rank the vectors here'
-        anchor_rhos = {}
-        for name in ANCHORS:
-            if name in table:
-                anchor_rhos[name] = _track_rhos(vectors.assign(**{name: table.loc[within, name]}), raw, name,
-                                                ANCHORS[name], candidates)
+        anchor_rhos = {name: tracked[name] for name in ANCHORS if name in tracked}
         if anchored:
             rhos_a, best_a = anchor_rhos[axis]
             if best_a and info['n_bins']:
@@ -458,7 +443,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
             else:
                 info['axis_from'] = f'E1: the {axis} track cannot rank the vectors here'
                 info['anchor_fallback'] = True
-        a_fraction = step_r2 = step_break = None
+        a_fraction = None
         n_a = n_b = 0
         if info['chosen']:
             chosen_track.loc[within] = sign * vectors[info['chosen']]
@@ -466,31 +451,23 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
             used = chosen_track.loc[within].dropna()
             a_fraction = float((used > 0).mean()) if len(used) else None
             n_a, n_b = int((used > 0).sum()), int((used < 0).sum())
-            order = table.loc[within, 'start'].sort_values().index
-            step_r2, step_break = two_block(chosen_track.loc[order].to_numpy(float), table.loc[order, 'start'].to_numpy())
         minority = None if a_fraction is None else min(a_fraction, 1 - a_fraction)
         one_sided = None if minority is None else bool(minority < one_sided_share)
-        two = None if two_block_r2 is None or step_r2 is None else bool(step_r2 >= two_block_r2)
+        step_r2, step_break = fits.get(info['chosen'], (None, None))
         entry = {'region': region.name, 'chrom': region.chrom, 'start': int(region.start), 'end': int(region.end), **info,
                  'A_fraction': a_fraction, 'minority_share': minority, 'n_A_bins': n_a, 'n_B_bins': n_b,
-                 'one_sided': one_sided, 'step_r2': step_r2, 'step_break': step_break, 'two_block': two,
-                 'not_checkerboard': bool(one_sided or two)}
-        for name, (rhos_a, best_a) in anchor_rhos.items():
-            entry[f'{name}_rhos'], entry[f'best_{name}_vector'] = rhos_a, best_a
+                 'one_sided': one_sided, 'step_r2': step_r2, 'step_break': step_break, 'step_fits': fits,
+                 'not_checkerboard': bool(one_sided),
+                 'track_rhos': {name: rhos for name, (rhos, _) in tracked.items()},
+                 'track_best': {name: best for name, (_, best) in tracked.items()}}
         if anchored:
             # the signed correlation of the axis as written with the anchor that chose it (positive where it chose)
             rho_a = anchor_rhos[axis][0].get(info['chosen']) if info['chosen'] else None
             entry['anchor'], entry['anchor_r'] = axis, None if rho_a is None else sign * rho_a
-        if 'genes' in table:
-            entry['gene_rhos'], entry['best_gene_vector'] = gene_rhos, best_gene
-        if 'genes_protein_coding' in table:
-            entry['gene_rhos_protein_coding'], entry['best_gene_vector_protein_coding'] = _track_rhos(
-                vectors.assign(genes_protein_coding=table.loc[within, 'genes_protein_coding']), raw,
-                'genes_protein_coding', among=candidates)
-        if check in table and table.loc[within, check].notna().any():
+        check_name_of = {'GC': 'gc', 'genes': 'gene'}[check]
+        if check_name_of in tracked and table.loc[within, check].notna().any():
             # the track the sign and the vector choice did not use: this reading can disagree with the axis
-            check_rhos, _ = _track_rhos(vectors.assign(**{check: table.loc[within, check]}), raw, check)
-            rho = check_rhos[info['chosen']] if info['chosen'] else None
+            rho = tracked[check_name_of][0].get(info['chosen']) if info['chosen'] else None
             entry['check_rho'] = None if rho is None else sign * rho
         regions.append(entry)
     table = table.drop(columns='phase').rename(columns={col: f'{col}_raw' for col in raw})
@@ -517,16 +494,10 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
                      + (f' and {len(nonpositive) - 12} more' if len(nonpositive) > 12 else '') + '.')
     if no_gc:
         notes.append('Arms skipped because fewer than 10 bins have GC values: ' + ', '.join(no_gc) + '.')
-    # where another vector follows GC (or genes per bin) better: a fact, not a rule for the axis (by GC, 15 of 108 Q01
-    # regions leave E1 and 2 should), so no note leads the reader to switch on it
-    off_axis = [r['region'] for r in regions if r['best_gc_vector'] and r['best_gc_vector'] != r['chosen']]
     weak = [r['region'] for r in regions if r['rho'] is not None and abs(r['rho']) < 0.2]
     if weak:
         notes.append(f'Absolute Spearman rho is below 0.2 for ' + ', '.join(weak) + '.')
     unchecked = [r['region'] for r in regions if r['chosen'] and r['rho'] is None]
-    off_genes = []
-    if 'genes' in table:
-        off_genes = [r for r in regions if r['chosen'] and r.get('best_gene_vector') and r['best_gene_vector'] != r['chosen']]
     checked = [r for r in regions if r['chosen'] and r.get('check_rho') is not None]
     check_name = {'genes': 'genes per bin (TSS)', 'GC': 'GC'}[check] if checked else None
     orientation_track = {'gc': 'GC', 'gene_density': 'genes per bin (TSS)', 'peaks': 'peaks per bin (midpoint)'}[orientation]
@@ -554,17 +525,14 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     # regions whose sign the orientation track could not set (no usable GC or gene rho): their A/B is arbitrary
     summary['regions_unphased'] = len(unphased)
     summary['regions_with_axis'] = sum(1 for r in regions if r['chosen'])
-    # a region whose axis is no checkerboard, in either of two shapes: almost every bin on one side (an arm-wide trend,
-    # a centromere, a map with no A/B pattern there, as mitotic chromosomes) or two blocks (an arm-wide step, a
-    # translocation, a copy-number block). Both are facts of every region (axes.tsv minority_share, axis_step_r2);
-    # a region counts where a cutoff is set: one_sided_share, two_block_r2 (none until it is set on the data). The axis
-    # is not switched here: the vector to take instead waits for the same cutoff
+    # a region whose axis is no checkerboard: almost every bin on one side (an arm-wide trend, a centromere, a map
+    # with no A/B pattern there, as mitotic chromosomes). The other shape, two blocks (an arm-wide step, a
+    # translocation, a copy-number block), is a fact of every region (axes.tsv axis_step_r2) with no cutoff yet: its
+    # flag, and the vector to take instead, come with the cutoff set on the data
     one_sided = [r for r in regions if r.get('one_sided')]
-    two_blocks = [r for r in regions if r.get('two_block')]
-    summary['regions_not_checkerboard'] = sum(bool(r.get('not_checkerboard')) for r in regions)
+    summary['regions_not_checkerboard'] = len(one_sided)
     summary['regions_one_sided'] = len(one_sided)
     summary['one_sided_share_min'] = float(min(r['minority_share'] for r in one_sided)) if one_sided else np.nan
-    summary['regions_two_block'] = len(two_blocks) if two_block_r2 is not None else np.nan
     fits = [r for r in regions if r.get('step_r2') is not None]
     top = max(fits, key=lambda r: r['step_r2']) if fits else None
     summary['axis_step_r2_max'] = top['step_r2'] if top else np.nan
@@ -576,12 +544,6 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
                      + (f' and {len(one_sided) - 12} more' if len(one_sided) > 12 else '')
                      + ': no A/B checkerboard there, so A/B calls, switches and corner classes of these regions read '
                        'one side against a handful of bins; axes.tsv minority_share per region.')
-    if two_blocks:
-        notes.append(f'The axis is two blocks (two-block fit at least {two_block_r2:g}; two_block_r2) in ' + ', '.join(
-            f"{r['region']} ({r['chosen']}, fit {r['step_r2']:.2f}, break {r['step_break']:,})" for r in two_blocks[:12])
-            + (f' and {len(two_blocks) - 12} more' if len(two_blocks) > 12 else '')
-            + ': an arm-wide step, a translocation or a copy-number block, not an A/B checkerboard; axes.tsv gives '
-              'every vector\'s eigenvalue and two-block fit per region.')
     summary.update(axis_anchor_r_median=np.nan, axis_anchor_r_min=np.nan, regions_anchor_fallback=np.nan)
     if anchored:
         used = [abs(r['anchor_r']) for r in regions if r.get('anchor_r') is not None]
@@ -603,7 +565,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
         not_e1 = [r for r in regions if r['chosen'] not in (None, 'E1')]
         if not_e1:
             notes.append(f'By the {axis} track another leading vector is the axis in ' + ', '.join(
-                f"{r['region']} ({r['chosen']}, r {_fmt(r.get('anchor_r'))}; E1 {_fmt(r[axis + '_rhos'].get('E1'))})"
+                f"{r['region']} ({r['chosen']}, r {_fmt(r.get('anchor_r'))}; E1 {_fmt(r['track_rhos'][axis].get('E1'))})"
                 for r in not_e1[:12]) + (f' and {len(not_e1) - 12} more' if len(not_e1) > 12 else '')
                 + '; axes.tsv gives every vector\'s correlation with each anchor.')
     if bad_chroms:
@@ -617,28 +579,21 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     facts = {'bin_size': clr.binsize, 'chroms': chroms, 'n_regions': len(view),
              'view': view_used, 'whole_chromosomes': whole, 'orientation': orientation, 'gc_sources': sources,
              'rho_is_spearman_with': orientation_track,
-             **({'gene_rhos_are': 'signed Spearman rho of genes per bin (TSS) with each E<i>_raw as written in the table',
-                 'gene_track': gc.attrs.get('gene_track')} if 'genes' in table else {}),
-             **({'gene_rhos_protein_coding_are': 'the same with protein-coding genes per bin (the annotation\'s gene type)'}
-                if 'genes_protein_coding' in table else {}),
+             'track_rhos_are': 'per region (regions: track_rhos, track_best) the signed correlation of each E<i>_raw as '
+                               'written with each per-bin track (gc, gene, pc_gene, trans, reference; axes.tsv '
+                               '<name>_rho_E<i>) and the candidate each follows best',
+             **({'gene_track': gc.attrs.get('gene_track')} if 'genes' in table else {}),
              'eigenvalues_are': 'per region (regions: eigvals) the signed eigenvalue of each E<i>_raw (cooltools cis_eig, '
                                 'in |eigenvalue| order); only vectors with a positive one are candidates for the axis',
              'regions': regions, 'regions_without_gc': no_gc, 'axis_rule': p['axis'],
-             'regions_where_another_vector_follows_gc_better': off_axis,
-             **({'regions_where_another_vector_follows_genes_better': [r['region'] for r in off_genes]}
-                if 'genes' in table else {}),
              'regions_not_E1': [r['region'] for r in regions if r['chosen'] not in (None, 'E1')],
              'regions_abs_gc_rho_below_0.2': weak,
              'orientation_check_track': check_name, 'orientation_check': check_text,
              **({'regions_opposite_sign_on_check_track': [r['region'] for r in opposite]} if check_name else {}),
              'regions_orientation_unchecked': unchecked, 'regions_unphased': unphased,
-             'one_sided_share': one_sided_share, 'two_block_r2': two_block_r2,
-             'axis_two_block_fit': (f'the two-block fit of each region\'s axis (axes.tsv axis_step_r2; largest '
-                                    f'{top["step_r2"]:.3f} in {top["region"]}): a fact, no region is flagged by it until '
-                                    'two_block_r2 is set' if two_block_r2 is None and top else None),
+             'one_sided_share': one_sided_share,
              **({'trans_sign': trans_sign} if trans_sign else {}),
              'regions_one_sided': [f"{r['region']} (A {r['A_fraction']:.3f})" for r in one_sided],
-             'regions_two_block': [f"{r['region']} (fit {r['step_r2']:.3f}, break {r['step_break']})" for r in two_blocks],
              **({'anchors': {name: ('Spearman rho' if m == 'spearman' else 'Pearson r') + ' of the track with each '
                              'E<i>_raw as written' for name, m in ANCHORS.items() if name in table}}
                 if any(name in table for name in ANCHORS) else {}),

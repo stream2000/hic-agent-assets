@@ -81,7 +81,7 @@ def main():
                  weight_scope=None if stored else weight_scope(clr, p['weight']))
     table.to_csv(out / 'e1.tsv', sep='\t', index=False, float_format='%.10g')
     raw = [f'E{i + 1}' for i in range(int(p['n_eigs']))]
-    axis_table(table, facts['regions'], raw).to_csv(out / 'axes.tsv', sep='\t', index=False, float_format='%.6g')
+    axis_table(facts['regions'], raw).to_csv(out / 'axes.tsv', sep='\t', index=False, float_format='%.6g')
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.6g')
     facts['seconds'] = timer.seconds()
     write_result(job, tables={'e1': out / 'e1.tsv', 'axes': out / 'axes.tsv', 'summary': out / 'summary.tsv'}, facts=facts, notes=weight_notes + notes)

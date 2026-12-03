@@ -99,9 +99,9 @@ def main():
         tracks.append(table[['chrom', 'start', 'end', 'E1']].copy())
         half_facts.append({'half': i, 'contacts': sum(c[f'half{i}'] for c in counts.values()),
                            'ice_nonconverged': bad, 'median_gc_rho': summary.get('median_gc_rho'),
-                           'regions_weak': summary.get('regions_weak'), 'regions_off_axis': summary.get('regions_off_axis')})
-        # the regions whose axis is weakly oriented or off-axis on a half (the eigenvector's own notes on GC rho)
-        notes += [f'half {i}: {n}' for n in e_notes if 'below 0.2' in n or 'follows' in n][:2]
+                           'regions_weak': summary.get('regions_weak')})
+        # the regions whose axis is weakly oriented on a half (the eigenvector's own note on GC rho)
+        notes += [f'half {i}: {n}' for n in e_notes if 'below 0.2' in n][:1]
     halves = tracks[0].rename(columns={'E1': 'E1_half1'}).merge(
         tracks[1].rename(columns={'E1': 'E1_half2'}), on=['chrom', 'start', 'end'], how='outer')
     order = {ch: k for k, ch in enumerate(chroms)}

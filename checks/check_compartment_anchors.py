@@ -130,7 +130,7 @@ for result in (default, by_ref):
     assert not a.loc[['chr1', 'chr2'], 'one_sided'].astype(bool).any(), a
     row = result_table(result, 'summary').iloc[0]
     assert row.regions_one_sided == 1 and abs(row.one_sided_share_min - 0.06) < 0.03, row
-    assert row.regions_not_checkerboard == 1 and np.isnan(row.regions_two_block), row    # no two-block cutoff yet
+    assert row.regions_not_checkerboard == 1, row
     assert bool(a.loc['chr3', 'not_checkerboard']) and a.loc['chr3', 'n_A_bins'] + a.loc['chr3', 'n_B_bins'] > 90
     found = [f for f in declared_problems(record, result_table(result, 'summary').assign(sample='m').to_dict('records'))
              if f['kind'] == 'validity']

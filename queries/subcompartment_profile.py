@@ -43,8 +43,8 @@ def run(hic, ds, params, folder):
     # one balancing for the whole query: the E1 that orients the states reads the weight the states read (a carried
     # Juicer vector needs no ICE of a .hic map; Juicer's own eigenvector reads KR); the default keeps ICE for both
     same = {'weight': params['weight']} if str(params['weight']) != 'weight' else {}
-    # with a gene table the E1 step also checks each region's axis against genes per bin (the axis stays E1; the step
-    # names the regions where another vector follows genes better, so a class's A/B side there depends on the axis)
+    # with a gene table the E1 step also reads each region's leading vectors against genes per bin (axes.tsv: the axis
+    # stays E1, so where another vector follows genes a class's A/B side there depends on the axis)
     axis_genes = {'genes': params['genes']} if params.get('genes') else {}
     e1 = _check(hic, 'compartment_eigenvector', hic.measure('compartment_eigenvector', ds, samples=samples,
                                                             resolution=res, **same, **axis_genes))

@@ -35,7 +35,7 @@ track = result_table(auto, 'e1')
 regions = {r['region']: r for r in auto['facts']['regions']}
 assert regions['chr1']['chosen'] == 'E3' and regions['chr2']['chosen'] == 'E1', {k: r['chosen'] for k, r in regions.items()}
 for name, r in regions.items():
-    assert r['axis_from'] == 'genes' and r['chosen'] == r['best_gene_vector']
+    assert r['axis_from'] == 'genes' and r['chosen'] == r['track_best']['gene']
     part = track.loc[track.chrom.eq(name)]
     assert spearmanr(part.genes, part.E1).statistic > 0          # A = gene-rich
     assert np.allclose(np.abs(part.E1), np.abs(part[f'{r["chosen"]}_raw']), equal_nan=True)
@@ -58,7 +58,7 @@ regions = {r['region']: r for r in plain['facts']['regions']}
 assert all(r['chosen'] == 'E1' for r in regions.values()), {k: r['chosen'] for k, r in regions.items()}
 np.testing.assert_allclose(result_table(plain, 'e1').E1, base.E1)
 summary = result_table(plain, 'summary').iloc[0]
-lead = abs(regions['chr1']['gene_rhos']['E3']) - abs(regions['chr1']['gene_rhos']['E1'])
+lead = abs(regions['chr1']['track_rhos']['gene']['E3']) - abs(regions['chr1']['track_rhos']['gene']['E1'])
 assert lead > 0.3 and 'regions_off_gene_axis' not in summary, summary
 assert not any('follows gene density better' in n or 'follows GC better' in n for n in plain['notes']), plain['notes']
 axes = result_table(plain, 'axes').set_index('region')

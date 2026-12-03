@@ -45,7 +45,7 @@ def main():
     facts.update(weight_used=p['weight'], weight_recovery=recovery)
     table.to_csv(out / 'reference.tsv', sep='\t', index=False, float_format='%.10g')
     raw = [f'E{i + 1}' for i in range(int(p['n_eigs']))]
-    axis_table(table, facts['regions'], raw).to_csv(out / 'axes.tsv', sep='\t', index=False, float_format='%.6g')
+    axis_table(facts['regions'], raw).to_csv(out / 'axes.tsv', sep='\t', index=False, float_format='%.6g')
     summary.update({'members': len(members), 'pooled_contacts': int(clr.info.get('sum', 0))})
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.6g')
     (out / 'balance.json').write_text(json.dumps(balance, indent=1, default=str))

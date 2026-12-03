@@ -1,14 +1,20 @@
 """Use the leading eigenvector by default even when another tracks GC better; keep the signed eigenvalues (as cooltools
 eigs_cis returns them) and leave a vector whose eigenvalue is not positive out of every axis choice: on the toy map E2
 has a negative eigenvalue, so axis=gc never takes it however well it follows GC, and takes E3 (positive) when GC
-follows E3."""
+follows E3; a region with no positive eigenvalue has no axis. Each vector's two-block fit (axes.tsv step_r2, a fact):
+on a map whose chr1 carries an arm-wide step stronger than its A/B pattern, E1 of chr1 fits two blocks with the
+breakpoint at the planted one, and chr2 (the pattern only) does not."""
 import sys
 from pathlib import Path
 
+import cooler
 import cooltools
 import numpy as np
 import pandas as pd
-from _fixture import BIN, N, compartment, gc_table, result_table, toy
+from _fixture import BIN, N, compartment, gc_table, job, parameters, result_table, toy
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'recipes'))
+from _compartment import _phase_region  # noqa: E402
 
 root = Path(sys.argv[1])
 clr = toy(root / 'map.cool')
@@ -41,5 +47,48 @@ for vec, expect in (('E3', 'E3'), ('E2', None)):
         axes = result_table(alternative, 'axes').iloc[0]
         assert abs(axes.gc_rho_E2) > abs(axes.gc_rho_E1) and abs(axes.gc_rho_E2) > abs(axes.gc_rho_E3), axes
         assert axes.best_gc_vector != 'E2', axes
+
+# no vector with a positive eigenvalue: no axis, whichever axis rule
+part = pd.DataFrame({'E1': np.linspace(-1, 1, 20), 'E2': np.cos(np.arange(20.)), 'phase': np.arange(20.)})
+for rule in ('E1', 'gc'):
+    assert _phase_region(part, ['E1', 'E2'], rule, candidates=[])[1]['chosen'] is None, rule
+
+# the two-block fit: chr1 carries an arm-wide step (contacts depleted between its two halves) stronger than its pattern
+B, M, CUT = 10_000, 120, 70
+rng = np.random.default_rng(3)
+
+
+def blocks(n, low=4, high=12):
+    out, sign = [], 1
+    while len(out) < n:
+        out += [sign] * int(rng.integers(low, high))
+        sign = -sign
+    return np.array(out[:n], float)
+
+
+pattern = np.concatenate([blocks(M), blocks(M)])
+step = np.concatenate([np.r_[np.ones(CUT), -np.ones(M - CUT)], np.zeros(M)])
+ids, pos = np.repeat([0, 1], M), np.tile(np.arange(M), 2)
+i, j = np.triu_indices(2 * M)
+lam = np.where(ids[i] == ids[j], 400.0 / (np.abs(pos[i] - pos[j]) + 1)
+               * np.exp(0.8 * step[i] * step[j] + 0.3 * pattern[i] * pattern[j]), 3.0)
+counts = rng.poisson(lam)
+keep = counts > 0
+bins = cooler.binnify(pd.Series({c: M * B for c in ('chr1', 'chr2')}), B)
+cooler.create_cooler(str(root / 'step.cool'), bins, pd.DataFrame({'bin1_id': i[keep], 'bin2_id': j[keep],
+                                                                  'count': counts[keep].astype(np.int32)}))
+stepped = cooler.Cooler(str(root / 'step.cool'))
+cooler.balance_cooler(stepped, ignore_diags=2, store=True)
+bins[['chrom', 'start', 'end']].assign(GC=0.45 + 0.05 * pattern).to_parquet(root / 'step_gc.parquet', index=False)
+result = job(root / 'step', 'e1.py', {'map': stepped.uri},
+             parameters('compartment_eigenvector', chroms='all', resolution=B, view='chrom'),
+             {'gc': str(root / 'step_gc.parquet')})
+axes = result_table(result, 'axes').set_index('region')
+a = axes.loc['chr1']
+assert a.step_r2_E1 > 0.7 and a.step_break_E1 == CUT * B, a                   # E1 of chr1: the planted step
+assert axes.loc['chr2', 'step_r2_E1'] < 0.3, axes.loc['chr2']                  # chr2's E1 is the pattern, no step
+for r in result['facts']['regions']:                                           # the signed eigenvalues in the table
+    assert np.allclose([axes.loc[r['region'], f'eigval_E{k}'] for k in (1, 2, 3)], [r['eigvals'][f'E{k}'] for k in (1, 2, 3)])
+assert result_table(result, 'summary').iloc[0].regions_not_checkerboard == 0
 
 print('ok')
