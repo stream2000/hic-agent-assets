@@ -26,10 +26,13 @@ result says `exact: False`, the B and the seed.
 
 Two-sided p-values of the label and sign tests are twice the smaller one-sided tail (capped at 1). That keeps every p at
 or above the floor of DESIGN §2.3 (2 / number of assignments), whatever the values are, and makes the test antisymmetric
-(swapping the two groups keeps p).
+(swapping the two groups keeps p). The tests of compare (rank_sum_samples, van_elteren, sign_flip,
+partially_paired_permutation) also give both tails (`tails`): p_greater (the condition above the reference), p_less
+(below) and their floor p_floor_one_sided (1 / number of assignments, or 1 / (B + 1) from draws), with `exact`.
 
-At n <= 2 on a side (or <= 2 pairs) there is no test: the permutation functions raise TooSmallForTest, and
-`describe_small` gives the ranges and the mechanical flags instead of a p."""
+A design with two label assignments or fewer (one unit a side, one pair) gives a two-sided p of 1 whatever the values:
+there is no test and these functions raise TooSmallForTest; `describe_small` gives the values and ranges instead. Two
+units a side is a test (2 vs 2: one-sided floor 1/6, two-sided 1/3), with each value beside it."""
 import itertools
 import math
 from collections import Counter
@@ -49,7 +52,46 @@ _CHUNK = 20_000
 
 
 class TooSmallForTest(ValueError):
-    """A side (or the pair count) is at n <= 2: the design allows no p-value. Use describe_small."""
+    """The design allows no p-value (n <= 2 on a side for the tests that keep MIN_N_FOR_TEST; two assignments or fewer
+    for compare's tests, `no_test`). Use describe_small."""
+
+
+def no_test(assignments, what):
+    """Raise TooSmallForTest where the design has two label assignments or fewer (1 vs 1, one pair): its two-sided p
+    is 1 whatever the values."""
+    if assignments <= 2:
+        raise TooSmallForTest(f'{what}: {assignments} label assignments, so no p below 1; use describe_small')
+
+
+def tails(p_ge, p_le, exact, ntot):
+    """Both one-sided p-values and the two-sided one of a permutation distribution: p_greater = P(statistic >=
+    observed) (the condition above the reference), p_less = P(<= observed), p = twice the smaller (capped at 1), and the
+    one-sided floor 1 / ntot (ntot: the assignments, or B + 1 with the observed labeling from draws)."""
+    return {'p': float(min(1.0, 2.0 * min(p_ge, p_le))), 'p_greater': float(p_ge), 'p_less': float(p_le),
+            'p_floor_one_sided': 1.0 / ntot, 'exact': bool(exact)}
+
+
+def parametric_p(reference=None, condition=None, *, differences=None, effect_kind='difference'):
+    """(p, name) of the usual parametric test beside a permutation p, printed as a labelled aside, never the test:
+    Welch's t-test of two groups, or the one-sample t-test of paired differences, on the effect's scale (log2 values for
+    a log2 ratio). It assumes normal unit values. (None, '') with fewer than two values a side or two differences, or no
+    spread."""
+    log = (lambda v: np.log2(np.asarray(v, float))) if effect_kind == 'log2_ratio' else (lambda v: np.asarray(v, float))
+    with np.errstate(all='ignore'):
+        if differences is not None:
+            d = np.asarray(differences, float)
+            d = d[np.isfinite(d)]
+            if d.size < 2:
+                return None, ''
+            res, name = _sp.ttest_1samp(d, 0.0), 'paired t-test (assumes normal differences)'
+        else:
+            r, c = log(reference), log(condition)
+            r, c = r[np.isfinite(r)], c[np.isfinite(c)]
+            if min(r.size, c.size) < 2:
+                return None, ''
+            res, name = _sp.ttest_ind(c, r, equal_var=False), 'Welch t-test (assumes normal unit values)'
+    p = float(res.pvalue)
+    return (p, name) if np.isfinite(p) else (None, '')
 
 
 # ----------------------------------------------------------------------------------------------------- the floors
@@ -318,23 +360,21 @@ def rank_sum_samples(reference, condition, *, effect_kind='difference', alpha=0.
     gets its widest interval). `ci_level` is the achieved level 1 - 2 P(U <= k - 1), which is below the asked 1 - alpha
     at small n (3 vs 3: [min, max] at 90 %); it assumes no ties.
 
-    n <= 2 on a side raises TooSmallForTest."""
+    One unit a side raises TooSmallForTest (no_test); with two or fewer on a side each value is given beside the p."""
     ref = _finite(reference, 'reference')
     cond = _finite(condition, 'condition')
     nr, nc = ref.size, cond.size
-    if min(nr, nc) < MIN_N_FOR_TEST:
-        raise TooSmallForTest(f'{nr} vs {nc}: n <= 2 on a side has no p-value; use describe_small')
+    C = math.comb(nr + nc, nc)
+    no_test(C, f'{nr} vs {nc}')
     ref_v, cond_v = _rank_values(ref, cond, effect_kind)
     ranks = _sp.rankdata(np.concatenate([ref_v, cond_v]))
     observed = float(ranks[nr:].sum())
-    C = math.comb(nr + nc, nc)
     exact = C <= exact_limit
     sums = _rank_sums(ranks, nc, exact, B, np.random.default_rng(seed))
     ntot, extra = (C, 0) if exact else (B + 1, 1)
     tol = 1e-9 * max(float(ranks.sum()), 1.0)
     p_ge = (extra + int((sums >= observed - tol).sum())) / ntot
     p_le = (extra + int((sums <= observed + tol).sum())) / ntot
-    p = min(1.0, 2.0 * min(p_ge, p_le))
     diffs = np.sort((cond_v[:, None] - ref_v[None, :]).ravel())
     counts = _mann_whitney_counts(nr, nc)
     cum, running = [], 0
@@ -345,8 +385,10 @@ def rank_sum_samples(reference, condition, *, effect_kind='difference', alpha=0.
     k = max([1] + [u + 1 for u, c in enumerate(cum) if c <= alpha / 2])
     level = 1.0 - 2.0 * cum[k - 1]
     u_obs = observed - nc * (nc + 1) / 2.0
-    return {'method': 'rank_sum_samples_exact' if exact else 'rank_sum_samples_mc', 'exact': exact,
-            'statistic': observed, 'statistic_name': 'rank sum of the condition', 'p': float(p),
+    small = {'reference_values': [float(x) for x in ref], 'condition_values': [float(x) for x in cond]} \
+        if min(nr, nc) <= 2 else {}
+    return {'method': 'rank_sum_samples_exact' if exact else 'rank_sum_samples_mc', **tails(p_ge, p_le, exact, ntot),
+            'statistic': observed, 'statistic_name': 'rank sum of the condition', **small,
             'p_floor': 2.0 / C if exact else 2.0 / (B + 1),
             'effect': float(np.median(diffs)), 'effect_kind': effect_kind,
             'ci_low': float(diffs[k - 1]), 'ci_high': float(diffs[diffs.size - k]), 'ci_level': float(level),
@@ -379,7 +421,7 @@ def van_elteren(groups_by_stratum, *, effect_kind='difference', alpha=0.05, exac
     2 / that product. Unit `replicates`.
 
     `groups_by_stratum` is {stratum: (reference values, condition values)}. A stratum with one side empty compares nothing
-    and is left out (`strata_dropped`). n <= 2 on a side, over the strata used together, raises TooSmallForTest.
+    and is left out (`strata_dropped`). Two assignments or fewer over the strata used together raise TooSmallForTest.
 
     The effect is the weighted mean of the strata's Hodges-Lehmann shifts (differences, or of log2 values for 'log2_ratio'),
     with the weights n_ref n_cond / (N_s + 1) of the test's statistic; each stratum's shift and weight are in `strata`.
@@ -387,11 +429,10 @@ def van_elteren(groups_by_stratum, *, effect_kind='difference', alpha=0.05, exac
     used, dropped = _strata_sides(dict(groups_by_stratum))
     n_ref = sum(r.size for _, r, _c in used)
     n_cond = sum(c.size for _, _r, c in used)
-    if min(n_ref, n_cond) < MIN_N_FOR_TEST:
-        raise TooSmallForTest(f'{n_ref} vs {n_cond}: n <= 2 on a side has no p-value; use describe_small')
     C = 1
     for _, r, c in used:
         C *= math.comb(r.size + c.size, c.size)
+    no_test(C, f'{n_ref} vs {n_cond} in strata')
     exact = C <= exact_limit
     rng = np.random.default_rng(seed)
     observed, total, rows = 0.0, None, []
@@ -409,10 +450,9 @@ def van_elteren(groups_by_stratum, *, effect_kind='difference', alpha=0.05, exac
     tol = 1e-9 * max(abs(observed), 1e-300)
     p_ge = (extra + int((total >= observed - tol).sum())) / ntot
     p_le = (extra + int((total <= observed + tol).sum())) / ntot
-    p = min(1.0, 2.0 * min(p_ge, p_le))
     effect = sum(r['weight'] * r['effect'] for r in rows) / sum(r['weight'] for r in rows)
-    return {'method': 'van_elteren_exact' if exact else 'van_elteren_mc', 'exact': exact, 'statistic': observed,
-            'statistic_name': 'van Elteren stratified rank sum of the condition', 'p': float(p),
+    return {'method': 'van_elteren_exact' if exact else 'van_elteren_mc', **tails(p_ge, p_le, exact, ntot),
+            'statistic': observed, 'statistic_name': 'van Elteren stratified rank sum of the condition',
             'p_floor': 2.0 / C if exact else 2.0 / (B + 1), 'effect': float(effect), 'effect_kind': effect_kind,
             'ci_low': None, 'ci_high': None, 'ci_level': None, 'ci_level_requested': 1.0 - alpha,
             'n_assignments': C if exact else None, 'n_draws': None if exact else int(B), 'seed': None if exact else int(seed),
@@ -504,8 +544,9 @@ def partially_paired_permutation(reference, condition, pairs, *, strata, unit='u
     Pairs index reference and condition units. Fix the observed cohort counts for unmatched units and the orientation
     counts of matched units with the same stratum transition. The effect is the weighted mean of within-stratum mean
     differences, with weights n_ref * n_cond / n_total, on log2 values for a log2 ratio. The two-sided p counts absolute
-    deviations from the conditional randomization mean at least as large as observed. Above the exact limit, use B
-    draws with the plus-one correction.
+    deviations from the conditional randomization mean at least as large as observed; the one-sided p-values (`tails`)
+    count the signed deviations at or beyond it on each side. Above the exact limit, use B draws with the plus-one
+    correction.
     """
     ref, cond = np.asarray(reference, dtype=float), np.asarray(condition, dtype=float)
     if not np.isfinite(ref).all() or not np.isfinite(cond).all():
@@ -544,7 +585,7 @@ def partially_paired_permutation(reference, condition, pairs, *, strata, unit='u
     result = {'method': 'partially_paired_permutation', 'unit': f'{unit} with matched pairs', 'effect': effect,
               'n': {'reference': ref.size, 'condition': cond.size}}
     floor = min(1.0, 2 / assignments) if exact else 1 / assignments
-    if not weights or min(ref.size, cond.size) < MIN_N_FOR_TEST:
+    if not weights or (exact and total <= 2):
         return {**result, 'method': 'describe_small', 'p': None, 'p_floor': floor}
 
     rng = np.random.default_rng(seed)
@@ -563,8 +604,9 @@ def partially_paired_permutation(reference, condition, pairs, *, strata, unit='u
     extreme = int((deviations >= abs(observed_total) - tol).sum())
     if exact:
         floor = int((deviations >= max_deviation - tol).sum()) / assignments
-    return {**result, 'p': (extreme + int(not exact)) / assignments, 'p_floor': floor,
-            'exact': exact, 'statistic': effect,
+    one = tails((int(not exact) + int((distribution >= observed_total - tol).sum())) / assignments,
+                (int(not exact) + int((distribution <= observed_total + tol).sum())) / assignments, exact, assignments)
+    return {**result, **one, 'p': (extreme + int(not exact)) / assignments, 'p_floor': floor, 'statistic': effect,
             'n_assignments': total if exact else None, 'n_draws': None if exact else draws,
             'seed': None if exact else int(seed)}
 
@@ -603,7 +645,7 @@ def sign_flip(treated=None, control=None, *, differences=None, transitions=None,
 
     Pass `treated` and `control` (equal length), or `differences` directly. The effect is the mean of d. The interval
     inverts the test for a shift: its bounds are subset means of d (the m-th smallest and largest), at the achieved level
-    1 - 2m / 2**n (`ci_level`). For n = 4 that is [min d, max d] at 87.5 %. n <= 2 pairs raises TooSmallForTest."""
+    1 - 2m / 2**n (`ci_level`). For n = 4 that is [min d, max d] at 87.5 %. One pair raises TooSmallForTest (no_test)."""
     if differences is None:
         t, c = np.asarray(treated, dtype=float).ravel(), np.asarray(control, dtype=float).ravel()
         if t.size != c.size:
@@ -624,8 +666,7 @@ def sign_flip(treated=None, control=None, *, differences=None, transitions=None,
     groups = _cross_stratum_swaps([t for t, keep in zip(transitions, finite) if keep]) if transitions is not None else []
     d = d[finite]
     n = d.size
-    if n < MIN_N_FOR_TEST:
-        raise TooSmallForTest(f'{n} pairs: n <= 2 has no p-value; use describe_small')
+    no_test(2 ** n, f'{n} pairs')
     exact = n <= EXACT_SIGN_FLIP_PAIRS
     if exact:
         flips = np.arange(2 ** n, dtype=np.int64)
@@ -654,7 +695,6 @@ def sign_flip(treated=None, control=None, *, differences=None, transitions=None,
     tol = 1e-9 * max(float(np.abs(d).sum()), 1e-300)
     p_ge = (extra + int((signed >= total - tol).sum())) / ntot
     p_le = (extra + int((signed <= total + tol).sum())) / ntot
-    p = min(1.0, 2.0 * min(p_ge, p_le))
     nonempty = size > 0
     crossing = subset_sum[nonempty] / size[nonempty]    # the shift at which a flipped subset ties the observed sum
     q0 = extra + int((~nonempty).sum())
@@ -665,8 +705,8 @@ def sign_flip(treated=None, control=None, *, differences=None, transitions=None,
         srt = np.sort(crossing)
         low, high = float(srt[need - 1]), float(srt[crossing.size - need])
     effect = float(d.mean())
-    return {'method': 'sign_flip_exact' if exact else 'sign_flip_mc', 'exact': exact, 'statistic': total,
-            'statistic_name': 'sum of the per-pair differences', 'p': float(p),
+    return {'method': 'sign_flip_exact' if exact else 'sign_flip_mc', **tails(p_ge, p_le, exact, ntot), 'statistic': total,
+            'statistic_name': 'sum of the per-pair differences',
             'p_floor': min(1.0, 2.0 / ntot),
             'effect': effect, 'effect_kind': effect_kind, 'ci_low': low, 'ci_high': high,
             'ci_level': 1.0 - 2.0 * m / ntot if ntot > 1 else None, 'ci_level_requested': 1.0 - alpha,
@@ -956,8 +996,9 @@ def replicate_null_positions(reference, condition, *, effect_kind='difference', 
 
 
 def describe_small(reference, condition, *, effect_kind='difference'):
-    """What to deliver instead of a test when a side has n <= 2 samples (DESIGN §2.2e): each sample's value, each group's
-    range, the effect on the measure's scale, and mechanical flags. No p, no q and no interval is ever returned.
+    """What to deliver instead of a test where the design has none (one unit a side, `no_test`), or for a description
+    beside one: each sample's value, each group's range, the effect on the measure's scale, and mechanical flags. No p,
+    no q and no interval is ever returned.
 
     Flags (descriptions, not verdicts):
       outside_replicate_range  the two ranges do not overlap (with one sample on a side, the single value lies outside the
