@@ -2,6 +2,8 @@
 import sys
 from pathlib import Path
 
+import numpy as np
+
 from _fixture import BIN, N, compartment, gc_table, result_table, toy
 from _hic import reference_contig
 
@@ -37,12 +39,16 @@ mixed = toy(root / 'mixed.cool', ('chr1', 'chrXmat', 'chrXpat'))
 classes = mixed.bins()[:][['chrom', 'start', 'end']]
 classes['E1'] = (classes.start // BIN % 6) - 2.5
 path = root / 'classes.tsv'
+classes.loc[classes.chrom == 'chrXpat', 'E1'] = float('nan')
 classes.to_csv(path, sep='\t', index=False)
 inputs = {'map': mixed.uri, 'track': str(path)}
 p = parameters('compartment_strength', classes='sign', chroms='all')
 all_parts = job(root / 'mixed-saddle', 'saddle.py', inputs, p)
 auto = job(root / 'auto-saddle', 'saddle.py', inputs, dict(p, chroms='autosomes'))
 parts = result_table(all_parts, 'parts').set_index('part')
-assert list(parts.index) == ['autosomes', 'chrXmat', 'chrXpat']
-assert (parts.corner_pixels > 0).all()
+assert set(parts.index) == {'autosomes', 'chrXmat', 'chrXpat'}
+assert (parts.loc[['autosomes', 'chrXmat'], 'corner_pixels'] > 0).all()
+empty = parts.loc['chrXpat']
+assert empty.corner_pixels == 0 and empty.regions_without_track == 'chrXpat'
+assert np.isnan(empty.strength_product)
 assert parts.loc['autosomes', 'strength_product'] == result_table(auto, 'strength').iloc[0].strength_product

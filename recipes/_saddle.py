@@ -152,8 +152,9 @@ def saddle_tables(clr, track, p, arms=None):
     results = {name: _saddle_part(clr, track, p, arms, members) for name, members in parts.items()}
     tables, facts, _ = next(iter(results.values()))
     summaries, chrom_rows, notes = [], [], []
-    for name, (part, _, part_notes) in results.items():
+    for name, (part, part_facts, part_notes) in results.items():
         rr = part['strength'].assign(part=name, chroms=', '.join(parts[name]))
+        rr['regions_without_track'] = ', '.join(part_facts['regions_without_track'])
         rr['corner_pixels'] = part['by_chrom'].reindex(columns=GENOME_SUMS[1::2]).sum().sum()
         summaries.append(rr)
         chrom_rows.append(part['by_chrom'])
@@ -171,14 +172,18 @@ def _saddle_part(clr, track, p, arms, chroms):
     col = p['track_column']
     track = track[['chrom', 'start', 'end', col]].copy()
     track['chrom'] = track.chrom.astype(str)
-    bins = clr.bins()[:][['chrom', 'start', 'end']]
+    bins = clr.bins()[:][['chrom', 'start', 'end', p['weight']]]
     bins['chrom'] = bins.chrom.astype(str)
     track = bins.merge(track, on=['chrom', 'start', 'end'], how='left')
     track = track[track.chrom.isin(chroms)].reset_index(drop=True)
     view, no_track = regions_with_values(view, track, col)
+    track[col] = track[col].where(np.isfinite(track.pop(p['weight'])))
+    view, no_weighted_track = regions_with_values(view, track, col, min_bins=1)
+    no_track += no_weighted_track
     ignore_diags = weight_ignore_diags(clr, p['weight'])
     min_diag = ignore_diags if p.get('min_diag') is None else int(p['min_diag'])
-    aligned = align_track_with_cooler(track, clr, view_df=view, clr_weight_name=p['weight'], mask_clr_bad_bins=True)
+    aligned = (align_track_with_cooler(track, clr, view_df=view, clr_weight_name=p['weight'], mask_clr_bad_bins=True)
+               if len(view) else track)
     mode = p['classes']
     value_col = aligned.columns[3]
     # align_track_with_cooler returns every bin of the map whatever the view: bins outside the view are masked first
@@ -186,7 +191,7 @@ def _saddle_part(clr, track, p, arms, chroms):
     local = {}
     if mode == 'corners':
         n = int(p['n_groups'])
-        dig = digitize(aligned.iloc[:, :4], n, qrange=tuple(p['qrange']), digitized_suffix='.d')[0]
+        dig = digitize(aligned.iloc[:, :4], n, qrange=tuple(p['qrange']), digitized_suffix='.d')[0] if len(view) else None
         k = max(1, int(round(float(p['corner_fraction']) * n)))
         if len(view) > 1:
             # a region's own row groups its bins by quantiles over that region only, so it does not move when other
@@ -213,7 +218,7 @@ def _saddle_part(clr, track, p, arms, chroms):
     n_codes = n + 2      # the digitized codes 0 .. n + 1: n groups and one out-of-range group on each side
     limits = [(max(min_diag, -(-int(lo) // size)), -1 if int(hi) < 0 else -(-int(hi) // size) - 1) for lo, hi in bands]
     by_band = [[] for _ in bands]
-    totals = [[0, 0] for _ in bands]
+    totals = [(np.zeros((n, n)), np.zeros((n, n), dtype=np.int64)) for _ in bands]
     for _, region in view.iterrows():
         # one region at a time: its observed/expected matrix is read once for every grouping and distance band
         name = region['name']
@@ -229,7 +234,7 @@ def _saddle_part(clr, track, p, arms, chroms):
             # a decade band nobody asked for gives only its genome row (strength_by_distance): no region's own saddle
             own = one_saddle(alone) if alone is not None and [lo, hi] not in decades else (S, C)
             by_band[i].append({'region': name, 'low_bp': lo, 'high_bp': hi, **corner_stats(*own, k)})
-            totals[i][0], totals[i][1] = totals[i][0] + S, totals[i][1] + C
+            totals[i] = (totals[i][0] + S, totals[i][1] + C)
             if [lo, hi] == [0, -1]:
                 # a chromosome's saddle: the sum of its regions' own saddles (each region grouped by its own quantiles);
                 # beside it its share of the genome saddle (the genome groups), whose sums add up to the genome row
@@ -252,8 +257,8 @@ def _saddle_part(clr, track, p, arms, chroms):
     S, C = genome_full
     by_chrom = pd.DataFrame([{'chrom': ch, 'n_regions': n, **corner_stats(cs, cc, k), **genome_sums(gs, gc, k)}
                              for ch, (cs, cc, n, gs, gc) in per_chrom.items()])
-    by_chrom = by_chrom[['chrom', 'n_regions', 'strength', 'AA_mean', 'BB_mean', 'AB_mean', 'strength_product',
-                         'AA_count', 'BB_count', 'AB_count', *GENOME_SUMS]] if len(by_chrom) else by_chrom
+    by_chrom = by_chrom.reindex(columns=['chrom', 'n_regions', 'strength', 'AA_mean', 'BB_mean', 'AB_mean',
+                                        'strength_product', 'AA_count', 'BB_count', 'AB_count', *GENOME_SUMS])
     classes = pd.DataFrame(rows)
     g = classes[(classes.region == 'genome') & (classes.low_bp == 0) & (classes.high_bp == -1)].iloc[0]
     with np.errstate(invalid='ignore', divide='ignore'):
