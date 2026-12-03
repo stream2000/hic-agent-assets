@@ -5,13 +5,16 @@ question: 'One fixed set of A/B classes that every sample is read on: the eigenv
 not_for: 'A mean of several samples'' tracks, for maps that cannot be pooled: compartment_track_mean.'
 says: >-
   One fixed set of A/B classes from one or more conditions: the GC-phased E1 of the pooled map (the members' raw
-  counts summed, balanced again with their balancing parameters, eigenvector as for one sample). Every sample read
-  on it is read on the same bins; the pooled map is deeper than any member, so its E1 is less noisy.
+  counts summed, balanced again with their balancing parameters, eigenvector as for one sample). Members of two or
+  more conditions are first thinned at random (binomial, fixed seed) so every condition holds the cis contacts of the
+  one with the fewest: raw counts summed as they are lean to the deeper condition. The facts give each condition's
+  share before thinning and its thinning ratio (pooling equal_groups). Every sample read on it is read on the same
+  bins; the pooled map is deeper than any member, so its E1 is less noisy.
 read_first:
   - 'Its members agree with it and read more segregated on its classes by construction: compare a member with the other samples one by one (e1_concordance by_sample), or pool every compared condition.'
   - 'A sample read on these classes shows how contacts change in the members'' compartments, not in its own; use the sample''s own E1 for that.'
 readings:
-  main: {column: E1, table: reference, answers: 'the A/B axis per bin of the pooled map (A positive); the vector each region uses is the chosen column of axes.tsv. A baseline pooled over every compared condition lets no condition alone choose the bins; one condition''s baseline favours its members'}
+  main: {column: E1, table: reference, answers: 'the A/B axis per bin of the pooled map (A positive); the vector each region uses is the chosen column of axes.tsv. One condition''s baseline favours its members; pooled over the compared conditions, each drawn to equal cis contacts, it is the library''s own construct (no paper reads strength on such a map)'}
   beside:
     - {column: A_fraction, table: summary, answers: 'share of the pooled map''s bins on the A side of that axis'}
 methods: [selected_on_the_same_data]

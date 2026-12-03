@@ -6,7 +6,8 @@ Params: as compartment_eigenvector (chroms, view, weight, n_eigs, axis, ignore_d
 
 Pooling: the raw counts of the members are summed (a row-block merge over nproc processes for integer symmetric
 coolers, hictk merge with one process, cooler.merge_coolers otherwise; members whose chromosome lists differ are pooled
-over the chromosomes all of them have, limited to chroms, with a note) and the
+over the chromosomes all of them have, limited to chroms, with a note; members of two or more conditions are first
+thinned so every condition holds the cis contacts of the one with the fewest: _hic.pool_maps equal_groups) and the
 sum is balanced again with the balancing parameters stored on the first member's weight column (cooler.balance_cooler:
 mad_max, min_nnz, min_count, ignore_diags, cis_only, tol), as `cooler balance` would. With one member its own map and
 weights are used. Cooler balance's x0 starts from the geometric mean of converged weights in the same scope
@@ -32,7 +33,8 @@ def main():
     if not members:
         raise ValueError('compartment_baseline needs at least one map (samples=...)')
     uri, balance, notes = pool_maps(members, out / 'pooled.cool', p['weight'], int(p['max_iters']),
-                                    nproc=int(job.get('nproc', 1)), initialize_from_members=True, chroms=p['chroms'])
+                                    nproc=int(job.get('nproc', 1)), initialize_from_members=True, chroms=p['chroms'],
+                                    equal_groups=True)
     if balance['pooled']:
         if p['weight'] != 'weight':
             notes.append(f'the members are read with {p["weight"]!r}, but the pooled map is ICE-balanced into "weight"')
