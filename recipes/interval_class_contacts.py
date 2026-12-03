@@ -25,6 +25,12 @@ O/E is pulled toward 1.
 mask (optional, common_mask's masked_bins.tsv): the class sums again with those bins left out too, against the same
 expected; enrichment_common_mask, within_oe_common_mask and by_mask.tsv (each: this map's own pixels; common).
 
+Classes fitted on trans contacts (a subcompartment_states result given as a classes file: its bins table, the class
+of each bin and the fit that chose it): the trans readings leave out the chromosome pairs that fit read (odd x even
+autosomes for the odd and even fits, every pair with the focal chromosome for a single-chromosome fit). There a class
+contacts itself by construction (its bins were grouped by those very contacts), so only the pairs the fit never saw
+can find that it does not.
+
 Inputs: map, classes, mask. Params: resolution, chroms, weight, ignore_diags, view, ends_bp, away_from, away_bp, null_draws,
 null_seed, link_threshold_cis, link_threshold_trans, by.
 """
@@ -36,7 +42,7 @@ import numpy as np
 import pandas as pd
 from scipy.linalg import toeplitz
 
-from _hic import Timer, _bare, arms_view, read_job, select_chroms, weight_ignore_diags, write_result
+from _hic import Timer, _bare, _unphased, arms_view, is_autosome, read_job, select_chroms, weight_ignore_diags, write_result
 
 
 def read_intervals(path):
@@ -50,6 +56,35 @@ def read_intervals(path):
         frame = frame.iloc[:, :3]
         frame.columns = ['chrom', 'start', 'end']
     return frame.astype({'chrom': str, 'start': np.int64, 'end': np.int64})
+
+
+def read_classes(named):
+    """({class: intervals}, {chromosome: fit}) of the classes input: each named file a BED of one class, or a class
+    table (chrom, start, end, class: a subcompartment_states bins table) whose class column names the classes; its fit
+    column (odd, even, focal) says which chromosomes' trans contacts chose them."""
+    classes, fits = {}, {}
+    for name, path in named.items():
+        head = pd.read_csv(path, sep='\t', nrows=0, comment='#').columns.str.lower()
+        if 'class' not in head:
+            classes[name] = read_intervals(path)
+            continue
+        table = pd.read_csv(path, sep='\t', comment='#')
+        table.columns = table.columns.str.lower()
+        table = table.dropna(subset=['class']).astype({'chrom': str, 'start': np.int64, 'end': np.int64})
+        for label, part in table.groupby('class', sort=True):
+            classes[str(label)] = part[['chrom', 'start', 'end']].reset_index(drop=True)
+        if 'fit' in table:
+            fits.update(table.groupby('chrom').fit.first().astype(str).to_dict())
+    return classes, fits
+
+
+def fitted_pairs(chroms, fits):
+    """The chromosome pairs whose trans contacts chose the classes: odd x even autosomes for the odd and even fits
+    (Rao et al. 2014: odd rows on even columns, and the reverse), every pair with a focal chromosome."""
+    parity = {c: int(_unphased(c)) % 2 for c in chroms if is_autosome(c) and fits.get(c) in ('odd', 'even')}
+    focal = {c for c in chroms if fits.get(c) == 'focal'}
+    return {(a, b) for a, b in itertools.combinations(chroms, 2)
+            if (a in parity and b in parity and parity[a] != parity[b]) or a in focal or b in focal}
 
 
 def membership(bins, classes, ends_bp, sizes):
@@ -272,7 +307,7 @@ def main():
     classes_in = job['inputs']['classes']
     if not isinstance(classes_in, dict) or not classes_in:
         raise ValueError('classes takes named files {class name: BED}')
-    classes = {k: read_intervals(v) for k, v in classes_in.items()}
+    classes, fits = read_classes(classes_in)
     bins = clr.bins()[:]
     code, names = membership(bins, classes, p['ends_bp'], clr.chromsizes)
     K = len(names)
@@ -284,6 +319,14 @@ def main():
     code = np.where(in_scope, code, -1)
     links = (p['link_threshold_cis'], p['link_threshold_trans'])
     blocks = Blocks(clr, view, chroms, weight, min_diag, int(job.get('nproc', 1)), links)
+    # classes fitted on trans contacts: every trans reading leaves out the pairs the fit read
+    fitted = fitted_pairs(chroms, fits)
+    n_trans = len(blocks.trans)
+    if fitted:
+        blocks.trans = [t for t in blocks.trans if (t[0], t[1]) not in fitted and (t[1], t[0]) not in fitted]
+        notes.append(f'The classes were fitted on trans contacts ({", ".join(sorted(set(fits.values())))} fits): the '
+                     f'trans readings use the {len(blocks.trans)} of {n_trans} chromosome pairs the fit did not read; on '
+                     'the pairs it read a class contacts itself by construction.')
     Sc, Nc, St, Nt, Lc, Lt, pairs = blocks.sums(one_hot(code, K + 2), links=True)
     # the reading away from chromosome ends and the away_from classes (centromeres): both the class and other bins
     # restricted to bins at least away_bp from them
@@ -444,6 +487,8 @@ def main():
     facts = dict(bin_size=int(clr.binsize), chroms=chroms, weight=weight or 'NONE', min_diag=min_diag,
                  **({'on_these_data': [t for t in on_data if t]} if on_data else {}),
                  view=list(view['name']), classes=names, null_draws=draws, seconds=timer.seconds(),
+                 **({'trans_pairs_left_out': {'n': len(fitted), 'why': 'the classes were fitted on their trans contacts',
+                                              'fits': sorted(set(fits.values()))}} if fitted else {}),
                  tool=f'cooltools {cooltools.__version__} expected_cis / expected_trans, saddle O/E definition '
                       '(class-pair sum over count of finite pixels), numpy')
     write_result(job, tables=tables, facts=facts, notes=notes)
