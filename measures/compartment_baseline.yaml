@@ -51,8 +51,8 @@ parameters:
     default: E1
     choices: [E1, genes, gc]
     level: convention
-    source: 'as compartment_eigenvector: E1 by default; genes = per region the vector that follows genes per bin best, signed by gene density (needs genes=); gc = the one that follows GC best'
-    decision: 'Which leading vector of the pooled map is the A/B axis is a choice to make on the data, as for one sample (compartment_eigenvector axis): where another vector follows genes per bin better, the baseline''s classes there, and every reading taken on them, change with the axis. With genes= the call names those regions and by how much (a problem of the call; axes.tsv per region); a sample''s own track that chose its vector per region can take another vector there than the baseline, and a switch or a correlation against the baseline there sets those two vectors against each other, one pattern only where the two axes correlate (the chosen column of each axes.tsv). Choose per question and say which axis the baseline uses.'
+    source: 'as compartment_eigenvector: the leading vector by |eigenvalue| among those with a positive eigenvalue; genes = per region the vector that follows genes per bin best, signed by gene density (needs genes=); gc = the one that follows GC best (method demonstrations, not field rules)'
+    decision: 'As for one sample (compartment_eigenvector axis): the pooled map''s leading vector with a positive eigenvalue, decided by the library; axes.tsv gives every vector''s eigenvalue, two-block fit and GC and gene rho per region. A baseline read beside each sample''s own E1 sets two maps'' axes against each other: e1_concordance axis_match.tsv says per region whether they are one structure.'
   ignore_diags: {default: null, type: int_or_null, level: convention, source: as compartment_eigenvector}
   clip_percentile: {default: 99.9, type: float, level: convention, source: cooltools eigs_cis default}
   max_iters: {default: 2000, type: int, level: convention, source: 'cooler balance --max-iters raised for a deep pooled map (the cooler default 200 can stop short on a deep map)'}
