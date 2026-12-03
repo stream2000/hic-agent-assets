@@ -10,6 +10,7 @@ import importlib.util
 import math
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 from hicrun import page as hicpage
 import numpy as np
@@ -213,4 +214,48 @@ fork, G = two_step(Split({'c0': 1.5, 'k0': 1.48}, {'c0': sums(1.5), 'k0': [{**r,
                    ref_s[:1], cond_s[:1])
 assert fork['status'] == 'settled' and fork['chosen'] == 'held-out' and 'chromosome-block' in fork['why'], fork
 assert len(G) == 1, G
+# D08 takes only the compared maps that need a second layer and have it registered. H values from both
+# jobs remain facts on the page and in the per-chromosome report, even when the coarse interval includes 1.
+def split_job(sample, bp, values, interval):
+    return Job({
+        'split': write(root / f'{sample}-{bp}-split.tsv', [
+            dict(heldout_strength=values[0], heldout_low=interval[0], heldout_high=interval[1])]),
+        'by_chrom': write(root / f'{sample}-{bp}-chrom.tsv', [
+            dict(chrom=c, heldout_strength=v) for c, v in zip(CHROMS, values)]),
+    })
+
+
+names = ('weak', 'resolved', 'no_interval', 'no_layer', 'no_split')
+samples = [SimpleNamespace(name=n, resolutions=lambda n=n: [100000] if n == 'no_layer' else [100000, 250000])
+           for n in names]
+fine = SimpleNamespace(params={'resolution': 100000}, jobs={
+    'weak': split_job('weak', 100000, [0.9, 1.0, 1.2], (0.8, 1.2)),
+    'resolved': split_job('resolved', 100000, [2.0, 1.9, 2.2], (1.5, 2.4)),
+    'no_interval': split_job('no_interval', 100000, [1.8, 1.7], (None, None)),
+    'no_layer': split_job('no_layer', 100000, [0.9, 1.0, 1.2], (0.8, 1.2)),
+})
+coarse = SimpleNamespace(params={'resolution': 250000}, jobs={
+    'weak': split_job('weak', 250000, [1.3, 1.0, 2.4], (0.9, 1.8)),
+    'no_interval': split_job('no_interval', 250000, [1.8, 1.9], (None, None)),
+})
+calls = []
+
+
+def measure(name, ds, **options):
+    calls.append((name, options))
+    return coarse
+
+
+hic = SimpleNamespace(measure=measure)
+common = {'resolution': 100000, 'chroms': 'autosomes'}
+assert cc.coarse_split(hic, None, common, samples, fine) == coarse
+name, options = calls.pop()
+assert name == 'compartment_split_half' and options['resolution'] == 250000 and options['chroms'] == 'autosomes'
+assert [s.name for s in options['samples']] == ['weak', 'no_interval']
+assert cc.coarse_split(hic, None, dict(common, resolution=250000), samples, coarse) is None
+assert cc.coarse_split(hic, None, common, samples, None) is None and not calls
+readings, detail = cc.resolution_records({'split': fine, 'split_coarse': coarse})
+assert len(readings) == 2 and all('100 kb H' in r['value'] and '250 kb H' in r['value'] for r in readings)
+assert len([line for line in detail if line.startswith('| weak |')]) == 3
+assert any('1.2 | 2.4' in line for line in detail if line.startswith('| weak |'))
 print('ok')

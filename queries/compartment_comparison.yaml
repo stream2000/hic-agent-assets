@@ -22,12 +22,13 @@ steps:
   - the steps both share once (compartment_eigenvector, compartment_baseline, compartment_split_half, e1_concordance)
   - compartment_switching's own (compartment_profiles, e1_concordance label_exchange)
   - compartment_segregation's own (compartment_baseline, ab_contact_ratio, compartment_strength, class_contact_change, compare)
+  - compartment_split_half at 250 kb for compared samples with a registered coarse layer and a fine H interval that includes 1 or is unavailable
 parameters:
   reference: {default: null, level: question, source: the reference condition (for instance normal tissue); its mean E1 is the baseline}
   condition: {default: null, level: question, source: the condition compared with the reference}
   others: {default: all, level: question, source: 'other conditions, each placed against the reference on its own (all = every other registered condition; [] = none); no order between them'}
   samples: {default: all, level: question, source: 'all = every sample of the conditions with a map; or a list of sample names'}
-  resolution: {default: 100000, level: question, source: 'as compartment_eigenvector (100 kb)', alternatives: {250000: 'a coarser layer to inspect explicitly when 100 kb held-out segregation is weak; E1 uses cis contacts', 50000: 'when maps are deep and the question is about small compartment domains'}}
+  resolution: {default: 100000, level: question, source: 'as compartment_eigenvector (100 kb)', alternatives: {250000: 'the coarse companion to finer-layer held-out H when its interval includes 1 or is unavailable, on samples with 250 kb registered', 50000: 'when maps are deep and the question is about small compartment domains'}}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
   profile_chrom: {default: first, level: question, source: 'display only: first = the first chosen chromosome; name the one a question asks for'}
   contact_chrom: {default: first, level: question, source: 'display only: the chromosome of the contact-change figure (the numbers cover every chosen chromosome)'}

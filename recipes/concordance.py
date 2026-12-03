@@ -97,6 +97,7 @@ from scipy.cluster.hierarchy import dendrogram, linkage
 from scipy.spatial.distance import squareform
 from scipy.stats import spearmanr
 
+from _corner import interval_holds_one
 from _hic import Timer, _bare, chromosome_parts, read_job, write_result
 from _stats import BLOCK_FEWEST, block_interval
 
@@ -448,11 +449,11 @@ def own_segregation(gated, low, high):
     segregation' when the chromosome-block interval of its held-out strength holds 1; else 'a pattern of its own' when
     its E1 shares too little with the reference (gated) and the interval is known; 'unlike the reference' when gated
     with no halves; else 'follows the reference'."""
-    known = low is not None and np.isfinite(low) and high is not None and np.isfinite(high)
-    if known and low <= 1 <= high:
+    at_one = interval_holds_one(low, high)
+    if at_one:
         return 'no reproducible segregation'
     if gated:
-        return 'a pattern of its own' if known else 'unlike the reference'
+        return 'a pattern of its own' if at_one is False else 'unlike the reference'
     return 'follows the reference'
 
 

@@ -39,6 +39,7 @@ OWN_CORNERS = 'corners chosen on the map they are read on'
 # corners chosen on the map read are set against corners chosen on the other half of its reads (corners_records)
 OWN_STRENGTH = ('compartment_segregation', 'compartment_comparison')
 CORNER_BLOCKS = ('AA', 'BB', 'AB')
+COARSE_RESOLUTION = 250_000
 # ------------------------------------------------------------------------------------------------- small readers
 
 def _read(path):
@@ -157,6 +158,30 @@ def _split_samples(mode, ok, ref, cond, others, own_strength=False):
     return [s for s in ok if s.condition in conds and len(units[s.condition]) == 1]
 
 
+def _split_rows(job, table):
+    path = (job.tables or {}).get(table) if job is not None else None
+    return _read(path) if path else []
+
+
+def coarse_split(hic, ds, common, samples, fine):
+    """Read the registered 250 kb layer when the fine H interval includes 1 or is unavailable."""
+    if fine is None or common['resolution'] >= COARSE_RESOLUTION:
+        return None
+    needed = []
+    for sample in samples:
+        if COARSE_RESOLUTION not in sample.resolutions():
+            continue
+        rows = _split_rows(fine.jobs.get(sample.name), 'split')
+        if rows:
+            lo, hi = (_f(rows[0].get(c)) for c in ('heldout_low', 'heldout_high'))
+            if _corner.interval_holds_one(lo, hi) is not False:
+                needed.append(sample)
+    if needed:
+        return hic.measure('compartment_split_half', ds, samples=needed, resolution=COARSE_RESOLUTION,
+                           chroms=common['chroms'])
+    return None
+
+
 def setup(hic, ds, params, query):
     """The steps both questions read: E1 of every sample, the reference baseline, the split halves (split_half) and
     the concordance of E1 with the halves, regions and min_delta given. One job each when both queries run them."""
@@ -178,13 +203,14 @@ def setup(hic, ds, params, query):
     split = _check(hic, 'compartment_split_half', hic.measure(
         'compartment_split_half', ds, samples=split_s, resolution=common['resolution'], chroms=common['chroms']),
         query) if split_s else None
+    coarse = coarse_split(hic, ds, common, ref_s + cond_s, split)
     scope = {k: params[k] for k in ('regions', 'min_delta') if params.get(k) not in (None, '')}
     concordance = _check(hic, 'e1_concordance', hic.measure(
         'e1_concordance', ds, samples=ok, tracks=e1, reference=baseline_reference, reference_condition=ref,
         **({'halves': split} if split is not None else {}), **scope), query)
     names = {s.name for s in cond_s}
     return dict(ref=ref, cond=cond, others=others, common=common, ok=ok, ref_s=ref_s, cond_s=cond_s, e1=e1,
-                base_ref=baseline_reference, split=split, conc=concordance,
+                base_ref=baseline_reference, split=split, split_coarse=coarse, conc=concordance,
                 collapsed=[x for x in _items(concordance, COLLAPSED) if x in names],
                 at_chance=[x for x in _items(concordance, AT_CHANCE) if x in names])
 
@@ -868,6 +894,37 @@ def parts_records(s):
 
 # ------------------------------------------------------------------------------------------------------- the page
 
+def resolution_records(s):
+    """Per-map held-out H on both layers, with the per-chromosome values in REPORT.md."""
+    coarse = s.get('split_coarse')
+    if coarse is None:
+        return [], []
+    fine = s['split']
+    fine_kb, coarse_kb = (f'{result.params["resolution"] / 1000:g} kb' for result in (fine, coarse))
+
+    def h(job):
+        row = next(iter(_split_rows(job, 'split')), {})
+        value, low, high = (_f(row.get(k)) for k in ('heldout_strength', 'heldout_low', 'heldout_high'))
+        if value is None:
+            return 'unavailable'
+        interval = f' [{low:.3g}, {high:.3g}]' if low is not None and high is not None else ' (interval unavailable)'
+        return f'H {value:.3g}{interval}'
+
+    readings = []
+    detail = ['## Held-out strength by chromosome and resolution', '',
+              f'| sample | chromosome | H at {fine_kb} | H at {coarse_kb} |', '|---|---|---:|---:|']
+    for sample, coarse_job in coarse.jobs.items():
+        fine_job = fine.jobs[sample]
+        readings.append(hicpage.reading(sample, f'{fine_kb} {h(fine_job)} · {coarse_kb} {h(coarse_job)}',
+                                       section='held-out strength by resolution',
+                                       table='split.tsv and by_chrom.tsv of steps split and split_coarse'))
+        a, b = ({r['chrom']: r['heldout_strength'] for r in _split_rows(job, 'by_chrom')}
+                for job in (fine_job, coarse_job))
+        for c in dict.fromkeys([*a, *b]):
+            detail.append(f'| {sample} | {c} | {_fmt(a.get(c)) or "—"} | {_fmt(b.get(c)) or "—"} |')
+    return readings, [*detail, '']
+
+
 def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, switching=True, segregation=None,
                 more=()):
     """The QueryResult of a compartment query: the switching section (switching=True), the segregation section
@@ -908,9 +965,11 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
     R, _ = others_records(s)
     readings += R
     readings += parts_records(s)
+    resolution, by_chrom = resolution_records(s)
+    readings += resolution
     keys = ('strength_pooled', 'segregation_pooled') if segregation else ('strength_baseline',)
     detail = ['## Per-sample values', '', f'{folder / "values.tsv"} (one row per sample; the steps\' result files in '
-              'steps.tsv)', '']
+              'steps.tsv)', '', *by_chrom]
     return hic.QueryResult(name, folder, results, gates=gates, readings=readings, forks=forks,
                            design=design_text(rows, comparisons, s['ref'], s['cond'], keys),
                            subject=subject_text(ds, params, s['ref'], s['cond']), columns=columns, more=list(more),
@@ -920,6 +979,7 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
 def steps_of(s):
     """The steps setup() ran, by name (QueryResult.results)."""
     out = {'e1': s['e1'], 'baseline_reference': s['base_ref'], 'concordance': s['conc']}
-    if s['split'] is not None:
-        out['split'] = s['split']
+    for step in ('split', 'split_coarse'):
+        if s.get(step) is not None:
+            out[step] = s[step]
     return out

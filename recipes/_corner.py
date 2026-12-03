@@ -21,3 +21,10 @@ def heldout_strength(sums):
     directions = [corner_product(sums[:half])[0], corner_product(sums[half:])[0]]
     finite = [v for v in directions if math.isfinite(v)]
     return sum(finite) / len(finite) if finite else math.nan
+
+
+def interval_holds_one(low, high):
+    """Whether the held-out interval includes 1, or None if its bounds are unavailable."""
+    if any(x is None or not math.isfinite(x) for x in (low, high)):
+        return None
+    return low <= 1 <= high
