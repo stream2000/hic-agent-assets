@@ -51,23 +51,21 @@ assert any('bare name the chromosomes otherwise than a' in note for note in note
 assert not any('different chromosome lists' in note for note in notes), notes
 assert not list(root.glob('pool-*')), 'the restricted copies are removed'
 
-# equal_groups: group y is four times deeper; its map is thinned so both groups hold x's cis contacts (within the
-# binomial draw), and the pool's settings come from the maps as given
-x1, x2 = toy(root / 'x1.cool', ('chr1', 'chr2')), toy(root / 'x2.cool', ('chr1', 'chr2'))
-y = toy(root / 'y.cool', ('chr1', 'chr2'), scale=8)
-for clr in (x1, x2, y):
-    set_attrs(clr, cis_only=True, converged=[True, True], min_nnz=0, ignore_diags=0)
-grouped = [{'label': 'x1', 'path': x1.uri, 'group': 'x'}, {'label': 'x2', 'path': x2.uri, 'group': 'x'},
-           {'label': 'y', 'path': y.uri, 'group': 'y'}]
-uri, facts, notes = pool_maps(grouped, root / 'equal.cool', max_iters=1, equal_groups=True)
-eq = facts['equal_groups']
-assert np.isclose(eq['groups']['y']['thinning'], 0.25) and eq['groups']['x']['thinning'] == 1, eq
-assert np.isclose(eq['groups']['y']['share'], 0.8), eq
-after_x = eq['cis_contacts_after']['x1'] + eq['cis_contacts_after']['x2']
-assert abs(eq['cis_contacts_after']['y'] - after_x) < 4 * np.sqrt(after_x), eq
-pooled = cooler.Cooler(uri)
-assert sum(cis_sum(pooled, c) for c in ('chr1', 'chr2')) < sum(cis_sum(c, ch) for c in (x1, x2, y) for ch in ('chr1', 'chr2'))
-assert weight_attrs(pooled)['cis_only'], weight_attrs(pooled)
-assert not list(root.glob('equal-*')), 'the thinned copies are removed'
+# Group x has one extra chromosome but the groups have equal cis depth in the common scope.
+# Making y deeper tests thinning on that same scope without adding a second pooling fixture.
+x = toy(root / 'x.cool', ('chr1', 'chrX'), scale=24)
+for scale in (24, 96):
+    y = toy(root / f'y{scale}.cool', ('chr1',), scale=scale)
+    grouped = [{'label': 'x', 'path': x.uri, 'group': 'x'}, {'label': 'y', 'path': y.uri, 'group': 'y'}]
+    uri, facts, _ = pool_maps(grouped, root / f'equal{scale}.cool', max_iters=1, equal_groups=True, chroms='all')
+    pooled = cooler.Cooler(uri)
+    assert list(pooled.chromnames) == ['chr1']
+    eq = facts['equal_groups']
+    expected = scale / 24
+    assert eq['groups']['x']['thinning'] == 1 and eq['groups']['y']['thinning'] == 1 / expected, eq
+    after = eq['cis_contacts_after']
+    assert abs(after['y'] - after['x']) < (4 * np.sqrt(after['x']) if scale > 24 else 1), eq
+    bins = pooled.matrix(balance=False, as_pixels=True).fetch('chr1')
+    assert bins['count'].sum() == sum(after.values()), eq
+    assert not list(root.glob('equal-*')) and not list(root.glob('pool-*'))
 print('ok')
-

@@ -843,13 +843,13 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
                                     'note': 'one member: its own map and weights'}, notes
     settings, thinned, stages = None, None, []
     try:
-        if equal_groups and len({m.get('group') for m in members}) > 1:
-            stages.append(Path(tempfile.mkdtemp(prefix='equal-', dir=Path(out_path).parent)))
-            settings = {m['label']: weight_attrs(cooler.Cooler(m['path']), weight) for m in members}
-            members, thinned = _equal_groups(members, chroms, stages[-1])
         inputs = [(m, cooler.Cooler(m['path'])) for m in members]
         inputs, stage = _shared_chromosomes(inputs, chroms, out_path, notes)
         stages.append(stage)
+        if equal_groups and len({m.get('group') for m in members}) > 1:
+            stages.append(Path(tempfile.mkdtemp(prefix='equal-', dir=Path(out_path).parent)))
+            settings = {m['label']: weight_attrs(clr, weight) for m, clr in inputs}
+            inputs, thinned = _equal_groups(inputs, chroms, stages[-1])
         uri, facts, notes = _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes,
                                   settings)
         if thinned:
@@ -864,8 +864,8 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
 EQUAL_SEED = 0
 
 
-def _equal_groups(members, chroms, stage):
-    """(members, facts): every map of a group with more cis contacts (on `chroms`) than the group with the fewest
+def _equal_groups(inputs, chroms, stage):
+    """(inputs, facts): every map of a group with more cis contacts on the chosen shared chromosomes
     binomially thinned by low / its group's cis contacts (_maps.draw_genome: cooltools sample, exact=False, the whole
     map; seed EQUAL_SEED + the member's index), so each group holds the same cis contacts in expectation. Thinning keeps
     integer counts, which the row-block merge and its total check need (counts scaled by a factor would not). facts:
@@ -873,29 +873,27 @@ def _equal_groups(members, chroms, stage):
     import cooler
     from _maps import draw_genome
     cis = {}
-    for m in members:
-        clr = cooler.Cooler(m['path'])
+    for m, clr in inputs:
         fetch = clr.matrix(balance=False, as_pixels=True, join=False).fetch
         cis[m['label']] = sum(int(fetch(c)['count'].sum()) for c in select_chroms(clr, chroms))
     groups = {}
-    for m in members:
+    for m, _ in inputs:
         groups.setdefault(str(m.get('group')), []).append(m['label'])
     total = {g: sum(cis[x] for x in labels) for g, labels in groups.items()}
     low = min(total.values())
     ratio = {g: low / v if v else 1.0 for g, v in total.items()}
     out, after = [], {}
-    for i, m in enumerate(members):
+    for i, (m, clr) in enumerate(inputs):
         r = ratio[str(m.get('group'))]
         if r < 1:
-            clr = cooler.Cooler(m['path'])
             path = Path(stage) / f'{i}.cool'
             draw_genome(clr, r * int(clr.info['sum']), EQUAL_SEED + i, path)
-            m = dict(m, path=str(path))
-            fetch = cooler.Cooler(str(path)).matrix(balance=False, as_pixels=True, join=False).fetch
-            after[m['label']] = sum(int(fetch(c)['count'].sum()) for c in select_chroms(cooler.Cooler(str(path)), chroms))
+            m, clr = dict(m, path=str(path)), cooler.Cooler(str(path))
+            fetch = clr.matrix(balance=False, as_pixels=True, join=False).fetch
+            after[m['label']] = sum(int(fetch(c)['count'].sum()) for c in select_chroms(clr, chroms))
         else:
             after[m['label']] = cis[m['label']]
-        out.append(m)
+        out.append((m, clr))
     every = sum(total.values())
     return out, {'groups': {g: {'cis_contacts': total[g], 'share': total[g] / every if every else None,
                                 'thinning': ratio[g]} for g in groups},
