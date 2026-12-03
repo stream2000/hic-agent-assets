@@ -226,11 +226,15 @@ def at_chance(s):
     return bool(s['at_chance']) and len(s['at_chance']) == len(s['cond_s'])
 
 
-def depth_ratio(e1, samples):
-    """The ratio of the largest to the smallest cis contacts among these maps (map_depth of the E1 step), or None."""
-    cis = [_f((e1.depth.get(s.name) or {}).get('cis_contacts')) for s in samples]
-    cis = [x for x in cis if x]
-    return max(cis) / min(cis) if len(cis) >= 2 else None
+def depth_ratio(e1, ref_samples, cond_samples):
+    """Larger over smaller of the two conditions' median cis contact depths."""
+    def median_depth(samples):
+        counts = [_f((e1.depth.get(s.name) or {}).get('cis_contacts')) for s in samples]
+        positive = [n for n in counts if n is not None and n > 0]
+        return statistics.median(positive) if positive else None
+
+    a, b = median_depth(ref_samples), median_depth(cond_samples)
+    return max(a, b) / min(a, b) if a and b else None
 
 
 def base_rows(ds, ok, main):
@@ -659,11 +663,9 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     row(other_key, f'saddle strength, {labels[beside]} (log2 change)', note=other_note)
     row('strength_heldout', 'saddle strength, own E1 held out (log2 change)')
     if ratio and not collapsed:
-        depth_note = ('At depth ratios of 4× or more the shallow own-E1 in-sample reading can be inflated by about 3% '
-                      '(Q08 and Q12). In Q08 BRD3378, held-out H fell 1.5% at one-quarter and 4.5% at one-eighth depth. '
-                      'Compare the equal-depth in-sample read with depth_draws=1, or use fixed classes.'
-                      if ratio >= 4 else '')
-        add('cis contact depth ratio of compared maps', f'{ratio:.3g}×', note=depth_note)
+        depth_note = ('The shallower condition can have inflated in-sample strength on its own E1. '
+                      'Compare at equal depth with depth_draws=1, or read fixed classes.' if ratio >= 4 else '')
+        add('ratio of median cis contact depths between conditions', f'{ratio:.3g}×', note=depth_note)
     if draws and not collapsed:
         row('strength_own_equal_depth', 'saddle strength, own E1 at equal depth (log2 change)',
             note='Each chromosome is drawn to the lowest cis contacts of the compared maps and E1 is recomputed.')
@@ -805,7 +807,7 @@ def segregation_steps(hic, ds, s, params, query):
     # one map pooled over both compared conditions, each drawn to equal cis contacts (compartment_baseline): the
     # library's sensitivity reading of which condition chose the corners
     s['base_all'] = hic.measure('compartment_baseline', ds, samples=s['ref_s'] + s['cond_s'], label='pooled', **common)
-    s['ratio'] = depth_ratio(s['e1'], s['ref_s'] + s['cond_s'])
+    s['ratio'] = depth_ratio(s['e1'], s['ref_s'], s['cond_s'])
     s['draws'] = int(params.get('depth_draws') == 1)
     ok = s['ok']
     out = {'baseline_condition': s['base_cond'], 'baseline_pooled': s['base_all']}
