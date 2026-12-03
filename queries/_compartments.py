@@ -558,10 +558,12 @@ def switching_records(s, rows, comparisons, fixed=None):
     for y in (_read(path) if path else []):
         if y.get('condition') != cond:
             continue
+        lo, hi = (_f(y.get(k)) for k in ('over_chance_low', 'over_chance_high'))
+        interval = f', block interval {lo:.3g} to {hi:.3g}' if lo is not None and hi is not None else ''
         add(f'switched the same way on both read halves, {y["sample_condition"]} vs {y["sample_reference"]}',
             f'{_fmt(y["n_same_way"], 9)} bins (A->B {_fmt(y["n_A_to_B_both"], 9)}, B->A {_fmt(y["n_B_to_A_both"], 9)}) '
-            f'against {_fmt(y["expected_same_way"], 6)} by chance ({_fmt(y["same_way_over_chance"], 3)}x, block interval '
-            f'{_fmt(y.get("over_chance_low"), 3)} to {_fmt(y.get("over_chance_high"), 3)})' + ('; at chance' if str(y.get('at_chance')).lower() == 'true' else ''),
+            f'against {_fmt(y["expected_same_way"], 6)} by chance ({_fmt(y["same_way_over_chance"], 3)}x{interval})'
+            + ('; at chance' if str(y.get('at_chance')).lower() == 'true' else ''),
             f'own sign noise {y["sample_reference"]} {_pct(y["disagreement_reference"])}, {y["sample_condition"]} '
             f'{_pct(y["disagreement_condition"])}', table='split_switching.tsv of e1_concordance')
     path = _table(conc, 'scoped_switching')
