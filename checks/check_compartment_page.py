@@ -7,6 +7,7 @@ halves, reads no switches (one validity gate). Other conditions are placed again
 series. The libraries of one unit are named as the ruler. Stubbed steps, no maps."""
 import csv
 import importlib.util
+import math
 import sys
 from pathlib import Path
 
@@ -154,14 +155,18 @@ R, sec = cc.others_records(state(main, others=['other']))
 assert len(R) == 1 and R[0]['label'] == 'other', R
 
 # 8. A product strength change adds its two log2 side changes and reports opposite movements.
-seg = {'strength_own': Compared(0.25), 'side_a_strength_own': Compared(0.5), 'side_b_strength_own': Compared(-0.25),
-       'strength_pooled': Compared(0.1), 'strength_heldout': Compared(0.2)}
+before = cc._corner.corner_product([4, 4, 4, 4, 4, 4])
+after = cc._corner.corner_product([8, 4, 3, 4, 4, 4])
+changes = [math.log2(y / x) for x, y in zip(before, after)]
+assert changes[1] > 0 > changes[2] and math.isclose(changes[0], changes[1] + changes[2])
+seg = dict(zip(('strength_own', 'side_a_strength_own', 'side_b_strength_own'), map(Compared, changes)))
+seg.update(strength_pooled=Compared(0.1), strength_heldout=Compared(0.2))
 rows = []
 s = state(concordance('m10', 60, 20))
 R, F, G, sec, cols = cc.segregation_records(s, rows, seg, {})
 strength = [r for r in R if r['label'].startswith('saddle strength')]
 assert len(strength) == 3 and strength[0].get('note') and not F, (R, F)
-assert '+0.25' in strength[0]['value'] and '+0.5' in strength[0]['value'] and '-0.25' in strength[0]['value']
+assert all(cc._signed(effect) in strength[0]['value'] for effect in changes)
 # 9. Explicit depth matching adds a reading beside full depth and keeps the comparison's cis ratio visible.
 R, F, G, sec, cols = cc.segregation_records(s, rows, {**seg, 'strength_own_equal_depth': Compared(-0.02)},
                                          {}, draws=1, ratio=8.0)

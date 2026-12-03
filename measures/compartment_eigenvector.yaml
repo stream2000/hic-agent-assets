@@ -49,7 +49,7 @@ problems:
     count: regions_two_block
     facts: [regions_two_block, regions_with_axis]
     means: 'the initially selected vector has a two-block R² of at least 0.7. axes.tsv records whether a later positive vector below the threshold follows GC more closely and replaces it.'
-    action: 'read two_block_action and the vector fits in axes.tsv. When the breakpoint is near the centromere, view=arms gives a per-arm reading.'
+    action: 'read two_block_action and the vector fits in axes.tsv. When the breakpoint is near the centromere, compartment_eigenvector with view=arms gives a per-arm reading.'
     table: axes.tsv
 summary: {table: summary, columns: [bins_with_E1, A_fraction, regions_weak, median_gc_rho, regions_opposite_on_check_track, regions_unphased, regions_with_axis, regions_not_checkerboard, regions_one_sided, regions_two_block, one_sided_share_min, axis_step_r2_max, axis_step_r2_region, axis_anchor_r_median, axis_anchor_r_min, regions_anchor_fallback]}
 cost: {cores: 2, minutes_per_sample_100kb: 2}
