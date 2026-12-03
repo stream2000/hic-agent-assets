@@ -41,12 +41,14 @@ Outputs:
   each condition, the noise floor of a replicate-consistent switch;
   switching_by_strength.tsv: the condition-mean-sign switched fraction by quintile of the reference condition's mean
   |E1| (where switching concentrates). Group values, one row per condition: not sent to compare;
-  label_exchange.tsv (at least EXCHANGE_MIN_UNITS units with samples in both conditions): per other condition, the
+  label_exchange.tsv (two or more units with samples in both conditions): per other condition, the
   condition-mean switched share and direction ((A->B - B->A) / bins, A and B on the reference mean) against the same
   with the condition labels exchanged within units (every sample of a unit changes side; samples of a unit in one
   condition only keep theirs): every labeling up to EXCHANGE_EXACT_UNITS units, else EXCHANGE_DRAWS random ones; the
   null median, the one-sided p of the share (at least the observed) and the two-sided p of the direction, the
-  identity labeling counted. It asks whether the condition means differ more than under exchanged labels; the
+  identity labeling counted, and the smallest p these labelings allow (each the p of the most extreme labeling: when
+  every sample is in an exchanged unit, exchanging all of them swaps the sides and leaves the share, so only half the
+  labelings differ and the smallest p is 2 / 2^k; labelings_distinct). It asks whether the condition means differ more than under exchanged labels; the
   per-sample criterion (by_sample against the reference samples) asks whether each sample exceeds the reference
   samples' own differences: on the same data the two can give different evidence.
 - axis_match.tsv (tracks carrying the leading vectors E<k>_raw beside the axis column, as compartment_eigenvector and
@@ -65,17 +67,21 @@ Outputs:
   regions_left_out: the union over the condition's maps and the reference maps); by_sample names them per sample
   (regions_other_structure), a validity problem.
 - kappa (pairs.tsv, by_sample kappa_to_reference): Cohen's kappa of the two maps' A/B labels, the agreement of their
-  signs beyond what their A shares give by chance (1 the same labels, 0 chance); a sample whose E1 no longer follows the
-  reference samples (kappa at most fair, Landis & Koch 1977) is a validity problem: its switched share reads a loss or
-  change of pattern, not switches of one pattern.
+  signs beyond what their A shares give by chance (1 the same labels, 0 chance). A sample whose genome E1 r with the
+  reference samples is at most R_SHARED (by_sample mean_r_to_reference) shares under 16 % of its variance with them: a
+  validity problem, its bin-by-bin switches against them are not read. With halves, by_sample own_segregation says
+  which of three states the map is in (own_segregation): no reproducible segregation on its own E1 (the
+  chromosome-block interval of its held-out strength holds 1), a pattern of its own unlike the reference (the r gate
+  holds and the interval does not hold 1), or following the reference (no gate).
 - by_sample within_unit / r_within_unit: each library's other libraries of the same biological unit, named with their
   E1 r (the spread between libraries of one unit, the ruler a difference between units is read against).
 - split_switching.tsv (halves: compartment_split_half results): per pair across conditions (with reference_condition
   each sample against the reference samples, of its stratum when the samples carry strata), the bins whose sign
   differs on half 1 and on half 2, and those that switch the same way on both halves against the count chance gives two
   halves that switch independently within the reference class (per direction, n x p1 x p2 over the bins of that class
-  on both reference halves: A->B on both nA x pB1 x pB2 among the nA bins A on both, B->A alike); a pair at or below
-  chance is a validity problem (by_sample split_pairs_at_chance).
+  on both reference halves, per chromosome: A->B on both nA x pB1 x pB2 among the nA bins A on both, B->A alike), their
+  ratio with its chromosome-block interval; a pair whose interval reaches 1 is at chance, a validity problem (by_sample
+  split_pairs_at_chance); under three chromosomes there is no interval and no call (split_pairs_no_call).
 - scoped_switching.tsv and by_interval.tsv (regions: a BED of intervals, and/or min_delta: |delta E1| at least it; with
   reference_condition): the condition-mean switching and its direction in the intervals, outside them and over the
   genome, among every bin or the bins whose condition-mean E1 moved by at least min_delta (delta = condition mean minus
@@ -88,13 +94,12 @@ import numpy as np
 import pandas as pd
 from scipy.cluster.hierarchy import dendrogram, linkage
 from scipy.spatial.distance import squareform
-from scipy.stats import norm, spearmanr
+from scipy.stats import spearmanr
 
 from _hic import Timer, _bare, read_job, write_result
 from _stats import block_interval
 
 QUINTILES = 5
-EXCHANGE_MIN_UNITS = 5                # 2^5 = 32 labelings: the smallest one-sided p is 1/32
 EXCHANGE_EXACT_UNITS = 12             # up to 4096 labelings enumerated; more units take random labelings
 EXCHANGE_DRAWS = 4095
 EXCHANGE_CHUNK = 128
@@ -105,12 +110,10 @@ NAMED = 6                             # regions named per sample in by_sample (a
 # Pearson, the vectors not being exactly centred), and no cutoff is tuned on data
 SHARED_R2 = 0.5
 RAW = re.compile(r'^E(\d+)_raw$')     # the leading vectors beside the axis (compartment_eigenvector e1.tsv)
-# Landis & Koch 1977 (Biometrics 33:159): kappa 0.21-0.40 fair, 0.41-0.60 moderate agreement; at most fair, two maps'
-# A/B labels agree little beyond their A shares, so a sign difference there is no switch of one shared pattern
-KAPPA_FAIR = 0.40
-# a split pair is at chance when its same-way count is within the one-sided 5 % sampling spread of the chance count
-# (binomial per reference class, bins taken as independent): the conventional level, not tuned on these data
-CHANCE_ALPHA = 0.05
+# a sample whose genome E1 r with the reference samples is at most this shares under 16 % of its variance with them
+# (r^2 0.16): its bin-by-bin sign differences are not read as switches. Provisional: it sits in the gap between the
+# samples whose pattern is gone (r up to 0.29) and every other sample (from 0.52) of the development maps, read per arm
+R_SHARED = 0.40
 
 
 def consensus(values):
@@ -392,39 +395,74 @@ def four_halves(ref, cond):
     return both[np.isfinite(v).all(axis=1) & (v != 0).all(axis=1)]
 
 
+def read_heldout(items):
+    """{label: (heldout_strength, heldout_low, heldout_high)} of compartment_split_half results: each item's split.tsv
+    (the item's table, or the one beside it)."""
+    if isinstance(items, dict):
+        items = [{'label': k, 'path': v} for k, v in items.items()]
+    out = {}
+    for it in items or []:
+        path = Path(it['path'])
+        if 'heldout_strength' not in pd.read_csv(path, sep='\t', nrows=0).columns:
+            path = path.parent / 'split.tsv'
+        if path.is_file():
+            row = pd.read_csv(path, sep='\t').iloc[0]
+            out[it['label']] = tuple(float(row.get(c, np.nan)) for c in ('heldout_strength', 'heldout_low', 'heldout_high'))
+    return out
+
+
+def own_segregation(gated, low, high):
+    """The state of a map (one function for the switching gate and the strength readings): 'no reproducible
+    segregation' when the chromosome-block interval of its held-out strength holds 1; else 'a pattern of its own' when
+    its E1 shares too little with the reference (gated) and the interval is known; 'unlike the reference' when gated
+    with no halves; else 'follows the reference'."""
+    known = low is not None and np.isfinite(low) and high is not None and np.isfinite(high)
+    if known and low <= 1 <= high:
+        return 'no reproducible segregation'
+    if gated:
+        return 'a pattern of its own' if known else 'unlike the reference'
+    return 'follows the reference'
+
+
 def split_pair(ref, cond):
     """Switching between two maps read on their split halves (ref, cond: frames with E1_half1/E1_half2), over the bins
     whose four half values are finite and non-zero: per half the share whose sign differs; the bins switched the same
     way on both halves against the count two condition halves switching independently give within each reference
-    class: a same-way switch needs one class on both reference halves, so per direction n x p1 x p2 over those bins
-    (A->B: the nA bins A on both reference halves, p1 and p2 the shares of them B on each condition half; B->A
-    alike). Marginal shares over every bin would set chance too low by about the class share when the reference is
-    stable (a map of random signs reads twice chance). Each map's own sign disagreement between its halves."""
-    v = four_halves(ref, cond).to_numpy(float) > 0
-    n = len(v)
-    if not n:
+    class, per chromosome: a same-way switch needs one class on both reference halves, so per direction n x p1 x p2
+    over those bins of the chromosome (A->B: the nA bins A on both reference halves, p1 and p2 the shares of them B on
+    each condition half; B->A alike). Marginal shares over every bin would set chance too low by about the class share
+    when the reference is stable (a map of random signs reads twice chance). The ratio of the two counts with its
+    chromosome-block interval (bins of one chromosome are not independent): at chance when its low end is at most 1,
+    no call (None) under three chromosomes. Each map's own sign disagreement between its halves."""
+    both = four_halves(ref, cond)
+    if not len(both):
         return None
-    r1, r2, c1, c2 = v.T
+    r1, r2, c1, c2 = (both.to_numpy(float) > 0).T
+    chrom = both.index.get_level_values('chrom').to_numpy(str)
     ab1, ab2, ba1, ba2 = r1 & ~c1, r2 & ~c2, ~r1 & c1, ~r2 & c2
-    s1, s2 = ab1 | ba1, ab2 | ba2
     same = (ab1 & ab2) | (ba1 & ba2)
     in_a, in_b = r1 & r2, ~r1 & ~r2                  # the reference class on both halves
-    n_a, n_b = int(in_a.sum()), int(in_b.sum())
-    exp_ab = (in_a & ~c1).sum() * (in_a & ~c2).sum() / n_a if n_a else 0.
-    exp_ba = (in_b & c1).sum() * (in_b & c2).sum() / n_b if n_b else 0.
+    names = list(dict.fromkeys(chrom))
+    per = []
+    for c in names:
+        m = chrom == c
+        na, nb = (in_a & m).sum(), (in_b & m).sum()
+        per.append([(same & m).sum(), (in_a & m & ~c1).sum() * (in_a & m & ~c2).sum() / na if na else 0.,
+                    (in_b & m & c1).sum() * (in_b & m & c2).sum() / nb if nb else 0.])
+    per = np.array(per, float)
+    exp_ab, exp_ba = per[:, 1].sum(), per[:, 2].sum()
     expected = exp_ab + exp_ba
-    var = sum(k * q * (1 - q) for k, q in ((n_a, exp_ab / n_a if n_a else 0.), (n_b, exp_ba / n_b if n_b else 0.)))
-    z = (same.sum() - expected) / np.sqrt(var) if var > 0 else float('nan')
-    p_chance = float(norm.sf(z)) if np.isfinite(z) else float('nan')
-    return {'bins': n, 'switched_half1': float(s1.mean()), 'switched_half2': float(s2.mean()),
-            'n_reference_A': n_a, 'n_reference_B': n_b,
+    ratio = block_interval(np.column_stack([per[:, 0], per[:, 1] + per[:, 2]]), lambda s: s[:, 0] / s[:, 1],
+                           blocks=names)
+    return {'bins': len(both), 'switched_half1': float((ab1 | ba1).mean()), 'switched_half2': float((ab2 | ba2).mean()),
+            'n_reference_A': int(in_a.sum()), 'n_reference_B': int(in_b.sum()),
             'n_same_way': int(same.sum()), 'expected_same_way': float(expected),
             'same_way_over_chance': float(same.sum() / expected) if expected else float('nan'),
+            'over_chance_low': ratio['low'], 'over_chance_high': ratio['high'], 'n_chroms': ratio['n_blocks'],
             'n_A_to_B_both': int((ab1 & ab2).sum()), 'expected_A_to_B_both': float(exp_ab),
             'n_B_to_A_both': int((ba1 & ba2).sum()), 'expected_B_to_A_both': float(exp_ba),
-            'z_over_chance': float(z), 'p_over_chance': p_chance,
-            # no switch on either half is no noise call
-            'at_chance': bool(expected > 0 and (same.sum() <= expected or p_chance >= CHANCE_ALPHA)),
+            # no switch on either half is no noise call; under three chromosomes no interval, no call
+            'at_chance': (False if not expected else None if ratio['low'] is None else bool(ratio['low'] <= 1)),
             'disagreement_reference': float((r1 != r2).mean()), 'disagreement_condition': float((c1 != c2).mean())}
 
 
@@ -436,12 +474,15 @@ def split_line(row):
             f"independently within the reference class, n x p1 x p2 per direction: A->B {row['expected_A_to_B_both']:,.0f} "
             f"of {row['n_reference_A']:,} bins A on both reference halves, B->A {row['expected_B_to_A_both']:,.0f} of "
             f"{row['n_reference_B']:,}; switched on each half {row['switched_half1']:.1%}, {row['switched_half2']:.1%}), "
-            + (f"{row['same_way_over_chance']:.2f} times chance, within its sampling spread (one-sided p "
-               f"{row['p_over_chance']:.2g}): at the chance level, these switches are the maps' own sign noise"
-               if row['at_chance'] else
-               'no bin switches on both halves' if not row['expected_same_way'] else
-               f"{row['same_way_over_chance']:.2f} times chance (one-sided p {row['p_over_chance']:.2g}; above it is "
-               'needed for a switch, not enough: bins near E1 0 are noisy on both halves together)')
+            + ('no bin switches on both halves' if not row['expected_same_way'] else
+               f"{row['same_way_over_chance']:.2f} times chance on {row['n_chroms']} chromosomes, too few for a "
+               'chromosome-block interval: whether it is above chance cannot be told'
+               if row['at_chance'] is None else
+               f"{row['same_way_over_chance']:.2f} times chance [{row['over_chance_low']:.2f}, "
+               f"{row['over_chance_high']:.2f}] (chromosome blocks), "
+               + ("an interval reaching 1: at the chance level, these switches are the maps' own sign noise"
+                  if row['at_chance'] else 'above chance: needed for a switch, not enough (bins near E1 0 are noisy '
+                                           'on both halves together)'))
             + f"; own sign disagreement between halves {row['sample_reference']} {row['disagreement_reference']:.1%}, "
               f"{row['sample_condition']} {row['disagreement_condition']:.1%}")
 
@@ -633,15 +674,15 @@ def stratum_lines(pairs):
 
 
 def label_exchange(wide, groups, units, ref_cond, seed=0):
-    """label_exchange.tsv rows (module docstring): per other condition with at least EXCHANGE_MIN_UNITS units that have
-    samples in both conditions. The condition means are those of consensus_tables (bins where every sample of the two
+    """label_exchange.tsv rows (module docstring): per other condition with two or more units that have samples in both
+    conditions (the smallest p the labelings allow is printed beside p, so no unit count is required). The condition means are those of consensus_tables (bins where every sample of the two
     conditions has a finite, non-zero E1); exchanging a unit moves all its samples to the other side."""
     out = []
     ref_m = [l for l in wide.columns if groups[l] == ref_cond]
     for c in sorted({g for g in groups.values() if g != ref_cond}):
         con_m = [l for l in wide.columns if groups[l] == c]
         paired = sorted({units[l] for l in ref_m} & {units[l] for l in con_m}, key=str)
-        if len(paired) < EXCHANGE_MIN_UNITS:
+        if len(paired) < 2:
             continue
         X = wide[ref_m + con_m].to_numpy(float)
         ok = np.isfinite(X).all(axis=1) & (X != 0).all(axis=1)
@@ -683,7 +724,9 @@ def label_exchange(wide, groups, units, ref_cond, seed=0):
                     'p_share': float(np.mean(share >= share[0] - 1e-12)),
                     'direction': way[0], 'null_median_direction': float(np.median(way)),
                     'p_direction': float(np.mean(np.abs(way) >= abs(way[0]) - 1e-12)),
-                    'smallest_p': 1 / len(F)})
+                    'smallest_p_share': float(np.mean(share >= share.max() - 1e-12)),
+                    'smallest_p_direction': float(np.mean(np.abs(way) >= np.abs(way).max() - 1e-12)),
+                    'labelings_distinct': len(F) // 2 if exact and not n_r and not n_c else len(F)})
     return pd.DataFrame(out)
 
 
@@ -694,8 +737,9 @@ def exchange_line(row, ref_cond):
     return (f"{row['condition']} vs {ref_cond}, exchanging the condition labels within the {n} units with samples in "
             f"both ({how}; label_exchange.tsv): the condition means differ in sign in {row['switched_share']:.1%} of "
             f"bins against a median {row['null_median_share']:.1%} under exchanged labels, p {row['p_share']:.3g} "
-            f"(one-sided, smallest {row['smallest_p']:.3g}); direction (A->B - B->A) / bins {row['direction']:+.2%}, "
-            f"p {row['p_direction']:.3g}. This asks whether the condition means differ more than under exchanged "
+            f"(one-sided; the smallest these {int(row['labelings_distinct']):,} distinct labelings allow "
+            f"{row['smallest_p_share']:.3g}); direction (A->B - B->A) / bins {row['direction']:+.2%}, p "
+            f"{row['p_direction']:.3g} (two-sided; smallest {row['smallest_p_direction']:.3g}). This asks whether the condition means differ more than under exchanged "
             f"labels; the per-sample criterion asks whether each sample exceeds the {ref_cond} samples' own "
             f"differences, and the two can give different evidence: say which one a claim uses")
 
@@ -791,8 +835,8 @@ def split_switching(job, groups, units, strata, labels, members, rows, out, tabl
     halves are empty on its condition's bins left out of the comparison (`empty`: {condition: mask over `index`, the
     tracks' bins}), as in the consensus; bins_left_out counts those of them where all four halves had a value."""
     for row in rows:
-        row.update(split_pairs=np.nan, split_pairs_at_chance=np.nan, split_same_way_share=np.nan,
-                   split_chance_share=np.nan, split_over_chance=np.nan)
+        row.update(split_pairs=np.nan, split_pairs_at_chance=np.nan, split_pairs_no_call=np.nan,
+                   split_same_way_share=np.nan, split_chance_share=np.nan, split_over_chance=np.nan)
     if not job['inputs'].get('halves'):
         return []
     halves = read_halves(job['inputs']['halves'])
@@ -820,7 +864,8 @@ def split_switching(job, groups, units, strata, labels, members, rows, out, tabl
             n = sum(g['bins'] for g in got)
             same = sum(g['n_same_way'] for g in got)
             exp = sum(g['expected_same_way'] for g in got)
-            row.update(split_pairs=len(got), split_pairs_at_chance=sum(g['at_chance'] for g in got),
+            row.update(split_pairs=len(got), split_pairs_at_chance=sum(g['at_chance'] is True for g in got),
+                       split_pairs_no_call=sum(g['at_chance'] is None for g in got),
                        split_same_way_share=same / n, split_chance_share=exp / n,
                        split_over_chance=same / exp if exp else np.nan)
         out_rows += got
@@ -1033,12 +1078,17 @@ def main():
         for c, m in cdrop.items():
             compared.loc[m, [l for l in labels if groups[l] == c]] = np.nan
         split_said = split_switching(job, groups, units, strata, labels, members, rows, out, tables, cdrop, wide.index)
-        collapsed = [r for r in rows if np.isfinite(r['kappa_to_reference']) and r['kappa_to_reference'] <= KAPPA_FAIR]
-        collapse_said = [f"{r['sample']}: its A/B labels agree with the {ref_cond} samples' only {r['kappa_to_reference']:.2f} "
-                         f"beyond chance (Cohen's kappa; E1 r {r['mean_r_to_reference']:.3f}, another sign in "
-                         f"{r['mean_switched_to_reference']:.1%} of bins): at most fair agreement (Landis & Koch 1977), so "
-                         'its E1 no longer follows the reference pattern and its switched share reads that loss, not '
-                         'switches of one pattern' for r in collapsed]
+        held = read_heldout(job['inputs'].get('halves'))
+        for r in rows:
+            h, lo, hi = held.get(r['sample'], (np.nan, np.nan, np.nan))
+            gated = bool(np.isfinite(r['mean_r_to_reference']) and r['mean_r_to_reference'] <= R_SHARED)
+            r.update(heldout_strength=h, heldout_low=lo, heldout_high=hi, own_segregation=own_segregation(gated, lo, hi))
+        collapsed = [r for r in rows if np.isfinite(r['mean_r_to_reference']) and r['mean_r_to_reference'] <= R_SHARED]
+        collapse_said = [f"{r['sample']}: its E1 r with the {ref_cond} samples is {r['mean_r_to_reference']:.3f}, under "
+                         f"16 % of the variance shared, so its sign differences against them ({r['mean_switched_to_reference']:.1%} "
+                         f"of bins) are not read as switches; on its own E1: {r['own_segregation']}"
+                         + (f" (held-out strength {r['heldout_strength']:.2f} [{r['heldout_low']:.2f}, {r['heldout_high']:.2f}])"
+                            if np.isfinite(r['heldout_low']) else '') for r in collapsed]
         pd.DataFrame(rows).to_csv(out / 'by_sample.tsv', sep='\t', index=False, float_format='%.10g')
         tables['by_sample'] = out / 'by_sample.tsv'
         facts['reference_condition'] = ref_cond

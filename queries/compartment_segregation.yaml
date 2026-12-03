@@ -14,7 +14,7 @@ read_first:
   - 'Saddle strength answers two questions, one row each (class_set). On one class set for every sample (the E1 of the map pooled over both conditions, which no condition chose alone): do the same regions segregate more or less, and does every pair or patient? On each map''s own E1: how strongly does each map segregate on its own layout; where compartments move, a change of the classes is mixed into that strength. Readings on the reference baseline''s classes favour the reference (its samples are members of that baseline). The class set and statistic fork gives each with the conclusion this call''s spread gives it: agree where every one reaches the same, open where not.'
   - 'Saddle strength rises with depth. Where the compared maps differ in cis contacts by 4x or more (depth_draws auto), the own-class strength is redone on every map drawn to the lowest depth, its own E1 redone on the drawn map; the full-depth row minus the equal-depth row is what depth alone gives.'
   - 'With one map a condition the own-class corners are chosen on the reads they are read on; the held-out strength (corners from one half of the reads, contacts from the other) is the other branch of a fork. The held-out value reads half depth and is lower by construction: the two are set against each other by the sign of the change. Another sound reading fixes the classes on one reference map with strong compartments (Gibcus et al. 2018 read mitosis on G2 classes): the reference-class row (strength_baseline) is that reading.'
-  - 'Where E1 of the condition no longer follows the reference (Cohen''s kappa at most 0.40: e1_concordance), its own E1 has no A/B to segregate: only the fixed class sets (pooled map, reference) are read.'
+  - 'Where E1 of the condition shares under 16 % of its variance with the reference (genome E1 r at most 0.40: e1_concordance), its own E1 is no A/B of the reference''s: the fixed class sets (pooled map, reference) are read, and its own held-out strength beside them.'
   - 'A chromosome the question compares is no draw of one genome: homolog contigs of a phased map (registry contig_base) and a sex chromosome beside the autosomes are read apart in the parts section; the genome-wide readings pool them, and a problem says so.'
 readings_by_section:             # per section of the decision page (its heading starts with the name: _compartments.SECTIONS); step values = the query's per-sample values.tsv
   segregation:
@@ -38,7 +38,7 @@ steps:
   - compartment_eigenvector for every sample (whole chromosomes, E1 phased by GC)
   - compartment_baseline of the reference condition, of the compared condition, and of both pooled together (the track no condition chose alone)
   - compartment_split_half of every sample of a condition with one unit (split_half auto): held-out saddle strength
-  - e1_concordance of all samples on E1 (the kappa gate, the fit of the reference classes; the same jobs as compartment_switching's)
+  - e1_concordance of all samples on E1 (the r gate, the fit of the reference classes; the same jobs as compartment_switching's)
   - ab_contact_ratio of every sample on the reference baseline (Johnstone et al. 2020) and on the pooled track
   - compartment_strength of every sample with its own E1 (at equal depth too where the maps differ much in depth), the pooled track and the reference baseline
   - class_contact_change on all chosen chromosomes with the reference's and the condition's classes (figure of `contact_chrom`)

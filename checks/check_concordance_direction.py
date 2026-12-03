@@ -78,14 +78,20 @@ for tag, effect in (('x', True), ('z', False)):
               parameters('e1_concordance', reference_condition='ctrl'))
     ex = result_table(res, 'label_exchange').iloc[0]
     assert ex['units_exchanged'] == 6 and ex['labelings'] == 64 and bool(ex['exact']), ex
-    assert abs(ex['smallest_p'] - 1 / 64) < 1e-9, ex
+    assert ex['labelings_distinct'] == 64, ex                  # the lone ctrl sample stays: no labeling is a swap
     cs = result_table(res, 'consensus_switches').iloc[0]
     assert abs(ex['switched_share'] - cs['switched_mean_sign_all']) < 1e-9, (ex, cs)      # the main reading's share
-    line = next(x for x in res['facts']['on_these_data'] if 'exchanging the condition labels' in x)
-    assert 'within the 6 units with samples in both (all 64 labelings; label_exchange.tsv)' in line, line
     if effect:
         assert abs(ex['p_share'] - 1 / 64) < 1e-9 and ex['direction'] < 0 and abs(ex['p_direction'] - 1 / 64) < 1e-9, ex
+        assert abs(ex['smallest_p_share'] - 1 / 64) < 1e-9, ex
         assert ex['null_median_share'] < ex['switched_share'], ex
     else:
         assert ex['p_share'] > 0.1, ex
+# every sample in an exchanged unit: exchanging every unit swaps the sides, so half the labelings differ and the given
+# labels (the only switching ones, with their swap) reach p 2 / 2^k, not 1 / 2^k
+b = np.r_[np.linspace(0.1, 1, 10), -np.linspace(0.1, 1, 10)]
+ex = conc.label_exchange(pd.DataFrame({'c0': b, 'c1': b, 't0': -b, 't1': -b}),
+                         {'c0': 'ctrl', 'c1': 'ctrl', 't0': 'treat', 't1': 'treat'},
+                         {'c0': 'u0', 't0': 'u0', 'c1': 'u1', 't1': 'u1'}, 'ctrl').iloc[0]
+assert ex['labelings'] == 4 and ex['labelings_distinct'] == 2 and ex['smallest_p_share'] == ex['p_share'] == 0.5, ex
 print('ok')

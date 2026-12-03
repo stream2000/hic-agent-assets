@@ -13,7 +13,7 @@ says: >-
   different structures (left out of every count).
 read_first:
   - 'Every switch count carries the sign noise of bins with E1 near 0, and a count of A->B against B->A bins is no direction by itself: a direction stands only where chromosome draws of the switched bins set them apart from equal. The criterion row says whether the switching exceeds the samples'' own variation; with one map per condition the split halves (e1_concordance halves=) set the switches on both halves against chance within the reference class, and a switching at chance is a validity problem. With libraries of one unit (same_unit pairs of one condition) their r and switched share are the ruler a pair of conditions is read against.'
-  - 'Where E1 of the condition no longer follows the reference (Cohen''s kappa of the A/B labels at most 0.40: e1_concordance), its sign changes read the loss of the pattern, not switches: no switching is read, and the saddle strength on the reference''s fixed classes says how much of the reference pattern the condition keeps.'
+  - 'Where E1 of the condition shares under 16 % of its variance with the reference (genome E1 r at most 0.40: e1_concordance), its bin-by-bin sign differences are not read as switches: no switching is read; its own E1 is read on its own (own_segregation: no reproducible segregation, or a pattern of its own, from the held-out strength of its split halves), and the saddle strength on the reference''s fixed classes says how much of the reference layout the condition keeps.'
   - 'Where the axes of two compared maps are different structures in a region (their r squared under 0.5 while one map''s axis follows another leading vector of the other map with r squared over 0.5; e1_concordance), the region is left out of every count, and the page names it in one line with the bins it took out. No second axis is run: whether each map''s own axis is a checkerboard is compartment_eigenvector''s problem (regions whose axis is not a checkerboard).'
   - 'regions= (a BED) and min_delta= read the condition-mean switching inside and outside the intervals, and only the bins whose E1 moves by at least min_delta (scoped_switching.tsv): a read-through or targeted switch is read there, not on the genome-wide share.'
   - 'A chromosome the question compares is no draw of one genome: homolog contigs of a phased map (registry contig_base: chrXmat and chrXpat) and a sex chromosome beside the autosomes are read apart in the parts section; the genome-wide readings pool them, and a problem says so.'
@@ -40,7 +40,7 @@ steps:
   - compartment_split_half of every sample of a condition with one unit (split_half auto)
   - e1_concordance of all samples on E1 against the reference samples and the baseline (with the split halves, regions and min_delta given)
   - compartment_profiles along `profile_chrom` (all samples, baseline on top)
-  - where E1 of every condition sample no longer follows the reference (kappa gate), compartment_strength on the reference baseline's fixed classes
+  - where E1 of every condition sample shares too little with the reference (r gate), compartment_strength on the reference baseline's fixed classes
   - compare (condition vs reference; strata and registered pairs from the registry) on r, switching and direction against the reference samples
 parameters:
   reference: {default: null, level: question, source: the reference condition (for instance normal tissue); its mean E1 is the baseline}

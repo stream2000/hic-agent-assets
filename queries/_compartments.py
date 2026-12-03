@@ -8,8 +8,8 @@ What the measures settle, the page reads and does not redo:
   - the A/B axis is compartment_eigenvector's (the first vector with a positive eigenvalue; whether it is a
     checkerboard is its own problem), and e1_concordance names the regions where two compared maps' axes are different
     structures and leaves them out of every count: the page gives them as one line, no other axis is run;
-  - an E1 that no longer follows the reference (e1_concordance kappa gate) is read on the reference's fixed classes,
-    never as switches;
+  - an E1 that shares too little with the reference (e1_concordance r gate) is read on the reference's fixed classes
+    and on its own held-out strength, never as switches;
   - one map a side: the split halves of compartment_split_half go to e1_concordance (halves=), which sets the switches
     on both halves against chance within the reference class;
   - libraries of one unit (e1_concordance pairs.tsv same_unit within one condition) are named as the ruler;
@@ -28,7 +28,7 @@ from hicrun import blocks as hicblocks, page as hicpage, result as hicresult
 
 SECTIONS = ('switching', 'segregation', 'parts')   # the page sections readings_by_section names (heading starts with it)
 # e1_concordance's validity gates, by their object (the measure's declared problems): the samples are in its items
-COLLAPSED = 'samples whose E1 no longer follows the reference'
+COLLAPSED = 'samples whose E1 shares little with the reference'
 AT_CHANCE = 'samples switching at chance on split halves'
 OWN_CORNERS = ('design', 'corners chosen on the map they are read on', 'compartment_strength')
 CORNER_BLOCKS = ('AA', 'BB', 'AB')
@@ -188,8 +188,8 @@ def setup(hic, ds, params, query):
 
 
 def all_collapsed(s):
-    """Whether every sample of the compared condition has an E1 that no longer follows the reference (e1_concordance
-    kappa gate)."""
+    """Whether every sample of the compared condition has an E1 that shares too little with the reference (e1_concordance
+    r gate)."""
     return bool(s['collapsed']) and len(s['collapsed']) == len(s['cond_s'])
 
 
@@ -389,11 +389,11 @@ def moot(s, obj, text, means):
 
 
 def no_switch_gate(s):
-    """The gate of a condition whose every sample reads no switch: E1 no longer follows the reference, or every one
-    switches at chance on split halves; None otherwise."""
+    """The gate of a condition whose every sample reads no switch: its E1 shares too little with the reference, or every
+    one switches at chance on split halves; None otherwise."""
     if all_collapsed(s):
-        return moot(s, COLLAPSED, f'E1 of {", ".join(s["collapsed"])} no longer follows {s["ref"]}',
-                    'their sign changes read the loss of the pattern')
+        return moot(s, COLLAPSED, f'E1 of {", ".join(s["collapsed"])} shares under 16 % of its variance with {s["ref"]}',
+                    'their bin-by-bin sign differences against it are not read')
     if at_chance(s):
         return moot(s, AT_CHANCE, f'{", ".join(s["at_chance"])} switch at chance on split halves',
                     'no switch reproduces on both halves')
@@ -462,9 +462,9 @@ def switching_records(s, rows, comparisons, fixed=None):
     """(readings, section) of the switching: retention by starting class and the switched share on the condition means
     (with one sample a condition, its sign), the ruler of libraries of one unit, the criterion against the reference
     samples (compare), the label exchange, where the switches sit, the switches every sample shows, the E1 r, the split
-    halves against chance, the scoped switching (regions=, min_delta=). A condition whose E1 no longer follows the
-    reference (kappa gate) reads no switches: its E1 r and kappa, and the strength on the reference's fixed classes
-    (`fixed`: the comparison of that strength)."""
+    halves against chance, the scoped switching (regions=, min_delta=). A condition whose E1 shares too little with the
+    reference (r gate) reads no switches: its E1 r, what its own E1 holds (own_segregation, the held-out strength), and
+    the strength on the reference's fixed classes (`fixed`: the comparison of that strength)."""
     ref, cond, conc = s['ref'], s['cond'], s['conc']
     single = len(s['ref_s']) == 1 and len(s['cond_s']) == 1
     sec = f'switching ({ref} -> {cond}, ' + ('one map each)' if single else 'condition means of E1)')
@@ -476,10 +476,14 @@ def switching_records(s, rows, comparisons, fixed=None):
     by = {r['sample']: r for r in conc.values()}
     if all_collapsed(s):
         mine = [by[x] for x in s['collapsed'] if x in by]
-        add('switching not read', f'E1 of {cond} no longer follows {ref}: kappa '
-            f'{_span([_f(r.get("kappa_to_reference")) for r in mine], lambda x: f"{x:.2f}")}, E1 r '
-            f'{_span([_f(r.get("mean_r_to_reference")) for r in mine])} (Problems): its sign changes read the loss of '
-            'the pattern, not switches', table='by_sample.tsv of e1_concordance')
+        add('switching not read', f'E1 of {cond} shares under 16 % of its variance with {ref}: E1 r '
+            f'{_span([_f(r.get("mean_r_to_reference")) for r in mine])} (Problems): its bin-by-bin sign differences '
+            'are not read as switches', table='by_sample.tsv of e1_concordance')
+        add(f'{cond} on its own E1', '; '.join(f'{r["sample"]} {r.get("own_segregation") or "not read"}'
+                                               + (f' (held-out strength {_fmt(r.get("heldout_strength"), 3)} '
+                                                  f'[{_fmt(r.get("heldout_low"), 3)}, {_fmt(r.get("heldout_high"), 3)}])'
+                                                  if _f(r.get('heldout_low')) is not None else '') for r in mine),
+            table='by_sample.tsv of e1_concordance')
         if fixed is not None:
             add(f'saddle strength on the fixed {ref} classes', f'{cond} minus {ref} {_diff(fixed, cond)}',
                 _p(fixed, cond), note=f'every map read on the {ref} baseline classes (compartment_strength grouping '
@@ -568,7 +572,7 @@ def others_records(s):
         R.append(hicpage.reading(c, f'E1 r {_rng([_f(r.get("mean_r_to_reference")) for r in mine], r3)}; kappa '
                                     f'{_rng([_f(r.get("kappa_to_reference")) for r in mine], lambda x: f"{x:.2f}")}; '
                                     f'switched {_rng([_f(r.get("mean_switched_to_reference")) for r in mine])}',
-                                 'E1 no longer follows the reference (Problems)' if gated & {r['sample'] for r in mine}
+                                 'E1 shares little with the reference (Problems)' if gated & {r['sample'] for r in mine}
                                  else '', section=sec, key=f'others:{c}'))
     return R, sec
 
@@ -591,8 +595,8 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     """(readings, forks, section, columns) of the segregation: the strength on own E1 and on the pooled-map classes,
     the A/B contact ratio, the readings on the reference's fixed classes, the corners, the class contacts, by distance,
     the fit of the reference classes; forks: the class set and statistic, own or held-out corners (each branch with its
-    conclusion). A condition whose E1 no longer follows the reference is read on fixed classes only (its own E1 has no
-    A/B to segregate)."""
+    conclusion). A condition whose E1 shares too little with the reference is read on fixed classes and on its own
+    held-out strength (its own E1 is no A/B of the reference's to compare)."""
     ref, cond = s['ref'], s['cond']
     main = comparisons.get('strength_pooled') or comparisons.get('strength_own')
     tested = _tested(main, cond)
@@ -614,6 +618,8 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     pooled = [('strength_pooled', 'saddle strength, pooled-map classes (same regions in every map)')]
     for key, label in (pooled + own if chosen == 'pooled' else own + pooled):
         row(key, label + ('' if chosen in ('both', key.split('_')[1]) else ' (the other question)'))
+    if collapsed:
+        row('strength_heldout', 'saddle strength, own E1 held out (classes of one half, contacts of the other)')
     if draws and not collapsed:
         row('strength_own_equal_depth', f'saddle strength, own E1 classes, maps drawn to equal depth (depth ratio '
                                         f'{ratio:.3g}x)' if ratio else 'saddle strength, own E1 classes, equal depth',

@@ -14,7 +14,7 @@ METRICS = ('r_to_ref_samples', 'switched_to_ref_samples', 'direction_to_ref_samp
 
 def compose(hic, ds, params, folder, query=NAME, s=None):
     """(s, results, rows, comparisons) of the switching: setup()'s steps, the profiles plot, the per-sample values
-    against the reference samples and their comparisons; where the condition's E1 no longer follows the reference, the
+    against the reference samples and their comparisons; where the condition's E1 shares too little with the reference, the
     saddle strength on the reference's fixed classes instead of switches."""
     folder.mkdir(parents=True, exist_ok=True)
     s = s or cx.setup(hic, ds, params, query)
