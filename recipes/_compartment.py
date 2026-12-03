@@ -21,6 +21,34 @@ TRANS_MAX_BINS = 12000
 # the anchor tracks an axis can be chosen and signed by, beside GC and genes per bin: the correlation each uses
 # (trans: Spearman, as GC and genes; reference: Pearson, as two E1 tracks are compared, e1_concordance axis_match)
 ANCHORS = {'trans': 'spearman', 'reference': 'pearson'}
+# the two-block fit of a vector (an arm-wide step, a translocation or a copy-number block rather than a checkerboard:
+# Lieberman-Aiden et al. 2009 found PC1 of two chromosomes to be their two arms; cooltools' eigdecomp docstring warns
+# the same): the share of the vector's variance two means split at one breakpoint explain, the breakpoint searched
+# within the middle 80 % of the region's bins, with this many bins or more (the definition the decision review
+# computed its distributions with)
+TWO_BLOCK_MIN_BINS = 50
+TWO_BLOCK_EDGE = 0.1
+
+
+def two_block(values, starts):
+    """(R2, breakpoint) of the best two-mean fit of a vector in genomic order over its finite bins: R2 the share of
+    variance explained (0-1), the breakpoint the start of the first bin of the second block; (None, None) under
+    TWO_BLOCK_MIN_BINS bins or a constant vector."""
+    v = np.asarray(values, float)
+    ok = np.isfinite(v)
+    x, pos = v[ok], np.asarray(starts)[ok]
+    n = len(x)
+    if n < TWO_BLOCK_MIN_BINS:
+        return None, None
+    total = float(((x - x.mean()) ** 2).sum())
+    if total <= 0:
+        return None, None
+    cs = np.cumsum(x)
+    k = np.arange(int(n * TWO_BLOCK_EDGE), int(n * (1 - TWO_BLOCK_EDGE)))
+    m1, m2 = cs[k - 1] / k, (cs[-1] - cs[k - 1]) / (n - k)
+    between = k * (m1 - x.mean()) ** 2 + (n - k) * (m2 - x.mean()) ** 2
+    i = int(np.argmax(between))
+    return float(between[i] / total), int(pos[k[i]])
 
 
 def peak_density(path, bins):
@@ -125,11 +153,23 @@ def axis_table(table, regions, raw):
     rows = []
     for r in regions:
         part = table.loc[(table.chrom == r['chrom']) & (table.start >= r['start']) & (table.start < r['end'])]
+        part = part.sort_values('start')
+        starts = part.start.to_numpy()
         tracks = [t for t in ('GC', 'genes', 'genes_protein_coding', *ANCHORS) if t in part]
         part = part[[f'{c}_raw' for c in raw] + tracks].rename(columns={f'{c}_raw': c for c in raw})
         row = {'region': r['region'], 'chrom': r['chrom'], 'start': r['start'], 'end': r['end'], 'chosen': r['chosen'],
                'A_fraction': r.get('A_fraction'), 'minority_share': r.get('minority_share'),
                'one_sided': r.get('one_sided')}
+        # per vector: its signed eigenvalue, its rank by signed value (1 = the largest; the |eigenvalue| rank is its
+        # number), and its two-block fit; the ratio of the second to the first eigenvalue as a fact
+        lams = r.get('eigvals') or {}
+        order = sorted((c for c in raw if lams.get(c) is not None), key=lambda c: -lams[c])
+        for c in raw:
+            row[f'eigval_{c}'] = lams.get(c)
+            row[f'eigval_rank_{c}'] = order.index(c) + 1 if c in order else None
+            row[f'step_r2_{c}'], row[f'step_break_{c}'] = two_block(part[c].to_numpy(float), starts)
+        if lams.get('E1') and lams.get('E2') is not None:
+            row['eigval_ratio_2_1'] = lams['E2'] / lams['E1']
         for track, name, method in (('GC', 'gc', 'spearman'), ('genes', 'gene', 'spearman'),
                                     ('genes_protein_coding', 'pc_gene', 'spearman'),
                                     ('trans', 'trans', ANCHORS['trans']), ('reference', 'reference', ANCHORS['reference'])):
