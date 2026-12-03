@@ -7,8 +7,7 @@ says: >-
   Compares the A/B sign of each bin between a condition and a reference condition, per sample and over the registered
   design, and places each other condition against the reference on its own (E1 r, kappa, switched share; no order
   between them). It reports the retention of each starting class on the condition means of E1, the libraries of one unit
-  as the ruler, the criterion on these data (each sample against the reference samples' own variation, tested over the
-  design), the switches every sample shows, the switches on both split halves against chance for single maps, the
+  as the ruler, the criterion on these data (each sample against the reference samples' own variation as a descriptive range), the switches every sample shows, the switches on both split halves against chance for single maps, the
   switching inside and outside given regions, the switch direction, and the regions where the compared maps' axes are
   different structures (left out of every count).
 read_first:
@@ -21,7 +20,7 @@ readings_by_section:             # per section of the decision page (its heading
   switching:
     main: {step: concordance, table: consensus_switches, column: A_retained, also: [B_retained, n_mean_A_to_B, n_mean_B_to_A], answers: 'the retention of each starting class, A and B apart: of the bins A (B) on the reference condition''s mean E1, the share that keeps its sign on the condition''s mean (with one sample a condition, that sample''s sign); the classes differ in size, so one share over every bin hides which class moves'}
     also:
-      - {step: values, column: switched_to_ref_samples, answers: 'Another question: the criterion, whether each condition sample differs in sign from the reference samples more than they differ among themselves (tested over the design)'}
+      - {step: values, column: switched_to_ref_samples, answers: 'Another question: the criterion, whether each condition sample differs in sign from the reference samples more than they differ among themselves (descriptive ranges)'}
       - {step: concordance, table: pairs, column: frac_switched, also: [pearson, median_chrom_pearson], answers: 'Another question: the libraries of one unit within one condition (same_unit), the ruler a pair of conditions is read against'}
       - {step: concordance, table: consensus_switches, column: switched_consistent, answers: 'Another question: the switches every sample shows; the rule tightens with the number of samples, so a small share is no absence of switching'}
       - {step: concordance, table: split_switching, column: n_same_way, also: [expected_same_way, over_chance_low, over_chance_high], answers: 'Another question: one map a side, the switches on both read halves against chance within the reference class (the chromosome-block interval of their ratio to chance)'}
@@ -41,7 +40,7 @@ steps:
   - e1_concordance of all samples on E1 against the reference samples and the baseline (with the split halves, regions and min_delta given)
   - compartment_profiles along `profile_chrom` (all samples, baseline on top)
   - where E1 of every condition sample shares too little with the reference (r gate), compartment_strength on the reference baseline's fixed classes
-  - compare (condition vs reference; strata and registered pairs from the registry) on r, switching and direction against the reference samples
+  - e1_concordance label_exchange for switching proportion and net direction, recomputed at each within-unit exchange on library-weighted condition means
 parameters:
   reference: {default: null, level: question, source: the reference condition (for instance normal tissue); its mean E1 is the baseline}
   condition: {default: null, level: question, source: the condition compared with the reference}
@@ -61,8 +60,8 @@ parameters:
   min_delta: {default: null, level: question, source: 'optional: count only the bins whose condition-mean E1 moves by at least this much (e1_concordance min_delta): a switch read beyond the sign noise of bins near 0, inside and outside regions='}
   strata: {default: auto, level: convention, source: 'registry cohort/batch/series when the samples span several; none to pool'}
 limits:
-  - With two units or fewer a side the switching criterion gives values and no test.
-  - A direction stands only where chromosome draws of the switched bins set A->B and B->A apart from equal; the binomial of the two counts is a description; 1 bin against 0 is no direction.
+  - Label exchange needs at least two biological units represented in both conditions. Shared-reference scores describe map variation.
+  - A switch direction is resolved where the 95 % block interval of the A->B share excludes one half. An interval needs at least three chromosomes with switches.
   - Other conditions are placed against the reference one by one; no order and no switch between two of them is read.
   - Copy-number changes in tumours and cell lines move E1; nothing here corrects for them.
 sources:

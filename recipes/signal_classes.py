@@ -13,7 +13,7 @@ the medians instead, estimate_kind difference), the Spearman rho of the signal w
 the two-sided Mann-Whitney U of the class against the rest. q: Benjamini-Hochberg over every row of the table.
 Spatial reading (_spatial.py, permutation=circular_shift): per row, p_perm = the rank-sum z against permutations
 circular shifts of the class track along each chromosome (the signal stays on its bins), q_perm its BH q, and 95 %
-intervals of median_difference and auc from resampling chromosome arms (bootstrap_blocks). Seeded by seed."""
+intervals of median_difference and auc from resampling chromosomes (bootstrap_blocks). Seeded by seed."""
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -109,7 +109,7 @@ def main():
         rotation = Rotation(grid.chrom.astype(str), grid.start)
         labels = np.full(len(grid), None, dtype=object)
         labels[row_of] = cls.to_numpy(object)
-        arms = (job.get('references') or {}).get('arms') if p.get('bootstrap_blocks', 'arms') == 'arms' else None
+        arms = (job.get('references') or {}).get('arms') if p.get('bootstrap_blocks', 'chrom') == 'arms' else None
         block, _, kind = arm_blocks(track.chrom.astype(str), track.start.to_numpy(np.int64), arms, notes)
         draws, seed = int(p['permutations']), int(p['seed'])
         for row in rows:

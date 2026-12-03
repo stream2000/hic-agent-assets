@@ -19,7 +19,7 @@ recipe: signal_classes.py
 image: custardpy-3.6.1
 inputs: {track: 'the sample''s E1 table (compartment_eigenvector, classes=sign) or a class table (subcompartment_states bins, classes=labels)', signals: 'named files: {name: bigWig or bedGraph}, the same tracks for every sample'}
 outputs:
-  tests: {file: tests.tsv, columns: {signal: track name, class_a: class, class_b: B or all other classes, n_a: bins with a value, estimate: 'labels: class median / median of all labelled bins (or the difference, estimate_kind); sign: median A - median B (= median_difference)', median_difference: 'sign: median A - median B', spearman_rho: 'labels: rho with the +1/-1 class indicator', auc: U / (n_a n_b), p: two-sided Mann-Whitney U (bins as units), q: Benjamini-Hochberg over the table, z: 'Mann-Whitney z (tie-corrected normal statistic of the U test)', p_perm: 'two-sided p of z against circular shifts of the class track, floor 2 / (permutations + 1)', q_perm: 'Benjamini-Hochberg over p_perm', md_block_low/md_block_high: '95 % interval of median_difference from resampling chromosome arms', auc_block_low/auc_block_high: 'the same for auc', n_blocks: 'arms (or chromosomes) holding bins of the two classes', perm_z_mean/perm_z_sd: 'mean and sd of z over the shifts (sd above 1 = neighbour dependence widens the exchangeable null)'}}
+  tests: {file: tests.tsv, columns: {signal: track name, class_a: class, class_b: B or all other classes, n_a: bins with a value, estimate: 'labels: class median / median of all labelled bins (or the difference, estimate_kind); sign: median A - median B (= median_difference)', median_difference: 'sign: median A - median B', spearman_rho: 'labels: rho with the +1/-1 class indicator', auc: U / (n_a n_b), p: two-sided Mann-Whitney U (bins as units), q: Benjamini-Hochberg over the table, z: 'Mann-Whitney z (tie-corrected normal statistic of the U test)', p_perm: 'two-sided p of z against circular shifts of the class track, floor 2 / (perm_draws + 1), capped at 1', q_perm: 'Benjamini-Hochberg over p_perm', md_block_low/md_block_high: '95 % interval of median_difference from resampling chromosomes by default', auc_block_low/auc_block_high: 'the same for auc', n_blocks: 'chromosomes (or selected arms) holding bins of the two classes', perm_z_mean/perm_z_sd: 'mean and sd of z over the shifts (sd above 1 = neighbour dependence widens the exchangeable null)'}}
   bin_signal: {file: bin_signal.tsv, columns: {class: the bin's class, '<signal>': its value on the bin}}
 summary: {table: tests, columns: [signal, class_a, class_b, n_a, estimate, median_difference, md_block_low, md_block_high, auc, auc_block_low, auc_block_high, p, p_perm, q_perm, z, perm_z_mean, perm_z_sd]}
 readings:
@@ -29,7 +29,7 @@ readings:
 p_counts:
   p: 'bins, taken as independent (the field''s usual test)'
   q: 'bins (Benjamini-Hochberg over p)'
-  p_perm: 'circular shifts of the class track along each chromosome (permutations), not biological units'
+  p_perm: 'circular shifts of the class track along each chromosome (permutations); spatial evidence'
   q_perm: 'circular shifts (Benjamini-Hochberg over p_perm)'
 cost: {cores: 4, minutes_per_sample_100kb: 2, note: 'permutation=circular_shift adds about 2 s per test row for 1,000 shifts at 100 kb (one rank-sum per draw over the genome''s bins): 18 signals x 5 classes took 4 min against 1 min without; permutation=none or fewer permutations when only the usual test is wanted.'}
 parameters:
@@ -46,8 +46,8 @@ parameters:
     level: convention
     source: 'genomic_objects_not_independent (regioneR-style circular shift): the class track rotated along each chromosome by one random offset per draw, the signal fixed on its bins'
     alternatives: {none: 'only the bin-level p and q (bins as exchangeable): a description; on a genome-wide table it is optimistic'}
-  bootstrap_blocks: {default: arms, choices: [arms, chrom], level: convention}
-  permutations: {default: 1000, type: int, level: convention}
+  bootstrap_blocks: {default: chrom, choices: [chrom, arms], level: convention, source: 'E1 classes on both arms of a chromosome come from the same decomposition. Resample whole chromosomes by default and report an interval with at least three occupied blocks. Select arms explicitly to examine arm-level variation.'}
+  permutations: {default: 1000, type: int, level: convention, source: 'Monte Carlo draws (regioneR-style chromosome shifts). The number of finite draws sets the two-sided floor, 2 / (perm_draws + 1), capped at 1.'}
   seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and the block resamples, for reproducibility only'}
 limits:
   - A bin's value is the mean over the bases the track covers; a bin the track does not cover has no value and is left out.

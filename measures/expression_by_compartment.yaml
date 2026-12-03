@@ -20,7 +20,7 @@ readings:
   change: true
   main: {column: median_difference, answers: 'per gene: median value of the class''s genes minus the other class''s (auc beside it, with md_block_low/high and p beside p_perm)'}
   beside:
-    - {column: bin_median_difference, answers: 'per bin: how much of the value the class''s stretch of genome carries, the median of the summed gene values of its bins minus the other class''s; gene density times value per gene (bin_genes_per_bin_a/b, bin_auc, bin_mean_difference and bin_p, bins as units, in the same row); a total of transcription only for a linear expression value', differs_by: 'the unit: one gene, or one bin with the sum of its genes'}
+    - {column: bin_median_difference, answers: 'per bin: how much of the value the class''s stretch of genome carries, the median of the summed gene values of its bins minus the other class''s; gene density times value per gene (bin_genes_per_bin_a/b, bin_auc and bin_mean_difference; circular-shift p and block intervals for bins in the same row); a total of transcription only for a linear expression value', differs_by: 'the unit: one gene, or one bin with the sum of its genes'}
 methods: [genomic_objects_not_independent]
 per: sample
 references: [arms]
@@ -28,14 +28,14 @@ recipe: gene_classes.py
 image: custardpy-3.6.1
 inputs: {track: the sample's E1 table (compartment_eigenvector) or a class table, genes: 'a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand', values: 'optional: a table with id_column and value_column'}
 outputs:
-  tests: {file: tests.tsv, columns: {n_a: genes in class_a with a value, median_difference: median a - median b, auc: U / (n_a n_b), p: two-sided Mann-Whitney U (genes as units), z: 'Mann-Whitney z of the two classes (tie-corrected normal statistic of the U test)', p_perm: 'two-sided p of z against circular shifts of the class track (genes fixed), floor 2 / (permutations + 1)', perm_z_sd: 'sd of z over the shifts: above 1 = neighbour dependence widens the exchangeable null by that factor', md_block_low/md_block_high: '95 % interval of median_difference from resampling chromosome arms', auc_block_low/auc_block_high: 'the same for auc', n_blocks: 'arms (or chromosomes) holding genes of the two classes', perm_z_mean: 'mean z over the shifts',
-    bin_n_a/bin_n_b: 'classified bins of each class (by_compartment)', bin_median_difference: 'median a - median b of the per-bin sums of gene values (0 for a bin without a gene value)', bin_mean_difference: the same with means, bin_auc: 'auc over bins', bin_p: 'two-sided Mann-Whitney U over bins (bins as units)', bin_genes_per_bin_a/bin_genes_per_bin_b: 'mean genes with a value (TSSs) per classified bin of each class'}}
+  tests: {file: tests.tsv, columns: {n_a: genes in class_a with a value, median_difference: median a - median b, auc: U / (n_a n_b), p: two-sided Mann-Whitney U (genes as units), z: 'Mann-Whitney z of the two classes (tie-corrected normal statistic of the U test)', p_perm: 'two-sided p of z against circular shifts of the class track (genes fixed), floor 2 / (perm_draws + 1), capped at 1', perm_z_sd: 'sd of z over the shifts: above 1 = neighbour dependence widens the exchangeable null by that factor', md_block_low/md_block_high: '95 % interval of median_difference from resampling chromosomes by default', auc_block_low/auc_block_high: 'the same for auc', n_blocks: 'chromosomes (or selected arms) holding genes of the two classes', perm_draws: 'finite circular shifts for this row', perm_z_mean: 'mean z over the shifts',
+    bin_n_a/bin_n_b: 'classified bins of each class (by_compartment)', bin_median_difference: 'median a - median b of the per-bin sums of gene values (0 for a bin without a gene value)', bin_mean_difference: the same with means, bin_auc: 'auc over bins', bin_p_perm: 'two-sided circular-shift p for the bin sums, a spatial association', bin_perm_draws: 'finite shifts for the bin reading', bin_n_blocks: 'occupied blocks for the bin reading', bin_md_block_low/bin_md_block_high: '95 % block interval of the bin median difference', bin_auc_block_low/bin_auc_block_high: '95 % block interval of the bin AUC', bin_genes_per_bin_a/bin_genes_per_bin_b: 'mean genes with a value (TSSs) per classified bin of each class'}}
   gene_classes: {file: gene_classes.tsv}
-summary: {table: tests, columns: [class_a, n_a, n_b, median_difference, md_block_low, md_block_high, auc, auc_block_low, auc_block_high, p, p_perm, z, perm_z_mean, perm_z_sd, bin_n_a, bin_n_b, bin_median_difference, bin_mean_difference, bin_auc, bin_p, bin_genes_per_bin_a, bin_genes_per_bin_b]}
+summary: {table: tests, columns: [class_a, n_a, n_b, median_difference, md_block_low, md_block_high, auc, auc_block_low, auc_block_high, p, p_perm, perm_draws, n_blocks, z, perm_z_mean, perm_z_sd, bin_n_a, bin_n_b, bin_median_difference, bin_mean_difference, bin_auc, bin_p_perm, bin_perm_draws, bin_n_blocks, bin_md_block_low, bin_md_block_high, bin_auc_block_low, bin_auc_block_high, bin_genes_per_bin_a, bin_genes_per_bin_b]}
 p_counts:
   p: 'genes, taken as independent (the field''s usual test)'
-  p_perm: 'circular shifts of the class track along each chromosome (permutations), not biological units'
-  bin_p: 'bins, taken as independent'
+  p_perm: 'circular shifts of the class track along each chromosome (permutations); spatial evidence'
+  bin_p_perm: 'chromosome shifts of class labels with bin sums fixed'
 cost: {cores: 1, minutes_per_sample_100kb: 0.3}
 parameters:
   mode: {default: by_compartment, choices: [by_compartment], level: locked, source: this measure}
@@ -54,8 +54,8 @@ parameters:
     level: convention
     source: 'genomic_objects_not_independent (regioneR-style circular shift): the class track rotated along each chromosome by one random offset per draw, genes fixed'
     alternatives: {none: 'only the gene-level p (genes as exchangeable): a description; on a genome-wide table it is optimistic'}
-  bootstrap_blocks: {default: arms, choices: [arms, chrom], level: convention}
-  permutations: {default: 1000, type: int, level: convention}
+  bootstrap_blocks: {default: chrom, choices: [chrom, arms], level: convention, source: 'E1 classes on both arms of a chromosome come from the same decomposition. Resample whole chromosomes by default and report an interval with at least three occupied blocks. Select arms explicitly to examine arm-level variation.'}
+  permutations: {default: 1000, type: int, level: convention, source: 'Monte Carlo draws (regioneR-style chromosome shifts). The number of finite draws sets the two-sided floor, 2 / (perm_draws + 1), capped at 1.'}
   seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and the block resamples, for reproducibility only'}
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A compartments gene-rich and active)

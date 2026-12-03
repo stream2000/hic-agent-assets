@@ -20,7 +20,7 @@ methods: [replicates_are_the_unit, selected_on_the_same_data]
 code: compartment_comparison.py
 steps:
   - the steps both share once (compartment_eigenvector, compartment_baseline, compartment_split_half, e1_concordance)
-  - compartment_switching's own (compartment_profiles, compare)
+  - compartment_switching's own (compartment_profiles, e1_concordance label_exchange)
   - compartment_segregation's own (compartment_baseline, ab_contact_ratio, compartment_strength, class_contact_change, compare)
 parameters:
   reference: {default: null, level: question, source: the reference condition (for instance normal tissue); its mean E1 is the baseline}

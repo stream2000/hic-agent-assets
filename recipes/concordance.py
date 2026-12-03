@@ -98,7 +98,7 @@ from scipy.spatial.distance import squareform
 from scipy.stats import spearmanr
 
 from _hic import Timer, _bare, chromosome_parts, read_job, write_result
-from _stats import block_interval
+from _stats import BLOCK_FEWEST, block_interval
 
 QUINTILES = 5
 EXCHANGE_EXACT_UNITS = 12             # up to 4096 labelings enumerated; more units take random labelings
@@ -126,23 +126,32 @@ def consensus(values):
     return np.where(~ok, 'missing', np.where(pos, 'A', np.where(neg, 'B', 'mixed')))
 
 
+def switch_direction(ref, switched, chrom, prefix):
+    """Counts and A->B share interval over chromosomes with switches."""
+    names, block = np.unique(chrom[switched], return_inverse=True)
+    ab = np.bincount(block[ref[switched] > 0], minlength=len(names))
+    ba = np.bincount(block[ref[switched] < 0], minlength=len(names))
+    ci = block_interval(np.column_stack((ab, ba)), lambda t: t[:, 0] / t.sum(axis=1))
+    return {f'n_{prefix}_A_to_B': int(ab.sum()), f'n_{prefix}_B_to_A': int(ba.sum()),
+            f'{prefix}_by_chrom': '; '.join(f'{c} {a}:{b}' for c, a, b in zip(names, ab, ba)),
+            f'{prefix}_share_low': ci['low'], f'{prefix}_share_high': ci['high'],
+            f'{prefix}_switch_chroms': ci['n_blocks']}
+
+
 def large_switches(ref, con, ms, flip, chrom):
     """The large-change reading beside the condition-mean sign (consensus_switches): the switches whose |delta E1| is
     over t = (P85 - P15) / 2 of the reference mean over the bins compared (Haarhuis et al. 2017's data-relative cut),
     with t in E1 units and as multiples of the sd of the reference mean and of delta (t is invariant only to a positive
     scale shared by both tracks, no general unit), and the counts per chromosome."""
     if ms.sum() < 2:
-        return {}
+        return {'threshold_large': np.nan, **switch_direction(ref, np.zeros_like(flip), chrom, 'large')}
     x, d = ref[ms], (con - ref)[ms]
     p15, p85 = np.percentile(x, [15, 85])
     t = (p85 - p15) / 2
-    big = flip & ms & (np.abs(con - ref) > t)
-    ab, ba = big & (ref > 0), big & (ref < 0)
-    per = [f'{c} {int((ab & (chrom == c)).sum())}:{int((ba & (chrom == c)).sum())}'
-           for c in dict.fromkeys(chrom[big])]
+    big = flip & (np.abs(con - ref) > t)
     return {'threshold_large': float(t), 'threshold_large_sd_reference': float(t / x.std()) if x.std() else np.nan,
             'threshold_large_sd_delta': float(t / d.std()) if d.std() else np.nan,
-            'n_large_A_to_B': int(ab.sum()), 'n_large_B_to_A': int(ba.sum()), 'large_by_chrom': '; '.join(per)}
+            **switch_direction(ref, big, chrom, 'large')}
 
 
 def consensus_tables(wide, groups, ref_cond):
@@ -185,6 +194,7 @@ def consensus_tables(wide, groups, ref_cond):
             go = int((ms & side & flip).sum())
             row.update({f'n_mean_{start}': n, f'n_mean_{start}_to_{other}': go,
                         f'mean_{start}_to_{other}': go / n if n else np.nan})
+        row.update(switch_direction(mean[ref_cond], flip, chrom, 'mean'))
         row.update(large_switches(mean[ref_cond], mean[c], ms, flip, chrom))
         row.update({'consistent_bins': int(consistent.sum()), 'n_switched_consistent': int(switched.sum()),
                     'switched_consistent': switched.sum() / consistent.sum() if consistent.sum() else np.nan,
@@ -588,7 +598,8 @@ def scoped_switching(wide, groups, ref_cond, intervals, min_delta):
                 sums = np.array([[((ref > 0) & (con < 0) & m & (chrom == k)).sum(),
                                   ((ref < 0) & (con > 0) & m & (chrom == k)).sum(), (m & (chrom == k)).sum()]
                                  for k in blocks], float).reshape(-1, 3)
-                ci = block_interval(sums, lambda t: (t[:, 0] - t[:, 1]) / t[:, 2]) if n else {}
+                n_switch_chroms = int(np.count_nonzero(sums[:, :2].sum(axis=1)))
+                ci = block_interval(sums, lambda t: (t[:, 0] - t[:, 1]) / t[:, 2]) if n_switch_chroms >= BLOCK_FEWEST else {}
                 rows.append({'condition': c, 'reference_condition': ref_cond, 'scope': name,
                              'min_delta': '' if cut is None else cut, 'bins': n, 'n_A': na, 'n_A_to_B': nab,
                              'frac_A_to_B': nab / na if na else np.nan, 'n_B': nb, 'n_B_to_A': nba,
@@ -596,7 +607,7 @@ def scoped_switching(wide, groups, ref_cond, intervals, min_delta):
                              'switched_share': (nab + nba) / n if n else np.nan,
                              'direction': (nab - nba) / n if n else np.nan,
                              'direction_block_low': ci.get('low'), 'direction_block_high': ci.get('high'),
-                             'n_chroms': len(blocks), 'mean_delta': float(np.nanmean(delta[m])) if n else np.nan,
+                             'n_chroms': len(blocks), 'n_switch_chroms': n_switch_chroms, 'mean_delta': float(np.nanmean(delta[m])) if n else np.nan,
                              'n_toward_A': toward_a, 'n_toward_B': toward_b})
         for k, (r, hit) in enumerate(zip(intervals.itertuples(index=False) if intervals is not None else [], members)):
             m = ok & hit
@@ -623,7 +634,7 @@ def scoped_lines(rows, n_intervals):
             cut = '' if r.min_delta == '' else f' with |delta E1| >= {r.min_delta:g}'
             ci = (f' [{r.direction_block_low:+.2%}, {r.direction_block_high:+.2%}]'
                   if r.direction_block_low is not None and np.isfinite(r.direction_block_low) else ' (no interval: '
-                  'fewer than three chromosomes)')
+                  'fewer than three chromosomes with switches)')
             bits.append(f'{where}{cut} ({r.bins:,} bins): A->B {r.n_A_to_B:,} of {r.n_A:,} A, B->A {r.n_B_to_A:,} of '
                         f'{r.n_B:,} B, (A->B - B->A) / bins {r.direction:+.2%}{ci}; mean delta E1 {r.mean_delta:+.3g}, '
                         f'{r.n_toward_A:,} bins toward A and {r.n_toward_B:,} toward B')
@@ -746,90 +757,56 @@ def label_exchange(wide, groups, units, ref_cond, seed=0):
                     'p_share': float(np.mean(share >= share[0] - 1e-12)),
                     'direction': way[0], 'null_median_direction': float(np.median(way)),
                     'p_direction': float(np.mean(np.abs(way) >= abs(way[0]) - 1e-12)),
-                    'smallest_p_share': float(np.mean(share >= share.max() - 1e-12)),
-                    'smallest_p_direction': float(np.mean(np.abs(way) >= np.abs(way).max() - 1e-12)),
-                    'labelings_distinct': len(F) // 2 if exact and not n_r and not n_c else len(F)})
+                    'smallest_p_share': float(np.mean(share >= share.max() - 1e-12)) if exact else np.nan,
+                    'smallest_p_direction': float(np.mean(np.abs(way) >= np.abs(way).max() - 1e-12)) if exact else np.nan,
+                    'labelings_distinct': (len(F) // 2 if not n_r and not n_c else len(F)) if exact else np.nan})
     return pd.DataFrame(out)
 
 
 def exchange_line(row, ref_cond):
     """The label exchange of one condition as a fact line (on_these_data)."""
-    n = int(row['units_exchanged'])
-    how = f"all {int(row['labelings']):,} labelings" if row['exact'] else f"{int(row['labelings']) - 1:,} random labelings"
-    return (f"{row['condition']} vs {ref_cond}, exchanging the condition labels within the {n} units with samples in "
-            f"both ({how}; label_exchange.tsv): the condition means differ in sign in {row['switched_share']:.1%} of "
-            f"bins against a median {row['null_median_share']:.1%} under exchanged labels, p {row['p_share']:.3g} "
-            f"(one-sided; the smallest these {int(row['labelings_distinct']):,} distinct labelings allow "
-            f"{row['smallest_p_share']:.3g}); direction (A->B - B->A) / bins {row['direction']:+.2%}, p "
-            f"{row['p_direction']:.3g} (two-sided; smallest {row['smallest_p_direction']:.3g}). This asks whether the condition means differ more than under exchanged "
-            f"labels; the per-sample criterion asks whether each sample exceeds the {ref_cond} samples' own "
-            f"differences, and the two can give different evidence: say which one a claim uses")
-
-
-def mean_direction(row, c, ref_cond):
-    """Which way the condition means switch, as a clause: A->B and B->A bins (of the bins A and B on the {ref_cond}
-    mean) and which is larger, by bins and by share of the starting class; both named when the two disagree. '' when
-    the counts are missing."""
-    try:
-        ab, ba = int(row['n_mean_A_to_B']), int(row['n_mean_B_to_A'])
-        na, nb = int(row['n_mean_A']), int(row['n_mean_B'])
-    except (KeyError, TypeError, ValueError):
-        return ''
-    fa, fb = (ab / na if na else np.nan), (ba / nb if nb else np.nan)
-    by_bins = 'A->B' if ab > ba else 'B->A' if ba > ab else None
-    by_share = 'A->B' if fa > fb else 'B->A' if fb > fa else None
-    head = f" (genome-wide, on the condition means: A->B {ab:,} of {na:,} A, {fa:.1%}; B->A {ba:,} of {nb:,} B, {fb:.1%}"
-    try:
-        lab, lba = int(row['n_large_A_to_B']), int(row['n_large_B_to_A'])
-        large = 'A->B' if lab > lba else 'B->A' if lba > lab else None
-    except (KeyError, TypeError, ValueError):
-        large = None
-    if large and by_bins and large != by_bins:
-        head += (f"; the large changes (|delta E1| over {float(row['threshold_large']):.3g}) go the other way, "
-                 f"A->B {lab:,}, B->A {lba:,}: small sign changes near 0 and large moves differ in direction")
-    scope = '; a count over chosen regions is another scope and can go the other way)'
-    if by_bins is None and by_share is None:
-        return head + ': as many each way' + scope
-    if by_bins == by_share:
-        return head + f': more {by_bins} on the {c} means, by bins and by share of the starting class' + scope
-    return head + (f': more {by_bins} by bins, more {by_share} by share of the starting class; say which one a claim '
-                   f'about the direction uses' + scope)
+    n, labels = int(row['units_exchanged']), int(row['labelings'])
+    if str(row['exact']).lower() == 'true':
+        how = f"exact, all {labels:,} labelings ({int(row['labelings_distinct']):,} after grouping complements)"
+        floor = f", exact minimum p {float(row['smallest_p_share']):.3g}"
+        direction_floor = f", exact minimum p {float(row['smallest_p_direction']):.3g}"
+    else:
+        how = f"Monte Carlo, {labels - 1:,} random labelings plus the observed labeling"
+        floor = direction_floor = f", Monte Carlo resolution {1 / labels:.3g}"
+    return (f"{row['condition']} vs {ref_cond}, library-weighted condition means, exchanging labels within "
+            f"{n} biological units represented on both sides ({how}; label_exchange.tsv): "
+            f"switched share {float(row['switched_share']):.2%} vs exchanged median "
+            f"{float(row['null_median_share']):.2%}, p {float(row['p_share']):.3g} (one-sided{floor}); "
+            f"net direction (A->B - B->A) / bins {float(row['direction']):+.2%}, "
+            f"p {float(row['p_direction']):.3g} (two-sided{direction_floor})")
 
 
 def switching_criterion(rows, switches, ref_cond):
     """What these data say about the main reading (facts on_these_data): per other condition, the share of bins whose
     condition means differ in sign, beside the per-sample share against the reference samples of other units for that
     condition and for the reference samples among themselves (their own variation), and the same for the direction.
-    The share is switching between the conditions only as far as the condition's samples exceed the reference samples'
-    own spread; compare on by_sample gives the test. Empty where the reference has no two samples of other units.
-    switches gains switched_over_reference: the condition's median per-sample share over the reference samples' (a
-    fact beside the test, no cut)."""
+    The shared-reference scores describe sample variation. The inferential result is in label_exchange.tsv."""
     by = pd.DataFrame(rows)
     ref_sw = by.loc[(by.group == ref_cond) & ~by.same_unit_only, 'mean_switched_to_reference'].dropna()
     ref_dir = by.loc[(by.group == ref_cond) & ~by.same_unit_only, 'direction_to_reference'].dropna()
     said = []
-    switches['switched_over_reference'] = np.nan
-    for i, row in switches.iterrows():
+    for _, row in switches.iterrows():
         c = row['condition']
         sw = by.loc[by.group == c, 'mean_switched_to_reference'].dropna()
         dr = by.loc[by.group == c, 'direction_to_reference'].dropna()
         if not len(sw):
             continue
-        if len(ref_sw) and ref_sw.median():
-            switches.loc[i, 'switched_over_reference'] = sw.median() / ref_sw.median()
-        way = mean_direction(row, c, ref_cond)
         if len(ref_sw) < 2:
             said.append(f"{c} vs {ref_cond}: the condition means differ in sign in {row['switched_mean_sign_all']:.1%} of "
-                        f"bins{way}; fewer than two {ref_cond} samples of other units read the samples' own variation, so "
+                        f"bins; fewer than two {ref_cond} samples of other units read the samples' own variation, so "
                         f"a split-half floor (compartment_split_half) is the only floor for this share")
             continue
         said.append(
-            f"{c} vs {ref_cond}: the condition means differ in sign in {row['switched_mean_sign_all']:.1%} of bins{way}; per "
+            f"{c} vs {ref_cond}: the condition means differ in sign in {row['switched_mean_sign_all']:.1%} of bins; per "
             f"sample against the {ref_cond} samples of other units, another sign in median {sw.median():.1%} of bins for "
             f"{c} ({len(sw)}) and {ref_sw.median():.1%} among the {ref_cond} samples ({len(ref_sw)}, their own variation): "
-            f"the share is switching between the conditions only as far as {c} exceeds that. Which way, (A->B - B->A) / "
-            f"bins: {c} {dr.median():+.2%}, {ref_cond} {ref_dir.median():+.2%}. compare on by_sample "
-            f"mean_switched_to_reference and direction_to_reference tests both")
+            f"net direction (A->B - B->A) / bins: {c} {dr.median():+.2%}, {ref_cond} {ref_dir.median():+.2%}. "
+            f"These ranges describe the shared-reference scores.")
     return said
 
 

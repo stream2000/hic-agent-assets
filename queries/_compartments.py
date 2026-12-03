@@ -313,7 +313,12 @@ def design_text(rows, comparisons, ref, cond, keys):
     units = {c: len({r['unit'] for r in rows if r['condition'] == c}) for c in (ref, cond)}
     r0 = next((x for x in (_prim(comparisons.get(k), cond) for k in keys) if x), {})
     head = f'{ref} {units[ref]} and {cond} {units[cond]} units' + (f' ({r0["p_counts"]})' if r0.get('p_counts') else '')
+    if not r0:
+        return head + '. Biological-unit label exchange is reported separately where the design permits it.'
     if _f(r0.get('p')) is None:
+        floor = _f(r0.get('p_floor'))
+        if floor is not None:
+            head += f' (minimum two-sided p allowed by the design {floor:.3g})'
         return head + ': values, no test over units' + (
             '; one map a condition: chromosome draws and split halves are within-map evidence, not replicates'
             if max(units.values()) == 1 else '') + '.'
@@ -321,95 +326,48 @@ def design_text(rows, comparisons, ref, cond, keys):
 
 
 # ---------------------------------------------------------------------------------------------- switch counts
-# A direction of switch counts stands only where chromosome draws of the switched bins set A->B and B->A apart from
-# equal (hicrun.blocks.share_interval); bins of one chromosome are no independent units (recorded runs varied 9.5 to 232
-# times more than a binomial allows), so the binomial of the two counts is a description beside it.
-
-def mean_switches(conc, ref, cond, threshold=None):
-    """(A->B, B->A, {chromosome: [A->B, B->A]}, A bins, B bins) on the condition means of E1 (consensus_bins.tsv
-    mean_E1_*): every bin with a mean in both conditions; a bin starts A (B) on the reference mean. With `threshold`
-    only the switches whose |delta E1| is over it count (the large changes). None without it."""
-    path = _table(conc, 'consensus_bins')
-    rows = _read(path) if path else []
-    a, b = f'mean_E1_{ref}', f'mean_E1_{cond}'
-    if not rows or a not in rows[0] or b not in rows[0]:
-        return None
-    ab = ba = na = nb = 0
-    blocks = {}
-    for r in rows:
-        if str(r.get('primary_part', 'true')).lower() == 'false':
-            continue
-        x, y = _f(r[a]), _f(r[b])
-        if not x or not y:
-            continue
-        big = threshold is None or abs(y - x) > threshold
-        if x > 0:
-            na += 1
-            if y < 0 and big:
-                ab += 1
-                blocks.setdefault(r['chrom'], [0, 0])[0] += 1
-        else:
-            nb += 1
-            if y > 0 and big:
-                ba += 1
-                blocks.setdefault(r['chrom'], [0, 0])[1] += 1
-    return ab, ba, blocks, na, nb
-
-
-def large_threshold(conc, cond):
-    """The large-change cut of e1_concordance for `cond` (consensus_switches threshold_large) with its two sd
-    multiples, or None."""
+def consensus_switch(conc, ref, cond):
     path = _table(conc, 'consensus_switches')
-    row = next((r for r in _read(path) if r.get('condition') == cond), {}) if path else {}
-    t = _f(row.get('threshold_large'))
-    return (t, _f(row.get('threshold_large_sd_reference')), _f(row.get('threshold_large_sd_delta'))) if t else None
+    return next((r for r in _read(path) if r['condition'] == cond and r['reference_condition'] == ref), None) if path else None
+
+
+def direction_text(row, prefix):
+    ab, ba = (int(row[f'n_{prefix}_{way}']) for way in ('A_to_B', 'B_to_A'))
+    head = f'{ab:,} / {ba:,}'
+    if not ab + ba:
+        return f'{head} (no switch)', None
+    head += f', A->B share {ab / (ab + ba):.1%}'
+    n = int(row[f'{prefix}_switch_chroms'])
+    lo, hi = (_f(row[f'{prefix}_share_{end}']) for end in ('low', 'high'))
+    if lo is None or hi is None:
+        return f'{head}, direction unresolved ({n} chromosomes with switches; no interval)', None
+    sign = 'A->B more' if lo > 0.5 else 'B->A more' if hi < 0.5 else None
+    return f'{head}, {sign or "direction unresolved"} (95% interval {lo:.1%} to {hi:.1%}, {n} chromosomes)', sign
 
 
 def direction_records(s, section):
-    """(readings, forks) of the switch direction: every sign change of the condition means and, beside it, the large
-    changes (|delta E1| over e1_concordance's threshold_large); an open fork only when the two go opposite ways (a
-    direction lost or gained in one of them shows in the counts)."""
-    m = mean_switches(s['conc'], s['ref'], s['cond'])
-    if m is None:
+    """Switch directions and their chromosome intervals from e1_concordance."""
+    row = consensus_switch(s['conc'], s['ref'], s['cond'])
+    if row is None:
         return [], []
-    R = [hicpage.reading('switch direction (A->B / B->A)', dir_text(*m[:3]), section=section)]
-    cut = large_threshold(s['conc'], s['cond'])
+    table = 'consensus_switches.tsv of e1_concordance'
+    main, main_side = direction_text(row, 'mean')
+    R = [hicpage.reading('switch direction (A->B / B->A)', main, section=section, table=table)]
+    cut = _f(row['threshold_large'])
     if cut is None:
         return R, []
-    large = mean_switches(s['conc'], s['ref'], s['cond'], threshold=cut[0])
-    what = (f'|delta E1| over {_fmt(cut[0], 3)} ({_fmt(cut[1], 2)} sd of the {s["ref"]} mean, {_fmt(cut[2], 2)} sd of '
-            'delta)')
-    R.append(hicpage.reading('switch direction, large changes', dir_text(*large[:3]), what, section=section,
-                             table='consensus_switches.tsv of e1_concordance (large_by_chrom)'))
-    every, big = side(*m[:3]), side(*large[:3])
-    if 'more' not in every or 'more' not in big or every == big:
+    large, large_side = direction_text(row, 'large')
+    what = (f'|delta E1| over {cut:.3g} ({_fmt(row["threshold_large_sd_reference"], 2)} sd of the {s["ref"]} mean, '
+            f'{_fmt(row["threshold_large_sd_delta"], 2)} sd of delta)')
+    R.append(hicpage.reading('switch direction, large changes', large, what, section=section, table=table))
+    if not main_side or not large_side or main_side == large_side:
         return R, []
     return R, [hicpage.fork('every sign change of the condition means, or the large changes', 'switch direction',
-                            [('every sign change', dir_text(*m[:3]), every), (f'large changes ({what})',
-                                                                              dir_text(*large[:3]), big)],
+                            [('every sign change', main, main_side), (f'large changes ({what})', large, large_side)],
                             status='open', section=section, key='switching:large changes',
                             choose_by='small sign changes near E1 0 can lean one way from a drift every replicate '
                                       'shares; a magnitude cut removes it, and its cut is data-relative, no general '
                                       'unit')]
-
-
-def side(ab, ba, blocks):
-    """'A->B more' / 'B->A more' where chromosome draws set the counts apart from equal, else 'no direction'."""
-    got = hicblocks.share_interval({c: tuple(v) for c, v in (blocks or {}).items()}) if blocks else None
-    if got is None or got[0] <= 0.5 <= got[1]:
-        return 'no direction'
-    return 'A->B more' if ab > ba else 'B->A more'
-
-
-def dir_text(ab, ba, blocks):
-    """'446 / 454, no direction (A->B share 0.45-0.55 over 22 chromosomes; binomial p 0.82, bins as independent)'."""
-    if not (ab or ba):
-        return f'{ab:,} / {ba:,} (no switch)'
-    got = hicblocks.share_interval({c: tuple(v) for c, v in (blocks or {}).items()}) if blocks else None
-    p = hicresult.binomial_p(ab, ba)
-    ev = f'A->B share {got[0]:.2f}-{got[1]:.2f} over {got[2]} chromosomes' if got else 'fewer than 3 chromosomes switch'
-    return (f'{ab:,} / {ba:,}, {side(ab, ba, blocks)} ({ev}' + (f'; binomial p {p:.2g}, bins as independent'
-                                                                if p is not None else '') + ')')
 
 
 # ------------------------------------------------------------------------------------------------- the A/B axis
@@ -497,7 +455,7 @@ def r_groups(conc, ref, cond):
 def switching_records(s, rows, comparisons, fixed=None):
     """(readings, section) of the switching: retention by starting class and the switched share on the condition means
     (with one sample a condition, its sign), the ruler of libraries of one unit, the criterion against the reference
-    samples (compare), the label exchange, where the switches sit, the switches every sample shows, the E1 r, the split
+    samples, the label exchange, where the switches sit, the switches every sample shows, the E1 r, the split
     halves against chance, the scoped switching (regions=, min_delta=). A condition whose E1 shares too little with the
     reference (r gate) reads no switches: its E1 r, what its own E1 holds (own_segregation, the held-out strength), and
     the strength on the reference's fixed classes (`fixed`: the comparison of that strength)."""
@@ -526,31 +484,39 @@ def switching_records(s, rows, comparisons, fixed=None):
                                       'that track): how much of the reference pattern the condition keeps')
         add('E1 r per chromosome (median)', r_groups(conc, ref, cond), table='pairs.tsv of e1_concordance')
         return R, sec
-    m = mean_switches(conc, ref, cond)
-    if m is not None:
-        ab, ba, _, na, nb = m
+    cs = consensus_switch(conc, ref, cond)
+    if cs is not None:
+        ab, ba, na, nb = (int(cs[k]) for k in ('n_mean_A_to_B', 'n_mean_B_to_A', 'n_mean_A', 'n_mean_B'))
         add('A stay A / B stay B', f'{_pct(1 - ab / na if na else None)} of {na:,} ({ab:,} A->B) / '
                                    f'{_pct(1 - ba / nb if nb else None)} of {nb:,} ({ba:,} B->A)')
         add('switched, all bins', f'{_pct((ab + ba) / (na + nb) if na + nb else None)} ({ab + ba:,} of {na + nb:,})',
             'at chance on split halves (Problems)' if s['at_chance'] else '')
     for label, value, against in ruler_rows(conc, ref, cond):
         add(label, value, against, table='pairs.tsv of e1_concordance')
-    c = comparisons.get('switched_to_ref_samples')
     mine = [_f(r.get('switched_to_ref_samples')) for r in rows if r['condition'] == cond]
     own = [_f(r.get('switched_to_ref_samples')) for r in rows if r['condition'] == ref]
     if any(v is not None for v in mine):
         add(f'switched against each {ref} map (criterion)', f'{cond} {_rng(mine)} vs {ref} among themselves {_rng(own)}',
-            f'diff {_diff(c, cond)}, {_p(c, cond)}' if _p(c, cond) else '', table='values.tsv')
+            table='values.tsv')
         d = [_f(r.get('direction_to_ref_samples')) for r in rows if r['condition'] == cond]
-        dc = comparisons.get('direction_to_ref_samples')
         add('direction per sample, (A->B - B->A) / bins', f'{cond} {_rng(d, lambda x: f"{100 * x:+.2f}%")}',
-            f'{_p(dc, cond)}' if _p(dc, cond) else '', table='values.tsv')
+            table='values.tsv')
     path = _table(conc, 'label_exchange')
-    x = next((r for r in _read(path) if r.get('condition') == cond), None) if path else None
+    x = next((r for r in _read(path) if r['condition'] == cond), None) if path else None
     if x:
-        add(f'condition labels exchanged within {x["units_exchanged"]} units',
-            f'{_pct(x.get("switched_share"))} vs null median {_pct(x.get("null_median_share"))}, p '
-            f'{_fmt(x.get("p_share"), 3)}; direction {_signed(x.get("direction"))}, p {_fmt(x.get("p_direction"), 3)}',
+        labels = int(x['labelings'])
+        if x['exact'].lower() == 'true':
+            method = f'{labels:,} exact labelings ({int(x["labelings_distinct"]):,} after grouping complements)'
+            floor_share = f'exact minimum p {_fmt(x["smallest_p_share"], 3)}'
+            floor_direction = f'exact minimum p {_fmt(x["smallest_p_direction"], 3)}'
+        else:
+            method = f'{labels - 1:,} Monte Carlo draws plus the observed labeling'
+            floor_share = floor_direction = f'Monte Carlo resolution {1 / labels:.3g}'
+        add(f'condition labels exchanged within {x["units_exchanged"]} biological units',
+            f'share {_pct(x["switched_share"])} vs exchanged median {_pct(x["null_median_share"])}, '
+            f'one-sided p {_fmt(x["p_share"], 3)} ({floor_share}); net direction {_signed(x["direction"])}, '
+            f'two-sided p {_fmt(x["p_direction"], 3)} ({floor_direction})',
+            note=f'Library-weighted condition means, {method}. Units: {x["units"]}.',
             table='label_exchange.tsv')
     path = _table(conc, 'switching_by_strength')
     q = [y for y in _read(path) if y.get('condition') == cond] if path else []
@@ -558,15 +524,10 @@ def switching_records(s, rows, comparisons, fixed=None):
         add(f'switched in the weakest / strongest fifth of {ref} abs(E1)',
             f'{_pct(q[0].get("switched_mean_sign"))} / {_pct(q[-1].get("switched_mean_sign"))}',
             table='switching_by_strength.tsv')
-    path = _table(conc, 'consensus_switches')
-    cs = next((r for r in _read(path) if r.get('condition') == cond), None) if path else None
     if cs and not single:
         add('switches every sample shows', f'{_pct(cs.get("switched_consistent"))} of '
             f'{_fmt(cs.get("consistent_bins"), 9)} bins', 'a subset that tightens with the number of samples')
-    add('E1 r per chromosome (median)', r_groups(conc, ref, cond),
-        f'mean r with {ref}: diff {_diff(comparisons.get("r_to_ref_samples"), cond)}, '
-        f'{_p(comparisons.get("r_to_ref_samples"), cond)}' if _p(comparisons.get('r_to_ref_samples'), cond) else '',
-        table='pairs.tsv, by_chrom.tsv of e1_concordance')
+    add('E1 r per chromosome (median)', r_groups(conc, ref, cond), table='pairs.tsv, by_chrom.tsv of e1_concordance')
     path = _table(conc, 'split_switching')
     for y in (_read(path) if path else []):
         if y.get('condition') != cond:
@@ -947,8 +908,7 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
     R, _ = others_records(s)
     readings += R
     readings += parts_records(s)
-    keys = ('strength_pooled', 'segregation_pooled', 'switched_to_ref_samples') if segregation else \
-        ('r_to_ref_samples', 'switched_to_ref_samples', 'direction_to_ref_samples')
+    keys = ('strength_pooled', 'segregation_pooled') if segregation else ('strength_baseline',)
     detail = ['## Per-sample values', '', f'{folder / "values.tsv"} (one row per sample; the steps\' result files in '
               'steps.tsv)', '']
     return hic.QueryResult(name, folder, results, gates=gates, readings=readings, forks=forks,

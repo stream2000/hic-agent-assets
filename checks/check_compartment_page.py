@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 
 from hicrun import page as hicpage
+from _fixture import np
+from concordance import switch_direction
 
 root = Path(sys.argv[1])
 here = Path(__file__).resolve().parent
@@ -57,6 +59,15 @@ class S:
         self.name, self.condition, self.unit, self.pair_with = name, cond, name, None
 
 
+def direction_fields(bins, threshold=None):
+    ref, cond, chrom = (np.array([r[k] for r in bins]) for k in (f'mean_E1_{REF}', f'mean_E1_{COND}', 'chrom'))
+    flip = (ref > 0) != (cond > 0)
+    counts = switch_direction(ref, flip, chrom, 'mean')
+    if threshold is not None:
+        counts.update(switch_direction(ref, flip & (np.abs(cond - ref) > threshold), chrom, 'large'))
+    return counts
+
+
 def concordance(name, ab, ba, n=1000, regions='', left=0, pairs=None, problems=()):
     """A concordance step: condition means of E1 on 2n bins (n A, n B on the reference) with `ab` A->B and `ba` B->A
     switches dealt over eight chromosomes in turn; `left` bins of `regions` left out of the condition comparison."""
@@ -69,8 +80,10 @@ def concordance(name, ab, ba, n=1000, regions='', left=0, pairs=None, problems=(
             'mean_switched_to_reference': 0.1}
     rows = [{'sample': 'ko0', **base}]
     tables = {'consensus_bins': write(root / f'{name}_bins.tsv', bins),
-              'consensus_switches': write(root / f'{name}_cs.tsv', [{'condition': COND, 'bins_left_out': left,
-                                                                     'regions_left_out': regions}])}
+              'consensus_switches': write(root / f'{name}_cs.tsv', [{
+                  'condition': COND, 'reference_condition': REF, 'bins_left_out': left, 'regions_left_out': regions,
+                  'n_mean_A': n, 'n_mean_B': n, 'threshold_large': '', 'switched_consistent': (ab + ba) / (2 * n),
+                  'consistent_bins': 2 * n, **direction_fields(bins)}])}
     if pairs:
         tables['pairs'] = write(root / f'{name}_pairs.tsv', pairs)
     return Result(tables, rows, problems)
@@ -81,11 +94,6 @@ def state(main, n_cond=3, collapsed=(), others=(), e1=None):
     return dict(ref=REF, cond=COND, others=list(others), conc=main, ok=cond_s, ref_s=[S('c0', REF)], cond_s=cond_s,
                 collapsed=list(collapsed), at_chance=[], e1=e1 or Result({}))
 
-
-# the direction: chromosome draws only
-spread = lambda ab, ba: {c: [ab // 8 + (i < ab % 8), ba // 8 + (i < ba % 8)] for i, c in enumerate(CHROMS)}
-assert cc.side(5, 2, spread(5, 2)) == 'A->B more' and cc.hicresult.binomial_p(5, 2) > 0.4
-assert cc.side(60, 23, {'chr1': [60, 2], **{c: [0, 3] for c in CHROMS[1:]}}) == 'no direction'
 
 # 1. regions where the compared maps' axes are different structures: one reading with the regions and the bins lost
 s = state(concordance('m1', 60, 20, regions='chr10_p; chr10_q', left=618))
@@ -107,9 +115,9 @@ def directions(name, big_ba):
             a, b = -1.0, (1.0 if i < 800 + big_ba else -1.0)
         bins.append({'chrom': c, 'start': i, 'end': i + 1, f'mean_E1_{REF}': a, f'mean_E1_{COND}': b})
     return Result({'consensus_bins': write(root / f'{name}_bins.tsv', bins),
-                   'consensus_switches': write(root / f'{name}_cs.tsv', [{'condition': COND, 'threshold_large': 0.5,
-                                                                         'threshold_large_sd_reference': 1.1,
-                                                                         'threshold_large_sd_delta': 3.0}])})
+                   'consensus_switches': write(root / f'{name}_cs.tsv', [{'condition': COND, 'reference_condition': REF, 'threshold_large': 0.5,
+                       'threshold_large_sd_reference': 1.1, 'threshold_large_sd_delta': 3.0,
+                       **direction_fields(bins, 0.5)}])})
 R, F = cc.direction_records(state(directions('d1', 200)), 's')
 assert len(R) == 2 and [f['key'] for f in F] == ['switching:large changes'] and F[0]['status'] == 'open', (R, F)
 R, F = cc.direction_records(state(directions('d2', 0)), 's')       # no large change: a direction lost, no fork

@@ -10,7 +10,7 @@ mode by_compartment (per sample): inputs track (the sample's E1 table, or any cl
   classes sign: A = track_column > 0 vs B < 0. classes labels: the label in track_column; each label vs all others.
   Beside the per-gene test, the same classes over bins (bin_* columns): each classified bin of the track holds the sum
   of the values of the genes whose TSS it contains (0 where none has a value), so the bin reading carries gene
-  density; bin_median_difference, bin_mean_difference, bin_auc and bin_p (Mann-Whitney over bins), and
+  density; bin_median_difference, bin_mean_difference, bin_auc and the spatial reading over bins, and
   bin_genes_per_bin_a/b (mean genes with a value per classified bin of each class).
 mode by_switch (group): inputs tracks (per-sample E1 tables with their conditions), genes, values (optional);
   params reference, condition. Each condition's complete-replicate mean E1 (a bin missing in any member has no mean);
@@ -24,7 +24,7 @@ mode by_switch (group): inputs tracks (per-sample E1 tables with their condition
 Spatial reading (_spatial.py, permutation=circular_shift): per test row, p_perm = the same auc against permutations
 circular shifts of the class track along each chromosome (genes keep their positions and values; each gene reads the
 class of the rotated bin it sits in), and the 95 % interval of median_difference and auc from resampling chromosome
-arms (bootstrap_blocks; whole chromosomes where the assembly has no arms table). Seeded by seed.
+blocks (whole chromosomes by default). Seeded by seed.
 Outputs: tests.tsv, gene_classes.tsv (every gene with its bin, class and value)."""
 import numpy as np
 import pandas as pd
@@ -59,33 +59,42 @@ def consensus_class(frame):
     return np.where(ok & pos, 'A', np.where(ok & neg, 'B', None)).astype(object)
 
 
-def spatial(g, bins, tests, p, references, notes):
+def spatial(g, bins, tests, p, references, notes, bin_values=None):
     """Add the spatial reading to each test row: g = genes with chrom, tss, value, class, _row (row of `bins`);
     bins = the class track in genome order with a 'class' column."""
     if p.get('permutation', 'circular_shift') == 'none':
         notes.append('permutation=none: no circular-shift p or block interval; p counts genes as independent')
         return tests, {}
     dense = dense_grid(bins.chrom, bins.start, bins.end)
+    bin_row = np.arange(len(bins))
+    arms = references.get('arms') if p.get('bootstrap_blocks', 'chrom') == 'arms' else None
     gene_row, labels = g._row.to_numpy(int), bins['class'].to_numpy(object)
     if dense is not None:                       # rotate the genome's bin grid: bins absent from the table move too
-        grid, row_of = dense
+        grid, bin_row = dense
         labels = np.full(len(grid), None, dtype=object)
-        labels[row_of] = bins['class'].to_numpy(object)
-        gene_row = np.where(gene_row >= 0, row_of[np.maximum(gene_row, 0)], -1)
+        labels[bin_row] = bins['class'].to_numpy(object)
+        gene_row = np.where(gene_row >= 0, bin_row[np.maximum(gene_row, 0)], -1)
         rotation = Rotation(grid.chrom, grid.start)
     else:
         rotation = Rotation(bins.chrom.astype(str), bins.start)
         notes.append('the class table has rows of uneven width: the shift moves whole rows (segments), not bp')
-    arms = references.get('arms') if p.get('bootstrap_blocks', 'arms') == 'arms' else None
-    block, names, kind = arm_blocks(g.chrom, g.tss, arms, notes)
+    block, _, kind = arm_blocks(g.chrom, g.tss, arms, notes)
+    if bin_values is not None:
+        bin_block, _, _ = arm_blocks(bins.chrom, bins.start, arms)
     draws, seed = int(p['permutations']), int(p['seed'])
     rows = []
     for row in tests:
         b = '__rest__' if row['class_b'] == 'all other classes' else row['class_b']
         extra = class_reading(g.value.to_numpy(float), gene_row, labels, rotation, block, row['class_a'], b,
                               draws=draws, seed=seed)
+        if bin_values is not None:
+            bin_extra = class_reading(bin_values, bin_row, labels, rotation, bin_block, row['class_a'], b,
+                                      draws=draws, seed=seed)
+            extra.update({f'bin_{key}': value for key, value in bin_extra.items()})
         rows.append({**row, **extra})
     notes.append(headline('class track rotated, genes fixed', draws, kind, unit='genes'))
+    if bin_values is not None:
+        notes.append('Bin sums have their own circular-shift test and chromosome-block intervals. These are spatial readings.')
     what = lambda r: f"{r['class_a']} vs {r['class_b']}"
     notes.extend(off_centre(rows, what))
     out = {'permutation': 'circular shift of the class track along each chromosome (bins rotated, genes fixed)',
@@ -101,7 +110,7 @@ def bin_reading(g, track, rows):
     beside it the mean number of genes (TSSs with a value) per classified bin of each class."""
     v = g.loc[np.isfinite(g.value.to_numpy(float))]
     by_bin = v.value.groupby([v.chrom.astype(str), v.bin_start.astype(np.int64)])
-    bins = track.loc[track['class'].notna(), ['chrom', 'start', 'class']].copy()
+    bins = track[['chrom', 'start', 'class']].copy()
     key = pd.MultiIndex.from_arrays([bins.chrom.astype(str), bins.start.astype(np.int64)])
     bins['value'] = by_bin.sum().reindex(key).fillna(0.0).to_numpy()
     genes = by_bin.size().reindex(key).fillna(0).to_numpy()
@@ -111,12 +120,12 @@ def bin_reading(g, track, rows):
         b = '__rest__' if row['class_b'] == 'all other classes' else row['class_b']
         t = class_test(bins, row['class_a'], b)
         in_a = cls == row['class_a']
-        in_b = ~in_a if b == '__rest__' else cls == b
+        in_b = (pd.notna(cls) & ~in_a) if b == '__rest__' else cls == b
         out.append({**row, 'bin_n_a': t['n_a'], 'bin_n_b': t['n_b'],
-                    **{f'bin_{k}': t.get(k, np.nan) for k in ('median_difference', 'mean_difference', 'auc', 'p')},
+                    **{f'bin_{k}': t.get(k, np.nan) for k in ('median_difference', 'mean_difference', 'auc')},
                     'bin_genes_per_bin_a': float(genes[in_a].mean()) if in_a.any() else np.nan,
                     'bin_genes_per_bin_b': float(genes[in_b].mean()) if in_b.any() else np.nan})
-    return out
+    return out, bins.value.to_numpy(float)
 
 
 def between_stable(switched, stable_a, stable_b):
@@ -143,6 +152,7 @@ def main():
     genes = gene_values(genes, job['inputs'].get('values'), p['value_column'], p['id_column'])
     col = p['track_column']
     facts, notes = {'genes': len(genes), 'genes_with_value': int(genes.value.notna().sum())}, []
+    bin_values = None
     if p['mode'] == 'by_compartment':
         track = read_track(job['inputs']['track'], col)
         track = track.drop_duplicates(KEY).sort_values(['chrom', 'start'], kind='stable').reset_index(drop=True)
@@ -156,7 +166,7 @@ def main():
         else:
             labels = sorted(x for x in g['class'].dropna().unique())
             rows = [class_test(g, lab, '__rest__') for lab in labels]
-        rows = bin_reading(g, track, rows)
+        rows, bin_values = bin_reading(g, track, rows)
     elif p['mode'] == 'by_switch':
         ref, cond = p['reference'], p['condition']
         frames = {}
@@ -226,7 +236,7 @@ def main():
         raise ValueError(f'mode is by_compartment or by_switch, got {p["mode"]!r}')
     track_table = track if p['mode'] == 'by_compartment' else bins
     g['_row'] = track_rows(g, track_table)
-    rows, spatial_facts = spatial(g, track_table, rows, p, job.get('references') or {}, notes)
+    rows, spatial_facts = spatial(g, track_table, rows, p, job.get('references') or {}, notes, bin_values)
     facts.update(spatial_facts)
     pd.DataFrame(rows).to_csv(out / 'tests.tsv', sep='\t', index=False, float_format='%.10g')
     keep = [c for c in ['chrom', 'tss', 'strand', p['id_column'], 'gene_name', 'bin_start', 'class', 'value',
