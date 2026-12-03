@@ -165,13 +165,18 @@ def large_switches(ref, con, ms, flip, chrom):
             **switch_direction(ref, flip, eligible, chrom, 'large')}
 
 
+def condition_mean(wide, members):
+    tracks = wide[members]
+    return tracks.where(tracks != 0).mean(axis=1, skipna=False).to_numpy(float)
+
+
 def consensus_tables(wide, groups, ref_cond):
     """(bins, switches, by_strength, single) for every condition against ref_cond (see the module docstring)."""
     conds = sorted(set(groups.values()), key=lambda c: (c != ref_cond, c))
     chrom = wide.index.get_level_values('chrom').to_numpy(str)
     members = {c: [l for l in wide.columns if groups[l] == c] for c in conds}
     cls = {c: consensus(wide[members[c]].to_numpy(float)) for c in conds}
-    mean = {c: wide[members[c]].where(wide[members[c]] != 0).mean(axis=1, skipna=False).to_numpy(float) for c in conds}
+    mean = {c: condition_mean(wide, members[c]) for c in conds}
     bins = wide.index.to_frame(index=False)
     for c in conds:
         bins[f'class_{c}'] = cls[c]
@@ -279,14 +284,14 @@ def bin_regions(have, regions_of):
 
 
 def axis_match(arr, raw, labels, groups, chrom, start, regions_of):
-    """(axis_match.tsv rows, {(a, b): bins of the regions where the pair's axes are different structures}; see the
-    module docstring), (None, {}) when fewer than two tracks carry their leading vectors and their regions. A map's
+    """Axis comparison rows, pairwise exclusion masks and region label per bin. Returns empty results when fewer
+    than two tracks carry their leading vectors and their regions. A map's
     vector in a region is the one its axis is on most of the region's bins, and every region gives the signed Pearson r
     of each leading vector of one map with each of the other (r_E<i>_E<j>: map a's E<i>_raw against map b's E<j>_raw,
     as written)."""
     have = [l for l in labels if raw.get(l) and l in regions_of]
     if len(have) < 2:
-        return None, {}
+        return None, {}, None
     width = int(np.median(np.diff(np.unique(start)))) if len(np.unique(start)) > 1 else 0
     vectors = {l: bin_vectors(arr[l], raw[l]) for l in have}
     region = bin_regions(have, regions_of)
@@ -332,7 +337,7 @@ def axis_match(arr, raw, labels, groups, chrom, start, regions_of):
             masks[(a, b)] = masks[(b, a)] = np.isin(region, flagged)
     return pd.DataFrame(rows, columns=['sample_a', 'condition_a', 'sample_b', 'condition_b', 'region', 'chrom', 'start',
                                        'end', 'n', 'vector_a', 'vector_b', 'pearson', 'n_switched', 'frac_switched',
-                                       *rcols, 'other_structure', 'other_structure_by']), masks
+                                       *rcols, 'other_structure', 'other_structure_by']), masks, region
 
 
 def other_structure(va, vb, r_axes, rtab, a, b):
@@ -572,7 +577,7 @@ def scoped_switching(wide, groups, ref_cond, intervals, min_delta, consensus_swi
     means = {}
     for c in dict.fromkeys(groups.values()):
         cols = [l for l in wide.columns if groups[l] == c]
-        means[c] = wide[cols].where(wide[cols] != 0).mean(axis=1, skipna=False).to_numpy(float)
+        means[c] = condition_mean(wide, cols)
     inside, members = interval_mask(wide.index, intervals) if intervals is not None else (None, [])
     genome = consensus_switches.set_index('condition')
     rows, per = [], []
@@ -944,7 +949,7 @@ def main():
     # which vector each axis is per pair and region, the signed r of every vector pair, and the regions where two maps'
     # axes are different structures: those bins are left out of every reading of that pair, and of the comparison of
     # the two conditions (they set one structure against another, not a switch)
-    match, drop = axis_match(arr, raw, labels, groups, chrom, wide.index.get_level_values('start').to_numpy(np.int64),
+    match, drop, region = axis_match(arr, raw, labels, groups, chrom, wide.index.get_level_values('start').to_numpy(np.int64),
                              regions_of)
 
     parts = chromosome_parts(chroms)
@@ -1096,18 +1101,18 @@ def main():
             rows.append(row)
         # per other condition, the bins left out of its comparison with the reference: those of a region where a map
         # of it and a reference map have axes of different structures; every sample of the condition is empty there
-        cdrop, cregions = {}, {}
+        cdrop = {}
         for (a, b), m in drop.items():
             if groups[b] == ref_cond and groups[a] != ref_cond:
                 cdrop[groups[a]] = cdrop.get(groups[a], np.zeros(len(chrom), bool)) | m
-        if match is not None:
-            for x in match[match.other_structure == True].itertuples():  # noqa: E712
-                for c in {x.condition_a, x.condition_b} - {ref_cond}:
-                    if ref_cond in (x.condition_a, x.condition_b):
-                        cregions.setdefault(c, set()).add(x.region)
         compared = wide.copy()
+        excluded = {}
+        ref_mean = condition_mean(wide, members) if cdrop else None
         for c, m in cdrop.items():
-            compared.loc[m, [l for l in labels if groups[l] == c]] = np.nan
+            cols = [l for l in labels if groups[l] == c]
+            affected = m & primary_mask & valid(ref_mean, condition_mean(wide, cols))
+            excluded[c] = (int(affected.sum()), '; '.join(sorted(set(region[affected]))))
+            compared.loc[m, cols] = np.nan
         split_said = split_switching(job, groups, units, strata, labels, members, rows, out, tables, cdrop, wide.index, primary_mask)
         held = read_heldout(job['inputs'].get('split_summary'))
         for r in rows:
@@ -1147,9 +1152,7 @@ def main():
                                        for name, one in summaries.items()], ignore_index=True)
             part_switches.to_csv(out / 'switching_by_part.tsv', sep='\t', index=False, float_format='%.6g')
             tables['switching_by_part'] = out / 'switching_by_part.tsv'
-            switches['bins_left_out'] = [int((cdrop[c] & primary_mask).sum()) if c in cdrop else 0 for c in switches.condition]
-            switches['regions_left_out'] = ['; '.join(sorted(cregions.get(c, ()))) if n else ''
-                                            for c, n in zip(switches.condition, switches.bins_left_out)]
+            switches[['bins_left_out', 'regions_left_out']] = [excluded.get(c, (0, '')) for c in switches.condition]
             said = switching_criterion(rows, switches, ref_cond)
             cbins.to_csv(out / 'consensus_bins.tsv', sep='\t', index=False, float_format='%.6g')
             switches.to_csv(out / 'consensus_switches.tsv', sep='\t', index=False, float_format='%.6g')
