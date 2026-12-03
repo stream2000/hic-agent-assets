@@ -9,12 +9,12 @@ says: >-
   between them). It reports the retention of each starting class on the condition means of E1, the libraries of one unit
   as the ruler, the criterion on these data (each sample against the reference samples' own variation, tested over the
   design), the switches every sample shows, the switches on both split halves against chance for single maps, the
-  switching inside and outside given regions, and the switching on the other A/B axis (gene density with genes=, else
-  GC) as one A/B axis fork.
+  switching inside and outside given regions, the switch direction, and the regions where the compared maps' axes are
+  different structures (left out of every count).
 read_first:
   - 'Every switch count carries the sign noise of bins with E1 near 0, and a count of A->B against B->A bins is no direction by itself: a direction stands only where chromosome draws of the switched bins set them apart from equal. The criterion row says whether the switching exceeds the samples'' own variation; with one map per condition the split halves (e1_concordance halves=) set the switches on both halves against chance within the reference class, and a switching at chance is a validity problem. With libraries of one unit (same_unit pairs of one condition) their r and switched share are the ruler a pair of conditions is read against.'
   - 'Where E1 of the condition no longer follows the reference (Cohen''s kappa of the A/B labels at most 0.40: e1_concordance), its sign changes read the loss of the pattern, not switches: no switching is read, and the saddle strength on the reference''s fixed classes says how much of the reference pattern the condition keeps.'
-  - 'Where another leading vector follows gene density (genes=) or GC better than E1 in a region, the A/B axis fork gives the switching on E1 and on the other axis, each branch with its conclusion. Where the other axis compares the more alike vectors of the compared maps in every map, E1 fails there (a validity problem) and the fork is open; where E1 does in every map and the conclusion moves, the fork is settled on E1 with the reason (the other axis sets orthogonal vectors against each other there); where the conclusion does not move, agree.'
+  - 'Where the axes of two compared maps are different structures in a region (their r squared under 0.5 while one map''s axis follows another leading vector of the other map with r squared over 0.5; e1_concordance), the region is left out of every count, and the page names it in one line with the bins it took out. No second axis is run: whether each map''s own axis is a checkerboard is compartment_eigenvector''s problem (regions whose axis is not a checkerboard).'
   - 'regions= (a BED) and min_delta= read the condition-mean switching inside and outside the intervals, and only the bins whose E1 moves by at least min_delta (scoped_switching.tsv): a read-through or targeted switch is read there, not on the genome-wide share.'
   - 'A chromosome the question compares is no draw of one genome: homolog contigs of a phased map (registry contig_base: chrXmat and chrXpat) and a sex chromosome beside the autosomes are read apart in the parts section; the genome-wide readings pool them, and a problem says so.'
 readings_by_section:             # per section of the decision page (its heading starts with the name: _compartments.SECTIONS)
@@ -26,8 +26,6 @@ readings_by_section:             # per section of the decision page (its heading
       - {step: concordance, table: consensus_switches, column: switched_consistent, answers: 'Another question: the switches every sample shows; the rule tightens with the number of samples, so a small share is no absence of switching'}
       - {step: concordance, table: split_switching, column: n_same_way, also: [expected_same_way, p_over_chance], answers: 'Another question: one map a side, the switches on both read halves against chance within the reference class'}
       - {step: concordance, table: scoped_switching, column: switched_share, also: [direction, n_A_to_B, n_B_to_A], answers: 'Another question: with regions= or min_delta=, the switching and its direction inside and outside the intervals and on bins that move by at least min_delta'}
-    beside:
-      - {step: concordance_axis, table: consensus_switches, column: A_retained, also: [B_retained], answers: 'The same retention on the other A/B axis (gene density with genes=, else GC): each region on the vector that follows it best; the A/B axis fork', differs_by: 'axis (E1 or the other axis)'}
 answers:
   - which bins switch between A and B between two conditions
   - how many A and B regions are retained between conditions
@@ -37,10 +35,10 @@ answers:
 methods: [replicates_are_the_unit, selected_on_the_same_data]
 code: compartment_switching.py
 steps:
-  - compartment_eigenvector for every sample (per arm, E1 phased by GC), and again on the other axis (axis=genes with genes=, else axis=gc)
+  - compartment_eigenvector for every sample (per arm, E1 phased by GC)
   - compartment_baseline of the reference condition (E1 of its pooled map)
   - compartment_split_half of every sample of a condition with one unit (split_half auto)
-  - e1_concordance of all samples on E1 against the reference samples and the baseline (with the split halves, regions and min_delta given), and again on the other axis
+  - e1_concordance of all samples on E1 against the reference samples and the baseline (with the split halves, regions and min_delta given)
   - compartment_profiles along `profile_chrom` (all samples, baseline on top)
   - where E1 of every condition sample no longer follows the reference (kappa gate), compartment_strength on the reference baseline's fixed classes
   - compare (condition vs reference; strata and registered pairs from the registry) on r, switching and direction against the reference samples
@@ -52,7 +50,7 @@ parameters:
   resolution: {default: 100000, level: question, source: 'the common compartment layer (cooltools eigs_cis tutorial and most compartment analyses use 100 kb)', alternatives: {250000: 'when maps are shallow and 100 kb E1 is noisy (many mixed bins between replicates)', 50000: 'when maps are deep and the question is about small compartment domains'}}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
   profile_chrom: {default: first, level: question, source: 'display only: first = the first chosen chromosome; name the one a question asks for'}
-  genes: {default: null, level: question, source: 'optional: a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand. With it the other A/B axis is gene density (axis=genes), else GC (axis=gc); E1 and every default reading unchanged'}
+  genes: {default: null, level: question, source: 'optional: a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand. With it compartment_eigenvector reports each leading vector''s Spearman rho with gene density (an anchor fact of the axis); E1 and every reading unchanged'}
   split_half:
     default: auto
     choices: [auto, all, none]

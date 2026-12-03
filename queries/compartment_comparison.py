@@ -1,6 +1,6 @@
 """compartment_comparison: both A/B compartment questions in one call (see compartment_comparison.yaml): the switching
-and the segregation on one setup (the steps they share are one job each) and one decision page (one A/B axis fork, one
-parts section). Host-side Python only: the code is the two queries' and _compartments.py's."""
+and the segregation on one setup (the steps they share are one job each) and one decision page (one line of the regions whose
+compared axes are different structures, one parts section). Host-side Python only: the code is the two queries' and _compartments.py's."""
 import importlib.util
 from pathlib import Path
 

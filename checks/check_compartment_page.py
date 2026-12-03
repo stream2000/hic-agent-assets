@@ -1,11 +1,10 @@
-"""The compartment queries' decision page records (_compartments.py: axis_records, switching_records,
-segregation_records, others_records). The A/B axis fork: each branch names its conclusion (direction, strength
-change), so branches that reach other conclusions are never agree. The other axis whose compared maps correlate more
-where they take different vectors (verdict 'other') is a validity gate of E1 and an open fork; E1 that compares the
-more alike vectors in every map settles a fork whose conclusion moves (status settled, chosen E1, why) and agrees where
-it does not; maps that differ leave it open. A condition whose E1 no longer follows the reference (e1_concordance kappa
-gate) reads no switches and no axis fork. Other conditions are placed against the reference one by one, no series.
-The libraries of one unit are named as the ruler. Stubbed steps, no maps."""
+"""The compartment queries' decision page records (_compartments.py: no_switch_gate, structure_reading,
+structure_report, switching_records, segregation_records, others_records). No second axis is run: the regions where
+the compared maps' axes are different structures (e1_concordance other_structure) are left out of every count and
+named in one reading; a map's own axis that is no checkerboard is listed in REPORT.md from axes.tsv. A condition whose
+E1 no longer follows the reference (e1_concordance kappa gate), or whose every sample switches at chance on split
+halves, reads no switches (one validity gate). Other conditions are placed against the reference one by one, no
+series. The libraries of one unit are named as the ruler. Stubbed steps, no maps."""
 import csv
 import importlib.util
 import sys
@@ -57,31 +56,32 @@ class S:
         self.name, self.condition, self.unit, self.pair_with = name, cond, name, None
 
 
-def concordance(name, ab, ba, n=1000, match=(), pairs=None, problems=()):
+def concordance(name, ab, ba, n=1000, structure=(), left=0, pairs=None, problems=()):
     """A concordance step: condition means of E1 on 2n bins (n A, n B on the reference) with `ab` A->B and `ba` B->A
-    switches dealt over eight chromosomes in turn; by_sample rows with the r where the compared maps take different
-    vectors (`match`: (sample, r on this axis's other vector, r on E1 there))."""
+    switches dealt over eight chromosomes in turn; by_sample rows with the regions where the compared maps' axes are
+    different structures (`structure`: (sample, names)), and `left` bins left out of the condition comparison."""
     bins = []
     for i in range(2 * n):
         a = 1.0 if i < n else -1.0
         b = -a if (i < ab) or (n <= i < n + ba) else a
         bins.append({'chrom': CHROMS[i % 8], 'start': i, 'end': i + 1, f'mean_E1_{REF}': a, f'mean_E1_{COND}': b})
-    rows = [{'sample': s, 'condition': COND, 'regions_other_vector': 2, 'regions_compared': 40, 'r_other_vector': r,
-             'r_other_vector_E1': r1, 'switched_other_vector': 0.1, 'switched_other_vector_E1': 0.4,
-             'mean_r_to_reference': 0.9, 'kappa_to_reference': 0.8, 'mean_switched_to_reference': 0.1}
-            for s, r, r1 in match] or [{'sample': 'ko0', 'condition': COND, 'regions_other_vector': 0, 'regions_compared': 40,
-                                        'mean_r_to_reference': 0.9, 'kappa_to_reference': 0.8,
-                                        'mean_switched_to_reference': 0.1}]
-    tables = {'consensus_bins': write(root / f'{name}_bins.tsv', bins)}
+    base = {'condition': COND, 'regions_compared': 40, 'mean_r_to_reference': 0.9, 'kappa_to_reference': 0.8,
+            'mean_switched_to_reference': 0.1}
+    rows = [{'sample': x, **base, 'regions_other_structure': 1, 'regions_other_structure_names': names,
+             'bins_other_structure': 300} for x, names in structure] or \
+        [{'sample': 'ko0', **base, 'regions_other_structure': 0, 'regions_other_structure_names': '',
+          'bins_other_structure': 0}]
+    tables = {'consensus_bins': write(root / f'{name}_bins.tsv', bins),
+              'consensus_switches': write(root / f'{name}_cs.tsv', [{'condition': COND, 'bins_left_out': left}])}
     if pairs:
         tables['pairs'] = write(root / f'{name}_pairs.tsv', pairs)
     return Result(tables, rows, problems)
 
 
-def state(main, axis, n_cond=3, collapsed=(), others=()):
+def state(main, n_cond=3, collapsed=(), others=(), e1=None):
     cond_s = [S(f'ko{i}') for i in range(n_cond)]
-    return dict(ref=REF, cond=COND, others=list(others), axis='genes', conc=main, conc_axis=axis, ok=cond_s,
-                ref_s=[S('c0', REF)], cond_s=cond_s, collapsed=list(collapsed), at_chance=[], e1_axis=Result({}))
+    return dict(ref=REF, cond=COND, others=list(others), conc=main, ok=cond_s, ref_s=[S('c0', REF)], cond_s=cond_s,
+                collapsed=list(collapsed), at_chance=[], e1=e1 or Result({}))
 
 
 # the direction: chromosome draws only; the binomial is described beside it
@@ -90,76 +90,60 @@ assert cc.side(5, 2, spread(5, 2)) == 'A->B more' and cc.hicresult.binomial_p(5,
 assert cc.side(60, 23, {'chr1': [60, 2], **{c: [0, 3] for c in CHROMS[1:]}}) == 'no direction'
 assert 'binomial p' in cc.dir_text(60, 20, spread(60, 20)) and 'bins as independent' in cc.dir_text(60, 20, spread(60, 20))
 
-strength = ('strength_own', 'strength_own_axis')
-comparisons = {'strength_own': Compared(-0.5, ci=(-0.7, -0.3)), 'strength_own_axis': Compared(-0.45, ci=(-0.6, -0.3))}
+# 1. regions where the compared maps' axes are different structures: one reading, named, with the bins left out
+s = state(concordance('m1', 60, 20, structure=[('ko0', 'ko0: chr10 against c0: a\'s axis follows b\'s E2 (r2 0.81)')],
+                      left=618))
+r = cc.structure_reading(s, 's')
+assert r is not None and 'chr10 against c0' in r['value'] and '618 bins left out of ko vs ctrl' in r['against'], r
+assert r['label'].startswith("regions where the compared maps' axes are different structures"), r
+assert cc.structure_rows(s) and cc.no_switch_gate(s) is None
+#    none: no reading
+s = state(concordance('m2', 60, 20))
+assert cc.structure_reading(s, 's') is None and cc.structure_rows(s) == []
 
-# 1. the other axis compares one pattern where the maps take different vectors: E1 fails there (validity gate), open
-s = state(concordance('m1', 60, 20), concordance('a1', 60, 20, match=[('ko0', 0.909, -0.004)]))
-fork, gate = cc.axis_records(s, comparisons, 's', strength)
-assert fork['status'] == 'open' and gate is not None and gate['kind'] == 'validity', (fork, gate)
-assert '{F:axis}' in gate['text'] and 'r -0.004' in gate['text'] and 'r 0.909' in gate['text'], gate
-assert cc.OFF_GENE_AXIS in [tuple(r) for r in fork['reads']] and cc.OTHER_VECTOR in [tuple(r) for r in fork['reads']]
-assert any(f.startswith('anchor:') for f in fork['facts']), fork['facts']
-assert any('r there higher on the gene axis than on E1 in 1 of 1' in f for f in fork['facts']), fork['facts']
-assert [b['name'] for b in fork['branches']] == ['E1 (axis used)', 'gene axis'], fork['branches']
-assert all(b['conclusion'] for b in fork['branches']), fork['branches']
-text = hicpage.page('query', 'q', 'ko vs ctrl', [gate], [], 'd', [hicpage.reading('a', '1', section='s')], [fork], [])
-assert text.splitlines()[0] == '# query q: 1 problem, 1 open fork (F1 in Result)', text
+# 2. REPORT.md: the different-structure regions per sample and each map's axes that are no checkerboard
+axes = write(root / 'axes.tsv', [{'region': 'chr10_p', 'not_checkerboard': 'True', 'minority_share': 0.04,
+                                  'axis_step_r2': 0.84},
+                                 {'region': 'chr1_p', 'not_checkerboard': 'False', 'minority_share': 0.4,
+                                  'axis_step_r2': 0.1}])
+s = state(concordance('m3', 60, 20, structure=[('ko0', 'ko0: chr10 against c0: x')]), e1=Result({'axes': axes}))
+text = '\n'.join(cc.structure_report(s))
+assert '| ko0 | 1 | 40 | 300 | ko0: chr10 against c0: x |' in text, text
+assert 'not a checkerboard (1): group chr10_p (minority share 4.0%, two-block fit 0.84)' in text, text
+text = '\n'.join(cc.structure_report(state(concordance('m4', 60, 20))))
+assert '| (none) |' in text and 'not a checkerboard (0): none' in text, text
 
-# 2. E1 compares the more alike vectors in every map and the other axis moves the direction: settled on E1, with why
-s = state(concordance('m2', 300, 100), concordance('a2', 100, 101, match=[('ko0', 0.2, 0.95)]))
-fork, gate = cc.axis_records(s, comparisons, 's', strength)
-assert fork['status'] == 'settled' and fork['chosen'] == 'E1 (axis used)' and gate is None, fork
-assert 'orthogonal' in fork['why'] and 'no direction' in fork['why'], fork['why']
-text = hicpage.page('query', 'q', 'ko vs ctrl', [], [], 'd', [hicpage.reading('a', '1', section='s')], [fork], [])
-assert hicpage.SETTLED_HEAD in text and hicpage.AGREE_HEAD not in text and 'open fork' not in text.splitlines()[0]
-#    the same conclusion on both axes: agree
-s = state(concordance('m3', 300, 100), concordance('a3', 290, 101, match=[('ko0', 0.2, 0.95)]))
-fork, _ = cc.axis_records(s, comparisons, 's', strength)
-assert fork['status'] == 'agree' and len({b['conclusion'] for b in fork['branches']}) == 1, fork
+# 3. no other axis is left anywhere in the queries
+src = Path(cc.__file__).read_text()
+assert 'axis_records' not in src and 'strength_own_axis' not in src and 'concordance_axis' not in src
+assert all(m not in cc.SEGREGATION_METRICS for m in ('strength_own_axis',))
 
-# 3. maps that differ (no verdict): open, though the conclusions agree
-s = state(concordance('m4', 300, 100), concordance('a4', 290, 101, match=[('ko0', 0.9, 0.5), ('ko1', 0.4, 0.8)]))
-fork, gate = cc.axis_records(s, comparisons, 's', strength)
-assert fork['status'] == 'open' and gate is None, fork
-
-# 4. no map on another vector: the same direction and a strength inside the E1 interval agree; the other-axis strength
-#    outside it, or another direction, is no agree
-s = state(concordance('m5', 300, 100), concordance('a5', 290, 101))
-assert cc.axis_records(s, comparisons, 's', strength)[0]['status'] == 'agree'
-fork, _ = cc.axis_records(s, {**comparisons, 'strength_own_axis': Compared(-0.1, ci=(-0.2, 0.0))}, 's', strength)
-assert fork['status'] == 'open', fork
-s = state(concordance('m6', 300, 100), concordance('a6', 200, 201))
-fork, _ = cc.axis_records(s, comparisons, 's', strength)
-assert fork['status'] == 'open' and {b['conclusion'].split(',')[0] for b in fork['branches']} == {'A->B more',
-                                                                                                   'no direction'}, fork
-
-# 5. collapse: E1 of every condition sample no longer follows the reference (kappa gate): no axis fork, no switches
+# 5. collapse: E1 of every condition sample no longer follows the reference (kappa gate): one gate, no switches
 gated = [{'kind': 'validity', 'object': cc.COLLAPSED, 'measure': 'e1_concordance', 'items': ['ko0']}]
 main = concordance('m7', 450, 450, problems=gated)
-s = state(main, concordance('a7', 450, 450), n_cond=1, collapsed=cc._items(main, cc.COLLAPSED))
-fork, gate = cc.axis_records(s, comparisons, 's', strength)
-assert fork is None and gate['object'] == cc.COLLAPSED and gate['measure'] == 'e1_concordance', gate
-assert set(gate['reads']) == {cc.OFF_GENE_AXIS, cc.OTHER_VECTOR}, gate
+s = state(main, n_cond=1, collapsed=cc._items(main, cc.COLLAPSED))
+gate = cc.no_switch_gate(s)
+assert gate['object'] == cc.COLLAPSED and gate['measure'] == 'e1_concordance' and gate['kind'] == 'validity', gate
 R, sec = cc.switching_records(s, [], {}, fixed=Compared(-0.6))
 labels = [r['label'] for r in R]
 assert labels[0] == 'switching not read' and 'A stay A / B stay B' not in labels, labels
 assert any(l.startswith('saddle strength on the fixed ctrl classes') for l in labels), labels
 
-# 5b. every condition sample switches at chance on split halves: no switch direction on either axis
-s = state(concordance('m11', 300, 100), concordance('a11', 290, 101), n_cond=1)
+# 5b. every condition sample switches at chance on split halves: one gate; a partial share is no gate
+s = state(concordance('m11', 300, 100), n_cond=1)
 s['at_chance'] = ['ko0']
-fork, gate = cc.axis_records(s, {}, 's')
-assert fork is None and gate['object'] == cc.AT_CHANCE and gate['items'] == ['ko0'], gate
-fork, _ = cc.axis_records(s, comparisons, 's', strength)
-assert fork['changes'] == 'own-class strength' and all('/' not in b['value'] for b in fork['branches']), fork
+gate = cc.no_switch_gate(s)
+assert gate['object'] == cc.AT_CHANCE and gate['items'] == ['ko0'], gate
+s = state(concordance('m12', 300, 100), n_cond=2)
+s['at_chance'] = ['ko0']
+assert cc.no_switch_gate(s) is None
 
 # 6. switching: retention by starting class first; the ruler of libraries of one unit named
 pairs = [{'sample_a': 'c0', 'sample_b': 'c1', 'condition_a': REF, 'condition_b': REF, 'same_unit': 'True',
           'pearson': 0.806, 'median_chrom_pearson': 0.894, 'frac_switched': 0.144, 'same_stratum': 'True'},
          {'sample_a': 'c0', 'sample_b': 'ko0', 'condition_a': REF, 'condition_b': COND, 'same_unit': 'False',
           'pearson': 0.7, 'median_chrom_pearson': 0.8, 'frac_switched': 0.2, 'same_stratum': 'True'}]
-s = state(concordance('m8', 60, 20, pairs=pairs), concordance('a8', 60, 20))
+s = state(concordance('m8', 60, 20, pairs=pairs))
 R, sec = cc.switching_records(s, [], {})
 labels = [r['label'] for r in R]
 assert labels[0] == 'A stay A / B stay B' and labels[1] == 'switched, all bins', labels
@@ -171,7 +155,7 @@ assert any('above the libraries of one unit' in r['against'] for r in R), R
 main = concordance('m9', 60, 20)
 main._rows += [{'sample': 'o0', 'condition': 'other', 'mean_r_to_reference': 0.7, 'kappa_to_reference': 0.5,
                 'mean_switched_to_reference': 0.2}]
-R, sec = cc.others_records(state(main, concordance('a9', 60, 20), others=['other']))
+R, sec = cc.others_records(state(main, others=['other']))
 assert len(R) == 1 and R[0]['label'] == 'other' and '->' not in R[0]['value'] and 'no order' in sec, R
 assert 'series' not in Path(cc.__file__).read_text()
 
@@ -179,7 +163,7 @@ assert 'series' not in Path(cc.__file__).read_text()
 rows = [{'sample': f'{c}{i}', 'condition': c, 'unit': f'{c}{i}'} for c in (REF, COND) for i in range(4)]
 seg = {'strength_own': Compared(-0.5, ci=(-0.7, -0.3)), 'strength_pooled': Compared(-0.4, ci=(-0.6, -0.2)),
        'segregation_pooled': Compared(-0.2, ci=(-0.3, -0.1))}
-s = state(concordance('m10', 60, 20), concordance('a10', 60, 20))
+s = state(concordance('m10', 60, 20))
 R, F, sec, cols = cc.segregation_records(s, rows, seg, {})
 cs = next(f for f in F if f['key'] == 'segregation:class set')
 assert cs['status'] == 'agree', cs

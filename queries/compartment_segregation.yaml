@@ -9,7 +9,7 @@ says: >-
   E1 and on the E1 of one map pooled over both conditions (classes no single condition chose), the A/B contact ratio,
   the same readings on the reference baseline's classes, held-out strength for single maps, the own-class strength
   redone on maps drawn to equal depth where the maps differ much in depth, strength by distance band, the contact change
-  by class pair, and the own-class strength on the other A/B axis (the A/B axis fork).
+  by class pair, and the regions where the compared maps' axes are different structures (left out of every count).
 read_first:
   - 'Saddle strength answers two questions, one row each (class_set). On one class set for every sample (the E1 of the map pooled over both conditions, which no condition chose alone): do the same regions segregate more or less, and does every pair or patient? On each map''s own E1: how strongly does each map segregate on its own layout; where compartments move, a change of the classes is mixed into that strength. Readings on the reference baseline''s classes favour the reference (its samples are members of that baseline). The class set and statistic fork gives each with the conclusion this call''s spread gives it: agree where every one reaches the same, open where not.'
   - 'Saddle strength rises with depth. Where the compared maps differ in cis contacts by 4x or more (depth_draws auto), the own-class strength is redone on every map drawn to the lowest depth, its own E1 redone on the drawn map; the full-depth row minus the equal-depth row is what depth alone gives.'
@@ -23,7 +23,6 @@ readings_by_section:             # per section of the decision page (its heading
       - {step: values, column: strength_pooled, answers: 'saddle strength with every sample on the E1 of one map pooled over both conditions (no condition chose it alone): whether the same regions segregate more or less. Another question than own E1, so a row of its own (class_set=pooled or both)'}
       - {step: contact_change, table: blocks, column: mean_log2fc, answers: 'Another question: the contact change by class pair (AA, BB, AB) on the reference''s and the condition''s classes'}
     beside:
-      - {step: values, column: strength_own_axis, answers: 'The same own-class saddle strength on the other A/B axis (gene density with genes=, else GC); the A/B axis fork', differs_by: 'axis (E1 or the other axis)'}
       - {step: values, column: strength_own_equal_depth, answers: 'The same own-class strength with every map drawn to the lowest cis contacts and its E1 redone (depth_draws=1)', differs_by: 'depth'}
       - {step: values, column: segregation_pooled, answers: 'A/B contact ratio on the pooled-map classes (Johnstone et al. 2020): the pooled-class row with another statistic', differs_by: 'statistic'}
       - {step: values, column: segregation, answers: 'the same A/B contact ratio on the reference baseline''s classes, which favour the reference', differs_by: 'class set'}
@@ -36,12 +35,12 @@ answers:
 methods: [replicates_are_the_unit, selected_on_the_same_data]
 code: compartment_segregation.py
 steps:
-  - compartment_eigenvector for every sample (per arm, E1 phased by GC), and again on the other axis (axis=genes with genes=, else axis=gc)
+  - compartment_eigenvector for every sample (per arm, E1 phased by GC)
   - compartment_baseline of the reference condition, of the compared condition, and of both pooled together (the track no condition chose alone)
   - compartment_split_half of every sample of a condition with one unit (split_half auto): held-out saddle strength
-  - e1_concordance of all samples on E1 and on the other axis (the kappa gate, the fit of the reference classes; the same jobs as compartment_switching's)
+  - e1_concordance of all samples on E1 (the kappa gate, the fit of the reference classes; the same jobs as compartment_switching's)
   - ab_contact_ratio of every sample on the reference baseline (Johnstone et al. 2020) and on the pooled track
-  - compartment_strength of every sample with its own E1 (at equal depth too where the maps differ much in depth), its own other-axis track, the pooled track and the reference baseline
+  - compartment_strength of every sample with its own E1 (at equal depth too where the maps differ much in depth), the pooled track and the reference baseline
   - class_contact_change on all chosen chromosomes with the reference's and the condition's classes (figure of `contact_chrom`)
   - compare (condition vs reference; strata and registered pairs from the registry) on the strengths of each class set, both A/B contact ratios, the corners and the class contact ratios; the other conditions are compared with the reference the same way
 parameters:
@@ -52,7 +51,7 @@ parameters:
   resolution: {default: 100000, level: question, source: 'the common compartment layer (cooltools eigs_cis tutorial and most compartment analyses use 100 kb)', alternatives: {250000: 'when maps are shallow and 100 kb E1 is noisy (many mixed bins between replicates)', 50000: 'when maps are deep and the question is about small compartment domains'}}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
   contact_chrom: {default: first, level: question, source: 'display only: the chromosome of the contact-change figure (the numbers cover every chosen chromosome)'}
-  genes: {default: null, level: question, source: 'optional: a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand. With it the other A/B axis is gene density (axis=genes), else GC (axis=gc); E1 and every default reading unchanged'}
+  genes: {default: null, level: question, source: 'optional: a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand. With it compartment_eigenvector reports each leading vector''s Spearman rho with gene density (an anchor fact of the axis); E1 and every reading unchanged'}
   split_half:
     default: auto
     choices: [auto, all, none]
