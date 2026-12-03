@@ -12,7 +12,7 @@ says: >-
   downstream side relative to the reference, negative on the upstream side). For a treated group against a control
   group, every bin gets the group means and their 99% t intervals; bins where the intervals are disjoint and
   |treated mean| > 0.7 are joined into segments (the script's DifferentialDRFregions table, with its maxval: the signed
-  treated mean at the segment's bin of largest |mean|). Without a control group only the threshold applies.
+  treated mean at the segment's bin of largest |mean|). Each treated group (each registered condition by default) is screened on its own. Without a control group only the threshold applies.
 read_first:
   - 'Every DRF is relative to reference_sample (the script''s first map, not the control group); a control map''s own DRF shows how far replicates of the reference condition already depart from it.'
   - 'The segments are a per-bin screen: 99% t intervals over the maps of each group (n maps, not biological units unless each map is one), no correction over bins; a group of one map gives no interval and no segment.'
@@ -21,6 +21,7 @@ readings:
   beside:
     - {column: mean_abs_drf, table: summary, answers: 'how far the map departs from the reference on either side (magnitude): another question than the signed mean, not a check of it'}
     - {column: sd_drf, table: summary, answers: 'the spread of DRF over bins'}
+    - {column: n_segments, table: summary, answers: 'the segments of the map''s treated group against the controls (segments.tsv): a per-bin screen whose count moves with the threshold and the group sizes; 0 with a group of one map'}
     - {column: spearman, table: pairs, of: pearson, differs_by: 'ranks or values', answers: 'the same agreement of two maps'' tracks on ranks: a few bins of large DRF carry Pearson r more than the ranks'}
   also:
     - {column: pearson, table: pairs, answers: 'which maps'' DRF tracks agree, another comparison than each map against the reference: Pearson r of two maps'' tracks over the bins evaluable in both, one row per pair (pair names it), every map against every other; which perturbations agree is read from the whole table, not from each map against one of them (a map can agree most with one outside the group it was expected in). All tracks share the reference map, whose noise raises every pair alike, so a pair of control maps gives the floor. Neighbouring bins share their windows, so there is no p over bins'}
@@ -38,17 +39,17 @@ outputs:
   group_bins:
     file: group_bins.tsv
     columns: {treated_mean: 'treated group mean DRF (script values: 0 at the ends)', treated_ci_low/treated_ci_high: 'its t interval (confidence)', control_mean: control group mean,
-      control_ci_low/control_ci_high: its interval, kept: 'interval disjoint (or no control) and |treated_mean| > threshold'}
+      control_ci_low/control_ci_high: its interval, kept: 'interval disjoint (or no control) and |treated_mean| > threshold', group: 'the treated group (a registered condition, or treated for treated_samples)'}
   segments:
     file: segments.tsv
-    columns: {chrom: chromosome, start: start, end: end, n_bins: kept bins joined, maxval: 'signed treated mean at the bin of largest |mean| (script slice start..end inclusive)', maxval_abs: its absolute value}
+    columns: {group: the treated group the segment is of, chrom: chromosome, start: start, end: end, n_bins: kept bins joined, maxval: 'signed treated mean at the bin of largest |mean| (script slice start..end inclusive)', maxval_abs: its absolute value}
   pairs:
     file: pairs.tsv
     columns: {sample_a/sample_b: the two maps, role_a/role_b: control or treated, pair: 'sample_a ~ sample_b', n_bins: bins evaluable in both, pearson: Pearson r of the two DRF tracks, spearman: Spearman rho}
   summary:
     file: summary.tsv
-    columns: {sample: map, role: control or treated, reference_sample: the reference map, n_evaluable_bins: bins with a DRF, mean_drf: mean DRF, mean_abs_drf: mean |DRF|, sd_drf: standard deviation}
-summary: {table: summary, columns: [role, reference_sample, n_evaluable_bins, mean_drf, mean_abs_drf, sd_drf]}
+    columns: {sample: map, role: control or treated, group: 'the treated group of the map (empty for a control)', n_segments: 'segments of the map''s treated group against the controls (empty for a control)', reference_sample: the reference map, n_evaluable_bins: bins with a DRF, mean_drf: mean DRF, mean_abs_drf: mean |DRF|, sd_drf: standard deviation}
+summary: {table: summary, columns: [role, group, n_segments, reference_sample, n_evaluable_bins, mean_drf, mean_abs_drf, sd_drf]}
 cost: {cores: 8, minutes_per_sample_100kb: 0.5}
 parameters:
   resolution:
@@ -68,8 +69,8 @@ parameters:
     default: []
     type: list
     level: question
-    source: '[] = every map other than the reference and the controls (custardpy_differential_DRF: the other labels)'
-    decision: 'Several perturbations put in one treated group are averaged bin by bin, so a segment says where the group departs, not each map; read each map''s track and the pairs table for which ones agree.'
+    source: '[] = each registered condition of the maps other than the reference and the controls is its own treated group, one screen each (custardpy_differential_DRF run once per perturbation: its other labels); a list = those maps as one group'
+    decision: 'Several perturbations put in one treated group are averaged bin by bin, so a segment says where the group departs, not each map, and opposite departures cancel; the default screens each condition on its own. Read each map''s track and the pairs table for which ones agree.'
   distance_min:
     default: 500000
     type: int
