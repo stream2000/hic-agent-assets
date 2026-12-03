@@ -400,8 +400,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     one_sided_share = float(p.get('one_sided_share', ONE_SIDED_SHARE))
     # axis genes: per region the leading vector with the largest |Spearman rho| with genes per bin, signed so that it
     # rises with gene density (cooltools eigs_cis phasing_track=genes, sort_metric=spearmanr). The default E1 keeps
-    # the first eigenvector; with a gene table the regions where another vector follows genes better are counted
-    # (regions_off_gene_axis, a declared problem) for the caller to decide
+    # the first eigenvector; the gene and GC rho of every vector are facts (axes.tsv), no rule for choosing the axis
     if axis == 'genes' and 'genes' not in table:
         raise ValueError('axis=genes chooses the vector by genes per bin: give genes= (a GTF/GFF or gene table)')
     by_genes = axis == 'genes'
@@ -493,10 +492,9 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
                      + (f' and {len(nonpositive) - 12} more' if len(nonpositive) > 12 else '') + '.')
     if no_gc:
         notes.append('Arms skipped because fewer than 10 bins have GC values: ' + ', '.join(no_gc) + '.')
+    # where another vector follows GC (or genes per bin) better: a fact, not a rule for the axis (by GC, 15 of 108 Q01
+    # regions leave E1 and 2 should), so no note leads the reader to switch on it
     off_axis = [r['region'] for r in regions if r['best_gc_vector'] and r['best_gc_vector'] != r['chosen']]
-    if off_axis:
-        notes.append(f'Another leading vector follows {"GC" if by_genes or anchored else orientation} better in '
-                     + ', '.join(off_axis) + '.')
     weak = [r['region'] for r in regions if r['rho'] is not None and abs(r['rho']) < 0.2]
     if weak:
         notes.append(f'Absolute Spearman rho is below 0.2 for ' + ', '.join(weak) + '.')
@@ -504,13 +502,6 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     off_genes = []
     if 'genes' in table:
         off_genes = [r for r in regions if r['chosen'] and r.get('best_gene_vector') and r['best_gene_vector'] != r['chosen']]
-        if off_genes:
-            notes.append('By genes per bin, another leading vector follows gene density better than the axis used in '
-                         + ', '.join(f"{r['region']} ({r['chosen']} rho {_fmt(r['gene_rhos'][r['chosen']])}, "
-                                     f"{r['best_gene_vector']} {_fmt(r['gene_rhos'][r['best_gene_vector']])})"
-                                     for r in off_genes[:12])
-                         + (f' and {len(off_genes) - 12} more' if len(off_genes) > 12 else '')
-                         + '; axes.tsv has the GC and gene rho of every vector per region.')
     checked = [r for r in regions if r['chosen'] and r.get('check_rho') is not None]
     check_name = {'genes': 'genes per bin (TSS)', 'GC': 'GC'}[check] if checked else None
     orientation_track = {'gc': 'GC', 'gene_density': 'genes per bin (TSS)', 'peaks': 'peaks per bin (midpoint)'}[orientation]
@@ -534,12 +525,6 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
                          + ', '.join(f"{r['region']} (rho {_fmt(r['check_rho'])})" for r in opposite[:12])
                          + (f' and {len(opposite) - 12} more' if len(opposite) > 12 else '') + '.')
     summary = _summary(table, regions)
-    summary['regions_off_gene_axis'] = len(off_genes) if 'genes' in table else np.nan
-    # how far the gene-axis vector leads the axis used where they differ: a near tie or a different pattern
-    gaps = [abs(r['gene_rhos'][r['best_gene_vector']]) - abs(r['gene_rhos'][r['chosen']]) for r in off_genes
-            if r['gene_rhos'].get(r['chosen']) is not None]
-    summary['off_gene_axis_gap_min'] = float(min(gaps)) if gaps else np.nan
-    summary['off_gene_axis_gap_max'] = float(max(gaps)) if gaps else np.nan
     summary['regions_opposite_on_check_track'] = len(opposite) if check_name else np.nan
     # regions whose sign the orientation track could not set (no usable GC or gene rho): their A/B is arbitrary
     summary['regions_unphased'] = len(unphased)

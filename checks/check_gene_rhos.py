@@ -45,7 +45,6 @@ for name, region in regions.items():
             want = row[f'{kind}_rho_{v}'] if signed else abs(row[f'gc_rho_{v}'])   # region rhos for GC are |rho|
             assert (got is None and np.isnan(want)) or np.isclose(want, got), (name, kind, v)
 off = [n for n, r in regions.items() if r['chosen'] and r['best_gene_vector'] != r['chosen']]
-assert result_table(result, 'summary').regions_off_gene_axis.iloc[0] == len(off)
 assert ('regions_where_another_vector_follows_genes_better' in result['facts']) and \
     sorted(result['facts']['regions_where_another_vector_follows_genes_better']) == sorted(off)
 

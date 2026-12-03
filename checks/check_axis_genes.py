@@ -1,8 +1,7 @@
 """axis genes: per region the leading vector with the largest |Spearman rho| with genes per bin, signed so that it
 rises with gene density, which is what cooltools eigs_cis gives as E1 with genes per bin as the phasing track and
-sort_metric='spearmanr'. The default stays E1: with a gene table it counts the regions where another vector follows
-genes better and the lead in rho (regions_off_gene_axis, off_gene_axis_gap_min/max; a declared problem), and keeps
-E1 there. axis=genes without a gene table is refused."""
+sort_metric='spearmanr'. The default stays E1: with a gene table every vector's gene rho is a fact (axes.tsv), no problem
+and no note leads to another vector. axis=genes without a gene table is refused."""
 import sys
 from pathlib import Path
 
@@ -42,7 +41,6 @@ for name, r in regions.items():
     assert np.allclose(np.abs(part.E1), np.abs(part[f'{r["chosen"]}_raw']), equal_nan=True)
 assert 'choices' not in auto['facts']
 assert auto['facts']['orientation_check_track'] == 'GC'
-assert result_table(auto, 'summary').regions_off_gene_axis.iloc[0] == 0
 
 # the standard tool: cooltools eigs_cis with genes per bin as the phasing track, sorted by Spearman
 bins = track[['chrom', 'start', 'end', 'genes']].rename(columns={'genes': 'phase'})
@@ -54,20 +52,20 @@ merged = track.merge(ref[['chrom', 'start', 'E1']].rename(columns={'E1': 'ref'})
 ok = merged.E1.notna() & merged.ref.notna()
 assert ok.sum() > 30 and np.allclose(merged.E1[ok], merged.ref[ok], atol=1e-8), (merged.E1 - merged.ref).abs().max()
 
-# the default E1 with a gene table: E1 kept everywhere; chr1, where E3 follows genes, is counted with the lead in rho
+# the default E1 with a gene table: E1 kept everywhere; chr1, where E3 follows genes, is a fact of axes.tsv only
 plain = compartment(root / 'plain', clr, {'gc': gc}, genes=genes, view='chrom')
 regions = {r['region']: r for r in plain['facts']['regions']}
 assert all(r['chosen'] == 'E1' for r in regions.values()), {k: r['chosen'] for k, r in regions.items()}
 np.testing.assert_allclose(result_table(plain, 'e1').E1, base.E1)
 summary = result_table(plain, 'summary').iloc[0]
 lead = abs(regions['chr1']['gene_rhos']['E3']) - abs(regions['chr1']['gene_rhos']['E1'])
-assert summary.regions_off_gene_axis == 1 and lead > 0.3, (summary.regions_off_gene_axis, lead)
-assert np.isclose(summary.off_gene_axis_gap_min, lead) and np.isclose(summary.off_gene_axis_gap_max, lead)
+assert lead > 0.3 and 'regions_off_gene_axis' not in summary, summary
+assert not any('follows gene density better' in n or 'follows GC better' in n for n in plain['notes']), plain['notes']
 axes = result_table(plain, 'axes').set_index('region')
 assert axes.loc['chr1', 'best_gene_vector'] == 'E3' and 0 <= axes.loc['chr1', 'A_fraction'] <= 1
 # no gene table: no gene columns, and axis=genes is refused
 nogenes = compartment(root / 'nogenes', clr, {'gc': gc}, view='chrom')
-assert np.isnan(result_table(nogenes, 'summary').iloc[0].regions_off_gene_axis)
+assert 'best_gene_vector' not in result_table(nogenes, 'axes')
 try:
     compartment(root / 'refused', clr, {'gc': gc}, view='chrom', axis='genes')
 except Exception as exc:
