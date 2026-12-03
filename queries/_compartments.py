@@ -207,7 +207,7 @@ def setup(hic, ds, params, query):
     scope = {k: params[k] for k in ('regions', 'min_delta') if params.get(k) not in (None, '')}
     concordance = _check(hic, 'e1_concordance', hic.measure(
         'e1_concordance', ds, samples=ok, tracks=e1, reference=baseline_reference, reference_condition=ref,
-        **({'halves': split} if split is not None else {}), **scope), query)
+        **({'halves': split, 'split_summary': split} if split is not None else {}), **scope), query)
     names = {s.name for s in cond_s}
     return dict(ref=ref, cond=cond, others=others, common=common, ok=ok, ref_s=ref_s, cond_s=cond_s, e1=e1,
                 base_ref=baseline_reference, split=split, split_coarse=coarse, conc=concordance,

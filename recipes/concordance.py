@@ -403,19 +403,12 @@ def unit_libraries(pairs):
 
 def read_halves(items):
     """{label: DataFrame chrom/start/end/E1_half1/E1_half2 indexed by bin} of compartment_split_half results: each item's
-    table, or the halves.tsv beside it when the item is the split table (the measure's first output)."""
+    bound halves table."""
     if isinstance(items, dict):
         items = [{'label': k, 'path': v} for k, v in items.items()]
     out = {}
     for it in items or []:
-        path = Path(it['path'])
-        head = pd.read_csv(path, sep='\t', nrows=0).columns
-        if 'E1_half1' not in head:
-            path = path.parent / 'halves.tsv'
-            if not path.is_file():
-                raise ValueError(f"halves: {it['label']}: neither the table given nor a halves.tsv beside it holds "
-                                 'E1_half1/E1_half2 (give the compartment_split_half result)')
-        t = pd.read_csv(path, sep='\t', usecols=['chrom', 'start', 'end', 'E1_half1', 'E1_half2'])
+        t = pd.read_csv(it['path'], sep='\t', usecols=['chrom', 'start', 'end', 'E1_half1', 'E1_half2'])
         t['chrom'] = t.chrom.astype(str)
         out[it['label']] = t.set_index(['chrom', 'start', 'end'])
     return out
@@ -429,19 +422,12 @@ def four_halves(ref, cond):
 
 
 def read_heldout(items):
-    """{label: (heldout_strength, heldout_low, heldout_high)} of compartment_split_half results: each item's split.tsv
-    (the item's table, or the one beside it)."""
+    """H and its interval by sample from the explicitly bound split tables."""
     if isinstance(items, dict):
         items = [{'label': k, 'path': v} for k, v in items.items()]
-    out = {}
-    for it in items or []:
-        path = Path(it['path'])
-        if 'heldout_strength' not in pd.read_csv(path, sep='\t', nrows=0).columns:
-            path = path.parent / 'split.tsv'
-        if path.is_file():
-            row = pd.read_csv(path, sep='\t').iloc[0]
-            out[it['label']] = tuple(float(row.get(c, np.nan)) for c in ('heldout_strength', 'heldout_low', 'heldout_high'))
-    return out
+    columns = ['heldout_strength', 'heldout_low', 'heldout_high']
+    return {it['label']: tuple(pd.read_csv(it['path'], sep='\t', usecols=columns).iloc[0][columns])
+            for it in items or []}
 
 
 def own_segregation(gated, low, high):
@@ -1110,7 +1096,7 @@ def main():
         for c, m in cdrop.items():
             compared.loc[m, [l for l in labels if groups[l] == c]] = np.nan
         split_said = split_switching(job, groups, units, strata, labels, members, rows, out, tables, cdrop, wide.index, primary_mask)
-        held = read_heldout(job['inputs'].get('halves'))
+        held = read_heldout(job['inputs'].get('split_summary'))
         for r in rows:
             h, lo, hi = held.get(r['sample'], (np.nan, np.nan, np.nan))
             gated = bool(np.isfinite(r['mean_r_to_reference']) and r['mean_r_to_reference'] <= R_SHARED)

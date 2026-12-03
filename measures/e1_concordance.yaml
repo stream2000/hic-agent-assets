@@ -32,8 +32,9 @@ recipe: concordance.py
 image: custardpy-3.6.1
 inputs: {tracks: compartment_eigenvector tables, reference: 'optional baseline track (compartment_baseline); a baseline pooled from the reference condition''s own samples holds each of them, so their agreement with it is raised and their switching lowered by construction (the facts name the members); reference_condition compares each sample with the others, itself and its unit left out',
   halves: 'optional: the compartment_split_half result of the samples (each sample''s halves table: input_tables): with reference_condition, each sample outside it is read against the reference samples on both halves, the switches on both halves set against chance (split_switching.tsv); split on the axis the tracks use',
+  split_summary: 'optional: the compartment_split_half result, bound to its split table for held-out strength and its interval',
   regions: 'optional: a BED (chrom, start, end, name optional; or a table with a header holding them) of intervals: with reference_condition, the condition-mean switching and its direction inside them, outside them and over the genome (scoped_switching.tsv) and per interval (by_interval.tsv); a bin counts when it overlaps an interval'}
-input_tables: {halves: halves}
+input_tables: {halves: halves, split_summary: split}
 outputs:
   pairs: {file: pairs.tsv, columns: {n: bins valid in both, pearson: Pearson r of E1, frac_switched: fraction of those bins with a different sign, kappa: 'Cohen''s kappa of the two A/B labelings: agreement of the signs beyond what the two A shares give by chance (1 the same labels, 0 chance)', bins_left_out: 'bins left out of this pair''s readings: regions where its two axes are different structures (axis_match.tsv other_structure)', same_unit: both libraries of one biological unit,
     spearman: Spearman rho of E1 over the same bins, n_chroms: chromosomes with a correlation, median_chrom_pearson: median over chromosomes of the per-chromosome r, median_chrom_spearman: the same for rho,
