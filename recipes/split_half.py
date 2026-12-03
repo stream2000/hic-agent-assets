@@ -10,9 +10,10 @@ ignore_diags, clip_percentile: view is where E1 is decomposed), the compartment_
 n_groups, qrange, corner_fraction, min_diag) and seed.
 
 Outputs: halves.tsv (chrom start end E1_half1 E1_half2: each half's E1 per bin); split.tsv (one row: sign_agreement,
-bins_compared, heldout_strength = mean of half1->half2 and half2->half1, the two directions, insample_strength = mean
-of each half read on its own classes, contacts per half, seed); by_chrom.tsv (per chromosome: sign agreement, bins,
-held-out and in-sample strength from the sum of the chromosome's regions' saddles); by_extent.tsv (held-out and
+bins_compared, heldout_strength = mean of half1->half2 and half2->half1 with its chromosome-block interval
+(heldout_low, heldout_high), the two directions, insample_strength = mean of each half read on its own classes, contacts
+per half, seed); by_chrom.tsv (per chromosome: sign agreement, bins, and the corner sums and counts of both held-out
+directions under the genome groups, which add up to the held-out strength); by_extent.tsv (held-out and
 in-sample strength at the corner extents of compartment_strength strength_by_extent);
 by_distance.tsv (the same over all cis distances and in each decade band, as strength_by_distance). Files half1 and half2: the
 balanced halves (cooler), for any later reading that needs discover-on-one-half, read-on-the-other."""
@@ -22,7 +23,8 @@ import pandas as pd
 
 from _compartment import eigenvector
 from _hic import Timer, read_job, select_chroms, write_result
-from _saddle import saddle_tables
+from _saddle import GENOME_SUMS, corner_ratio, saddle_tables
+from _stats import block_interval
 from _split import sign_agreement, split_balanced
 
 SADDLE_KEYS = ('chroms', 'n_groups', 'qrange', 'corner_fraction', 'min_diag')
@@ -42,9 +44,9 @@ def chance_agreement(e1_a, e1_b):
 
 
 def _strength(path, track, p, arms):
-    """(genome strength, {chrom: strength}, {(corner_fraction, corner_bins): strength}, {(band, low_bp, high_bp):
-    strength}) of the map at
-    `path` grouped by `track` (column E1): the last two from strength_by_extent and strength_by_distance."""
+    """(genome strength, {chrom: its GENOME_SUMS}, {(corner_fraction, corner_bins): strength}, {(band, low_bp, high_bp):
+    strength}, {key: why not evaluable}) of the map at `path` grouped by `track` (column E1): the per-chromosome corner
+    sums under the genome groups (they add up to the genome strength), strength_by_extent and strength_by_distance."""
     sp = {k: p[k] for k in SADDLE_KEYS}
     sp.update(view=p['saddle_view'], weight='weight', classes='corners', distance_bands=[], track_column='E1',
               grouping='split-half')
@@ -53,7 +55,7 @@ def _strength(path, track, p, arms):
     e_key = list(zip(extent['corner_fraction'], extent['corner_bins']))
     d_key = list(zip(distance['band'], distance['low_bp'], distance['high_bp']))
     return (float(tables['strength']['strength'].iloc[0]),
-            dict(zip(by_chrom['chrom'], by_chrom['strength'])) if len(by_chrom) else {},
+            {r['chrom']: [r[c] for c in GENOME_SUMS] for r in by_chrom.to_dict('records')},
             dict(zip(e_key, extent['strength'])), dict(zip(d_key, distance['strength'])),
             {**dict(zip(e_key, extent['not_evaluable'])), **dict(zip(d_key, distance['not_evaluable']))})
 
@@ -114,14 +116,19 @@ def main():
     arms = job['references'].get('arms')
     h12, c12, e12, d12, w12 = _strength(paths[1], tracks[0], p, arms)     # classes from half 1, contacts of half 2
     h21, c21, e21, d21, w21 = _strength(paths[0], tracks[1], p, arms)
-    i11, ci11, ei11, di11, _ = _strength(paths[0], tracks[0], p, arms)  # in-sample: classes and contacts from one half
-    i22, ci22, ei22, di22, _ = _strength(paths[1], tracks[1], p, arms)
+    i11, _, ei11, di11, _ = _strength(paths[0], tracks[0], p, arms)    # in-sample: classes and contacts from one half
+    i22, _, ei22, di22, _ = _strength(paths[1], tracks[1], p, arms)
     _by(['corner_fraction', 'corner_bins'], (e12, e21), (ei11, ei22), (w12, w21)).to_csv(
         out / 'by_extent.tsv', sep='\t', index=False, float_format='%.6g')
     _by(['band', 'low_bp', 'high_bp'], (d12, d21), (di11, di22), (w12, w21)).to_csv(
         out / 'by_distance.tsv', sep='\t', index=False, float_format='%.6g')
+    # the held-out strength with its chromosomes drawn as blocks (the corner sums of both directions per chromosome)
+    blocks = [c for c in chroms if c in c12 and c in c21]
+    held = block_interval(np.array([c12[c] + c21[c] for c in blocks], float).reshape(len(blocks), 8),
+                          lambda s: np.nanmean([corner_ratio(s[:, :4]), corner_ratio(s[:, 4:])], axis=0), blocks=blocks)
     row = {'sign_agreement': agreement, 'bins_compared': n_bins, 'chance_agreement': chance, 'sign_kappa': kappa,
-           'heldout_strength': np.nanmean([h12, h21]), 'heldout_strength_1to2': h12, 'heldout_strength_2to1': h21,
+           'heldout_strength': np.nanmean([h12, h21]), 'heldout_low': held['low'], 'heldout_high': held['high'],
+           'heldout_strength_1to2': h12, 'heldout_strength_2to1': h21,
            'insample_strength': np.nanmean([i11, i22]), 'contacts_half1': half_facts[0]['contacts'],
            'contacts_half2': half_facts[1]['contacts'], 'seed': int(p['seed'])}
     pd.DataFrame([row]).to_csv(out / 'split.tsv', sep='\t', index=False, float_format='%.6g')
@@ -131,8 +138,8 @@ def main():
         a, n = sign_agreement(one['E1_half1'], one['E1_half2'])
         per.append({'chrom': chrom, 'sign_agreement': a, 'bins_compared': n,
                     'sign_kappa': chance_agreement(one['E1_half1'], one['E1_half2'])[1],
-                    'heldout_strength': np.nanmean([c12.get(chrom, np.nan), c21.get(chrom, np.nan)]),
-                    'insample_strength': np.nanmean([ci11.get(chrom, np.nan), ci22.get(chrom, np.nan)])})
+                    **{f'{k}_{d}': v for d, sums in (('1to2', c12), ('2to1', c21))
+                       for k, v in zip(GENOME_SUMS, sums.get(chrom, [np.nan] * 4))}})
     pd.DataFrame(per).to_csv(out / 'by_chrom.tsv', sep='\t', index=False, float_format='%.6g')
     facts = {'chroms': chroms, 'seed': int(p['seed']), 'balance': kw, 'counts_by_chrom': counts, 'halves': half_facts,
              'sign_agreement': agreement, 'bins_compared': n_bins, 'chance_agreement': chance, 'sign_kappa': kappa,

@@ -86,6 +86,23 @@ def corner_stats(S, C, k):
     return r
 
 
+GENOME_SUMS = ('intra_sum_genome', 'intra_count_genome', 'ab_sum_genome', 'ab_count_genome')
+
+
+def genome_sums(S, C, k):
+    """A chromosome's corner sums and counts under the genome groups (AA + BB, and AB): summed over chromosomes they give
+    the genome strength (corner_ratio), so chromosomes can be drawn as blocks (_stats.block_interval)."""
+    c = corner_stats(S, C, k)
+    return dict(zip(GENOME_SUMS, (c['AA_sum'] + c['BB_sum'], c['AA_count'] + c['BB_count'], c['AB_sum'], c['AB_count'])))
+
+
+def corner_ratio(sums):
+    """The strength (AA + BB mean over AB mean) of rows of summed GENOME_SUMS ((n, 4) array; (n,) values)."""
+    s = np.asarray(sums, dtype=float)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        return (s[:, 0] / s[:, 1]) / (s[:, 2] / s[:, 3])
+
+
 def accumulate(matrix, groups, n_codes, min_diag, max_diag):
     """cooltools 0.7.0 saddle's cis sums and counts of one region (_accumulate, then S + S.T): pixels with a finite O/E
     at diagonal distance >= min_diag (and <= max_diag when max_diag >= 0), by (row group, column group); NA groups
@@ -208,10 +225,12 @@ def saddle_tables(clr, track, p, arms=None):
             by_band[i].append({'region': name, 'low_bp': lo, 'high_bp': hi, **corner_stats(*own, k)})
             totals[i][0], totals[i][1] = totals[i][0] + S, totals[i][1] + C
             if [lo, hi] == [0, -1]:
-                # a chromosome's saddle: the sum of its regions' own saddles (each region grouped by its own quantiles)
+                # a chromosome's saddle: the sum of its regions' own saddles (each region grouped by its own quantiles);
+                # beside it its share of the genome saddle (the genome groups), whose sums add up to the genome row
                 ch = chrom_of[name]
                 prev = per_chrom.get(ch)
-                per_chrom[ch] = (own[0] + prev[0], own[1] + prev[1], prev[2] + 1) if prev else (own[0], own[1], 1)
+                per_chrom[ch] = ((own[0] + prev[0], own[1] + prev[1], prev[2] + 1, S + prev[3], C + prev[4]) if prev
+                                 else (own[0], own[1], 1, S, C))
         del matrix
     by_distance = []
     for (lo, hi), band_rows, (tot_S, tot_C) in zip(bands, by_band, totals):
@@ -225,10 +244,10 @@ def saddle_tables(clr, track, p, arms=None):
         if [lo, hi] == [0, -1]:
             genome_full = (tot_S, tot_C)
     S, C = genome_full
-    by_chrom = pd.DataFrame([{'chrom': ch, 'n_regions': n, **corner_stats(cs, cc, k)}
-                             for ch, (cs, cc, n) in per_chrom.items()])
+    by_chrom = pd.DataFrame([{'chrom': ch, 'n_regions': n, **corner_stats(cs, cc, k), **genome_sums(gs, gc, k)}
+                             for ch, (cs, cc, n, gs, gc) in per_chrom.items()])
     by_chrom = by_chrom[['chrom', 'n_regions', 'strength', 'AA_mean', 'BB_mean', 'AB_mean', 'strength_product',
-                         'AA_count', 'BB_count', 'AB_count']] if len(by_chrom) else by_chrom
+                         'AA_count', 'BB_count', 'AB_count', *GENOME_SUMS]] if len(by_chrom) else by_chrom
     classes = pd.DataFrame(rows)
     g = classes[(classes.region == 'genome') & (classes.low_bp == 0) & (classes.high_bp == -1)].iloc[0]
     with np.errstate(invalid='ignore', divide='ignore'):

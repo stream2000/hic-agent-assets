@@ -11,6 +11,7 @@ import pandas as pd
 
 from _fixture import SET, gc_table, job, parameters, result_table, set_attrs, toy
 from _hic import weight_attrs
+from _saddle import GENOME_SUMS, corner_ratio
 from _split import sign_agreement, split_cis
 
 # the body runs under main(): the two-process ICE below starts workers by spawn, which import this file again
@@ -56,6 +57,13 @@ def main():
     assert 0 <= split.chance_agreement <= 1 and split.sign_kappa <= 1, split
     assert np.isclose(split.sign_kappa, (split.sign_agreement - split.chance_agreement) / (1 - split.chance_agreement)), split
     assert np.isfinite(split.heldout_strength) and np.isfinite(split.insample_strength), split
+    # each held-out direction's per-chromosome corner sums (genome groups) add up to its strength: the blocks of the
+    # interval; two chromosomes give no interval
+    chrom_sums = result_table(result, 'by_chrom')
+    for d in ('1to2', '2to1'):
+        total = chrom_sums[[f'{k}_{d}' for k in GENOME_SUMS]].sum().to_numpy()[None, :]
+        assert np.isclose(corner_ratio(total)[0], split[f'heldout_strength_{d}'], rtol=1e-5), (d, total)
+    assert np.isnan(split.heldout_low) and np.isnan(split.heldout_high), split
     assert split.contacts_half1 + split.contacts_half2 == sum(c['source'] for c in counts.values())
     # by_extent and by_distance: the row of the call's corner extent and the all-distance row are the split readings
     extent = pd.read_csv(result['tables']['by_extent'], sep='\t')
