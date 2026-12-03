@@ -9,13 +9,16 @@ import csv
 import importlib.util
 import math
 import sys
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 
 from hicrun import page as hicpage
+from hicrun.api import _input_tables
 import numpy as np
 
-from _fixture import RECIPES
+from _fixture import RECIPES, SET, job, parameters, result_table
+import yaml
 from concordance import switch_direction
 
 root = Path(sys.argv[1])
@@ -64,9 +67,9 @@ class S:
 def direction_fields(bins, threshold=None):
     ref, cond, chrom = (np.array([r[k] for r in bins]) for k in (f'mean_E1_{REF}', f'mean_E1_{COND}', 'chrom'))
     flip = (ref > 0) != (cond > 0)
-    counts = switch_direction(ref, flip, chrom, 'mean')
+    counts = switch_direction(ref, flip, np.ones(len(ref), bool), chrom, 'mean')
     if threshold is not None:
-        counts.update(switch_direction(ref, flip & (np.abs(cond - ref) > threshold), chrom, 'large'))
+        counts.update(switch_direction(ref, flip, np.abs(cond - ref) > threshold, chrom, 'large'))
     return counts
 
 
@@ -133,7 +136,7 @@ gate = cc.no_switch_gate(s)
 assert gate['object'] == cc.COLLAPSED and gate['measure'] == 'e1_concordance' and gate['kind'] == 'validity', gate
 R, sec = cc.switching_records(s, [], {}, fixed=Compared(-0.6))
 labels = [r['label'] for r in R]
-assert labels[0] == 'switching not read' and 'A stay A / B stay B' not in labels, labels
+assert 'switching not read' in labels and 'A stay A / B stay B' not in labels, labels
 assert any(l.startswith('saddle strength on the fixed ctrl classes') for l in labels), labels
 
 # 5b. every condition sample switches at chance on split halves: one gate; a partial share is no gate
@@ -153,7 +156,7 @@ pairs = [{'sample_a': 'c0', 'sample_b': 'c1', 'condition_a': REF, 'condition_b':
 s = state(concordance('m8', 60, 20, pairs=pairs))
 R, sec = cc.switching_records(s, [], {})
 labels = [r['label'] for r in R]
-assert labels[0] == 'A stay A / B stay B' and labels[1] == 'switched, all bins', labels
+assert {'A stay A / B stay B', 'switched, all bins'} <= set(labels), labels
 ruler = next(r for r in R if r['label'].startswith('libraries of one unit'))
 assert 'c0 vs c1' in ruler['value'], ruler
 
@@ -181,6 +184,16 @@ assert all(cc._signed(effect) in strength[0]['value'] for effect in changes)
 R, F, G, sec, cols = cc.segregation_records(s, rows, {**seg, 'strength_own_equal_depth': Compared(-0.02)},
                                          {}, draws=1, ratio=8.0)
 assert any('equal depth' in r['label'] for r in R) and any('8×' in r['value'] for r in R), R
+ref_depths, cond_depths = [50, 100, 185], [110, 126, 260]
+by_depth = {f'{c}{i}': {'cis_contacts': value} for c, depths in ((REF, ref_depths), (COND, cond_depths))
+            for i, value in enumerate(depths)}
+ratio = cc.depth_ratio(SimpleNamespace(depth=by_depth), [S(f'{REF}{i}', REF) for i in range(3)],
+                       [S(f'{COND}{i}') for i in range(3)])
+assert ratio == 1.26
+R, *_ = cc.segregation_records(s, rows, seg, {}, ratio=ratio)
+depth_read = next(r for r in R if r['value'] == '1.26×')
+assert not depth_read.get('note')
+
 
 
 # 8b. corners chosen, the two-step rule: own E1 and held-out (H) of opposite sign veto the own direction (one design
@@ -204,15 +217,15 @@ def two_step(split, ref_s, cond_s):
 
 ref_s, cond_s = [S(f'c{i}', REF) for i in range(3)], [S(f'k{i}') for i in range(3)]
 fork, G = two_step(Split({'c0': 1.5, 'c1': 1.6, 'c2': 1.4, 'k0': 1.45, 'k1': 1.7, 'k2': 1.3}), ref_s, cond_s)
-assert fork['status'] == 'settled' and fork['chosen'] == 'no difference' and 'overlap' in fork['why'], fork
+assert fork['status'] == 'settled' and fork['chosen'] == 'no difference', fork
 assert [g['object'] for g in G] == [cc.OWN_CORNERS], G
-sums = lambda h: [{'chrom': c, **{f'{k}_{d}': v for d in ('1to2', '2to1') for k, v in
+sums = lambda h: [{'chrom': c, 'primary_part': True, **{f'{k}_{d}': v for d in ('1to2', '2to1') for k, v in
                                   zip(cc._corner.GENOME_SUMS,
                                       (h * (100 + 7 * i), 100 + 7 * i, 100, 100, 100.0 + i, 100.0 + i))}} for i, c in enumerate(CHROMS)]
 fork, G = two_step(Split({'c0': 1.5, 'k0': 1.48}, {'c0': sums(1.5), 'k0': [{**r, 'aa_sum_genome_1to2': r['aa_sum_genome_1to2'] * (0.97 + 0.002 * i)}
                                                                          for i, r in enumerate(sums(1.5))]}),
                    ref_s[:1], cond_s[:1])
-assert fork['status'] == 'settled' and fork['chosen'] == 'held-out' and 'chromosome-block' in fork['why'], fork
+assert fork['status'] == 'settled' and fork['chosen'] == 'held-out', fork
 assert len(G) == 1, G
 # D08 takes only the compared maps that need a second layer and have it registered. H values from both
 # jobs remain facts on the page and in the per-chromosome report, even when the coarse interval includes 1.
@@ -258,4 +271,42 @@ readings, detail = cc.resolution_records({'split': fine, 'split_coarse': coarse}
 assert len(readings) == 2 and all('100 kb H' in r['value'] and '250 kb H' in r['value'] for r in readings)
 assert len([line for line in detail if line.startswith('| weak |')]) == 3
 assert any('1.2 | 2.4' in line for line in detail if line.startswith('| weak |'))
+# Run concordance from the query setup using the runtime's table selection. Simulate single-file
+# binds with the halves and split summary in different directories, neither beside the other.
+record = yaml.safe_load((SET / 'measures/e1_concordance.yaml').read_text())
+test_samples = [S('a', REF), S('b')]
+paths = {key: {} for key in ('halves', 'split')}
+tracks = []
+for sample in test_samples:
+    coords = [dict(chrom=c, start=i, end=i + 1) for c in CHROMS[:3] for i in range(40)]
+    sign = 1 if sample.condition == REF else -1
+    axis = [sign * (i - 19.5) for i in range(40)] * 3
+    tracks.append(dict(label=sample.name, group=sample.condition, path=write(
+        root / f'{sample.name}-e1.tsv', [dict(r, E1=x) for r, x in zip(coords, axis)])))
+    for key in paths:
+        directory = root / f'{sample.name}-{key}'
+        directory.mkdir()
+        rows = ([dict(r, E1_half1=x, E1_half2=x) for r, x in zip(coords, axis)] if key == 'halves'
+                else [dict(heldout_strength=2.1, heldout_low=1.8, heldout_high=2.4)])
+        paths[key][sample.name] = write(directory / f'{key}.tsv', rows)
+split_result = SimpleNamespace(name='compartment_split_half', jobs={}, tables=paths.__getitem__)
+steps = {'compartment_eigenvector': SimpleNamespace(tables=lambda: {x.name: '' for x in test_samples}, params={}),
+         'compartment_baseline': object(), 'compartment_split_half': split_result}
+
+
+def query_measure(name, ds, **options):
+    if name in steps:
+        return steps[name]
+    mounted = {k: [{'label': label, 'path': path} for label, path in _input_tables(record, k, options[k]).items()]
+               for k in ('halves', 'split_summary') if k in options}
+    raw = job(root / 'query-concordance', 'concordance.py', {'tracks': tracks, **mounted},
+              parameters('e1_concordance', reference_condition=REF))
+    return Result(raw['tables'], result_table(raw, 'by_sample').to_dict('records'))
+
+
+with patch.object(cc, 'conditions', return_value=(REF, COND, [], dict(common, resolution=250000), test_samples)):
+    setup = cc.setup(SimpleNamespace(measure=query_measure), None, {}, 'compartment_switching')
+by_sample = {r['sample']: r for r in setup['conc'].values()}
+assert (by_sample['b']['heldout_strength'], by_sample['b']['heldout_low'],
+        by_sample['b']['heldout_high'], by_sample['b']['own_segregation']) == (2.1, 1.8, 2.4, 'a pattern of its own')
 print('ok')

@@ -66,10 +66,9 @@ for tag, effect in (('x', True), ('z', False)):
     assert ex['labelings_distinct'] == 64, ex                  # the lone ctrl sample stays: no labeling is a swap
     cs = result_table(res, 'consensus_switches').iloc[0]
     assert abs(ex['switched_share'] - cs['switched_mean_sign_all']) < 1e-9, (ex, cs)
-    assert pd.isna(cs['mean_share_low'])
+    assert pd.isna(cs['mean_direction_low'])
     if effect:
         assert cs['mean_switch_chroms'] == 1
-    if effect:
         assert abs(ex['p_share'] - 1 / 64) < 1e-9 and ex['direction'] < 0 and abs(ex['p_direction'] - 1 / 64) < 1e-9, ex
         assert abs(ex['smallest_p_share'] - 1 / 64) < 1e-9, ex
         assert ex['null_median_share'] < ex['switched_share'], ex
@@ -84,9 +83,31 @@ ex = conc.label_exchange(pd.DataFrame({'c0': b, 'c1': b, 't0': -b, 't1': -b}),
 assert ex['labelings'] == 4 and ex['labelings_distinct'] == 2 and ex['smallest_p_share'] == ex['p_share'] == 0.5, ex
 for switched_chroms in (0, 2, 3):
     chrom = np.array(['chr1', 'chr2', 'chr3', 'chr4'])
-    direction = conc.switch_direction(np.ones(4), np.arange(4) < switched_chroms, chrom, 'mean')
+    direction = conc.switch_direction(np.ones(4), np.arange(4) < switched_chroms, np.ones(4, bool), chrom, 'mean')
     assert direction['mean_switch_chroms'] == direction['n_mean_A_to_B'] == switched_chroms
-    assert direction['mean_share_low'] == (1.0 if switched_chroms == 3 else None)
+    assert (direction['mean_direction_low'] is not None) == (switched_chroms == 3)
+
+# Twenty equally sized chromosomes, with five A->B switches on only three. The genome interval
+# includes zero in both tables. The explicit delta filter retains just the switched bins.
+grid = pd.DataFrame([(f'chr{c}', i * BIN, (i + 1) * BIN) for c in range(1, 21) for i in range(100)],
+                    columns=['chrom', 'start', 'end'])
+reference = np.tile(np.r_[np.ones(50), -np.ones(50)], 20)
+changed = (grid.chrom.isin(['chr1', 'chr2', 'chr3']) & (grid.start < 5 * BIN)).to_numpy()
+paths = []
+for label, values in (('ctrl', reference), ('treat', np.where(changed, -reference, reference))):
+    path = root / f'lumpy-{label}.tsv'
+    grid.assign(E1=values).to_csv(path, sep='\t', index=False)
+    paths.append({'label': label, 'path': str(path), 'group': label})
+lumpy = job(root / 'lumpy', 'concordance.py', {'tracks': paths},
+            parameters('e1_concordance', reference_condition='ctrl', min_delta=1))
+main = result_table(lumpy, 'consensus_switches').iloc[0]
+scoped = result_table(lumpy, 'scoped_switching')
+full = scoped.loc[scoped.min_delta.isna()].iloc[0]
+filtered = scoped.loc[scoped.min_delta.notna()].iloc[0]
+assert (main.n_mean_A_to_B, main.n_mean_B_to_A, main.mean_eligible_chroms) == (15, 0, 20)
+assert main.mean_direction_low == full.direction_block_low == 0
+assert main.mean_direction_high == full.direction_block_high
+assert filtered.bins == 15 and filtered.direction_block_low == 1
 
 # Monte Carlo has draws and a sampling resolution, and no exact enumeration floor.
 monte = {**ex, 'exact': False}
