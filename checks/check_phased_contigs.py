@@ -28,3 +28,21 @@ track = result_table(result, 'e1')
 assert track.GC.isna().all()
 assert track.orientation_phased.all()
 assert set(track.genes) == {0., 1.}
+
+# Selecting phased X copies alongside autosomes leaves the main saddle and its denominator on the autosomes.
+# Both copies get their own row and are still available for a query that asks for X.
+from _fixture import job, parameters
+
+mixed = toy(root / 'mixed.cool', ('chr1', 'chrXmat', 'chrXpat'))
+classes = mixed.bins()[:][['chrom', 'start', 'end']]
+classes['E1'] = (classes.start // BIN % 6) - 2.5
+path = root / 'classes.tsv'
+classes.to_csv(path, sep='\t', index=False)
+inputs = {'map': mixed.uri, 'track': str(path)}
+p = parameters('compartment_strength', classes='sign', chroms='all')
+all_parts = job(root / 'mixed-saddle', 'saddle.py', inputs, p)
+auto = job(root / 'auto-saddle', 'saddle.py', inputs, dict(p, chroms='autosomes'))
+parts = result_table(all_parts, 'parts').set_index('part')
+assert list(parts.index) == ['autosomes', 'chrXmat', 'chrXpat']
+assert (parts.corner_pixels > 0).all()
+assert parts.loc['autosomes', 'strength_product'] == result_table(auto, 'strength').iloc[0].strength_product

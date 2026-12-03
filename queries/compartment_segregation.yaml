@@ -7,11 +7,11 @@ says: >-
   Compares how segregated A and B are between a condition and a reference condition, per sample and over the
   registered design, and places other conditions against the reference. It reports saddle strength on each map's own
   E1, on the reference condition's classes and on the E1 of one map pooled over both conditions, the A/B contact ratio,
-  the same readings on the reference baseline's classes, held-out strength for single maps, the own-class strength
+  the same readings on the reference baseline's classes, held-out strength where split halves are available, the own-class strength
   redone on maps drawn to equal depth where the maps differ much in depth, strength by distance band, the contact change
   by class pair, and the regions where the compared maps' axes are different structures (left out of every count).
 read_first:
-  - 'Saddle strength answers a question per class set, one row each (class_set). On each map''s own E1: how strongly does each map segregate on its own layout; where compartments move, a change of the classes is mixed into that strength. On the reference condition''s classes: how much of the reference layout is left in the compared maps; a low reading on a layout unlike the reference is the signal itself, of which the reference samples'' own selection is a small part (class_set=reference puts it first). On the E1 of one map pooled over both conditions, each condition drawn to equal cis contacts: do the same regions segregate more or less, and does every pair or patient? That pooled map is the library''s own construct (no paper reads strength on it), a sensitivity reading of which condition chose the corners. The main saddle row gives the log2 product change with A and B contributions, beside the other class set and held-out strength.'
+  - 'The class_set parameter orders the saddle rows. On each map''s own E1: how strongly does each map segregate on its own layout; where compartments move, a change of the classes is mixed into that strength. On the reference condition''s classes: how much of the reference layout is left in the compared maps; a low reading on a layout unlike the reference is the signal itself, of which the reference samples'' own selection is a small part (class_set=reference puts it first). On the E1 of one map pooled over both conditions, each condition drawn to equal cis contacts: do the same regions segregate more or less, and does every pair or patient? That pooled map is the library''s own construct (no paper reads strength on it), a sensitivity reading of which condition chose the corners. The main saddle row gives the log2 product change with A and B contributions, beside the other class set and held-out strength.'
   - 'Own-class corners are chosen on the reads they are read on (the in-sample reading runs high), held-out corners on the other half of the reads (the held-out reading runs low, diluted by the half''s noise): every compared map is split, and where the own and held-out changes have opposite signs the own direction is not read and the held-out direction only on its own evidence (replicates, or chromosome blocks with one map a side), else no difference (the corners chosen fork). Another sound reading fixes the classes on one reference map with strong compartments (Gibcus et al. 2018 read mitosis on G2 classes): the reference-class row (strength_baseline) is that reading.'
   - 'Where E1 of the condition shares under 16 % of its variance with the reference (genome E1 r at most 0.40: e1_concordance), its own E1 is no A/B of the reference''s: the fixed class sets (pooled map, reference) are read, and its own held-out strength beside them.'
   - 'A chromosome the question compares is no draw of one genome: homolog contigs of a phased map (registry contig_base) and a sex chromosome beside the autosomes are read apart in the parts section; the genome-wide readings pool them, and a problem says so.'
@@ -19,7 +19,7 @@ readings_by_section:             # per section of the decision page (its heading
   segregation:
     main: {step: values, column: strength_own, answers: 'saddle strength with each map''s own E1 classes: how strongly each map segregates on its own layout; where compartments move, a change of the classes is mixed in (class_set=own or both)'}
     also:
-      - {step: values, column: strength_pooled, answers: 'saddle strength with every sample on the E1 of one map pooled over both conditions, each drawn to equal cis contacts (the library''s sensitivity reading): whether the same regions segregate more or less. Another question than own E1, so a row of its own (class_set=pooled or both)'}
+      - {step: values, column: strength_pooled, answers: 'saddle strength with every sample on the E1 of one map pooled over both conditions, each drawn to equal cis contacts (the library''s sensitivity reading): whether the same regions segregate more or less. The pooled row is read beside own E1 unless class_set puts it first'}
       - {step: contact_change, table: blocks, column: mean_log2fc, answers: 'Another question: the contact change by class pair (AA, BB, AB) on the reference''s and the condition''s classes'}
     beside:
       - {step: values, column: strength_own_equal_depth, answers: 'The same own-class strength with every map drawn to the lowest cis contacts and its E1 redone (depth_draws=1)', differs_by: 'depth'}
@@ -39,7 +39,7 @@ steps:
   - compartment_split_half of every compared sample (split_half auto): held-out and in-sample half saddle strength
   - e1_concordance of all samples on E1 (the r gate, the fit of the reference classes; the same jobs as compartment_switching's)
   - ab_contact_ratio of every sample on the reference baseline (Johnstone et al. 2020) and on the pooled track
-  - compartment_strength of every sample with its own E1 (at equal depth too where the maps differ much in depth), the pooled track and the reference baseline
+  - compartment_strength of every sample with its own E1 (at equal depth too with depth_draws=1), the pooled track and the reference baseline
   - class_contact_change on all chosen chromosomes with the reference's and the condition's classes (figure of `contact_chrom`)
   - compare (condition vs reference; strata and registered pairs from the registry) on the strengths of each class set, both A/B contact ratios, the corners and the class contact ratios; the other conditions are compared with the reference the same way
 parameters:
@@ -61,7 +61,7 @@ parameters:
     default: both
     choices: [both, own, pooled, reference]
     level: question
-    decision: 'The class set is set by the question, not by the data: each map''s own E1 answers how strongly each map segregates on its own layout, and mixes a change of the classes into the strength where compartments move; the reference classes answer how much of the reference layout is left in the compared condition, where a low reading on a layout unlike the reference is the signal (the reference samples'' own selection is a small part of it); pooled-map classes (both conditions drawn to equal cis contacts) answer whether the same regions segregate more or less, as the library''s sensitivity reading (no paper reads strength on a pooled map). One pair can read up on its own classes, about level on the pooled-map classes and down on the reference classes. Where the question does not say, or the class sets reach other conclusions (the class set fork), give each.'
+    decision: 'The class set is set by the question, not by the data: each map''s own E1 answers how strongly each map segregates on its own layout, and mixes a change of the classes into the strength where compartments move; the reference classes answer how much of the reference layout is left in the compared condition, where a low reading on a layout unlike the reference is the signal (the reference samples'' own selection is a small part of it); pooled-map classes (both conditions drawn to equal cis contacts) answer whether the same regions segregate more or less, as the library''s sensitivity reading (no paper reads strength on a pooled map). One pair can read up on its own classes, about level on the pooled-map classes and down on the reference classes. The main and beside rows report where the two class sets give different directions. The remaining class set is available in values.tsv.'
   depth_draws:
     default: 0
     choices: [0, 1]
@@ -71,7 +71,6 @@ parameters:
   strata: {default: auto, level: convention, source: 'registry cohort/batch/series when the samples span several; none to pool'}
 limits:
   - Another baseline choice (compartment_track_mean) can move small contrasts.
-  - The pooled track of both conditions is weighted by depth; a much deeper condition sets more of it.
   - Copy-number changes in tumours and cell lines move E1 and contact frequencies; nothing here corrects for them.
   - The strength by distance band is a median over samples with no test; the comparisons test the all-distance value.
 sources:

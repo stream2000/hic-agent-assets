@@ -18,6 +18,7 @@ image: custardpy-3.6.1
 inputs: {map: the sample's balanced map, track: 'an E1 track: the sample''s own (compartment_eigenvector), another sample''s, a pooled map''s (compartment_baseline) or a file; the facts name which (grouping, grouping_from)'}
 references: [arms]
 outputs:
+  parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', strength_product: product saddle strength, corner_pixels: valid corner pixels}}
   strength: {file: strength.tsv, columns: {strength: (AA+BB)/(AB+BA) pixel-weighted, AA: mean O/E A-A corner, BB: B-B, AB: A-B, strength_product: 'AA × BB / AB² (Schwarzer et al. 2017, GENOVA and FAN-C)', AA_over_AB: A-side factor, BB_over_AB: B-side factor}}
   classes: {file: classes.tsv, columns: {region: genome or one region of the view, low_bp/high_bp: distance band (-1 = no limit), AA_mean/BB_mean/AB_mean: class mean O/E, strength_product: AA x BB / AB^2, strength: (AA+BB)/(AB+BA)}}
   saddle: {file: saddle.tsv}

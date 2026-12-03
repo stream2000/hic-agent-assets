@@ -9,7 +9,7 @@ from cooltools.api.saddle import digitize, saddle_strength
 from cooltools.lib.common import align_track_with_cooler
 
 from _corner import GENOME_SUMS, corner_product
-from _hic import regions_with_values, arms_view, select_chroms, weight_ignore_diags
+from _hic import regions_with_values, arms_view, chromosome_parts, select_chroms, weight_ignore_diags
 
 
 # the decade bands of distance read on every call (strength_by_distance.tsv): below 1 Mb, 1-10 Mb, 10 Mb and more
@@ -146,10 +146,27 @@ def in_regions(frame, regions):
 
 
 def saddle_tables(clr, track, p, arms=None):
-    """The saddle of `clr` grouped by `track` (chrom, start, end and p['track_column']): a dict of the tables
-    (strength: one-row frame, classes, saddle, strength_by_extent, strength_by_distance, by_chrom), facts (without
-    seconds) and notes."""
+    """Read each selected chromosome part with its own class boundaries and expose the primary saddle."""
     chroms = select_chroms(clr, p['chroms'])
+    parts = chromosome_parts(chroms, map_names=clr.chromnames) or {'all selected contigs': chroms}
+    results = {name: _saddle_part(clr, track, p, arms, members) for name, members in parts.items()}
+    tables, facts, _ = next(iter(results.values()))
+    summaries, chrom_rows, notes = [], [], []
+    for name, (part, _, part_notes) in results.items():
+        rr = part['strength'].assign(part=name, chroms=', '.join(parts[name]))
+        rr['corner_pixels'] = part['by_chrom'].reindex(columns=GENOME_SUMS[1::2]).sum().sum()
+        summaries.append(rr)
+        chrom_rows.append(part['by_chrom'])
+        notes.extend(part_notes)
+    tables['parts'] = pd.concat(summaries, ignore_index=True)
+    tables['by_chrom'] = pd.concat(chrom_rows, ignore_index=True)
+    facts['chroms'] = chroms
+    facts['chromosome_parts'] = parts
+    return tables, facts, notes
+
+
+def _saddle_part(clr, track, p, arms, chroms):
+    """One saddle and its rows, using quantiles of the selected part and each region's own quantiles."""
     view = arms_view(clr, arms, chroms, p['view'])
     col = p['track_column']
     track = track[['chrom', 'start', 'end', col]].copy()

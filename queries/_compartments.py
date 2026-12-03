@@ -337,6 +337,8 @@ def mean_switches(conc, ref, cond, threshold=None):
     ab = ba = na = nb = 0
     blocks = {}
     for r in rows:
+        if str(r.get('primary_part', 'true')).lower() == 'false':
+            continue
         x, y = _f(r[a]), _f(r[b])
         if not x or not y:
             continue
@@ -627,10 +629,9 @@ def switching_rows(ds, s):
 
 def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     """(readings, forks, section, columns) of the segregation: the strength on own E1 and on the pooled-map classes,
-    the A/B contact ratio, the readings on the reference's fixed classes, the corners, the class contacts, by distance,
-    the fit of the reference classes; forks: the class set and statistic, own or held-out corners (each branch with its
-    conclusion; the two-step rule of corners_records, with its gate). A condition whose E1 shares too little with the reference is read on fixed classes and on its own
-    held-out strength (its own E1 is no A/B of the reference's to compare)."""
+    the A/B contact ratio, the reference classes and the class contacts. The two-step rule in corners_records
+    handles opposing own and held-out directions. A condition whose E1 shares too little with the reference is
+    read on fixed classes and on its own held-out strength."""
     ref, cond = s['ref'], s['cond']
     main = comparisons.get('strength_pooled') or comparisons.get('strength_own')
     tested = _tested(main, cond)
@@ -669,7 +670,8 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     row('strength_heldout', 'saddle strength, own E1 held out (log2 change)')
     if ratio and not collapsed:
         depth_note = ('At depth ratios of 4× or more the shallow own-E1 in-sample reading can be inflated by about 3% '
-                      '(Q08 and Q12). Compare the equal-depth read with depth_draws=1, or use fixed classes.'
+                      '(Q08 and Q12). In Q08 BRD3378, held-out H fell 1.5% at one-quarter and 4.5% at one-eighth depth. '
+                      'Compare the equal-depth in-sample read with depth_draws=1, or use fixed classes.'
                       if ratio >= 4 else '')
         add('cis contact depth ratio of compared maps', f'{ratio:.3g}×', note=depth_note)
     if draws and not collapsed:
@@ -749,7 +751,8 @@ def heldout_evidence(s):
     tables = {x.name: (split.jobs[x.name].tables or {}).get('by_chrom') for c in side for x in side[c]}
     if not all(tables.values()):
         return None, 'no per-chromosome corner sums'
-    common = set.intersection(*[{r['chrom'] for r in _read(p) if all(_f(r.get(f'{k}_{d}')) for d in ('1to2', '2to1') for k in _corner.GENOME_SUMS[1::2])}
+    common = set.intersection(*[{r['chrom'] for r in _read(p) if str(r.get('primary_part', 'true')).lower() == 'true'
+                                and all(_f(r.get(f'{k}_{d}')) for d in ('1to2', '2to1') for k in _corner.GENOME_SUMS[1::2])}
                                 for p in tables.values()])
     names = sorted(common)
     if len(names) < hicblocks.FEWEST:
@@ -875,84 +878,31 @@ SEGREGATION_METRICS = ('strength_own', 'strength_own_equal_depth', 'strength_poo
 
 
 # ---------------------------------------------------------------------------------------------------------- parts
-# a chromosome that is itself an object of the question is no draw of one genome: each homolog contig of a phased map
-# (registry contig_base: chrXmat and chrXpat are both chrX) and each sex chromosome beside the autosomes is a part of its
-# own, read apart beside the pooled readings
-
-def parts_of(ds, s):
-    """([(part, [chromosomes])], {base: [homolog contigs given together]}) of the chromosomes the call read."""
-    base = {str(k): str(v) for k, v in ((getattr(ds, 'record', None) or {}).get('contig_base') or {}).items()}
-    path = _table(s['conc'], 'consensus_bins')
-    chroms = list(dict.fromkeys(r['chrom'] for r in _read(path))) if path else []
-    homologs = {}
-    for c in chroms:
-        if c in base:
-            homologs.setdefault(base[c], []).append(c)
-    homologs = {b: cs for b, cs in homologs.items() if len(cs) > 1}
-    paired = {c for cs in homologs.values() for c in cs}
-    auto = [c for c in chroms if c not in paired and hicresult.AUTOSOME.match(base.get(c, c))]
-    own = [c for c in chroms if c in paired or hicresult.SEX_CHROMOSOME.match(base.get(c, c))]
-    if not homologs and not (own and auto):
-        return [], homologs
-    return ([('autosomes', auto)] if auto else []) + [(c, [c]) for c in own], homologs
-
-
-def _part_r(conc, members, ref, cond):
-    """Median over the {cond} vs {ref} pairs of the per-chromosome E1 r (by_chrom.tsv) over a part's chromosomes."""
-    path = _table(conc, 'by_chrom')
-    cond_of = {}
-    for r in _pairs(conc):
-        cond_of[r['sample_a']], cond_of[r['sample_b']] = r['condition_a'], r['condition_b']
-    per = {}
-    for r in (_read(path) if path else []):
-        v = _f(r.get('pearson'))
-        if r['chrom'] in members and v is not None and {cond_of.get(r['sample_a']), cond_of.get(r['sample_b'])} == {ref, cond}:
-            per.setdefault((r['sample_a'], r['sample_b']), []).append(v)
-    return statistics.median(statistics.median(v) for v in per.values()) if per else None
-
-
-def parts_records(ds, s):
-    """(readings, gates, forks) of the parts: per part its switches and E1 r; homolog contigs given
-    together are a design gate; a sex chromosome whose switches lean against the autosomes' is an open fork."""
-    parts, homologs = parts_of(ds, s)
-    if not parts:
-        return [], [], []
+def parts_records(s):
+    """Read the recipe's chromosome-part results for the reference and condition."""
+    path = _table(s['conc'], 'parts')
+    switch_path = _table(s['conc'], 'switching_by_part')
     ref, cond = s['ref'], s['cond']
-    why = ('; '.join(f'{" and ".join(cs)} are the copies of {b}' for b, cs in homologs.items())
-           or 'sex chromosomes beside the autosomes')
-    sec = f'parts (read apart: {why})'
-    m = mean_switches(s['conc'], ref, cond)
-    blocks = (m[2] if m else None) or {}
-    R = []
-    for name, members in parts:
-        bits = []
-        if m:
-            got = {c: tuple(blocks[c]) for c in members if c in blocks}
-            ab, ba = sum(v[0] for v in got.values()), sum(v[1] for v in got.values())
-            bits.append(f'switches {dir_text(ab, ba, got)}' if len(members) > 1 else
-                        f'switches {ab:,} / {ba:,} (one chromosome, no draws)')
-        r1 = _part_r(s['conc'], members, ref, cond)
-        if r1 is not None:
-            bits.append(f'E1 r {r1:.3f}')
+    pairs = [r for r in (_read(path) if path else []) if {r['condition_a'], r['condition_b']} == {ref, cond}]
+    switches = {r['part']: r for r in (_read(switch_path) if switch_path else []) if r['condition'] == cond}
+    parts = list(dict.fromkeys(r['part'] for r in pairs))
+    if len(parts) < 2:
+        return []
+    readings = []
+    for name in parts:
+        rows = [r for r in pairs if r['part'] == name]
+        r_span = _span([_f(r['pearson']) for r in rows])
+        n_span = _span([_f(r['n']) for r in rows], lambda n: f'{n:,.0f}')
+        bits = [f'E1 r {r_span} ({n_span} valid bins per pair)'] if r_span else []
+        row = switches.get(name)
+        if row:
+            ab, ba = row['n_mean_A_to_B'], row['n_mean_B_to_A']
+            n = int(row['n_mean_A']) + int(row['n_mean_B'])
+            bits.append(f'A→B {ab}, B→A {ba} ({n:,} bins on the condition means)')
         if bits:
-            R.append(hicpage.reading(name + (f' ({len(members)} chromosomes)' if len(members) > 1 else ''),
-                                     '; '.join(bits), section=sec))
-    gates = [hicpage.gate('design', f'homolog contigs of {b} pooled',
-                          f'{", ".join(cs)} are read as two chromosomes of one genome (genome-wide strength, median r, '
-                          'chromosome draws)', 'a pooled value mixes the copies and a draw over two copies is no interval',
-                          'read the parts rows, or call once per copy (chroms=[<one copy>])', n=len(cs), unit='contigs',
-                          items=cs) for b, cs in homologs.items()]
-    forks = []
-    lean = hicresult.sex_lean({c: tuple(v) for c, v in blocks.items()}) if blocks and not homologs else None
-    if lean:
-        forks.append(hicpage.fork(
-            'sex chromosomes with the autosomes', 'switch direction',
-            [('every chromosome given', 'the readings above'), ('read apart', 'the parts rows')],
-            facts=['; '.join(f'{c} A->B {x} against B->A {y}' for c, x, y in lean['sex'])
-                   + f' (the other way); autosomes {lean["autosomes"][0]} against {lean["autosomes"][1]}'],
-            section=sec, key='parts:sex',
-            choose_by='whether the question reads the sex chromosomes; chroms=autosomes reads the autosomes alone'))
-    return R, gates, forks
+            readings.append(hicpage.reading(name, '; '.join(bits),
+                                            section='parts (selected chromosomes)', table='parts.tsv of e1_concordance'))
+    return readings
 
 
 # ------------------------------------------------------------------------------------------------------- the page
@@ -996,10 +946,7 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
                                        section=first, table='axes.tsv of compartment_eigenvector'))
     R, _ = others_records(s)
     readings += R
-    R, pg, pf = parts_records(ds, s)
-    readings += R
-    gates += pg
-    forks += pf
+    readings += parts_records(s)
     keys = ('strength_pooled', 'segregation_pooled', 'switched_to_ref_samples') if segregation else \
         ('r_to_ref_samples', 'switched_to_ref_samples', 'direction_to_ref_samples')
     detail = ['## Per-sample values', '', f'{folder / "values.tsv"} (one row per sample; the steps\' result files in '

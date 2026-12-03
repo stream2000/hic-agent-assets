@@ -64,7 +64,8 @@ parameters:
     default: autosomes
     choices: [autosomes, autosomes+X, all_nuclear, all]
     level: question
-    source: common practice; sex chromosomes differ in copy number between samples
+    source: 'HiC-bench excludes X, CustardPy includes it (its .hic workflow excludes Y and mitochondria), and papers vary.'
+    decision: 'Default to autosomes because X copy number differs by sex and inactive X can carry megadomains. Select the sex or phased chromosomes explicitly when the question reads them. Where selected with autosomes, read the compartment summaries by chromosome part.'
   view:
     default: chrom
     choices: [chrom, arms]

@@ -17,6 +17,7 @@ recipe: ab_ratio.py
 image: custardpy-3.6.1
 inputs: {map: the sample's balanced map, classes: a fixed baseline track (compartment_baseline)}
 outputs:
+  parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', score_min/score_max: range of finite scores, A_bins/B_bins: effective denominators per class}}
   ab_ratio: {file: ab_ratio.tsv, columns: {class: A or B (baseline), score: log2 OE to A - log2 OE to B}}
   summary: {file: summary.tsv, columns: {A_to_A: 'mean log2 OE of A bins to A bins (A_to_B, B_to_A, B_to_B alike; A_mean = A_to_A - A_to_B, B_mean = B_to_A - B_to_B)'}}
 summary: {table: summary, columns: [segregation, A_mean_abs, B_mean_abs, A_mean, B_mean, A_bins, B_bins, n_bins_one_sided]}

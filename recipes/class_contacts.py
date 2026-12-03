@@ -20,7 +20,7 @@ import cooler
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, name_map, read_job, select_chroms, weight_ignore_diags, write_result
+from _hic import Timer, chromosome_parts, name_map, read_job, select_chroms, weight_ignore_diags, write_result
 
 
 def diagonal_oe(M, ignore):
@@ -142,20 +142,26 @@ def main():
             all_values.setdefault(key, []).append(v)
         if chrom == plot_chrom:
             plot = (lfc, bins, classes)
+    parts = chromosome_parts(chroms, map_names=first.chromnames)
+    primary = next(iter(parts))
     blocks = []
-    for (name, block), parts in all_values.items():
-        blocks.append(block_row(name, block, 'genome', np.concatenate(parts)))
-    for (name, block), parts in all_values.items():
-        for chrom, v in zip(chroms, parts):
-            blocks.append(block_row(name, block, chrom, v))
+    for (name, block), values in all_values.items():
+        for part, members in parts.items():
+            selected = [v for c, v in zip(chroms, values) if c in members]
+            blocks.append(dict(block_row(name, block, 'genome' if part == primary else 'part',
+                                         np.concatenate(selected)), part=part))
+        blocks.extend(block_row(name, block, c, v) for c, v in zip(chroms, values))
     pd.DataFrame(blocks).to_csv(out / 'blocks.tsv', sep='\t', index=False, float_format='%.6g')
     by_chrom = pd.DataFrame(finish([dict(r) for r in per_chrom]))
     by_chrom.to_csv(out / 'per_sample_by_chrom.tsv', sep='\t', index=False, float_format='%.6g')
     sum_cols = [c for c in by_chrom.columns if c.endswith('_sum') or c.endswith('_n')]
-    genome = by_chrom.groupby(['sample', 'condition', 'classes_from'], sort=False)[sum_cols].sum().reset_index()
-    genome = pd.DataFrame(finish(genome.to_dict('records')))
-    genome[['sample', 'condition', 'classes_from', 'A-A_OE', 'B-B_OE', 'A-B_OE', 'segregation_ratio',
-            'A-A_n', 'B-B_n', 'A-B_n']].to_csv(out / 'per_sample.tsv', sep='\t', index=False, float_format='%.6g')
+    scoped = by_chrom.assign(part=by_chrom.chrom.map({c: part for part, members in parts.items() for c in members}))
+    groups = ['part', 'sample', 'condition', 'classes_from']
+    scoped = scoped.groupby(groups, sort=False)[sum_cols].sum().reset_index()
+    scoped = pd.DataFrame(finish(scoped.to_dict('records')))
+    columns = [*groups, 'A-A_OE', 'B-B_OE', 'A-B_OE', 'segregation_ratio', 'A-A_n', 'B-B_n', 'A-B_n']
+    scoped[columns].to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.6g')
+    scoped.loc[scoped.part.eq(primary), columns].to_csv(out / 'per_sample.tsv', sep='\t', index=False, float_format='%.6g')
     lfc, bins, classes = plot
     n = len(bins)
     ref, cond = p['reference'], p['condition']
@@ -189,7 +195,7 @@ def main():
     facts = {'chroms': chroms, 'plot_chrom': plot_chrom, 'maps_per_condition': n_maps, 'ignore_diags': ignore,
              'class_tracks': list(job['inputs']['classes']), 'seconds': timer.seconds()}
     write_result(job, tables={'blocks': out / 'blocks.tsv', 'per_sample': out / 'per_sample.tsv',
-                              'per_sample_by_chrom': out / 'per_sample_by_chrom.tsv'},
+                              'per_sample_by_chrom': out / 'per_sample_by_chrom.tsv', 'parts': out / 'parts.tsv'},
                  files={**files, 'matrix': out / 'log2fc.npz'}, facts=facts)
 
 

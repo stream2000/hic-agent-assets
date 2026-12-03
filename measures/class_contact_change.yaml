@@ -18,6 +18,7 @@ inputs:
   maps: the samples' balanced maps (built from `samples` and `resolution`)
   classes: '{name: track} one or more class tracks (compartment_baseline results or E1 tables)'
 outputs:
+  parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', segregation_ratio: per-sample segregation, A-A_n/B-B_n/A-B_n: valid corner pixels}}
   blocks: {file: blocks.tsv, columns: {classes_from: class track, block: A-A / B-B / A-B, mean_log2fc: mean log2 fold change over the block's pixels, fraction_up: fraction of pixels with log2FC > 0}}
   per_sample: {file: per_sample.tsv, columns: {A-A_OE: mean O/E of A-A pixels, A-B_OE: A-B, B-B_OE: B-B, segregation_ratio: (AA + BB) / (2 AB)}}
   per_sample_by_chrom: {file: per_sample_by_chrom.tsv}

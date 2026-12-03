@@ -65,7 +65,7 @@ def grouping_of(path, track, label):
     return ('pooled' if len(conds) > 1 else 'baseline'), f'compartment_baseline pooled over {", ".join(conds)}'
 
 
-FILES = ('strength', 'classes', 'saddle', 'strength_by_extent', 'strength_by_distance', 'by_chrom')
+FILES = ('strength', 'classes', 'saddle', 'strength_by_extent', 'strength_by_distance', 'by_chrom', 'parts')
 
 
 def main():

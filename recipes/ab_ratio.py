@@ -13,7 +13,7 @@ import cooler
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, prepare_weights, read_job, select_chroms, weight_scope, write_result
+from _hic import Timer, chromosome_parts, prepare_weights, read_job, select_chroms, weight_scope, write_result
 
 
 def diagonal_oe(M, ignore):
@@ -90,24 +90,30 @@ def main():
     if not rows:
         notes.append('The chromosome selection is empty. Give chroms=all or select contigs by name to read this map.')
     table.to_csv(out / 'ab_ratio.tsv', sep='\t', index=False, float_format='%.6g')
-    summary = summarize(table)
-    if summary['n_bins_one_sided']:
-        where = table.loc[table.one_sided.astype(bool), 'chrom'].value_counts()
-        notes.append(f"{summary['n_bins_one_sided']} bins have no contact with one class (zero mean O/E to A or to B) "
-                     'and no finite score; they are left out of the means: '
+    parts = chromosome_parts(chroms, map_names=clr.chromnames) or {'all selected contigs': chroms}
+    summaries = []
+    for name, members in parts.items():
+        one = table[table.chrom.isin(members)]
+        summary = summarize(one)
+        if bad:
+            clean = summarize(one[~one.ice_nonconverged])
+            summary.update({f'{k}_excluding_nonconverged': v for k, v in clean.items()})
+        scores = one.score.dropna()
+        summaries.append({'part': name, 'chroms': ', '.join(members),
+                          'score_min': scores.min(), 'score_max': scores.max(), **summary})
+    one_sided = table[table.one_sided.astype(bool)]
+    if len(one_sided):
+        where = one_sided.chrom.value_counts()
+        notes.append(f'{len(one_sided)} bins have zero mean O/E to A or B and no finite score: '
                      + ', '.join(f'{c} {n}' for c, n in where.items()))
-    if bad:
-        clean = summarize(table[~table.ice_nonconverged])
-        summary.update({f'{k}_excluding_nonconverged': v for k, v in clean.items()})
-        notes.append('A/B segregation including / excluding chromosomes with failed ICE: '
-                     f'{summary["segregation"]:.4g} / {clean["segregation"]:.4g}.')
-    pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.6g')
+    pd.DataFrame(summaries[:1]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.6g')
+    pd.DataFrame(summaries).to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.6g')
     facts = {'bin_size': int(clr.binsize), 'chroms': chroms, 'class_track': p.get('class_label'),
              'seconds': timer.seconds(), 'weight_used': weight, 'weight_recovery': recovery, 'weight_scope': weight_scope(clr, weight),
              'ice_nonconverged_chromosomes': bad,
              'definition': 'score = log2(mean O/E to A bins) - log2(mean O/E to B bins), same chromosome, O/E per diagonal '
                            f'of the {weight}-balanced map, diagonals < {p["ignore_diags"]} left out'}
-    write_result(job, tables={'ab_ratio': out / 'ab_ratio.tsv', 'summary': out / 'summary.tsv'}, facts=facts, notes=notes)
+    write_result(job, tables={'ab_ratio': out / 'ab_ratio.tsv', 'summary': out / 'summary.tsv', 'parts': out / 'parts.tsv'}, facts=facts, notes=notes)
 
 
 if __name__ == '__main__':

@@ -97,7 +97,7 @@ from scipy.cluster.hierarchy import dendrogram, linkage
 from scipy.spatial.distance import squareform
 from scipy.stats import spearmanr
 
-from _hic import Timer, _bare, read_job, write_result
+from _hic import Timer, _bare, chromosome_parts, read_job, write_result
 from _stats import block_interval
 
 QUINTILES = 5
@@ -863,7 +863,7 @@ def condition_r(pairs, labels, groups, units, ref_cond=None):
     return table, notes
 
 
-def split_switching(job, groups, units, strata, labels, members, rows, out, tables, empty=None, index=None):
+def split_switching(job, groups, units, strata, labels, members, rows, out, tables, empty=None, index=None, primary_mask=None):
     """split_switching.tsv from the halves input (compartment_split_half results), the by_sample columns of each
     sample's split pairs (rows updated) and the on_these_data sentences. Pairs: every sample outside the reference
     condition against the reference samples (of its own stratum when it has one there), each with halves. A sample's
@@ -875,6 +875,9 @@ def split_switching(job, groups, units, strata, labels, members, rows, out, tabl
     if not job['inputs'].get('halves'):
         return []
     halves = read_halves(job['inputs']['halves'])
+    if primary_mask is not None and not primary_mask.all():
+        keep = index[primary_mask]
+        halves = {sample: half.loc[half.index.isin(keep)] for sample, half in halves.items()}
     refs = [m for m in members if m in halves]
     out_rows = []
     for row in rows:
@@ -967,17 +970,33 @@ def main():
     match, drop = axis_match(arr, raw, labels, groups, chrom, wide.index.get_level_values('start').to_numpy(np.int64),
                              regions_of)
 
-    def cut(a, b):
-        m = drop.get((a, b))
-        if m is None:
-            return arr[a], arr[b]
-        return np.where(m, np.nan, arr[a]), np.where(m, np.nan, arr[b])
+    parts = chromosome_parts(chroms)
+    part_masks = {name: np.isin(chrom, members) for name, members in parts.items()}
+    primary = next(iter(parts))
+    primary_mask = part_masks[primary]
 
-    rows, chrom_rows = [], []
+    def cut(a, b, scope=primary_mask):
+        m = drop.get((a, b))
+        x, y = arr[a], arr[b]
+        if m is not None:
+            x, y = np.where(m, np.nan, x), np.where(m, np.nan, y)
+        return x[scope], y[scope]
+
+    rows, chrom_rows, part_pairs = [], [], []
     for a, b in combinations(labels, 2):
         xa, xb = cut(a, b)
         n, r, sw = pair_values(xa, xb)
-        per = [x for x in chrom_values(xa, xb, chrom, chroms) if x['n']]
+        all_chroms = [x for x in chrom_values(*cut(a, b, slice(None)), chrom, chroms) if x['n']]
+        chrom_rows += [{'sample_a': a, 'sample_b': b, **x} for x in all_chroms]
+        per = [x for x in all_chroms if x['chrom'] in parts[primary]]
+        for name, mask in part_masks.items():
+            if name == primary:
+                count, corr, switched = n, r, sw
+            else:
+                count, corr, switched = pair_values(*cut(a, b, mask))
+            part_pairs.append({'part': name, 'chroms': ', '.join(parts[name]), 'sample_a': a, 'sample_b': b,
+                               'condition_a': groups[a], 'condition_b': groups[b],
+                               'n': count, 'pearson': corr, 'frac_switched': switched})
         rho = [x['spearman'] for x in per if np.isfinite(x['spearman'])]
         cr = [x['pearson'] for x in per if np.isfinite(x['pearson'])]
         rows.append({'sample_a': a, 'condition_a': groups[a], 'sample_b': b, 'condition_b': groups[b],
@@ -985,12 +1004,12 @@ def main():
                      **({'stratum_a': strata[a], 'stratum_b': strata[b],
                          'same_stratum': bool(strata[a]) and strata[a] == strata[b]} if strata else {}),
                      'n': n, 'pearson': r, 'frac_switched': sw, 'kappa': kappa(xa, xb),
-                     'bins_left_out': int((drop[(a, b)] & valid(arr[a], arr[b])).sum()) if (a, b) in drop else 0,
+                     'bins_left_out': int((drop[(a, b)] & primary_mask & valid(arr[a], arr[b])).sum()) if (a, b) in drop else 0,
                      'spearman': spearman(xa, xb), 'n_chroms': len(cr),
                      'median_chrom_pearson': float(np.median(cr)) if cr else np.nan,
                      'median_chrom_spearman': float(np.median(rho)) if rho else np.nan})
-        chrom_rows += [{'sample_a': a, 'sample_b': b, **x} for x in per]
     pairs = pd.DataFrame(rows)
+    pd.DataFrame(part_pairs).to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.10g')
     pairs.to_csv(out / 'pairs.tsv', sep='\t', index=False, float_format='%.10g')
     pd.DataFrame(chrom_rows).to_csv(out / 'by_chrom.tsv', sep='\t', index=False, float_format='%.10g')
     window = p.get('window')
@@ -1000,7 +1019,7 @@ def main():
             raise ValueError(f'window is a positive size in bp or null, got {window}')
         start = wide.index.get_level_values('start').to_numpy(np.int64)
         win_rows = [{'sample_a': a, 'condition_a': groups[a], 'sample_b': b, 'condition_b': groups[b], **x}
-                    for a, b in combinations(labels, 2) for x in window_values(*cut(a, b), chrom, start, chroms, window)]
+                    for a, b in combinations(labels, 2) for x in window_values(*cut(a, b, slice(None)), chrom, start, chroms, window)]
         pd.DataFrame(win_rows, columns=['sample_a', 'condition_a', 'sample_b', 'condition_b', 'chrom', 'start', 'end', 'n',
                                         'pearson', 'frac_switched']).to_csv(out / 'by_window.tsv', sep='\t', index=False,
                                                                             float_format='%.10g')
@@ -1010,7 +1029,7 @@ def main():
              **switch_rates(*cut(a, b))} for a, b in permutations(labels, 2)]
     pd.DataFrame(rows).to_csv(out / 'class_switches.tsv', sep='\t', index=False, float_format='%.10g')
 
-    masked = wide.where(wide != 0)
+    masked = wide.loc[primary_mask].where(wide.loc[primary_mask] != 0)
     corr = masked.corr(method=p['method'], min_periods=100)
     for a, b in combinations(labels, 2):
         if (a, b) in drop:          # the pair without the regions of two structures
@@ -1026,12 +1045,12 @@ def main():
         out / 'clustering.tsv', sep='\t', index=False)
     pd.DataFrame(Z, columns=['left', 'right', 'distance', 'size']).to_csv(out / 'linkage.tsv', sep='\t', index=False,
                                                                           float_format='%.5g')
-    tables = {'pairs': out / 'pairs.tsv', 'by_chrom': out / 'by_chrom.tsv', 'by_condition': out / 'by_condition.tsv', 'class_switches': out / 'class_switches.tsv',
+    tables = {'pairs': out / 'pairs.tsv', 'parts': out / 'parts.tsv', 'by_chrom': out / 'by_chrom.tsv', 'by_condition': out / 'by_condition.tsv', 'class_switches': out / 'class_switches.tsv',
               'correlation': out / 'correlation.tsv', 'clustering': out / 'clustering.tsv', 'linkage': out / 'linkage.tsv'}
     if window is not None:
         tables['by_window'] = out / 'by_window.tsv'
-    facts = {'samples': labels, 'bins_any': int(wide.notna().any(axis=1).sum()),
-             'bins_all': int(wide.notna().all(axis=1).sum()), 'method': p['method'], 'linkage': p['linkage'],
+    facts = {'samples': labels, 'bins_any': int(masked.notna().any(axis=1).sum()),
+             'bins_all': int(masked.notna().all(axis=1).sum()), 'method': p['method'], 'linkage': p['linkage'],
              'window': window}
     notes = condition_lines
     unit_pairs, unit_lines = unit_libraries(pairs)
@@ -1112,7 +1131,7 @@ def main():
         compared = wide.copy()
         for c, m in cdrop.items():
             compared.loc[m, [l for l in labels if groups[l] == c]] = np.nan
-        split_said = split_switching(job, groups, units, strata, labels, members, rows, out, tables, cdrop, wide.index)
+        split_said = split_switching(job, groups, units, strata, labels, members, rows, out, tables, cdrop, wide.index, primary_mask)
         held = read_heldout(job['inputs'].get('halves'))
         for r in rows:
             h, lo, hi = held.get(r['sample'], (np.nan, np.nan, np.nan))
@@ -1143,9 +1162,17 @@ def main():
             notes.append(f'{", ".join(within_unit)}: no other biological unit in {ref_cond}, so they are compared with the other '
                          'libraries of their own unit (replicate-library agreement, same_unit_only true)')
         if len(set(groups.values())) > 1:
-            cbins, switches, by_strength, single = consensus_tables(compared, groups, ref_cond)
-            switches['bins_left_out'] = [int(cdrop[c].sum()) if c in cdrop else 0 for c in switches.condition]
-            switches['regions_left_out'] = ['; '.join(sorted(cregions.get(c, ()))) for c in switches.condition]
+            summaries = {name: consensus_tables(compared.loc[mask], groups, ref_cond) for name, mask in part_masks.items()}
+            _, switches, by_strength, single = summaries[primary]
+            cbins = pd.concat([one[0].assign(part=name, primary_part=name == primary)
+                               for name, one in summaries.items()], ignore_index=True)
+            part_switches = pd.concat([one[1].assign(part=name, chroms=', '.join(parts[name]))
+                                       for name, one in summaries.items()], ignore_index=True)
+            part_switches.to_csv(out / 'switching_by_part.tsv', sep='\t', index=False, float_format='%.6g')
+            tables['switching_by_part'] = out / 'switching_by_part.tsv'
+            switches['bins_left_out'] = [int((cdrop[c] & primary_mask).sum()) if c in cdrop else 0 for c in switches.condition]
+            switches['regions_left_out'] = ['; '.join(sorted(cregions.get(c, ()))) if n else ''
+                                            for c, n in zip(switches.condition, switches.bins_left_out)]
             said = switching_criterion(rows, switches, ref_cond)
             cbins.to_csv(out / 'consensus_bins.tsv', sep='\t', index=False, float_format='%.6g')
             switches.to_csv(out / 'consensus_switches.tsv', sep='\t', index=False, float_format='%.6g')
@@ -1167,14 +1194,14 @@ def main():
             if single:
                 notes.append(f'{", ".join(single)}: one sample, so its consensus class is that sample\'s sign (agreement '
                              'between replicates cannot be checked there)')
-            exchanged = label_exchange(compared, groups, units, ref_cond)
+            exchanged = label_exchange(compared.loc[primary_mask], groups, units, ref_cond)
             if len(exchanged):
                 exchanged.to_csv(out / 'label_exchange.tsv', sep='\t', index=False, float_format='%.6g')
                 tables['label_exchange'] = out / 'label_exchange.tsv'
                 said += [exchange_line(x, ref_cond) for x in exchanged.to_dict('records')]
             if (job['inputs'].get('regions') or p.get('min_delta') is not None):
                 intervals = read_intervals(job['inputs']['regions']) if job['inputs'].get('regions') else None
-                scoped, per_interval = scoped_switching(compared, groups, ref_cond, intervals, p.get('min_delta'))
+                scoped, per_interval = scoped_switching(compared.loc[primary_mask], groups, ref_cond, intervals, p.get('min_delta'))
                 scoped.to_csv(out / 'scoped_switching.tsv', sep='\t', index=False, float_format='%.6g')
                 tables['scoped_switching'] = out / 'scoped_switching.tsv'
                 if intervals is not None:
@@ -1196,8 +1223,8 @@ def main():
         ref = ref.set_index(['chrom', 'start', 'end'])['E1'].reindex(wide.index).to_numpy(float)
         rows = []
         for label in labels:
-            n, r, sw = pair_values(arr[label], ref)
-            rates = switch_rates(ref, arr[label])
+            n, r, sw = pair_values(arr[label][primary_mask], ref[primary_mask])
+            rates = switch_rates(ref[primary_mask], arr[label][primary_mask])
             rows.append({'sample': label, 'group': groups[label], 'bins': n, 'same_sign': 1 - sw if n else float('nan'),
                          'A_to_B': rates['frac_A_to_B'], 'B_to_A': rates['frac_B_to_A'], 'switched': sw,
                          'r_with_reference': r})

@@ -7,10 +7,11 @@ GENOME_SUMS = tuple(f'{corner}_{field}_genome' for corner in ('aa', 'bb', 'ab') 
 def corner_product(sums):
     """AA·BB/AB² and its AA/AB and BB/AB factors, from six corner sums and counts."""
     aa, na, bb, nb, ab, nc = sums
-    if not (na and nb and ab and nc):
+    if not (ab and nc):
         return math.nan, math.nan, math.nan
     cross = ab / nc
-    a, b = (aa / na) / cross, (bb / nb) / cross
+    a = (aa / na) / cross if na else math.nan
+    b = (bb / nb) / cross if nb else math.nan
     return a * b, a, b
 
 
