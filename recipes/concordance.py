@@ -793,10 +793,12 @@ def condition_r(pairs, labels, groups, units, ref_cond=None):
     return table, notes
 
 
-def split_switching(job, groups, units, strata, labels, members, rows, out, tables):
+def split_switching(job, groups, units, strata, labels, members, rows, out, tables, drop=None, index=None):
     """split_switching.tsv from the halves input (compartment_split_half results), the by_sample columns of each
     sample's split pairs (rows updated) and the on_these_data sentences. Pairs: every sample outside the reference
-    condition against the reference samples (of its own stratum when it has one there), each with halves."""
+    condition against the reference samples (of its own stratum when it has one there), each with halves. The bins of
+    a region where the pair's axes are different structures (`drop`: drop_masks over `index`, the tracks' bins) are
+    left out of the pair, its count and its chance alike (bins_left_out)."""
     for row in rows:
         row.update(split_pairs=np.nan, split_pairs_at_chance=np.nan, split_same_way_share=np.nan,
                    split_chance_share=np.nan, split_over_chance=np.nan)
@@ -814,10 +816,14 @@ def split_switching(job, groups, units, strata, labels, members, rows, out, tabl
             mine = [m for m in mine if strata[m] == strata[s]]
         got = []
         for m in mine:
-            r = split_pair(halves[m], halves[s])
+            mask = (drop or {}).get((s, m))
+            left = index[mask] if mask is not None and index is not None else None
+            r = split_pair(halves[m].drop(left, errors='ignore') if left is not None else halves[m],
+                           halves[s].drop(left, errors='ignore') if left is not None else halves[s])
             if r is not None:
                 got.append({'condition': groups[s], 'reference_condition': groups[m], 'sample_reference': m,
-                            'sample_condition': s, **({'stratum': strata.get(s, '')} if strata else {}), **r})
+                            'sample_condition': s, **({'stratum': strata.get(s, '')} if strata else {}), **r,
+                            'bins_left_out': int(mask.sum()) if mask is not None else 0})
         if got:
             n = sum(g['bins'] for g in got)
             same = sum(g['n_same_way'] for g in got)
@@ -1030,7 +1036,7 @@ def main():
             if match is not None and raw.get(s):
                 row.update(structure_cells(match, s, others))
             rows.append(row)
-        split_said = split_switching(job, groups, units, strata, labels, members, rows, out, tables)
+        split_said = split_switching(job, groups, units, strata, labels, members, rows, out, tables, drop, wide.index)
         collapsed = [r for r in rows if np.isfinite(r['kappa_to_reference']) and r['kappa_to_reference'] <= KAPPA_FAIR]
         collapse_said = [f"{r['sample']}: its A/B labels agree with the {ref_cond} samples' only {r['kappa_to_reference']:.2f} "
                          f"beyond chance (Cohen's kappa; E1 r {r['mean_r_to_reference']:.3f}, another sign in "

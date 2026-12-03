@@ -85,6 +85,27 @@ found = declared_problems(record, result_table(result, 'by_sample').to_dict('rec
 assert [(f['kind'], f['n'], f['of'], f['items']) for f in found] == [('validity', 1, 3, ['kd1'])], found
 assert 'regions_other_structure_names' in found[0]['text'] and 'axis_match.tsv' in found[0]['text'], found[0]
 
+# split halves: the same q arm is left out of the pair's split-half switching, its count and its chance alike
+def halves(label, q_trend=False):
+    h = {}
+    for k in (1, 2):
+        v = pattern + rng.normal(0, 0.05, n)
+        if q_trend:
+            v[150:] = trend[150:] + rng.normal(0, 0.05, 150)
+        h[f'E1_half{k}'] = v
+    path = root / f'{label}_halves.tsv'
+    pd.DataFrame({'chrom': 'chr1', 'start': pos * BIN, 'end': (pos + 1) * BIN, **h}).to_csv(path, sep='\t', index=False)
+    return {'label': label, 'path': str(path)}
+
+
+result = job(root / 'split', 'concordance.py',
+             {'tracks': items([('ctrl1', track('ctrl1')), ('ctrl2', track('ctrl2')), ('kd1', track('kd1', 'E2'))]),
+              'halves': [halves('ctrl1'), halves('kd1', q_trend=True)]},
+             parameters('e1_concordance', reference_condition='ctrl'))
+split = result_table(result, 'split_switching').iloc[0]
+assert (split.sample_condition, split.sample_reference) == ('kd1', 'ctrl1'), split
+assert split.bins == 150 and split.bins_left_out == 150 and split.n_same_way < 15, split
+
 # one vector number on both maps, two structures: the knockdown's eigenvalue order changed on both arms (its E1 is the
 # trend) and every map keeps E1. same_vector says nothing is wrong; the rule finds it (the case of an arm step as E1)
 result = run('numbered', items([('ctrl1', track('ctrl1')), ('ctrl2', track('ctrl2')), ('kd1', track('kd1', swap=True))]))
