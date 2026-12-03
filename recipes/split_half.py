@@ -28,6 +28,19 @@ from _split import sign_agreement, split_balanced
 SADDLE_KEYS = ('chroms', 'view', 'n_groups', 'qrange', 'corner_fraction', 'min_diag')
 
 
+def chance_agreement(e1_a, e1_b):
+    """(the sign agreement two halves give by chance from their A shares alone, pA1 pA2 + pB1 pB2; Cohen's kappa of
+    the two halves' signs: agreement beyond that chance, 1 every bin, 0 chance) over the bins with a sign in both."""
+    a, b = np.asarray(e1_a, float), np.asarray(e1_b, float)
+    ok = np.isfinite(a) & np.isfinite(b) & (a != 0) & (b != 0)
+    if not ok.any():
+        return float('nan'), float('nan')
+    fa, fb = a[ok] > 0, b[ok] > 0
+    chance = float(fa.mean() * fb.mean() + (1 - fa.mean()) * (1 - fb.mean()))
+    agree = float((fa == fb).mean())
+    return chance, ((agree - chance) / (1 - chance) if chance < 1 else float('nan'))
+
+
 def _strength(path, track, p, arms):
     """(genome strength, {chrom: strength}, {(corner_fraction, corner_bins): strength}, {(band, low_bp, high_bp):
     strength}) of the map at
@@ -96,6 +109,7 @@ def main():
               .drop(columns='_order').reset_index(drop=True))
     halves.to_csv(out / 'halves.tsv', sep='\t', index=False, float_format='%.10g')
     agreement, n_bins = sign_agreement(halves['E1_half1'], halves['E1_half2'])
+    chance, kappa = chance_agreement(halves['E1_half1'], halves['E1_half2'])
     arms = job['references'].get('arms')
     h12, c12, e12, d12, w12 = _strength(paths[1], tracks[0], p, arms)     # classes from half 1, contacts of half 2
     h21, c21, e21, d21, w21 = _strength(paths[0], tracks[1], p, arms)
@@ -105,7 +119,7 @@ def main():
         out / 'by_extent.tsv', sep='\t', index=False, float_format='%.6g')
     _by(['band', 'low_bp', 'high_bp'], (d12, d21), (di11, di22), (w12, w21)).to_csv(
         out / 'by_distance.tsv', sep='\t', index=False, float_format='%.6g')
-    row = {'sign_agreement': agreement, 'bins_compared': n_bins,
+    row = {'sign_agreement': agreement, 'bins_compared': n_bins, 'chance_agreement': chance, 'sign_kappa': kappa,
            'heldout_strength': np.nanmean([h12, h21]), 'heldout_strength_1to2': h12, 'heldout_strength_2to1': h21,
            'insample_strength': np.nanmean([i11, i22]), 'contacts_half1': half_facts[0]['contacts'],
            'contacts_half2': half_facts[1]['contacts'], 'seed': int(p['seed'])}
@@ -115,11 +129,13 @@ def main():
         one = halves[halves.chrom == chrom]
         a, n = sign_agreement(one['E1_half1'], one['E1_half2'])
         per.append({'chrom': chrom, 'sign_agreement': a, 'bins_compared': n,
+                    'sign_kappa': chance_agreement(one['E1_half1'], one['E1_half2'])[1],
                     'heldout_strength': np.nanmean([c12.get(chrom, np.nan), c21.get(chrom, np.nan)]),
                     'insample_strength': np.nanmean([ci11.get(chrom, np.nan), ci22.get(chrom, np.nan)])})
     pd.DataFrame(per).to_csv(out / 'by_chrom.tsv', sep='\t', index=False, float_format='%.6g')
     facts = {'chroms': chroms, 'seed': int(p['seed']), 'balance': kw, 'counts_by_chrom': counts, 'halves': half_facts,
-             'sign_agreement': agreement, 'bins_compared': n_bins, 'seconds': timer.seconds(),
+             'sign_agreement': agreement, 'bins_compared': n_bins, 'chance_agreement': chance, 'sign_kappa': kappa,
+             'seconds': timer.seconds(),
              'tool': 'binomial thinning of cis pixels (numpy PCG64); each half cooler balance --cis-only with the source '
                      'filter settings; E1 by cooltools eigs_cis per region (compartment_eigenvector routine); saddle by '
                      'the compartment_strength routine (cooltools 0.7.0 expected_cis + saddle)'}

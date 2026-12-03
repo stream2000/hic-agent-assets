@@ -71,8 +71,10 @@ under each).
 
 ### A/B compartments and subcompartments
 
-- [`compartment_comparison`](queries/compartment_comparison.yaml) (query): A/B compartments compared between conditions (tracks, concordance, strength, mixing)
+- [`compartment_comparison`](queries/compartment_comparison.yaml) (query): A/B compartments compared between conditions, both questions in one call (switching and segregation)
 - [`compartment_segment_change`](queries/compartment_segment_change.yaml) (query): Whether a compartment change sits in A and B segment centres or at their edges, between two conditions, on held-out halves
+- [`compartment_segregation`](queries/compartment_segregation.yaml) (query): A/B compartment segregation compared between conditions (saddle strength, A/B contact ratio, class contacts)
+- [`compartment_switching`](queries/compartment_switching.yaml) (query): A/B compartment switching between conditions (which bins switch, beyond the samples' own variation)
 - [`subcompartment_profile`](queries/subcompartment_profile.yaml) (query): Subcompartments of a sample and how its classes differ in marks, replication, lamina and nucleolus association, and expression
 - [`ab_contact_ratio`](measures/ab_contact_ratio.yaml): A/B contact ratio per bin (compartment mixing)
 - [`class_contact_change`](measures/class_contact_change.yaml): Contact change between conditions by A/B class pair

@@ -18,3 +18,5 @@ alternative = compartment(root / 'alternative', clr, {'gc': gc}, view='chrom', a
 assert default['facts']['regions'][0]['chosen'] == 'E1'
 assert alternative['facts']['regions'][0]['chosen'] == 'E2'
 np.testing.assert_allclose(result_table(default, 'e1').E1, result_table(default, 'e1').E1_raw)
+
+print('ok')

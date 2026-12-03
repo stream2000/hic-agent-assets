@@ -1,8 +1,7 @@
 """compartment_split_half: the two halves add up to the source's cis counts pixel by pixel and hold about half each;
 the same seed gives the same halves; each half is balanced cis-only; the recipe writes the sign agreement, held-out and
-in-sample strengths, and the query's switch reading counts only switches that reproduce on both halves."""
+in-sample strengths (the switches on both halves against chance: e1_concordance halves=, check_concordance_gates)."""
 import importlib.util
-from types import SimpleNamespace
 import sys
 from pathlib import Path
 
@@ -39,6 +38,14 @@ def main():
     assert (cooler.Cooler(str(root / 'b1.cool')).pixels()[:]['count'].to_numpy() == h1.pixels()[:]['count'].to_numpy()).all()
 
     assert sign_agreement([1, -1, 2, np.nan, 0], [1, 1, 3, 1, 1]) == (2 / 3, 3)
+    # the agreement two halves with these A shares give by chance, and Cohen's kappa beyond it
+    spec = importlib.util.spec_from_file_location('sh', SET / 'recipes' / 'split_half.py')
+    sh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sh)
+    a_, b_ = pd.Series([1, 1, 1, -1, 1, -1, 1, 1.]), pd.Series([1, 1, -1, -1, 1, 1, 1, -1.])
+    pe = 6 / 8 * 5 / 8 + 2 / 8 * 3 / 8
+    chance, kappa = sh.chance_agreement(a_, b_)
+    assert np.isclose(chance, pe) and np.isclose(kappa, (5 / 8 - pe) / (1 - pe)), (chance, kappa)
 
     gc = root / 'gc.parquet'
     gc_table(gc, src)
@@ -46,6 +53,8 @@ def main():
     result = job(root / 'job', 'split_half.py', {'map': src.uri}, p, {'gc': str(gc)})
     split = pd.read_csv(result['tables']['split'], sep='\t').iloc[0]
     assert split.bins_compared > 0 and 0 <= split.sign_agreement <= 1, split
+    assert 0 <= split.chance_agreement <= 1 and split.sign_kappa <= 1, split
+    assert np.isclose(split.sign_kappa, (split.sign_agreement - split.chance_agreement) / (1 - split.chance_agreement)), split
     assert np.isfinite(split.heldout_strength) and np.isfinite(split.insample_strength), split
     assert split.contacts_half1 + split.contacts_half2 == sum(c['source'] for c in counts.values())
     # by_extent and by_distance: the row of the call's corner extent and the all-distance row are the split readings
@@ -68,26 +77,6 @@ def main():
     halves = pd.read_csv(result['tables']['halves'], sep='\t')
     assert {'E1_half1', 'E1_half2'} <= set(halves.columns)
 
-    # the query's split switching: a bin switches only when it switches the same way on both halves
-    spec = importlib.util.spec_from_file_location('cc', SET / 'queries' / 'compartment_comparison.py')
-    cc = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cc)
-    ref = {('c', 0): (1.0, 1.0), ('c', 1): (1.0, 1.0), ('c', 2): (-1.0, -1.0), ('c', 3): (1.0, -1.0)}
-    cond = {('c', 0): (-1.0, -1.0), ('c', 1): (-1.0, 1.0), ('c', 2): (-1.0, -1.0), ('c', 3): (1.0, -1.0)}
-    r = cc._split_switch(ref, cond)
-    assert r['bins'] == 4 and r['switched_half1'] == 0.5 and r['switched_half2'] == 0.25, r
-    assert r['switched_both_halves'] == 0.25 and abs(r['switch_agreement'] - 0.25 / 0.375) < 1e-12, r
-    assert r['disagreement_ref'] == 0.25 and r['disagreement_cond'] == 0.5, r
-    # a region off the GC or gene axis: its switches on both halves are counted apart (bins 0-1 here: bin 0 switches)
-    assert r['bins_off_axis'] == 0 and r['switched_both_halves_off_axis'] == 0, r
-    r = cc._split_switch(ref, cond, [('c', 0, 2)])
-    assert r['bins_off_axis'] == 0.5 and r['switched_both_halves_off_axis'] == 0.25 and r['switched_both_halves'] == 0.25, r
-    assert 'cannot tell a wrong axis from a switch' in cc._off_axis_text(r) and cc._off_axis_text({'bins_off_axis': 0}) == ''
-    axes = Path(sys.argv[1]) / 'axes.tsv'
-    axes.write_text('region\tchrom\tstart\tend\tchosen\tbest_gc_vector\tbest_gene_vector\n'
-                    'c:0-2\tc\t0\t2\tE1\tE2\t\nc:2-4\tc\t2\t4\tE1\tE1\tE1\n')
-    e1 = SimpleNamespace(jobs={'m': SimpleNamespace(tables={'axes': str(axes)})})
-    assert cc._off_axis_regions(e1) == {'m': [('c', 0, 2)]}
     print('split_half ok')
 
     # the halves are balanced with each chromosome's pixels in memory (_split._cis_fit); against cooler 0.9.3's own

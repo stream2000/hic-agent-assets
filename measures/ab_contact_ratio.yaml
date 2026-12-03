@@ -53,5 +53,6 @@ parameters:
 limits:
   - 'The classes are the given track''s; a sample whose own compartments differ is scored on bins that are not its own A/B.'
   - 'Uses all cis distances with the same weight; long-range contacts dominate by number.'
+  - 'The score follows depth: on a shallow map the class means are noisier and sparse pixels shrink the A and B scores toward 0. depth_draws=1 is the depth-matched null: every compared map drawn per chromosome to the lowest cis contacts and the measure redone (segregation_equal_depth beside segregation in values.tsv); classes given as a compartment_eigenvector or compartment_baseline result are computed again on the drawn maps, classes given as a file stay as they are. A deeper map''s segregation minus its segregation_equal_depth is what depth alone moves.'
 sources:
   - Johnstone S.E. et al. 2020, Cell 182:1474-1489, STAR Methods (log2 mean O/E to A minus to B per 100 kb window)

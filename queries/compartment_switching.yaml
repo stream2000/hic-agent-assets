@@ -1,0 +1,73 @@
+name: compartment_switching
+title: A/B compartment switching between conditions (which bins switch, beyond the samples' own variation)
+keywords: [compartments]
+question: 'Which bins switch between A and B between two conditions (A and B apart), whether more than the samples differ among themselves, which way, and how alike the E1 tracks are; other conditions each placed against the reference.'
+not_for: 'How strongly A and B segregate (compartment_segregation; both together: compartment_comparison), subcompartments (subcompartment_profile), or whether a change sits in segment centres or at their edges (compartment_segment_change).'
+says: >-
+  Compares the A/B sign of each bin between a condition and a reference condition, per sample and over the registered
+  design, and places each other condition against the reference on its own (E1 r, kappa, switched share; no order
+  between them). It reports the retention of each starting class on the condition means of E1, the libraries of one unit
+  as the ruler, the criterion on these data (each sample against the reference samples' own variation, tested over the
+  design), the switches every sample shows, the switches on both split halves against chance for single maps, the
+  switching inside and outside given regions, and the switching on the other A/B axis (gene density with genes=, else
+  GC) as one A/B axis fork.
+read_first:
+  - 'Every switch count carries the sign noise of bins with E1 near 0, and a count of A->B against B->A bins is no direction by itself: a direction stands only where chromosome draws of the switched bins set them apart from equal. The criterion row says whether the switching exceeds the samples'' own variation; with one map per condition the split halves (e1_concordance halves=) set the switches on both halves against chance within the reference class, and a switching at chance is a validity problem. With libraries of one unit (same_unit pairs of one condition) their r and switched share are the ruler a pair of conditions is read against.'
+  - 'Where E1 of the condition no longer follows the reference (Cohen''s kappa of the A/B labels at most 0.40: e1_concordance), its sign changes read the loss of the pattern, not switches: no switching is read, and the saddle strength on the reference''s fixed classes says how much of the reference pattern the condition keeps.'
+  - 'Where another leading vector follows gene density (genes=) or GC better than E1 in a region, the A/B axis fork gives the switching on E1 and on the other axis, each branch with its conclusion. Where the other axis compares the more alike vectors of the compared maps in every map, E1 fails there (a validity problem) and the fork is open; where E1 does in every map and the conclusion moves, the fork is settled on E1 with the reason (the other axis sets orthogonal vectors against each other there); where the conclusion does not move, agree.'
+  - 'regions= (a BED) and min_delta= read the condition-mean switching inside and outside the intervals, and only the bins whose E1 moves by at least min_delta (scoped_switching.tsv): a read-through or targeted switch is read there, not on the genome-wide share.'
+  - 'A chromosome the question compares is no draw of one genome: homolog contigs of a phased map (registry contig_base: chrXmat and chrXpat) and a sex chromosome beside the autosomes are read apart in the parts section; the genome-wide readings pool them, and a problem says so.'
+readings_by_section:             # per section of the decision page (its heading starts with the name: _compartments.SECTIONS)
+  switching:
+    main: {step: concordance, table: consensus_switches, column: A_retained, also: [B_retained, n_mean_A_to_B, n_mean_B_to_A], answers: 'the retention of each starting class, A and B apart: of the bins A (B) on the reference condition''s mean E1, the share that keeps its sign on the condition''s mean (with one sample a condition, that sample''s sign); the classes differ in size, so one share over every bin hides which class moves'}
+    also:
+      - {step: values, column: switched_to_ref_samples, answers: 'Another question: the criterion, whether each condition sample differs in sign from the reference samples more than they differ among themselves (tested over the design)'}
+      - {step: concordance, table: pairs, column: frac_switched, also: [pearson, median_chrom_pearson], answers: 'Another question: the libraries of one unit within one condition (same_unit), the ruler a pair of conditions is read against'}
+      - {step: concordance, table: consensus_switches, column: switched_consistent, answers: 'Another question: the switches every sample shows; the rule tightens with the number of samples, so a small share is no absence of switching'}
+      - {step: concordance, table: split_switching, column: n_same_way, also: [expected_same_way, p_over_chance], answers: 'Another question: one map a side, the switches on both read halves against chance within the reference class'}
+      - {step: concordance, table: scoped_switching, column: switched_share, also: [direction, n_A_to_B, n_B_to_A], answers: 'Another question: with regions= or min_delta=, the switching and its direction inside and outside the intervals and on bins that move by at least min_delta'}
+    beside:
+      - {step: concordance_axis, table: consensus_switches, column: A_retained, also: [B_retained], answers: 'The same retention on the other A/B axis (gene density with genes=, else GC): each region on the vector that follows it best; the A/B axis fork', differs_by: 'axis (E1 or the other axis)'}
+answers:
+  - which bins switch between A and B between two conditions
+  - how many A and B regions are retained between conditions
+  - is the A/B switching consistent across patients, cohorts or replicates
+  - do compartments switch more than replicates differ
+  - do compartments switch inside given regions (a read-through or targeted locus set)
+methods: [replicates_are_the_unit, selected_on_the_same_data]
+code: compartment_switching.py
+steps:
+  - compartment_eigenvector for every sample (per arm, E1 phased by GC), and again on the other axis (axis=genes with genes=, else axis=gc)
+  - compartment_baseline of the reference condition (E1 of its pooled map)
+  - compartment_split_half of every sample of a condition with one unit (split_half auto)
+  - e1_concordance of all samples on E1 against the reference samples and the baseline (with the split halves, regions and min_delta given), and again on the other axis
+  - compartment_profiles along `profile_chrom` (all samples, baseline on top)
+  - where E1 of every condition sample no longer follows the reference (kappa gate), compartment_strength on the reference baseline's fixed classes
+  - compare (condition vs reference; strata and registered pairs from the registry) on r, switching and direction against the reference samples
+parameters:
+  reference: {default: null, level: question, source: the reference condition (for instance normal tissue); its mean E1 is the baseline}
+  condition: {default: null, level: question, source: the condition compared with the reference}
+  others: {default: all, level: question, source: 'other conditions, each placed against the reference on its own (all = every other registered condition; [] = none); no order between them'}
+  samples: {default: all, level: question, source: 'all = every sample of the conditions with a map; or a list of sample names'}
+  resolution: {default: 100000, level: question, source: 'the common compartment layer (cooltools eigs_cis tutorial and most compartment analyses use 100 kb)', alternatives: {250000: 'when maps are shallow and 100 kb E1 is noisy (many mixed bins between replicates)', 50000: 'when maps are deep and the question is about small compartment domains'}}
+  chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
+  profile_chrom: {default: first, level: question, source: 'display only: first = the first chosen chromosome; name the one a question asks for'}
+  genes: {default: null, level: question, source: 'optional: a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand. With it the other A/B axis is gene density (axis=genes), else GC (axis=gc); E1 and every default reading unchanged'}
+  split_half:
+    default: auto
+    choices: [auto, all, none]
+    level: convention
+    source: 'auto = split every sample of a compared condition with one unit, whose reproducibility no replicate gives (reads halved at random, the pseudoreplicate of Landt et al. 2012; compartment_split_half); all = every compared sample; none = off. Adds steps only when a condition has one unit'
+    alternatives: {all: 'when replicates exist but each map''s own sign noise is wanted beside them, e.g. to see whether one shallow library drives the switches (2-3 min per map at 100 kb, up to about 13 when a half''s ICE converges slowly)', none: 'when the call is a quick look or the within-map noise is not needed; the switch counts then carry no split-half reading'}
+  regions: {default: null, level: question, source: 'optional: a BED (chrom, start, end, name optional) of intervals the question names (a read-through region, a locus set): e1_concordance reads the condition-mean switching and its direction inside them, outside them and over the genome, and per interval (scoped_switching.tsv, by_interval.tsv)'}
+  min_delta: {default: null, level: question, source: 'optional: count only the bins whose condition-mean E1 moves by at least this much (e1_concordance min_delta): a switch read beyond the sign noise of bins near 0, inside and outside regions='}
+  strata: {default: auto, level: convention, source: 'registry cohort/batch/series when the samples span several; none to pool'}
+limits:
+  - With two units or fewer a side the switching criterion gives values and no test.
+  - A direction stands only where chromosome draws of the switched bins set A->B and B->A apart from equal; the binomial of the two counts is a description; 1 bin against 0 is no direction.
+  - Other conditions are placed against the reference one by one; no order and no switch between two of them is read.
+  - Copy-number changes in tumours and cell lines move E1; nothing here corrects for them.
+sources:
+  - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (Fig. 2, S4, STAR Methods)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools)
+  - Landt S.G. et al. 2012, Genome Res 22:1813-1831 (pseudoreplicates)

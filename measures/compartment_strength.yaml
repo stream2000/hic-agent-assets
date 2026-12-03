@@ -88,6 +88,7 @@ parameters:
   track_column: {default: E1, type: str, level: convention, source: compartment_eigenvector / compartment_baseline output column}
 limits:
   - Strength depends on depth and resolution; compare maps at the same resolution, and read a change against the spread between samples of one condition.
+  - 'Depth moves strength one way or the other by the track: corners chosen on a shallow map''s own E1 follow its noise and read higher, the corners of a fixed track read on a shallow map lower. depth_draws=1 is the depth-matched null: every compared map drawn per chromosome to the lowest cis contacts and the measure redone (strength_equal_depth beside strength in values.tsv); a track given as a compartment_eigenvector result is computed again on the drawn maps (own corners chosen on drawn reads, as on the shallow map), a track given as a file stays the full-depth classes. A deeper map''s strength minus its strength_equal_depth is what depth alone moves; the change between maps at equal depth is the change without it.'
   - With grouping own, a sample with a weak or noisy E1 is grouped on noise; a shared track avoids that but reads every sample on that track's classes.
   - by_chrom groups each region by its own quantiles; a short chromosome has few corner bins.
 sources:

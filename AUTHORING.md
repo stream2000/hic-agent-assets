@@ -29,7 +29,10 @@ write_result(job, tables={'<output name>': out / 'x.tsv'}, files={'plot': out / 
     so a job that reads a file another job wrote (a common mask over a call's maps, given to each map's own job) keeps
     its key while the file holds the same, whatever call wrote it.
   - a group measure's result given as another measure's input is its first declared output table; a per-sample
-    measure's result is one table per sample. A measure that hands several outputs of the same shape to others (one
+    measure's result is one table per sample. A measure that reads another output of a given result names it in
+    `input_tables: {<input>: <output table>}` (e1_concordance reads the `halves` table of a compartment_split_half
+    result as `halves=`); only that file is bound into the job, and a result that has no such table is refused at the
+    call. A measure that hands several outputs of the same shape to others (one
     site set per cutoff) writes them as the call's files (`write_result(files=...)`, for example `sites_at/fold<c>.tsv`)
     and says in its parameter text which to pass.
   - a genome input may be a UCSC `.2bit` or a FASTA with its `.fai`; the job reads the file in place.
@@ -82,7 +85,8 @@ recipe: <file>.py
 image: custardpy-3.6.1            # a key of images.yaml
 inputs: {map: ..., <other>: ...}
 references: [gc, arms]            # assembly tables the recipe reads (optional)
-outputs: {<table>: {file: ..., columns: {...}}}
+outputs: {<table>: {file: ..., columns: {...}, id_columns: [...]}}   # id_columns optional: the columns that name a row (other text columns are facts of it)
+input_tables: {<input>: <output table>}   # optional: the table of a given result an input reads (default its first)
 summary: {table: <table>, columns: [...]}   # per-sample values merged into values.tsv (or null)
 pools: <summary column>           # optional: the count of windows (loops, sites) each value averages (Readings, below)
 cost: {cores: N, minutes_per_sample_100kb: M}
@@ -294,6 +298,23 @@ Some choices inside a measure change the conclusion. Write them by how they are 
   one map) is `hic.problem(kind, object, text, means, action, n=, of=, unit=, items=, measure=)` in
   `hic.QueryResult(..., problems=[...])`, not a sentence in the answer; it is printed under Problems with its steps'
   ones, before the answer.
+- **A query given as records** (the decision page): instead of an answer block, the query returns
+  `hic.QueryResult(..., gates=[...], readings=[...], forks=[...], design=, subject=, columns=, more=, detail=,
+  compared=(reference, condition))`, and the runtime writes RESULT.md, REPORT.md and steps.tsv from them
+  (`docs/interaction-design.md` in the core repository). `hic.gate(kind, object, text, means, action, facts=, table=,
+  reads=)` is a problem of a hard kind; `reads=[(kind, object, measure)]` names the step `depends on choice` problems
+  it makes moot (an axis choice where every condition sample lost the pattern), which then open no fork.
+  `hic.reading(label, value, against=, section=, key=, note=, table=)` is one row of a section's table. `hic.fork(by,
+  changes, branches, facts=, choose_by=, status=, section=, key=, reads=, chosen=, why=)` is a reading read two or more
+  ways: each branch `(name, value, conclusion)`, the conclusion a direction, a sign or an order; `status='open'` when
+  the branches reach other conclusions, `'settled'` when they do but this call's data choose one (`chosen` a branch
+  name, `why` the reason with its numbers), `'agree'` when every branch reaches the same (an agree fork whose
+  branches name different conclusions is refused). A fork's `reads` takes the step problems it reads both ways out of
+  Problems. `compared` names the two conditions the question compares: a step's order that turns along a choice with
+  no spread opens a fork only between them and beyond a tie (a difference under 2 % of the value); the other turns are facts of
+  the report. A text names another fork as `{F:<key>}`. The section names of the page are `SECTIONS = (...)` and the
+  query's compared per-sample columns `METRICS = (...)`, in the query code or a shared `queries/_<family>.py` it loads
+  (`check_decision_fields.py` reads both for `readings_by_section`).
 
 `checks/check_decision_fields.py` checks that these fields point at declared columns, inputs and values. Write no
 dataset names, question ids or published conclusions in them.

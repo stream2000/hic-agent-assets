@@ -75,7 +75,8 @@ insulation consensus, any other caller's row beside it, a circular-shift null an
 which one is the answer. `boundary_comparison`, the query, does decide. It picks one bin layer for every step
 ("nearest 40 kb among the layers every sample stores, the finer on a tie"). It runs TADCompare by default because
 that is the field's change-class reading. Its result answer block gives, for each section, the main reading and
-the robustness readings that agree, with the qualifiers beside them. A query may be decisive because it serves one request type, and its
+the robustness readings that agree, with the qualifiers beside them; the compartment queries give the same as a
+decision page (gates, readings, and forks open, settled or agree). A query may be decisive because it serves one request type, and its
 choices are visible and sourced on its own page.
 
 ## 3. The design rules
@@ -360,7 +361,8 @@ failure.
 **The rule.** What can be said before the numbers exist goes on the asset definition page (`hic describe`): a
 one-paragraph `says`, at most two `read_first` cautions, the method-note line and the `robust` line, then parameters,
 limits and sources. What this call found goes into its run log entry (`<work>/RUNLOG.md`): status, changed parameters,
-method-note flags, what its p counts, facts merged across samples. A query's entry adds its result answer block. The
+method-note flags, what its p counts, facts merged across samples. A query's entry adds its result answer block or
+its decision page. The
 measure card is a record for people and names the definition in one line.
 
 **Why.** Agents read the asset definition page before a call, and most of them read nothing a call printed: queries
@@ -629,15 +631,44 @@ the measure's own definition, with its source; this section says why the set rea
 
 **Compartments.**
 
+- Two questions, two thin queries: `compartment_switching` (which bins change sign) and `compartment_segregation`
+  (how strongly A and B segregate); `compartment_comparison` runs both in one call. Each returns a decision page
+  (gates, readings, forks; the core repository's `docs/interaction-design.md`) built in `queries/_compartments.py` on
+  the gates and readings its measures already give, with no answer text of its own and no series of re-reads.
+- Which vector is A/B is read against three anchors. GC and gene density (`genes=`) are the species priors; two need
+  none: the genome-wide trans eigenvector (`trans_anchor`, `axis=trans`: A is the side that contacts A on other
+  chromosomes) and a reference track (`reference_track=`, `axis=reference`: every compared map takes the vector most
+  like one pooled baseline, so a switch compares one pattern). `axes.tsv` gives every region's vectors against each
+  anchor. In the queries the A/B axis (E1 or the other axis) is a fork: open where the other axis compares the more
+  alike vectors in every map, settled on E1 with the reason where E1 does and the conclusion moves, agree where the
+  conclusion does not move.
+- A region whose axis holds fewer than `one_sided_share` (a tenth) of its bins on one side is no checkerboard but an
+  arm-wide trend, a copy-number block or a map with no pattern there: a validity problem (`regions_one_sided`), and
+  the A/B readings there set one side against a handful of bins.
+- A sample whose A/B labels agree with the reference samples' at most fairly beyond chance (Cohen's kappa at most
+  0.40, Landis and Koch 1977) no longer follows their pattern: its sign changes read a loss of pattern, not switches.
+  The loss is counted only where the kappa gate fires on both axes (one axis alone is the A/B axis fork); where every
+  condition sample lost it, the gate reads the steps' axis problems as moot (`hic.gate(reads=)`) and the strength on
+  the reference's fixed classes is read instead.
+- With one map a side, `halves=` (compartment_split_half results, `input_tables`) sets the bins that switch the same
+  way on both halves against chance within the reference class (n·p1·p2 per direction); a count within the
+  one-sided 5 % binomial spread of that is noise, and a sample switching at chance gives no direction on either axis.
+- The ruler is the libraries of one unit within one condition (`same_unit` pairs): their r and switched share are
+  what a pair of conditions is read against. A unit that spans conditions (a donor) is a paired design, not a ruler.
 - Switching is read on the conditions' mean E1, every bin counted, by starting class: of the bins A (B) on the
   reference, the share kept and the share switched, the two classes apart since they differ in size. Under it, the
-  criterion: each sample against the reference samples (itself and its unit left out), tested over the design, beside
-  the reference samples among themselves. With five or more units holding samples of both conditions, the condition
-  labels exchanged within units are a second test beside it (`label_exchange.tsv`). The switches every sample shows are
-  the tightening rule above, an `also` reading.
-- The track correlation between conditions is set against a ruler: the libraries of one unit (one donor or line)
-  differ by library or method, not by condition, and the line says in how many condition pairs the change exceeds
-  every such library pair (yes, no, or k of K), as a clause of the main sentence.
+  criterion: each sample against the reference samples (itself and its unit left out), tested over the design. The
+  switches every sample shows are the tightening rule above, an `also` reading. `regions=` and `min_delta=` read the
+  condition-mean switching and its direction inside and outside given intervals and among the bins that moved by at
+  least `min_delta` (`scoped_switching.tsv`): sign changes gather near E1 0, so the direction of every switch and that
+  of the large moves can differ.
+- Saddle strength is read on each map's own E1 and on the E1 of one map pooled over both conditions (classes no
+  condition chose); the reference classes favour the reference. Strength rises with depth: `depth_draws=auto` redoes
+  the own-class strength on maps drawn to the lowest cis contacts when the compared maps differ by 4x or more (a
+  split half, which the set reads as a usable map, is 2x shallower). `depth_draws=1` on a measure is the
+  depth-matched null: a track or class input given as a result object is computed again on the drawn maps, one given
+  as a file stays the full-depth classes. Full depth and equal depth are a fork, settled on equal depth where the
+  conclusion moves.
 - Where in a compartment a change sits is read on segments: runs of one class bounded by the other on both sides
   (`compartment_segments`), each cut into equal parts, the middle its centre and the outer ones its edges.
   `compartment_segment_change` draws them on one random half of every sample's reads, pooled, and reads each sample's

@@ -23,7 +23,8 @@ bad = []
 measures = {Path(f).stem: yaml.safe_load(open(f)) or {} for f in glob.glob(str(root / 'measures' / '*.yaml'))}
 queries = {Path(f).stem: yaml.safe_load(open(f)) or {} for f in glob.glob(str(root / 'queries' / '*.yaml'))}
 # the result names a query binds to measures, as written in its code: results['<name>'] = hic.measure('<measure>' ...
-STEP = re.compile(r"""(?:results\[['"](\w+)['"]\]|(\w+))\s*=\s*(?:_check\(hic,\s*['"][^'"]*['"],\s*)?(?:timed\(['"][^'"]*['"],\s*lambda:\s*)?hic\.measure\(\s*['"](\w+)['"]""")
+# (any dict: out['<name>'] = ...), or <name> = hic.measure(...), optionally inside _check(hic, '<step>', ...)
+STEP = re.compile(r"""(?:\w+\[['"](\w+)['"]\]|(\w+))\s*=\s*(?:_check\(hic,\s*f?['"][^'"]*['"],\s*)?(?:timed\(['"][^'"]*['"],\s*lambda:\s*)?hic\.measure\(\s*['"](\w+)['"]""")
 
 
 def columns(record, table):
@@ -233,15 +234,23 @@ for name, q in sorted(queries.items()):
     if block is None:
         continue
     code = (root / 'queries' / q.get('code', f'{name}.py')).read_text()
-    steps = {a or b: meas for a, b, meas in STEP.findall(code)}
-    # results bound from a helper's e1_concordance call (compartment_comparison's axis readings)
-    steps.update({k: 'e1_concordance' for k in re.findall(r"results\['(\w+)'\]\s*=\s*gene_axis(?:\['pc'\])?\['result'\]", code)})
-    steps.update({k: 'compartment_strength' for k in re.findall(r"results\['(\w+)'\]\s*=\s*gene_axis\['strength'\]", code)})
+    # the steps and the page sections can be written by a shared file of the queries folder the query loads by path
+    # (_compartments.py): its steps count as the query's
+    shared = ''.join((root / 'queries' / f).read_text() for f in dict.fromkeys(re.findall(r"['\"](_\w+\.py)['\"]", code))
+                     if (root / 'queries' / f).is_file())
+    steps = {a or b: meas for a, b, meas in STEP.findall(code + shared)}
     per_sample = set()
     for m in set(steps.values()):
         per_sample |= set((measures.get(m, {}).get('summary') or {}).get('columns') or [])
     head = code.find("cols = ['sample'")     # the query's per-sample values table
     per_sample |= set(re.findall(r"'(\w+)'", code[head:code.find(']', head)])) if head >= 0 else set()
+    # the compared metrics of the per-sample table (METRICS = (...) in the query or the shared file), and the
+    # <metric>_equal_depth column hicrun writes beside a metric redone at equal depth
+    for body in re.findall(r"\w*METRICS\s*=\s*\(([^)]*)\)", code + shared):
+        per_sample |= set(re.findall(r"'(\w+)'", body))
+    sections = set()
+    for body in re.findall(r"^SECTIONS\s*=\s*\(([^)]*)\)", code + shared, re.M):
+        sections |= set(re.findall(r"'(\w+)'", body))
 
     def cols_of(r, steps=steps, per_sample=per_sample):
         if r.get('step') == 'values':
@@ -250,8 +259,8 @@ for name, q in sorted(queries.items()):
         return None if meas is None else columns(measures[meas], r.get('table') or (measures[meas].get('summary') or {}).get('table'))
 
     for section, sub in block.items():
-        if f"**{section}**" not in code:
-            bad.append(f'{name} readings_by_section.{section}: no **{section}** part in the result answer block ({q.get("code")})')
+        if f"**{section}**" not in code + shared and section not in sections:
+            bad.append(f'{name} readings_by_section.{section}: no **{section}** part in the result answer block and no SECTIONS entry ({q.get("code")})')
         check_readings(name, sub, cols_of, scope=f'.{section}')
 
 if bad:
