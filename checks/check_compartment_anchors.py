@@ -2,7 +2,8 @@
 block pattern (the trend) stronger than the A/B pattern (E1 is the trend, E2 the pattern) and whose trans contacts carry only the pattern:
 - axis=gc, with a GC track that follows the trend more than the pattern, keeps the trend (a GC prior can pick the
   wrong vector); axis=trans takes the pattern by the genome-wide trans eigenvector, signed once over the genome by GC;
-  axis=reference takes the vector most like a reference track (the pattern), signed by it, and records its r;
+  axis=reference takes the vector most like a reference track (the pattern), signed by GC (a reference of the
+  other sign picks the same vector and keeps GC's sign; the signed r says they disagree), and records its r;
 - trans_anchor under the default axis writes every vector's trans rho beside the GC rho without changing the axis;
 - a chromosome whose pattern holds almost every bin on one side is one-sided: axes.tsv minority_share and the
   declared validity problem (its axis is not a checkerboard), with the share in the facts; the other chromosomes are not;
@@ -110,6 +111,14 @@ assert list(a.loc[['chr1', 'chr2'], 'chosen']) == ['E2', 'E2'], a
 for c in ('chr1', 'chr2'):
     assert follows(by_ref, c) > 0.8 and a.loc[c, 'axis_anchor_r'] > 0.8, a.loc[c]
     assert a.loc[c, 'best_reference_vector'] == 'E2' and a.loc[c, 'reference_rho_E2'] > 0.8, a.loc[c]
+# two steps: the reference picks the vector, GC signs it. A reference with the opposite sign picks the same vector,
+# the axis keeps GC's sign (A on the planted A side), and the signed r says the two disagree
+reference.assign(E1=-reference.E1).to_csv(root / 'flipped.tsv', sep='\t', index=False)
+flipped = run('flipped', {'reference_track': str(root / 'flipped.tsv')}, axis='reference')
+a = axes(flipped)
+for c in ('chr1', 'chr2'):
+    assert a.loc[c, 'chosen'] == 'E2' and follows(flipped, c) > 0.8 and a.loc[c, 'axis_anchor_r'] < -0.8, a.loc[c]
+assert any('sign the axis oppositely' in n for n in flipped['notes']), flipped['notes']
 
 # chr3 has no trans pattern: the trans track ranks its vectors by noise, and axes.tsv shows it (axis_anchor_r small,
 # summary axis_anchor_r_min)

@@ -226,7 +226,7 @@ def _phase_region(part, raw, axis, candidates=None):
     first = candidates[0] if candidates else 'E1'
     chosen = (best or first) if axis == 'gc' else first
     n_bins = int(vectors[chosen].notna().sum())
-    return vectors, {'chosen': chosen if n_bins else None, 'rho': rhos[chosen], 'rhos': rhos,
+    return vectors, {'chosen': chosen if n_bins else None, 'rho': rhos[chosen], 'rhos': rhos, 'signed': signed,
                      'best_gc_vector': best, 'n_bins': n_bins,
                      'phased': bool(n_bins and signed[chosen]),
                      'fallback_axis': axis == 'gc' and best is None and n_bins > 0}
@@ -442,8 +442,14 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
         if anchored:
             rhos_a, best_a = anchor_rhos[axis]
             if best_a and info['n_bins']:
-                info.update(chosen=best_a, rho=info['rhos'][best_a], phased=True, axis_from=axis)
-                sign = 1.0 if rhos_a[best_a] >= 0 else -1.0
+                if axis == 'reference':
+                    # two steps: the reference picks the vector (the one most like it), the orientation track signs it
+                    # as every region; the r of the axis with the reference keeps its own sign (a negative r: the
+                    # reference and the orientation track give the pattern opposite signs there)
+                    info.update(chosen=best_a, rho=info['rhos'][best_a], phased=info['signed'][best_a], axis_from=axis)
+                else:
+                    info.update(chosen=best_a, rho=info['rhos'][best_a], phased=True, axis_from=axis)
+                    sign = 1.0 if rhos_a[best_a] >= 0 else -1.0
                 info['n_bins'] = int(vectors[best_a].notna().sum())
             else:
                 info['axis_from'] = f'E1: the {axis} track cannot rank the vectors here'
@@ -523,8 +529,8 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     if anchored:
         orientation_track = {'trans': 'the genome-wide trans eigenvector (signed once over the genome by '
                                       f'{orientation_track}): axis=trans chose and signed each region\'s axis by it',
-                             'reference': 'the reference track: axis=reference chose and signed each region\'s axis by '
-                                          'its Pearson r with it'}[axis]
+                             'reference': f'{orientation_track}: axis=reference chose each region\'s vector by its '
+                                          'Pearson r with the reference track and the orientation track signed it'}[axis]
     opposite = [r for r in checked if r['check_rho'] < 0]
     if check_name is None:
         check_text = (f'orientation checked only against the selection track ({orientation_track}), so it cannot fail'
@@ -576,6 +582,13 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
         summary['axis_anchor_r_median'] = float(np.median(used)) if used else np.nan
         summary['axis_anchor_r_min'] = float(min(used)) if used else np.nan
         summary['regions_anchor_fallback'] = sum(bool(r.get('anchor_fallback')) for r in regions)
+        if axis == 'reference':
+            against = [r for r in regions if r.get('anchor_r') is not None and r['anchor_r'] < 0]
+            if against:
+                notes.append('The reference track and the orientation track sign the axis oppositely in ' + ', '.join(
+                    f"{r['region']} (r {_fmt(r['anchor_r'])})" for r in against[:12])
+                    + (f' and {len(against) - 12} more' if len(against) > 12 else '')
+                    + ': A there is the orientation track\'s side; axes.tsv axis_anchor_r.')
         fell = [r['region'] for r in regions if r.get('anchor_fallback')]
         if fell:
             notes.append(f'The {axis} track could not rank the vectors in ' + ', '.join(fell[:12])
