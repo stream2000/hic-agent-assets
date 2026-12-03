@@ -11,6 +11,8 @@ says: >-
   auc (genomic_objects_not_independent). classes=consensus takes the classes every map of a condition agrees on.
 read_first:
   - 'The reading is the effect, median_difference with its interval md_block_low/high. p (two-sided Mann-Whitney U of the per-gene change, switched genes against genes that keep the class) and p_perm (the switch-class track shifted along each chromosome, genes fixed; genomic_objects_not_independent) are read beside it: both count genes or positions of one comparison of the two conditions (the values hold one change per gene), so neither tests a difference between the conditions (replicates_are_the_unit).'
+  - 'The change is read with its sign (A-to-B down, B-to-A up), as the papers and the questions ask it. |change| asks whether switched genes change more in either direction, another question; it is no test or headline here (it is a real signal, not low-expression noise, so a value_column of |log2FC| answers that other question).'
+  - 'Two references, side by side: the stable genes of the same start (A-to-B against A-to-A, B-to-A against B-to-B: the main reading; a B gene that did not switch moves like B-to-B) and all stable genes (*_all_stable, mostly A-to-A, as some papers draw it). Where the stable classes move apart (A-to-A down, B-to-B up), the two can differ in sign; where the switched class''s median lies between the medians of A-to-A and B-to-B (between_stable = 1, stable_medians in the facts), the direction of the switch effect is not established and the answer says so.'
   - 'With classes=sign a bin''s class is the sign of condition means, so bins with E1 near 0 flip with sampling noise and dilute the switch classes; classes=consensus keeps only bins every map of each condition agrees on (e1_concordance consensus_bins.tsv''s rule).'
 methods: [genomic_objects_not_independent, replicates_are_the_unit]
 per: group
@@ -20,21 +22,29 @@ image: custardpy-3.6.1
 inputs: {tracks: compartment_eigenvector results of both conditions, genes: 'a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand', values: 'optional: a table with id_column and value_column (the change)'}
 outputs:
   tests: {file: tests.tsv, columns: {class_a: A-to-B or B-to-A, class_b: A-to-A or B-to-B, median_difference: median switched - median stable, auc: U / (n_a n_b), p: two-sided Mann-Whitney U (genes as units), z: 'Mann-Whitney z of the two classes (tie-corrected normal statistic of the U test)', p_perm: 'two-sided p of z against circular shifts of the class track (genes fixed), floor 2 / (permutations + 1)', perm_z_sd: 'sd of z over the shifts: above 1 = neighbour dependence widens the exchangeable null by that factor', md_block_low/md_block_high: '95 % interval of median_difference from resampling chromosome arms', auc_block_low/auc_block_high: 'the same for auc', n_blocks: 'arms (or chromosomes) holding genes of the two classes', perm_z_mean: 'mean z over the shifts',
-    median_abs_difference: 'median |change| of the switched genes minus that of the stable genes (the same genes, the size of the change whatever its direction)', auc_abs: 'auc of |change|', p_abs: 'Mann-Whitney p of |change| (genes as units)',
+    'n_b_all_stable/median_difference_all_stable/auc_all_stable/p_all_stable': 'the same test of the switched class against all stable genes (A-to-A and B-to-B together)', between_stable: '1 when the median of the switched class lies between the medians of A-to-A and B-to-B (inclusive): the two references can differ in sign and the direction is not established; 0 when it lies beyond both',
     'n_a_consensus/n_b_consensus/median_difference_consensus/auc_consensus/p_consensus': 'the same test with classes=consensus (with classes=consensus the columns end _sign and hold classes=sign)'}}
   gene_classes: {file: gene_classes.tsv}
-summary: {table: tests, columns: [class_a, class_b, n_a, n_b, median_difference, md_block_low, md_block_high, auc, auc_block_low, auc_block_high, p, p_perm, z, perm_z_mean, perm_z_sd, median_abs_difference, auc_abs, median_difference_consensus, auc_consensus, n_a_consensus]}
+summary: {table: tests, columns: [class_a, class_b, n_a, n_b, median_difference, md_block_low, md_block_high, auc, auc_block_low, auc_block_high, p, p_perm, z, perm_z_mean, perm_z_sd, median_difference_all_stable, auc_all_stable, between_stable, median_difference_consensus, auc_consensus, n_a_consensus]}
 readings:
   change: true                    # every reading is a switched-minus-stable difference: their signs are compared
   main: {column: median_difference, table: tests, answers: 'whether switched genes change in the direction of the switch more than genes that keep the class (signed change; A-to-B against A-to-A, B-to-A against B-to-B): the effect to lead with, its 95 % interval md_block_low/high'}
   beside:
     - {column: median_difference_consensus, table: tests, answers: 'the same with switches every map of each condition agrees on (bins with E1 near 0 that flip with sampling noise left out)', differs_by: 'class rule (sign of the condition means, or replicate consensus)'}
-    - {column: median_abs_difference, table: tests, answers: 'whether switched genes change more in either direction (size of the change): another question than the signed reading, not a check of it'}   # not a fork: its sign is not compared with the main reading's
+    - {column: median_difference_all_stable, table: tests, answers: 'the same switched genes against all stable genes (A-to-A and B-to-B together) instead of the stable genes of their start: the reference some papers use', differs_by: 'the reference (stable genes of the same start, or all stable genes)'}
     - {column: p, table: tests, answers: 'Mann-Whitney over genes: whether, in the one change per gene of this call''s values (one comparison of the two conditions), switched genes differ from genes that keep the class. Genes are the units, so it describes this comparison; it is not a test of a difference between the conditions, which needs three or more units a side of the libraries behind the values'}
     - {column: p_perm, table: tests, answers: 'the same with the switch track shifted along each chromosome (positions kept): whether that difference is beyond what the layout of the genome gives, within this one comparison; not a test between the conditions either'}
 p_counts:
   p: 'genes, taken as independent (the field''s usual test)'
   p_perm: 'circular shifts of the switch-class track along each chromosome (permutations), not biological units'
+problems:
+  - kind: validity
+    when: 'between_stable > 0'
+    object: switched classes
+    count: between_stable
+    facts: [median_difference, median_difference_all_stable]
+    means: 'the median of the switched genes lies between the medians of the genes that stay A and those that stay B, so against the stable genes of its start and against all stable genes the effect can take either sign: the direction of the switch effect is not established (stable_medians in the facts)'
+    action: 'say that the direction is not established, with both references and the two stable medians; do not lead with either sign'
 cost: {cores: 1, minutes_per_group: 0.5}
 parameters:
   mode: {default: by_switch, choices: [by_switch], level: locked, source: this measure}
@@ -60,6 +70,7 @@ parameters:
   permutations: {default: 1000, type: int, level: convention}
   seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and the block resamples, for reproducibility only'}
 limits:
+  - 'Comparators in papers: all stable genes (3 papers), the four classes drawn apart (2), the stable genes of the same start (1); the paper of Q01 names none.'
   - p_perm compares the two classes with what any two classes of the same layout give, not only within the starting class.
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293

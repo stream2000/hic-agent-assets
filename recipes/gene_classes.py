@@ -10,10 +10,14 @@ mode by_compartment (per sample): inputs track (the sample's E1 table, or any cl
   classes sign: A = track_column > 0 vs B < 0. classes labels: the label in track_column; each label vs all others.
   Beside the per-gene test, the same classes over bins (bin_* columns): each classified bin of the track holds the sum
   of the values of the genes whose TSS it contains (0 where none has a value), so the bin reading carries gene
-  density; bin_median_difference, bin_mean_difference, bin_auc and bin_p (Mann-Whitney over bins).
+  density; bin_median_difference, bin_mean_difference, bin_auc and bin_p (Mann-Whitney over bins), and
+  bin_genes_per_bin_a/b (mean genes with a value per classified bin of each class).
 mode by_switch (group): inputs tracks (per-sample E1 tables with their conditions), genes, values (optional);
   params reference, condition. Each condition's complete-replicate mean E1 (a bin missing in any member has no mean);
-  classes <ref>-to-<cond> by the two signs; A-to-B vs A-to-A and B-to-A vs B-to-B.
+  classes <ref>-to-<cond> by the two signs; A-to-B vs A-to-A and B-to-A vs B-to-B (the stable genes of the same start),
+  and beside it each switched class vs all stable genes (*_all_stable). between_stable: 1 when the switched
+  class's median lies between the medians of A-to-A and B-to-B (the two references can then differ in sign: the
+  direction is not established), else 0; facts stable_medians.
   classes consensus: a bin's class in a condition is A when every sample of the condition has E1 > 0 there, B when
   every one has E1 < 0, and none when they disagree or one has no value (e1_concordance consensus_bins.tsv's rule); a
   condition with one sample takes its sign.
@@ -93,19 +97,35 @@ def spatial(g, bins, tests, p, references, notes):
 
 
 def bin_reading(g, track, rows):
-    """The class test over bins: per classified bin of `track`, the sum of its genes' finite values (0 without one)."""
+    """The class test over bins: per classified bin of `track`, the sum of its genes' finite values (0 without one);
+    beside it the mean number of genes (TSSs with a value) per classified bin of each class."""
     v = g.loc[np.isfinite(g.value.to_numpy(float))]
-    sums = v.value.groupby([v.chrom.astype(str), v.bin_start.astype(np.int64)]).sum()
+    by_bin = v.value.groupby([v.chrom.astype(str), v.bin_start.astype(np.int64)])
     bins = track.loc[track['class'].notna(), ['chrom', 'start', 'class']].copy()
     key = pd.MultiIndex.from_arrays([bins.chrom.astype(str), bins.start.astype(np.int64)])
-    bins['value'] = sums.reindex(key).fillna(0.0).to_numpy()
+    bins['value'] = by_bin.sum().reindex(key).fillna(0.0).to_numpy()
+    genes = by_bin.size().reindex(key).fillna(0).to_numpy()
+    cls = bins['class'].to_numpy(object)
     out = []
     for row in rows:
         b = '__rest__' if row['class_b'] == 'all other classes' else row['class_b']
         t = class_test(bins, row['class_a'], b)
+        in_a = cls == row['class_a']
+        in_b = ~in_a if b == '__rest__' else cls == b
         out.append({**row, 'bin_n_a': t['n_a'], 'bin_n_b': t['n_b'],
-                    **{f'bin_{k}': t.get(k, np.nan) for k in ('median_difference', 'mean_difference', 'auc', 'p')}})
+                    **{f'bin_{k}': t.get(k, np.nan) for k in ('median_difference', 'mean_difference', 'auc', 'p')},
+                    'bin_genes_per_bin_a': float(genes[in_a].mean()) if in_a.any() else np.nan,
+                    'bin_genes_per_bin_b': float(genes[in_b].mean()) if in_b.any() else np.nan})
     return out
+
+
+def between_stable(switched, stable_a, stable_b):
+    """1 when the switched genes' median lies between the medians of the two stable classes (inclusive): against the
+    stable genes of its start and against all stable genes the effect can then take either sign, so its direction is
+    not established; 0 when it lies beyond both; nan without the three medians."""
+    if any(x is None or not np.isfinite(x) for x in (switched, stable_a, stable_b)):
+        return np.nan
+    return int(min(stable_a, stable_b) <= switched <= max(stable_a, stable_b))
 
 
 def track_rows(g, bins):
@@ -168,22 +188,32 @@ def main():
         g, dropped = attach(genes, bins)
         rows = [class_test(g, 'A-to-B', 'A-to-A', reference=ref, condition=cond),
                 class_test(g, 'B-to-A', 'B-to-B', reference=ref, condition=cond)]
-        # readings beside the main one, from the same job: the size of the change whatever its direction, and the
-        # other class rule (sign of the condition means, or the classes every map agrees on)
+        # readings beside the main one, from the same job: the other reference (all stable genes, A-to-A and B-to-B
+        # together) and the other class rule (sign of the condition means, or the classes every map agrees on)
         other = other_rule
-        g_abs = g.assign(value=g.value.abs())
+        g_stable = g.assign(**{'class': g['class'].replace({'A-to-A': 'stable', 'B-to-B': 'stable'})})
         g_other = g.assign(**{'class': g.other_class})
+        stable = {c: class_test(g, c, 'B-to-B' if c == 'A-to-A' else 'A-to-A') for c in ('A-to-A', 'B-to-B')}
         for row in rows:
             a, b = row['class_a'], row['class_b']
-            mag = class_test(g_abs, a, b)
+            pooled = class_test(g_stable, a, 'stable')
             alt = class_test(g_other, a, b)
-            row.update(median_abs_difference=mag.get('median_difference'), auc_abs=mag.get('auc'), p_abs=mag.get('p'))
+            row.update({f'{k}_all_stable': pooled.get(k) for k in ('n_b', 'median_difference', 'auc', 'p')})
+            row['between_stable'] = between_stable(row.get('median_a'), stable['A-to-A'].get('median_a'),
+                                                stable['B-to-B'].get('median_a'))
             row.update({f'{k}_{other}': alt.get(k) for k in ('n_a', 'n_b', 'median_difference', 'auc', 'p')})
         counts = g['class'].value_counts().to_dict()
         facts.update(members={c: [s.name for s in frames[c]] for c in (ref, cond)}, genes_per_class=counts)
+        facts['stable_medians'] = {c: {'median': stable[c].get('median_a'), 'genes': stable[c]['n_a']}
+                                   for c in ('A-to-A', 'B-to-B')}
+        between = [r['class_a'] for r in rows if r['between_stable'] == 1]
+        if between:
+            notes.append(f'{", ".join(between)}: the median of the switched genes lies between the medians of A-to-A '
+                         'and B-to-B genes, so the two references (stable genes of the same start, all stable genes) '
+                         'can give opposite signs: the direction of the switch effect is not established')
         g = g.drop(columns='other_class')
         bins = bins.drop(columns='other_class')
-        facts['readings_beside'] = {'abs': 'median_abs_difference, auc_abs, p_abs: the same test on |change|',
+        facts['readings_beside'] = {'all_stable': '*_all_stable: the switched genes against all stable genes',
                                     other: f'*_{other}: the same test with classes={other}'}
         if p['classes'] == 'consensus':
             notes.append(f'classes replicates agree on: A or B in every map of {ref} ({len(frames[ref])} maps) and of '

@@ -213,9 +213,13 @@ def _profile_lines(params, results, sample, job, paired=True):
     if 'expression' in results:
         rows = _read(results['expression'].jobs[sample].tables['tests'])
         L += ['', f'#### Expression ({params["value_column"]}) of the class\'s genes against all other classified genes',
-              '', '| class | genes | median | median of the rest | auc |', '|---|---|---|---|---|']
+              '', 'Two units: per gene (a typical gene of the class) and per bin (the summed values of a bin\'s genes: '
+              'gene density times value per gene, a total of transcription only for a linear expression value).', '',
+              '| class | genes | median | median of the rest | auc per gene | auc per bin | genes per bin (class / rest) |',
+              '|---|---|---|---|---|---|---|']
         for r in rows:
             L.append(f"| {r['class_a']} | {r['n_a']} | {_fmt(r.get('median_a'))} | {_fmt(r.get('median_b'))} | "
-                     f"{_fmt(r.get('auc'), 2)} |")
+                     f"{_fmt(r.get('auc'), 2)} | {_fmt(r.get('bin_auc'), 2)} | "
+                     f"{_fmt(r.get('bin_genes_per_bin_a'), 2)} / {_fmt(r.get('bin_genes_per_bin_b'), 2)} |")
     L += ['', f'Tables: {job.folder}' if hasattr(job, 'folder') else '', '']
     return L
