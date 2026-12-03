@@ -127,16 +127,26 @@ def consensus(values):
     return np.where(~ok, 'missing', np.where(pos, 'A', np.where(neg, 'B', 'mixed')))
 
 
-def switch_direction(ref, switched, chrom, prefix):
-    """Counts and A->B share interval over chromosomes with switches."""
-    names, block = np.unique(chrom[switched], return_inverse=True)
-    ab = np.bincount(block[ref[switched] > 0], minlength=len(names))
-    ba = np.bincount(block[ref[switched] < 0], minlength=len(names))
-    ci = block_interval(np.column_stack((ab, ba)), lambda t: t[:, 0] / t.sum(axis=1))
+def net_direction(ref, switched, eligible, chrom):
+    """Chromosome totals and interval of (A->B - B->A) / eligible bins."""
+    names, block = np.unique(chrom[eligible], return_inverse=True)
+    starts = ref[eligible]
+    flips = switched[eligible]
+    ab = np.bincount(block[flips & (starts > 0)], minlength=len(names))
+    ba = np.bincount(block[flips & (starts < 0)], minlength=len(names))
+    totals = np.bincount(block, minlength=len(names))
+    n_switch_chroms = int(np.count_nonzero(ab + ba))
+    interval = block_interval(np.column_stack((ab - ba, totals)), lambda t: t[:, 0] / t[:, 1]) \
+        if n_switch_chroms >= BLOCK_FEWEST else {}
+    return names, ab, ba, n_switch_chroms, interval
+
+
+def switch_direction(ref, switched, eligible, chrom, prefix):
+    names, ab, ba, n_switch_chroms, ci = net_direction(ref, switched, eligible, chrom)
     return {f'n_{prefix}_A_to_B': int(ab.sum()), f'n_{prefix}_B_to_A': int(ba.sum()),
-            f'{prefix}_by_chrom': '; '.join(f'{c} {a}:{b}' for c, a, b in zip(names, ab, ba)),
-            f'{prefix}_share_low': ci['low'], f'{prefix}_share_high': ci['high'],
-            f'{prefix}_switch_chroms': ci['n_blocks']}
+            f'{prefix}_by_chrom': '; '.join(f'{c} {a}:{b}' for c, a, b in zip(names, ab, ba) if a or b),
+            f'{prefix}_direction_low': ci.get('low'), f'{prefix}_direction_high': ci.get('high'),
+            f'{prefix}_switch_chroms': n_switch_chroms, f'{prefix}_eligible_chroms': len(names)}
 
 
 def large_switches(ref, con, ms, flip, chrom):
@@ -145,14 +155,14 @@ def large_switches(ref, con, ms, flip, chrom):
     with t in E1 units and as multiples of the sd of the reference mean and of delta (t is invariant only to a positive
     scale shared by both tracks, no general unit), and the counts per chromosome."""
     if ms.sum() < 2:
-        return {'threshold_large': np.nan, **switch_direction(ref, np.zeros_like(flip), chrom, 'large')}
+        return {'threshold_large': np.nan, **switch_direction(ref, np.zeros_like(flip), np.zeros_like(ms), chrom, 'large')}
     x, d = ref[ms], (con - ref)[ms]
     p15, p85 = np.percentile(x, [15, 85])
     t = (p85 - p15) / 2
-    big = flip & (np.abs(con - ref) > t)
+    eligible = ms & (np.abs(con - ref) > t)
     return {'threshold_large': float(t), 'threshold_large_sd_reference': float(t / x.std()) if x.std() else np.nan,
             'threshold_large_sd_delta': float(t / d.std()) if d.std() else np.nan,
-            **switch_direction(ref, big, chrom, 'large')}
+            **switch_direction(ref, flip, eligible, chrom, 'large')}
 
 
 def consensus_tables(wide, groups, ref_cond):
@@ -193,9 +203,9 @@ def consensus_tables(wide, groups, ref_cond):
         for start, other, side in (('A', 'B', mean[ref_cond] > 0), ('B', 'A', mean[ref_cond] < 0)):
             n = int((ms & side).sum())
             go = int((ms & side & flip).sum())
-            row.update({f'n_mean_{start}': n, f'n_mean_{start}_to_{other}': go,
+            row.update({f'n_mean_{start}': n,
                         f'mean_{start}_to_{other}': go / n if n else np.nan})
-        row.update(switch_direction(mean[ref_cond], flip, chrom, 'mean'))
+        row.update(switch_direction(mean[ref_cond], flip, ms, chrom, 'mean'))
         row.update(large_switches(mean[ref_cond], mean[c], ms, flip, chrom))
         row.update({'consistent_bins': int(consistent.sum()), 'n_switched_consistent': int(switched.sum()),
                     'switched_consistent': switched.sum() / consistent.sum() if consistent.sum() else np.nan,
@@ -554,7 +564,7 @@ def _switch_counts(ref, con, m):
     return int(m.sum()), int(a.sum()), int((a & (con < 0)).sum()), int(b.sum()), int((b & (con > 0)).sum())
 
 
-def scoped_switching(wide, groups, ref_cond, intervals, min_delta):
+def scoped_switching(wide, groups, ref_cond, intervals, min_delta, consensus_switches):
     """(scoped rows, interval rows): the condition-mean switching of every other condition against ref_cond in the
     scopes genome / in regions / outside regions, among every bin and (min_delta) the bins with |delta| >= min_delta;
     per interval its counts and mean delta."""
@@ -564,6 +574,7 @@ def scoped_switching(wide, groups, ref_cond, intervals, min_delta):
         cols = [l for l in wide.columns if groups[l] == c]
         means[c] = wide[cols].where(wide[cols] != 0).mean(axis=1, skipna=False).to_numpy(float)
     inside, members = interval_mask(wide.index, intervals) if intervals is not None else (None, [])
+    genome = consensus_switches.set_index('condition')
     rows, per = [], []
     for c in means:
         if c == ref_cond:
@@ -571,6 +582,7 @@ def scoped_switching(wide, groups, ref_cond, intervals, min_delta):
         ref, con = means[ref_cond], means[c]
         ok = np.isfinite(ref) & np.isfinite(con) & (ref != 0) & (con != 0)
         delta = np.where(ok, con - ref, np.nan)
+        flip = ok & ((ref > 0) != (con > 0))
         scopes = [('genome', ok)]
         if inside is not None:
             scopes += [('in_regions', ok & inside), ('outside_regions', ok & ~inside)]
@@ -581,20 +593,21 @@ def scoped_switching(wide, groups, ref_cond, intervals, min_delta):
                 n, na, nab, nb, nba = _switch_counts(ref, con, m)
                 toward_a = int((m & (delta > 0)).sum())
                 toward_b = int((m & (delta < 0)).sum())
-                blocks = sorted(set(chrom[m]))
-                sums = np.array([[((ref > 0) & (con < 0) & m & (chrom == k)).sum(),
-                                  ((ref < 0) & (con > 0) & m & (chrom == k)).sum(), (m & (chrom == k)).sum()]
-                                 for k in blocks], float).reshape(-1, 3)
-                n_switch_chroms = int(np.count_nonzero(sums[:, :2].sum(axis=1)))
-                ci = block_interval(sums, lambda t: (t[:, 0] - t[:, 1]) / t[:, 2]) if n_switch_chroms >= BLOCK_FEWEST else {}
+                if name == 'genome' and cut is None:
+                    main = genome.loc[c]
+                    n_chroms, n_switch_chroms = main.mean_eligible_chroms, main.mean_switch_chroms
+                    lo, hi = main.mean_direction_low, main.mean_direction_high
+                else:
+                    names, _, _, n_switch_chroms, ci = net_direction(ref, flip, m, chrom)
+                    n_chroms, lo, hi = len(names), ci.get('low'), ci.get('high')
                 rows.append({'condition': c, 'reference_condition': ref_cond, 'scope': name,
                              'min_delta': '' if cut is None else cut, 'bins': n, 'n_A': na, 'n_A_to_B': nab,
                              'frac_A_to_B': nab / na if na else np.nan, 'n_B': nb, 'n_B_to_A': nba,
                              'frac_B_to_A': nba / nb if nb else np.nan,
                              'switched_share': (nab + nba) / n if n else np.nan,
                              'direction': (nab - nba) / n if n else np.nan,
-                             'direction_block_low': ci.get('low'), 'direction_block_high': ci.get('high'),
-                             'n_chroms': len(blocks), 'n_switch_chroms': n_switch_chroms, 'mean_delta': float(np.nanmean(delta[m])) if n else np.nan,
+                             'direction_block_low': lo, 'direction_block_high': hi,
+                             'n_chroms': n_chroms, 'n_switch_chroms': n_switch_chroms, 'mean_delta': float(np.nanmean(delta[m])) if n else np.nan,
                              'n_toward_A': toward_a, 'n_toward_B': toward_b})
         for k, (r, hit) in enumerate(zip(intervals.itertuples(index=False) if intervals is not None else [], members)):
             m = ok & hit
@@ -1165,7 +1178,7 @@ def main():
                 said += [exchange_line(x, ref_cond) for x in exchanged.to_dict('records')]
             if (job['inputs'].get('regions') or p.get('min_delta') is not None):
                 intervals = read_intervals(job['inputs']['regions']) if job['inputs'].get('regions') else None
-                scoped, per_interval = scoped_switching(compared.loc[primary_mask], groups, ref_cond, intervals, p.get('min_delta'))
+                scoped, per_interval = scoped_switching(compared.loc[primary_mask], groups, ref_cond, intervals, p.get('min_delta'), switches)
                 scoped.to_csv(out / 'scoped_switching.tsv', sep='\t', index=False, float_format='%.6g')
                 tables['scoped_switching'] = out / 'scoped_switching.tsv'
                 if intervals is not None:

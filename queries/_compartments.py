@@ -364,11 +364,12 @@ def direction_text(row, prefix):
         return f'{head} (no switch)', None
     head += f', A->B share {ab / (ab + ba):.1%}'
     n = int(row[f'{prefix}_switch_chroms'])
-    lo, hi = (_f(row[f'{prefix}_share_{end}']) for end in ('low', 'high'))
+    lo, hi = (_f(row[f'{prefix}_direction_{end}']) for end in ('low', 'high'))
     if lo is None or hi is None:
         return f'{head}, direction unresolved ({n} chromosomes with switches; no interval)', None
-    sign = 'A->B more' if lo > 0.5 else 'B->A more' if hi < 0.5 else None
-    return f'{head}, {sign or "direction unresolved"} (95% interval {lo:.1%} to {hi:.1%}, {n} chromosomes)', sign
+    sign = 'A->B more' if lo > 0 else 'B->A more' if hi < 0 else None
+    return (f'{head}, {sign or "direction unresolved"} (net direction 95% interval {lo:+.2%} to {hi:+.2%}, '
+            f'{row[f"{prefix}_eligible_chroms"]} eligible chromosomes)', sign)
 
 
 def direction_records(s, section):
