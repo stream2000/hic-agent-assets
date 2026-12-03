@@ -28,7 +28,7 @@ genes.write_text('\n'.join(rows) + '\n')
 result = compartment(root / 'genes', clr, genes=genes, orientation='gene_density', view='chrom')
 track = result_table(result, 'e1')
 assert track.GC.isna().all()
-assert track.orientation_phased.all()
+assert track.oriented.all()
 assert set(track.genes) == {0., 1.}
 
 # Selecting phased X copies alongside autosomes leaves the main saddle and its denominator on the autosomes.

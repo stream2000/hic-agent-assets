@@ -136,7 +136,7 @@ for result in (default, by_ref):
              if f['kind'] == 'validity']
     assert len(found) == 1 and 'one side' in found[0]['means'] and 'one_sided_share_min 0.06' in found[0]['text'], found
     assert found[0]['object'] == 'regions whose axis is not a checkerboard', found
-    assert any(x.startswith('chr3 (A 0.9') or x.startswith('chr3 (A 0.0') for x in result['facts']['regions_one_sided'])
+    assert any(x.startswith('chr3 (') for x in result['facts']['regions_one_sided'])
 assert any('holds almost every bin on one side' in n and 'chr3' in n for n in default['notes'])
 # a stricter share leaves it out
 lax = run('lax', one_sided_share=0.05)

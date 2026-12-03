@@ -146,6 +146,17 @@ def genes_of(params):
     return {'genes': params['genes']} if params.get('genes') not in (None, '', 'none') else {}
 
 
+def orientation_of(params):
+    """The orientation track every step that decomposes a map (compartment_eigenvector, compartment_baseline,
+    compartment_split_half) signs E1 by: {} for GC (each measure's default), else orientation and the genes it reads."""
+    orientation = params.get('orientation') or 'gc'
+    if orientation == 'gc':
+        return {}
+    if not genes_of(params):
+        raise ValueError(f'orientation={orientation} signs E1 by gene density: give genes= (a gene annotation)')
+    return {'orientation': orientation, **genes_of(params)}
+
+
 def _split_samples(mode, ok, ref, cond, others, own_strength=False):
     """The samples whose maps are split in halves: auto = every compared sample when the call reads own-E1 strength
     (`own_strength`: its held-out strength checks the corners), else every sample of a compared condition with one
@@ -167,7 +178,7 @@ def _split_rows(job, table):
     return _read(path) if path else []
 
 
-def coarse_split(hic, ds, common, samples, fine):
+def coarse_split(hic, ds, common, samples, fine, orient):
     """Read the registered 250 kb layer when the fine H interval includes 1 or is unavailable."""
     if fine is None or common['resolution'] >= COARSE_RESOLUTION:
         return None
@@ -182,7 +193,7 @@ def coarse_split(hic, ds, common, samples, fine):
                 needed.append(sample)
     if needed:
         return hic.measure('compartment_split_half', ds, samples=needed, resolution=COARSE_RESOLUTION,
-                           chroms=common['chroms'])
+                           chroms=common['chroms'], **orient)
     return None
 
 
@@ -190,30 +201,39 @@ def setup(hic, ds, params, query):
     """The steps both questions read: E1 of every sample, the reference baseline, the split halves (split_half) and
     the concordance of E1 with the halves, regions and min_delta given. One job each when both queries run them."""
     ref, cond, others, common, samples = conditions(hic, ds, params, query)
-    genes = genes_of(params)
+    orient = orientation_of(params)
     e1 = _check(hic, 'compartment_eigenvector', hic.measure('compartment_eigenvector', ds, samples=samples, **common,
-                                                               **genes), query)
+                                                               **genes_of(params), **orient), query)
     ok = [s for s in samples if s.name in e1.tables()]
     missing = [s.name for s in samples if s.name not in e1.tables()]
     if missing:
         raise hic.MeasureError(f'{query}: no E1 for {", ".join(missing)} (every comparison after this step would change '
                                'design without them); see the compartment_eigenvector card')
+    # a map no region of which the orientation track could sign has no A side and so no E1 (regions_unoriented): no
+    # A/B reading of it exists to compare
+    signless = [r['sample'] for r in e1.values() if _f(r.get('regions_unoriented'))
+                and _f(r.get('regions_unoriented')) == _f(r.get('regions_with_axis'))]
+    if signless:
+        raise hic.MeasureError(f'{query}: no region of {", ".join(signless)} has an A/B sign (compartment_eigenvector '
+                               'regions_unoriented: the orientation track gave no usable rho with the axis), so there '
+                               'is no E1 to read A and B on; give orientation=gene_density with genes=, or GC at this '
+                               'resolution (the assembly\'s FASTA), and run again')
     if e1.params.get('balance_scope') == 'cis-only':
         common['balance_scope'] = 'cis-only'          # one balancing for every step
     ref_s, cond_s = [s for s in ok if s.condition == ref], [s for s in ok if s.condition == cond]
     baseline_reference = _check(hic, 'compartment_baseline', hic.measure(
-        'compartment_baseline', ds, samples=ref_s, label='reference', **common), query)
+        'compartment_baseline', ds, samples=ref_s, label='reference', **common, **orient), query)
     split_s = _split_samples(params.get('split_half', 'auto'), ok, ref, cond, others, query in OWN_STRENGTH)
     split = _check(hic, 'compartment_split_half', hic.measure(
-        'compartment_split_half', ds, samples=split_s, resolution=common['resolution'], chroms=common['chroms']),
-        query) if split_s else None
-    coarse = coarse_split(hic, ds, common, ref_s + cond_s, split)
+        'compartment_split_half', ds, samples=split_s, resolution=common['resolution'], chroms=common['chroms'],
+        **orient), query) if split_s else None
+    coarse = coarse_split(hic, ds, common, ref_s + cond_s, split, orient)
     scope = {k: params[k] for k in ('regions', 'min_delta') if params.get(k) not in (None, '')}
     concordance = _check(hic, 'e1_concordance', hic.measure(
         'e1_concordance', ds, samples=ok, tracks=e1, reference=baseline_reference, reference_condition=ref,
         **({'halves': split, 'split_summary': split} if split is not None else {}), **scope), query)
     names = {s.name for s in cond_s}
-    return dict(ref=ref, cond=cond, others=others, common=common, ok=ok, ref_s=ref_s, cond_s=cond_s, e1=e1,
+    return dict(ref=ref, cond=cond, others=others, common=common, orient=orient, ok=ok, ref_s=ref_s, cond_s=cond_s, e1=e1,
                 base_ref=baseline_reference, split=split, split_coarse=coarse, conc=concordance,
                 collapsed=[x for x in _items(concordance, COLLAPSED) if x in names],
                 at_chance=[x for x in _items(concordance, AT_CHANCE) if x in names])
@@ -831,10 +851,12 @@ def segregation_steps(hic, ds, s, params, query):
     saddle strength on each class set (own E1, pooled, reference), the class contacts; the own-class
     strength redone at equal depth on request."""
     common, ref, cond = s['common'], s['ref'], s['cond']
-    s['base_cond'] = hic.measure('compartment_baseline', ds, samples=s['cond_s'], label='condition', **common)
+    s['base_cond'] = hic.measure('compartment_baseline', ds, samples=s['cond_s'], label='condition', **common,
+                                 **s['orient'])
     # one map pooled over both compared conditions, each drawn to equal cis contacts (compartment_baseline): the
     # library's sensitivity reading of which condition chose the corners
-    s['base_all'] = hic.measure('compartment_baseline', ds, samples=s['ref_s'] + s['cond_s'], label='pooled', **common)
+    s['base_all'] = hic.measure('compartment_baseline', ds, samples=s['ref_s'] + s['cond_s'], label='pooled', **common,
+                                **s['orient'])
     s['ratio'] = depth_ratio(s['e1'], s['ref_s'], s['cond_s'])
     s['draws'] = int(params.get('depth_draws') == 1)
     ok = s['ok']

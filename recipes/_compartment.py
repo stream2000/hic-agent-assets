@@ -225,7 +225,7 @@ def _phase_region(part, raw, axis, candidates, autosomal, orientation='gc'):
     if axis == 'genes':
         gene_rhos, best_gene = tracked.get('gene', (None, None))
         if best_gene:
-            info.update(chosen=best_gene, phased=True, axis_from='genes')
+            info.update(chosen=best_gene, oriented=True, axis_from='genes')
             sign = 1.0 if gene_rhos[best_gene] >= 0 else -1.0
         else:
             info['axis_from'] = 'E1: genes per bin cannot rank the vectors here'
@@ -238,7 +238,7 @@ def _phase_region(part, raw, axis, candidates, autosomal, orientation='gc'):
                 # reference and the orientation track give the pattern opposite signs there)
                 info.update(chosen=best_a, axis_from=axis)
             else:
-                info.update(chosen=best_a, phased=True, axis_from=axis)
+                info.update(chosen=best_a, oriented=True, axis_from=axis)
                 sign = 1.0 if rhos_a[best_a] >= 0 else -1.0
         else:
             info['axis_from'] = f'E1: the {axis} track cannot rank the vectors here'
@@ -257,12 +257,19 @@ def _phase_region(part, raw, axis, candidates, autosomal, orientation='gc'):
             info['two_block_action'] = f'replaced {chosen} with {next_vector}'
             chosen = next_vector
             # A replacement is still signed by the requested orientation track.
-            info.pop('phased', None)
+            info.pop('oriented', None)
             sign = 1.0
     n_bins = int(vectors[chosen].notna().sum()) if chosen else 0
     info.update(chosen=chosen if n_bins else None, rho=rhos.get(chosen), rhos=rhos, signed=signed,
-                best_gc_vector=best_gc, n_bins=n_bins, phased=bool(n_bins and info.get('phased', signed.get(chosen))))
+                best_gc_vector=best_gc, n_bins=n_bins, oriented=bool(n_bins and info.get('oriented', signed.get(chosen))))
     return vectors, info, fits, tracked, sign
+
+
+def _side_share(region):
+    """The A share of a region's axis, or the share of its smaller side where no orientation track set its sign."""
+    if region['A_fraction'] is not None:
+        return f"A {region['A_fraction']:.1%}"
+    return f"no A/B sign, smaller side {region['minority_share']:.1%}"
 
 
 def _summary(table, regions):
@@ -451,7 +458,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     # the view region each bin was decomposed in (an arm, or the whole chromosome): a comparison of two maps reads the
     # vectors region by region on these, not on an arms table it guesses (e1_concordance axis_match)
     region_of = pd.Series(np.nan, index=table.index, dtype=object)
-    phased = pd.Series(pd.NA, index=table.index, dtype='boolean')
+    oriented = pd.Series(pd.NA, index=table.index, dtype='boolean')
     regions = []
     axis = p['axis']
     if axis not in ('E1', 'gc', 'genes', *ANCHORS):
@@ -484,15 +491,20 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
         if axis == 'E1' and candidates and candidates[0] != 'E1':
             info['axis_from'] = f"{candidates[0]}: E1 has eigenvalue {_fmt(lams.get('E1'))} (not positive)"
         table.loc[within, raw] = vectors
-        a_fraction = None
+        a_fraction = share = None
         n_a = n_b = 0
         if info['chosen']:
-            chosen_track.loc[within] = sign * vectors[info['chosen']]
-            phased.loc[vectors.index[vectors[info['chosen']].notna()]] = info['phased']
-            used = chosen_track.loc[within].dropna()
-            a_fraction = float((used > 0).mean()) if len(used) else None
-            n_a, n_b = int((used > 0).sum()), int((used < 0).sum())
-        minority = None if a_fraction is None else min(a_fraction, 1 - a_fraction)
+            values = sign * vectors[info['chosen']]
+            oriented.loc[vectors.index[vectors[info['chosen']].notna()]] = info['oriented']
+            used = values.dropna()
+            share = float((used > 0).mean()) if len(used) else None
+            # a region whose sign no orientation track set has no A side: E1 is empty there (its vector, signed by
+            # the bin of largest loading, stays in the raw columns), so no reading of E1 takes that sign for A
+            if info['oriented']:
+                chosen_track.loc[within] = values
+                a_fraction = share
+                n_a, n_b = int((used > 0).sum()), int((used < 0).sum())
+        minority = None if share is None else min(share, 1 - share)
         one_sided = None if minority is None else bool(minority < one_sided_share)
         step_r2, step_break = fits.get(info['chosen'], (None, None))
         entry = {'region': region.name, 'chrom': region.chrom, 'start': int(region.start), 'end': int(region.end), **info,
@@ -513,18 +525,19 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
         regions.append(entry)
     table = table.drop(columns='phase').rename(columns={col: f'{col}_raw' for col in raw})
     table['E1'] = chosen_track
-    table['orientation_phased'] = phased
+    table['oriented'] = oriented
     table['ice_nonconverged'] = table.chrom.isin(bad_chroms)
     extra = [c for c in ('genes', 'genes_protein_coding', 'peaks', *ANCHORS) if c in table]
     table['region'] = region_of
-    table = table[['chrom', 'start', 'end', 'E1', *[f'{col}_raw' for col in raw], 'GC', *extra, 'orientation_phased',
+    table = table[['chrom', 'start', 'end', 'E1', *[f'{col}_raw' for col in raw], 'GC', *extra, 'oriented',
                    'ice_nonconverged', 'region']]
 
-    unphased = [r['region'] for r in regions if r['chosen'] and not r['phased']]
+    unoriented = [r['region'] for r in regions if r['chosen'] and not r['oriented']]
     fallback_axis = [r['region'] for r in regions if r['fallback_axis']]
-    if unphased:
-        notes.append(f'No usable {orientation} sign for ' + ', '.join(unphased) +
-                     '. The first bin with the largest absolute loading is set positive. Its sign has no A/B assignment.')
+    if unoriented:
+        notes.append(f'No usable {orientation} sign for ' + ', '.join(unoriented) + ': no A side there, so E1 is '
+                     'empty in these regions (the vector stays in the raw columns, its sign set by the bin of largest '
+                     'loading).')
     if fallback_axis:
         notes.append('Axis E1 used because the reference could not rank the axes for ' + ', '.join(fallback_axis) + '.')
     nonpositive = [r for r in regions if (r['eigvals'].get('E1') is not None and r['eigvals']['E1'] <= 0)]
@@ -564,7 +577,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     summary = _summary(table, regions)
     summary['regions_opposite_on_check_track'] = len(opposite) if check_name else np.nan
     # regions whose sign the orientation track could not set (no usable GC or gene rho): their A/B is arbitrary
-    summary['regions_unphased'] = len(unphased)
+    summary['regions_unoriented'] = len(unoriented)
     summary['regions_with_axis'] = sum(1 for r in regions if r['chosen'])
     # a region whose axis is no checkerboard: almost every bin on one side (an arm-wide trend, a centromere, a map
     # with no A/B pattern there, as mitotic chromosomes).
@@ -580,7 +593,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     if one_sided:
         notes.append(f'The axis holds almost every bin on one side (fewer than {one_sided_share:.0%} on the other; '
                      'one_sided_share) in ' + ', '.join(
-                         f"{r['region']} ({r['chosen']}, A {r['A_fraction']:.1%})" for r in one_sided[:12])
+                         f"{r['region']} ({r['chosen']}, {_side_share(r)})" for r in one_sided[:12])
                      + (f' and {len(one_sided) - 12} more' if len(one_sided) > 12 else '')
                      + ': no A/B checkerboard there, so A/B calls, switches and corner classes of these regions read '
                        'one side against a handful of bins; axes.tsv minority_share per region.')
@@ -614,8 +627,6 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
         notes.append(f'E1 bins including / excluding chromosomes with failed ICE: '
                      f'{summary["bins_with_E1"]:,} / {clean["bins_with_E1"]:,}. '
                      f'Positive fractions: {summary["A_fraction"]:.4g} / {clean["A_fraction"]:.4g}.')
-    if unphased:
-        notes.append('The summary A_fraction counts positive E1 values, including conventional signs where present.')
     facts = {'bin_size': clr.binsize, 'chroms': chroms, 'n_regions': len(view),
              'view': view_used, 'whole_chromosomes': whole, 'orientation': orientation, 'gc_sources': sources,
              'rho_is_spearman_with': orientation_track,
@@ -630,10 +641,10 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
              'regions_abs_gc_rho_below_0.2': weak,
              'orientation_check_track': check_name, 'orientation_check': check_text,
              **({'regions_opposite_sign_on_check_track': [r['region'] for r in opposite]} if check_name else {}),
-             'regions_orientation_unchecked': unchecked, 'regions_unphased': unphased,
+             'regions_orientation_unchecked': unchecked, 'regions_unoriented': unoriented,
              'one_sided_share': one_sided_share,
              **({'trans_sign': trans_sign} if trans_sign else {}),
-             'regions_one_sided': [f"{r['region']} (A {r['A_fraction']:.3f})" for r in one_sided],
+             'regions_one_sided': [f"{r['region']} ({_side_share(r)})" for r in one_sided],
              **({'anchors': {name: ('Spearman rho' if m == 'spearman' else 'Pearson r') + ' of the track with each '
                              'E<i>_raw as written' for name, m in ANCHORS.items() if name in table}}
                 if any(name in table for name in ANCHORS) else {}),

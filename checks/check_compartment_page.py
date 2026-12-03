@@ -270,12 +270,21 @@ def measure(name, ds, **options):
 
 hic = SimpleNamespace(measure=measure)
 common = {'resolution': 100000, 'chroms': 'autosomes'}
-assert cc.coarse_split(hic, None, common, samples, fine) == coarse
+# the orientation the query was given reaches the step (orientation_of: gene density needs the genes it reads)
+orient = cc.orientation_of({'orientation': 'gene_density', 'genes': 'genes.tsv'})
+assert orient == {'orientation': 'gene_density', 'genes': 'genes.tsv'} and cc.orientation_of({'genes': 'genes.tsv'}) == {}
+try:
+    cc.orientation_of({'orientation': 'gene_density'})
+    raise AssertionError('gene_density without genes')
+except ValueError:
+    pass
+assert cc.coarse_split(hic, None, common, samples, fine, orient) == coarse
 name, options = calls.pop()
 assert name == 'compartment_split_half' and options['resolution'] == 250000 and options['chroms'] == 'autosomes'
+assert options['orientation'] == 'gene_density' and options['genes'] == 'genes.tsv'
 assert [s.name for s in options['samples']] == ['weak', 'no_interval']
-assert cc.coarse_split(hic, None, dict(common, resolution=250000), samples, coarse) is None
-assert cc.coarse_split(hic, None, common, samples, None) is None and not calls
+assert cc.coarse_split(hic, None, dict(common, resolution=250000), samples, coarse, {}) is None
+assert cc.coarse_split(hic, None, common, samples, None, {}) is None and not calls
 readings, detail = cc.resolution_records({'split': fine, 'split_coarse': coarse})
 assert len(readings) == 2 and all('100 kb H' in r['value'] and '250 kb H' in r['value'] for r in readings)
 assert len([line for line in detail if line.startswith('| weak |')]) == 3
@@ -299,7 +308,9 @@ for sample in test_samples:
                 else [dict(heldout_strength=2.1, heldout_low=1.8, heldout_high=2.4)])
         paths[key][sample.name] = write(directory / f'{key}.tsv', rows)
 split_result = SimpleNamespace(name='compartment_split_half', jobs={}, tables=paths.__getitem__)
-steps = {'compartment_eigenvector': SimpleNamespace(tables=lambda: {x.name: '' for x in test_samples}, params={}),
+e1_rows = [{'sample': x.name, 'regions_unoriented': 0, 'regions_with_axis': 3} for x in test_samples]
+steps = {'compartment_eigenvector': SimpleNamespace(tables=lambda: {x.name: '' for x in test_samples}, params={},
+                                                    values=lambda: e1_rows),
          'compartment_baseline': object(), 'compartment_split_half': split_result}
 
 
@@ -316,6 +327,14 @@ def query_measure(name, ds, **options):
 with patch.object(cc, 'conditions', return_value=(REF, COND, [], dict(common, resolution=250000), test_samples)):
     setup = cc.setup(SimpleNamespace(measure=query_measure), None, {}, 'compartment_switching')
 by_sample = {r['sample']: r for r in setup['conc'].values()}
+# a map no region of which has an A/B sign has no E1: the query stops there and says what to give
+e1_rows[0].update(regions_unoriented=3)
+with patch.object(cc, 'conditions', return_value=(REF, COND, [], dict(common, resolution=250000), test_samples)):
+    try:
+        cc.setup(SimpleNamespace(measure=query_measure, MeasureError=ValueError), None, {}, 'compartment_switching')
+        raise AssertionError('a map with no A/B sign was read')
+    except ValueError as exc:
+        assert test_samples[0].name in str(exc) and 'orientation=gene_density' in str(exc), exc
 assert (by_sample['b']['heldout_strength'], by_sample['b']['heldout_low'],
         by_sample['b']['heldout_high'], by_sample['b']['own_segregation']) == (2.1, 1.8, 2.4, 'a pattern of its own')
 print('ok')
