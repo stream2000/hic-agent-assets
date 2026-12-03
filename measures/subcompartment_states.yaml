@@ -70,7 +70,7 @@ parameters:
     type: int
     level: convention
     source: 'Rao 2014 V.a.2: AIC and BIC ruled out k = 2, five chosen by the structure of the classes'
-    decision: 'How many classes. In the literature k is read off the classes (Rao 2014: five) or settled where the odd and even fits pair one to one (PMC7164681); no paper sets it by AIC or BIC, which keep falling with k on a deep map. Keep 5 to compare with the paper''s classes; for another k call with n_states and compare the calls by mutual_best_pairs, saying which k the classes come from.'
+    decision: 'How many classes. Rao 2014 used AIC and BIC to rule out two states, then chose five from the class structure. PMC7164681 checks whether the odd and even fits pair one to one. Keep 5 to compare with the paper''s classes; for another k call with n_states and compare the calls by mutual_best_pairs, saying which k the classes come from.'
   seeds: {default: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], type: list, level: convention, source: 'gap-fill reference: ten restarts, the greatest final log likelihood kept (Rao 2014 states no seeds)'}
   floor_fraction: {default: 0.5, type: float, level: locked, source: 'gap-fill reference: zeros left after the masks are floored at half the smallest positive value before the log (Rao 2014 does not say)'}
   zscore_ddof: {default: 0, type: int, level: locked, source: 'gap-fill reference: population z-score per row (scipy zscore default)'}
