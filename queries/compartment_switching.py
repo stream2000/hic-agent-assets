@@ -26,7 +26,7 @@ def compose(hic, ds, params, folder, query=NAME, s=None):
     metrics = list(METRICS)
     if cx.all_collapsed(s):
         results['strength_baseline'] = strength_baseline = cx._check(hic, 'compartment_strength', hic.measure(
-            'compartment_strength', ds, samples=s['ref_s'] + s['cond_s'], track=s['base_ref'], grouping='baseline',
+            'compartment_strength', ds, samples=s['ref_s'] + s['cond_s'], track=s['base_ref'],
             label='baseline', **s['common']), query)
         for r in strength_baseline.values():
             if r['sample'] in table:

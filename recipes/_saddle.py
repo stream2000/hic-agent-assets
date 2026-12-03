@@ -268,7 +268,7 @@ def saddle_tables(clr, track, p, arms=None):
               else pd.DataFrame(columns=EXTENT_COLUMNS),
               'strength_by_distance': pd.DataFrame(by_distance)[DISTANCE_COLUMNS],
               'by_chrom': by_chrom}
-    facts = {'bin_size': size, 'chroms': chroms, 'n_regions': len(view), 'grouping_track': p.get('grouping'),
+    facts = {'bin_size': size, 'chroms': chroms, 'n_regions': len(view),
              'classes': mode, 'track_bins_with_value': int(track[col].notna().sum()), 'regions_without_track': no_track,
              'ignore_diags': ignore_diags, 'min_diag': min_diag, 'qrange': list(p['qrange']), 'distance_bands': [[0, -1]] + asked,
              'decade_bands': DECADE_BANDS,

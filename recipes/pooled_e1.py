@@ -43,6 +43,9 @@ def main():
         clr, p['weight'], chroms, job.get('tmp', out), job.get('nproc', 1), recover=not balance['pooled'])
     table, facts, e_notes, summary = eigenvector(clr, p, job['references'], job['inputs'].get('genes'), bad_chroms=bad)
     facts.update(weight_used=p['weight'], weight_recovery=recovery)
+    # the conditions pooled, on the track itself: a job reading it is bound this file alone (compartment_strength
+    # names its grouping from it)
+    table['pooled_conditions'] = ' | '.join(sorted({str(m.get('group') or '') for m in members} - {''}))
     table.to_csv(out / 'reference.tsv', sep='\t', index=False, float_format='%.10g')
     raw = [f'E{i + 1}' for i in range(int(p['n_eigs']))]
     axis_table(facts['regions'], raw).to_csv(out / 'axes.tsv', sep='\t', index=False, float_format='%.6g')

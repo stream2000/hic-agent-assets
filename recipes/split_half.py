@@ -48,8 +48,7 @@ def _strength(path, track, p, arms):
     strength}, {key: why not evaluable}) of the map at `path` grouped by `track` (column E1): the per-chromosome corner
     sums under the genome groups (they add up to the genome strength), strength_by_extent and strength_by_distance."""
     sp = {k: p[k] for k in SADDLE_KEYS}
-    sp.update(view=p['saddle_view'], weight='weight', classes='corners', distance_bands=[], track_column='E1',
-              grouping='split-half')
+    sp.update(view=p['saddle_view'], weight='weight', classes='corners', distance_bands=[], track_column='E1')
     tables, _, _ = saddle_tables(cooler.Cooler(path), track, sp, arms)
     by_chrom, extent, distance = tables['by_chrom'], tables['strength_by_extent'], tables['strength_by_distance']
     e_key = list(zip(extent['corner_fraction'], extent['corner_bins']))

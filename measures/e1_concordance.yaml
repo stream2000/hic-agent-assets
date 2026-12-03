@@ -86,7 +86,7 @@ problems:
     object: samples switching at chance on split halves
     facts: [split_same_way_share, split_chance_share, split_over_chance, split_pairs, split_pairs_no_call]
     means: 'with halves: for these samples the bins that switch the same way on both split halves against the reference samples are not set apart from what two halves switching independently within the reference class give by chance (n x p1 x p2 per direction and chromosome; the chromosome-block interval of the ratio reaches 1, split_switching.tsv): the switch count is at the level of the maps'' own sign noise (on a weak axis noise reproduces across halves by chance), so neither the switched share nor its direction shows a switch'
-    action: 'read no switches for these samples (split_switching.tsv gives each pair); read the change on the reference''s fixed classes (compartment_strength with grouping baseline) or at a coarser resolution, and say so'
+    action: 'read no switches for these samples (split_switching.tsv gives each pair); read the change on the reference''s fixed classes (compartment_strength on the reference''s baseline track) or at a coarser resolution, and say so'
   - kind: validity
     when: 'regions_other_structure > 0'
     object: regions where the compared maps' axes are different structures

@@ -10,13 +10,13 @@ says: >-
   track); higher means more segregated compartments in both. Both are in the summary, per region and per distance band
   (classes.tsv) and per chromosome (by_chrom.tsv). What it reads depends on the track: a sample's own E1, or one shared track for every sample.
 read_first:
-  - 'The track picks the corner bins, so a track from one condition (its pooled E1) favours that condition''s samples: read it beside own-E1 and a track pooled over every compared condition.'
+  - 'The track picks the corner bins, and which track is set by the question, not by the data; the facts name it from the track''s source (grouping: own, baseline, pooled, or unknown for a file of no library job). Each map''s own E1 (Schwarzer et al. 2017; cooltools saddle tutorial) asks how strongly the map segregates on its own layout. A fixed reference track (the reference condition''s pooled-map E1, or a control''s E1) asks how much of the reference layout is left in the map: a low reading on a layout unlike the reference is the signal itself, and the reference samples'' own selection is only a part of it. A map pooled over the compared conditions, each drawn to equal cis contacts (compartment_baseline; the conditions'' shares in its facts), is the library''s own construct with no paper reading strength on it: a sensitivity reading of which condition chose the corners. Say which track each claim uses.'
   - 'Two readings of one saddle: strength (the sum ratio) and strength_product (AA x BB / AB^2; also per chromosome in by_chrom.tsv); report the one the question uses, or both. Other distance bands than the decades of strength_by_distance.tsv: distance_bands=[[lo, hi], ...] (bp, hi -1 = no limit).'
 methods: [selected_on_the_same_data]
 per: sample
 recipe: saddle.py
 image: custardpy-3.6.1
-inputs: {map: the sample's balanced map, track: its own E1 track (grouping own) or a shared baseline (grouping baseline)}
+inputs: {map: the sample's balanced map, track: 'an E1 track: the sample''s own (compartment_eigenvector), another sample''s, a pooled map''s (compartment_baseline) or a file; the facts name which (grouping, grouping_from)'}
 references: [arms]
 outputs:
   strength: {file: strength.tsv, columns: {strength: (AA+BB)/(AB+BA) pixel-weighted, AA: mean O/E A-A corner, BB: B-B, AB: A-B, strength_product: AA x BB / AB^2 (Gu et al. 2026)}}
@@ -27,7 +27,7 @@ outputs:
   by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, n_regions: its regions in the view, strength: (AA+BB)/(AB+BA) of the sum of its regions' own saddles, AA_mean/BB_mean/AB_mean: class mean O/E, strength_product: AA x BB / AB^2, 'intra_sum_genome/intra_count_genome/ab_sum_genome/ab_count_genome': 'the chromosome''s A-A plus B-B and A-B corner sums and counts under the genome groups (the genome row''s quantiles): summed over chromosomes they give the genome strength, so chromosomes can be drawn as blocks'}}
 summary: {table: strength, columns: [strength, AA, BB, AB, strength_product]}
 readings:
-  main: {column: strength, answers: '(AA + BB) / (AB + BA) of the saddle on the given track''s corner bins (cooltools saddle_strength); which track picks the corners is the grouping decision. On a map''s own E1 the corners are chosen on the reads they are then read on, so the reading carries that selection: compartment_split_half heldout_strength chooses them on the other half of the reads'}
+  main: {column: strength, answers: '(AA + BB) / (AB + BA) of the saddle on the given track''s corner bins (cooltools saddle_strength); which track picks the corners is the question''s (read_first). On a map''s own E1 the corners are chosen on the reads they are then read on, so the reading carries that selection: compartment_split_half heldout_strength chooses them on the other half of the reads'}
   beside:
     - {column: strength_product, answers: 'AA x BB / AB^2 of the same saddle: the product weighs a fall in A-A and one in B-B alike, the sum ratio by their size. Some papers define compartment strength as this product, cooltools as the sum ratio: give the one the question or its paper names; where A-A and B-B move apart (one rises, the other falls), the two can differ in sign', differs_by: 'the statistic of one saddle (sum ratio or product)'}
   across:
@@ -49,13 +49,6 @@ parameters:
       the nuclear chromosomes masked and up to 1000 iterations; then per chromosome (cooler balance --cis-only). The
       run log entry names each recovered map and the scope read
     alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only). hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; the run log entry says so'}
-  grouping:
-    default: baseline
-    choices: [baseline, own, pooled]
-    level: question
-    source: 'a label for the track given, written into the facts: baseline = one shared track for every map (the reference condition''s pooled-map E1), so the corner bins are the same for every sample'
-    decision: 'Which track picks the corner bins: a fork the data do not settle, and the sign of a change can follow it. One condition''s track favours that condition''s samples (selected_on_the_same_data): the other condition''s samples are read on bins that are not their own A and B. Own E1 asks whether each sample''s own compartments are segregated; a track pooled over every compared condition reads all samples on bins no condition chose alone. Read the change on own and pooled tracks beside the reference''s (compartment_comparison gives them together) and say which track each claim uses; the label here must name the track given. Own E1 chooses the corners on the same reads it then reads: on a map with weak or no compartments the corners are picked on noise and the strength still reads above 1, and with one map a condition has no replicate to show it; compartment_split_half gives the held-out reading (heldout_strength: corners from one half, contacts from the other) beside the in-sample one.'
-    alternatives: {own: 'each map grouped by its own E1 (Schwarzer et al. 2017 Methods; cooltools saddle tutorial): whether a sample''s own compartments are segregated; can move the other way from baseline', pooled: 'one track pooled over every compared condition: shared bins that no condition chose alone'}
   classes:
     default: corners
     choices: [corners, sign]
@@ -82,7 +75,7 @@ parameters:
 limits:
   - Strength depends on depth and resolution; compare maps at the same resolution, and read a change against the spread between samples of one condition.
   - 'Depth moves strength one way or the other by the track: corners chosen on a shallow map''s own E1 follow its noise and read higher, the corners of a fixed track read on a shallow map lower. depth_draws=1 is the depth-matched null: every compared map drawn per chromosome to the lowest cis contacts and the measure redone (strength_equal_depth beside strength in values.tsv); a track given as a compartment_eigenvector result is computed again on the drawn maps (own corners chosen on drawn reads, as on the shallow map), a track given as a file stays the full-depth classes. A deeper map''s strength minus its strength_equal_depth is what depth alone moves; the change between maps at equal depth is the change without it.'
-  - With grouping own, a sample with a weak or noisy E1 is grouped on noise; a shared track avoids that but reads every sample on that track's classes.
+  - 'On a map''s own E1 the corners are chosen on the reads they are read on: on a map with weak or no compartments they follow noise and the strength still reads above 1. compartment_split_half heldout_strength chooses them on the other half of the reads, and a query that reads own-E1 strength sets the two against each other.'
   - by_chrom groups each region by its own quantiles; a short chromosome has few corner bins.
 sources:
   - Schwarzer W. et al. 2017, Nature 551:51-56 (saddle plots and compartment strength)

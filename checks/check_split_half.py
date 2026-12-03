@@ -96,7 +96,7 @@ def main():
     armed = job(root / 'armed', 'split_half.py', {'map': src.uri}, p, {'gc': str(gc), 'arms': str(arms)})
     halves = pd.read_csv(armed['tables']['halves'], sep='\t')
     sp = parameters('compartment_strength', chroms='autosomes', resolution=1000, n_groups=4, corner_fraction=0.25,
-                    classes='corners', grouping='own')
+                    classes='corners')
     direct = []
     for h in (1, 2):
         track = root / f'track{h}.tsv'

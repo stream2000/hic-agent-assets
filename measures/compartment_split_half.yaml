@@ -19,7 +19,7 @@ read_first:
 readings:
   main: {column: heldout_strength, answers: 'saddle strength with the corner bins chosen on one half and the contacts read on the other: segregation that does not reuse the noise that chose the bins (selected_on_the_same_data); on a map with weak or no compartments it falls toward 1 where the in-sample reading stays above it'}
   beside:
-    - {column: insample_strength, answers: 'The in-sample saddle, corners chosen and read on one half: what the full-map own-E1 strength (compartment_strength grouping own) does at full depth; its gap from heldout_strength is the selection effect', differs_by: 'where the corner bins are chosen (on the other half or on the same half)'}
+    - {column: insample_strength, answers: 'The in-sample saddle, corners chosen and read on one half: what the full-map own-E1 strength (compartment_strength on the sample''s own E1) does at full depth; its gap from heldout_strength is the selection effect', differs_by: 'where the corner bins are chosen (on the other half or on the same half)'}
     - {column: sign_agreement, answers: 'share of bins whose E1 sign is the same in both halves (1 every bin, 0.5 chance when A and B are even; chance_agreement gives it from the halves'' A shares, sign_kappa the agreement beyond it): the map''s own A/B sign noise, the floor a switch count between conditions is read against (e1_concordance halves= sets the switches on both halves of two maps against chance)'}
   across:
     - {table: by_extent, column: heldout_strength, by: corner_fraction, param: corner_fraction, answers: 'corners at each extent a side'}
