@@ -110,6 +110,12 @@ s = state(concordance('m3', 60, 20, structure=[('ko0', 'ko0: chr10 against c0: x
 text = '\n'.join(cc.structure_report(s))
 assert '| ko0 | 1 | 40 | 300 | ko0: chr10 against c0: x |' in text, text
 assert 'not a checkerboard (1): group chr10_p (minority share 4.0%, two-block fit 0.84)' in text, text
+#    a map of another condition with such a region: named in REPORT.md (as the problem does), not in the reading
+main = concordance('m5', 60, 20)
+main._rows += [{'sample': 'o0', 'condition': 'other', 'regions_other_structure': 1, 'regions_compared': 40,
+                'bins_other_structure': 50, 'regions_other_structure_names': 'o0: chr3 against c0: y'}]
+s = state(main, others=['other'])
+assert cc.structure_reading(s, 's') is None and '| o0 | 1 | 40 | 50 | o0: chr3 against c0: y |' in '\n'.join(cc.structure_report(s))
 text = '\n'.join(cc.structure_report(state(concordance('m4', 60, 20))))
 assert '| (none) |' in text and 'not a checkerboard (0): none' in text, text
 

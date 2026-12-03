@@ -400,10 +400,10 @@ def no_switch_gate(s):
     return None
 
 
-def structure_rows(s):
-    """The by_sample rows of the compared condition's maps with regions where their axis and a compared reference
-    map's are different structures (e1_concordance regions_other_structure)."""
-    return [r for r in s['conc'].values() if r.get('condition') == s['cond']
+def structure_rows(s, every=False):
+    """The by_sample rows of the compared condition's maps (every=True: of every condition's) with regions where their
+    axis and a compared reference map's are different structures (e1_concordance regions_other_structure)."""
+    return [r for r in s['conc'].values() if (every or r.get('condition') == s['cond'])
             and (_f(r.get('regions_other_structure')) or 0) > 0]
 
 
@@ -857,10 +857,10 @@ def parts_records(ds, s):
 # ------------------------------------------------------------------------------------------------------- the page
 
 def structure_report(s):
-    """REPORT.md lines: per map of the compared condition the regions where its axis and a compared reference map's
-    are different structures (left out of every count), and the regions where a map's own axis is not a checkerboard
-    (each map's axes.tsv)."""
-    rows = structure_rows(s)
+    """REPORT.md lines: per map of every condition (the problem names them all) the regions where its axis and a
+    compared reference map's are different structures (left out of every count), and the regions where a map's own
+    axis is not a checkerboard (each map's axes.tsv)."""
+    rows = structure_rows(s, every=True)
     out = ['## The A/B axis', '', "Regions where the compared maps' axes are different structures (e1_concordance "
            'regions_other_structure, axis_match.tsv other_structure; left out of every count):', '',
            '| sample | regions | of | bins | which way |', '|---|---|---|---|---|']
