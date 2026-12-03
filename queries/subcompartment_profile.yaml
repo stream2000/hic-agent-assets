@@ -25,7 +25,7 @@ answers:
 code: subcompartment_profile.py
 steps:
   - compartment_eigenvector of every sample (GC-phased E1; the A/B side of each class; with `genes` the step also names the regions where another leading vector follows genes per bin better, where a class's side can change), read with the same weight as the states (with a carried Juicer vector a .hic map is converted without ICE)
-  - subcompartment_states of every sample (k = n_states, odd/even fits matched, AIC/BIC sweep 2-14, rows above missing_cutoff left unclassified)
+  - subcompartment_states of every sample (k = n_states, odd/even fits matched, rows above missing_cutoff left unclassified)
   - subcompartment_states with row_scope=single_chromosome for each named local_chromosome (optional)
   - signal_by_class (classes=labels) of every sample's classes on `signals`
   - interval_class_overlap of every sample's classes with `annotations`
@@ -36,19 +36,17 @@ parameters:
   n_states:
     default: 5
     level: convention
-    source: 'Rao 2014 V.a.2: five classes chosen by inspection of 2-14'
-    decision: 'How many classes (subcompartment_states n_states). Five is the paper''s choice by inspection for one deep cell line, not a criterion minimum: AIC and BIC usually keep falling up to 14 (the answer block says where BIC is lowest), so another k is as defensible and splits or merges classes. Keep 5 to compare with the paper''s classes; with another k, say which k the classes come from.'
+    source: 'Rao 2014 V.a.2: AIC and BIC ruled out k = 2, five chosen by the structure of the classes'
+    decision: 'How many classes: as subcompartment_states n_states (keep 5 to compare with the paper''s classes; another k is another call, compared by its odd-even mutual best pairs).'
   missing_cutoff:
     default: 0.3
     level: convention
     source: 'Rao 2014 V.a.2 (as subcompartment_states): trans rows and columns with more than 30% of their entries zero or undefined get no class'
-    decision: 'Which bins get a class (subcompartment_states missing_cutoff). On a map shallower than the paper''s the 30% cutoff can drop a large share of the bins, and the classes and every profile contrast are then of the bins kept; 0.5 (the paper''s single-chromosome value) keeps more sparse rows with noisier profiles. The answer block gives the share kept per sample; when it is low, say how a looser cutoff changes the contrast asked for.'
+    decision: 'Which bins get a class: as subcompartment_states missing_cutoff (a depth threshold; on a shallower map the late-replicating, lamina-associated classes lose bins first). The answer block gives the share each fit kept.'
   weight: {default: weight, level: convention, source: 'as subcompartment_states (ICE); juicer_gw_kr_mult for the paper''s GW_KR on a .hic (then the E1 step reads it too, and the .hic is converted without ICE)'}
-  sweep: {default: true, level: convention, source: as subcompartment_states}
   local_chromosomes: {default: [], level: question, source: 'Rao 2014 V.a.4. List the autosomes to fit separately. Omit for a genome-wide fit alone.'}
   local_n_states: {default: null, level: convention, source: 'Rao 2014 V.a.4 specifies the local fit separately. Omit to use n_states.'}
   local_missing_cutoff: {default: 0.5, level: convention, source: 'Rao 2014 V.a.4 allows up to 50% missing contacts per row or column'}
-  local_sweep: {default: true, level: convention, source: 'the local fit inherits the subcompartment_states model sweep. Set false to fit just local_n_states.'}
   signals: {default: {}, level: question, source: 'named bigWig/bedGraph files {name: path}: histone marks, Repli-seq fractions, lamin ...'}
   annotations: {default: {}, level: question, source: 'named BED files {name: path}: NADs, LADs ...'}
   genes: {default: null, level: question, source: 'a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand, for the expression rows (none = no expression rows)'}

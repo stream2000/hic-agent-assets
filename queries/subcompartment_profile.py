@@ -51,7 +51,7 @@ def run(hic, ds, params, folder):
     results['e1'] = e1
     states = _check(hic, 'subcompartment_states', hic.measure(
         'subcompartment_states', ds, samples=samples, e1=e1, resolution=res, n_states=int(params['n_states']),
-        weight=params['weight'], sweep=bool(params['sweep']), **_cutoff(params)))
+        weight=params['weight'], **_cutoff(params)))
     results['states'] = states
     results.update(_profiles(hic, ds, params, samples, states))
     local = params.get('local_chromosomes') or []
@@ -66,7 +66,7 @@ def run(hic, ds, params, folder):
             'subcompartment_states', ds, samples=samples, e1=e1, resolution=res,
             row_scope='single_chromosome', focal_chromosome=str(chrom),
             missing_cutoff=float(params['local_missing_cutoff']), weight=params['weight'],
-            n_states=int(local_k), sweep=bool(params['local_sweep'])))
+            n_states=int(local_k)))
         results[prefix] = local_states
         results.update({f'{prefix}_{key}': value
                         for key, value in _profiles(hic, ds, params, samples, local_states).items()})
@@ -83,8 +83,8 @@ def _cutoff(params):
 
 def _answer(params, results, samples, local):
     """The result answer block: for each sample the fit (call) and its classes by size and A/B side (subclasses), and the
-    qualifiers the fit itself gives (the BIC minimum away from k, odd-even pairs that are not mutual best). Naming the
-    classes is a reading of the profile tables in the query report, not part of the block."""
+    qualifiers the fit itself gives (the share of bins each fit kept, odd-even pairs that are not mutual best). Naming
+    the classes is a reading of the profile tables in the query report, not part of the block."""
     L = ['## For your answer', '',
          'Bins are the units of the signal, interval and expression tests and are not independent: read the ratios, auc '
          'and rho for size. The classes are not named (A1, A2, B1 ...): the profile tables in the query report are for '
@@ -96,26 +96,15 @@ def _answer(params, results, samples, local):
         L.append(f'**call** ({sample.name}): k = {summary["n_states"]} classes from trans contacts, '
                  f'{summary["bins_classified"]} bins classified ({_fmt(summary["fraction_retained"])} of the chosen '
                  'bins).')
-        try:
-            kept = float(summary['fraction_retained'])
-        except (TypeError, ValueError):
-            kept = None
-        if kept is not None and kept < 1:
-            cut = params.get('missing_cutoff')
-            cut = 0.3 if cut is None else float(cut)
-            L.append(f'- The other {_fmt(1 - kept)} are on trans rows with more than {_fmt(cut)} of their contacts '
-                     'missing (missing_cutoff; Rao et al. 2014 used 0.3) and get no class: the classes and every '
-                     'profile below are of the classified bins (per chromosome: retention.tsv). '
-                     + ('missing_cutoff=0.5 keeps more sparse rows; say' if cut < 0.5 else 'Say')
-                     + ' how the cutoff changes the contrast your question asks for.')
+        cut = params.get('missing_cutoff')
+        cut = 0.3 if cut is None else float(cut)
+        sides = '; '.join(f'{fit} fit {_fmt(summary.get(f"fraction_retained_{fit}"))}' for fit in ('odd', 'even')
+                          if summary.get(f'fraction_retained_{fit}') not in (None, ''))
+        L.append(f'- Kept after the missing-contact cutoff {_fmt(cut)} on the weighted columns: {sides} (Rao et al. '
+                 '2014\'s own input keeps about 0.90). The other bins get no class; sparse rows are mostly '
+                 'late-replicating, lamina-associated ones, so the classes and every profile below are of the bins '
+                 'kept (per chromosome: retention.tsv).')
         k = str(summary['n_states'])
-        status = dict(x.split(':', 1) for x in str(summary.get('bic_status') or '').split(',') if ':' in x)
-        away = [f'{fit} at k = {k_min} ({status.get(fit, "")})' for fit, k_min in
-                (x.split(':', 1) for x in str(summary.get('bic_k_min') or '').split(',') if ':' in x)
-                if k_min != k and status.get(fit) != 'no_sweep']
-        if away:
-            L.append(f'- BIC is lowest for {"; ".join(away)}, not at the k = {k} used (Rao et al. 2014 chose five by '
-                     'inspection): say which k the classes come from.')
         if str(summary.get('all_selected_converged')) == 'False':
             L.append('- A selected fit did not converge (fits.tsv, converged).')
         if summary.get('mutual_best_pairs') not in (None, '', k):
@@ -183,7 +172,6 @@ def _profile_lines(params, results, sample, job, paired=True):
     if paired:
         L.append(f'{summary["mutual_best_pairs"]} of {summary["n_states"]} odd-even pairs are mutual best '
                  'partners (matching.tsv).')
-    L.append(f'BIC lowest at {summary["bic_k_min"]} ({summary["bic_status"]}).')
     L += ['', '| class | bins | Mb | mean E1 | rho(E1, member) | side |', '|---|---|---|---|---|---|']
     for c in classes:
         L.append(f"| {c['class']} | {c['n_bins']} | {_fmt(float(c['n_bases']) / 1e6, 4)} | {_fmt(c['mean_e1'])} | "

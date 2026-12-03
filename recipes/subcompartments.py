@@ -11,12 +11,16 @@ Fits (row_scope):
   between an odd class and the even-class columns, scipy linear_sum_assignment maximizing the sum); row_max /
   column_max say whether each assigned pair is also each side's best.
 - single_chromosome (Rao V.a.4): rows = focal_chromosome, columns = the other chosen autosomes; one fit.
-Transform (as the gap-fill reference build_matrix.py): both missing-fraction masks on the original rectangle (a row or
-column with more than missing_cutoff of its entries zero or undefined is dropped), remaining zeros floored at
+Transform (as the gap-fill reference build_matrix.py): columns with no weight (all undefined: centromeres, gaps, bins
+the balancing dropped) are left out first, as masked bins are not bins without contacts; then both missing-fraction
+masks on the rest of the rectangle (a row with more than missing_cutoff of its weighted columns zero or undefined is
+dropped, and a column likewise over the weighted rows); remaining zeros floored at
 floor_fraction x the smallest retained positive value, natural log, population z-score of each row, constant rows
 dropped. One HMM sequence per chromosome in genomic order (adjacent retained bins are consecutive observations).
 Model: hmmlearn GaussianHMM, diagonal covariance, n_iter 1000, tol 0.01, one fit per seed; the greatest final log
-likelihood wins (lowest seed on ties). sweep: one fit (lowest seed) at each other k of sweep_states, for AIC and BIC.
+likelihood wins (lowest seed on ties). k is n_states alone: no sweep of k (no paper sets k by AIC or BIC; Rao 2014 ruled
+out k = 2 by them and took five by the structure of the classes); another k is another call, read by its odd-even
+mutual best pairs.
 Labels: C1..Ck (odd_even, one label per matched pair) or S1..Sk (single fit), ordered by decreasing mean E1 when an E1
 table is given, else by hmmlearn index.
 Side: a class is A when its mean E1 and the Spearman rho of E1 with its membership are both positive, B when both are
@@ -35,7 +39,6 @@ from _hic import Timer, _bare, read_job, require_genome_balance, select_chroms, 
 MATCH_STATISTIC = 'mean_zscored_log_contact'
 MATCH_COLUMNS = ['odd_state', 'even_state', MATCH_STATISTIC, 'assigned', 'joint_class', 'row_max', 'column_max',
                  'row_margin', 'column_margin', 'status']
-CRITERIA = ('bic', 'aic')
 
 
 def _reached_tolerance(monitor):
@@ -88,15 +91,24 @@ def contact_matrix(clr, rows, columns, weight):
     return raw, pd.concat(row_bins.values(), ignore_index=True)
 
 
+class TooShallow(ValueError):
+    """No row (or no column) of the trans rectangle passes the missing-contact cutoff."""
+
+
 def preprocess(raw, missing_cutoff, floor_fraction, ddof):
-    """Mask both axes on the original rectangle, then log and z-score rows (gap-fill build_matrix.py)."""
-    positive = np.isfinite(raw) & (raw > 0)
-    rows = positive.mean(axis=1) >= 1 - missing_cutoff
-    columns = positive.mean(axis=0) >= 1 - missing_cutoff
+    """Mask both axes on the weighted part of the rectangle (rows and columns with a weight: not all undefined), then
+    log and z-score rows (gap-fill build_matrix.py)."""
+    finite = np.isfinite(raw)
+    weighted_rows, weighted_columns = finite.any(axis=1), finite.any(axis=0)
+    positive = finite & (raw > 0)
+    del finite
+    # an unweighted row or column holds no positive entry, so the counts over the weighted part are the full sums
+    n_cols, n_rows = max(1, int(weighted_columns.sum())), max(1, int(weighted_rows.sum()))
+    rows = weighted_rows & (positive.sum(axis=1) / n_cols >= 1 - missing_cutoff)
+    columns = weighted_columns & (positive.sum(axis=0) / n_rows >= 1 - missing_cutoff)
     if not rows.any() or not columns.any():
-        raise ValueError(f'the missing-contact cutoff ({missing_cutoff}) left {int(rows.sum())} of {len(rows)} rows and '
-                         f'{int(columns.sum())} of {len(columns)} columns: nothing to fit (a sparser map needs a larger '
-                         'bin size or a looser missing_cutoff)')
+        raise TooShallow(f'the missing-contact cutoff ({missing_cutoff}) left {int(rows.sum())} of {len(rows)} rows and '
+                         f'{int(columns.sum())} of {len(columns)} columns: nothing to fit')
     values = raw[np.ix_(rows, columns)]
     positive = positive[np.ix_(rows, columns)]
     floor = np.min(values, where=positive, initial=np.inf) * floor_fraction
@@ -132,14 +144,11 @@ def _fit_model(task, *, observations, lengths, settings, gaussian_hmm, primary):
     score = float(model.score(observations, lengths))
     if not np.isfinite(score):
         raise ValueError(f'HMM k={k}, seed={seed} gave a non-finite log likelihood')
-    n_rows, n_features = observations.shape
-    count = (k - 1) + k * (k - 1) + 2 * k * n_features
     monitor = model.monitor_
     converged = _reached_tolerance(monitor)      # hmmlearn 0.2.2's monitor_.converged also counts the iteration cap
-    fit = {'k': k, 'seed': seed, 'log_likelihood': score, 'aic': 2 * count - 2 * score,
-           'bic': np.log(n_rows) * count - 2 * score, 'converged': converged, 'iterations': monitor.iter,
+    fit = {'k': k, 'seed': seed, 'log_likelihood': score, 'converged': converged, 'iterations': monitor.iter,
            'hit_iteration_cap': not converged and monitor.iter >= monitor.n_iter}
-    return fit, model.predict(observations, lengths) if k == primary else None
+    return fit, model.predict(observations, lengths)
 
 
 def _init_fit_worker(fit):
@@ -157,14 +166,12 @@ def fit_models(observations, lengths, p, nproc=1):
     if not seeds:
         raise ValueError('give at least one HMM seed')
     settings = {'covariance_type': p['covariance_type'], 'n_iter': int(p['n_iter']), 'tol': float(p['tol'])}
-    sweep = [int(k) for k in p['sweep_states'] if int(k) != primary] if p['sweep'] else []
     n_rows = len(observations)
     if n_rows < primary:
         raise ValueError(f'{primary} bins needed for a {primary}-state HMM, {n_rows} left after the missing-contact cutoff')
-    sweep = [k for k in sweep if k <= n_rows]
     from hmmlearn.hmm import GaussianHMM
     from threadpoolctl import threadpool_limits
-    tasks = [(primary, s) for s in seeds] + [(k, seeds[0]) for k in sweep]
+    tasks = [(primary, s) for s in seeds]
     fit_one = partial(_fit_model, observations=observations, lengths=lengths, settings=settings,
                       gaussian_hmm=GaussianHMM, primary=primary)
     workers = min(nproc, len(tasks))
@@ -177,36 +184,25 @@ def fit_models(observations, lengths, p, nproc=1):
                 order = sorted(range(len(tasks)), key=lambda i: tasks[i][0], reverse=True)   # larger models first
                 pending = {i: pool.submit(_fit_in_worker, tasks[i]) for i in order}
                 results = [pending[i].result() for i in range(len(tasks))]
-    best, predictions = max(results[:len(seeds)], key=lambda r: r[0]['log_likelihood'])
+    best, predictions = max(results, key=lambda r: r[0]['log_likelihood'])
     fits = [f for f, _ in results]
     for f in fits:
         f['selected'] = f is best
-        f['reported'] = f['selected'] or f['k'] != primary     # the one fit standing for its k when k are compared
     table = pd.DataFrame(fits)
-    restarts = table.groupby('k', sort=False)['converged']
-    table['n_seeds'] = restarts.transform('size')
-    table['n_seeds_converged'] = restarts.transform('sum')
+    table['n_seeds'] = len(table)
+    table['n_seeds_converged'] = int(table.converged.sum())
     return predictions, table
 
 
-def model_choice(fits, k_imposed):
-    """Per fit and criterion: the k with the lowest value over the reported fits, and whether that is an edge of the
-    range tried (still falling there: not a choice of k)."""
-    rows = []
-    for fit, part in fits.groupby('fit', sort=False):
-        part = part.loc[part['reported']].sort_values('k')
-        k_lo, k_hi = int(part['k'].min()), int(part['k'].max())
-        for criterion in CRITERIA:
-            k_min = int(part.loc[part[criterion].idxmin(), 'k'])
-            if k_lo == k_hi:
-                status, edge = 'no_sweep', False
-            else:
-                edge = k_min in (k_lo, k_hi)
-                status = ('still_falling_at_k_hi' if k_min == k_hi else
-                          'still_falling_at_k_lo' if k_min == k_lo else 'interior_minimum')
-            rows.append({'fit': fit, 'criterion': criterion, 'k_min': k_min, 'k_lo': k_lo, 'k_hi': k_hi,
-                         'k_imposed': k_imposed, 'at_range_edge': edge, 'status': status})
-    return pd.DataFrame(rows)
+def mean_contacts_per_cell(clr, rows, columns):
+    """Raw trans contacts of the rectangle over its cells: how deep the map is for this method."""
+    total, cells = 0.0, 0
+    selector = clr.matrix(balance=False, as_pixels=True)
+    for r in rows:
+        for c in columns:
+            total += float(selector.fetch(r, c)['count'].sum())
+            cells += (clr.extent(r)[1] - clr.extent(r)[0]) * (clr.extent(c)[1] - clr.extent(c)[0])
+    return total / cells if cells else float('nan')
 
 
 def read_e1(path):
@@ -450,8 +446,13 @@ def main():
     fit_bins, predictions, fit_tables, retention = [], [], [], []
     for fit, rows, columns in axes:
         raw, bins = contact_matrix(clr, rows, columns, weight)
-        obs, kept, features, denominators = preprocess(raw, float(p['missing_cutoff']), float(p['floor_fraction']),
-                                                       int(p['zscore_ddof']))
+        try:
+            obs, kept, features, denominators = preprocess(raw, float(p['missing_cutoff']), float(p['floor_fraction']),
+                                                           int(p['zscore_ddof']))
+        except TooShallow as e:
+            raise ValueError(f'{fit} fit: {e}. This map is too shallow for this method (Rao 2014 subcompartments need '
+                             f'a deep trans map): {mean_contacts_per_cell(clr, rows, columns):.2f} raw contacts per cell '
+                             f'of the trans rectangle at {clr.binsize} bp') from None
         del raw
         retention += chromosome_retention(fit, bins, kept)
         bins = bins.loc[kept].reset_index(drop=True)
@@ -484,7 +485,6 @@ def main():
     bins = pd.concat(all_bins, ignore_index=True)
     states = pd.concat(all_states, ignore_index=True)
     fits = pd.concat(fit_tables, ignore_index=True)
-    choice = model_choice(fits, k)
     e1_values = aligned_e1(bins, e1)
     bins['E1'] = e1_values
     reference = read_reference(job['inputs']['reference']) if job['inputs'].get('reference') else None
@@ -494,28 +494,25 @@ def main():
         named = classes.set_index('class')['name']
         segments['reference_name'] = segments['class'].map(named)
     for name, table in [('bins', bins[['chrom', 'start', 'end', 'class', 'fit', 'hmm_index', 'E1']]), ('states', states),
-                        ('fits', fits), ('matching', matching), ('model_choice', choice), ('classes', classes),
+                        ('fits', fits), ('matching', matching), ('classes', classes),
                         ('segments', segments), ('retention', pd.DataFrame(retention))]:
         table.to_csv(out / f'{name}.tsv', sep='\t', index=False, float_format='%.10g')
     selected = fits[fits.selected]
-    bic = choice[choice.criterion == 'bic']
+    by_fit = {r.fit: float(r.fraction_retained) for r in selected.itertuples()}
     summary = {'n_states': k, 'bins_classified': len(bins),
                'classes_on_A': int(classes.side.eq('A').sum()), 'classes_on_B': int(classes.side.eq('B').sum()),
                'mutual_best_pairs': int(matching.status.eq('agree').sum()) if paired else None,
                'classes_without_mutual_best': int(k - matching.status.eq('agree').sum()) if paired else None,
                'fraction_retained': float(selected.n_bins_retained.sum() / selected.n_bins_chosen.sum()),
-               'all_selected_converged': bool(selected.converged.all()),
-               'bic_k_min': ','.join(f'{r.fit}:{r.k_min}' for r in bic.itertuples()),
-               'bic_status': ','.join(f'{r.fit}:{r.status}' for r in bic.itertuples())}
+               **{f'fraction_retained_{f}': v for f, v in by_fit.items()},
+               'all_selected_converged': bool(selected.converged.all())}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.10g')
-    low = [r for r in retention if r['fraction_retained'] < 0.5]
-    left_out = sorted(set(int(x) for x in p['sweep_states']) - set(fits.k.astype(int))) if p['sweep'] else []
     facts = {'weight': weight, 'fits': [a[0] for a in axes], 'rows': {a[0]: a[1] for a in axes},
              'label_order': basis or (states.label_order.iloc[0] if len(states) else None),
              'selected': selected[['fit', 'seed', 'log_likelihood', 'converged', 'iterations', 'n_bins_retained',
                                    'fraction_retained']].to_dict('records'),
-             'chromosomes_below_half_retained': [f"{r['fit']}:{r['chrom']} {r['fraction_retained']:.2f}" for r in low],
-             'sweep_state_counts_left_out': left_out, 'e1_given': e1 is not None, 'reference_given': reference is not None,
+             'fraction_retained_by_fit': by_fit,
+             'e1_given': e1 is not None, 'reference_given': reference is not None,
              'seconds': timer.seconds(),
              'tool': 'hmmlearn 0.2.2 GaussianHMM (diag), scipy linear_sum_assignment, cooler '
                      f'{cooler.__version__}; transform as the gap-fill reference build_matrix.py'}
@@ -526,18 +523,14 @@ def main():
     if paired and summary['mutual_best_pairs'] < k:
         notes.append(f'{k - summary["mutual_best_pairs"]} of {k} odd-even class pairs are assigned without being each '
                      "side's best partner (matching.tsv row_max / column_max); those joint classes are less certain")
-    if low:
-        notes.append(f'{len(low)} chromosomes keep under half their bins after the missing-contact cutoff (sparse trans '
-                     'rows; their bins have no class): ' + ', '.join(facts['chromosomes_below_half_retained']))
-    for r in bic.itertuples():
-        if r.status != 'interior_minimum' and r.status != 'no_sweep':
-            notes.append(f'BIC of the {r.fit} fit is lowest at the edge of the k tried ({r.status}, k={r.k_min}): the '
-                         f'criterion picks no k inside {r.k_lo}-{r.k_hi}; k={k} is the requested count')
+    notes.append('bins kept after the missing-contact cutoff (on the weighted columns): '
+                 + ', '.join(f'{f} {v:.3f}' for f, v in by_fit.items())
+                 + ' of the chosen bins; the rest get no class (per chromosome: retention.tsv)')
     if e1 is None:
         notes.append('no E1 table given: classes are labelled in hmmlearn order and have no A/B side (give '
                      'e1=<compartment_eigenvector result>)')
     write_result(job, tables={n: out / f'{n}.tsv' for n in ('summary', 'bins', 'classes', 'segments', 'states', 'fits',
-                                                             'matching', 'model_choice', 'retention')},
+                                                             'matching', 'retention')},
                  facts=facts, notes=notes)
 
 
