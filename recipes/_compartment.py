@@ -281,12 +281,44 @@ def trans_eigenvector(clr, chroms, weight, n_eigs=3, max_bins=TRANS_MAX_BINS):
                          + (f', {k} bins summed per block (more than {max_bins} bins)' if k > 1 else '')}
 
 
-def stored_value_eigs(clr, view, n_eigs, ignore_diags, clip_percentile):
-    """cooltools eigs_cis on the stored pixel values (weight NONE): eigs_cis refuses clr_weight_name=None (0.7.0), so
-    each view region's stored matrix goes to cooltools cis_eig, the routine eigs_cis runs per region, unphased (the
-    sign is set afterwards as for balanced maps). Returns (eigenvalue table as eigs_cis gives it: the view with
-    eigval1.., the per-bin vectors)."""
+MATRICES = ('oe', 'pearson')
+MATRIX_FACTS = {'oe': 'O/E - 1 per region (cooltools cis_eig)',
+                'pearson': 'Pearson r between rows of the clipped O/E; every eigenvalue >= 0, so the signed-eigenvalue '
+                           'check does not apply'}
+
+
+def _pearson_eig(A, n_eigs, ignore_diags, clip_percentile):
+    """cis_eig's steps up to its clipped O/E (cooltools numutils, the same mask), then the Pearson r between the O/E
+    rows of the valid bins and numutils.get_eig of it, scaled as cis_eig scales; every eigenvalue is >= 0."""
+    from cooltools.lib import numutils
+    A = np.array(A, float)
+    A[~np.isfinite(A)] = 0
+    mask = A.sum(axis=0) > 0
+    if A.shape[0] <= ignore_diags + 3 or mask.sum() <= ignore_diags + 3:
+        return np.full(n_eigs, np.nan), np.full((n_eigs, A.shape[0]), np.nan)
+    for d in range(-ignore_diags + 1, ignore_diags) if ignore_diags else ():
+        numutils.set_diag(A, 1.0, d)
+    OE = numutils.observed_over_expected(A, mask)[0]
+    if clip_percentile and clip_percentile < 100:
+        OE = np.clip(OE, 0, np.percentile(OE[mask, :][:, mask], clip_percentile))
+    R = np.zeros_like(OE)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        R[np.ix_(mask, mask)] = np.corrcoef(OE[np.ix_(mask, mask)])
+    R[~np.isfinite(R)] = 0          # a row with no spread correlates with nothing: a zero row, left out as cis_eig does
+    vecs, vals = numutils.get_eig(R, n_eigs, mask_zero_rows=True)
+    vecs /= np.sqrt(np.nansum(vecs ** 2, axis=1))[:, None]
+    vecs *= np.sqrt(np.abs(vals))[:, None]
+    return vals, vecs
+
+
+def region_eigs(clr, view, weight, matrix, n_eigs, ignore_diags, clip_percentile):
+    """(eigenvalue table as cooltools eigs_cis gives it: the view with eigval1.., the per-bin vectors E1..) of every view
+    region's cis matrix, balanced by `weight` or the stored pixel values (weight None; eigs_cis refuses that in 0.7.0),
+    unphased (the sign is set afterwards). matrix oe: cooltools cis_eig, eigs_cis's own per-region routine (O/E - 1,
+    signed eigenvalues); pearson: _pearson_eig."""
     from cooltools.api.eigdecomp import cis_eig
+    if matrix not in MATRICES:
+        raise ValueError(f'matrix is one of {MATRICES}, got {matrix!r}')
     bins = clr.bins()[:][['chrom', 'start', 'end']]
     raw = [f'E{i + 1}' for i in range(n_eigs)]
     parts, vals = [], view.copy()
@@ -295,8 +327,9 @@ def stored_value_eigs(clr, view, n_eigs, ignore_diags, clip_percentile):
     for k, region in enumerate(view.itertuples()):
         span = (region.chrom, int(region.start), int(region.end))
         lo, hi = clr.extent(span)
-        lams, vecs = cis_eig(clr.matrix(balance=False).fetch(span).astype(float), n_eigs=n_eigs,
-                             ignore_diags=ignore_diags, clip_percentile=clip_percentile)
+        A = clr.matrix(balance=weight or False).fetch(span)
+        lams, vecs = (cis_eig(A, n_eigs=n_eigs, ignore_diags=ignore_diags, clip_percentile=clip_percentile)
+                      if matrix == 'oe' else _pearson_eig(A, n_eigs, ignore_diags, clip_percentile))
         vals.iloc[k, [vals.columns.get_loc(f'eigval{i + 1}') for i in range(n_eigs)]] = np.asarray(lams, float)
         part = bins.iloc[lo:hi].copy()
         part[raw] = np.asarray(vecs).T
@@ -347,12 +380,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     # it carries is anti-correlated between its two sides), so it is no candidate for the axis
     eigvals = {}
     if len(view):
-        if weight:
-            lam_table, eigvecs = cooltools.eigs_cis(clr, view_df=view, n_eigs=n_eigs, clr_weight_name=weight,
-                                                    ignore_diags=int(ignore_diags), clip_percentile=p['clip_percentile'],
-                                                    sort_metric=None)
-        else:
-            lam_table, eigvecs = stored_value_eigs(clr, view, n_eigs, int(ignore_diags), p['clip_percentile'])
+        lam_table, eigvecs = region_eigs(clr, view, weight, p['matrix'], n_eigs, int(ignore_diags), p['clip_percentile'])
         for row in lam_table.itertuples(index=False):
             eigvals[row.name] = {c: _num(getattr(row, f'eigval{i + 1}')) for i, c in enumerate(raw)}
         table = table.merge(eigvecs[['chrom', 'start', 'end'] + raw], on=['chrom', 'start', 'end'], how='left')
@@ -600,6 +628,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
              'ignore_diags': int(ignore_diags), 'weights': weight_facts(clr, weight, chroms) if chroms and weight else {},
              'values': 'balanced (' + weight + ')' if weight else 'stored pixel values (weight NONE, not balanced)',
              'ice_nonconverged_chromosomes': bad_chroms,
-             'tool': f'cooltools {cooltools.__version__} ' + ('eigs_cis' if weight else 'cis_eig per view region (eigs_cis per-region '
-                     'routine on the stored values)') + f' (eigenvalue order, seed {SEED}), cooler {cooler.__version__}'}
+             'matrix': MATRIX_FACTS[p['matrix']],
+             'tool': f'cooltools {cooltools.__version__} cis_eig per view region (the eigs_cis routine) (eigenvalue order, '
+                     f'seed {SEED}), cooler {cooler.__version__}'}
     return table, facts, notes, summary

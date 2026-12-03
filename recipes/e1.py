@@ -1,4 +1,5 @@
-"""compartment_eigenvector: cis eigenvectors of one map, per chromosome (or arm, view=arms), phased by GC (cooltools.eigs_cis).
+"""compartment_eigenvector: cis eigenvectors of one map, per chromosome (or arm, view=arms), phased by GC: of the O/E - 1
+of each region (cooltools cis_eig, the eigs_cis routine) or, with matrix=pearson, of the Pearson r between its O/E rows.
 
 Inputs: map (cooler URI at one resolution); genes and peaks optional (orientation gene_density / peaks). References: gc (GC per bin table), arms (assembly arms table; whole
 chromosomes when the assembly has none). Params: chroms, view (arms|chrom), weight (NONE = the stored values; the default also reads them when the map has

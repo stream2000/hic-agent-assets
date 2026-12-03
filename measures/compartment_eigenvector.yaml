@@ -4,7 +4,8 @@ keywords: [compartments]
 question: 'Where the A and B compartments of one map are: the cis eigenvector per bin, oriented so that A is the GC-rich (or gene-rich) side.'
 not_for: 'Finer classes (compartment_quartile_classes, subcompartment_states) or one class set for all samples (compartment_baseline).'
 says: >-
-  The cis eigenvector of a balanced contact map, computed per whole chromosome (per arm with view=arms where the
+  The cis eigenvector of a balanced contact map (of its O/E - 1 by default, of the Pearson correlation of its O/E rows
+  with matrix=pearson), computed per whole chromosome (per arm with view=arms where the
   assembly has an arms table; the facts say which), oriented so that A (positive) is the GC-rich side (gene-rich with orientation
   gene_density). The axis is the leading vector by |eigenvalue| (cooltools order) among the vectors with a positive
   eigenvalue: a vector whose eigenvalue is not positive is no checkerboard. Whether the axis is a checkerboard is read
@@ -70,7 +71,7 @@ parameters:
     choices: [gc, gene_density, peaks]
     level: convention
     source: 'three things: the label (A positive: every paper that states a sign; Lieberman-Aiden et al. 2009), the track (GC per bin: CustardPy''s cooler branch and cooltools'' tutorial; CustardPy''s .hic branch and many papers sign by gene density instead) and the statistic (Spearman rho per region, the cooltools phasing rule; some papers use Pearson). GC and gene density can give one vector opposite signs where it follows both weakly; the signed GC rho of the axis is in axes.tsv'
-  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (Imakaev et al. 2012); a map without the column is rebalanced (balance_scope), unless its registration says the stored values are already normalized (map_normalization NONE), when they are read as they are',
+  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (Imakaev et al. 2012); a map without the column is rebalanced (balance_scope), unless its registration says the stored values are already normalized (map_normalization NONE), when they are read as they are. Pipelines read .hic maps with SCALE and .cool maps with ICE; on one map the E1 of ICE and of KR or SCALE agree with median abs r 0.995 or more (lowest 0.96). To reproduce Juicer give weight=juicer_kr_mult or juicer_scale_mult and record the weight, the expected and the bins both read',
     alternatives: {NONE: 'the stored pixel values as they are (an author-corrected matrix, or raw counts): cooltools cis_eig per view region, the per-region routine of eigs_cis, which refuses an absent weight'}}
   balance_scope:
     default: stored
@@ -110,6 +111,12 @@ parameters:
     source: 'to be set on the data (the distribution of minority shares over the compartment questions'' outputs, pending); 0.1 is the value used so far, not a field standard. No recorded map has a region under it on the default axis; the minority share of every region is in axes.tsv'
   ignore_diags: {default: null, type: int_or_null, level: convention, source: 'null = the ignore_diags the map was balanced with (stored on the weight column; cooltools eigs_cis does the same)'}
   clip_percentile: {default: 99.9, type: float, level: convention, source: cooltools eigs_cis default}
+  matrix:
+    default: oe
+    choices: [oe, pearson]
+    level: convention
+    source: 'oe: the O/E - 1 matrix of each region decomposed directly (cooltools cis_eig; nf-core/hic 3.0.0, the CustardPy .cool branch, GENOVA). pearson: the Pearson correlation between the rows of the same clipped O/E (ENCODE, HiC-bench with HOMER, FAN-C, the CustardPy .hic branch, Juicer)'
+    decision: 'Which matrix is decomposed. O/E - 1 is the default: only it has signed eigenvalues (a vector with an eigenvalue at or below 0 is no checkerboard, and the two-block fit keeps its wider margin there), and it is the mature route of nf-core/hic, the CustardPy .cool branch, cooltools and GENOVA; pipelines that decompose the correlation matrix are more (four to two). Its cost on shallow maps: a Pearson entry correlates two whole O/E rows, so it averages over hundreds of bins; on 14 shallow maps (33 to 175 million cis contacts) the O/E - 1 E1 tracked GC less well (median abs rho 0.07 to 0.13 lower per map) and 250 kb did not make up for it, while on deep maps there was no such gap. What would move the default: the two matrices giving another answer to the question asked (a direction, or presence) on shallow maps; one donor''s net direction does not count, as it also turns with the resolution on one matrix. With pearson every eigenvalue is at or above 0, so the signed-eigenvalue check does not apply and the two-block fit has a narrower margin. Read every compared map with one matrix; choose pearson to reproduce a paper that decomposes the correlation matrix (Juicer, HOMER, FAN-C), and say that the per-bin switch lists of the two overlap by a fifth to two thirds.'
 limits:
   - 'weight NONE (or a registration whose stored values are already normalized) reads the stored values; the facts say which (values, weight_used) and E1 of maps read differently are not comparable.'
   - 'The GC table is matched by contig length and exact bin coordinates. If it has no matching bins, GC is computed from the indexed assembly FASTA, excluding N as in bioframe frac_gc.'
@@ -120,8 +127,9 @@ limits:
   - Copy-number changes (tumours, cell lines) can move E1 without a compartment change; the eigenvector does not correct for it.
   - 'The trans eigenvector (trans_anchor, axis=trans) is one vector over the selected chromosomes; on a map with more than 12,000 such bins it is computed on blocks of whole bins per chromosome (the facts give the block size), and translocations or chromosome-size effects can carry it (cooltools: check the eigenvectors by eye); its rho with each vector is printed for that.'
   - 'E1 is the unit eigenvector of each region times the square root of its |eigenvalue| (cooltools eigs_cis), so its sum of squares over a region is that |eigenvalue|. A difference of E1 values between maps mixes a change of the eigenvalue (how much of the region''s O/E the first component carries) with a change of the bin''s position on the axis; signs, ranks and correlations do not depend on it.'
+  - 'The per-bin list of switching bins is not stable: between the two matrices the switch sets overlap with a Jaccard index of 0.21 to 0.64, and on one matrix two pairs of animals of one design overlap by 0.29. For which genes switched, read the large-change reading (e1_concordance n_large_A_to_B, n_large_B_to_A) and say so.'
 sources:
-  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (compartments from the eigenvector of the correlation map)
+  - 'Lieberman-Aiden E. et al. 2009, Science 326:289-293 (compartments as the first eigenvector; of the correlation matrix: matrix=pearson)'
   - Imakaev M. et al. 2012, Nat Methods 9:999-1003 (iterative correction; eigenvectors of the trans contact map)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools: eigs_cis, saddle)
 reference: compared with a direct run of cooler 0.9.3, cooltools 0.7.0 (image hicagent-assets)

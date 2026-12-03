@@ -3,7 +3,9 @@ eigs_cis returns them) and leave a vector whose eigenvalue is not positive out o
 has a negative eigenvalue, so axis=gc never takes it however well it follows GC, and takes E3 (positive) when GC
 follows E3; a region with no positive eigenvalue has no axis. Each vector's two-block fit (axes.tsv step_r2, a fact):
 on a map whose chr1 carries an arm-wide step stronger than its A/B pattern, E1 of chr1 fits two blocks with the
-breakpoint at the planted one, and chr2 (the pattern only) does not."""
+breakpoint at the planted one, and chr2 (the pattern only) does not. The stored values (weight NONE) decompose as
+eigs_cis does on a weight of ones. matrix=pearson: every eigenvalue at or above 0, and E1 is the leading eigenvector
+of the Pearson r between the rows of the clipped O/E; the facts name the matrix."""
 import sys
 from pathlib import Path
 
@@ -30,6 +32,29 @@ ref, _ = cooltools.eigs_cis(clr, view_df=view, n_eigs=3, clr_weight_name='weight
 np.testing.assert_allclose([lams[f'E{k}'] for k in (1, 2, 3)], ref[['eigval1', 'eigval2', 'eigval3']].iloc[0])
 assert lams['E1'] > 0 and lams['E2'] < 0 < lams['E3'], lams
 assert base['facts']['regions'][0]['candidates'] == ['E1', 'E3']
+assert base['facts']['matrix'].startswith('O/E - 1'), base['facts']
+# weight NONE: the stored values, as eigs_cis decomposes a map whose weights are all one
+ones = toy(root / 'ones.cool')
+stored = compartment(root / 'stored', ones, view='chrom', weight='NONE', ignore_diags=2)
+np.random.seed(42)
+ref1, _ = cooltools.eigs_cis(ones, view_df=view, n_eigs=3, clr_weight_name='weight', ignore_diags=2,
+                             clip_percentile=99.9, sort_metric=None)
+np.testing.assert_allclose([stored['facts']['regions'][0]['eigvals'][f'E{k}'] for k in (1, 2, 3)],
+                           ref1[['eigval1', 'eigval2', 'eigval3']].iloc[0])
+# matrix=pearson: the Pearson r of the clipped O/E rows, whose eigenvalues are all at or above 0
+from cooltools.lib import numutils  # noqa: E402
+pear = compartment(root / 'pearson', clr, view='chrom', matrix='pearson')
+assert min(pear['facts']['regions'][0]['eigvals'].values()) >= 0 and 'Pearson' in pear['facts']['matrix'], pear['facts']
+A = clr.matrix(balance='weight').fetch('chr1').astype(float)
+A[~np.isfinite(A)] = 0
+mask = A.sum(axis=0) > 0
+for d in (-1, 0, 1):
+    numutils.set_diag(A, 1.0, d)
+oe = numutils.observed_over_expected(A, mask)[0]
+oe = np.clip(oe, 0, np.percentile(oe[np.ix_(mask, mask)], 99.9))
+w, v = np.linalg.eigh(np.nan_to_num(np.corrcoef(oe[np.ix_(mask, mask)])))
+e1 = result_table(pear, 'e1').E1_raw.to_numpy()[mask]
+assert abs(np.corrcoef(e1, v[:, -1])[0, 1]) > 0.9999, np.corrcoef(e1, v[:, -1])
 
 for vec, expect in (('E3', 'E3'), ('E2', None)):
     reference = gc_table(gc, clr)

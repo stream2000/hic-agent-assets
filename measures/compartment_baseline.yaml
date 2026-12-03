@@ -58,11 +58,12 @@ parameters:
     decision: 'As for one sample (compartment_eigenvector axis): the pooled map''s leading vector with a positive eigenvalue, decided by the library; axes.tsv gives every vector''s eigenvalue, two-block fit and GC and gene rho per region. A baseline read beside each sample''s own E1 sets two maps'' axes against each other: e1_concordance axis_match.tsv says per region whether they are one structure.'
   ignore_diags: {default: null, type: int_or_null, level: convention, source: as compartment_eigenvector}
   clip_percentile: {default: 99.9, type: float, level: convention, source: cooltools eigs_cis default}
+  matrix: {default: oe, choices: [oe, pearson], level: convention, source: as compartment_eigenvector}
   max_iters: {default: 2000, type: int, level: convention, source: 'cooler balance --max-iters raised for a deep pooled map (the cooler default 200 can stop short on a deep map)'}
 limits:
   - Copy-number changes are not corrected.
 sources:
-  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (compartments from the eigenvector)
+  - 'Lieberman-Aiden E. et al. 2009, Science 326:289-293 (compartments as the first eigenvector; of the correlation matrix: matrix=pearson)'
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools eigs_cis; cooler merge and balance)
   - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (one normal baseline for every specimen)
 reference: compared with a direct run of cooler 0.9.3, cooltools 0.7.0 (image hicagent-assets)

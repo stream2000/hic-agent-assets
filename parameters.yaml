@@ -88,3 +88,9 @@ class_set:
     own: 'the question asks how strongly each map segregates on its own compartment layout (a map''s own A and B, wherever they lie), as when layouts are compared between cell types'
     reference: 'the question asks how much of the reference layout (a control''s, a normal group''s) is left in the compared condition: every map on the reference condition''s pooled-map classes, read first'
     pooled: 'the question asks whether the same regions segregate more or less between the conditions and whether every pair or patient does, on one class set from a map pooled over both conditions (each drawn to equal cis contacts): the library''s own construct, read as a sensitivity reading'
+
+matrix:
+  says: 'the matrix whose leading eigenvectors are the compartment axis; read every compared map with one matrix'
+  alternatives:
+    oe: 'O/E - 1 decomposed directly (cooltools): signed eigenvalues, so a vector with one at or below 0 is left out of the axis'
+    pearson: 'the Pearson correlation of the O/E rows (Juicer, HOMER, FAN-C): to reproduce a paper that decomposes it; it tracks GC better on shallow maps, has no signed-eigenvalue check (every eigenvalue at or above 0) and a narrower two-block margin'
