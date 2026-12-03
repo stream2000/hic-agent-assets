@@ -14,8 +14,7 @@ What the measures settle, the page reads and does not redo:
     on both halves against chance within the reference class;
   - libraries of one unit (e1_concordance pairs.tsv same_unit within one condition) are named as the ruler;
   - regions= and min_delta= go to e1_concordance as given (scoped_switching.tsv);
-  - maps of very different depth: the own-class strength is redone on maps drawn to equal depth (depth_draws=1, the
-    track given as a result so it is redone on the drawn maps).
+  - an explicit depth_draws=1 redoes own-E1 strength at equal depth, including its track.
 Other conditions are placed against the reference one by one (E1 r, kappa, switched share): no order is made between
 them and no switch between two of them is read."""
 import csv
@@ -26,6 +25,11 @@ from pathlib import Path
 
 from hicrun import blocks as hicblocks, page as hicpage, result as hicresult
 
+_corner_spec = importlib.util.spec_from_file_location(
+    'hicrun_asset_corner', Path(__file__).resolve().parents[1] / 'recipes' / '_corner.py')
+_corner = importlib.util.module_from_spec(_corner_spec)
+_corner_spec.loader.exec_module(_corner)
+
 SECTIONS = ('switching', 'segregation', 'parts')   # the page sections readings_by_section names (heading starts with it)
 # e1_concordance's validity gates, by their object (the measure's declared problems): the samples are in its items
 COLLAPSED = 'samples whose E1 shares little with the reference'
@@ -35,12 +39,6 @@ OWN_CORNERS = 'corners chosen on the map they are read on'
 # corners chosen on the map read are set against corners chosen on the other half of its reads (corners_records)
 OWN_STRENGTH = ('compartment_segregation', 'compartment_comparison')
 CORNER_BLOCKS = ('AA', 'BB', 'AB')
-# depth_draws=auto redoes the own-class strength at equal depth when the compared maps' cis contacts differ by this
-# factor or more (a library convention): a split half, which the library reads as a usable map, is 2x shallower; at
-# 107x (probe P1) the own-track strength read +32 % at full depth and -4 % at equal depth
-DEPTH_DRAW_RATIO = 4.0
-
-
 # ------------------------------------------------------------------------------------------------- small readers
 
 def _read(path):
@@ -209,15 +207,6 @@ def depth_ratio(e1, samples):
     return max(cis) / min(cis) if len(cis) >= 2 else None
 
 
-def draws_of(params, ratio):
-    """depth_draws for the own-class strength: auto = 1 when the compared maps differ in depth by DEPTH_DRAW_RATIO or
-    more, else 0; 0 or 1 as given."""
-    got = params.get('depth_draws', 'auto')
-    if str(got) == 'auto':
-        return 1 if ratio is not None and ratio >= DEPTH_DRAW_RATIO else 0
-    return int(got)
-
-
 def base_rows(ds, ok, main):
     """{sample: row} of the per-sample values table: sample, condition, unit, stratum, pair."""
     field = ds.stratum_field(main)
@@ -241,6 +230,8 @@ def compare_all(hic, ds, rows, metrics, ref, cond, others, ok, strata):
     out = {}
     for metric in metrics:
         vals = {r['sample']: _f(r.get(metric)) for r in rows if _f(r.get(metric)) is not None}
+        if metric.startswith(('strength_', 'side_a_', 'side_b_')):
+            vals = {sample: math.log2(v) for sample, v in vals.items() if v > 0}
         conds = [cond] if metric.startswith('chr_seg') else \
             [cond] + [c for c in others if any(s.condition == c and s.name in vals for s in ok)]
         try:
@@ -580,8 +571,8 @@ def switching_records(s, rows, comparisons, fixed=None):
             continue
         add(f'switched the same way on both read halves, {y["sample_condition"]} vs {y["sample_reference"]}',
             f'{_fmt(y["n_same_way"], 9)} bins (A->B {_fmt(y["n_A_to_B_both"], 9)}, B->A {_fmt(y["n_B_to_A_both"], 9)}) '
-            f'against {_fmt(y["expected_same_way"], 6)} by chance ({_fmt(y["same_way_over_chance"], 3)}x, one-sided p '
-            f'{_fmt(y["p_over_chance"], 2)})' + ('; at chance' if str(y.get('at_chance')).lower() == 'true' else ''),
+            f'against {_fmt(y["expected_same_way"], 6)} by chance ({_fmt(y["same_way_over_chance"], 3)}x, block interval '
+            f'{_fmt(y.get("over_chance_low"), 3)} to {_fmt(y.get("over_chance_high"), 3)})' + ('; at chance' if str(y.get('at_chance')).lower() == 'true' else ''),
             f'own sign noise {y["sample_reference"]} {_pct(y["disagreement_reference"])}, {y["sample_condition"]} '
             f'{_pct(y["disagreement_condition"])}', table='split_switching.tsv of e1_concordance')
     path = _table(conc, 'scoped_switching')
@@ -657,23 +648,34 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
         if c is not None and not isinstance(c, str):
             add(label, _diff(c, cond), _p(c, cond), note=note)
     chosen = str(params.get('class_set') or 'both')
-    sets = {'own': [] if collapsed else [('strength_own', 'saddle strength, own E1 classes (each map its layout)')],
-            'pooled': [('strength_pooled', 'saddle strength, pooled-map classes (same regions in every map)')],
-            'reference': [('strength_baseline', f'saddle strength, fixed {ref} classes (the {ref} layout left)')]}
-    order = {'pooled': ('pooled', 'own'), 'reference': ('reference', 'own', 'pooled')}.get(chosen, ('own', 'pooled'))
-    for name in order:
-        for key, label in sets[name]:
-            row(key, label + ('' if chosen in ('both', name) else ' (the other question)'))
-    if collapsed:
-        row('strength_heldout', 'saddle strength, own E1 held out (classes of one half, contacts of the other)')
+    labels = {'own': 'own E1 classes', 'pooled': 'pooled-map classes', 'reference': f'fixed {ref} classes'}
+    keys = {'own': 'strength_own', 'pooled': 'strength_pooled', 'reference': 'strength_baseline'}
+    primary = ('pooled' if collapsed else 'own') if chosen == 'both' or (collapsed and chosen == 'own') else chosen
+    beside = 'own' if primary != 'own' and not collapsed else 'pooled' if primary != 'pooled' else 'reference'
+    main_key = keys[primary]
+    a, b = (comparisons.get(f'side_{side}_{main_key}') for side in ('a', 'b'))
+    ea, eb = (_f(_prim(c, cond).get('effect')) for c in (a, b))
+    notes = 'A and B move in opposite directions' if ea is not None and eb is not None and ea * eb < 0 else ''
+    c = comparisons.get(main_key)
+    if c is not None and not isinstance(c, str):
+        sides = f' (A {_signed(ea)}, B {_signed(eb)})' if ea is not None and eb is not None else ''
+        add(f'saddle strength, {labels[primary]} (log2 change)', _diff(c, cond) + sides, _p(c, cond), note=notes)
+    other_key = keys[beside]
+    if _sign(c, cond) and _sign(comparisons.get(other_key), cond) not in (None, _sign(c, cond)):
+        other_note = 'opposite direction on this class set'
+    else:
+        other_note = ''
+    row(other_key, f'saddle strength, {labels[beside]} (log2 change)', note=other_note)
+    row('strength_heldout', 'saddle strength, own E1 held out (log2 change)')
+    if ratio and not collapsed:
+        depth_note = ('At depth ratios of 4× or more the shallow own-E1 in-sample reading can be inflated by about 3% '
+                      '(Q08 and Q12). Compare the equal-depth read with depth_draws=1, or use fixed classes.'
+                      if ratio >= 4 else '')
+        add('cis contact depth ratio of compared maps', f'{ratio:.3g}×', note=depth_note)
     if draws and not collapsed:
-        row('strength_own_equal_depth', f'saddle strength, own E1 classes, maps drawn to equal depth (depth ratio '
-                                        f'{ratio:.3g}x)' if ratio else 'saddle strength, own E1 classes, equal depth',
-            note='depth_draws=1: every compared map drawn to the lowest cis contacts and its own E1 redone on the drawn '
-                 'map; the full-depth row minus this one is what depth alone gives')
+        row('strength_own_equal_depth', 'saddle strength, own E1 at equal depth (log2 change)',
+            note='Each chromosome is drawn to the lowest cis contacts of the compared maps and E1 is recomputed.')
     row('segregation_pooled', 'A/B contact ratio, pooled-map classes')
-    if chosen != 'reference':
-        row('strength_baseline', f'saddle strength, fixed {ref} classes')
     row('segregation', f'A/B contact ratio, fixed {ref} classes')
     corner = {b: comparisons.get(f'corner_{b}') for b in CORNER_BLOCKS}
     got = [b for b in CORNER_BLOCKS if not isinstance(corner[b], (str, type(None)))]
@@ -689,21 +691,6 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
         if src in blocks:
             add(f'class contacts on {src} classes, log2 O/E', ', '.join(f'{b} {_signed(v)}' for b, v in blocks[src].items()),
                 'pooled maps, no test', table='blocks.tsv of class_contact_change')
-    if not collapsed:
-        bands = {}
-        cond_of = {x.name: x.condition for x in s['ok']}
-        for label, job in (getattr(s.get('strength_own'), 'jobs', None) or {}).items():
-            path = (job.tables or {}).get('strength_by_distance')
-            for r in (_read(path) if path and label in cond_of else []):
-                if _f(r.get('strength')) is not None and r.get('band'):
-                    bands.setdefault(r['band'], {}).setdefault(cond_of[label], []).append(_f(r['strength']))
-        change = {b: statistics.median(v[cond]) - statistics.median(v[ref]) for b, v in bands.items()
-                  if v.get(ref) and v.get(cond)}
-        if 'all' in change:
-            turned = [b for b in change if b != 'all' and change[b] * change['all'] < 0]
-            add('own-class strength by distance (medians of samples)', ', '.join(f'{b} {v:+.3g}' for b, v in change.items())
-                + (f'; other sign than all distances at {", ".join(turned)}' if turned else ''), 'no test',
-                table='strength_by_distance.tsv')
     fit = {}
     for c in [ref, cond, *s['others']]:
         v = [_f(r.get('r_with_baseline')) for r in rows if r['condition'] == c]
@@ -712,38 +699,6 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     if len(fit) >= 2:
         add(f'fit of the {ref} classes: r of E1 with the {ref} baseline', '; '.join(f'{c} {v}' for c, v in fit.items()),
             f'{ref} maps are members of the baseline', table='agreement.tsv of e1_concordance')
-    # the class set and statistic: one branch each, with the conclusion this call's spread gives it
-    fixed = [('strength_pooled', 'strength, pooled-map classes'), ('segregation_pooled', 'A/B ratio, pooled'),
-             ('strength_baseline', f'strength, {ref} classes'), ('segregation', f'A/B ratio, {ref} classes'),
-             ('chr_seg_ref_classes', f'(AA+BB)/2AB, {ref} classes'), ('chr_seg_cond_classes', f'(AA+BB)/2AB, {cond} classes')]
-    if not collapsed:
-        fixed.insert(0, ('strength_own', 'strength, own E1'))
-    fixed = [(k, w) for k, w in fixed if not isinstance(comparisons.get(k), (str, type(None)))]
-    if len(fixed) > 1:
-        words = {k: _change_word(comparisons[k], cond) for k, _ in fixed}
-        F.append(hicpage.fork('class set and statistic', 'the change of segregation',
-                              [(w, _diff(comparisons[k], cond) + (f', {_p(comparisons[k], cond)}' if tested else ''),
-                                words[k]) for k, w in fixed],
-                              status='agree' if len(set(words.values())) == 1 else 'open', section=sec,
-                              key='segregation:class set',
-                              choose_by='the class set the question asks for (class_set: own E1, how each map '
-                                        'segregates on its own layout; the reference classes, how much of the '
-                                        'reference layout is left, where a low reading is the signal; pooled-map '
-                                        'classes, the library\'s sensitivity reading) and the statistic it names'))
-    full, equal = comparisons.get('strength_own'), comparisons.get('strength_own_equal_depth')
-    if draws and not collapsed and not isinstance(full, (str, type(None))) and not isinstance(equal, (str, type(None))):
-        # saddle strength rises with depth: at this depth ratio the data settle the equal-depth branch
-        wf, we = _change_word(full, cond), _change_word(equal, cond)
-        branches = [('full depth', _diff(full, cond) + (f', {_p(full, cond)}' if tested else ''), wf),
-                    ('equal depth', _diff(equal, cond) + (f', {_p(equal, cond)}' if tested else ''), we)]
-        kw = dict(section=sec, key='segregation:depth')
-        F.append(hicpage.fork('depth of the compared maps (own-class strength)', 'the change of segregation', branches,
-                              status='agree', **kw) if wf == we else
-                 hicpage.fork('depth of the compared maps (own-class strength)', 'the change of segregation', branches,
-                              status='settled', chosen='equal depth',
-                              why=f'the compared maps differ {ratio:.3g}x in cis contacts and saddle strength rises with '
-                                  'depth; the full-depth change mixes depth into it' if ratio else
-                                  'saddle strength rises with depth; the full-depth change mixes depth into it', **kw))
     G = []
     if not collapsed:
         G, F = corners_records(s, comparisons, sec, G, F)
@@ -756,16 +711,16 @@ def _sign(c, cond):
 
 
 def _heldout_draws(table, names):
-    """The held-out strength of one map in each block draw (hicrun.blocks draws over the chromosomes `names`): per
-    direction the ratio of the drawn A-A + B-B corner sums over counts to the A-B ones, both directions averaged."""
+    """Draw the six corner totals of both directions together, using the same chromosomes for each total."""
     rows = {r['chrom']: r for r in _read(table)}
-    each = []
-    for d in ('1to2', '2to1'):
-        pair = lambda a, b: {c: (_f(r[f'{a}_{d}']) or 0.0, _f(r[f'{b}_{d}']) or 0.0) for c, r in rows.items()}
-        intra = hicblocks.draws(pair('intra_sum_genome', 'intra_count_genome'), names)
-        ab = hicblocks.draws(pair('ab_sum_genome', 'ab_count_genome'), names)
-        each.append([(a / b) / (c / e) if b and c and e else None for (a, b), (c, e) in zip(intra, ab)])
-    return [None if None in v else sum(v) / 2 for v in zip(*each)]
+    totals = []
+    for direction in ('1to2', '2to1'):
+        keys = [f'{key}_{direction}' for key in _corner.GENOME_SUMS]
+        for sum_key, count_key in zip(keys[::2], keys[1::2]):
+            sums = {c: (_f(r.get(sum_key)) or 0., _f(r.get(count_key)) or 0.) for c, r in rows.items()}
+            col_sums, col_counts = zip(*hicblocks.draws(sums, names))
+            totals.extend((col_sums, col_counts))
+    return [_f(_corner.heldout_strength(draw)) for draw in zip(*totals)]
 
 
 def heldout_evidence(s):
@@ -794,15 +749,15 @@ def heldout_evidence(s):
     tables = {x.name: (split.jobs[x.name].tables or {}).get('by_chrom') for c in side for x in side[c]}
     if not all(tables.values()):
         return None, 'no per-chromosome corner sums'
-    common = set.intersection(*[{r['chrom'] for r in _read(p) if _f(r.get('intra_count_genome_1to2'))}
+    common = set.intersection(*[{r['chrom'] for r in _read(p) if all(_f(r.get(f'{k}_{d}')) for d in ('1to2', '2to1') for k in _corner.GENOME_SUMS[1::2])}
                                 for p in tables.values()])
     names = sorted(common)
     if len(names) < hicblocks.FEWEST:
         return None, f'{len(names)} chromosomes common to the maps, too few for blocks'
     per = {x: _heldout_draws(p, names) for x, p in tables.items()}
-    mean = lambda c, i: sum(per[x.name][i] for x in side[c]) / len(side[c])
+    mean = lambda c, i: sum(math.log2(per[x.name][i]) for x in side[c]) / len(side[c])
     diff = [mean(cond, i) - mean(ref, i) for i in range(hicblocks.DRAWS)
-            if all(per[x][i] is not None for x in per)]
+            if all(per[x][i] is not None and per[x][i] > 0 for x in per)]
     if len(diff) < hicblocks.DRAWS / 2:
         return None, 'too few block draws with a strength'
     lo, hi = hicblocks.quantile(diff, hicblocks.TAIL), hicblocks.quantile(diff, 1 - hicblocks.TAIL)
@@ -828,7 +783,6 @@ def corners_records(s, comparisons, sec, G, F):
     kw = dict(section=sec, key='segregation:corners chosen')
     by, changes = 'corners chosen on the map read, or on the other half of its reads', 'sign of the change'
     if so == sh or not so or not sh:
-        F.append(hicpage.fork(by, changes, branches, status='agree' if so == sh else 'open', **kw))
         return G, F
     found, evidence = heldout_evidence(s)
     if found == sh:
@@ -852,22 +806,25 @@ def corners_records(s, comparisons, sec, G, F):
 def segregation_steps(hic, ds, s, params, query):
     """The segregation's steps on top of setup(): the condition and pooled baselines, the A/B contact ratio and the
     saddle strength on each class set (own E1, pooled, reference), the class contacts; the own-class
-    strength redone at equal depth where the maps differ much in depth (draws_of)."""
+    strength redone at equal depth on request."""
     common, ref, cond = s['common'], s['ref'], s['cond']
     s['base_cond'] = hic.measure('compartment_baseline', ds, samples=s['cond_s'], label='condition', **common)
     # one map pooled over both compared conditions, each drawn to equal cis contacts (compartment_baseline): the
     # library's sensitivity reading of which condition chose the corners
     s['base_all'] = hic.measure('compartment_baseline', ds, samples=s['ref_s'] + s['cond_s'], label='pooled', **common)
     s['ratio'] = depth_ratio(s['e1'], s['ref_s'] + s['cond_s'])
-    s['draws'] = draws_of(params, s['ratio'])
+    s['draws'] = int(params.get('depth_draws') == 1)
     ok = s['ok']
     out = {'baseline_condition': s['base_cond'], 'baseline_pooled': s['base_all']}
     out['ab_ratio'] = hic.measure('ab_contact_ratio', ds, samples=ok, classes=s['base_ref'], **common)
     out['ab_ratio_pooled'] = hic.measure('ab_contact_ratio', ds, samples=ok, classes=s['base_all'], label='pooled',
                                          **common)
     out['strength_own'] = s['strength_own'] = hic.measure(
-        'compartment_strength', ds, samples=ok, track=s['e1'], label='own',
-        **({'depth_draws': 1} if s['draws'] else {}), **common)
+        'compartment_strength', ds, samples=ok, track=s['e1'], label='own', **common)
+    if s['draws']:
+        out['strength_own_equal_depth'] = hic.measure(
+            'compartment_strength', ds, samples=s['ref_s'] + s['cond_s'], track=s['e1'],
+            label='own-compared', depth_draws=1, **common)
     out['strength_pooled'] = hic.measure('compartment_strength', ds, samples=ok, track=s['base_all'], label='pooled',
                                          **common)
     out['strength_baseline'] = hic.measure('compartment_strength', ds, samples=ok, track=s['base_ref'],
@@ -888,8 +845,11 @@ def segregation_rows(ds, s, results):
     put('ab_ratio', 'segregation', 'segregation')
     put('ab_ratio_pooled', 'segregation', 'segregation_pooled')
     for step in ('strength_own', 'strength_pooled', 'strength_baseline'):
-        put(step, 'strength', step)
-    put('strength_own', 'strength_equal_depth', 'strength_own_equal_depth')
+        put(step, 'strength_product', step)
+        put(step, 'AA_over_AB', f'side_a_{step}')
+        put(step, 'BB_over_AB', f'side_b_{step}')
+    if 'strength_own_equal_depth' in results:
+        put('strength_own_equal_depth', 'strength_product_equal_depth', 'strength_own_equal_depth')
     for b in CORNER_BLOCKS:
         put('strength_baseline', b, f'corner_{b}')
     path = _table(s['conc'], 'agreement')
@@ -910,7 +870,8 @@ def segregation_rows(ds, s, results):
 
 SEGREGATION_METRICS = ('strength_own', 'strength_own_equal_depth', 'strength_pooled',
                        'segregation_pooled', 'segregation', 'strength_baseline', 'strength_heldout', 'strength_insample', 'chr_seg_ref_classes',
-                       'chr_seg_cond_classes', *[f'corner_{b}' for b in CORNER_BLOCKS])
+                       'chr_seg_cond_classes', *[f'corner_{b}' for b in CORNER_BLOCKS],
+                       *(f'side_{side}_strength_{kind}' for side in ('a', 'b') for kind in ('own', 'pooled', 'baseline')))
 
 
 # ---------------------------------------------------------------------------------------------------------- parts

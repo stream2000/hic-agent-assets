@@ -11,13 +11,13 @@ import pandas as pd
 
 from _fixture import SET, gc_table, job, parameters, result_table, set_attrs, toy
 from _hic import weight_attrs
-from _saddle import GENOME_SUMS, corner_ratio
+from _corner import GENOME_SUMS, corner_product
 from _split import sign_agreement, split_cis
 
 # the body runs under main(): the two-process ICE below starts workers by spawn, which import this file again
 def main():
     root = Path(sys.argv[1])
-    src = toy(root / 'src.cool', chroms=('chr1', 'chr2'), scale=40)
+    src = toy(root / 'src.cool', chroms=('chr1', 'chr2', 'chr3'), scale=40)
     set_attrs(src, converged=True, cis_only=False, ignore_diags=1, min_nnz=0, mad_max=0)
 
 
@@ -25,16 +25,16 @@ def main():
         return clr.matrix(balance=False, as_pixels=True).fetch(chrom).set_index(['bin1_id', 'bin2_id'])['count']
 
 
-    counts = split_cis(src, ['chr1', 'chr2'], 7, root / 'a1.cool', root / 'a2.cool')
+    counts = split_cis(src, ['chr1', 'chr2', 'chr3'], 7, root / 'a1.cool', root / 'a2.cool')
     h1, h2 = cooler.Cooler(str(root / 'a1.cool')), cooler.Cooler(str(root / 'a2.cool'))
-    for chrom in ('chr1', 'chr2'):
+    for chrom in ('chr1', 'chr2', 'chr3'):
         s = pixels(src, chrom)
         total = pixels(h1, chrom).add(pixels(h2, chrom), fill_value=0).reindex(s.index, fill_value=0)
         assert (total.values == s.values).all(), chrom
         share = counts[chrom]['half1'] / counts[chrom]['source']
         assert 0.45 < share < 0.55, (chrom, share)
     assert h1.info['sum'] + h2.info['sum'] == sum(c['source'] for c in counts.values())
-    again = split_cis(src, ['chr1', 'chr2'], 7, root / 'b1.cool', root / 'b2.cool')
+    again = split_cis(src, ['chr1', 'chr2', 'chr3'], 7, root / 'b1.cool', root / 'b2.cool')
     assert again == counts
     assert (cooler.Cooler(str(root / 'b1.cool')).pixels()[:]['count'].to_numpy() == h1.pixels()[:]['count'].to_numpy()).all()
 
@@ -58,12 +58,13 @@ def main():
     assert np.isclose(split.sign_kappa, (split.sign_agreement - split.chance_agreement) / (1 - split.chance_agreement)), split
     assert np.isfinite(split.heldout_strength) and np.isfinite(split.insample_strength), split
     # each held-out direction's per-chromosome corner sums (genome groups) add up to its strength: the blocks of the
-    # interval; two chromosomes give no interval
+    # interval
     chrom_sums = result_table(result, 'by_chrom')
     for d in ('1to2', '2to1'):
-        total = chrom_sums[[f'{k}_{d}' for k in GENOME_SUMS]].sum().to_numpy()[None, :]
-        assert np.isclose(corner_ratio(total)[0], split[f'heldout_strength_{d}'], rtol=1e-5), (d, total)
-    assert np.isnan(split.heldout_low) and np.isnan(split.heldout_high), split
+        total = chrom_sums[[f'{k}_{d}' for k in GENOME_SUMS]].sum().to_numpy()
+        assert np.isclose(corner_product(total)[0], split[f'heldout_strength_{d}'], rtol=1e-5), (d, total)
+    assert split.heldout_low <= split.heldout_strength <= split.heldout_high, split
+    assert chrom_sums.heldout_strength.notna().all()
     assert split.contacts_half1 + split.contacts_half2 == sum(c['source'] for c in counts.values())
     # by_extent and by_distance: the row of the call's corner extent and the all-distance row are the split readings
     extent = pd.read_csv(result['tables']['by_extent'], sep='\t')
@@ -85,18 +86,18 @@ def main():
     halves = pd.read_csv(result['tables']['halves'], sep='\t')
     assert {'E1_half1', 'E1_half2'} <= set(halves.columns)
 
-    # the halves' saddle is read in compartment_strength's regions (saddle_view, its view default arms), not in the
+    # the halves' saddle is read in compartment_strength's regions (saddle_view, here requested as arms), not in the
     # E1 regions (view, whole chromosomes): with an arms table each half's in-sample strength is compartment_strength
     # called on that half with its own E1
     arms = root / 'arms.tsv'
     arms.write_text('chrom\tstart\tend\tname\n' + ''.join(f'{c}\t0\t12000\t{c}_p\n{c}\t12000\t24000\t{c}_q\n'
-                                                       for c in ('chr1', 'chr2')))
-    p = parameters('compartment_split_half', chroms='autosomes', resolution=1000, n_groups=4, corner_fraction=0.25)
+                                                       for c in ('chr1', 'chr2', 'chr3')))
+    p = parameters('compartment_split_half', chroms='autosomes', resolution=1000, n_groups=4, corner_fraction=0.25, saddle_view='arms')
     assert p['view'] == 'chrom' and p['saddle_view'] == 'arms', p
     armed = job(root / 'armed', 'split_half.py', {'map': src.uri}, p, {'gc': str(gc), 'arms': str(arms)})
     halves = pd.read_csv(armed['tables']['halves'], sep='\t')
     sp = parameters('compartment_strength', chroms='autosomes', resolution=1000, n_groups=4, corner_fraction=0.25,
-                    classes='corners')
+                    classes='corners', view='arms')
     direct = []
     for h in (1, 2):
         track = root / f'track{h}.tsv'
@@ -104,7 +105,7 @@ def main():
         got = job(root / f'direct{h}', 'saddle.py', {'map': armed['files'][f'half{h}'], 'track': str(track)}, sp,
                   {'arms': str(arms)})
         assert set(result_table(got, 'by_chrom').n_regions) == {2}, result_table(got, 'by_chrom')
-        direct.append(float(result_table(got, 'strength').iloc[0].strength))
+        direct.append(float(result_table(got, 'strength').iloc[0].strength_product))
     insample = pd.read_csv(armed['tables']['split'], sep='\t').iloc[0].insample_strength
     assert np.isclose(insample, np.mean(direct), rtol=1e-5), (insample, direct)
 

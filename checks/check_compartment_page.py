@@ -153,23 +153,19 @@ main._rows += [{'sample': 'o0', 'condition': 'other', 'mean_r_to_reference': 0.7
 R, sec = cc.others_records(state(main, others=['other']))
 assert len(R) == 1 and R[0]['label'] == 'other', R
 
-# 8. segregation: the class set and statistic fork is agree only where every branch reaches one conclusion
-rows = [{'sample': f'{c}{i}', 'condition': c, 'unit': f'{c}{i}'} for c in (REF, COND) for i in range(4)]
-seg = {'strength_own': Compared(-0.5, ci=(-0.7, -0.3)), 'strength_pooled': Compared(-0.4, ci=(-0.6, -0.2)),
-       'segregation_pooled': Compared(-0.2, ci=(-0.3, -0.1))}
+# 8. A product strength change adds its two log2 side changes and reports opposite movements.
+seg = {'strength_own': Compared(0.25), 'side_a_strength_own': Compared(0.5), 'side_b_strength_own': Compared(-0.25),
+       'strength_pooled': Compared(0.1), 'strength_heldout': Compared(0.2)}
+rows = []
 s = state(concordance('m10', 60, 20))
 R, F, G, sec, cols = cc.segregation_records(s, rows, seg, {})
-cs = next(f for f in F if f['key'] == 'segregation:class set')
-assert cs['status'] == 'agree', cs
-assert len(R) >= 2, R
-R, F, G, sec, cols = cc.segregation_records(s, rows, {**seg, 'segregation_pooled': Compared(0.3, ci=(0.1, 0.5))}, {})
-assert next(f for f in F if f['key'] == 'segregation:class set')['status'] == 'open'
-#    equal depth: the own-class strength redone at equal depth where drawn
-R, F, G, sec, cols = cc.segregation_records(s, rows, {**seg, 'strength_own_equal_depth': Compared(0.02, ci=(-0.1, 0.1))},
-                                         {}, draws=1, ratio=107.0)
-depth = next(f for f in F if f['key'] == 'segregation:depth')
-assert depth['status'] == 'settled' and depth['chosen'] == 'equal depth', depth
-assert cc.draws_of({}, 107.0) == 1 and cc.draws_of({}, 2.0) == 0 and cc.draws_of({'depth_draws': 0}, 107.0) == 0
+strength = [r for r in R if r['label'].startswith('saddle strength')]
+assert len(strength) == 3 and strength[0].get('note') and not F, (R, F)
+assert '+0.25' in strength[0]['value'] and '+0.5' in strength[0]['value'] and '-0.25' in strength[0]['value']
+# 9. Explicit depth matching adds a reading beside full depth and keeps the comparison's cis ratio visible.
+R, F, G, sec, cols = cc.segregation_records(s, rows, {**seg, 'strength_own_equal_depth': Compared(-0.02)},
+                                         {}, draws=1, ratio=8.0)
+assert any('equal depth' in r['label'] for r in R) and any('8×' in r['value'] for r in R), R
 
 
 # 8b. corners chosen, the two-step rule: own E1 and held-out (H) of opposite sign veto the own direction (one design
@@ -196,9 +192,9 @@ fork, G = two_step(Split({'c0': 1.5, 'c1': 1.6, 'c2': 1.4, 'k0': 1.45, 'k1': 1.7
 assert fork['status'] == 'settled' and fork['chosen'] == 'no difference' and 'overlap' in fork['why'], fork
 assert [g['object'] for g in G] == [cc.OWN_CORNERS], G
 sums = lambda h: [{'chrom': c, **{f'{k}_{d}': v for d in ('1to2', '2to1') for k, v in
-                                  zip(('intra_sum_genome', 'intra_count_genome', 'ab_sum_genome', 'ab_count_genome'),
-                                      (h * (100 + 7 * i), 100 + 7 * i, 100.0 + i, 100.0 + i))}} for i, c in enumerate(CHROMS)]
-fork, G = two_step(Split({'c0': 1.5, 'k0': 1.48}, {'c0': sums(1.5), 'k0': [{**r, 'intra_sum_genome_1to2': r['intra_sum_genome_1to2'] * (0.97 + 0.002 * i)}
+                                  zip(cc._corner.GENOME_SUMS,
+                                      (h * (100 + 7 * i), 100 + 7 * i, 100, 100, 100.0 + i, 100.0 + i))}} for i, c in enumerate(CHROMS)]
+fork, G = two_step(Split({'c0': 1.5, 'k0': 1.48}, {'c0': sums(1.5), 'k0': [{**r, 'aa_sum_genome_1to2': r['aa_sum_genome_1to2'] * (0.97 + 0.002 * i)}
                                                                          for i, r in enumerate(sums(1.5))]}),
                    ref_s[:1], cond_s[:1])
 assert fork['status'] == 'settled' and fork['chosen'] == 'held-out' and 'chromosome-block' in fork['why'], fork

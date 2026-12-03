@@ -8,6 +8,7 @@ import bioframe
 from cooltools.api.saddle import digitize, saddle_strength
 from cooltools.lib.common import align_track_with_cooler
 
+from _corner import GENOME_SUMS, corner_product
 from _hic import regions_with_values, arms_view, select_chroms, weight_ignore_diags
 
 
@@ -48,7 +49,7 @@ def by_extent(S, C, n, ratios, fraction):
         c = corner_stats(S, C, k)
         rows.append({'corner_fraction': f, 'corner_bins': k, 'strength': ratios[k], 'AA_mean': c['AA_mean'],
                      'BB_mean': c['BB_mean'], 'AB_mean': c['AB_mean'], 'strength_product': c['strength_product'],
-                     'not_evaluable': why_empty(c) if not np.isfinite(ratios[k]) else ''})
+                     'not_evaluable': why_empty(c)})
     return pd.DataFrame(rows, columns=EXTENT_COLUMNS)
 
 
@@ -59,7 +60,7 @@ EXTENT_COLUMNS = ['corner_fraction', 'corner_bins', 'strength', 'AA_mean', 'BB_m
 def why_empty(c):
     """Why a corner saddle has no strength (corner_stats `c`): a corner with no pixel of a finite O/E, or A-B contacts
     that sum to 0; '' when it has one."""
-    if np.isfinite(c['strength']):
+    if np.isfinite(c['strength_product']):
         return ''
     none = [n for n in ('AA', 'BB', 'AB') if not c[f'{n}_count']]
     if none:
@@ -77,30 +78,18 @@ def corner_stats(S, C, k):
         r[f'{name}_sum'], r[f'{name}_count'], r[f'{name}_mean'] = s, c, s / c if c else np.nan
     ab = r['AB_mean']
     has_ab = np.isfinite(ab) and ab != 0
-    r['AA_over_AB'] = r['AA_mean'] / ab if has_ab else np.nan
-    r['BB_over_AB'] = r['BB_mean'] / ab if has_ab else np.nan
-    r['strength_product'] = r['AA_over_AB'] * r['BB_over_AB']
+    r['strength_product'], r['AA_over_AB'], r['BB_over_AB'] = corner_product(
+        [r[f'{c}_{stat}'] for c in blocks for stat in ('sum', 'count')])
     intra = r['AA_sum'] + r['BB_sum']
     intra_c = r['AA_count'] + r['BB_count']
     r['strength'] = (intra / intra_c) / ab if intra_c and has_ab else np.nan
     return r
 
 
-GENOME_SUMS = ('intra_sum_genome', 'intra_count_genome', 'ab_sum_genome', 'ab_count_genome')
-
-
 def genome_sums(S, C, k):
-    """A chromosome's corner sums and counts under the genome groups (AA + BB, and AB): summed over chromosomes they give
-    the genome strength (corner_ratio), so chromosomes can be drawn as blocks (_stats.block_interval)."""
+    """A chromosome's six corner sums and counts under the genome groups, suitable for block draws."""
     c = corner_stats(S, C, k)
-    return dict(zip(GENOME_SUMS, (c['AA_sum'] + c['BB_sum'], c['AA_count'] + c['BB_count'], c['AB_sum'], c['AB_count'])))
-
-
-def corner_ratio(sums):
-    """The strength (AA + BB mean over AB mean) of rows of summed GENOME_SUMS ((n, 4) array; (n,) values)."""
-    s = np.asarray(sums, dtype=float)
-    with np.errstate(invalid='ignore', divide='ignore'):
-        return (s[:, 0] / s[:, 1]) / (s[:, 2] / s[:, 3])
+    return dict(zip(GENOME_SUMS, (c[f'{corner}_{stat}'] for corner in ('AA', 'BB', 'AB') for stat in ('sum', 'count'))))
 
 
 def accumulate(matrix, groups, n_codes, min_diag, max_diag):

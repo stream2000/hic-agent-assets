@@ -23,7 +23,8 @@ import pandas as pd
 
 from _compartment import eigenvector
 from _hic import Timer, read_job, select_chroms, write_result
-from _saddle import GENOME_SUMS, corner_ratio, saddle_tables
+from _corner import GENOME_SUMS, heldout_strength
+from _saddle import saddle_tables
 from _stats import block_interval
 from _split import sign_agreement, split_balanced
 
@@ -53,9 +54,9 @@ def _strength(path, track, p, arms):
     by_chrom, extent, distance = tables['by_chrom'], tables['strength_by_extent'], tables['strength_by_distance']
     e_key = list(zip(extent['corner_fraction'], extent['corner_bins']))
     d_key = list(zip(distance['band'], distance['low_bp'], distance['high_bp']))
-    return (float(tables['strength']['strength'].iloc[0]),
+    return (float(tables['strength']['strength_product'].iloc[0]),
             {r['chrom']: [r[c] for c in GENOME_SUMS] for r in by_chrom.to_dict('records')},
-            dict(zip(e_key, extent['strength'])), dict(zip(d_key, distance['strength'])),
+            dict(zip(e_key, extent['strength_product'])), dict(zip(d_key, distance['strength_product'])),
             {**dict(zip(e_key, extent['not_evaluable'])), **dict(zip(d_key, distance['not_evaluable']))})
 
 
@@ -123,8 +124,9 @@ def main():
         out / 'by_distance.tsv', sep='\t', index=False, float_format='%.6g')
     # the held-out strength with its chromosomes drawn as blocks (the corner sums of both directions per chromosome)
     blocks = [c for c in chroms if c in c12 and c in c21]
-    held = block_interval(np.array([c12[c] + c21[c] for c in blocks], float).reshape(len(blocks), 8),
-                          lambda s: np.nanmean([corner_ratio(s[:, :4]), corner_ratio(s[:, 4:])], axis=0), blocks=blocks)
+    n_sums = len(GENOME_SUMS)
+    held = block_interval(np.array([c12[c] + c21[c] for c in blocks], float).reshape(len(blocks), 2 * n_sums),
+                          lambda sums: [heldout_strength(row) for row in sums], blocks=blocks)
     row = {'sign_agreement': agreement, 'bins_compared': n_bins, 'chance_agreement': chance, 'sign_kappa': kappa,
            'heldout_strength': np.nanmean([h12, h21]), 'heldout_low': held['low'], 'heldout_high': held['high'],
            'heldout_strength_1to2': h12, 'heldout_strength_2to1': h21,
@@ -138,7 +140,8 @@ def main():
         per.append({'chrom': chrom, 'sign_agreement': a, 'bins_compared': n,
                     'sign_kappa': chance_agreement(one['E1_half1'], one['E1_half2'])[1],
                     **{f'{k}_{d}': v for d, sums in (('1to2', c12), ('2to1', c21))
-                       for k, v in zip(GENOME_SUMS, sums.get(chrom, [np.nan] * 4))}})
+                       for k, v in zip(GENOME_SUMS, sums.get(chrom, [np.nan] * n_sums))},
+                    'heldout_strength': heldout_strength(c12.get(chrom, [0] * n_sums) + c21.get(chrom, [0] * n_sums))})
     pd.DataFrame(per).to_csv(out / 'by_chrom.tsv', sep='\t', index=False, float_format='%.6g')
     facts = {'chroms': chroms, 'seed': int(p['seed']), 'balance': kw, 'counts_by_chrom': counts, 'halves': half_facts,
              'sign_agreement': agreement, 'bins_compared': n_bins, 'chance_agreement': chance, 'sign_kappa': kappa,

@@ -67,8 +67,8 @@ parameters:
   weight: {default: weight, type: str, level: convention, source: stored ICE weights (cooltools saddle clr_weight_name default),
     alternatives: {NONE: 'the stored values as they are: a map normalized upstream, or raw counts'}}
   ignore_diags: {default: null, type: int_or_null, level: convention, source: 'null = the ignore_diags the map was balanced with (2 with weight NONE, cooler balance default); also the saddle min_diag, as compartment_strength'}
-  view: {default: arms, choices: [arms, chrom], level: convention, source: 'cis O/E per arm as the cooltools saddle tutorial; whole chromosomes when the assembly has no arms table',
-    alternatives: {chrom: 'whole chromosomes'}}
+  view: {default: chrom, choices: [chrom, arms], level: convention, source: 'cis O/E per whole chromosome, as FAN-C and compartment_strength',
+    alternatives: {arms: 'per chromosome arm, as in the cooltools saddle tutorial'}}
   ends_bp: {default: null, type: int_or_null, level: question, source: 'no chromosome-end class unless asked; a value adds a class chromosome_end of that many bases at both ends of every chosen chromosome',
     decision: 'Narrow end windows read the ends themselves; wide ones reach into the arms and move bins of other classes into the overlap class. Say which width a claim uses.'}
   away_from: {default: null, type: list, level: question, source: 'classes (by name, e.g. the centromere class) that enrichment_interior keeps away from, with the chromosome ends; null = the ends only'}
