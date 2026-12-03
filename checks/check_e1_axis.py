@@ -74,9 +74,10 @@ for vec, expect in (('E3', 'E3'), ('E2', None)):
         assert axes.best_gc_vector != 'E2', axes
 
 # no vector with a positive eigenvalue: no axis, whichever axis rule
-part = pd.DataFrame({'E1': np.linspace(-1, 1, 20), 'E2': np.cos(np.arange(20.)), 'phase': np.arange(20.)})
+part = pd.DataFrame({'E1': np.linspace(-1, 1, 20), 'E2': np.cos(np.arange(20.)), 'phase': np.arange(20.),
+                     'GC': np.arange(20.), 'start': np.arange(20.)})
 for rule in ('E1', 'gc'):
-    assert _phase_region(part, ['E1', 'E2'], rule, candidates=[])[1]['chosen'] is None, rule
+    assert _phase_region(part, ['E1', 'E2'], rule, candidates=[], autosomal=True)[1]['chosen'] is None, rule
 
 # the two-block fit: chr1 carries an arm-wide step (contacts depleted between its two halves) stronger than its pattern
 B, M, CUT = 10_000, 120, 70
@@ -91,15 +92,17 @@ def blocks(n, low=4, high=12):
     return np.array(out[:n], float)
 
 
-pattern = np.concatenate([blocks(M), blocks(M)])
-step = np.concatenate([np.r_[np.ones(CUT), -np.ones(M - CUT)], np.zeros(M)])
-ids, pos = np.repeat([0, 1], M), np.tile(np.arange(M), 2)
-i, j = np.triu_indices(2 * M)
+p1 = blocks(M)
+pattern = np.concatenate([p1, blocks(M), p1])
+step1 = np.r_[np.ones(CUT), -np.ones(M - CUT)]
+step = np.concatenate([step1, np.zeros(M), step1])
+ids, pos = np.repeat(np.arange(3), M), np.tile(np.arange(M), 3)
+i, j = np.triu_indices(3 * M)
 lam = np.where(ids[i] == ids[j], 400.0 / (np.abs(pos[i] - pos[j]) + 1)
                * np.exp(0.8 * step[i] * step[j] + 0.3 * pattern[i] * pattern[j]), 3.0)
 counts = rng.poisson(lam)
 keep = counts > 0
-bins = cooler.binnify(pd.Series({c: M * B for c in ('chr1', 'chr2')}), B)
+bins = cooler.binnify(pd.Series({c: M * B for c in ('chr1', 'chr2', 'chrX')}), B)
 cooler.create_cooler(str(root / 'step.cool'), bins, pd.DataFrame({'bin1_id': i[keep], 'bin2_id': j[keep],
                                                                   'count': counts[keep].astype(np.int32)}))
 stepped = cooler.Cooler(str(root / 'step.cool'))
@@ -110,10 +113,19 @@ result = job(root / 'step', 'e1.py', {'map': stepped.uri},
              {'gc': str(root / 'step_gc.parquet')})
 axes = result_table(result, 'axes').set_index('region')
 a = axes.loc['chr1']
-assert a.step_r2_E1 > 0.7 and a.step_break_E1 == CUT * B, a                   # E1 of chr1: the planted step
-assert axes.loc['chr2', 'step_r2_E1'] < 0.3, axes.loc['chr2']                  # chr2's E1 is the pattern, no step
-for r in result['facts']['regions']:                                           # the signed eigenvalues in the table
-    assert np.allclose([axes.loc[r['region'], f'eigval_E{k}'] for k in (1, 2, 3)], [r['eigvals'][f'E{k}'] for k in (1, 2, 3)])
-assert result_table(result, 'summary').iloc[0].regions_not_checkerboard == 0
+assert a.chosen != 'E1' and a.two_block_action and a[f'eigval_{a.chosen}'] > 0, a
+assert axes.loc['chrX', 'chosen'] == 'E1' and pd.isna(axes.loc['chrX', 'two_block_action'])
+assert axes.loc['chr2', 'chosen'] == 'E1' and pd.isna(axes.loc['chr2', 'two_block_action'])
+gc_ref = bins[['chrom', 'start', 'end']].assign(GC=0.45 + 0.05 * step)
+gc_ref.to_parquet(root / 'veto_gc.parquet', index=False)
+veto = compartment(root / 'veto', stepped, {'gc': str(root / 'veto_gc.parquet')}, resolution=B)
+a = result_table(veto, 'axes').set_index('chrom').loc['chr1']
+assert a.chosen == 'E1' and a.two_block_action, a
+
+# The candidate list excludes negative eigenvalues. A step without any later positive vector stays and gives a reason.
+part = pd.DataFrame({'E1': step1, 'E2': p1, 'E3': p1, 'GC': p1, 'phase': p1, 'start': np.arange(M) * B})
+for candidates, expected in ((['E1', 'E3'], 'E3'), (['E1'], 'E1')):
+    _, info, _, _, _ = _phase_region(part, ['E1', 'E2', 'E3'], 'E1', candidates, autosomal=True)
+    assert info['chosen'] == expected and info['two_block_action'], info
 
 print('ok')

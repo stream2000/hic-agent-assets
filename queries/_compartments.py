@@ -1025,6 +1025,14 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
         gates.insert(0, gate)
     elif (structure := structure_reading(s, first)) is not None:
         readings.append(structure)
+    steps = getattr(s.get('e1'), 'jobs', None) or {}
+    actions = [(sample, row) for sample, job in steps.items()
+               for path in [getattr(job, 'tables', {}).get('axes')] if path and Path(path).is_file()
+               for row in _read(path) if row.get('two_block_action')]
+    if actions:
+        readings.append(hicpage.reading('autosomal two-block axes',
+                                       '; '.join(f'{sample} {r["region"]}: {r["two_block_action"]}' for sample, r in actions),
+                                       section=first, table='axes.tsv of compartment_eigenvector'))
     R, _ = others_records(s)
     readings += R
     R, pg, pf = parts_records(ds, s)

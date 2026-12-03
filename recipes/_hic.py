@@ -125,6 +125,17 @@ def autosome_names(names):
             if is_autosome(n) or ARM_NAME.fullmatch(b) or (roman and b in ROMAN_NUMERALS and (b != 'X' or tenth))}
 
 
+def chromosome_parts(chroms, *, map_names=None):
+    """Selected autosomes, each sex chromosome (including each phased copy), and other selected contigs."""
+    autosomes = autosome_names(chroms if map_names is None else map_names)
+    parts = {}
+    for chrom in chroms:
+        part = ('autosomes' if chrom in autosomes else
+                chrom if _unphased(chrom).upper() in ('X', 'Y', 'Z', 'W') else 'other contigs')
+        parts.setdefault(part, []).append(chrom)
+    return {part: parts[part] for part in sorted(parts, key=lambda part: part != 'autosomes')}
+
+
 def select_chroms(clr, spec):
     """The chromosomes of `spec` the map has: 'all' (every chromosome of the map), 'autosomes', 'autosomes+X', 'all_nuclear' (no Y, no M), or a list."""
     names = list(clr.chromnames)
