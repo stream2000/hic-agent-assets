@@ -68,6 +68,7 @@ readings:
   also:
     - {column: switched_consistent, table: consensus_switches, answers: 'another question: the switches every sample shows (every sample of both conditions has the sign). The rule tightens with the number of samples, so a small share is no absence of switching and compares only between designs of similar size'}
     - {column: pearson, table: by_window, answers: 'with window=: r per window along each chromosome, where one stretch changed while the whole-chromosome r stays high'}
+    - {column: median_r, table: by_condition, answers: 'which condition a sample is like: its r with each condition (median_r, min_r-max_r over that condition''s samples), read beside the row against its own condition, the r among its replicates (itself and its own unit left out). "More like one condition than another" is a difference of two of these r (another question): read it against the spread of the own-condition row; with two replicates that row is one pair, no spread'}
   beside:
     - {column: mean_switched_to_reference, answers: 'the criterion of the main reading, per sample: the switched share against the reference samples (self and own unit left out); the condition minus the reference (compare) is the switching beyond the samples'' own variation'}
     - {column: direction_to_reference, answers: 'the same for which way: (A->B - B->A) / bins against the reference samples, near 0 among them'}
