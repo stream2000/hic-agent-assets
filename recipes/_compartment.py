@@ -189,30 +189,33 @@ def _source_notes(sources):
     return notes
 
 
-def _phase_region(part, raw, axis, candidates, autosomal):
+def _phase_region(part, raw, axis, candidates, autosomal, orientation='gc'):
     """Phase by Spearman as in cooltools 0.7.0. An unphased vector's first largest |loading| sets its sign. The axis is
     selected among positive eigenvalues, with the two-block rule on autosomes."""
     vectors = part[raw].copy()
-    rhos = {}
-    signed = {}
+    rhos, signed, phased_track = {}, {}, {}
     for col in raw:
         values = vectors[col]
         ok = np.isfinite(values) & np.isfinite(part.phase)
-        rho = None
+        corr = None
         if ok.sum() > 1 and part.phase[ok].nunique() > 1 and values[ok].nunique() > 1:
-            corr = float(spearmanr(part.phase[ok], values[ok]).statistic)
-            if np.isfinite(corr) and corr != 0:
-                rho = corr
-        if rho is not None:
-            vectors[col] *= np.sign(rho)
+            corr = _num(spearmanr(part.phase[ok], values[ok]).statistic)
+        if corr:
+            vectors[col] *= np.sign(corr)
         elif values.notna().any():
             peak = values.abs().idxmax()
             if values.loc[peak] < 0:
                 vectors[col] *= -1
-        rhos[col] = abs(rho) if rho is not None and ok.sum() > 10 else None
-        signed[col] = rho is not None
-    tracked = {name: _track_rhos(part.assign(**vectors), raw, col, method, candidates)
-               for col, name, method in RHO_TRACKS if col in part}
+        phased_track[col] = abs(corr) if corr is not None and ok.sum() > 10 else None
+        rhos[col] = phased_track[col] if corr else None
+        signed[col] = bool(corr)
+    phase_name = {'gc': 'gc', 'gene_density': 'gene'}.get(orientation)
+    phased = part.assign(**vectors)
+    tracked = {name: _track_rhos(phased, raw, col, method, candidates)
+               for col, name, method in RHO_TRACKS if col in part and name != phase_name}
+    if phase_name:
+        rankable = [c for c in candidates if phased_track[c] is not None]
+        tracked[phase_name] = phased_track, max(rankable, key=phased_track.get) if rankable else None
     gc_rhos, best_gc = tracked['gc']
     chosen = (best_gc or next(iter(candidates), None)) if axis == 'gc' else next(iter(candidates), None)
     info = {'chosen': chosen, 'fallback_axis': axis == 'gc' and best_gc is None and chosen is not None}
@@ -476,7 +479,7 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
         region_of.loc[within] = region.name
         candidates = [c for c in raw if lams.get(c) is not None and lams[c] > 0]
         vectors, info, fits, tracked, sign = _phase_region(
-            table.loc[within], raw, axis, candidates, region.chrom in autosomes)
+            table.loc[within], raw, axis, candidates, region.chrom in autosomes, orientation)
         info.update(eigvals=lams, candidates=candidates)
         if axis == 'E1' and candidates and candidates[0] != 'E1':
             info['axis_from'] = f"{candidates[0]}: E1 has eigenvalue {_fmt(lams.get('E1'))} (not positive)"
