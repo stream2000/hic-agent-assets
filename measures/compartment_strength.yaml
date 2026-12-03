@@ -27,19 +27,12 @@ outputs:
   by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, n_regions: its regions in the view, strength: (AA+BB)/(AB+BA) of the sum of its regions' own saddles, AA_mean/BB_mean/AB_mean: class mean O/E, strength_product: AA x BB / AB^2, 'intra_sum_genome/intra_count_genome/ab_sum_genome/ab_count_genome': 'the chromosome''s A-A plus B-B and A-B corner sums and counts under the genome groups (the genome row''s quantiles): summed over chromosomes they give the genome strength, so chromosomes can be drawn as blocks'}}
 summary: {table: strength, columns: [strength, AA, BB, AB, strength_product]}
 readings:
-  main: {column: strength, answers: '(AA + BB) / (AB + BA) of the saddle on the given track''s corner bins (cooltools saddle_strength); which track picks the corners is the grouping decision'}
+  main: {column: strength, answers: '(AA + BB) / (AB + BA) of the saddle on the given track''s corner bins (cooltools saddle_strength); which track picks the corners is the grouping decision. On a map''s own E1 the corners are chosen on the reads they are then read on, so the reading carries that selection: compartment_split_half heldout_strength chooses them on the other half of the reads'}
   beside:
     - {column: strength_product, answers: 'AA x BB / AB^2 of the same saddle: the product weighs a fall in A-A and one in B-B alike, the sum ratio by their size. Some papers define compartment strength as this product, cooltools as the sum ratio: give the one the question or its paper names; where A-A and B-B move apart (one rises, the other falls), the two can differ in sign', differs_by: 'the statistic of one saddle (sum ratio or product)'}
   across:
     - {table: strength_by_extent, column: strength, by: corner_fraction, param: corner_fraction, answers: 'corners at each extent a side'}
     - {table: strength_by_distance, column: strength, by: band, at: all, ranks: false, answers: 'cis contacts of each decade band only'}
-problems:
-  - kind: design
-    when: 'grouping == own and units_per_condition <= 1'
-    when_source: '1 unit a condition: the count of the design, not a cut; with two or more, replicates show whether the corners follow noise'
-    object: corners chosen on the map they are read on
-    means: 'with grouping own each map''s corner bins are chosen on the same reads the saddle then reads, so on a map with weak or no compartments the corners follow noise and the strength still reads above 1; with one unit a condition no replicate can show that, and a split of the one map''s reads is the only check left (a pseudoreplicate: Landt et al. 2012 Genome Res 22:1813)'
-    action: 'read heldout_strength of compartment_split_half (corners from one half of the reads, contacts from the other) beside strength, or compartment_strength grouping=baseline or pooled (a track no single map chose); say which one each claim uses'
 cost: {cores: 1, minutes_per_sample_100kb: 0.3}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: as compartment_eigenvector}

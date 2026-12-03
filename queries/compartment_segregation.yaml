@@ -37,7 +37,7 @@ code: compartment_segregation.py
 steps:
   - compartment_eigenvector for every sample (whole chromosomes, E1 phased by GC)
   - compartment_baseline of the reference condition, of the compared condition, and of both pooled together (the track no condition chose alone)
-  - compartment_split_half of every sample of a condition with one unit (split_half auto): held-out saddle strength
+  - compartment_split_half of every compared sample (split_half auto): held-out and in-sample half saddle strength
   - e1_concordance of all samples on E1 (the r gate, the fit of the reference classes; the same jobs as compartment_switching's)
   - ab_contact_ratio of every sample on the reference baseline (Johnstone et al. 2020) and on the pooled track
   - compartment_strength of every sample with its own E1 (at equal depth too where the maps differ much in depth), the pooled track and the reference baseline
@@ -54,10 +54,10 @@ parameters:
   genes: {default: null, level: question, source: 'optional: a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand. With it compartment_eigenvector reports each leading vector''s Spearman rho with gene density (an anchor fact of the axis); E1 and every reading unchanged'}
   split_half:
     default: auto
-    choices: [auto, all, none]
+    choices: [auto, none]
     level: convention
-    source: 'auto = split every sample of a compared condition with one unit, whose reproducibility no replicate gives (reads halved at random, the pseudoreplicate of Landt et al. 2012; compartment_split_half); all = every compared sample; none = off. Adds steps only when a condition has one unit'
-    alternatives: {all: 'when replicates exist but each map''s held-out strength is wanted beside them (2-3 min per map at 100 kb, up to about 13 when a half''s ICE converges slowly)', none: 'when the call is a quick look; the own-class strength of a single map then carries no held-out reading'}
+    source: 'auto = split every compared sample (reads halved at random, the pseudoreplicate of Landt et al. 2012; compartment_split_half): each map''s strength on its own E1 is set against corners chosen on the other half of its reads (the corners chosen fork). One set of split jobs gives the held-out strength, the switches'' noise floor and each map''s within-map check. none = off'
+    alternatives: {none: 'when the call is a quick look (2-3 min per map at 100 kb, up to about 13 when a half''s ICE converges slowly); the own-class strength then carries no held-out reading and the corners chosen fork is not read'}
   class_set:
     default: both
     choices: [both, own, pooled]

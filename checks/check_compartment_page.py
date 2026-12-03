@@ -158,16 +158,49 @@ rows = [{'sample': f'{c}{i}', 'condition': c, 'unit': f'{c}{i}'} for c in (REF, 
 seg = {'strength_own': Compared(-0.5, ci=(-0.7, -0.3)), 'strength_pooled': Compared(-0.4, ci=(-0.6, -0.2)),
        'segregation_pooled': Compared(-0.2, ci=(-0.3, -0.1))}
 s = state(concordance('m10', 60, 20))
-R, F, sec, cols = cc.segregation_records(s, rows, seg, {})
+R, F, G, sec, cols = cc.segregation_records(s, rows, seg, {})
 cs = next(f for f in F if f['key'] == 'segregation:class set')
 assert cs['status'] == 'agree', cs
 assert len(R) >= 2, R
-R, F, sec, cols = cc.segregation_records(s, rows, {**seg, 'segregation_pooled': Compared(0.3, ci=(0.1, 0.5))}, {})
+R, F, G, sec, cols = cc.segregation_records(s, rows, {**seg, 'segregation_pooled': Compared(0.3, ci=(0.1, 0.5))}, {})
 assert next(f for f in F if f['key'] == 'segregation:class set')['status'] == 'open'
 #    equal depth: the own-class strength redone at equal depth where drawn
-R, F, sec, cols = cc.segregation_records(s, rows, {**seg, 'strength_own_equal_depth': Compared(0.02, ci=(-0.1, 0.1))},
+R, F, G, sec, cols = cc.segregation_records(s, rows, {**seg, 'strength_own_equal_depth': Compared(0.02, ci=(-0.1, 0.1))},
                                          {}, draws=1, ratio=107.0)
 depth = next(f for f in F if f['key'] == 'segregation:depth')
 assert depth['status'] == 'settled' and depth['chosen'] == 'equal depth', depth
 assert cc.draws_of({}, 107.0) == 1 and cc.draws_of({}, 2.0) == 0 and cc.draws_of({'depth_draws': 0}, 107.0) == 0
+
+
+# 8b. corners chosen, the two-step rule: own E1 and held-out (H) of opposite sign veto the own direction (one design
+#     gate); the H direction is read only on its own evidence. Replicates whose H overlap: no difference. One map a
+#     side: the chromosome-block interval of the H difference (by_chrom corner sums) without 0: the held-out direction
+class Split:
+    def __init__(self, held, by_chrom=None):
+        self._rows = [{'sample': k, 'heldout_strength': v, 'insample_strength': v + 0.3} for k, v in held.items()]
+        self.jobs = {k: Job({'by_chrom': write(root / f'{k}_by_chrom.tsv', rows)}) for k, rows in (by_chrom or {}).items()}
+
+    def values(self):
+        return self._rows
+
+
+def two_step(split, ref_s, cond_s):
+    s = dict(state(concordance('m11', 60, 20)), ref_s=ref_s, cond_s=cond_s, ok=ref_s + cond_s, split=split)
+    seg = {'strength_own': Compared(0.2), 'strength_heldout': Compared(-0.02), 'strength_insample': Compared(0.36)}
+    R, F, G, sec, cols = cc.segregation_records(s, [], seg, {})
+    return next(f for f in F if f['key'] == 'segregation:corners chosen'), G
+
+
+ref_s, cond_s = [S(f'c{i}', REF) for i in range(3)], [S(f'k{i}') for i in range(3)]
+fork, G = two_step(Split({'c0': 1.5, 'c1': 1.6, 'c2': 1.4, 'k0': 1.45, 'k1': 1.7, 'k2': 1.3}), ref_s, cond_s)
+assert fork['status'] == 'settled' and fork['chosen'] == 'no difference' and 'overlap' in fork['why'], fork
+assert [g['object'] for g in G] == [cc.OWN_CORNERS], G
+sums = lambda h: [{'chrom': c, **{f'{k}_{d}': v for d in ('1to2', '2to1') for k, v in
+                                  zip(('intra_sum_genome', 'intra_count_genome', 'ab_sum_genome', 'ab_count_genome'),
+                                      (h * (100 + 7 * i), 100 + 7 * i, 100.0 + i, 100.0 + i))}} for i, c in enumerate(CHROMS)]
+fork, G = two_step(Split({'c0': 1.5, 'k0': 1.48}, {'c0': sums(1.5), 'k0': [{**r, 'intra_sum_genome_1to2': r['intra_sum_genome_1to2'] * (0.97 + 0.002 * i)}
+                                                                         for i, r in enumerate(sums(1.5))]}),
+                   ref_s[:1], cond_s[:1])
+assert fork['status'] == 'settled' and fork['chosen'] == 'held-out' and 'chromosome-block' in fork['why'], fork
+assert len(G) == 1, G
 print('ok')

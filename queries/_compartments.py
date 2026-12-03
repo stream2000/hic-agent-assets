@@ -30,7 +30,10 @@ SECTIONS = ('switching', 'segregation', 'parts')   # the page sections readings_
 # e1_concordance's validity gates, by their object (the measure's declared problems): the samples are in its items
 COLLAPSED = 'samples whose E1 shares little with the reference'
 AT_CHANCE = 'samples switching at chance on split halves'
-OWN_CORNERS = ('design', 'corners chosen on the map they are read on', 'compartment_strength')
+OWN_CORNERS = 'corners chosen on the map they are read on'
+# the queries that read each map's saddle strength on its own E1: every compared map is split in halves, so the
+# corners chosen on the map read are set against corners chosen on the other half of its reads (corners_records)
+OWN_STRENGTH = ('compartment_segregation', 'compartment_comparison')
 CORNER_BLOCKS = ('AA', 'BB', 'AB')
 # depth_draws=auto redoes the own-class strength at equal depth when the compared maps' cis contacts differ by this
 # factor or more (a library convention): a split half, which the library reads as a usable map, is 2x shallower; at
@@ -140,14 +143,15 @@ def genes_of(params):
     return {'genes': params['genes']} if params.get('genes') not in (None, '', 'none') else {}
 
 
-def _split_samples(mode, ok, ref, cond, others):
-    """The samples whose maps are split in halves: auto = every sample of a compared condition with one unit (no
-    replicate gives its reproducibility), all, or none."""
+def _split_samples(mode, ok, ref, cond, others, own_strength=False):
+    """The samples whose maps are split in halves: auto = every compared sample when the call reads own-E1 strength
+    (`own_strength`: its held-out strength checks the corners), else every sample of a compared condition with one
+    unit (no replicate gives its reproducibility); all; or none."""
     mode = str(mode or 'auto').lower()
     if mode in ('none', 'off', 'false'):
         return []
     conds = [ref, cond] + list(others)
-    if mode == 'all':
+    if mode == 'all' or (mode == 'auto' and own_strength):
         return [s for s in ok if s.condition in conds]
     if mode != 'auto':
         raise ValueError(f'split_half is auto, all or none, got {mode!r}')
@@ -172,7 +176,7 @@ def setup(hic, ds, params, query):
     ref_s, cond_s = [s for s in ok if s.condition == ref], [s for s in ok if s.condition == cond]
     baseline_reference = _check(hic, 'compartment_baseline', hic.measure(
         'compartment_baseline', ds, samples=ref_s, label='reference', **common), query)
-    split_s = _split_samples(params.get('split_half', 'auto'), ok, ref, cond, others)
+    split_s = _split_samples(params.get('split_half', 'auto'), ok, ref, cond, others, query in OWN_STRENGTH)
     split = _check(hic, 'compartment_split_half', hic.measure(
         'compartment_split_half', ds, samples=split_s, resolution=common['resolution'], chroms=common['chroms']),
         query) if split_s else None
@@ -634,7 +638,7 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     """(readings, forks, section, columns) of the segregation: the strength on own E1 and on the pooled-map classes,
     the A/B contact ratio, the readings on the reference's fixed classes, the corners, the class contacts, by distance,
     the fit of the reference classes; forks: the class set and statistic, own or held-out corners (each branch with its
-    conclusion). A condition whose E1 shares too little with the reference is read on fixed classes and on its own
+    conclusion; the two-step rule of corners_records, with its gate). A condition whose E1 shares too little with the reference is read on fixed classes and on its own
     held-out strength (its own E1 is no A/B of the reference's to compare)."""
     ref, cond = s['ref'], s['cond']
     main = comparisons.get('strength_pooled') or comparisons.get('strength_own')
@@ -735,16 +739,109 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
                               why=f'the compared maps differ {ratio:.3g}x in cis contacts and saddle strength rises with '
                                   'depth; the full-depth change mixes depth into it' if ratio else
                                   'saddle strength rises with depth; the full-depth change mixes depth into it', **kw))
-    if not collapsed and not isinstance(comparisons.get('strength_heldout'), (str, type(None))) and \
-            not isinstance(comparisons.get('strength_own'), (str, type(None))):
-        a, b = comparisons['strength_own'], comparisons['strength_heldout']
-        wa, wb = _change_word(a, cond), _change_word(b, cond)
-        F.append(hicpage.fork('corners chosen on the map read, or on the other half of its reads', 'sign of the change',
-                              [('own', _diff(a, cond), wa), ('held-out (half depth, lower by construction)',
-                                                             _diff(b, cond), wb)],
-                              status='agree' if wa == wb else 'open', section=sec, key='segregation:corners chosen',
-                              reads=[OWN_CORNERS]))
-    return R, F, sec, columns
+    G = []
+    if not collapsed:
+        G, F = corners_records(s, comparisons, sec, G, F)
+    return R, F, G, sec, columns
+
+
+def _sign(c, cond):
+    e = _f(_prim(c, cond).get('effect'))
+    return None if not e else ('up' if e > 0 else 'down')
+
+
+def _heldout_draws(table, names):
+    """The held-out strength of one map in each block draw (hicrun.blocks draws over the chromosomes `names`): per
+    direction the ratio of the drawn A-A + B-B corner sums over counts to the A-B ones, both directions averaged."""
+    rows = {r['chrom']: r for r in _read(table)}
+    each = []
+    for d in ('1to2', '2to1'):
+        pair = lambda a, b: {c: (_f(r[f'{a}_{d}']) or 0.0, _f(r[f'{b}_{d}']) or 0.0) for c, r in rows.items()}
+        intra = hicblocks.draws(pair('intra_sum_genome', 'intra_count_genome'), names)
+        ab = hicblocks.draws(pair('ab_sum_genome', 'ab_count_genome'), names)
+        each.append([(a / b) / (c / e) if b and c and e else None for (a, b), (c, e) in zip(intra, ab)])
+    return [None if None in v else sum(v) / 2 for v in zip(*each)]
+
+
+def heldout_evidence(s):
+    """(direction, why) of the held-out strength change of the condition from the reference, on its own evidence: with
+    two or more units a side the replicates (every unit's held-out strength of one condition above every one of the
+    other; units as the comparison counts them); else the chromosome-block interval of the difference of the sides' mean
+    held-out strength without 0 (the per-chromosome corner sums of compartment_split_half by_chrom.tsv, the chromosomes
+    common to every map drawn together, hicrun.blocks). (None, why) when neither sets a direction."""
+    split, ref, cond = s.get('split'), s['ref'], s['cond']
+    held = {r['sample']: _f(r.get('heldout_strength')) for r in (split.values() if split is not None else ())}
+    side = {c: [x for x in s['ok'] if x.condition == c and held.get(x.name) is not None] for c in (ref, cond)}
+    if not side[ref] or not side[cond]:
+        return None, 'no held-out strength on both sides'
+    units = {c: {} for c in side}
+    for c, xs in side.items():
+        for x in xs:
+            units[c].setdefault(x.unit, []).append(held[x.name])
+    if all(len(u) >= 2 for u in units.values()):
+        h = {c: [sum(v) / len(v) for v in u.values()] for c, u in units.items()}
+        n = f'{len(h[cond])} and {len(h[ref])} units'
+        if min(h[cond]) > max(h[ref]):
+            return 'up', f'every unit\'s held-out strength of {cond} above every one of {ref} ({n})'
+        if max(h[cond]) < min(h[ref]):
+            return 'down', f'every unit\'s held-out strength of {cond} below every one of {ref} ({n})'
+        return None, f'the units\' held-out strengths overlap ({n})'
+    tables = {x.name: (split.jobs[x.name].tables or {}).get('by_chrom') for c in side for x in side[c]}
+    if not all(tables.values()):
+        return None, 'no per-chromosome corner sums'
+    common = set.intersection(*[{r['chrom'] for r in _read(p) if _f(r.get('intra_count_genome_1to2'))}
+                                for p in tables.values()])
+    names = sorted(common)
+    if len(names) < hicblocks.FEWEST:
+        return None, f'{len(names)} chromosomes common to the maps, too few for blocks'
+    per = {x: _heldout_draws(p, names) for x, p in tables.items()}
+    mean = lambda c, i: sum(per[x.name][i] for x in side[c]) / len(side[c])
+    diff = [mean(cond, i) - mean(ref, i) for i in range(hicblocks.DRAWS)
+            if all(per[x][i] is not None for x in per)]
+    if len(diff) < hicblocks.DRAWS / 2:
+        return None, 'too few block draws with a strength'
+    lo, hi = hicblocks.quantile(diff, hicblocks.TAIL), hicblocks.quantile(diff, 1 - hicblocks.TAIL)
+    why = f'chromosome-block 95 % interval of the held-out difference [{lo:+.3g}, {hi:+.3g}] over {len(names)} chromosomes'
+    return ('up' if lo > 0 else 'down' if hi < 0 else None), why
+
+
+def corners_records(s, comparisons, sec, G, F):
+    """(gates, forks) of the corners chosen on the map read. Corners chosen on the reads they are then read on carry
+    those reads' noise (the in-sample reading I runs high); corners chosen on the other half of the reads (held-out, H)
+    are diluted by the half's own noise (H runs low): the change lies between them. Own E1 and H changes of one sign
+    agree. Of opposite sign the own direction is vetoed (a design gate), and the held-out direction stands only on its
+    own evidence (heldout_evidence); without it the change is read as no difference. I, from the same half as H, is
+    listed beside: the same-depth check that the sign turns with the selection, not with depth."""
+    cond, ref = s['cond'], s['ref']
+    own, held, ins = (comparisons.get(k) for k in ('strength_own', 'strength_heldout', 'strength_insample'))
+    if isinstance(own, (str, type(None))) or isinstance(held, (str, type(None))):
+        return G, F
+    so, sh = _sign(own, cond), _sign(held, cond)
+    branches = [('own', _diff(own, cond), so or ''),
+                ('in-sample half', _diff(ins, cond) if not isinstance(ins, (str, type(None))) else 'not compared'),
+                ('held-out', _diff(held, cond), sh or '')]
+    kw = dict(section=sec, key='segregation:corners chosen')
+    by, changes = 'corners chosen on the map read, or on the other half of its reads', 'sign of the change'
+    if so == sh or not so or not sh:
+        F.append(hicpage.fork(by, changes, branches, status='agree' if so == sh else 'open', **kw))
+        return G, F
+    found, evidence = heldout_evidence(s)
+    if found == sh:
+        F.append(hicpage.fork(by, changes, branches, status='settled', chosen='held-out',
+                              why=f'own E1 and held-out corners give opposite signs; {evidence}', **kw))
+    else:
+        branches.append(('no difference', 'own and held-out of opposite sign, the held-out direction without evidence',
+                         'no difference'))
+        F.append(hicpage.fork(by, changes, branches, status='settled', chosen='no difference',
+                              why=f'own E1 and held-out corners give opposite signs and the held-out direction has no '
+                                  f'evidence of its own ({evidence}): the change lies between the held-out (diluted) '
+                                  'and the in-sample (selected) reading, which hold 0 between them', **kw))
+    G.append(hicpage.gate('design', OWN_CORNERS,
+                          f'{cond} minus {ref} saddle strength on own E1 {_diff(own, cond)}, with corners chosen on the '
+                          f'other half of the reads {_diff(held, cond)}: opposite signs',
+                          'the own-E1 direction is the corners following each map\'s own noise, not read',
+                          'read {F:segregation:corners chosen}', measure='compartment_strength'))
+    return G, F
 
 
 def segregation_steps(hic, ds, s, params, query):
@@ -802,11 +899,12 @@ def segregation_rows(ds, s, results):
         for r in s['split'].values():
             if r['sample'] in table:
                 table[r['sample']]['strength_heldout'] = r.get('heldout_strength', '')
+                table[r['sample']]['strength_insample'] = r.get('insample_strength', '')
     return table
 
 
 SEGREGATION_METRICS = ('strength_own', 'strength_own_equal_depth', 'strength_pooled',
-                       'segregation_pooled', 'segregation', 'strength_baseline', 'strength_heldout', 'chr_seg_ref_classes',
+                       'segregation_pooled', 'segregation', 'strength_baseline', 'strength_heldout', 'strength_insample', 'chr_seg_ref_classes',
                        'chr_seg_cond_classes', *[f'corner_{b}' for b in CORNER_BLOCKS])
 
 
@@ -907,9 +1005,10 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
         R, first = switching_records(s, rows, comparisons, fixed=fixed if not isinstance(fixed, str) else None)
         readings += R
     if segregation:
-        R, F, sec, cols = segregation_records(s, rows, comparisons, params, s.get('draws', 0), s.get('ratio'))
+        R, F, G, sec, cols = segregation_records(s, rows, comparisons, params, s.get('draws', 0), s.get('ratio'))
         readings += R
         forks += F
+        gates += G
         columns.update(cols)
         first = first or sec
     gate = no_switch_gate(s)
