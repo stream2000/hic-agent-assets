@@ -202,6 +202,16 @@ assert ratio == 1.26
 R, *_ = cc.segregation_records(s, rows, seg, {}, ratio=ratio)
 depth_read = next(r for r in R if r['value'] == '1.26×')
 assert not depth_read.get('note')
+# 9b. One map a condition in each batch: no test over units, and the row sets the change against compare's yardstick
+#     (the difference between batches at the reference), so the change is not read without it.
+one = Compared(0.196, p='')
+one.yardstick = {f'{COND} vs {REF}': {'field': 'batch', 'spread': 0.491, 'larger': 0, 'of': 2}}
+R, *_ = cc.segregation_records(s, rows, {'strength_own': one}, {})
+row = next(r for r in R if r['label'].startswith('saddle strength'))
+assert '0.491' in str(row) and 'batch' in str(row), row
+one.yardstick = {}
+assert '0.491' not in str(next(r for r in cc.segregation_records(s, rows, {'strength_own': one}, {})[0]
+                               if r['label'].startswith('saddle strength'))), row
 
 
 

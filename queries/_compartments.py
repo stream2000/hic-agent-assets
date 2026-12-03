@@ -348,10 +348,24 @@ def _diff(c, cond):
 
 
 def _p(c, cond):
+    """The test's p; without a test, the yardstick compare sets beside the change when each stratum holds one unit a
+    side (one map a condition in each batch): whether the change is larger than the difference between strata at the
+    reference."""
     r = _prim(c, cond)
     if _f(r.get('effect')) is None:
         return ''
-    return f'p {_fmt(r.get("p"), 3)}' if _f(r.get('p')) is not None else 'no test'
+    if _f(r.get('p')) is not None:
+        return f'p {_fmt(r.get("p"), 3)}'
+    y = _yardstick(c, cond)
+    return 'no test' + (f'; larger than the {y["field"]} difference at the reference ({_fmt(y["spread"], 3)}): '
+                        + ('yes' if y['larger'] == y['of'] else 'no' if not y['larger'] else 'in part')
+                        + f', {y["larger"]} of {y["of"]}' if y else '')
+
+
+def _yardstick(c, cond):
+    """compare's yardstick of the condition's contrast (CompareResult.yardstick), or None."""
+    ys = getattr(c, 'yardstick', None) or {}
+    return next((y for k, y in ys.items() if k.startswith(cond + ' vs')), None)
 
 
 def _apart(c, cond):
@@ -400,9 +414,12 @@ def design_text(rows, comparisons, ref, cond, keys):
         floor = _f(r0.get('p_floor'))
         if floor is not None:
             head += f' (minimum two-sided p allowed by the design {floor:.3g})'
+        y = next((y for y in (_yardstick(comparisons.get(k), cond) for k in keys) if y), None)
         return head + ': values, no test over units' + (
             '; one map a condition: chromosome draws and split halves are within-map evidence, not replicates'
-            if max(units.values()) == 1 else '') + '.'
+            if max(units.values()) == 1 else '') + (
+            f'; one map a condition in each {y["field"]}: each change is set against the difference between '
+            f'{y["field"]} at {ref} (the yardstick, in the note)' if y else '') + '.'
     return head + f'; {r0.get("test")}, smallest p {_fmt(r0.get("p_floor"), 3)}. Each p is that test.'
 
 
