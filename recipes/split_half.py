@@ -130,13 +130,15 @@ def main():
         one = halves[halves.chrom.isin(members)]
         agreement, n_bins = sign_agreement(one.E1_half1, one.E1_half2)
         chance, kappa = chance_agreement(one.E1_half1, one.E1_half2)
-        blocks = [c for c in members if c in c12 and c in c21]
+        blocks = [c for c in members if c in c12 and c in c21
+                  and all(np.isfinite(v).all() and all(v[1::2]) for v in (c12[c], c21[c]))]
         totals = np.array([c12[c] + c21[c] for c in blocks], float).reshape(len(blocks), 2 * n_sums)
         held = block_interval(totals, lambda rows: [heldout_strength(row) for row in rows], blocks=blocks)
-        h12, h21, i11, i22 = (corner_product(sums(c, members))[0] for c in (c12, c21, c11, c22))
+        h12, h21 = (corner_product(sums(c, blocks))[0] if blocks else np.nan for c in (c12, c21))
+        i11, i22 = (corner_product(sums(c, members))[0] for c in (c11, c22))
         summaries.append({'part': name, 'chroms': ', '.join(members), 'sign_agreement': agreement,
                           'bins_compared': n_bins, 'chance_agreement': chance, 'sign_kappa': kappa,
-                          'heldout_strength': heldout_strength(np.r_[sums(c12, members), sums(c21, members)]),
+                          'heldout_strength': held['estimate'],
                           'heldout_low': held['low'], 'heldout_high': held['high'],
                           'heldout_strength_1to2': h12, 'heldout_strength_2to1': h21,
                           'insample_strength': np.nanmean([i11, i22]),

@@ -704,17 +704,12 @@ def _sign(c, cond):
     return None if not e else ('up' if e > 0 else 'down')
 
 
-def _heldout_draws(table, names):
-    """Draw the six corner totals of both directions together, using the same chromosomes for each total."""
-    rows = {r['chrom']: r for r in _read(table)}
-    totals = []
-    for direction in ('1to2', '2to1'):
-        keys = [f'{key}_{direction}' for key in _corner.GENOME_SUMS]
-        for sum_key, count_key in zip(keys[::2], keys[1::2]):
-            sums = {c: (_f(r.get(sum_key)) or 0., _f(r.get(count_key)) or 0.) for c, r in rows.items()}
-            col_sums, col_counts = zip(*hicblocks.draws(sums, names))
-            totals.extend((col_sums, col_counts))
-    return [_f(_corner.heldout_strength(draw)) for draw in zip(*totals)]
+def _heldout_draws(rows, names, weights):
+    """Apply each draw's chromosome weights to every corner sum and count."""
+    keys = [f'{key}_{direction}' for direction in ('1to2', '2to1') for key in _corner.GENOME_SUMS]
+    by_column = list(zip(*[[_f(rows[c][k]) for k in keys] for c in names]))
+    return [_f(_corner.heldout_strength([sum(w * x for w, x in zip(draw, col)) for col in by_column]))
+            for draw in weights]
 
 
 def heldout_evidence(s):
@@ -743,13 +738,16 @@ def heldout_evidence(s):
     tables = {x.name: (split.jobs[x.name].tables or {}).get('by_chrom') for c in side for x in side[c]}
     if not all(tables.values()):
         return None, 'no per-chromosome corner sums'
-    common = set.intersection(*[{r['chrom'] for r in _read(p) if str(r.get('primary_part', 'true')).lower() == 'true'
-                                and all(_f(r.get(f'{k}_{d}')) for d in ('1to2', '2to1') for k in _corner.GENOME_SUMS[1::2])}
-                                for p in tables.values()])
-    names = sorted(common)
+    counts = [f'{k}_{d}' for d in ('1to2', '2to1') for k in _corner.GENOME_SUMS[1::2]]
+    sums = [f'{k}_{d}' for d in ('1to2', '2to1') for k in _corner.GENOME_SUMS[::2]]
+    rows = {x: {r['chrom']: r for r in _read(p) if r['primary_part'].lower() == 'true'
+                and all(_f(r[k]) for k in counts) and all(_f(r[k]) is not None for k in sums)}
+            for x, p in tables.items()}
+    names = sorted(set.intersection(*(set(r) for r in rows.values())))
     if len(names) < hicblocks.FEWEST:
         return None, f'{len(names)} chromosomes common to the maps, too few for blocks'
-    per = {x: _heldout_draws(p, names) for x, p in tables.items()}
+    weights = hicblocks.weights(len(names))
+    per = {x: _heldout_draws(r, names, weights) for x, r in rows.items()}
     mean = lambda c, i: sum(math.log2(per[x.name][i]) for x in side[c]) / len(side[c])
     diff = [mean(cond, i) - mean(ref, i) for i in range(hicblocks.DRAWS)
             if all(per[x][i] is not None and per[x][i] > 0 for x in per)]
