@@ -20,7 +20,7 @@ from hicrun import page as hicpage
 from hicrun.api import _input_tables
 import numpy as np
 
-from _fixture import RECIPES, SET, job, parameters, result_table
+from _fixture import RECIPES, SET, job, page_of, parameters, result_table
 import yaml
 from concordance import switch_direction
 
@@ -128,7 +128,7 @@ def directions(name, big_ba):
                        'threshold_large_sd_reference': 1.1, 'threshold_large_sd_delta': 3.0,
                        **direction_fields(bins, 0.5)}])})
 R, F = cc.direction_records(state(directions('d1', 200)), 's')
-hicpage.check_keys(R, F)
+page_of(R, F)
 said = {r['key']: r['conclusion'] for r in R}
 assert said == {'switching:direction': 'A->B more', 'switching:direction large': 'B->A more'}, said
 assert [f['key'] for f in F] == ['switching:large changes'] and F[0]['status'] == 'open' and F[0]['choose_by'], F
@@ -196,6 +196,14 @@ assert 'opposite' in strength['segregation:own']['basis'] and F == [], (strength
 own.beside = {}
 R, F, *_ = cc.segregation_records(s, rows, seg, {})
 assert 'opposite' not in next(r for r in R if r['key'] == 'segregation:own')['basis'] and F == []
+# with both class sets asked, the fixed reference classes' strength is on the page through the same row; a set whose
+# strength moves the other way from the main one says so in its basis (the third column), not in a note
+R, F, *_ = cc.segregation_records(s, rows, {**seg, 'strength_baseline': Compared(-0.3)}, {'class_set': 'both'})
+strength = {r['key']: r for r in R if r['label'].startswith('saddle strength')}
+assert set(strength) == {'segregation:own', 'segregation:pooled', 'segregation:reference', 'segregation:heldout'}
+assert strength['segregation:reference']['basis'].endswith('opposite direction to own E1 classes'), strength
+assert 'opposite' not in strength['segregation:pooled']['basis'] and not strength['segregation:reference']['note']
+page_of(R, F)
 # 9. Explicit depth matching adds a reading beside full depth and keeps the comparison's cis ratio visible.
 R, F, sec, cols = cc.segregation_records(s, rows, {**seg, 'strength_own_equal_depth': Compared(-0.02)},
                                          {}, draws=1, ratio=8.0)
@@ -238,7 +246,7 @@ def two_step(split, ref_s, cond_s):
     s = dict(state(concordance('m11', 60, 20)), ref_s=ref_s, cond_s=cond_s, ok=ref_s + cond_s, split=split)
     seg = {'strength_own': Compared(0.2), 'strength_heldout': Compared(-0.02), 'strength_insample': Compared(0.36)}
     R, F, sec, cols = cc.segregation_records(s, [], seg, {})
-    hicpage.check_keys(R, F)
+    page_of(R, F)
     return next(f for f in F if f['key'] == 'segregation:corners chosen'), R
 
 

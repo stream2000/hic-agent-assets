@@ -92,3 +92,22 @@ def gc_table(path, clr, names=None):
     bins['GC'] = (bins.start // BIN % 6) / 5.
     bins.to_parquet(path, index=False)
     return bins
+
+
+def query_result(name, folder, results, **records):
+    """hic.QueryResult for a query run on stubbed steps: the runtime's own QueryResult with the query's records, checked
+    (page.check_keys: one key a record, every reading a fork names given) and rendered (page.page, RESULT.md) by the
+    core's _page_findings, as a real call is; the steps are stubs, so none is given. `.declared` keeps the records as
+    the query gave them (after the call `.forks` holds the forks on the page)."""
+    from hicrun import api
+    out = api.QueryResult(name, Path(folder), results, **records)
+    out.declared = {k: (list(v) if isinstance(v, list) else v) for k, v in records.items()}
+    api._page_findings(out, [])
+    return out
+
+
+def page_of(readings, forks=(), gates=()):
+    """The records of one part of a query (a records function called alone) made into a query's page the same way:
+    the QueryResult (`.text` the page, `.forks` the forks on it)."""
+    import tempfile
+    return query_result('part', tempfile.mkdtemp(), {}, gates=list(gates), readings=list(readings), forks=list(forks))

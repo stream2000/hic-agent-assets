@@ -101,6 +101,7 @@ for weighting in ('segment', 'bp'):
             assert math.isclose(r[v], r[f'{v}_same'] - r[f'{v}_opposite'], abs_tol=1e-12)
 
 from hicrun import page as hicpage  # noqa: E402
+from _fixture import page_of  # noqa: E402
 
 
 def effect(cut, value, estimate, low, high):
@@ -120,7 +121,7 @@ reading_key = lambda cut, value: 'centre_edge:' + ':'.join(map(str, key(cut, val
 def records(effects):
     """{reading key: conclusion}, the forks: the records of the centre-edge section."""
     R, F, _ = sc._records([{'scope': 'autosomes'}], [], {}, 'ctrl', 'kd', [main, alternate], effects)
-    hicpage.check_keys(R, F)
+    page_of(R, F)
     return {r['key']: r['conclusion'] for r in R if r['key'].startswith('centre_edge:')}, F, {r['key']: r for r in R}
 
 

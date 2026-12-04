@@ -673,10 +673,10 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
             R.append(hicpage.reading(label, value, basis, section=sec, note=note, table=table,
                                      key=f'segregation:{key}' if key else None))
 
-    def row(step, label, note='', key=None):
+    def row(step, label, note='', key=None, fact=''):
         c = comparisons.get(step)
         if c is not None and not isinstance(c, str):
-            add(label, _diff(c, cond), _p(c, cond), note=note, key=key)
+            add(label, _diff(c, cond), '; '.join(x for x in (_p(c, cond), fact) if x), note=note, key=key)
     chosen = str(params.get('class_set') or 'both')
     labels = {'own': 'own E1 classes', 'pooled': 'pooled-map classes', 'reference': f'fixed {ref} classes'}
     keys = {'own': 'strength_own', 'pooled': 'strength_pooled', 'reference': 'strength_baseline'}
@@ -693,12 +693,13 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
         add(f'saddle strength, {labels[primary]} (log2 change)', _diff(c, cond) + sides,
             '; '.join(x for x in (_p(c, cond), 'A and B sides move opposite ways' if apart else '') if x),
             key=primary)
-    other_key = keys[beside]
-    if _sign(c, cond) and _sign(comparisons.get(other_key), cond) not in (None, _sign(c, cond)):
-        other_note = 'opposite direction on this class set'
-    else:
-        other_note = ''
-    row(other_key, f'saddle strength, {labels[beside]} (log2 change)', note=other_note, key=beside)
+    # the class sets beside the main one (the fixed reference classes too when both are asked): a set whose strength
+    # moves the other way says so in its basis, a fact of this call
+    for other in [beside] + (['reference'] if chosen == 'both' and 'reference' not in (primary, beside) else []):
+        other_sign = _sign(comparisons.get(keys[other]), cond)
+        row(keys[other], f'saddle strength, {labels[other]} (log2 change)', key=other,
+            fact=f'opposite direction to {labels[primary]}' if _sign(c, cond) and other_sign not in (None, _sign(c, cond))
+            else '')
     row('strength_heldout', 'saddle strength, own E1 held out (log2 change)', key='heldout')
     if ratio and not collapsed:
         depth_note = ('The shallower condition can have inflated in-sample strength on its own E1. '

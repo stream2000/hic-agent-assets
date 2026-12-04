@@ -12,8 +12,11 @@ import importlib.util
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 from hicrun import page as hicpage
+
+from _fixture import query_result
 
 root = Path(sys.argv[1])
 here = Path(__file__).resolve().parent
@@ -162,34 +165,21 @@ def compare(values, ds, value=None, **kw):
     return Compared(value, values)
 
 
-class QueryResult:
-    def __init__(self, name, folder, results, **records):
-        self.name, self.folder, self.results, self.records = name, folder, results, records
-
-
-class Hic:
-    pass
-
-
-hic = Hic()
-hic.measure, hic.compare, hic.MeasureError, hic.QueryResult = measure, compare, MeasureError, QueryResult
-hic.problem = lambda kind, object, text, means='', action='', **kw: {'kind': kind, 'object': object, 'text': text,
-                                                                    'means': means, 'action': action, **kw}
+hic = SimpleNamespace(measure=measure, compare=compare, MeasureError=MeasureError, QueryResult=query_result)
 params = {'reference': REF, 'condition': COND, 'others': 'all', 'samples': 'all', 'resolution': 'auto',
           'window': 500000, 'chroms': 'autosomes', 'callers': 'insulation+dihmm', 'tadcompare': 'pooled',
           'equal_depth': 'auto', 'strata': 'auto'}
 folder = root / 'q'
 folder.mkdir()
 out = bc.run(hic, Dataset(), params, folder)
-R, F, G = out.records['readings'], out.records['forks'], out.records['gates']
-hicpage.check_keys(R, F)
+R, F, G = out.declared['readings'], out.declared['forks'], out.declared['gates']
 by_key = {r['key']: r for r in R}
 said = {r['key']: r['conclusion'] for r in R if r['conclusion']}
 fork_keys = [f['key'] for f in F]
 opened = {f['key'] for f in F if hicpage.opens(f, by_key)}
 
 # the layer: nearest 40 kb among 25/50/100 kb is 50 kb
-assert '50 kb' in out.records['subject'], out.records['subject']
+assert '50 kb' in out.declared['subject'], out.declared['subject']
 assert [s.split(' (')[0] for s in dict.fromkeys(r['section'] for r in R)] == [
     'sharing', 'change_type', 'insulation_strength', 'per_boundary_change', 'count'], [r['section'] for r in R]
 assert G == [], G
@@ -241,7 +231,7 @@ def run_with(**changed):
     f = root / ('q-' + '-'.join(f'{k}{v}' for k, v in changed.items()).replace('+', ''))
     f.mkdir()
     o = bc.run(hic, Dataset(), {**params, **changed}, f)
-    return o.records['readings'], o.records['forks']
+    return o.declared['readings'], o.declared['forks']
 
 
 # callers=insulation drops DI-HMM only: TADCompare still runs; no caller reading, no caller fork
