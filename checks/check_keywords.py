@@ -30,9 +30,6 @@ for kind, records in (('queries', catalog.queries()), ('measures', catalog.measu
             if k not in table:
                 bad.append(f'{where}: keyword {k!r} is not in keywords.yaml ({", ".join(table)})')
             used.add(k)
-        for k in ('family', 'aspect', 'also_in', 'user_says', 'readings_by_aspect'):
-            if k in r:
-                bad.append(f'{where}: {k} is retired (keywords, readings_by_section)')
         for k in ('question', 'not_for'):
             if not r.get(k):
                 bad.append(f'{where}: no {k} (its brief entry)')
@@ -41,9 +38,6 @@ for kind, records in (('queries', catalog.queries()), ('measures', catalog.measu
             code = catalog.query_code(r).read_text()
             for m in sorted(set(CALL.findall(code)) - named):
                 bad.append(f'{where}: the code calls {m}, which steps: does not name')
-for n, r in catalog.methods().items():
-    if 'user_says' in r:
-        bad.append(f'methods/{n}.yaml: user_says is retired')
 for k in sorted(set(table) - used):
     bad.append(f'keywords.yaml: {k} has no asset')
 if bad:

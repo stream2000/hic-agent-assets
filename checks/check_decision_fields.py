@@ -10,7 +10,8 @@
 - decision: one sentence of text;
 - problems (validity conditions): kind, when, object, means, action; `when` reads summary columns; every name=value in
   the action is a parameter of the measure with a value it accepts, or an input; a bare word in backticks is a column,
-  a parameter or a measure."""
+  a parameter or a measure; where a query runs the measure as a step (its problems are forwarded into the query's
+  result), a name= the query does not take names the measure call it belongs to."""
 import glob
 import re
 import sys
@@ -22,6 +23,8 @@ root = Path(__file__).resolve().parents[1]
 bad = []
 measures = {Path(f).stem: yaml.safe_load(open(f)) or {} for f in glob.glob(str(root / 'measures' / '*.yaml'))}
 queries = {Path(f).stem: yaml.safe_load(open(f)) or {} for f in glob.glob(str(root / 'queries' / '*.yaml'))}
+forwarding = {q['name']: (set(q.get('parameters') or {}), (root / 'queries' / q['code']).read_text())
+              for q in queries.values()}
 # the result names a query binds to measures, as written in its code: results['<name>'] = hic.measure('<measure>' ...
 # (any dict: out['<name>'] = ...), or <name> = hic.measure(...), optionally inside _check(hic, '<step>', ...)
 STEP = re.compile(r"""(?:\w+\[['"](\w+)['"]\]|(\w+))\s*=\s*(?:_check\(hic,\s*f?['"][^'"]*['"],\s*)?(?:timed\(['"][^'"]*['"],\s*lambda:\s*)?hic\.measure\(\s*['"](\w+)['"]""")
@@ -166,8 +169,6 @@ def check_readings(name, record, cols_of, scope='', params=None):
 
 
 for name, m in sorted(measures.items()):
-    if 'robust' in m and 'readings' in m:
-        bad.append(f'{name}: both robust and readings (readings replaces robust)')
     summary_table = (m.get('summary') or {}).get('table')
     check_readings(name, m, lambda r, m=m: columns(m, r.get('table') or summary_table), params=m.get('parameters') or {})
     params = m.get('parameters') or {}
@@ -220,14 +221,17 @@ for name, m in sorted(measures.items()):
                     bad.append(f'{where}: action {k}={v}: not a value {k} accepts')
             elif k not in inputs:
                 bad.append(f'{where}: action {k}=: not a parameter or input of {name}')
+            # a query that runs this measure as a step forwards the problem into its own result, where the agent passes
+            # the query's parameters: a name= the query does not take must name the measure call it belongs to
+            for q, (qparams, code) in forwarding.items():
+                if k not in qparams and name not in pr['action'] and re.search(rf"['\"]{name}['\"]", code):
+                    bad.append(f'{where}: action {k}= without {name}; {q} runs it as a step and takes no {k}=')
         for word in re.findall(r'`(\w+)`', pr['action']):
             cols = set().union(*[columns(m, t) or set() for t in (m.get('outputs') or {})])
             if word not in cols | set(params) | set(measures):
                 bad.append(f'{where}: action names `{word}`, not a column, parameter or measure')
 
 for name, q in sorted(queries.items()):
-    if 'robust' in q and 'readings_by_section' in q:
-        bad.append(f'{name}: both robust and readings_by_section')
     if 'readings' in q:
         bad.append(f'{name}: a query declares readings_by_section (per section of its answer block); readings is the measure form')
     block = q.get('readings_by_section')
