@@ -79,8 +79,9 @@ mid = ((loops.start2 + loops.end2) // 2 - (loops.start1 + loops.end1) // 2) / BI
 assert (mid.round() >= 30).sum() == 6 and ((mid >= 29.5) & (mid < 30)).sum() == 1, mid
 
 p = parameters('loop_strength', resolution=BIN)
-assert p['min_distance'] is None and p['flank'] == FLANK and p['center_window'] == 3, p
+assert p['min_distance'] is None and p['flank'] == 'auto' and p['center_window'] == 3, p
 ls = job(root / 'ls', 'loop_strength.py', {'maps': maps, 'loops': str(root / 'loops.bedpe')}, p, nproc=1)
+assert ls['facts']['flank'] == FLANK, ls['facts']['flank']     # auto: 100 kb at 10 kb bins
 summary = pd.read_csv(ls['tables']['summary'], sep='\t').set_index('sample')
 cells = pd.read_csv(ls['tables']['pileup'], sep='\t')
 assert (summary.n_eligible == len(loops)).all(), summary     # no masked bin: every loop is read
@@ -243,7 +244,7 @@ assert v.loc[v.classes.isna(), 'selected_on_changed'].isna().all() and set(v.sel
 res, s, gates = gate('one_side', loops.assign(selected_on='A'))
 assert gates[GATE]['n'] == 1 and 'A' in str(gates[GATE]['items']) and counts(s, 'B') == (0, 0, 0, 0), (gates, s)
 res, s, gates = gate('elsewhere', loops.assign(selected_on='C'))
-assert not gates and (s.n_selected_on_read == 0).all() and 'choices' not in res['facts'], (gates, res['facts'])
+assert not gates and (s.n_selected_on_read == 0).all() and 'selected_on' not in res['facts'].get('choices', {}), (gates, res['facts'])
 assert res['facts']['selected_on_not_read'] == ['C'] and any('not read here: C' in n for n in res['notes'])
 res, s, gates = gate('unknown_direction', loops.assign(selected_on='unknown;A;B:low'))
 assert gates[GATE]['n'] == 2 and res['facts']['choices']['selected_on']['chosen'] == {'unknown': len(loops)}, gates
@@ -254,9 +255,9 @@ for label, t in calls.items():
     t.to_csv(root / f'calls_{label}.bedpe', sep='\t', index=False)
 union = job(root / 'union', 'reference_loops.py', {'calls': [{'label': k, 'path': str(root / f'calls_{k}.bedpe'),
                                                               'group': k.lower()} for k in calls]},
-            parameters('reference_loops'))
+            parameters('reference_loops', pool='none'))
 res = job(root / 'chained', 'loop_strength.py', {'maps': maps, 'loops': union['tables']['loops']}, p, nproc=1)
 s = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
 assert counts(s, 'A') == (5, 0, 5, 0) and counts(s, 'B') == (8, 0, 8, 0), s
-assert res['facts']['selected_on_from'] == 'table' and 'choices' not in res['facts'], res['facts']
+assert res['facts']['selected_on_from'] == 'table' and 'selected_on' not in res['facts'].get('choices', {}), res['facts']
 print('loop_strength against coolpup.py 1.1.0 and Juicer APA, center_oe_ge30bins and the selected_on gate pass')

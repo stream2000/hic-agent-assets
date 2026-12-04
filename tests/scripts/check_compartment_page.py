@@ -350,7 +350,8 @@ for sample in test_samples:
         rows = ([dict(r, E1_half1=x, E1_half2=x) for r, x in zip(coords, axis)] if key == 'halves'
                 else [dict(part='autosomes', heldout_strength=2.1, heldout_low=1.8, heldout_high=2.4)])
         paths[key][sample.name] = write(directory / f'{key}.tsv', rows)
-split_result = SimpleNamespace(name='compartment_split_half', jobs={}, tables=paths.__getitem__)
+split_result = SimpleNamespace(name='compartment_split_half', jobs={}, tables=paths.__getitem__,
+                               record={'outputs': {}})     # a Result: its measure's record (no label column)
 e1_rows = [{'sample': x.name, 'regions_unoriented': 0, 'regions_with_axis': 3} for x in test_samples]
 steps = {'compartment_eigenvector': SimpleNamespace(tables=lambda: {x.name: '' for x in test_samples}, params={},
                                                     values=lambda: e1_rows),
