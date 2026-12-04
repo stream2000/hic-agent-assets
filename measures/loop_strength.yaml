@@ -66,7 +66,11 @@ parameters:
   chroms: {default: all, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'all = every chromosome of the map; only loops on these chromosomes are measured'}
   view: {default: chrom, choices: [chrom, arms], level: convention, source: 'per-chromosome expected (Rao et al. 2014 APA uses the chromosome-wide expected)', alternatives: {arms: per-arm expected (cooltools pileup tutorial)}}
   weight: {default: weight, type: str, level: convention, source: stored ICE weights, alternatives: {juicer_kr_mult: 'Juicer KR of a converted .hic (1/KR): apa_p2ll is then Juicer APA -k KR (Juicer Tools 1.22.01 apa defaults at 10 kb, as Rao et al. 2017) to 7e-9 relative (old loop_apa measure; golden loop_apa); with ICE it reads 5 % below to 2 % above'}}
-  flank: {default: 100000, type: int, level: convention, source: 'library convention and the reference run (+-100 kb window; cooltools pileup tutorial uses 100 kb); must be a multiple of the bin size'}
+  flank:
+    default: auto
+    type: int_or_auto
+    level: convention
+    source: 'auto = 100 kb rounded up to a multiple of the bin (100 kb at 5-50 kb bins, 250 kb at 250 kb): library convention and the reference run (+-100 kb window; cooltools pileup tutorial uses 100 kb); a number in bp must be a multiple of the bin size (the refusal names the two nearest)'
   center_window:
     default: 3
     type: int

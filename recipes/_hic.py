@@ -3,7 +3,9 @@ cooltools 0.7.0, pandas 2.2.1, scipy 1.11.4). Plain functions.
 
 Chromosome names: reference tables (GC, arms) of an assembly may name chromosomes '1' while a map names them 'chr1'
 (or the reverse; 'MT' vs 'chrM'). `name_map` matches them once, and every recipe reads reference tables through it, so
-a name mismatch is resolved in one place and written into the recipe's facts."""
+a name mismatch is resolved in one place and written into the recipe's facts. The maps of one job are read under the
+first map's names: read_job gives a map that spells them otherwise a linked copy under those names (respell_maps), so a
+recipe fetches every map by the same name."""
 import json
 import os
 import re
@@ -24,6 +26,7 @@ AUTOSOME_LIMIT = 200   # chromosome numbers above this are not treated as autoso
 # chromosome scope that selects nothing on a map whose chromosomes are not numbered (LGI..LGVII); said in the notes
 _NUCLEAR = None
 _SCOPE_NOTES = []
+_RESPELLED = {}         # {map label: how read_job respelled it} (facts maps_respelled, one note)
 
 
 def read_job():
@@ -34,13 +37,98 @@ def read_job():
     os.environ.setdefault('MPLCONFIGDIR', str(Path(job.get('tmp', out)) / 'mpl'))
     global _NUCLEAR
     _NUCLEAR = job.get('nuclear_chromosomes')
+    _RESPELLED.clear()
+    respell_maps(job)
     return job, out
+
+
+def _spelling(names):
+    """How a map names its chromosomes, for a message: its first names and whether they carry chr."""
+    names = [str(n) for n in names]
+    with_chr = sum(n.lower().startswith('chr') for n in names)
+    how = 'with chr' if with_chr == len(names) else 'without chr' if not with_chr else f'{with_chr} of {len(names)} with chr'
+    return f"{', '.join(names[:4])}{', ...' if len(names) > 4 else ''} ({how})"
+
+
+def respell_maps(job):
+    """The maps of a job (inputs.maps, two or more single coolers) read under the first map's chromosome names: a map
+    whose names differ only in spelling ('1' ~ 'chr1', 'MT' ~ 'chrM'; name_map) is replaced in the job by a linked
+    copy under the first map's names (linked_respelled: its chroms and bins written again, its pixels and indexes
+    read from the map's own file); a map that shares no chromosome name with the first is refused, saying how each
+    names its chromosomes. The map's own path is kept as read_from and in the facts (maps_respelled)."""
+    maps = (job.get('inputs') or {}).get('maps')
+    if not isinstance(maps, list) or len(maps) < 2 or not all(isinstance(m, dict) and m.get('path') for m in maps):
+        return
+    import cooler
+    if not all(cooler.fileops.is_cooler(str(m['path'])) for m in maps):
+        return
+    first = list(cooler.Cooler(str(maps[0]['path'])).chromnames)
+    for k, m in enumerate(maps[1:], 1):
+        names = list(cooler.Cooler(str(m['path'])).chromnames)
+        if names == first:
+            continue
+        mapping = name_map(names, first)
+        label, first_label = m.get('label', f'map {k + 1}'), maps[0].get('label', 'the first map')
+        if not mapping:
+            raise ValueError(f'map {label} names its chromosomes {_spelling(names)} and map {first_label} names them '
+                             f"{_spelling(first)}: no chromosome of the one is one of the other ('1' is read as 'chr1' and "
+                             "'MT' as 'chrM'); give maps of one assembly")
+        renamed = {a: b for a, b in mapping.items() if a != b}
+        if not renamed:
+            continue
+        clash = sorted(set(renamed.values()) & (set(names) - set(renamed)))
+        if clash:
+            raise ValueError(f'map {label} has both {", ".join(clash)} and another spelling of them; it cannot be read '
+                             f'under the names of map {first_label}')
+        tmp = Path(job.get('tmp') or job['out_dir']) / 'respelled'
+        tmp.mkdir(parents=True, exist_ok=True)
+        own = str(m['path'])
+        m['read_from'], m['path'] = own, linked_respelled(own, renamed, tmp / f'{k}.cool')
+        _RESPELLED[str(label)] = {'read_from': own, 'names': _spelling(names), 'read_as': _spelling(first),
+                                  'renamed': len(renamed), 'as_map': str(first_label)}
+
+
+def linked_respelled(uri, renamed, path):
+    """A cooler at `path` that reads the cooler at `uri` (file or file::group) under other chromosome names ({old: new}):
+    its attributes, chroms and bins (weights and their attributes) written with the names changed, its pixels and
+    indexes HDF5 external links to the map's own; the map itself is only read."""
+    import h5py
+    file, _, group = str(uri).partition('::')
+    group = group or '/'
+    file = os.path.abspath(file)
+    with h5py.File(file, 'r') as src, h5py.File(path, 'w') as dst:
+        g = src[group]
+        dst.attrs.update(dict(g.attrs))
+        names = [n.decode() if isinstance(n, bytes) else str(n) for n in g['chroms/name'][:]]
+        new = [renamed.get(n, n) for n in names]
+        chroms = dst.create_group('chroms')
+        chroms.create_dataset('name', data=np.array(new, dtype=f'S{max(map(len, new))}'))
+        for key in g['chroms']:
+            if key != 'name':
+                chroms.create_dataset(key, data=g['chroms'][key][:])
+        bins = dst.create_group('bins')
+        for key in g['bins']:
+            ds = g['bins'][key]
+            enum = h5py.check_enum_dtype(ds.dtype)
+            base = np.dtype(ds.dtype.str)       # the base type without the old names (a dtype's metadata)
+            dtype = h5py.enum_dtype({renamed.get(n, n): v for n, v in enum.items()}, basetype=base) if enum else ds.dtype
+            out = bins.create_dataset(key, shape=ds.shape, dtype=dtype, compression='gzip', compression_opts=6)
+            out[...] = ds[:]                    # an enum's values written under the new names' dtype
+            out.attrs.update(dict(ds.attrs))
+        for key in ('pixels', 'indexes'):
+            dst[key] = h5py.ExternalLink(file, f"{group.rstrip('/')}/{key}")
+    return str(path)
 
 
 def write_result(job, tables=None, facts=None, notes=None, files=None):
     notes = list(notes or [])
     notes += [n for n in _SCOPE_NOTES if n not in notes]
     facts = dict(facts or {}, **({'chroms_scope_fallback': list(_SCOPE_NOTES)} if _SCOPE_NOTES else {}))
+    if _RESPELLED:
+        facts['maps_respelled'] = dict(_RESPELLED)
+        notes.append('read under the chromosome names of the first map: ' + '; '.join(
+            f"{label} (it names them {r['names']}; read as {r['read_as']}, from its own file {r['read_from']})"
+            for label, r in _RESPELLED.items()))
     result = {'tables': {k: str(v) for k, v in (tables or {}).items()},
               'files': {k: str(v) for k, v in (files or {}).items()},
               'facts': facts, 'notes': notes}

@@ -1,0 +1,65 @@
+{
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA, coolpup.py 0.9.5 --expected and 1.1.0 --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E",
+ "bin_size": 30000,
+ "center_window": 3,
+ "choices": {
+  "flank": {
+   "chosen": {
+    "120,000 bp": 1
+   },
+   "means": "100,000 bp rounded up to a multiple of the 30,000 bp bin: 4 bin(s) each side of the loop pixel; give flank=<bp> (a multiple of the bin) for another window",
+   "of": 1,
+   "unit": "call",
+   "value": "auto"
+  },
+  "selected_on": {
+   "chosen": {
+    "unknown": 5
+   },
+   "means": "it is not known on which maps these loops were selected (no selected_on column, or unknown in it): give selected_on= (the labels of the maps they were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here)",
+   "of": 5,
+   "unit": "loops",
+   "value": "auto"
+  }
+ },
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "common_support": "a loop counts where its centre is finite in every map",
+ "distance_range": "no lower limit to no upper limit",
+ "donut": {
+  "center_over_donut": "empty: no HiCCUPS donut at 30,000 bp bins (cooltools recommends one for 4-28 kb bins)"
+ },
+ "flank": 120000,
+ "lowest_anchor_coverage": {
+  "chrom": "chr1",
+  "end": 1440000,
+  "estimated_from": "balancing weights (a weight is about 1 / coverage): per anchor bin read with a weight on every map, the median weight over the maps over this map's, over the median of that ratio on this map's anchor bins",
+  "line": "lowest anchor coverage: 0.689 of the other maps (A, chr1:1,410,000-1,440,000; estimated from the balancing weights; a finite weight says only that the bin took part in balancing)",
+  "map": "A",
+  "start": 1410000,
+  "value": 0.689179752749345
+ },
+ "n_duplicate_coordinates": 0,
+ "n_given": 5,
+ "n_measured": 5,
+ "n_rows_on_unknown_chromosome": 0,
+ "n_rows_read": 5,
+ "near_diagonal_mask": [
+  "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "removed_longer_than_max": 0,
+ "removed_not_analysed_chromosome": 0,
+ "removed_shorter_than_min": 0,
+ "removed_trans": 0,
+ "seconds": 1.33,
+ "selected_on_from": "unknown",
+ "selected_on_read": {
+  "A": "none of 5 loops",
+  "B": "none of 5 loops"
+ },
+ "view": "chrom",
+ "window_bins": 9
+}

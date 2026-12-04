@@ -43,11 +43,13 @@ import numpy as np
 import pandas as pd
 
 from _hic import Timer, arms_view, read_job, write_result
-from _loops import (BEDPE, apa_apart, check_window, chroms_of, class_order, distance_filter, feature_ids, joint_pileup,
-                    read_bedpe, same_bins, set_intervals, set_reading, spelled)
+from _loops import (BEDPE, apa_apart, auto_flank, check_window, chroms_of, class_order, distance_filter, feature_ids,
+                    joint_pileup, read_bedpe, same_bins, set_intervals, set_reading, spelled)
 from _selection import attach, join, selected_on_of, selection_read
 
 import cooler
+
+FLANK = 100_000          # flank=auto: +-100 kb rounded up to a multiple of the bin
 
 
 def callers_of(path, kept, mapping):
@@ -84,7 +86,9 @@ def main():
     size = same_bins(maps)
     clr = cooler.Cooler(maps[0]['path'])
     chroms = chroms_of(clr, p['chroms'])
-    check_window(int(p['flank']), size, int(p['center_window']))
+    choice = {}
+    flank, _ = auto_flank(p['flank'], size, FLANK, choice)
+    check_window(flank, size, int(p['center_window']))
     given = read_bedpe(job['inputs']['loops']).assign(_in_loops=True)
     named = job['inputs'].get('classes') or {}
     if named and not isinstance(named, dict):
@@ -105,7 +109,7 @@ def main():
     arms = None
     if p['view'] == 'arms':
         arms = arms_view(clr, job['references'].get('arms'), chroms, 'arms')
-    q = dict(chroms=chroms, weight=p['weight'], flank=int(p['flank']), center_window=int(p['center_window']),
+    q = dict(chroms=chroms, weight=p['weight'], flank=flank, center_window=int(p['center_window']),
              min_diag=None, expected_value_col=p['expected_value_col'], p2ll=True,
              scaled_total=float(p['scaled_total']) if p.get('scaled_total') else None, center_pixel=False)
     if not len(kept):
@@ -214,7 +218,9 @@ def main():
     facts.update({'chroms': chroms, 'view': p['view'], 'n_rows_read': int(len(given)),
                   'n_rows_on_unknown_chromosome': n_unknown, 'n_duplicate_coordinates': int(n_rows - len(loops)),
                   'chromosome_names': {k: v for k, v in mapping.items() if k != v} or 'as given',
-                  'seconds': timer.seconds()})
+                  'flank': flank, 'seconds': timer.seconds()})
+    if choice:
+        facts.setdefault('choices', {}).update(choice['choices'])
     if facts['n_measured'] and summary.n_eligible.iloc[0] < 0.5 * facts['n_measured']:
         notes.append(f'only {summary.n_eligible.iloc[0]} of {facts["n_measured"]} loops have a centre valid in every '
                      'map; the value is over those loops')

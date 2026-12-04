@@ -692,9 +692,26 @@ def why_unreadable(maps, parts, readable, anchors, clr):
 
 
 def check_window(flank, size, center_window):
-    if flank % size or center_window % 2 != 1 or not 0 < center_window <= 2 * (flank // size) + 1:
-        raise ValueError(f'flank ({flank}) must be a multiple of the bin size ({size}) and center_window '
-                         f'({center_window}) odd and inside the window')
+    if flank % size:
+        near = [v for v in (flank // size * size, (flank // size + 1) * size) if v > 0]
+        raise ValueError(f'flank ({flank:,}) must be a multiple of the bin size ({size:,}): the nearest are '
+                         + ' and '.join(f'{v:,}' for v in near))
+    if center_window % 2 != 1 or not 0 < center_window <= 2 * (flank // size) + 1:
+        raise ValueError(f'center_window ({center_window}) must be odd and inside the window (at most '
+                         f'{2 * (flank // size) + 1} bins at flank {flank:,})')
+
+
+def auto_flank(value, size, base, facts):
+    """(flank in bp, given): flank=auto is `base` bp rounded up to a multiple of the bin, its value on the Choices line
+    (facts.choices.flank); a number is the caller's, checked by check_window."""
+    if value != 'auto':
+        return int(value), True
+    flank = -(-int(base) // size) * size
+    facts.setdefault('choices', {})['flank'] = {
+        'value': 'auto', 'chosen': {f'{flank:,} bp': 1}, 'of': 1, 'unit': 'call',
+        'means': f'{int(base):,} bp rounded up to a multiple of the {size:,} bp bin: {flank // size} bin(s) each side of '
+                 'the loop pixel; give flank=<bp> (a multiple of the bin) for another window'}
+    return flank, False
 
 
 def same_bins(maps):
