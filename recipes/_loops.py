@@ -26,6 +26,7 @@ import hashlib
 import logging
 import warnings
 from bisect import bisect_left, bisect_right
+from contextlib import contextmanager
 from multiprocessing import get_context
 
 import cooler
@@ -188,7 +189,7 @@ def _diagsum_symm(clr, fields, transforms, clr_weight_name, regions, span):
     """cooltools 0.7.0 api.expected._diagsum_symm on arrays: the same chunk of pixels, the same cis pixels, regions
     (assign_supports: the last region of the bin's chromosome that the bin overlaps), weights, transforms and pandas
     groupby sums in the same row order, without cooler.annotate's merge and a scan of every region per chunk (a
-    quarter of the time on a 25 kb map; the tables equal bit for bit, tests/references/check_cis_expected.py)."""
+    quarter of the time on a 25 kb map; the tables equal bit for bit, tests/references/check_site_pair_sets.py)."""
     lo, hi = span
     bins = clr.bins()[:]
     chrom = bins['chrom'].astype(str).to_numpy()
@@ -218,19 +219,88 @@ def _diagsum_symm(clr, fields, transforms, clr_weight_name, regions, span):
     return {int(i): block.groupby(_DIST)[fields].sum() for i, block in pixels.groupby('r1')}
 
 
+def _pileup(features, data_select, data_snip, map=map):
+    """cooltools 0.7.0 api.snipping._pileup with the windows of ObsExpSnipper (O/E at BEDPE features) cut on arrays:
+    per region the same select (the region's balanced sparse matrix, bins without a weight, expected, near-diagonal
+    indicator), then every window's values taken at once instead of a sparse slice and a Toeplitz slice per window;
+    out of bounds all NaN, rows and columns of bins without a weight NaN, diagonals below min_diag NaN, divided by the
+    expected of each pixel's diagonal, as ObsExpSnipper.snip does pixel by pixel (the stacks equal bit for bit,
+    tests/references/check_site_pair_sets.py). Other snippers and features go through cooltools' own."""
+    import cooltools.api.snipping as cs
+    if features['region'].isnull().any():
+        warnings.warn('Some features do not have view regions assigned! Some snips will be empty.')
+    features = features.copy()
+    features['region'] = features['region'].fillna('')
+    features['_rank'] = range(len(features))
+    snipper = getattr(data_snip, '__self__', None)
+    arrays = type(snipper) is cs.ObsExpSnipper and 'start1' in features
+    stacks, ranks = [], []
+    for support, group in features.groupby('region', sort=False):
+        if arrays and isinstance(support, str) and len(support) not in (0, 2):     # one region (as cooltools reads it)
+            matrix = data_select(support, support)
+            stacks.append(_windows(snipper, matrix, support, group) if matrix.has_canonical_format else
+                          np.stack([data_snip(matrix, support, support, t) for t in
+                                    zip(*(group[c].values for c in ('start1', 'end1', 'start2', 'end2')))]))
+            ranks.append(group['_rank'].values)
+        else:
+            stack, rank = cs._extract_stack(data_select, data_snip, (support, group))
+            stacks.append(stack)
+            ranks.append(rank)
+    stack, rank = np.concatenate(stacks, axis=0), np.concatenate(ranks)
+    return stack[np.argsort(rank), :, :]
+
+
+def _windows(snipper, matrix, region, group, block=4_000_000):
+    """ObsExpSnipper.snip of every feature of `group` in one region, on arrays (`block` pixels at a time)."""
+    size, offset = snipper.binsize, snipper.offsets[region]
+    lo1 = group['start1'].to_numpy() // size - offset
+    hi1 = group['end1'].to_numpy() // size - offset
+    lo2 = group['start2'].to_numpy() // size - offset
+    hi2 = group['end2'].to_numpy() // size - offset
+    dm, dn = hi1 - lo1, hi2 - lo2
+    assert len(set(dm)) == 1 and len(set(dn)) == 1, 'Pileup accepts only windows of the same size'
+    dm, dn = int(dm[0]), int(dn[0])
+    m, n = matrix.shape
+    out = np.full((len(group), dm, dn), np.nan)
+    inside = np.flatnonzero((lo1 >= 0) & (lo2 >= 0) & (hi1 <= m) & (hi2 <= n))
+    expected = snipper._expected._c
+    step = max(1, block // (dm * dn))
+    for s in range(0, len(inside), step):
+        k = inside[s:s + step]
+        rows = lo1[k][:, None, None] + np.arange(dm)[None, :, None]
+        cols = lo2[k][:, None, None] + np.arange(dn)[None, None, :]
+        rows, cols = np.broadcast_arrays(rows, cols)
+        values = np.asarray(matrix[rows.ravel(), cols.ravel()]).reshape(rows.shape).astype('float')
+        values[snipper._isnan1[rows] | snipper._isnan2[cols]] = np.nan
+        if snipper.min_diag is not None:
+            values[(cols - rows) < snipper.min_diag] = np.nan
+        out[k] = values / expected[np.abs(cols - rows)]
+    return out
+
+
+@contextmanager
+def _arrays():
+    """Inside: cooltools 0.7.0's expected chunk sums (_diagsum_symm) and O/E pileup windows (_pileup) done on arrays;
+    another cooltools version runs its own."""
+    import cooltools.api.expected as cx
+    import cooltools.api.snipping as cs
+    if cooltools.__version__ != '0.7.0':
+        yield
+        return
+    saved = cx._diagsum_symm, cs._pileup
+    cx._diagsum_symm, cs._pileup = _diagsum_symm, _pileup
+    try:
+        yield
+    finally:
+        cx._diagsum_symm, cs._pileup = saved
+
+
 def cis_expected(clr, view, weight, nproc=1):
     """cooltools expected_cis (unsmoothed balanced.avg), the values below the weight's ignore_diags set missing; the
     chunk sums by _diagsum_symm above (cooltools 0.7.0 only; another version runs its own)."""
-    import cooltools.api.expected as cx
-    own = cooltools.__version__ == '0.7.0'
-    if own:
-        tool, cx._diagsum_symm = cx._diagsum_symm, _diagsum_symm
-    try:
+    with _arrays():
         table = cooltools.expected_cis(clr, view_df=view, clr_weight_name=weight, ignore_diags=0, smooth=False,
                                        aggregate_smoothed=False, intra_only=True, chunksize=10_000_000, nproc=nproc)
-    finally:
-        if own:
-            cx._diagsum_symm = tool
     mask = weight_mask(clr, weight)[0]
     table.loc[table.dist < mask, ['balanced.sum', 'balanced.avg']] = np.nan
     return table
@@ -253,8 +323,9 @@ def oe_stack(clr, frame, view_a, expected_a, flank, min_diag, weight, column):
     if not len(frame):
         w = 2 * (flank // clr.binsize) + 1
         return np.empty((0, w, w))
-    stack = cooltools.pileup(clr, frame[BEDPE], view_df=view_a, expected_df=expected_a, flank=flank, min_diag=min_diag,
-                             clr_weight_name=weight, expected_value_col=column, nproc=1)
+    with _arrays():                      # the windows cut on arrays (_pileup)
+        stack = cooltools.pileup(clr, frame[BEDPE], view_df=view_a, expected_df=expected_a, flank=flank,
+                                 min_diag=min_diag, clr_weight_name=weight, expected_value_col=column, nproc=1)
     return np.asarray(stack, dtype=float)
 
 

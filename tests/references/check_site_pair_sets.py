@@ -16,7 +16,8 @@ set holds the tables and each set's are a call on it alone; with main_set the na
 shared one is read beside it, whatever order the sets are given in; the default (auto) without main_set reads the
 shared sites alone and its Choices line gives each set's pairs. The cis expected of the calls (_loops.cis_expected:
 cooltools 0.7.0 expected_cis with its chunk sums done on arrays, _loops._diagsum_symm) equals cooltools' own chunk sums
-bit for bit, chunk by chunk, on arm regions, a region on part of a chromosome, bins without a weight and no weight."""
+bit for bit, chunk by chunk, on arm regions, a region on part of a chromosome, bins without a weight and no weight;
+its O/E windows (_loops.oe_stack, cut on arrays) equal cooltools.pileup's own byte for byte."""
 import struct
 import sys
 from pathlib import Path
@@ -400,4 +401,23 @@ got = cis_expected(clr, regions, 'weight')
 assert cx._diagsum_symm.__module__ == 'cooltools.api.expected'      # cooltools' own put back after the call
 keep = got['balanced.avg'].notna()
 pd.testing.assert_frame_equal(got[keep], plain[keep], check_exact=True)
+
+# _loops.oe_stack (windows cut on arrays, _loops._pileup) against cooltools.pileup's own, byte for byte: windows near
+# the diagonal (below min_diag), past a chromosome's or a region's end, in no region of the view (chr4), at bins
+# without a weight, two flanks
+from _loops import aliased, oe_stack                                  # noqa: E402
+
+view_a, expected_a = aliased(regions, got)
+w = [(c, i, j) for c in ('chr1', 'chr2', 'chr3', 'chr4') for i in range(0, N, 3) for j in (i, i + 1, i + 2, i + 7, i + 30)
+     if j < N]
+frame = pd.DataFrame([(c, i * BIN, i * BIN + BIN, c, j * BIN, j * BIN + BIN) for c, i, j in w],
+                     columns=['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2'])
+for flank in (2_000, 5_000):
+    mine = oe_stack(clr, frame, view_a, expected_a, flank, 2, 'weight', 'balanced.avg')
+    tool = np.asarray(cooltools.pileup(clr, frame, view_df=view_a, expected_df=expected_a, flank=flank, min_diag=2,
+                                       clr_weight_name='weight', expected_value_col='balanced.avg', nproc=1), dtype=float)
+    assert mine.shape == tool.shape and mine.tobytes() == tool.tobytes(), flank
+    assert np.isfinite(mine).any() and np.isnan(mine).all(axis=(1, 2)).any() and (np.isnan(mine).any(axis=(1, 2)) & np.isfinite(mine).any(axis=(1, 2))).any()
+import cooltools.api.snipping as cs                                   # noqa: E402
+assert cs._pileup.__module__ == 'cooltools.api.snipping'              # cooltools' own put back after the call
 print('ok')
