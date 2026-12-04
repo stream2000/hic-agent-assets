@@ -29,7 +29,7 @@
    -1
   ]
  ],
- "grouping": "unknown",
+ "grouping": "file",
  "grouping_from": "a given file",
  "ignore_diags": 2,
  "min_diag": 2,
