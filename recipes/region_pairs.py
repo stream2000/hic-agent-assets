@@ -1,6 +1,7 @@
 """region_pair_contacts: contacts between named pairs of windows in one map, cis and trans: O/E against the
 chromosome's own distance expected, O/E against an expected pooled over chromosomes, how much of each expected is made
-of the box's own pixels, the share of the whole map (whole-map scaling) and the flank strength A / ((B + C) / 4).
+of the box's own pixels, the box over its four corner blocks, the share of the whole map (whole-map scaling) and the
+flank strength A / ((B + C) / 4).
 
 Pairs come from three places, any together:
 - pairs: a BEDPE (chrom1 start1 end1 chrom2 start2 end2, optional name and class columns);
@@ -22,9 +23,16 @@ with itself is the full square; pixels with |i - j| < ignore_diags are left out 
   (the box's observed on that diagonal / the diagonal's valid pixels), over expected (cis); for trans the box's sum over
   the chromosome pair's sum. Near 1, the O/E is pulled to 1 whatever the contacts do (the expected is the box);
 - trans: expected = the chromosome pair's mean (cooltools expected_trans) over the box's finite pixels;
-- per_million: the box's stored values over all stored values with both bins on the chosen chromosomes, x 1e6.
+- oe_over_corners: the box's oe over the summed observed / summed expected of its four corner blocks (the window
+  widened by the box's side on every side, without every row and column the box takes: _loops.local_ring corners); a
+  cis box within twice its side of the diagonal loses the corner pixels across the diagonal (they mirror the box's own
+  side; n_corner_across_diagonal), none left: empty, with oe_over_corners_why_empty;
+- per_million: the box's balanced values over the map's balanced contacts with both bins on the chosen chromosomes
+  (_hic.balanced_total), x 1e6: cis and trans, or cis only when the weight balances cis only (_hic.scope_of: the
+  cis_only attribute, a Juicer per-chromosome vector); then the trans boxes have no per_million and no oe (the weight
+  gives them no balanced share), with why_empty. weight NONE: the stored values over the stored total.
 A class row sums observed and expected over its pairs (oe = the aggregate, as a pileup), with the median pair O/E,
-the summed per_million and the median flank strength. oe_why_empty and oe_pooled_why_empty say why a cell is empty by
+the corner blocks summed over the pairs (oe_over_corners), the summed per_million and the median flank strength. oe_why_empty and oe_pooled_why_empty say why a cell is empty by
 definition (trans rows have no pooled expected; a box with no finite pixel has no O/E).
 
 Outputs: pairs.tsv (every pair), classes.tsv (per class and contact), flanks.tsv (flanked: per interval A, B, C and
@@ -43,9 +51,12 @@ import cooltools
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, _bare, read_job, select_chroms, weight_ignore_diags, write_result
+from _hic import Timer, _bare, balanced_total, read_job, scope_of, select_chroms, weight_ignore_diags, write_result
+from _loops import local_ring, masked_oe_sums
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
+CIS_ONLY = 'the weight balances cis only: the trans boxes have no balanced share; weight=NONE reads the stored values'
+NEAR_DIAGONAL = 'the box lies within twice its side of the diagonal'
 
 
 def read_bed(path):
@@ -199,16 +210,16 @@ def mask_basis(classes, common, n_bins, step=0.01, most=6):
 
 def masked_basis(classes, cut=0.25):
     """The sentence of the main line on this data for boxes with many masked pixels (bins without a balancing weight,
-    such as blacklisted or unmappable repeats): the O/E reads only the box's other pixels; per_million, from the stored
-    values, keeps them. The cut, a quarter of the box, is a library choice: below it the unmasked part is most of the
+    such as blacklisted or unmappable repeats): the O/E and per_million (balanced values) read only the box's other
+    pixels. The cut, a quarter of the box, is a library choice: below it the unmasked part is most of the
     window. No sentence where no class reaches the cut."""
     m = classes[classes.masked_share >= cut] if 'masked_share' in classes else classes.iloc[:0]
     if not len(m):
         return ''
     parts = '; '.join(f'{r["class"]} ({r.contact}) {r.masked_share:.0%}' for _, r in m.iterrows())
     return (f'masked pixels: {parts} of the box\'s pixels have no balancing weight, so the O/E there reads only the '
-            'box\'s other pixels; per_million counts the stored values of every pixel: read it beside oe, or widen the '
-            'windows past the masked bins, before a claim about the whole window. Where the share differs between maps '
+            'box\'s other pixels, and so does per_million (balanced values); widen the windows past the masked bins '
+            'before a claim about the whole window. Where the share differs between maps '
             'they mask different pixels, and a change of oe between them compares different parts of the box; to read '
             'every map on the same pixels, call common_mask over the maps of the comparison and give its '
             'masked_bins.tsv as mask=')
@@ -231,6 +242,26 @@ def self_share_basis(classes, cut=0.5):
             'reading there' + (f'; {rest}' if rest else ''))
 
 
+def corner_basis(classes):
+    """The fact under the main line where corner pixels fell across the diagonal: per class, the pixels left out of its
+    corner blocks against those read. No sentence where none fell."""
+    c = classes[classes.n_corner_across_diagonal.gt(0)] if 'n_corner_across_diagonal' in classes else classes.iloc[:0]
+    if not len(c):
+        return ''
+    return ('corner blocks across the diagonal (mirrors of the box\'s own side, left out of oe_over_corners): '
+            + '; '.join(f'{r["class"]} {int(r.n_corner_across_diagonal):,} pixels left out, {int(r.n_corner_pixels):,} '
+                        'read' for _, r in c.iterrows()))
+
+
+def scope_basis(scope, weight):
+    """The fact under the main line when per_million reads the cis total only."""
+    if scope != 'cis':
+        return ''
+    return (f'per_million reads each box\'s balanced contacts over the map\'s balanced cis contacts: the weight {weight!r} '
+            'balances cis only (cooler balance --cis-only, or a Juicer per-chromosome vector), so the trans boxes have '
+            'no per_million and no oe')
+
+
 def end_pairs(e, chroms, sizes, notes):
     """The end pairs of ends_bp = e: chromosome_ends (cis, left x right end of one chromosome) and chromosome_ends_trans."""
     rows = []
@@ -249,7 +280,7 @@ def end_pairs(e, chroms, sizes, notes):
     return rows
 
 
-def ends_by_side(table):
+def ends_by_side(table, scope='cis_trans'):
     """The chromosome_ends_trans class pooled over every end combination (all) and for each one (left_left, left_right,
     right_right: the two windows' ends, either order), from the pair rows already measured."""
     t = table[table['class'].eq('chromosome_ends_trans')] if len(table) else table
@@ -259,7 +290,7 @@ def ends_by_side(table):
     t = t.assign(end_sides=t.name.map(side))
     parts = [class_rows(t).assign(end_sides='all')]
     parts += [class_rows(g).assign(end_sides=k) for k, g in t.groupby('end_sides', sort=True)]
-    return why_empty(pd.concat(parts, ignore_index=True))
+    return why_empty(pd.concat(parts, ignore_index=True), scope)
 
 def end_widths(e, res):
     """The widths ends_by_width.tsv and flanks_by_width.tsv read: half, the call's own and double ends_bp (flank_bp),
@@ -277,11 +308,41 @@ def on_chroms(frame, names, chroms, notes):
     return frame[off].reset_index(drop=True)
 
 
-def measure_box(r, clr, bal, raw, min_diag, col_sum, per_chrom, pooled, pooled_avg, trans_exp, total):
-    """One pair's row: observed, expected, oe, the pooled reading, the self share, stored and per_million."""
+def corners(r, clr, bal, min_diag, e_of):
+    """(O, E, pixels, pixels across the diagonal) of the box's four corner blocks: the window widened by the box's side
+    on every side (within the chromosomes), without every row and column the box takes; on one chromosome the pixels
+    under ignore_diags and those across the diagonal (mirrors of the box's own side) are left out. e_of(rows, cols)
+    gives the expected at the window's pixels (genome bin ids)."""
+    (lo1, hi1), (lo2, hi2) = clr.extent((r.chrom1, int(r.start1), int(r.end1))), clr.extent((r.chrom2, int(r.start2), int(r.end2)))
+    s1, s2 = hi1 - lo1, hi2 - lo2
+    c1, c2 = clr.extent(r.chrom1), clr.extent(r.chrom2)
+    w1 = (max(c1[0], lo1 - s1), min(c1[1], hi1 + s1))
+    w2 = (max(c2[0], lo2 - s2), min(c2[1], hi2 + s2))
+    res = int(clr.binsize)
+    span = lambda chrom, c, w: (chrom, (w[0] - c[0]) * res, min((w[1] - c[0]) * res, int(clr.chromsizes[chrom])))
+    m = np.asarray(bal.fetch(span(r.chrom1, c1, w1), span(r.chrom2, c2, w2)), float)
+    rows, cols = np.arange(*w1), np.arange(*w2)
+    inner = (lo1 - w1[0], hi1 - w1[0], lo2 - w2[0], hi2 - w2[0])
+    ring = local_ring(m.shape, inner, geometry='corners')
+    across = 0
+    if r.chrom1 == r.chrom2:
+        flipped = r.start1 > r.start2            # the box as the upper triangle: rows the earlier window
+        near = local_ring(m.shape, inner, geometry='corners', diag_offset=int(w2[0] - w1[0])) if not flipped else \
+            local_ring(m.T.shape, inner[2:] + inner[:2], geometry='corners', diag_offset=int(w1[0] - w2[0])).T
+        across = int((ring & ~near).sum())
+        ring = near & (np.abs(rows[:, None] - cols[None, :]) >= min_diag)
+    e = e_of(rows, cols)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        o, ex = masked_oe_sums(m / e, e, ring)
+    return float(o), float(ex), int((ring & np.isfinite(m) & np.isfinite(e)).sum()), across
+
+
+def measure_box(r, clr, bal, full, min_diag, col_sum, per_chrom, pooled, pooled_avg, trans_exp, total, scope):
+    """One pair's row: observed, expected, oe, the pooled reading, the self share, the corner blocks, the balanced box
+    (stored: the unmasked map's balanced values) and per_million. `full` is the map's balanced matrix without a mask."""
     a, b = (r.chrom1, int(r.start1), int(r.end1)), (r.chrom2, int(r.start2), int(r.end2))
     m = np.asarray(bal.fetch(a, b), float)
-    s = np.asarray(raw.fetch(a, b), float)
+    s = np.asarray(full.fetch(a, b), float)
     ia = np.arange(*clr.extent(a))
     jb = np.arange(*clr.extent(b))
     row = {'class': getattr(r, '_0'), 'name': r.name, 'interval': r.interval, **{c: getattr(r, c) for c in BEDPE}}
@@ -305,6 +366,9 @@ def measure_box(r, clr, bal, raw, min_diag, col_sum, per_chrom, pooled, pooled_a
         keep_p = keep & np.isfinite(e_pool)
         obs = float(m[keep].sum())
         expd = float(e[keep].sum())
+        diag_avg = (e_tab[col_sum] / e_tab['n_valid'].replace(0, np.nan))
+        e_of = lambda rows, cols: diag_avg.reindex(np.abs(rows[:, None] - cols[None, :]).ravel()).to_numpy().reshape(
+            len(rows), len(cols))
         row.update(contact='cis', separation_bp=int(abs((b[1] + b[2]) // 2 - (a[1] + a[2]) // 2)),
                    n_pixels=int(keep.sum()), n_box=int((d >= min_diag).sum()),
                    n_masked=int(((d >= min_diag) & ~np.isfinite(m)).sum()), observed=obs, expected=expd,
@@ -321,12 +385,20 @@ def measure_box(r, clr, bal, raw, min_diag, col_sum, per_chrom, pooled, pooled_a
         mean = tot / nv if nv else np.nan
         obs = float(m[keep].sum())
         expd = float(mean * keep.sum())
+        e_of = lambda rows, cols: np.full((len(rows), len(cols)), mean)
         row.update(contact='trans', separation_bp=np.nan, n_pixels=int(keep.sum()), n_box=int(m.size),
                    n_masked=int((~keep).sum()), observed=obs, expected=expd,
                    oe=obs / expd if expd > 0 else np.nan, expected_pooled=np.nan, oe_pooled=np.nan,
                    expected_self_share=obs / tot if tot > 0 else np.nan, expected_pooled_self_share=np.nan,
                    stored=float(np.nansum(s)))
+    co, ce, n_corner, across = corners(r, clr, bal, min_diag, e_of)
+    row.update(corner_observed=co, corner_expected=ce, n_corner_pixels=n_corner, n_corner_across_diagonal=across)
+    row['oe_over_corners'] = row['oe'] / (co / ce) if ce > 0 and co > 0 else np.nan
     row['per_million'] = row['stored'] / total * 1e6 if total else np.nan
+    if row['contact'] == 'trans' and scope == 'cis':
+        # a cis-only weight: the trans pixels have no balanced share, so neither O/E nor per_million is read there
+        row.update({k: np.nan for k in ('observed', 'expected', 'oe', 'expected_self_share', 'stored', 'per_million',
+                                         'corner_observed', 'corner_expected', 'oe_over_corners')})
     return row
 
 
@@ -357,7 +429,8 @@ def with_flank_strength(table):
 
 def class_rows(table):
     """Per class and contact: oe of the summed observed over the summed expected (a pileup), the median pair O/E, the
-    pooled reading, the expected-weighted self share, the summed per_million, the median flank strength."""
+    pooled reading, the expected-weighted self share, oe over the corner blocks summed over the pairs, the summed
+    per_million, the median flank strength."""
     classes = []
     for (cls, contact), g in table.groupby(['class', 'contact'], sort=False):
         expd = g.expected.sum()
@@ -367,18 +440,31 @@ def class_rows(table):
                         'oe': g.observed.sum() / expd if expd > 0 else np.nan, 'oe_median': float(g.oe.median()),
                         'oe_pooled': g.observed.sum() / g.expected_pooled.sum() if g.expected_pooled.sum() > 0 else np.nan,
                         'expected_self_share': float((g.expected_self_share * g.expected).sum() / expd) if expd > 0 else np.nan,
-                        'per_million': float(g.per_million.sum()),
+                        'oe_over_corners': (g.observed.sum() / expd) / (g.corner_observed.sum() / g.corner_expected.sum())
+                        if expd > 0 and g.corner_expected.sum() > 0 and g.corner_observed.sum() > 0 else np.nan,
+                        'n_corner_pixels': int(g.n_corner_pixels.sum()),
+                        'n_corner_across_diagonal': int(g.n_corner_across_diagonal.sum()),
+                        'per_million': float(g.per_million.sum(min_count=1)),
                         'flank_strength_median': float(g.flank_strength.median()) if g.flank_strength.notna().any()
                         else np.nan})
     return pd.DataFrame(classes)
 
 
-def why_empty(frame):
-    """oe_why_empty and oe_pooled_why_empty of a pair or class table: the pooled expected is a cis distance
-    expected; a box with no finite pixel (masked bins, or only diagonals under ignore_diags) has no O/E."""
+def why_empty(frame, scope='cis_trans'):
+    """oe_why_empty, oe_pooled_why_empty, oe_over_corners_why_empty and per_million_why_empty of a pair or class table:
+    the pooled expected is a cis distance expected; a box with no finite pixel (masked bins, or only diagonals under
+    ignore_diags) has no O/E; a box within twice its side of the diagonal can lose every corner pixel; a cis-only
+    weight gives the trans boxes no balanced share."""
     if len(frame):
         none = frame.n_pixels.eq(0)
-        frame['oe_why_empty'] = np.where(none, 'no finite pixel in the box', '')
+        cis_only = frame.contact.eq('trans') & (scope == 'cis')
+        frame['oe_why_empty'] = np.where(cis_only, CIS_ONLY, np.where(none, 'no finite pixel in the box', ''))
+        frame['per_million_why_empty'] = np.where(cis_only, CIS_ONLY, '')
+        no_corner = frame.n_corner_pixels.eq(0)
+        frame['oe_over_corners_why_empty'] = np.where(
+            cis_only, CIS_ONLY, np.where(none, 'no finite pixel in the box', np.where(
+                no_corner & frame.n_corner_across_diagonal.gt(0), NEAR_DIAGONAL,
+                np.where(no_corner, 'no finite pixel in the corner blocks (masked bins, the chromosome\'s end)', ''))))
         frame['oe_pooled_why_empty'] = np.where(frame.contact.eq('trans'), 'trans: the pooled expected is a cis distance '
                                                 'expected', np.where(none, 'no finite pixel in the box', ''))
         if 'flank_strength_median' in frame:
@@ -429,16 +515,13 @@ def main():
         et = et.rename(columns={col_sum: 'sum_', 'n_valid': 'n_'})
         for r in et.itertuples(index=False):
             trans_exp[frozenset((r.region1, r.region2))] = (float(r.sum_), float(r.n_))
-    # whole-map scaling: stored values with both bins on the chosen chromosomes
-    bins = clr.bins()[['chrom']][:]
-    ok_bin = bins.chrom.astype(str).isin(chroms).to_numpy()
-    total, n = 0.0, int(clr.info['nnz'])
-    for lo in range(0, n, 20_000_000):
-        px = clr.pixels()[lo:min(n, lo + 20_000_000)]
-        total += float(px['count'][ok_bin[px.bin1_id.to_numpy()] & ok_bin[px.bin2_id.to_numpy()]].sum())
+    # whole-map scaling: the balanced contacts with both bins on the chosen chromosomes, cis and trans, or cis only
+    # when the weight balances cis only (the stored values with weight NONE)
+    scope = scope_of(clr, weight)
+    total = balanced_total(clr, chroms, weight, scope)
     bal = clr.matrix(balance=weight if weight else False)
-    raw = clr.matrix(balance=False)
-    box = lambda r: measure_box(r, clr, bal, raw, min_diag, col_sum, per_chrom, pooled, pooled_avg, trans_exp, total)
+    box = lambda r: measure_box(r, clr, bal, bal, min_diag, col_sum, per_chrom, pooled, pooled_avg, trans_exp, total,
+                                scope)
     table = pd.DataFrame([box(r) for r in pairs.itertuples(index=False)])
 
     flanks = with_flank_strength(table)
@@ -446,7 +529,7 @@ def main():
     # cells empty by definition say why, so a reading empty there is not read as none found: the pooled expected
     # is a cis distance expected; a box with no finite pixel (masked bins, or only diagonals under ignore_diags) has no O/E
     for frame in (table, classes):
-        why_empty(frame)
+        why_empty(frame, scope)
     # with a mask (common_mask over the maps of a comparison): every box again with the mask's bins left out too, the
     # expected still this map's own; both written, the own pixels the main reading (which set a change rests on
     # depends on the maps, so neither is fixed for a comparison)
@@ -454,10 +537,10 @@ def main():
     if job['inputs'].get('mask'):
         bad = read_mask(job['inputs']['mask'], clr)
         masked_bal = Masked(bal, clr, bad)
-        common = pd.DataFrame([measure_box(r, clr, masked_bal, raw, min_diag, col_sum, per_chrom, pooled, pooled_avg,
-                                           trans_exp, total) for r in pairs.itertuples(index=False)])
+        common = pd.DataFrame([measure_box(r, clr, masked_bal, bal, min_diag, col_sum, per_chrom, pooled, pooled_avg,
+                                           trans_exp, total, scope) for r in pairs.itertuples(index=False)])
         with_flank_strength(common)
-        common = why_empty(class_rows(common))
+        common = why_empty(class_rows(common), scope)
         classes = classes.merge(common[['class', 'contact', 'oe', 'masked_share']].rename(
             columns={'oe': 'oe_common_mask', 'masked_share': 'masked_share_common_mask'}), on=['class', 'contact'], how='left')
         by_mask = pd.concat([classes.drop(columns=['oe_common_mask', 'masked_share_common_mask']).assign(mask='each'),
@@ -477,10 +560,10 @@ def main():
                 boxes = pd.DataFrame([box(r) for r in ends.itertuples(index=False)]).assign(flank_strength=np.nan)
                 parts.append(class_rows(boxes).assign(ends_bp=e))
         if parts:
-            by_width = why_empty(pd.concat(parts, ignore_index=True))
+            by_width = why_empty(pd.concat(parts, ignore_index=True), scope)
     # the end windows between chromosomes by end combination (readings.across at all): a reference may read one side
     # only, a choice the data do not settle, and the combinations can move different ways between maps
-    by_side = ends_by_side(table)
+    by_side = ends_by_side(table, scope)
     # the flanked classes at half and double flank_bp too (readings.across over flank_bp): flanks on the scale of the
     # block read across it, wider ones reach into the neighbouring chromatin, a choice the data do not settle
     flanks_by_width = pd.DataFrame()
@@ -497,7 +580,7 @@ def main():
                 at = on_chroms(pd.DataFrame(rows), list(clr.chromnames), chroms, [])
                 boxes = pd.DataFrame([box(r) for r in at.itertuples(index=False)])
                 with_flank_strength(boxes)
-                parts.append(why_empty(class_rows(boxes)).assign(flank_bp=e))
+                parts.append(why_empty(class_rows(boxes), scope).assign(flank_bp=e))
         flanks_by_width = pd.concat(parts, ignore_index=True)
         basis_flanks = flank_basis(table, end_widths(w, res), w)
     tables = {}
@@ -510,9 +593,9 @@ def main():
         frame.to_csv(path, sep='\t', index=False, float_format='%.10g')
         tables[name] = path
     facts = dict(bin_size=res, chroms=chroms, weight=weight or 'NONE', min_diag=min_diag, n_pairs=len(table),
-                 on_these_data=[t for t in (basis_mask or masked_basis(classes), self_share_basis(classes), basis_flanks)
-                                if t],
-                 total_stored=total, seconds=timer.seconds(),
+                 on_these_data=[t for t in (basis_mask or masked_basis(classes), self_share_basis(classes), basis_flanks,
+                                            corner_basis(classes), scope_basis(scope, weight)) if t],
+                 per_million_total=total, per_million_scope=scope, seconds=timer.seconds(),
                  tool=f'cooltools {cooltools.__version__} expected_cis (view chromosomes, unsmoothed) / expected_trans, '
                       'cooler matrix fetch')
     write_result(job, tables=tables, facts=facts, notes=notes)

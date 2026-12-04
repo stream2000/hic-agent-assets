@@ -1,3 +1,3 @@
-class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	per_million	flank_strength_median	oe_why_empty	oe_pooled_why_empty	flank_strength_why_empty	oe_common_mask	masked_share_common_mask
-cis_pair	cis	1	20	0	1.013401207	1.013401207	1.013453113	0.2043255741	6019.563582					1.047730186	0.4
-trans_pair	trans	1	16	0	1.112775146	1.112775146		0.01978266927	1723.3428			trans: the pooled expected is a cis distance expected		1.281694065	0.4375
+class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	oe_over_corners	n_corner_pixels	n_corner_across_diagonal	per_million	flank_strength_median	oe_why_empty	per_million_why_empty	oe_over_corners_why_empty	oe_pooled_why_empty	flank_strength_why_empty	oe_common_mask	masked_share_common_mask
+cis_pair	cis	1	20	0	1.013401207	1.013401207	1.013453113	0.2043255741	1.071713187	40	0	6019.563582							1.047730186	0.4
+trans_pair	trans	1	16	0	1.112775146	1.112775146		0.01978266927	1.059701493	48	0	1723.3428					trans: the pooled expected is a cis distance expected		1.281694065	0.4375

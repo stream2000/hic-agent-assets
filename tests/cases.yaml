@@ -1602,6 +1602,16 @@
   inputs: {map: '@data/region_pairs/map.cool::/', pairs: '@data/region_pairs/pairs.bedpe', mask: '@data/region_pairs/mask2.tsv'}
   raises: ValueError
   reference: references/check_region_pairs.py
+- id: region_pairs/corners
+  measure: region_pair_contacts
+  params: {resolution: 1000, chroms: all, ignore_diags: 2}
+  inputs: {map: '@data/region_pairs/map.cool::/', pairs: '@data/region_pairs/near.bedpe'}
+  reference: references/check_region_pairs.py
+- id: region_pairs/cis-only-weight
+  measure: region_pair_contacts
+  params: {resolution: 1000, chroms: all, ignore_diags: 2}
+  inputs: {map: '@data/region_pairs/cisonly.cool::/', pairs: '@data/region_pairs/pairs.bedpe'}
+  reference: references/check_region_pairs.py
 - id: region_pairs/wide
   measure: region_pair_contacts
   params: {resolution: 1000, chroms: all, ignore_diags: 2, ends_bp: 10000}

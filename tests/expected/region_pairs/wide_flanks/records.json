@@ -52,6 +52,47 @@
     "",
     ""
    ],
+   "differs_by": "background (the corner blocks around the box, or the distance expected)",
+   "name": "oe_over_corners",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class=blk:core,contact=cis",
+     1.105016892
+    ],
+    [
+     "class=blk:left_flank,contact=cis",
+     1.003220752
+    ],
+    [
+     "class=blk:right_flank,contact=cis",
+     0.9124069911
+    ],
+    [
+     "class=blk:across_flanks,contact=cis",
+     0.9677924499
+    ],
+    [
+     "class=blk:core_to_left_flank,contact=cis",
+     1.0953221
+    ],
+    [
+     "class=blk:core_to_right_flank,contact=cis",
+     0.9083467432
+    ]
+   ]
+  },
+  {
+   "base": "oe",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
    "differs_by": "normalization (own distance expected or whole map)",
    "name": "per_million",
    "other_sign": [],

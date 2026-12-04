@@ -1,5 +1,5 @@
-class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	per_million	flank_strength_median	end_sides	oe_why_empty	oe_pooled_why_empty	flank_strength_why_empty
-chromosome_ends_trans	trans	4	400	0	0.9974226804	0.9880189468		0.1108247423	38617.44217		all		trans: the pooled expected is a cis distance expected	
-chromosome_ends_trans	trans	1	100	0	0.9804959599	0.9804959599		0.1089439955	9490.521615		left_left		trans: the pooled expected is a cis distance expected	
-chromosome_ends_trans	trans	2	200	0	1.006826414	1.006826414		0.1118696016	19490.76434		left_right		trans: the pooled expected is a cis distance expected	
-chromosome_ends_trans	trans	1	100	0	0.9955419337	0.9955419337		0.1106157704	9636.156217		right_right		trans: the pooled expected is a cis distance expected	
+class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	oe_over_corners	n_corner_pixels	n_corner_across_diagonal	per_million	flank_strength_median	end_sides	oe_why_empty	per_million_why_empty	oe_over_corners_why_empty	oe_pooled_why_empty	flank_strength_why_empty
+chromosome_ends_trans	trans	4	400	0	0.9974226804	0.9880189468		0.1108247423	1.004419192	400	0	38617.44217		all				trans: the pooled expected is a cis distance expected	
+chromosome_ends_trans	trans	1	100	0	0.9804959599	0.9804959599		0.1089439955	0.9873737374	100	0	9490.521615		left_left				trans: the pooled expected is a cis distance expected	
+chromosome_ends_trans	trans	2	200	0	1.006826414	1.006826414		0.1118696016	1.013888889	200	0	19490.76434		left_right				trans: the pooled expected is a cis distance expected	
+chromosome_ends_trans	trans	1	100	0	0.9955419337	0.9955419337		0.1106157704	1.002525253	100	0	9636.156217		right_right				trans: the pooled expected is a cis distance expected	

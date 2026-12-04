@@ -9,8 +9,9 @@
  "on_these_data": [
   "mask given (3 bins): the O/E under this map's own pixels (oe, the main) and under the pixels every map of the mask's call has (oe_common_mask): trans_pair (trans): masked 0% own, 44% common; oe 1.11 own, 1.28 common; cis_pair (cis): masked 0% own, 40% common; oe 1.01 own, 1.05 common. A change between maps read on each map's own pixels also compares pixels one map masks and another reads: where the change differs between oe and oe_common_mask (by_mask.tsv), it rests on those pixels; give the change under both"
  ],
- "seconds": 0.56,
+ "per_million_scope": "cis_trans",
+ "per_million_total": 41199.0,
+ "seconds": 0.67,
  "tool": "cooltools 0.7.0 expected_cis (view chromosomes, unsmoothed) / expected_trans, cooler matrix fetch",
- "total_stored": 41199.0,
  "weight": "weight"
 }
