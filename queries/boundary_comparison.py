@@ -176,7 +176,7 @@ def run(hic, ds, params, folder):
         'reference_boundaries', ds, samples=ref_s, resolution=res, window=window, chroms=params['chroms'],
         label='reference')))
     # the readings at fixed positions are read at full depth (no depth_draws): the positions are fixed, so the calls'
-    # growth with depth does not enter them; the count, consensus, callers and the whole-track variance are drawn
+    # growth with depth does not enter them; the count, consensus, callers and the whole-track spread are drawn
     results['depth'] = _check(hic, 'boundary_insulation_change', timed('boundary_insulation_change', lambda: hic.measure(
         'boundary_insulation_change', ds, samples=samples + base_s, tracks=tracks, boundaries=results['reference_set'],
         reference_condition=ref, split_at=params['split_at'], **({'baseline_condition': base} if base else {}),
@@ -304,7 +304,7 @@ def _values(hic, ds, params, folder, results, samples, ref, cond, others, calls,
     table = {s.name: {'sample': s.name, 'condition': s.condition, 'unit': s.unit, 'pair_with': s.pair_with or ''}
              for s in samples}
     for key, cols in (('depth', ('median_depth', 'held_out_median_depth', 'n_positions')),
-                      ('variance', ('variance',)), ('count', ('n_boundaries_shared_cutoff', 'n_boundaries', 'boundaries_per_mb', 'evaluable_mb'))):
+                      ('variance', ('residual_iqr', 'iqr', 'variance')), ('count', ('n_boundaries_shared_cutoff', 'n_boundaries', 'boundaries_per_mb', 'evaluable_mb'))):
         for row in results[key].values():
             if row.get('sample') in table:
                 for c in cols:
@@ -373,8 +373,10 @@ METRICS = [
                               'reference map called, read on every other map; the mean over callers [selection-free]'),
     ('median_depth', 'insulation depth at the reference condition\'s pooled boundary set [favours the reference: its '
                      'maps made the set]'),
-    ('variance', 'variance of the insulation track, all chosen chromosomes (domain-scale contrast)'),
-    ('variance' + EQUAL, 'the same on maps drawn to equal depth (noise adds variance, so the full-depth variance moves with depth)'),
+    ('residual_iqr', 'interquartile range of the insulation track after its 2 Mb running mean is taken out, all chosen '
+                     'chromosomes (domain-scale contrast of the whole track)'),
+    ('residual_iqr' + EQUAL, 'the same on maps drawn to equal depth (noise adds spread, so the full-depth value moves '
+                             'with depth)'),
     ('n_boundaries_shared_cutoff', 'insulation boundaries each map has at one strength cutoff for every map (the '
                                    'reference maps\' mean Li cutoff)'),
     ('n_boundaries_shared_cutoff' + EQUAL, 'the same on maps drawn to equal depth (counts rise with depth)'),
@@ -482,9 +484,10 @@ def _signed(x):
     return ('+' if v > 0 else '') + _fmt(v)
 
 
-# A20: the depth at fixed boundaries and the insulation variance are two ways to read insulation strength: the page
+# the depth at fixed boundaries and the spread of the whole track are two ways to read insulation strength: the page
 # declares them as a fork, which opens where their test's directions differ.
 FLIP_CHOICE = 'where the track is read (the dips at fixed boundaries or the whole track)'
+SPREAD = 'whole-track spread (interquartile range after the 2 Mb running mean)'
 
 
 def _effect(c, cond):
@@ -497,7 +500,7 @@ def _design_line(comparisons, rows, ref, cond):
     comparison (every comparison of this call has the same design)."""
     units = {c: len({r['unit'] for r in rows if r['condition'] == c}) for c in (ref, cond)}
     r = {}
-    for key in ('held_out_median_depth', 'variance', 'n_boundaries_shared_cutoff'):
+    for key in ('held_out_median_depth', 'residual_iqr', 'n_boundaries_shared_cutoff'):
         r = _prim(comparisons.get(key), cond)
         if r:
             break
@@ -712,8 +715,11 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
     # insulation_strength (fixed positions: full depth)
     sec = f'insulation_strength ({cond} minus {ref})'
     one_ref = len({r['unit'] for r in rows if r['condition'] == ref}) < 2
-    labels = {'held_out_median_depth': 'depth at fixed boundaries (held out, full depth)',
+    labels = {'held_out_median_depth': 'depth at fixed boundaries (centre value, held out, full depth)',
               'median_depth': f'depth at the {ref} pooled set, full depth'}
+    # where the positions come from: the main row reads boundaries the reference maps called
+    where = (f'positions: {ref}\'s own calls, read on that same map for {ref} (self-selected: it favours {ref})'
+             if one_ref else f'positions: the boundaries each {ref} map called, each read on the other maps')
     base = _sign(_prim(comparisons.get('held_out_median_depth'), cond).get('effect'))
     depth_keys = []
     for k, label in labels.items():
@@ -723,33 +729,36 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
         s = _sign(_prim(c, cond).get('effect'))
         fact = (f'opposite sign to {labels["held_out_median_depth"]}' if k != 'held_out_median_depth' and s is not None
                 and base is not None and s != base else '')
-        extra = (f'not selection-free: {ref} has one unit, read at its own calls'
-                 if k == 'held_out_median_depth' and one_ref else '')
+        extra = (f'{where}; the centre value moves with the local dip (held_out_median_local_depth) and can '
+                 'differ from it about twofold in size' if k == 'held_out_median_depth' else '')
         depth_keys.append(add(sec, label, _effect(c, cond), '; '.join(x for x in (_p_text(c, cond), fact, extra) if x),
                               key=f'strength:{k}', conclusion=_direction(c, cond)))
     if len(depth_keys) > 1:
         F.append(hicpage.fork('depth at fixed boundaries, by boundary set', depth_keys,
                               choose_by=f'the held-out set is selection-free, the {ref} pooled set was selected on the '
                                         f'{ref} maps'))
-    c_v = comparisons.get('variance' + suffix)
+    c_v = comparisons.get('residual_iqr' + suffix)
     var_keys = []
     if c_v is not None:
-        var_keys.append(add(sec, f'insulation variance{tag}', _effect(c_v, cond), _p_text(c_v, cond),
-                            key='strength:variance', conclusion=_direction(c_v, cond)))
-        if eq_on and comparisons.get('variance') is not None:
-            c_f = comparisons['variance']
+        var_keys.append(add(sec, f'{SPREAD}{tag}', _effect(c_v, cond), _p_text(c_v, cond),
+                            key='strength:spread', conclusion=_direction(c_v, cond)))
+        if eq_on and comparisons.get('residual_iqr') is not None:
+            c_f = comparisons['residual_iqr']
             a, b = _sign(_prim(c_v, cond).get('effect')), _sign(_prim(c_f, cond).get('effect'))
-            var_keys.append(add(sec, 'insulation variance, full depth', _effect(c_f, cond),
-                                '; '.join(x for x in (_p_text(c_f, cond), 'opposite sign to the equal-depth variance'
+            var_keys.append(add(sec, f'{SPREAD}, full depth', _effect(c_f, cond),
+                                '; '.join(x for x in (_p_text(c_f, cond), 'opposite sign to the equal-depth spread'
                                                       if a is not None and b is not None and a != b else '') if x),
-                                key='strength:variance full', conclusion=_direction(c_f, cond)))
-            F.append(hicpage.fork('insulation variance, by depth', var_keys,
-                                  choose_by='the full-depth variance follows depth'))
+                                key='strength:spread full', conclusion=_direction(c_f, cond)))
+            F.append(hicpage.fork('whole-track spread, by depth', var_keys,
+                                  choose_by='noise adds spread, so the full-depth value follows depth'))
     if depth_keys and var_keys:
         F.append(hicpage.fork(f'insulation strength, by {FLIP_CHOICE}', [depth_keys[0], var_keys[0]],
-                              choose_by='the variance reads the whole track, the depth the dips at boundaries: give '
-                                        'the one the question asks for and say why, or both where it does not settle '
-                                        'it'))
+                              choose_by='the depth reads the dips at the fixed boundaries (how much of these '
+                                        'boundaries is left); the spread reads the domain-scale contrast of the whole '
+                                        'track (how much of it is left anywhere), with variation slower than 2 Mb '
+                                        'taken out: boundaries that move or appear enter the spread and not the '
+                                        f'depth. With one {ref} map the depth is read at that map\'s own calls, which '
+                                        f'favour {ref}; the spread chooses no positions, so no selection enters it'))
 
     # lost_or_recovered: per boundary of the reference's fixed set, how much of the dip the condition keeps (main), the
     # same with one rising flank, whether the condition still calls them (consensus), and the test per boundary
@@ -1072,7 +1081,8 @@ def _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, 
 
     L += ['## Per sample', '', f'Per-sample values table: {folder}/values.tsv', '']
     vcols = [c for c in ['sample', 'condition', 'unit', 'held_out_median_depth', 'held_out_median_depth' + EQUAL,
-                         'median_depth', 'median_depth' + EQUAL, 'variance', 'variance' + EQUAL,
+                         'median_depth', 'median_depth' + EQUAL, 'residual_iqr', 'residual_iqr' + EQUAL, 'iqr',
+                         'variance',
                          'n_boundaries_shared_cutoff', 'n_boundaries_shared_cutoff' + EQUAL, 'n_boundaries',
                          'dihmm_gap_boundaries'] if any(c in r for r in rows)]
     L += _md_table(rows, vcols) + ['']

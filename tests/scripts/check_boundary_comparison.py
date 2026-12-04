@@ -181,7 +181,8 @@ def measure(name, ds, **kw):
     if name == 'boundary_per_boundary_change':
         return Result(name, PB, {'group': Job('group', {'boundaries': root / 'pb.tsv'})})
     if name == 'insulation_variance':
-        return Result(name, [{**per[k], 'variance': 0.2, 'variance_equal_depth': 0.18} for k in per], {})
+        return Result(name, [{**per[k], 'residual_iqr': 0.2, 'residual_iqr_equal_depth': 0.18, 'iqr': 0.3,
+                              'variance': 0.05} for k in per], {})
     if name == 'boundary_count_change':
         rows = [{**per[k], 'n_boundaries': 1000, 'n_boundaries_shared_cutoff': COUNT[k],
                  'n_boundaries_shared_cutoff_equal_depth': COUNT[k] - 20, 'evaluable_mb': 2000, 'window_bp': 500000}
@@ -269,8 +270,12 @@ assert by_label['non-differential against two maps of one condition']['value'] =
 
 # insulation strength at fixed positions: full depth only (no draws passed); the pooled set says its other sign
 held = by_key['strength:held_out_median_depth']
-assert (held['value'], held['basis']) == ('-0.125', 'p 0.5'), held
+assert held['value'] == '-0.125' and held['basis'].startswith('p 0.5; positions: the boundaries each ctrl map'), held
 assert 'opposite sign' in by_key['strength:median_depth']['basis']
+# beside it the whole-track spread (equal depth, full depth beside); the reading group says the spread chooses no
+# positions; iqr and variance stay in values.tsv only
+assert {'strength:spread', 'strength:spread full'} <= set(by_key), sorted(by_key)
+assert 'no selection enters it' in fork_by[f'insulation strength, by {bc.FLIP_CHOICE}']['choose_by']
 assert 'depth_draws' not in kws['boundary_insulation_change'] and 'depth_draws' not in kws['boundary_per_boundary_change']
 assert kws['boundary_count_change']['depth_draws'] == 1 and kws['boundary_count_change']['shared_cutoff'] == 0.2
 
@@ -293,6 +298,7 @@ assert set(called) >= {'insulation_track', 'dihmm_domains', 'boundary_consensus_
                        'boundary_count_change', 'tadcompare_boundary_classes'}, called
 values = list(csv.DictReader(open(folder / 'values.tsv'), delimiter='\t'))
 assert {r['sample']: float(r['held_out_median_depth']) for r in values}['t1'] == 0.9 - 0.1
+assert {'residual_iqr', 'iqr', 'variance'} <= set(values[0]), values[0]
 # order: TADCompare and the insulation readings before DI-HMM and the consensus; a partial REPORT is left before DI-HMM
 # starts, with the strength readings, the consensus row still to run and no sharing yet
 order = [n for n in called if n in ('tadcompare_boundary_classes', 'boundary_insulation_change', 'dihmm_domains',

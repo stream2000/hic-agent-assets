@@ -698,6 +698,11 @@
   measure: insulation_variance
   inputs: {track: '@data/insulation_variance_evaluable/track.tsv'}
   reference: references/check_insulation_variance_evaluable.py
+- id: insulation_variance_evaluable/slow
+  measure: insulation_variance
+  params: {slow_window: 40000}
+  inputs: {track: '@data/insulation_variance_evaluable/slow.tsv'}
+  reference: references/check_insulation_variance_evaluable.py
 
 # interval_marks: references/check_interval_marks.py
 - id: interval_marks/a

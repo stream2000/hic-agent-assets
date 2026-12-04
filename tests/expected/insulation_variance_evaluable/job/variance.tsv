@@ -1,2 +1,2 @@
-window_bp	n_evaluable	mean	variance	sd
-10000	360	0.007685445227	0.03971226601	0.1992793668
+window_bp	slow_window_bp	n_evaluable	mean	residual_iqr	n_residual	iqr	variance	sd
+10000	2001000	360	0.007685445227		0	0.2692047064	0.03971226601	0.1992793668

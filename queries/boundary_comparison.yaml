@@ -5,14 +5,14 @@ question: 'How TAD boundaries differ between two conditions end to end: shared a
 not_for: 'Contacts inside or between domains, per-domain change and links to genes: domain_strength, adjacent_domain_contacts, object_change, genes_near_boundaries.'
 says: >-
   Compares domain boundaries of a condition with a reference condition on one bin layer and one insulation square,
-  with the counts, the consensus, the callers, the change classes and the whole-track variance at equal depth beside
+  with the counts, the consensus, the callers, the change classes and the whole-track spread at equal depth beside
   full depth when the maps differ in depth, and the readings at fixed positions at full depth. It counts consensus boundaries
   shared and specific to each condition under two callers (insulation and Dixon's DI-HMM), classifies how boundaries
   change between the two conditions' pooled maps (TADCompare: non-differential, shifted, merged, split, strength
   changed, complex), reads insulation depth at fixed boundaries (held out, and the reference's pooled set) with the
   design's test, which and how many of the reference's boundaries are lost or recovered (per boundary, split by the
   share of the dip kept, beside whether the condition still calls them and the test per boundary), and the
-  genome-wide domain contrast (insulation variance, boundary counts at one strength cutoff). Its page
+  genome-wide domain contrast (the spread of the insulation track, boundary counts at one strength cutoff). Its page
   gives each section's readings side by side, the gates its steps found, and a fork where readings of one thing
   declared as its readings reach different conclusions.
 read_first:
@@ -26,10 +26,10 @@ readings_by_section:             # per section of the query's page (the section 
       - {step: consensus, table: pairs, where: {caller: insulation}, column: matched_A_in_B, also: [only_A, only_B, matched_B_in_A], answers: 'which class is largest (shared, or specific to one condition), per caller: written as the largest with the next one (shared n1, then n2), so the gap shows; each direction finds its own neighbours within the tolerance, so the three are not exclusive classes', differs_by: 'boundary caller'}
       - {step: consensus, table: pairs, where: {caller: insulation}, column: only_lost_A_minus_only_lost_B, also: [only_A_lost_in_B, only_A_weakened_in_B, only_A_kept_in_B, only_B_lost_in_A, only_B_weakened_in_A, only_B_kept_in_A], answers: 'the specific boundaries split by the other condition''s dip there (its local dip as a share of the own, at the cuts of split_at): how many are lost in the other condition, weakened and kept, in the unit of the specific count; the matched boundaries and the held-out calls give its floor', differs_by: 'what counts as specific (not called by the other condition, or its dip under the low cut)'}
   insulation_strength:
-    main: {step: depth, column: held_out_median_depth, answers: 'insulation depth at fixed boundaries another reference map called (held out), at full depth (the positions are fixed, so calls growing with depth do not enter): a change of boundary strength free of selecting the set on the same map'}
+    main: {step: depth, column: held_out_median_depth, answers: 'how much of these boundaries is left: insulation depth (the centre value, -log2 score against the chromosome mean) at fixed boundaries another reference map called (held out), at full depth (the positions are fixed, so calls growing with depth do not enter): a change of boundary strength free of selecting the set on the same map. With one reference map it is read at that map''s own calls and favours the reference; the result row says where its positions came from. The local dip at the same positions (held_out_median_local_depth) moves the same way and can differ from it about twofold in size'}
     beside:
       - {step: depth, column: median_depth, answers: 'depth at the reference''s pooled boundary set (selected on the reference)', differs_by: 'held-out or selected set'}
-      - {step: variance, column: variance_equal_depth, answers: 'the variance of the whole insulation track (the genome-wide domain contrast), at equal depth: it reads the track, not the dips at boundaries, so it can order conditions differently from the depth at fixed boundaries', differs_by: 'where the track is read'}
+      - {step: variance, column: residual_iqr_equal_depth, answers: 'how much domain-scale contrast is left anywhere on the track: the interquartile range of the whole insulation track after its 2 Mb running mean is taken out, at equal depth. It reads boundaries that moved or appeared as well as these, and chooses no positions, so no map is favoured by having chosen them; it can order conditions differently from the depth at fixed boundaries. The interquartile range without the running mean and the variance are in values.tsv (iqr, variance)', differs_by: 'where the track is read'}
   lost_or_recovered:
     main: {step: depth, table: recovery, where: {role: main}, column: share_not_recovered, also: [share_partly_recovered, share_recovered, share_under_third_reference_replicate], answers: 'per held-out boundary of the reference, the condition''s dip (or, with baseline, its gain from the baseline) as a share of the reference''s, split at split_at: how many of the reference''s boundaries are lost, partly kept and kept, with the chromosome-block interval and one reference sample against its others as the floor'}
     beside:
@@ -56,8 +56,8 @@ steps:
   - reference_boundaries of the reference condition's pooled map (the fixed boundary set)
   - boundary_insulation_change at that set and held out (each reference map's calls read on every other map), at full depth (fixed positions), with the per-boundary split at split_at (from the baseline condition's maps when baseline is given)
   - boundary_per_boundary_change at that set with the design's test (paired sign flip or rank sum over units, BH), at full depth
-  - insulation_variance of every sample, and boundary_count_change at one strength cutoff for every map (the reference maps' mean Li cutoff, shared_cutoff), at full and equal depth
-  - compare (condition vs reference; units, strata and registered pairs from the registry) on the held-out and fixed-set depth, the insulation variance and the boundary count, each at both depths; the other conditions against the reference the same way; then a partial query report (every part but sharing)
+  - insulation_variance (the spread of the track) of every sample, and boundary_count_change at one strength cutoff for every map (the reference maps' mean Li cutoff, shared_cutoff), at full and equal depth
+  - compare (condition vs reference; units, strata and registered pairs from the registry) on the held-out and fixed-set depth, the spread of the insulation track and the boundary count, each at both depths; the other conditions against the reference the same way; then a partial query report (every part but sharing)
   - dihmm_domains of the same samples on the same layer (Dixon et al. 2012; callers=insulation drops it)
   - boundary_consensus_retention of all conditions (insulation calls, and the DI-HMM calls as calls=; replicate consensus, shared and specific in both directions, circular-shift null, held-out check of one-type calls; equal depth beside full depth)
   - with tadcompare=pooled+units (the default), tadcompare_boundary_classes on up to three map pairs across the condition and the reference (registered pairs, else maps of one unit or donor, else by name order; the reference map is matrix 1) and up to three pairs of maps of different units within each of the two; then the full REPORT
@@ -97,7 +97,7 @@ parameters:
     choices: [auto, none]
     level: convention
     source: 'auto: when the compared maps differ in cis contacts, every step is redone with every map drawn per chromosome to the lowest cis contacts among them (one draw, seed 0; Yardimci et al. 2019 Genome Biol 20:57; TAD-call reproducibility grows with reads for every caller, Forcato et al. 2017 Nat Methods 14:679), beside the full-depth reading'
-    alternatives: {none: 'full depth only (each measure''s own default): faster; counts, variance and per-boundary lists then carry no equal-depth reading'}
+    alternatives: {none: 'full depth only (each measure''s own default): faster; counts, spread and per-boundary lists then carry no equal-depth reading'}
   baseline: {default: null, level: question, source: 'the condition a recovery is counted from (an earlier time point, a depleted state; a third condition, not the reference or the condition): its maps join the per-boundary split only (boundary_insulation_change baseline_condition), which then reads the condition''s gain from the baseline as a share of the reference''s; null reads the end point (the condition''s dip as a share of the reference''s). Its maps must be at the layer and among samples= when samples are given'}
   split_at:
     default: '1/3,2/3'
@@ -115,5 +115,5 @@ sources:
   - Cresswell K.G. and Dozmorov M.G. 2020, Front Genet 11:158 (TADCompare)
   - Zufferey M. et al. 2018, Genome Biol 19:217 (callers and resolutions; matching radius)
   - Yardimci G.G. et al. 2019, Genome Biol 20:57; Forcato M. et al. 2017, Nat Methods 14:679 (depth before comparing maps)
-  - Gibcus J.H. et al. 2018, Science 359:eaao6135 (insulation variance)
+  - Gibcus J.H. et al. 2018, Science 359:eaao6135 (insulation variance); Giorgetti L. et al. 2016, Nature 535:575-579 (interquartile range of the insulation track)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation)
