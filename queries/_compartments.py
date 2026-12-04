@@ -429,7 +429,7 @@ def direction_records(s, section):
     R.append(hicpage.reading('switch direction, large changes', large, what, section=section, table=table,
                              key='switching:direction large', conclusion=large_side or ''))
     return R, [hicpage.fork('every sign change of the condition means, or the large changes',
-                            ['switching:direction', 'switching:direction large'], key='switching:large changes',
+                            ['switching:direction', 'switching:direction large'],
                             choose_by='small sign changes near E1 0 can lean one way from a drift every replicate '
                                       'shares; a magnitude cut removes it, and its cut is data-relative, no general '
                                       'unit')]
@@ -819,10 +819,10 @@ def corners_records(s, comparisons, sec, R):
     by = 'corners chosen on the map read, or on the other half of its reads'
     found, evidence = heldout_evidence(s)
     if found == sh:
-        return [hicpage.fork(by, keys, status='settled', chosen=f'held-out ({sh})', key='segregation:corners chosen',
+        return [hicpage.fork(by, keys, status='settled', chosen=f'held-out ({sh})',
                              why=f'own E1 and held-out corners give opposite signs, so the own-E1 direction (the '
                                  f'corners following each map\'s own noise) is not read; {evidence}')]
-    return [hicpage.fork(by, keys, status='settled', chosen='no difference', key='segregation:corners chosen',
+    return [hicpage.fork(by, keys, status='settled', chosen='no difference',
                          why=f'own E1 and held-out corners give opposite signs, so the own-E1 direction (the corners '
                              f'following each map\'s own noise) is not read, and the held-out direction has no '
                              f'evidence of its own ({evidence}): the change lies between the held-out (diluted) and the '

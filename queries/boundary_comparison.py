@@ -559,8 +559,8 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
             k_full = add(sec, 'shared and specific, insulation, full depth', _counts_value(full, ref, cond), basis,
                          key='sharing:insulation full', conclusion=said)
             F.append(hicpage.fork('which condition has more specific boundaries, by depth', [k_main, k_full],
-                                  choose_by='calls grow with depth: the equal-depth counts are the ones free of it',
-                                  key='sharing:depth'))
+                                  choose_by='calls grow with depth: the equal-depth counts are the ones free of it'))
+        by_caller = [k_main]
         for caller in sorted({r.get('caller') for r in cons} - {'insulation'}):
             r2, f2 = _cons_pick(cons, caller, ref, cond)
             x = _cons_line(r2, f2, ref, cond, suffix)
@@ -569,10 +569,11 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
             basis, said = _share_basis(r2, f2, ref, cond, suffix)
             k2 = add(sec, f'shared and specific, {caller_name.get(caller, caller)}{tag}', _counts_value(x, ref, cond),
                      basis, key=f'sharing:{caller}', conclusion=said)
-            F.append(hicpage.fork('which condition has more specific boundaries, by caller', [k_main, k2],
-                                  choose_by='two callers read boundaries differently (insulation minima, or DI-HMM '
-                                            'domain starts): give the counts with the caller',
-                                  key=f'sharing:caller {caller}'))
+            by_caller.append(k2)
+        if len(by_caller) > 1:
+            F.append(hicpage.fork('which condition has more specific boundaries, by caller', by_caller,
+                                  choose_by='callers read boundaries differently (insulation minima, or DI-HMM '
+                                            'domain starts): give the counts with the caller'))
         held = [(ref, main.get('heldout_ref')), (cond, main.get('heldout_cond'))]
         if any(v is not None for _, v in held):
             weak = [side for side, v in held if v is not None and v <= 0]
@@ -641,7 +642,7 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
     if len(depth_keys) > 1:
         F.append(hicpage.fork('depth at fixed boundaries, by boundary set and depth', depth_keys,
                               choose_by=f'the held-out set is selection-free, the {ref} pooled set was selected on the '
-                                        f'{ref} maps; calls and dips grow with depth', key='strength:depth readings'))
+                                        f'{ref} maps; calls and dips grow with depth'))
     for label, value in _recovery_rows(results['depth'], cond, ref):
         add(sec, label, value, 'the threshold and the flank rule are not set by the data: give the split with both')
     c_v = comparisons.get('variance' + suffix)
@@ -657,12 +658,12 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
                                                       if a is not None and b is not None and a != b else '') if x),
                                 key='strength:variance full', conclusion=_direction(c_f, cond)))
             F.append(hicpage.fork('insulation variance, by depth', var_keys,
-                                  choose_by='the full-depth variance follows depth', key='strength:variance depth'))
+                                  choose_by='the full-depth variance follows depth'))
     if depth_keys and var_keys:
         F.append(hicpage.fork(f'insulation strength, by {FLIP_CHOICE}', [depth_keys[0], var_keys[0]],
                               choose_by='the variance reads the whole track, the depth the dips at boundaries: give '
                                         'the one the question asks for and say why, or both where it does not settle '
-                                        'it', key='strength:depth or variance'))
+                                        'it'))
 
     # per_boundary_change (the design's floor is the step's own gate: boundary_per_boundary_change)
     row = next((r for r in results['per_boundary'].values() if r.get('condition') == cond), None)
@@ -693,8 +694,7 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
                                             if a is not None and b is not None and a != b else '') if x),
                       key='count:full', conclusion=_direction(c_f, cond))
             F.append(hicpage.fork('boundary count, by depth', [k_n, k_f],
-                                  choose_by='counts rise with depth: the equal-depth count is the one free of it',
-                                  key='count:depth'))
+                                  choose_by='counts rise with depth: the equal-depth count is the one free of it'))
     return R, F, G
 
 

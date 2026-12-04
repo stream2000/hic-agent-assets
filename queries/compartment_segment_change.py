@@ -14,7 +14,6 @@ VALUES = PARTS + ('A_centre_minus_edge', 'B_centre_minus_edge')
 TRACKS = ('E1', 'contact')
 PROFILE_COLUMNS = ('E1', 'log2_to_A', 'log2_to_B')
 TRACK_LABELS = {'E1': 'E1', 'contact': 'contact preference'}
-WEIGHTINGS = (('segment', 'per segment'), ('bp', 'per base'))
 WHOLE = (('A_mean', 'A', 1), ('B_mean', 'B (sign turned)', -1), ('segregation', 'segregation (A minus B)', 1))
 KEY = ('track', 'scope', 'sample', 'condition', 'weighting', 'pieces', 'min_bins')
 
@@ -406,13 +405,15 @@ def _records(rows, cover, comparisons, ref, cond, settings, effects):
             k = add(key, f'{TRACK_LABELS[track]}: {v.replace("_", " ")}', sec)
             if k is None or not _direction(effects[key]):
                 continue
+            beside = {}     # per choice, the readings under it whose direction is the opposite one: one fork each
             for other, choice, suffix in _alternatives(key, settings):
                 if _direction(effects.get(other) or {}) != -_direction(effects[key]):
                     continue
                 label = (f'{TRACK_LABELS[other[2]]}: {v.replace("_", " ")}' + (f', {suffix}' if suffix else ''))
-                k2 = add(other, label, sec)
-                F.append(hicpage.fork(f'{v.replace("_", " ")} by {choice}', [k, k2], choose_by=CHOOSE_BY[choice],
-                                      key=f'fork:{scope}:{v}:{choice}:{":".join(map(str, other))}'))
+                beside.setdefault(choice, []).append(add(other, label, sec))
+            for choice, others in beside.items():
+                F.append(hicpage.fork(f'{TRACK_LABELS[track]}: {v.replace("_", " ")}, {scope}, by {choice}',
+                                      [k, *others], choose_by=CHOOSE_BY[choice]))
     return R, F, columns
 
 

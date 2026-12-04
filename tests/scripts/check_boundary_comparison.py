@@ -193,9 +193,11 @@ assert said == {'sharing:insulation': f'{REF}-only more', 'sharing:insulation fu
                 'sharing:dihmm_domains': f'{COND}-only more'}, said
 assert '62.5%' in by_key['sharing:insulation']['basis'], by_key['sharing:insulation']
 # the forks declared, and the one the page opens: the callers differ, the depths agree
-assert fork_keys == ['sharing:depth', 'sharing:caller dihmm_domains', 'strength:depth readings', 'strength:variance depth',
-                     'strength:depth or variance', 'count:depth'], fork_keys
-assert opened == {'sharing:caller dihmm_domains'}, opened
+BY_CALLER = 'fork:which condition has more specific boundaries, by caller'
+assert fork_keys == ['fork:which condition has more specific boundaries, by depth', BY_CALLER,
+                     'fork:depth at fixed boundaries, by boundary set and depth', 'fork:insulation variance, by depth',
+                     f'fork:insulation strength, by {bc.FLIP_CHOICE}', 'fork:boundary count, by depth'], fork_keys
+assert opened == {BY_CALLER}, opened
 assert all(f['status'] == 'open' and f['choose_by'] for f in F), F
 assert by_key['sharing:dihmm_domains']['value'].endswith(f'{REF}-only 30, {COND}-only 40')
 # insulation_strength: the held-out comparison as compare gave it; the full-depth pooled-set row (turned in the stub)
@@ -237,7 +239,7 @@ def run_with(**changed):
 # callers=insulation drops DI-HMM only: TADCompare still runs; no caller reading, no caller fork
 R, F = run_with(callers='insulation')
 assert 'dihmm_domains' not in called and 'tadcompare_boundary_classes' in called, called
-assert 'sharing:dihmm_domains' not in {r['key'] for r in R} and not any(f['key'].startswith('sharing:caller') for f in F)
+assert 'sharing:dihmm_domains' not in {r['key'] for r in R} and not any(f['by'].endswith('by caller') for f in F)
 assert any(r['section'].startswith('change_type') for r in R)
 # tadcompare=none: no change classes are computed, no change_type section
 R, F = run_with(callers='insulation', tadcompare='none')

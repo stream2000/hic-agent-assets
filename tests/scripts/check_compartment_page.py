@@ -131,7 +131,8 @@ R, F = cc.direction_records(state(directions('d1', 200)), 's')
 page_of(R, F)
 said = {r['key']: r['conclusion'] for r in R}
 assert said == {'switching:direction': 'A->B more', 'switching:direction large': 'B->A more'}, said
-assert [f['key'] for f in F] == ['switching:large changes'] and F[0]['status'] == 'open' and F[0]['choose_by'], F
+assert [f['key'] for f in F] == ['fork:every sign change of the condition means, or the large changes'], F
+assert F[0]['status'] == 'open' and F[0]['choose_by'], F
 assert hicpage.opens(F[0], {r['key']: r for r in R})
 R, F = cc.direction_records(state(directions('d2', 0)), 's')       # no large change: no direction there, not opened
 said = {r['key']: r['conclusion'] for r in R}
@@ -247,7 +248,7 @@ def two_step(split, ref_s, cond_s):
     seg = {'strength_own': Compared(0.2), 'strength_heldout': Compared(-0.02), 'strength_insample': Compared(0.36)}
     R, F, sec, cols = cc.segregation_records(s, [], seg, {})
     page_of(R, F)
-    return next(f for f in F if f['key'] == 'segregation:corners chosen'), R
+    return next(f for f in F if f['by'].startswith('corners chosen')), R
 
 
 ref_s, cond_s = [S(f'c{i}', REF) for i in range(3)], [S(f'k{i}') for i in range(3)]
