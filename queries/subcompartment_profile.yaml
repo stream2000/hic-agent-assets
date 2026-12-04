@@ -42,7 +42,7 @@ parameters:
     default: 0.3
     level: convention
     source: 'Rao 2014 V.a.2 (as subcompartment_states): trans rows and columns with more than 30% of their entries zero or undefined get no class'
-    decision: 'Which bins get a class: as subcompartment_states missing_cutoff (a depth threshold; on a shallower map the late-replicating, lamina-associated classes lose bins first). The answer block gives the share each fit kept.'
+    decision: 'Which bins get a class: as subcompartment_states missing_cutoff (a depth threshold; on a shallower map the late-replicating, lamina-associated classes lose bins first). The page gives the share each fit kept.'
   weight: {default: weight, level: convention, source: 'as subcompartment_states (ICE); juicer_gw_kr_mult for the paper''s GW_KR on a .hic (then the E1 step reads it too, and the .hic is converted without ICE)'}
   local_chromosomes: {default: [], level: question, source: 'Rao 2014 V.a.4. List the autosomes to fit separately. Omit for a genome-wide fit alone.'}
   local_n_states: {default: null, level: convention, source: 'Rao 2014 V.a.4 specifies the local fit separately. Omit to use n_states.'}

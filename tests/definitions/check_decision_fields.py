@@ -195,7 +195,7 @@ for name, m in sorted(measures.items()):
 
 for name, q in sorted(queries.items()):
     if 'readings' in q:
-        bad.append(f'{name}: a query declares readings_by_section (per section of its answer block); readings is the measure form')
+        bad.append(f'{name}: a query declares readings_by_section (per section of its page); readings is the measure form')
     block = q.get('readings_by_section')
     if block is None:
         continue
