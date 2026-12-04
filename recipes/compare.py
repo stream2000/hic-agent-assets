@@ -38,13 +38,13 @@ import csv
 import io
 import json
 import math
-import random
 import re
 from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy import stats as sp_stats
 
 import _stats as st
 from _hic import Timer, read_job, write_result
@@ -421,64 +421,19 @@ def write_paired(path, paired, cols):
     Path(path).write_text('\n'.join(lines) + '\n')
 
 
-# Block intervals of the paired change: the mean of one value per block over block draws, and the delete-one-block
-# jackknife (chromosome pairs). Values of one chromosome are not independent units, so the interval comes from the
-# blocks (the cluster bootstrap of Davison & Hinkley 1997 §3.8): in each of BLOCK_DRAWS draws as many blocks as there
-# are are drawn with replacement, each drawn block entering with its multiplicity, and the percentile 95 % interval is
-# read. Fewer than BLOCK_FEWEST blocks give no interval. Seeded, so the same values give the same interval.
-
-BLOCK_DRAWS = 1000
-BLOCK_SEED = 0
-BLOCK_TAIL = 0.025
-BLOCK_FEWEST = 3
-
-_BLOCK_WEIGHTS = {}
-
-
-def _draw_weights(n):
-    """BLOCK_DRAWS lists of n multiplicities: n blocks drawn with replacement from n, seeded, the same for every call."""
-    if n not in _BLOCK_WEIGHTS:
-        rng = random.Random(BLOCK_SEED)
-        out = []
-        for _ in range(BLOCK_DRAWS):
-            w = [0] * n
-            for _ in range(n):
-                w[rng.randrange(n)] += 1
-            out.append(w)
-        _BLOCK_WEIGHTS[n] = out
-    return _BLOCK_WEIGHTS[n]
-
-
-def _quantile(values, q):
-    """The q quantile of values, linear between order statistics (numpy's default)."""
-    v = sorted(values)
-    if not v:
-        return None
-    pos = q * (len(v) - 1)
-    lo = int(pos)
-    hi = min(lo + 1, len(v) - 1)
-    return v[lo] + (v[hi] - v[lo]) * (pos - lo)
-
-
-def _interval(stats):
-    stats = [s for s in stats if s is not None]
-    if not stats:
-        return None
-    return _quantile(stats, BLOCK_TAIL), _quantile(stats, 1 - BLOCK_TAIL)
-
+# Intervals of the paired change. Values of one chromosome are not independent units: the interval of the mean change
+# over the keys comes from the chromosome blocks drawn with replacement (_stats.block_interval, the one block sampler of
+# the set), and for chromosome pairs, where every pair holds two chromosomes, from the delete-one-chromosome jackknife.
 
 def mean_interval(values):
-    """(low, high, n blocks) of the mean of one value per block ({block: value}) over the block draws: the blocks
-    drawn with replacement as many as there are, each drawn block entering with its multiplicity. None with fewer
-    than BLOCK_FEWEST blocks. For values paired within one map (a chromosome's change between two maps), the interval is how
-    the change varies along the genome, not between samples."""
-    names = sorted(b for b, v in values.items() if v is not None)
-    if len(names) < BLOCK_FEWEST:
-        return None
-    v = [values[b] for b in names]
-    n = len(names)
-    lo, hi = _interval([sum(wi * x for wi, x in zip(w, v)) / n for w in _draw_weights(n)])
-    return lo, hi, n
+    """(low, high, n blocks) of the mean of one value per block ({block: value}) over the block draws
+    (_stats.block_interval: 1000 draws, seed 0, percentile 95 %); None with fewer than three blocks. For values paired
+    within one map (a chromosome's change between two maps), the interval is how the change varies along the genome,
+    not between samples."""
+    keys = [b for b, v in values.items() if v is not None]
+    _, sums = st.block_sums(keys, [values[b] for b in keys], np.ones(len(keys)))
+    iv = st.block_interval(sums, lambda t: t[:, 0] / t[:, 1])
+    return None if iv['low'] is None else (iv['low'], iv['high'], iv['n_blocks'])
 
 
 def jackknife_interval(full, left):
@@ -486,57 +441,15 @@ def jackknife_interval(full, left):
     the statistic on every block, `left` = {block: the statistic with that block left out}; the standard error is
     sqrt((n - 1) / n * sum((left_i - mean)^2)) and the interval full +- t(0.975, n - 1) * se. For items that share
     blocks two at a time (a chromosome pair holds two chromosomes), leaving a block out drops every item it is in.
-    None with fewer than BLOCK_FEWEST blocks or no full statistic."""
+    None with fewer than three blocks or no full statistic."""
     vals = [v for v in left.values() if v is not None]
-    if full is None or len(vals) < BLOCK_FEWEST:
+    if full is None or len(vals) < st.BLOCK_FEWEST:
         return None
     n = len(vals)
     m = sum(vals) / n
     se = ((n - 1) / n * sum((v - m) ** 2 for v in vals)) ** 0.5
-    half = t_quantile(1 - BLOCK_TAIL, n - 1) * se
+    half = float(sp_stats.t.ppf(0.975, n - 1)) * se
     return full - half, full + half, n
-
-
-def t_quantile(p, df):
-    """The p quantile of Student's t with df degrees of freedom (p > 0.5), by bisection on its distribution function
-    (the regularized incomplete beta, continued fraction of Numerical Recipes §6.4)."""
-    lo, hi = 0.0, 1e3
-    for _ in range(200):
-        mid = (lo + hi) / 2
-        if 1 - 0.5 * _betainc(df / 2, 0.5, df / (df + mid * mid)) < p:
-            lo = mid
-        else:
-            hi = mid
-    return (lo + hi) / 2
-
-
-def _betainc(a, b, x):
-    if x <= 0:
-        return 0.0
-    if x >= 1:
-        return 1.0
-    front = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1 - x))
-    if x < (a + 1) / (a + b + 2):
-        return front * _betacf(a, b, x) / a
-    return 1 - front * _betacf(b, a, 1 - x) / b
-
-
-def _betacf(a, b, x):
-    tiny = 1e-300
-    c, d = 1.0, 1 - (a + b) * x / (a + 1)
-    d = 1 / (d if abs(d) > tiny else tiny)
-    h = d
-    for m in range(1, 300):
-        for num in (m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m)),
-                    -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1))):
-            d = 1 + num * d
-            d = 1 / (d if abs(d) > tiny else tiny)
-            c = 1 + num / c
-            c = c if abs(c) > tiny else tiny
-            h *= d * c
-        if abs(d * c - 1) < 1e-15:
-            break
-    return h
 
 
 def main():
