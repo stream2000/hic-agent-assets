@@ -3,6 +3,8 @@ A group's rows run one after another in a single container (replay.py, each row 
 groups run side by side: starting a container and importing the libraries costs more than most rows, and one
 container serves its rows best one at a time (squashfuse). Each row passes or fails on its own: a failing group names
 its failing rows with their differences. -k <group> selects groups; --row <id> (repeatable) selects rows."""
+import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -62,3 +64,34 @@ def test_expected_files_have_rows():
     groups = {r["id"].split("/")[0] for r in ROWS}
     unused = [p.name for p in (TESTS / 'data').iterdir() if p.name not in groups]
     assert not unused, unused
+
+
+def test_rows_have_expected_files():
+    """A row without raises compares with archived files: a row with none would pass on anything."""
+    bare = [r['id'] for r in ROWS if 'raises' not in r
+            and not any(p.is_file() for p in (TESTS / 'expected' / r['id']).glob('*'))]
+    assert not bare, bare
+
+
+def folder_sha256(folder):
+    """The hash RECORD.tsv keeps of a folder: sha256 over its files in sorted order, each as its path (relative to the
+    folder), a NUL byte and its bytes; the first 16 hex digits; '-' for no folder."""
+    if not folder.is_dir():
+        return '-'
+    h = hashlib.sha256()
+    for path in sorted(p for p in folder.rglob('*') if p.is_file()):
+        h.update(str(path.relative_to(folder)).encode() + b'\0' + path.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def test_expected_as_referenced():
+    """Every group's archived outputs and inputs are the ones its reference compared with the standard tool
+    (references/RECORD.tsv): re-recording the outputs without running the reference again turns this red. A
+    group of cases.yaml has a line there."""
+    lines = list(csv.DictReader((TESTS / 'references' / 'RECORD.tsv').open(), delimiter='\t'))
+    changed = [f"{r['group']} {kind}: RECORD {r[kind]}, now {folder_sha256(TESTS / folder / r['group'])}"
+               for r in lines for kind, folder in (('expected_sha256', 'expected'), ('data_sha256', 'data'))
+               if folder_sha256(TESTS / folder / r['group']) != r[kind]]
+    assert not changed, changed
+    missing = sorted({r['id'].split('/')[0] for r in ROWS} - {r['group'] for r in lines})
+    assert not missing, missing

@@ -15,12 +15,18 @@ prose by nature (notes) and run-specific ones (seconds, paths) are left out; the
 compared as prose (how many, and that each is there). A cooler output is compared as its bin table and its pixel table.
 A row with `raises` expects the recipe to stop with that exception type.
 
+records.json is compared by structure, with no prose rule: the same gates and readings in the same order, the same row
+keys, and every text (a basis such as `0.672 to 0.797`, a gate's items) the same once its numbers are taken out, the
+numbers within the row's tolerance. A `.exists` file holds whether the output was there and is compared. A row
+without `raises` must have expected files: a missing or empty folder fails the row.
+
 records.json: what the measure's declaration hands over on these outputs, as the runtime reads it (hicrun.result):
 its gates (`problems:` judged on the summary rows: kind, object, how many rows of how many, which) and its readings
 (each main, also, beside and across reading: its rows and values, its basis or range, the reading it differs from and
 the rows where its sign is the other one). The page those records make is the core's to test, not this file's."""
 import json
 import math
+import re
 import runpy
 import shutil
 import sys
@@ -183,6 +189,19 @@ def prose(value):
     return isinstance(value, str) and (' ' in value.strip() or '/' in value or '<root>' in value)
 
 
+NUMBER = re.compile(r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?')
+
+
+def same_text(a, b, tol):
+    """Two texts are the same when their words are and their numbers are within tolerance."""
+    if a == b:
+        return True
+    if NUMBER.split(a) != NUMBER.split(b):
+        return False
+    x, y = NUMBER.findall(a), NUMBER.findall(b)
+    return len(x) == len(y) and all(same_value(float(u), float(v), tol) for u, v in zip(x, y))
+
+
 def same_value(a, b, tol):
     if isinstance(a, bool) or isinstance(b, bool) or a is None or b is None:
         return a == b
@@ -197,24 +216,30 @@ def same_value(a, b, tol):
     return a == b
 
 
-def compare_facts(got, want, tol, where='facts'):
+def compare_facts(got, want, tol, where='facts', strict=False):
+    """Facts (strict=False: the prose rule, SKIP_FACTS left out) or records (strict=True: every key, the same keys,
+    texts by same_text)."""
     if isinstance(want, dict):
         if not isinstance(got, dict):
             return [f'{where}: expected a mapping, got {got!r}'[:300]]
-        diffs = []
+        diffs = [f'{where}.{key}: not expected' for key in got if strict and key not in want]
         for key, value in want.items():
-            if key in SKIP_FACTS:
+            if key in SKIP_FACTS and not strict:
                 continue
             if key not in got:
                 diffs.append(f'{where}.{key}: missing')
             else:
-                diffs += compare_facts(got[key], value, tol, f'{where}.{key}')
+                diffs += compare_facts(got[key], value, tol, f'{where}.{key}', strict)
         return diffs
     if isinstance(want, list):
         if not isinstance(got, list) or len(got) != len(want):
             return [f'{where}: expected {len(want)} items, got {got!r}'[:300]]
-        return [d for i, (g, w) in enumerate(zip(got, want)) for d in compare_facts(g, w, tol, f'{where}[{i}]')]
-    return [] if same_value(got, want, tol) else [f'{where}: expected {want!r}, got {got!r}'[:300]]
+        return [d for i, (g, w) in enumerate(zip(got, want)) for d in compare_facts(g, w, tol, f'{where}[{i}]', strict)]
+    if strict and isinstance(got, str) and isinstance(want, str):
+        same = same_text(got, want, tol)
+    else:
+        same = same_value(got, want, tol)
+    return [] if same else [f'{where}: expected {want!r}, got {got!r}'[:300]]
 
 
 def compare_table(got, want, tol, name):
@@ -247,9 +272,10 @@ def compare(got, expected, tol):
             continue
         path = expected / name
         if name.endswith('.json'):
-            diffs += compare_facts(got[name], json.loads(path.read_text()), tol, name[:-5])
+            diffs += compare_facts(got[name], json.loads(path.read_text()), tol, name[:-5], name == 'records.json')
         elif name.endswith('.exists'):
-            continue
+            if got[name] != json.loads(path.read_text()):
+                diffs.append(f'{name}: expected {path.read_text().strip()}, got {got[name]!r}')
         else:
             want = read_table(path)
             have = got[name]
@@ -284,6 +310,8 @@ def one(tests, row_id, work, record):
     if error is not None:
         import traceback
         return False, ''.join(traceback.format_exception(type(error), error, error.__traceback__))
+    if not expected.is_dir() or not any(expected.iterdir()):
+        return False, f'{row_id}: no expected files in {expected} (record them with --record)'
     diffs = compare(outputs(result, work, assets, row), expected, {**TOL, **(row.get('tol') or {})})
     if diffs:
         return False, f'{row_id}: {len(diffs)} differences from {expected}\n' + '\n'.join(diffs[:40])

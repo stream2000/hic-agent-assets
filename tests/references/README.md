@@ -4,7 +4,10 @@ Each script here computed a measure's outputs on the small inputs of `tests/data
 a standard tool or a hand computation (`RECORD.tsv`: the rows of `tests/cases.yaml` it covers, what it compared with,
 the image, the commits and the hashes of the inputs and the archived outputs). The outputs it passed are archived under
 `tests/expected/<group>/`, and `tests/test_cases.py` compares every later run of the recipes with them; these scripts
-are kept as the record of how the reference was made, not run with the tests.
+are kept as the record of how the reference was made, not run with the tests. The hashes in `RECORD.tsv` are sha256 over
+the folder's files in sorted order, each as its path relative to the folder, a NUL byte and its bytes (the first 16 hex
+digits; `-` for no folder). `test_expected_as_referenced` checks them: outputs recorded again without the reference
+run again turn it red, and the group's line is written again only with a new reference run.
 
 To make a reference again (after a recipe's numbers change on purpose), run the script in its image the way
 `tests/test_scripts.py` runs a script (a writable folder as its one argument; `_fixture.py` is the one in
