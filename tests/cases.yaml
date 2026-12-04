@@ -2614,6 +2614,7 @@
   measure: site_stripe_profile
   params: {resolution: 10000, flank: 1000000, near_flank: 100000}
   inputs: {map: '@data/stripes/map.cool::/', sites: '@data/stripes/anchors.bed'}
+  nproc: 2
   reference: references/check_stripes.py
 - id: stripes/short
   measure: site_stripe_profile

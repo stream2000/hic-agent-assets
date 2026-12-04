@@ -169,11 +169,12 @@ def anchors_of(path, p, clr, chroms, size, half):
     return anchors, counts
 
 
-def pile(clr, anchors, view, expected, col, weight, flank, mask):
-    """coolpup.py local O/E pileup of one anchor set: (matrix with unsupported pixels NaN, mirrored counts, n)."""
+def pile(clr, anchors, view, expected, col, weight, flank, mask, nproc=1):
+    """coolpup.py local O/E pileup of one anchor set on nproc processes: (matrix with unsupported pixels NaN, mirrored
+    counts, n)."""
     row = coolpup.pileup(clr, anchors, features_format='bed', view_df=view, expected_df=expected,
                          expected_value_col=col, clr_weight_name=weight, flank=flank, min_diag=mask,
-                         flip_negative_strand='strand' in anchors, local=True, nproc=1).iloc[0]
+                         flip_negative_strand='strand' in anchors, local=True, nproc=nproc).iloc[0]
     matrix = np.asarray(row['data'], dtype=np.float32).astype(float)    # coolpup.py writes O/E as float32 (.clpy)
     counts = np.asarray(row['num'], dtype=int)
     counts = np.maximum(counts, counts.T)                                # local pileups mirror the upper triangle
@@ -282,6 +283,7 @@ def main():
     p = job['params']
     timer = Timer()
     clr = cooler.Cooler(job['inputs']['map'])
+    nproc = int(job.get('nproc', 1))
     size = int(clr.binsize)
     flank, near_flank = int(p['flank']), int(p['near_flank'])
     for name, value in (('flank', flank), ('near_flank', near_flank)):
@@ -333,21 +335,21 @@ def main():
     used = [c for c in chroms if c in held]
     view = pd.DataFrame({'chrom': used, 'start': 0, 'end': [int(sizes[c]) for c in used], 'name': used})
     expected = cooltools.expected_cis(clr, view_df=view, clr_weight_name=weight, ignore_diags=0, smooth=False,
-                                      aggregate_smoothed=False, intra_only=True, nproc=int(job.get('nproc', 1)))
+                                      aggregate_smoothed=False, intra_only=True, nproc=nproc)
     value_cols = [c for c in ('balanced.sum', 'balanced.avg', 'count.sum', 'count.avg') if c in expected.columns]
     expected.loc[expected.dist < balance_mask, value_cols] = np.nan
     expected[col] = expected[col].where(np.isfinite(expected[col]) & (expected[col] > 0))
 
     summaries, all_profiles, all_cells, all_bands, per_set, notes = [], [], [], [], {}, []
     for name, anchors, far_anchors, counts in sets:
-        matrix, support, n_windows = pile(clr, anchors, view, expected, col, weight, near_flank, mask)
+        matrix, support, n_windows = pile(clr, anchors, view, expected, col, weight, near_flank, mask, nproc)
         near = window(matrix, support, size, half_near)
         far, n_reach = None, 0
         if len(far_anchors):
             if flank == near_flank:
                 far, n_reach = near, n_windows
             else:
-                m_far, s_far, n_reach = pile(clr, far_anchors, view, expected, col, weight, flank, mask)
+                m_far, s_far, n_reach = pile(clr, far_anchors, view, expected, col, weight, flank, mask, nproc)
                 far = window(m_far, s_far, size, half)
         summary, profiles, cells, reach, bands = readouts(near, far, size, level, window_bins, lo, hi, flank)
         summaries.append({'site_set': name, **summary, 'n_windows': n_windows, 'n_anchors_reach': n_reach,
