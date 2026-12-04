@@ -365,4 +365,37 @@ with patch.object(cc, 'conditions', return_value=(REF, COND, [], dict(common, re
         assert test_samples[0].name in str(exc) and 'orientation=gene_density' in str(exc), exc
 assert (by_sample['b']['heldout_strength'], by_sample['b']['heldout_low'],
         by_sample['b']['heldout_high'], by_sample['b']['own_segregation']) == (2.1, 1.8, 2.4, 'a pattern of its own')
+
+# 12. one row over the split-half pairs where there are several (each pair is a row of split_switching.tsv): the median
+#     and range of the fold over chance and how many pairs' block interval leaves out 1; one pair keeps its own row
+def halves(name, folds):
+    main = concordance(name, 60, 20)
+    main.jobs['group'].tables['split_switching'] = write(root / f'{name}_split.tsv', [{
+        'condition': COND, 'sample_condition': f'ko{i}', 'sample_reference': 'c0', 'n_same_way': 30, 'n_A_to_B_both': 20,
+        'n_B_to_A_both': 10, 'expected_same_way': 30 / fold, 'same_way_over_chance': fold, 'over_chance_low': lo,
+        'over_chance_high': hi, 'at_chance': '', 'disagreement_reference': 0.1, 'disagreement_condition': 0.1}
+        for i, (fold, lo, hi) in enumerate(folds)])
+    R, _ = cc.switching_records(state(main), [], {})
+    return [r for r in R if r['label'].startswith('switched the same way')]
+rows = halves('h1', [(1.5, 1.2, 1.8), (2.0, 1.5, 2.5), (0.9, 0.7, 1.1)])
+assert len(rows) == 1 and '3 pairs' in rows[0]['label'], rows
+assert rows[0]['value'] == 'median 1.5x the chance count (range 0.9 to 2x)', rows
+assert rows[0]['basis'].startswith('block interval leaves out 1 in 2 of 3 pairs'), rows
+page_of(rows)
+rows = halves('h2', [(1.5, 1.2, 1.8)])
+assert len(rows) == 1 and 'ko0 vs c0' in rows[0]['label'], rows
+
+# 13. a part of the map: the samples of one state are named in one sentence
+main = concordance('p1', 60, 20)
+main.jobs['group'].tables['parts'] = write(root / 'p1_parts.tsv', [
+    {'condition_a': REF, 'condition_b': COND, 'part': part, 'pearson': 0.8, 'n': 100} for part in ('autosomes', 'chrX')])
+main.jobs['group'].tables['by_sample_parts'] = write(root / 'p1_states.tsv', [
+    {'group': COND, 'part': 'chrX', 'sample': f'ko{i}', 'shares_little': 'False', 'heldout_strength': 0.4,
+     'heldout_low': '', 'heldout_high': '', 'own_segregation': 'cannot be judged (no interval: fewer than three '
+                                                               'chromosomes)'} for i in range(3)]
+    + [{'group': COND, 'part': 'chrX', 'sample': 'ko3', 'shares_little': 'False', 'heldout_strength': 0.4,
+        'heldout_low': 0.2, 'heldout_high': 0.6, 'own_segregation': 'follows the reference'}])
+chrx = next(r for r in cc.parts_records(state(main)) if r['label'] == 'chrX')
+assert ('ko0, ko1, ko2 cannot be judged (no interval: fewer than three chromosomes); ko3 follows the reference '
+        '(held-out strength 0.4 [0.2, 0.6])') in chrx['value'], chrx
 print('ok')

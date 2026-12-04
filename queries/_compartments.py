@@ -594,9 +594,21 @@ def switching_records(s, rows, comparisons, fixed=None):
             f'{_fmt(cs.get("consistent_bins"), 9)} bins', 'a subset that tightens with the number of samples')
     add('E1 r per chromosome (median)', r_groups(conc, ref, cond), table='pairs.tsv, by_chrom.tsv of e1_concordance')
     path = _table(conc, 'split_switching')
-    for y in (_read(path) if path else []):
-        if y.get('condition') != cond:
-            continue
+    halves = [y for y in (_read(path) if path else []) if y.get('condition') == cond]
+    if len(halves) > 1:
+        # one row over the pairs (a row a pair repeats one sentence: tens of rows with many samples); each pair is a
+        # row of the table
+        folds = sorted(v for v in (_f(y.get('same_way_over_chance')) for y in halves) if v is not None)
+        bounds = [(_f(y.get('over_chance_low')), _f(y.get('over_chance_high'))) for y in halves]
+        bounds = [(lo, hi) for lo, hi in bounds if lo is not None and hi is not None]
+        apart = sum(lo > 1 or hi < 1 for lo, hi in bounds)
+        if folds:
+            add(f'switched the same way on both read halves, {len(halves)} pairs of a {cond} and a {ref} sample',
+                f'median {_fmt(statistics.median(folds), 3)}x the chance count (range {_fmt(folds[0], 3)} to '
+                f'{_fmt(folds[-1], 3)}x)', f'block interval leaves out 1 in {apart} of {len(bounds)} pairs; per pair '
+                                          f'in the table', table='split_switching.tsv of e1_concordance')
+        halves = []
+    for y in halves:
         lo, hi = (_f(y.get(k)) for k in ('over_chance_low', 'over_chance_high'))
         interval = f', block interval {lo:.3g} to {hi:.3g}' if lo is not None and hi is not None else ''
         add(f'switched the same way on both read halves, {y["sample_condition"]} vs {y["sample_reference"]}',
@@ -926,10 +938,13 @@ def parts_records(s):
         mine = states.get(name, [])
         little = bool(mine) and all(str(r.get('shares_little')).lower() == 'true' for r in mine)
         if mine:
-            bits.append(f'{cond} on its own E1: ' + '; '.join(
-                f"{r['sample']} {r['own_segregation']}" + (f" (held-out strength {_fmt(r.get('heldout_strength'), 3)} "
-                                                           f"[{_fmt(r.get('heldout_low'), 3)}, {_fmt(r.get('heldout_high'), 3)}])"
-                                                           if _f(r.get('heldout_low')) is not None else '') for r in mine))
+            said = {}   # one sentence, the samples it holds for (a part of one chromosome says the same of each)
+            for r in mine:
+                said.setdefault(r['own_segregation'] + (
+                    f" (held-out strength {_fmt(r.get('heldout_strength'), 3)} [{_fmt(r.get('heldout_low'), 3)}, "
+                    f"{_fmt(r.get('heldout_high'), 3)}])" if _f(r.get('heldout_low')) is not None else ''),
+                    []).append(r['sample'])
+            bits.append(f'{cond} on its own E1: ' + '; '.join(f"{', '.join(who)} {text}" for text, who in said.items()))
         row = switches.get(name)
         if little:
             bits.append('E1 shares under 16 % of its variance with the reference here: switches not read')
