@@ -34,8 +34,6 @@ parameters:
   resolution: {default: nearest, nearest: {target: 40000}, type: int, level: question, source: 'Dixon 2012 Supplementary Information pp. 6–8 (40 kb bins): the shared layer nearest 40 kb'}
   chroms: {default: all, level: question, source: 'every chromosome of the map; a list of names selects them'}
   di_window: {default: 2000000, type: int, level: convention, source: 'Dixon 2012 Supplementary Information Eq. 1, 2 Mb per flank in whole bins'}
-  ends: {default: cut_window, choices: [cut_window], type: str, level: locked, source: 'DI_from_matrix.pl: use available contacts at both ends'}
-  weight: {default: NONE, choices: [NONE], type: str, level: locked, source: 'Dixon 2012 Supplementary Information Eq. 1 and the raw-count gap-fill reference'}
   n_states: {default: 3, choices: [3], type: int, level: locked, source: 'Dixon 2012 Supplementary Information pp. 7–8 and HMM_calls.m'}
   max_mixtures: {default: 20, type: int, level: locked, source: 'HMM_calls.m fits 1–20 mixtures per state'}
   hmm_iterations: {default: 500, type: int, level: locked, source: 'Dixon HMM_calls.m'}
@@ -48,6 +46,8 @@ parameters:
   max_gap_bp: {default: 400000, type: int, level: convention, source: 'Dixon 2012 Supplementary Information p. 9 (gap regions)'}
 limits:
   - DI scales with depth (raw counts) and can be one-sided next to coverage gaps: between maps of different depth the track differs with nothing changed, so set two maps' tracks against each other at equal depth, or compare directional bias with drf. The fit begins at the first evaluable DI and uses zero at missing positions after it.
+  - 'Within di_window (2 Mb) of a chromosome end the flank toward the end is cut short, so DI there leans away from the end: in a recorded comparison of two 40 kb maps, 77-78% of the bins in the first 2 Mb of a chromosome were positive and 21-30% in the last 2 Mb, against 50% between (about 6% of the bins with a value). The track keeps these bins, as DI_from_matrix.pl does; the library''s earlier directionality_index measure left them empty by default and could read balanced weights.'
+  - 'Given whole as tracks= to site_track_profile, the track read is the full-depth one, and that measure has no depth check of its own: when this result was made with depth_draws=0 on maps of different depth, its depth problem is carried onto the profile page; when it was redone at equal depth (the default), the profile still reads the full-depth tracks and its page says nothing of depth. In a recorded run on two 40 kb maps 3.2-fold apart in depth, the profile''s change at the sites was 25 (block interval 9.8 to 46.9) either way.'
   - Chromosomes with too few observations or without three occupied states yield no calls. Check job notes for the reasons.
   - Domains use zero-based half-open coordinates. The boundaries table includes unique domain endpoints. The gap_boundaries table omits chromosome ends and gives one midpoint per qualifying gap.
 depth_sensitive:
