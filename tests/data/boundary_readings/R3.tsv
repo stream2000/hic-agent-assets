@@ -49,7 +49,7 @@ chr1	46000	47000	False	0.0	10		False	True	3000
 chr1	47000	48000	False	0.0	10		False	True	3000
 chr1	48000	49000	False	0.0	10		False	True	3000
 chr1	49000	50000	False	0.0	10		False	True	3000
-chr1	50000	51000	False	-0.8	10	1.0	True	True	3000
+chr1	50000	51000	False	0.0	10		False	True	3000
 chr1	51000	52000	False	0.0	10		False	True	3000
 chr1	52000	53000	False	0.0	10		False	True	3000
 chr1	53000	54000	False	0.0	10		False	True	3000

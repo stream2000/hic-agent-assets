@@ -1,5 +1,15 @@
 {
- "gates": [],
+ "gates": [
+  {
+   "items": [
+    "R1"
+   ],
+   "kind": "validity",
+   "n": 1,
+   "object": "held-out boundaries read on the map that called them",
+   "of": 5
+  }
+ ],
  "readings": [
   {
    "base": "",
@@ -16,24 +26,24 @@
    "role": "main",
    "rows": [
     [
-     "condition=R,held_out_callers=R1,held_out_self_called=True,sample=R1",
+     "condition=R,held_out_callers=R1,sample=R1",
      0.8
     ],
     [
-     "condition=C,held_out_callers=R1,held_out_self_called=False,sample=C1",
+     "condition=C,held_out_callers=R1,sample=C1",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1,held_out_self_called=False,sample=C2",
-     0.0
-    ],
-    [
-     "condition=B,held_out_callers=R1,held_out_self_called=False,sample=B1",
+     "condition=C,held_out_callers=R1,sample=C2",
      0.4
     ],
     [
-     "condition=B,held_out_callers=R1,held_out_self_called=False,sample=B2",
-     0.4
+     "condition=B,held_out_callers=R1,sample=B1",
+     0.45
+    ],
+    [
+     "condition=B,held_out_callers=R1,sample=B2",
+     0.45
     ]
    ]
   },
@@ -44,6 +54,15 @@
    "name": "share_not_recovered rows role=main",
    "other_sign": [],
    "role": "main",
+   "rows": []
+  },
+  {
+   "base": "share_not_recovered rows role=main",
+   "basis": [],
+   "differs_by": "flank rule (both flanks rise, or one is enough)",
+   "name": "share_not_recovered rows role=flank",
+   "other_sign": [],
+   "role": "beside",
    "rows": []
   },
   {
@@ -61,24 +80,24 @@
    "role": "beside",
    "rows": [
     [
-     "condition=R,held_out_callers=R1,held_out_self_called=True,sample=R1",
+     "condition=R,held_out_callers=R1,sample=R1",
      0.8
     ],
     [
-     "condition=C,held_out_callers=R1,held_out_self_called=False,sample=C1",
+     "condition=C,held_out_callers=R1,sample=C1",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1,held_out_self_called=False,sample=C2",
-     0.0
-    ],
-    [
-     "condition=B,held_out_callers=R1,held_out_self_called=False,sample=B1",
+     "condition=C,held_out_callers=R1,sample=C2",
      0.4
     ],
     [
-     "condition=B,held_out_callers=R1,held_out_self_called=False,sample=B2",
-     0.4
+     "condition=B,held_out_callers=R1,sample=B1",
+     0.45
+    ],
+    [
+     "condition=B,held_out_callers=R1,sample=B2",
+     0.45
     ]
    ]
   },
@@ -97,23 +116,23 @@
    "role": "beside",
    "rows": [
     [
-     "condition=R,held_out_callers=R1,held_out_self_called=True,sample=R1",
+     "condition=R,held_out_callers=R1,sample=R1",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1,held_out_self_called=False,sample=C1",
+     "condition=C,held_out_callers=R1,sample=C1",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1,held_out_self_called=False,sample=C2",
+     "condition=C,held_out_callers=R1,sample=C2",
      0.0
     ],
     [
-     "condition=B,held_out_callers=R1,held_out_self_called=False,sample=B1",
+     "condition=B,held_out_callers=R1,sample=B1",
      0.0
     ],
     [
-     "condition=B,held_out_callers=R1,held_out_self_called=False,sample=B2",
+     "condition=B,held_out_callers=R1,sample=B2",
      0.0
     ]
    ]
@@ -133,23 +152,23 @@
    "role": "beside",
    "rows": [
     [
-     "condition=R,held_out_callers=R1,held_out_self_called=True,sample=R1",
+     "condition=R,held_out_callers=R1,sample=R1",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1,held_out_self_called=False,sample=C1",
+     "condition=C,held_out_callers=R1,sample=C1",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1,held_out_self_called=False,sample=C2",
+     "condition=C,held_out_callers=R1,sample=C2",
      0.0
     ],
     [
-     "condition=B,held_out_callers=R1,held_out_self_called=False,sample=B1",
+     "condition=B,held_out_callers=R1,sample=B1",
      0.0
     ],
     [
-     "condition=B,held_out_callers=R1,held_out_self_called=False,sample=B2",
+     "condition=B,held_out_callers=R1,sample=B2",
      0.0
     ]
    ]

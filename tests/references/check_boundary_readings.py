@@ -66,16 +66,21 @@ assert np.isclose(summary.loc['A2', 'held_out_median_flank_level'], 0.0)
 assert np.isclose(summary.loc['B1', 'held_out_median_local_depth'],
                   summary.loc['B1', 'held_out_median_depth'] + summary.loc['B1', 'held_out_median_flank_level'])
 assert (summary.background_median_local_depth >= 0).all() and np.isfinite(summary.background_median_depth).all()
+# held out with two reference maps: no map is read at its own calls
+assert (summary.held_out_n_selected_on_read == 0).all() and (summary.held_out_selected_on_read_mixed == 0).all()
 # a fixed set whose table names the chromosome bare ('1') read on tracks that call it chr1: the same positions, the
-# same depths (one chromosome name map, _hic.name_map), never a silent miss
+# same depths (one chromosome name map, _hic.name_map), never a silent miss. Its selected_on column (as
+# reference_boundaries writes it: the pooled members A1;A2) marks A's maps as selected on both positions, B's not: mixed
 for name, chrom in (('chr', 'chr1'), ('bare', '1')):
     path = root / f'fixed-{name}.tsv'
-    pd.DataFrame({'chrom': chrom, 'start': [20 * BIN, 40 * BIN], 'end': [21 * BIN, 41 * BIN]}).to_csv(path, sep='\t', index=False)
+    pd.DataFrame({'chrom': chrom, 'start': [20 * BIN, 40 * BIN], 'end': [21 * BIN, 41 * BIN],
+                  'selected_on': 'A1;A2'}).to_csv(path, sep='\t', index=False)
     fixed = job(root / f'depth-fixed-{name}', 'boundary_depth.py', {'tracks': tracks, 'boundaries': str(path)},
                 parameters('boundary_insulation_change', window=W * BIN, reference_condition='A'))
     got = result_table(fixed, 'summary').set_index('sample')
     assert np.isclose(got.loc['B1', 'median_depth'], 0.5) and np.isclose(got.loc['A1', 'median_local_depth'], 0.8), got
     assert np.isclose(got.loc['B1', 'median_local_depth'], 1.0), got
+    assert list(got.n_selected_high) == [2, 2, 0, 0] and list(got.selected_on_read_mixed) == [1, 1, 0, 0], got
 # a second window (tracks_beside, made by the core at window_beside): B's dips are deeper there
 b2 = np.zeros(n)
 b2[[20, 40]] = -2.0
@@ -91,35 +96,55 @@ said = wres['facts']['on_these_data']           # printed under the main reading
 assert said[0].startswith('the depth and the local dip at the held-out positions order the conditions the other way'), said
 assert 'flank level' in said[0] and any(x.startswith('the local dip at the held-out positions is') for x in said), said
 assert any(x.startswith('at the second window') for x in said), said
-# per-boundary recovery at fixed positions (recovery.tsv): R (three maps) dips 0.8 at five boundaries, the baseline C
-# has none, B keeps 0.8, 0.8, 0.4, 0.1, 0.1 of it: under 1/3 at 2 of 5 (not recovered), 0.5 at 1 (partly: not under
-# 1/2, under 2/3), at least 2/3 at 2; one R map against the others reads 1 everywhere (nothing under any threshold)
+# per-boundary recovery at fixed positions (recovery.tsv). R1 and R2 dip 0.8 at five boundaries (10 to 50), R3 at the
+# first four (50 flat: not its call, and as the denominator of one reference map against the other it is no dip, so
+# that position is not read there). The baseline C (C1 flat, C2 dip 0.4: mean 0.2) gives gains (x - 0.2) / (R - 0.2).
+# B: 10, 20 dip 0.8 (gain 1); 30 dips 0.3 below its left flank and 0.9 below its right (raised to 0.6): gain 1/6 on both
+# flanks, 7/6 on the higher one; 40 dip 0.45 (gain 5/12: partly); 50 dip 0.1 (below the baseline: not recovered).
+# Callers R1, R2 read the five (R mean at 50: 0.4, gain -1/2), R3 its four. Both flanks: under 1/3 2/5, 2/5, 1/4 (mean
+# 0.35), under 2/3 3/5, 3/5, 2/4 (0.5667); higher flank: under 1/3 1/5, 1/5, 0 (0.1333). One reference map against
+# the others: R1's and R2's caller read R3 against R2 at 50, (0 - 0.2) / 0.6 < 1/3: 1/5 for one of the two maps, 0 for
+# the other (R2 against R3 leaves 50 out: R3 has no dip there); R3's caller 0: mean 0.0667
 sites = [10, 20, 30, 40, 50]
-r_ = np.zeros(n)
+r_, r3 = np.zeros(n), np.zeros(n)
 r_[sites] = -0.8
+r3[sites[:4]] = -0.8
+c2 = np.zeros(n)
+c2[sites] = -0.4
 b_ = np.zeros(n)
-b_[sites] = [-0.8, -0.8, -0.4, -0.1, -0.1]
-rtracks = [{'label': f'R{k}', 'group': 'R', 'path': write(root / f'R{k}.tsv', r_, set(sites))} for k in (1, 2, 3)]
-rtracks += [{'label': f'C{k}', 'group': 'C', 'path': write(root / f'C{k}.tsv', np.zeros(n), set())} for k in (1, 2)]
+b_[sites] = [-0.8, -0.8, -0.3, -0.45, -0.1]
+b_[31:34] = 0.6
+rtracks = [{'label': f'R{k}', 'group': 'R', 'path': write(root / f'R{k}.tsv', r_ if k < 3 else r3,
+                                                           set(sites) if k < 3 else set(sites[:4]))} for k in (1, 2, 3)]
+rtracks += [{'label': f'C{k}', 'group': 'C', 'path': write(root / f'C{k}.tsv', np.zeros(n) if k == 1 else c2, set())}
+            for k in (1, 2)]
 rtracks += [{'label': f'B{k}', 'group': 'B', 'path': write(root / f'RB{k}.tsv', b_, set(sites))} for k in (1, 2)]
 rres = job(root / 'recovery', 'boundary_depth.py', {'tracks': rtracks},
            parameters('boundary_insulation_change', window=W * BIN, reference_condition='R', baseline_condition='C'))
 recovery_all = result_table(rres, 'recovery')
 rec = recovery_all[recovery_all.flank_rule == 'lower'].set_index(['condition', 'rule'])
 main = rec.loc[('B', 'gain')]
-# the other flank rule: here both flanks are flat at 0, so one rising flank reads the same dips and the same split
 high = recovery_all[recovery_all.flank_rule == 'higher'].set_index(['condition', 'rule']).loc[('B', 'gain')]
-assert high.role == 'beside' and np.isclose(high.share_not_recovered, 0.4) and (recovery_all.window_bp == W * BIN).all()
-assert main.role == 'main' and main.baseline == 'C' and main.n_callers == 3 and main.n_positions == 5, main
-assert np.isclose(main.share_not_recovered, 0.4) and np.isclose(main.share_partly_recovered, 0.2), main
-assert np.isclose(main.share_recovered, 0.4) and np.isclose(main.share_under_half, 0.4), main
-assert np.isclose(main.share_under_third_replicate, 0.4) and main.share_under_two_thirds_reference_replicate == 0, main
-assert rec.loc[('B', 'ratio')].role == 'beside' and ('C', 'gain') not in rec.index
+assert high.role == 'flank' and np.isclose(high.share_not_recovered, 0.4 / 3) and (recovery_all.window_bp == W * BIN).all()
+assert np.isclose(high.share_under_two_thirds, 1.05 / 3), high
+assert main.role == 'main' and main.baseline == 'C' and main.n_callers == 3 and np.isclose(main.n_positions, 14 / 3), main
+assert np.isclose(main.share_not_recovered, 0.35) and np.isclose(main.share_partly_recovered, 1.7 / 3 - 0.35), main
+assert np.isclose(main.share_recovered, 1 - 1.7 / 3) and np.isclose(main.share_under_half, 1.7 / 3), main
+assert np.isclose(main.share_under_third_replicate, 0.35), main
+assert np.isclose(main.share_under_third_reference_replicate, 0.2 / 3), main
+ratio = rec.loc[('B', 'ratio')]          # end point: 0.375 and 0.5625 partly, 0.25 at 50 (R mean 0.4) not recovered
+assert ratio.role == 'beside' and np.isclose(ratio.share_not_recovered, 0.4 / 3) and ('C', 'gain') not in rec.index
 said = rres['facts']['on_these_data']
-assert any("regains under 1/3, 1/3 to 2/3 and at least 2/3 of R's gain from C" in x and 'B 0.40 / 0.20 / 0.40 (0.40)' in x
+assert any("regains under 1/3, 1/3 to 2/3 and at least 2/3 of R's gain from C" in x and 'B 0.35 / 0.22 / 0.43 (0.57)' in x
            and 'its others' not in x and 'interval' not in x for x in said), said    # one chromosome: no block interval
-assert any(x.startswith('not recovered read another way (main: both flanks at') and 'B: one rising flank 0.40' in x
+assert any(x.startswith('not recovered read another way (main: both flanks at') and 'B: one rising flank 0.13' in x
            and 'apart' not in x for x in said), said
+# split_at moves the cuts: at 1/2 and 3/4, 40 (5/12) is not recovered either
+cut = job(root / 'recovery-cuts', 'boundary_depth.py', {'tracks': rtracks},
+          parameters('boundary_insulation_change', window=W * BIN, reference_condition='R', baseline_condition='C',
+                     split_at='1/2,3/4'))
+cr = result_table(cut, 'recovery').set_index(['condition', 'rule', 'flank_rule']).loc[('B', 'gain', 'lower')]
+assert np.isclose(cr.share_not_recovered, 1.7 / 3), cr
 # the split's chromosome-block interval: per chromosome and caller the positions read and those under 1/3 and 2/3; the
 # estimate is the callers' mean share, as in the table
 import boundary_depth as bd  # noqa: E402
@@ -131,7 +156,7 @@ assert np.isclose(nr['estimate'], 0.35) and nr['low'] < 0.35 < nr['high'] and nr
 assert np.isclose(iv['share_recovered']['estimate'], 0.4) and np.isclose(iv['share_recovered']['low'], 0.4), iv
 # the floor sentence names the samples whose dip is within a small multiple of their floor (C: no dip at all)
 low = [x for x in said if 'times its own floor' in x]
-assert low and 'C1' in low[0] and 'R1' not in low[0] and 'B1' not in low[0], said
+assert low and 'C1' in low[0] and 'C2' not in low[0] and 'R1' not in low[0] and 'B1' not in low[0], said
 # without a baseline the end point is the main rule; a reference of one map writes no recovery table
 nb = job(root / 'recovery-ratio', 'boundary_depth.py', {'tracks': rtracks},
          parameters('boundary_insulation_change', window=W * BIN, reference_condition='R'))

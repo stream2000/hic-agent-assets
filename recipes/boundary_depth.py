@@ -7,15 +7,17 @@ fixed set (a reference_boundaries result, one sample's insulation_track, or a ta
 Params: reference_condition (the condition whose samples call the held-out positions), held_out (bool),
 baseline_condition (optional: the condition a recovery is counted from).
 
-Given set: the positions evaluable in every track (joint); per sample the median and mean depth there; a sample whose
-map was used to call the set is flagged self_called (its depth there reads high: it was selected on it).
+Given set: the positions evaluable in every track (joint); per sample the median and mean depth there. Which maps the
+set was selected on (_selection: the table's selected_on column, the sample of one sample's calls, else unknown, or
+selected_on=) against the maps read: per sample the selection columns (n_selected_high ... selected_on_read_mixed); a
+map the set was selected on reads high there.
 Held out: each sample A of reference_condition is a caller: its
 evaluable calls, kept where every other sample is evaluable, and every other sample's median depth there (A itself is
 not measured there). A sample's held-out depth is the mean over its callers; a reference condition with one sample
-measures it at its own calls (flagged self_called).
+measures it at its own calls (held_out_ selection columns: selected on the map read).
 
 Local dip (beside each depth): at the same positions, the lower of the highest log2 insulation scores within one window
-(the track's square) on each side of the bin, minus the score at the bin: the dip against its own flanks rather than
+(flank_windows times the track's square) on each side of the bin, minus the score at the bin: the dip against its own flanks rather than
 against the chromosome mean the score is scaled to (like cooltools' boundary strength, a minimum's prominence, here
 bounded to one window and read at the fixed bin). Where the flanks' own score moves against the chromosome mean (the
 domains around the boundary gain or lose contacts), the two readings move differently.
@@ -29,8 +31,8 @@ the core), the depth and the local dip at the same sets again, in by_window.tsv 
 Recovery per boundary (recovery.tsv, with held-out positions and a reference of two samples or more): at each
 reference caller's positions, each other condition's local dip (mean over its samples) as a share of the reference's
 (mean over its other samples); with baseline_condition, the gain from the baseline as a share of the reference's gain.
-Shares of positions under 1/3, 1/2 and 2/3 (not recovered, partly, recovered: a threshold the data do not set, so all
-three are written), with the same rule on single samples of the condition and on one reference sample against its
+Shares of positions under the low cut, 1/2 and the high cut of split_at (1/3, 2/3: not recovered, partly, recovered;
+_boundary.split_counts), with the same rule on single samples of the condition and on one reference sample against its
 others (what the rule gives where nothing changed).
 
 Outputs: summary.tsv (one row per sample), positions.tsv (each fixed position with every sample's depth and joint),
@@ -40,10 +42,12 @@ map each)."""
 import numpy as np
 import pandas as pd
 
-from _boundary import calls, depth_matrix, fixed_positions, local_depth, local_depth_all, read_tracks
-from _stats import block_interval
-from _boundary_calls import as_positions, check_window
+from _boundary import (calls, depth_matrix, fixed_positions, local_depth, local_depth_all, read_tracks, split_counts,
+                       split_cuts)
+from _boundary_calls import check_window
 from _hic import Timer, read_job, write_result
+from _selection import COLUMNS, attach, join, selection_read
+from _stats import block_interval
 
 
 def med(x):
@@ -52,8 +56,9 @@ def med(x):
 
 
 def held_out(tracks, groups, reference, per_chrom, flank):
-    """One row per caller and measured sample (the depth and the local dip); `per_chrom` gets the same medians per
-    chromosome."""
+    """One row per caller and measured sample (the depth and the local dip, and the selection columns of _selection:
+    the caller's calls are selected on its map, read on the others and, with one caller, on its own); `per_chrom` gets
+    the same medians per chromosome."""
     callers = [s for s in tracks if groups[s] == reference]
     if not callers:
         raise ValueError(f'reference_condition {reference!r} has no track (conditions: {sorted(set(groups.values()))})')
@@ -65,6 +70,7 @@ def held_out(tracks, groups, reference, per_chrom, flank):
         depth, ok = depth_matrix({s: tracks[s] for s in measured}, pos)
         joint = ok.all(axis=1).to_numpy()
         chrom = pos['chrom'].astype(str).to_numpy()
+        read = selection_read({i: a for i in range(int(joint.sum()))}, measured)
         for s in measured:
             d = depth[s].to_numpy()[joint]
             local = local_depth(tracks[s], pos, flank)
@@ -72,7 +78,7 @@ def held_out(tracks, groups, reference, per_chrom, flank):
             rows.append({'calling_sample': a, 'sample': s, 'condition': groups[s], 'n_calls': len(pos),
                          'n_positions': int(joint.sum()), 'median_depth': float(np.median(d)) if d.size else np.nan,
                          'mean_depth': float(d.mean()) if d.size else np.nan, 'median_local_depth': med(local[joint]),
-                         'median_flank_level': med(level[joint]), 'self_called': s == a})
+                         'median_flank_level': med(level[joint]), **read[s]})
             for c in dict.fromkeys(chrom[joint]):
                 on = joint & (chrom == c)
                 per_chrom.append({'calling_sample': a, 'sample': s, 'chrom': c,
@@ -86,8 +92,7 @@ def at_window(tracks, groups, spec, size, reference, held, flank):
     local dip at the given set's joint positions and at the held-out positions, as in the summary."""
     out = {s: {} for s in tracks}
     if spec is not None:
-        given = as_positions(spec, size)
-        pos = given[0] if given is not None else fixed_positions(spec, size)[0]
+        pos = fixed_positions(spec, size)[0]
         depth, ok = depth_matrix(tracks, pos)
         joint = ok.all(axis=1).to_numpy()
         for s in tracks:
@@ -103,18 +108,18 @@ def at_window(tracks, groups, spec, size, reference, held, flank):
 
 
 NEAR_FLOOR = 2          # a sample whose local dip is within this many times its floor at ordinary bins is named
-THIRDS = (1 / 3, 1 / 2, 2 / 3)
-CUTS = ('third', 'half', 'two_thirds')
+CUTS = ('third', 'half', 'two_thirds')    # the shares under the low cut, 1/2 and the high cut (split_at; 1/3, 2/3)
 
 
-def recovery(tracks, groups, reference, baseline, flank, floor, side='lower'):
+def recovery(tracks, groups, reference, baseline, flank, floor, cuts, side='lower'):
     """Per boundary, how much of the reference condition's dip each other condition reaches (recovery.tsv): at the
     held-out positions of each reference caller, the local dip of a condition (mean over its samples) against the
     reference's (mean over its other samples). With a baseline condition: the gain from the baseline as a share of the
     reference's gain, (B - C) / (A - C); without one, or beside it: the end-point ratio B / A. Positions: the reference
     dip above its floor (and, for the gain, above the baseline's). Calibration: each single sample of the condition, and
-    each single other reference sample against the remaining ones (what the rule gives where nothing changed). Shares
-    under 1/3, 1/2 and 2/3, averaged over the callers. None when the reference has fewer than two samples. side: the
+    each single other reference sample against the remaining ones, on the positions where those remaining ones pass the
+    same rule (what the rule gives where nothing changed). Shares under the low cut, 1/2 and the high cut (`cuts`,
+    _boundary.split_cuts), averaged over the callers. None when the reference has fewer than two samples. side: the
     dip's flank rule (local_depth: lower, both flanks rise above the bin; higher, one is enough); main is the lower
     rule's gain (with a baseline) or ratio."""
     callers = [s for s in tracks if groups[s] == reference]
@@ -122,6 +127,12 @@ def recovery(tracks, groups, reference, baseline, flank, floor, side='lower'):
         return None
     conds = [c for c in dict.fromkeys(groups[s] for s in tracks) if c not in (reference, baseline)]
     acc = {}
+
+    def under(r):
+        """Shares of the readable positions under the low cut, under 1/2 and under the high cut (split_counts)."""
+        low, mid, high, _ = split_counts(r, cuts)
+        n = low + mid + high
+        return [low / n, float(np.mean(r[np.isfinite(r)] < 0.5)), (low + mid) / n] if n else [np.nan] * 3
     for a in callers:
         pos = calls(tracks[a])
         measured = [s for s in tracks if s != a]
@@ -133,34 +144,43 @@ def recovery(tracks, groups, reference, baseline, flank, floor, side='lower'):
         chrom = pos.chrom.astype(str).to_numpy()[joint]
         others = [s for s in callers if s != a]
         mean = lambda ss: np.mean([dip[s] for s in ss], axis=0)
-        A = mean(others)
         C = mean([s for s in measured if groups[s] == baseline]) if baseline else None
         rules = [('gain', C), ('ratio', None)] if C is not None else [('ratio', None)]
-        for rule, base in rules:
-            keep = np.isfinite(A) & (A > np.mean([floor[s] for s in others]))
+
+        def eligible(ref_samples, base):
+            """The positions a reference mean over ref_samples is read on: its dip above their floor (and the
+            baseline's)."""
+            A = mean(ref_samples)
+            keep = np.isfinite(A) & (A > np.mean([floor[s] for s in ref_samples]))
             if base is not None:
                 keep &= np.isfinite(base) & (A > base)
-            frac = (lambda x, ref: (x[keep] - base[keep]) / (ref[keep] - base[keep])) if base is not None else (
-                lambda x, ref: x[keep] / ref[keep])
-            under = lambda r: [float(np.mean(r[np.isfinite(r)] < t)) if np.isfinite(r).any() else np.nan for t in THIRDS]
-            self_rep = [under(frac(dip[j], mean([o for o in others if o != j]))) for j in others if len(others) > 1]
+            return A, keep
+
+        for rule, base in rules:
+            A, keep = eligible(others, base)
+            frac = ((lambda x, ref, k: (x[k] - base[k]) / (ref[k] - base[k])) if base is not None else
+                    (lambda x, ref, k: x[k] / ref[k]))
+            self_rep = []
+            for j in (others if len(others) > 1 else []):
+                Aj, kj = eligible([o for o in others if o != j], base)
+                self_rep.append(under(frac(dip[j], Aj, kj)))
             for c in conds:
                 bs = [s for s in measured if groups[s] == c]
                 row = acc.setdefault((c, rule), {'n': [], 'cond': [], 'rep': [], 'self': [], 'blocks': []})
                 row['n'].append(int(keep.sum()))
-                r = frac(mean(bs), A)
+                r = frac(mean(bs), A, keep)
                 row['cond'].append(under(r))
                 ok = np.isfinite(r)
-                row['blocks'].append(pd.DataFrame({'chrom': chrom[keep][ok], 'n': 1.0, 'third': r[ok] < THIRDS[0],
-                                                   'two_thirds': r[ok] < THIRDS[2]}).groupby('chrom').sum())
-                row['rep'].append(np.nanmean([under(frac(dip[b], A)) for b in bs], axis=0))
+                row['blocks'].append(pd.DataFrame({'chrom': chrom[keep][ok], 'n': 1.0, 'third': r[ok] < cuts[0],
+                                                   'two_thirds': r[ok] < cuts[1]}).groupby('chrom').sum())
+                row['rep'].append(np.nanmean([under(frac(dip[b], A, keep)) for b in bs], axis=0))
                 if self_rep:
                     row['self'].append(np.nanmean(self_rep, axis=0))
     out = []
     for (c, rule), v in acc.items():
         r = {'condition': c, 'against': reference, 'baseline': baseline if rule == 'gain' else '', 'rule': rule,
              'flank_rule': side,
-             'role': 'main' if rule == ('gain' if baseline else 'ratio') and side == 'lower' else 'beside',
+             'role': ('beside' if rule != ('gain' if baseline else 'ratio') else 'main' if side == 'lower' else 'flank'),
              'n_callers': len(v['n']),
              'n_positions': float(np.mean(v['n']))}
         for key, name in (('cond', ''), ('rep', '_replicate'), ('self', '_reference_replicate')):
@@ -198,14 +218,14 @@ def split_intervals(per_caller):
             'share_recovered': block_interval(sums, share(2, True), blocks=blocks)}
 
 
-def recoveries(tracks, groups, reference, baseline, flank, window, floor):
+def recoveries(tracks, groups, reference, baseline, flank, window, floor, cuts):
     """recovery() under both flank rules at one window (window_bp column); the higher rule's floor is its own dip at
     ordinary bins. None when the reference has fewer than two samples."""
-    low = recovery(tracks, groups, reference, baseline, flank, floor, 'lower')
+    low = recovery(tracks, groups, reference, baseline, flank, floor, cuts, 'lower')
     if low is None:
         return None
     high_floor = {s: med(local_depth_all(tracks[s], flank, 'higher')[1]) for s in tracks}
-    high = recovery(tracks, groups, reference, baseline, flank, high_floor, 'higher')
+    high = recovery(tracks, groups, reference, baseline, flank, high_floor, cuts, 'higher')
     return pd.concat([low, high], ignore_index=True).assign(window_bp=window)
 
 
@@ -351,7 +371,9 @@ def main():
     timer = Timer()
     tracks, groups, window, size = read_tracks(job['inputs']['tracks'])
     check_window(p, window, size, 'boundary_insulation_change')
-    flank = max(1, window // size)      # the local dip looks one window (the square) to each side
+    flank_of = lambda w: max(1, int(round(float(p['flank_windows']) * w / size)))   # bins to each side of the dip
+    flank = flank_of(window)
+    cuts = split_cuts(p['split_at'])
     spec = job['inputs'].get('boundaries')
     reference = p.get('reference_condition')
     if spec is None and not (p['held_out'] and reference):
@@ -362,8 +384,9 @@ def main():
     tables = {}
     by_chrom = {}      # (sample, chrom): {median_depth, held_out_median_depth}, the summary's readings per chromosome
     if spec is not None:
-        given = as_positions(spec, size)
-        pos, called_on, source = ((given[0], [], given[1]) if given is not None else fixed_positions(spec, size))
+        pos, marks, source = fixed_positions(spec, size)
+        if p.get('selected_on') not in (None, 'auto'):           # the caller's value holds for every position
+            marks, source = [join(p['selected_on'])] * len(pos), f'{source}; selected_on given'
         depth, ok = depth_matrix(tracks, pos)
         joint = ok.all(axis=1).to_numpy()
         local = {s: local_depth(tracks[s], pos, flank) for s in tracks}
@@ -384,11 +407,11 @@ def main():
             rows[s].update(positions='given', n_set=len(pos), n_positions=int(joint.sum()),
                            n_evaluable_own=int(ok[s].sum()), median_depth=float(np.median(d)) if d.size else np.nan,
                            mean_depth=float(d.mean()) if d.size else np.nan, median_local_depth=med(local[s][joint]),
-                           median_flank_level=med(level[s][joint]), self_called=s in called_on)
-        facts.update(positions_source=source, called_on=called_on, n_set=len(pos), n_joint=int(joint.sum()))
-        if called_on:
-            notes.append(f'the fixed set was called on {";".join(called_on)}: their depth there is read where the set was '
-                         'selected and reads high (self_called); the held-out columns avoid that')
+                           median_flank_level=med(level[s][joint]))
+        facts.update(positions_source=source, n_set=len(pos), n_joint=int(joint.sum()))
+        # the maps the set was selected on, against the maps read (_selection): a member reads high where it selected
+        attach([rows[s] for s in tracks], {i: m for i, (m, j) in enumerate(zip(marks, joint)) if j}, list(tracks),
+               facts, notes, unit='boundaries')
         if not joint.any():
             short = min(tracks, key=lambda s: ok[s].sum())
             notes.append(f'no position of the set is evaluable in every track; fewest: {short} ({int(ok[short].sum())} of '
@@ -409,12 +432,13 @@ def main():
                            held_out_median_local_depth=float(mine.median_local_depth.mean()) if len(mine) else np.nan,
                            held_out_median_flank_level=float(mine.median_flank_level.mean()) if len(mine) else np.nan,
                            held_out_n_callers=len(mine), held_out_callers=';'.join(mine.calling_sample),
-                           held_out_self_called=bool(mine.self_called.any()) if len(mine) else False)
+                           **{f'held_out_{c}': int(mine[c].max() if c.endswith('mixed') else mine[c].sum())
+                              if len(mine) else 0 for c in COLUMNS})
         facts['held_out'] = {'reference_condition': reference,
                              'callers': sorted(set(by.calling_sample)) if len(by) else []}
         if len(facts['held_out']['callers']) == 1:
-            notes.append(f'{reference} has one sample: it is measured at its own calls (held_out_self_called), which '
-                         'favours it')
+            notes.append(f'{reference} has one sample: it is measured at its own calls (held_out_n_selected_high), '
+                         'which favours it')
     elif p['held_out']:
         notes.append('held-out depth not computed: give reference_condition= (the condition whose samples call the '
                      'positions)')
@@ -428,7 +452,7 @@ def main():
         raise ValueError(f'baseline_condition {baseline!r} has no track (conditions: {sorted(set(groups.values()))})')
     if p['held_out'] and reference:
         rec = recoveries(tracks, groups, reference, baseline, flank, window,
-                         {s: rows[s]['background_median_local_depth'] for s in tracks})
+                         {s: rows[s]['background_median_local_depth'] for s in tracks}, cuts)
         if rec is None:
             notes.append(f'recovery.tsv not written: {reference} has one sample, so its own dip at the positions it '
                          'called would be read where it was selected')
@@ -439,7 +463,7 @@ def main():
             raise ValueError('tracks_beside must be the same samples, conditions and bin grid as tracks '
                              f'({size2} bp, {sorted(t2)} against {size} bp, {sorted(tracks)})')
         cols = ['median_depth', 'median_local_depth', 'held_out_median_depth', 'held_out_median_local_depth']
-        second = at_window(t2, g2, spec, size, reference, p['held_out'], max(1, w2 // size))
+        second = at_window(t2, g2, spec, size, reference, p['held_out'], flank_of(w2))
         wrows = []
         for s in tracks:
             wrows.append({'sample': s, 'condition': groups[s], 'window': p['window'], 'window_bp': window,
@@ -450,11 +474,11 @@ def main():
         tables['by_window'] = out / 'by_window.tsv'
         facts['window_beside_bp'] = w2
         if rec is not None and len(rec):
-            f2 = max(1, w2 // size)
+            f2 = flank_of(w2)
             floor2 = {s: med(local_depth_all(t2[s], f2)[1]) for s in t2}
-            more = recoveries(t2, g2, reference, baseline, f2, w2, floor2)
+            more = recoveries(t2, g2, reference, baseline, f2, w2, floor2, cuts)
             if more is not None:
-                rec = pd.concat([rec, more.assign(role='beside')], ignore_index=True)
+                rec = pd.concat([rec, more.assign(role='beside')], ignore_index=True)     # window_beside rows
     if rec is not None and len(rec):
         rec.to_csv(out / 'recovery.tsv', sep='\t', index=False, float_format='%.17g')
         tables['recovery'] = out / 'recovery.tsv'
@@ -473,7 +497,8 @@ def main():
     facts['definition'] = ('insulation depth = -log2 insulation score of the track (higher = stronger boundary); '
                            'median over the positions evaluable in every measured track')
     facts['local_definition'] = (f'local dip = the lower of the highest log2 insulation scores within {flank} bins '
-                                 f'({flank * size} bp, one window) on each side of the bin, minus the score at the bin; '
+                                 f'({flank * size} bp, flank_windows {p["flank_windows"]:g} of the {window} bp window) on '
+                                 'each side of the bin, minus the score at the bin; '
                                  'median over the same positions; flank level = that lower flank maximum (score '
                                  'units), so at each position depth = local dip - flank level; background = each '
                                  'reading over every evaluable bin of the sample\'s track')

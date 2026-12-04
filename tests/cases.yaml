@@ -1738,6 +1738,19 @@
     - {label: B1, group: B, path: '@data/boundary_readings/RB1.tsv'}
     - {label: B2, group: B, path: '@data/boundary_readings/RB2.tsv'}
   reference: references/check_boundary_readings.py
+- id: boundary_readings/recovery-cuts
+  measure: boundary_insulation_change
+  params: {window: 3000, reference_condition: R, baseline_condition: C, split_at: '1/2,3/4'}
+  inputs:
+    tracks:
+    - {label: R1, group: R, path: '@data/boundary_readings/R1.tsv'}
+    - {label: R2, group: R, path: '@data/boundary_readings/R2.tsv'}
+    - {label: R3, group: R, path: '@data/boundary_readings/R3.tsv'}
+    - {label: C1, group: C, path: '@data/boundary_readings/C1.tsv'}
+    - {label: C2, group: C, path: '@data/boundary_readings/C2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_readings/RB1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_readings/RB2.tsv'}
+  reference: references/check_boundary_readings.py
 - id: boundary_readings/recovery-one
   measure: boundary_insulation_change
   params: {window: 3000, reference_condition: R}
