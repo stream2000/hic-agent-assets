@@ -14,7 +14,7 @@ core repository this repository is the `assets/` submodule; hicrun can also read
 | `images.yaml`, `images/` | The registered images and how each is built |
 | `keywords.yaml` | The analysis keywords that group the catalog below |
 | `parameters.yaml` | Shared parameter definitions: one name, one meaning, written once (`hic describe` prints this text where a measure leaves it out) |
-| `tests/`, `scripts/test/integration.sh` | The set's tests: recipe rows on small inputs against archived outputs (`tests/cases.yaml`), scripts, and the definition checks (`scripts/test/integration.sh <images> <core checkout> [pytest options]`) |
+| `tests/`, `scripts/test/integration.sh` | The set's tests: recipe rows on small inputs against archived outputs (`tests/cases.yaml`), scripts, and the definition checks (`scripts/test/integration.sh <images> <core checkout> [pytest options]`; `--references` also runs the reference scripts, before a release) |
 
 How a measure, query or recipe is written: [AUTHORING.md](AUTHORING.md). Why the measures are built the way they
 are: [MEASURE-DESIGN.md](MEASURE-DESIGN.md). With hicrun installed, `hic list [keyword]`, `hic describe <names>` and

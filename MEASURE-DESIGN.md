@@ -345,13 +345,23 @@ The card prints that line and adds "A p over bins, genes, regions or shifts is n
 measure that reads maps gets a `Depth` line with each sample's total and cis contacts, its map resolution, and the
 depth ratio. `compare` averages the libraries of one registered unit, such as one donor, before it tests. It uses
 strata and registered pairs, marks the primary row, and gives every p with the smallest p the design allows. When the
-registry declares a series, the card says how to compare time points inside it.
+registry declares a series, the card says how to compare time points inside it. The strata decide which row is
+primary, read on the rows before repeats are merged: a registered pair controls a batch only when its two libraries
+lie in one (pairs across batches stay blocks, swapped only with an opposite pair across the same batches); where the
+two sides share one batch and some units lie outside it, the test inside that batch is primary and the test over all
+units stands beside it, the batch not controlled; where they share none, every row describes and a design problem
+says the difference is the condition and the batch together. A unit with libraries in two shared batches is left out
+of the stratified test and named, and a batch registered for some samples only is a fact on the design line. A call
+over two or more conditions where some condition has one unit gets one design gate from the registered design: a
+difference between them is a difference between these maps.
 
 A similarity averaged over pairs says how many of those pairs cross a registered stratum (batch, enzyme, cohort) on
 each side of a comparison, and gives the pairs within one stratum apart: where the two sides differ in that share,
 the difference can be the stratum's. Where every stratum holds one map a condition, `compare` gives the difference
 between strata at the reference as the yardstick of the change, and says in how many strata the change exceeds it;
-with `pair_by=` it pairs the change by chromosome within each map and says that this interval is within one map.
+with `pair_by=` it pairs the change by chromosome within each map and says that this interval is within one map. The
+set's `recipes/compare.py` computes every number of a comparison (the tests, the yardstick, the paired change with
+`_stats.block_interval`); the runtime prints them.
 
 **Goal served.** Correctness, specifically the avoidance of pseudoreplication. Gene-level and unit-level evidence are
 told apart on the page itself.
@@ -640,7 +650,8 @@ the measure's own definition, with its source; this section says why the set rea
   its upper bound (no B consensus nearby), its lower bound (no B call at all) and the per-replicate share.
 - Genome-wide balancing and per-chromosome balancing move cis values a little and decide trans readings, so the
   scope of `map_weights` is a decision: compared maps are read on one balancing, and a trans reading needs
-  genome-wide weights.
+  genome-wide weights. A measure that reads balanced trans contacts declares the calls that do (`balanced_trans`);
+  only those get the balance gate where genome-wide ICE did not converge.
 
 **Compartments.**
 

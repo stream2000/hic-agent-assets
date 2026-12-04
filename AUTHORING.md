@@ -53,8 +53,10 @@ write_result(job, tables={'<output name>': out / 'x.tsv'}, files={'plot': out / 
   silently partial result. A region the tool cannot use (for example an arm without GC) is skipped and listed in the
   facts.
 - Shared helpers: `_hic.py` and `_stats.py` serve every family; change them only with the maintainers. A family's
-  helpers go in `_<family>.py`. `_stats.block_interval` gives the chromosome-block interval of a value per row (1000
-  draws, seed 0, 95 %; none under three chromosomes).
+  helpers go in `_<family>.py`. `_stats.block_interval` is the set's one block sampler: the percentile interval of a
+  statistic of per-block sums, chromosomes resampled as blocks (1000 draws, seed 0, 95 %; `strata=` draws within
+  each stratum; no interval under three blocks with loci). `share_columns` and `difference_columns` put a share and
+  a difference of two shares in that form. Write no other sampler.
 - Images: a recipe runs in the image its definition names. Not every registered image holds cooler (`macs3-3.0.4`
   holds MACS3 and pyBigWig); a recipe there imports only helpers that load without cooler (`_hic`, `_tracks`).
 
@@ -108,6 +110,7 @@ depth_sensitive:                  # optional: the numbers follow sequencing dept
   why_off: <when draws is 0: why full depth is the default>
 p_counts: {<p or q column>: <what it counts: units, bins, genes, regions, circular shifts>}   # when not units
 depth_line: false                 # optional: no Depth line (map_depth, map_draw themselves)
+balanced_trans: [<parameter condition>, ...]   # optional: true, or the calls (one condition holding is enough) that read trans contacts with the map's balancing weights
 inputs_at: {<input>: {<input param>: <own param>}}   # optional: the measure owns that setting of a given result; {param: <own>, grid: resolution} rounds to the input's bin grid; beside: <own param> also makes it at that value
 sources: [<papers and tools>]
 reference: <optional: the standard tool and version this measure was compared with, for example `compared with a direct run of cooltools 0.7.0 (image custardpy-3.6.1)`>
@@ -136,11 +139,16 @@ Runtime conventions (hicrun, not the recipe):
   (map_draw) when the compared depths differ, and add `<column>_equal_depth` beside the summary columns. A recipe
   that wants the same draw inside one job can call `_maps.equal_depth_maps`.
 - `inputs_at` makes hicrun redo a given result whose setting differs from the measure's own (for example insulation
-  tracks at another window), as the same jobs of the same measure, so they are cached and shared; the run log
-  entry says what was made again and how to compare at the given setting. The recipe still checks tables given as paths.
+  tracks at another window), as the same jobs of the same measure, so they are cached and shared; the call
+  result says what was made again and how to compare at the given setting. The recipe still checks tables given as paths.
   An entry that names `beside: <param>` also makes the input at that parameter's value (0, or the main value, makes
   none), made again on the equal-depth draws too, and hands it to the recipe as `<input>_beside`; the recipe writes a
   `by_<param>` table and declares an across reading along it.
+- `balanced_trans` names the calls that read trans contacts with the map's balancing weights (`true`, or conditions
+  on the parameters as a problem's `when`: `'weight != NONE'`, `'axis == trans and weight != NONE'`). Where a map's
+  genome-wide ICE did not converge, such a call gets the balance gate; any other call gets a Choices line (cis-only
+  weights; cis readings unaffected). hicrun does not guess it from the definition's words: a measure that reads
+  balanced trans contacts declares it, one that reads raw trans counts or a table does not.
 - `refuse: [{when, say}]` refuses a combination of parameter values at the call, before any map is converted or any
   job runs: `when` compares parameters only (as a problem's `when`), `say` gives why and what to pass. Use it where
   every job would fail on that combination; the recipe keeps its own refusal for direct runs.
@@ -160,18 +168,24 @@ Runtime conventions (hicrun, not the recipe):
   runtime prints the first a row gives, the block interval first, in the row's third column. Every other number a
   value rests on is a column of the row the reading names in `basis: [<columns>]` (a share and its block interval, a
   permutation p and its BH q, the counts behind a share), each printed with its own interval. A test, a share, a q
-  over a family, a block interval over chromosomes: compute it in the recipe (`_blocks.py`, `_stats.py`), write it as a
-  column, and name it in `basis`. Say in the reading's `answers` what the interval is over when it is not the obvious
-  one (`within one map`: the chromosomes of one map, not replicates).
-- Readings beside each other: a beside reading with `differs_by` is another way to read its base (the main reading,
-  or the one its `of:` names); one with no `differs_by` measures something else. On the page the first is named
-  `<column> (differs by <choice>)`. Where both a reading and its base are signed (`change: true` for the measure's
-  readings, or each declares its `neutral` value), the runtime writes one fact in the row's third column, `opposite
-  sign to <base>` (one row), or `opposite sign to <base> in k of N rows: <rows> (sign_differs.tsv)`. A row missing
-  from either reading, with no value or exactly at its neutral value, has no sign. That is the only thing the runtime
-  says between two readings: no direction, no order, no fork (a fork is a query's declaration, Decisions below). The
-  main reading on maps drawn to equal depth (`depth_sensitive`) stands beside the main reading the same way, `differs
-  by depth`; it needs no beside reading of its own. Fields a reading may declare:
+  over a family, a block interval over chromosomes: compute it in the recipe (`_stats.block_interval`,
+  `share_columns`, `difference_columns`), write it as a column, and name it in `basis`. Say in the reading's `answers`
+  what the interval is over when it is not the obvious one (`within one map`: the chromosomes of one map, not
+  replicates).
+- Readings beside each other: a beside reading with `differs_by` is another way to read its base (the main reading, or
+  the one its `of:` names); one with no `differs_by` answers another question. On the page the first is named
+  `<column> (differs by <choice>)`; any other row is named by the first clause of its `answers` (`<column> (main:
+  <clause>)` for the main reading), and compare's `not compared` row for a beside reading with no `differs_by` says
+  the same clause. So write the first clause of `answers` as what the reading reads, up to its first colon, semicolon
+  or full stop. Where both a reading and its base are signed, the runtime writes one fact in the row's third column,
+  `opposite sign to <base>` (one row), or `opposite sign to <base> in k of N rows: <rows> (sign_differs.tsv)`. Both
+  sides must be signed: `change: true` for the whole block of readings, or a `neutral` on the reading and on its base.
+  A `neutral` on one side only gives no fact, so a beside reading and its base whose signs should be set against each
+  other declare it on both. A row missing from either reading, with no value or exactly at its neutral value, has no
+  sign. That is the only thing the runtime says between two readings: no direction, no order, no fork (a fork is a
+  query's declaration, Decisions below). The main reading on maps drawn to equal depth (`depth_sensitive`) stands
+  beside the main reading the same way, `differs by depth`; it needs no beside reading of its own. Fields a reading
+  may declare:
   - `neutral: <value>`: the value its sign is read against: `1` for an observed/expected ratio, `0.5` for a share of
     two. With `change: true` every reading is read against 0 unless it declares its own. A reading with neither has
     a level on its own scale and no sign fact.
@@ -249,13 +263,20 @@ on the call's page ([MEASURE-DESIGN.md](MEASURE-DESIGN.md) 3.15 says why):
   columns, `when` can read `units_per_condition` (the units of the row's condition in this call) and compare a
   parameter with a value it accepts (`grouping == own and units_per_condition <= 1`). A threshold in `when` needs a
   source (`when_source:` says where its numbers come from, or that none does); without one, give the count (`> 0`)
-  or no condition, and say it in the reading's `answers`. The `kind` is `validity`, `left out` or `design`. The facts
+  or no condition, and say it in the reading's `answers`. The `kind` is `validity`, `left out` or `design`. The page
+  prints a gate's `means` whole: keep it to the claim and what it leaves out (the rationale goes in the recipe's
+  comment, the columns in the action and `facts`). One unit a condition needs no gate of its own: the runtime raises
+  it from the registered design on every call over two or more conditions. The facts
   to judge a problem by (how large a lead, how many left out) go in its `facts: [<summary columns>]`, printed with the
   problem and this call's values on the rows where it holds; they are not readings.
 - **A query gives records.** A query's run returns `hic.QueryResult(name, folder, results, gates=[...],
   readings=[...], forks=[...], design=, subject=, columns=, more=, detail=)`, and the runtime writes the page
   (RESULT.md), REPORT.md and steps.tsv from them (`docs/interaction-design.md` in the core repository). It writes no
-  text of its own beside them. Three kinds of record:
+  text of its own beside them. A query checks its condition names with `ds.check_conditions('<query>',
+  reference=..., condition=...)` (the refusal lists every condition with its samples), reads a comparison's row for a
+  condition with `hicrun.result.compared_row(comparison, condition)` (the primary row; with none, the first row's
+  effect with its p columns left out, so a p and a direction come from a primary row only), and reads a step's
+  weights and depth lines from `result.weights_line` and `result.depth_line`. Three kinds of record:
   - `hic.gate(kind, object, text, means, action, n=, of=, unit=, items=, facts=, table=)`: a problem of a hard kind
     that only the query sees (its steps' results set against each other, as two halves of one map); the steps' own
     gates are added by the runtime;
@@ -299,7 +320,7 @@ A change to a definition that moves a gate or a reading changes `records.json`: 
 groups of rows and the scripts of `tests/scripts/` (checks that cannot be rows: queries on stubbed steps, helpers),
 `--row <id>` one row. The definition checks (`tests/definitions/`) run on the host. The whole set
 (`scripts/test/integration.sh <images> <core>`) is the integration test, run before an evaluation run is launched
-and before a release.
+and, with `--references` (every reference script of `tests/references/` run again), before a release.
 
 ## Method notes
 
