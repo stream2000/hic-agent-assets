@@ -4,21 +4,21 @@
   {
    "base": "",
    "basis": [
-    ""
+    "n_pairs_inside 4.26e+03; n_pairs_between 4.11e+03"
    ],
    "differs_by": "",
-   "name": "intra_domain_oe",
+   "name": "inside_over_between",
    "other_sign": [],
    "role": "main",
    "rows": [
     [
      "",
-     0.9538858350749405
+     0.8630568757862866
     ]
    ]
   },
   {
-   "base": "intra_domain_oe",
+   "base": "inside_over_between",
    "basis": [
     ""
    ],
@@ -34,18 +34,104 @@
    ]
   },
   {
-   "base": "",
-   "basis": [
-    ""
-   ],
-   "differs_by": "",
-   "name": "pooled_intra_domain_oe",
-   "other_sign": [],
-   "role": "beside",
+   "at": "all",
+   "base": "inside_over_between",
+   "differs_by": "band (the values in by_distance.tsv, column band)",
+   "name": "inside_over_between across band",
+   "other_sign": {},
+   "role": "across",
    "rows": [
     [
-     "",
-     0.9640701165481893
+     "job=job,band=0-200kb",
+     0.8630568757862866
+    ],
+    [
+     "job=job,band=200-500kb",
+     ""
+    ],
+    [
+     "job=job,band=500kb-1Mb",
+     ""
+    ],
+    [
+     "job=job,band=1-2Mb",
+     ""
+    ],
+    [
+     "job=job,band=over 2Mb",
+     ""
+    ],
+    [
+     "job=job,band=all",
+     0.8630568757862866
+    ]
+   ]
+  },
+  {
+   "at": "all",
+   "base": "inside_over_between",
+   "differs_by": "band (the values in by_distance.tsv, column band)",
+   "name": "between_oe across band",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,band=0-200kb",
+     1.0636853589642514
+    ],
+    [
+     "job=job,band=200-500kb",
+     ""
+    ],
+    [
+     "job=job,band=500kb-1Mb",
+     ""
+    ],
+    [
+     "job=job,band=1-2Mb",
+     ""
+    ],
+    [
+     "job=job,band=over 2Mb",
+     ""
+    ],
+    [
+     "job=job,band=all",
+     ""
+    ]
+   ]
+  },
+  {
+   "at": "all",
+   "base": "inside_over_between",
+   "differs_by": "band (the values in by_distance.tsv, column band)",
+   "name": "inside_oe across band",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,band=0-200kb",
+     0.9180209627273017
+    ],
+    [
+     "job=job,band=200-500kb",
+     ""
+    ],
+    [
+     "job=job,band=500kb-1Mb",
+     ""
+    ],
+    [
+     "job=job,band=1-2Mb",
+     ""
+    ],
+    [
+     "job=job,band=over 2Mb",
+     ""
+    ],
+    [
+     "job=job,band=all",
+     ""
     ]
    ]
   }

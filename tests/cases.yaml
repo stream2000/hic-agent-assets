@@ -595,22 +595,6 @@
   reference: references/check_decay.py
 
 # domain_block_oe: references/check_domain_block_oe.py
-- id: domain_block_oe/adjacent
-  measure: adjacent_domain_contacts
-  params:
-    resolution: 1000
-    chroms: [chr1, chr2]
-    view: chrom
-  inputs: {map: '@data/domain_block_oe/m.cool', domains: '@data/domain_block_oe/domains.bed'}
-  reference: references/check_domain_block_oe.py
-- id: domain_block_oe/beside-score
-  measure: domain_score
-  params:
-    resolution: 1000
-    chroms: [chr1, chr2]
-    view: chrom
-  inputs: {map: '@data/domain_block_oe/beside.cool', domains: '@data/domain_block_oe/beside.bed'}
-  reference: references/check_domain_block_oe.py
 - id: domain_block_oe/beside-strength
   measure: domain_strength
   params:
@@ -626,6 +610,29 @@
     chroms: [chr1, chr2]
     view: chrom
   inputs: {map: '@data/domain_block_oe/m.cool', domains: '@data/domain_block_oe/domains.bed'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/bands
+  measure: domain_strength
+  params: {resolution: 50000, chroms: [chr1], view: chrom}
+  inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_domains.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/from-boundaries
+  measure: domain_strength
+  params: {resolution: 50000, chroms: [chr1], view: chrom}
+  inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_boundaries.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/nested
+  measure: domain_strength
+  params: {resolution: 50000, chroms: [chr1], view: chrom}
+  inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_nested.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/object-change
+  measure: object_change
+  params: {value: domain_score, reference_condition: WT}
+  inputs:
+    tables:
+    - {label: w1, path: '@data/domain_block_oe/w1_domains.tsv', group: WT, unit: w1, pair_with: '', stratum: ''}
+    - {label: k1, path: '@data/domain_block_oe/k1_domains.tsv', group: KO, unit: k1, pair_with: '', stratum: ''}
   reference: references/check_domain_block_oe.py
 
 # e1_inputs: references/check_e1_inputs.py

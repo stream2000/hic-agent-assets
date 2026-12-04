@@ -2,7 +2,7 @@ name: boundary_comparison
 title: TAD boundaries compared between conditions (shared and specific, change classes, insulation at fixed boundaries, domain contrast)
 keywords: [domains_and_boundaries]
 question: 'How TAD boundaries differ between two conditions end to end: shared and specific counts, how each boundary changes, and insulation at fixed boundaries, with the reading to report for each.'
-not_for: 'Contacts inside or between domains, per-domain change and links to genes: domain_strength, adjacent_domain_contacts, object_change, genes_near_boundaries.'
+not_for: 'Contacts inside or between domains, per-domain change and links to genes: domain_strength, object_change, genes_near_boundaries.'
 says: >-
   Compares domain boundaries of a condition with a reference condition on one bin layer and one insulation square,
   with the counts, the consensus, the callers, the change classes and the whole-track spread at equal depth beside

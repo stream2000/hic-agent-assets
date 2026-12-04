@@ -10,7 +10,7 @@ says: >-
   cover. Arrowhead scores domain corners, so its domains nest and need not tile the genome. Given the sample's loop
   calls, it also marks the loop domains (Rao 2014, Rao 2017): domains with a loop whose two anchors lie within
   min(50 kb, 0.2 x domain length) of the domain's corners, and the share of domains that are loop domains. Per-sample
-  values; compare conditions with hicrun.compare; feed the domains to domain_strength, domain_score or
+  values; compare conditions with hicrun.compare; feed the domains to domain_strength or
   domain_rescaled_pileup to read every sample on one set.
 per: sample
 recipe: arrowhead.py
@@ -25,7 +25,7 @@ outputs:
   corner_loops: {file: corner_loops.tsv, columns: {n_domains: domains whose corners the loop sits at}}
 summary: {table: summary, columns: [n_domains, median_length_bp, coverage_bp, n_loop_domains, loop_domain_fraction]}
 readings:
-  main: {column: n_domains, answers: 'domains Arrowhead calls in the map (on maps drawn to equal depth when the depths differ, full depth beside): a count of calls, which moves with depth, resolution and normalization; domain strength on one fixed set is domain_strength or domain_score'}
+  main: {column: n_domains, answers: 'domains Arrowhead calls in the map (on maps drawn to equal depth when the depths differ, full depth beside): a count of calls, which moves with depth, resolution and normalization; domain strength on one fixed set is domain_strength'}
   beside:
     - {column: median_length_bp, answers: 'the median length of the called domains'}
 cost: {cores: 4, minutes_per_sample_100kb: 20}
@@ -66,7 +66,7 @@ parameters:
     source: 'Rao et al. 2017 STAR Methods (as max_corner_offset)'
 limits:
   - The calls depend on map depth and resolution; a shallower map calls fewer domains. With maps of different depth every map is called at both depths on its cooler through Juicer pre, not on its .hic (one route at both depths); depth_draws=0 calls the .hic at full depth only.
-  - Arrowhead domains nest and overlap; adjacent_domain_contacts refuses them, domain_strength, domain_score and domain_rescaled_pileup read them as given.
+  - Arrowhead domains nest and overlap; domain_strength leaves its reading against the next domain empty on them (the next domain is not defined) and reads the rest, domain_rescaled_pileup reads them as given.
   - The corner distance is measured from the corner coordinate to the anchor bin (0 inside it); the papers do not say which pixel edge is measured. Measuring to the HiCCUPS centroid instead gave 13 instead of 15 loop domains on one test chromosome.
   - Loop domains depend on the loop calls given (their caller, resolution and depth).
   - An empty call (Arrowhead exit 0, 0 domains written) is reported with n_domains 0, not as a failure.

@@ -1,5 +1,5 @@
-"""Domain family helpers (domain_strength, domain_score, adjacent_domain_contacts, domain_rescaled_pileup,
-arrowhead_domains). Plain numpy/pandas/cooler/cooltools in the registered image; no engine import.
+"""Domain family helpers (domain_strength, domain_rescaled_pileup, arrowhead_domains). Plain numpy/pandas/cooler/cooltools
+in the registered image; no engine import.
 
 Functions:
 - `read_domains`, `domains_in_view`  the domains of a measure: given intervals inside one view region, or the intervals
@@ -9,16 +9,21 @@ Functions:
 - `CisPixels`, `diagonal_expected`, `block_oe`, `chrom_blocks`  one read of a chromosome's pixels for the domain
                          measures: the cis expected (equal to cooltools expected_cis) and the O/E sums and pixel counts
                          of domain blocks (equal to the dense region matrix's)
+- `matched_sums`, `matched`  contacts inside domains and between neighbouring domains at each distance (O/E sums and
+                         pixel pair counts), and the two read at matched distance over a band of distances
+- `selection`            the maps a domain set was selected on, against the map a job reads (_selection)
 - `rescaled_block`       the domain block of a coolpup.py rescaled pileup
 - `corner_pairs`         Rao 2014 / Rao 2017 corner rule
 
 A domains input is an interval table (chrom start end ...; reference_boundaries' domains, arrowhead_domains' domains,
 any TAD list) or a boundary table (reference_boundaries' boundaries with `evaluable`, an insulation_track table with
-`is_boundary`): then the domains lie between adjacent boundary starts within one view region."""
+`is_boundary`): then the domains lie between adjacent boundary starts within one view region. A selected_on column
+(_selection: reference_boundaries writes it) travels with the domains; a domain made from two boundaries carries both."""
 import numpy as np
 import pandas as pd
 
 from _boundary import domains_between
+from _selection import UNKNOWN, said, selection_read, unknown_choice
 
 COORDS = ['chrom', 'start', 'end']
 
@@ -61,13 +66,13 @@ def domains_in_view(table, kind, view):
         if kind == 'boundaries':
             d = domains_between(inside)
         else:
-            d = inside[COORDS].copy()
+            d = inside[COORDS + [c for c in ('selected_on',) if c in inside]].copy()
             keep = d.end <= region.end
             dropped += int((~keep).sum())
             d = d[keep]
         parts.append(d.assign(region=region.name))
     if not parts:
-        return pd.DataFrame(columns=COORDS + ['region']), dropped
+        return pd.DataFrame(columns=COORDS + ['selected_on', 'region']), dropped
     dom = pd.concat(parts, ignore_index=True).sort_values(['chrom', 'start'], kind='stable').reset_index(drop=True)
     return dom, dropped
 
@@ -83,6 +88,11 @@ def prepare(job):
         raise ValueError(f'the map has {clr.binsize} bp bins, not resolution={p["resolution"]}')
     chroms = select_chroms(clr, p['chroms'])
     table, kind, source = read_domains(job['inputs']['domains'], chroms)
+    if 'selected_on' not in table:
+        # one sample's insulation track: its own calls chose the domains; any other table without the column: unknown
+        src = (job.get('sources') or {}).get('domains') or {}
+        table['selected_on'] = (src['label'] if 'is_boundary' in table and src.get('measure') == 'insulation_track'
+                                and src.get('label') else UNKNOWN)
     table, renamed = spell(table, clr.chromnames)
     table = table[table.chrom.isin(chroms)]
     used = [c for c in chroms if (table.chrom == c).any()]
@@ -178,11 +188,12 @@ def block_oe(i, j, v, good, min_diag, expected, blocks):
     return out
 
 
-def chrom_blocks(clr, chroms, view, weight, ignore_diags, blocks_of):
-    """Per chromosome of `chroms` with a view region: (chrom, CisPixels, {region name: [(sum, n), ...]}), the chromosome
-    read once, each region's expected from its pixels (diagonal_expected) and its blocks' O/E sums (block_oe).
-    blocks_of(region row, first bin of the region on its chromosome) gives the region's blocks in region bins (none:
-    the region is skipped). One chromosome's pixels are held at a time."""
+def chrom_blocks(clr, chroms, view, weight, ignore_diags, blocks_of, also=None):
+    """Per chromosome of `chroms` with a view region: (chrom, CisPixels, {region name: [(sum, n), ...]}, {region name:
+    also's value}), the chromosome read once, each region's expected from its pixels (diagonal_expected) and its
+    blocks' O/E sums (block_oe). blocks_of(region row, first bin of the region on its chromosome) gives the region's
+    blocks in region bins (none: the region is skipped); also(region row, first bin, i, j, v, good, expected), when
+    given, reads the same region's pixels once more. One chromosome's pixels are held at a time."""
     size = int(clr.binsize)
     for chrom in chroms:
         regions = view[view.chrom == chrom]
@@ -192,7 +203,7 @@ def chrom_blocks(clr, chroms, view, weight, ignore_diags, blocks_of):
         owner = np.full(px.n, -1)                       # the last view region over each bin (cooltools assign_supports)
         for k, region in enumerate(regions.itertuples()):
             owner[region.start // size:min(-(-region.end // size), px.n)] = k
-        sums = {}
+        sums, extra = {}, {}
         for k, region in enumerate(regions.itertuples()):
             lo, hi = region.start // size, min(-(-region.end // size), px.n)
             blocks = blocks_of(region, lo)
@@ -201,7 +212,9 @@ def chrom_blocks(clr, chroms, view, weight, ignore_diags, blocks_of):
             i, j, v, good = px.region(lo, hi)
             e = diagonal_expected(i, j, v, good, ignore_diags, owner[lo:hi] == k)
             sums[region.name] = block_oe(i, j, v, good, ignore_diags, e, blocks)
-        yield chrom, px, sums
+            if also is not None:
+                extra[region.name] = also(region, lo, i, j, v, good, e)
+        yield chrom, px, sums, extra
 
 
 def nested(dom):
@@ -211,6 +224,100 @@ def nested(dom):
         if (g.start.to_numpy()[1:] < g.end.to_numpy()[:-1]).any():
             return True
     return False
+
+
+# ---------------------------------------------------------------------------------------- inside against between
+
+def matched_sums(i, j, v, good, expected, spans, min_diag):
+    """Per distance d (bins) in one view region: (Ws, Wn, Bs, Bn), the O/E sums and the pixel pair counts inside a
+    domain (both bins in one domain) and between neighbours (one bin in a domain, the other in the next domain in
+    start order; a gap between them is allowed). spans: the region's domains as bin spans [lo, hi), in start order and
+    not overlapping. A pair counts as block_oe counts it: both bins with a finite weight, d >= min_diag, the expected
+    at d finite and not 0, the map's zeros counted (a stored pixel adds its O/E)."""
+    n = len(good)
+    spans = [(max(a, 0), min(b, n)) for a, b in spans]
+    spans = [(a, b) for a, b in spans if b > a]
+    if not spans:
+        return (np.zeros(0),) * 4
+    lo = np.array([a for a, _ in spans])
+    hi = np.array([b for _, b in spans])
+    top = max(int((hi - lo).max()) - 1, int((hi[1:] - 1 - lo[:-1]).max()) if len(spans) > 1 else 0)
+    e = np.asarray(expected, dtype=float)[:n]
+    ok = np.zeros(top + 1, bool)
+    ok[:min(top + 1, n)] = np.isfinite(e[:top + 1]) & (e[:top + 1] != 0)
+    ok[:min_diag] = False
+    dom = np.full(n, -1)
+    for k, (a, b) in enumerate(spans):
+        dom[a:b] = k
+    d = j - i
+    keep = (d >= 0) & (d <= top) & np.isfinite(v)
+    i, j, d, v = i[keep], j[keep], d[keep], v[keep]
+    keep = ok[d]
+    i, j, d, oe = i[keep], j[keep], d[keep], v[keep] / e[d[keep]]
+    di, dj = dom[i], dom[j]
+    inside = (di >= 0) & (di == dj)
+    between = (di >= 0) & (dj == di + 1)
+    Ws = np.bincount(d[inside], weights=oe[inside], minlength=top + 1)
+    Bs = np.bincount(d[between], weights=oe[between], minlength=top + 1)
+    Wn, Bn = np.zeros(top + 1), np.zeros(top + 1)
+    g = good.astype(np.int64)
+    for k in np.flatnonzero(ok):
+        P = np.r_[0, np.cumsum(g[:n - k] * g[k:])]           # pairs of good bins (x, x + k) with x < upto
+        def pairs(a, b):                                     # first bins x in [a, b)
+            a, b = np.clip(a, 0, n - k), np.clip(b, 0, n - k)
+            return float(np.where(b > a, P[b] - P[a], 0).sum())
+        Wn[k] = pairs(lo, hi - k)
+        Bn[k] = pairs(np.maximum(lo[:-1], lo[1:] - k), np.minimum(hi[:-1], hi[1:] - k))
+    return Ws, Wn, Bs, Bn
+
+
+def add_sums(total, part):
+    """Per-distance sums added, the shorter padded with zeros."""
+    if total is None:
+        return [np.asarray(x, dtype=float) for x in part]
+    out = []
+    for a, b in zip(total, part):
+        m = max(len(a), len(b))
+        out.append(np.pad(a, (0, m - len(a))) + np.pad(b, (0, m - len(b))))
+    return out
+
+
+# bands of distance the two halves are read in (bp, [low, high)); the last row reads every distance
+BANDS = (('0-200kb', 0, 200_000), ('200-500kb', 200_000, 500_000), ('500kb-1Mb', 500_000, 1_000_000),
+         ('1-2Mb', 1_000_000, 2_000_000), ('over 2Mb', 2_000_000, np.inf))
+ALL = 'all'
+
+
+def matched(sums, size, low=0, high=np.inf):
+    """(inside over between, inside, between, pixel pairs inside, pixel pairs between) at matched distance over the
+    distances in [low, high) bp: at each distance the mean O/E inside and between, each weighted by the smaller of
+    the two pixel pair counts (a distance with no pair of one kind weighs nothing); NaN where no distance has both."""
+    Ws, Wn, Bs, Bn = sums
+    dist = np.arange(len(Wn)) * size
+    sel = (dist >= low) & (dist < high)
+    w = np.where(sel, np.minimum(Wn, Bn), 0)
+    if not w.sum():
+        return np.nan, np.nan, np.nan, int(Wn[sel].sum()), int(Bn[sel].sum())
+    with np.errstate(invalid='ignore', divide='ignore'):
+        W = np.where(Wn > 0, Ws / np.where(Wn > 0, Wn, 1), 0)
+        B = np.where(Bn > 0, Bs / np.where(Bn > 0, Bn, 1), 0)
+    inside, between = (w * W).sum() / w.sum(), (w * B).sum() / w.sum()
+    return (inside / between if between else np.nan), inside, between, int(Wn[sel].sum()), int(Bn[sel].sum())
+
+
+# ----------------------------------------------------------------------------------------------------- selection
+
+def selection(dom, label):
+    """(the selection count columns of the map `label` over the domains (_selection: high, low, either way, unknown),
+    facts): which of the domains were selected on the map this job reads. Whether the maps a comparison reads were
+    selected alike is judged where every map is seen (object_change over the per-domain tables)."""
+    marks = dict(enumerate(dom.selected_on)) if 'selected_on' in dom else {k: UNKNOWN for k in range(len(dom))}
+    row = selection_read(marks, [label])[label]
+    row.pop('selected_on_read_mixed', None)
+    facts = {'selected_on_read': said(row, len(marks), 'domains')}
+    if row['n_selected_unknown']:
+        facts['choices'] = {'selected_on': unknown_choice(row['n_selected_unknown'], len(marks), 'domains')}
+    return row, facts
 
 
 # ------------------------------------------------------------------------------------------------- domain score

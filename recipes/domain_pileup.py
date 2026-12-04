@@ -18,13 +18,15 @@ Steps:
 4. readouts (_domains.rescaled_readouts): domain_oe = mean of the domain block, flank_oe = mean of the two blocks
    between the domain and its flanks in the upper triangle.
 
-Outputs: summary.tsv (one row: domain_oe, flank_oe, n_domains, n_windows), pileup.tsv (row col value, the matrix)."""
+Outputs: summary.tsv (one row: domain_oe, flank_oe, n_domains, n_windows, and how many of the domains were selected on
+this map: _domains.selection), pileup.tsv (row col value, the matrix)."""
 import cooltools
 import numpy as np
 import pandas as pd
 from coolpuppy import coolpup
 
-from _domains import COORDS, prepare, rescaled_readouts
+from _domains import COORDS, prepare, rescaled_readouts, selection
+from _selection import join
 from _hic import Timer, read_job, write_result
 
 MINSHIFT, MAXSHIFT = 100000, 1000000          # coolpup.py 1.1.0 --minshift / --maxshift defaults (the reference's values)
@@ -61,8 +63,11 @@ def main():
     long = pd.DataFrame(matrix).stack(dropna=False).rename('value').reset_index()
     long.columns = ['row', 'col', 'value']
     long.to_csv(out / 'pileup.tsv', sep='\t', index=False, float_format='%.17g')
+    marks = dom.groupby(COORDS, sort=False).selected_on.agg(lambda x: join(*x)).reset_index()
+    chosen, sel_facts = selection(marks, job.get('label') or 'map')
+    facts.update(sel_facts)
     summary = {'domain_oe': ro['domain_oe'], 'flank_oe': ro['flank_oe'], 'n_domains': int(len(features)),
-               'n_windows': n_windows}
+               'n_windows': n_windows, **chosen}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
     if n_windows < len(features):
         notes.append(f'coolpuppy piled {n_windows} of {len(features)} domains (a window with its flanks must lie inside '

@@ -1,0 +1,7 @@
+band	inside_over_between	inside_oe	between_oe	n_pairs_inside	n_pairs_between	why_empty	halves_why_empty
+0-200kb	0.9703390157	0.9795675678	1.009510647	281	10		
+200-500kb	0.9323099699	0.9714199935	1.041949593	747	93		
+500kb-1Mb	0.9819622391	0.982961071	1.00101718	950	374		
+1-2Mb	1.033050177	1.011865283	0.9794928707	759	1571		
+over 2Mb	1.159462931	1.124354909	0.9697204448	16	2137		
+all	1.010124236			2753	4185		the two halves move with how the distances are weighted: read them per band

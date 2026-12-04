@@ -1,94 +1,127 @@
-"""domain_strength: the mean observed/expected contact inside fixed domains of one map, domains weighted equally.
+"""domain_strength: contacts inside fixed domains against contacts between neighbouring domains at the same distance,
+one map.
 
 Inputs: map (cooler URI at `resolution`); domains: a table of intervals (chrom start end; e.g. reference_boundaries'
 domains table, TAD calls), or a boundary table with an `evaluable` column (reference_boundaries' boundaries, one
 sample's insulation_track): then the domains are the intervals between adjacent boundary starts of a chromosome.
 Params: resolution, chroms, view (arms | chrom), weight, ignore_diags.
 
-Per domain (as the reference run): the balanced
-map of the view region (a chromosome arm where the assembly has an arm table, else the chromosome; view=chrom forces
-chromosomes) divided by the cis expected of that region (cooltools expected_cis balanced.avg, smooth off, computed from
-the same pixels: _domains.diagonal_expected); domains lie within one
-region (from boundaries: adjacent starts within the region; given intervals crossing a region boundary are left out); the pixels (i, j) of the domain's bins with
-j - i >= ignore_diags (the upper triangle of the block), mean of the finite O/E values (the map's zeros counted). Each
-chromosome's stored pixels are read once (_domains.chrom_blocks) for the expected, the block sums (block_oe, equal to
-the dense region matrix's) and the domain score.
+The balanced map of each view region (a chromosome arm where the assembly has an arm table, else the chromosome;
+view=chrom forces chromosomes) over the cis expected of that region (cooltools expected_cis balanced.avg, smooth off,
+from the same pixels: _domains.diagonal_expected); domains lie within one region (from boundaries: adjacent starts
+within the region; given intervals crossing a region boundary are left out); pixels with j - i >= ignore_diags, the
+map's zeros counted. Each chromosome's stored pixels are read once (_domains.chrom_blocks).
 
-Beside it, from the same pixels and domains: pooled_intra_domain_oe, the mean over all the domains' finite O/E pixels
-together (each pixel once, so a long domain weighs by its pixels; as adjacent_domain_contacts' pooled reading), and
-domain_score, Krijger's share of a domain's balanced cis contacts that stay inside it (no expected; the same
-_domains.incident_sums as the domain_score measure, so its values equal that measure's on the same call).
+- inside_over_between (main): at each distance, the mean O/E of the pixels with both bins in one domain and of the
+  pixels with one bin in a domain and the other in the next domain of the region (_domains.matched_sums); the two are
+  averaged over the distances weighted by the smaller of their pixel pair counts and divided (_domains.matched). Not
+  defined where domains overlap or nest (empty, with the reason).
+- by_distance.tsv: the same ratio and its two halves within bands of distance, with the pixel pairs of each kind;
+  the row `all` is the main reading (its halves are left empty: they move with how the distances are weighted).
+- domain_score: Krijger's share of a domain's balanced cis contacts that stay inside it (no expected;
+  _domains.incident_sums), per domain and its equal-weight mean.
+- per domain: intra_domain_oe, the mean O/E of its own pixels (for object_change), and why a domain has no value.
+- the selection columns of _selection: how many of the domains were selected on this map (selected_on).
 
-Outputs: domains.tsv (chrom start end region intra_domain_oe n_valid domain_score), summary.tsv (one row:
-intra_domain_oe = equal-weight mean over the domains with a value, median, pooled_intra_domain_oe, domain_score =
-equal-weight mean of the scores, n_domains, n_eligible)."""
+Outputs: domains.tsv (chrom start end region selected_on intra_domain_oe n_valid domain_score not_evaluable),
+by_distance.tsv, summary.tsv (one row)."""
 import cooler
 import numpy as np
 import pandas as pd
 
-from _domains import bin_span, chrom_blocks, domains_in_view, incident_sums, read_domains, spell
-from _hic import Timer, arms_view, read_job, select_chroms, write_result
+from _domains import (ALL, BANDS, add_sums, bin_span, chrom_blocks, incident_sums, matched, matched_sums, nested,
+                      prepare, selection)
+from _hic import Timer, read_job, write_result
+
+NESTED = 'the domains overlap or nest, so the next domain is not defined'
 
 
 def main():
     job, out = read_job()
     p = job['params']
     timer = Timer()
-    clr = cooler.Cooler(job['inputs']['map'])
-    if int(clr.binsize) != int(p['resolution']):
-        raise ValueError(f'the map has {clr.binsize} bp bins, not resolution={p["resolution"]}')
-    chroms = select_chroms(clr, p['chroms'])
-    table, kind, source = read_domains(job['inputs']['domains'], chroms)
-    table, renamed = spell(table, clr.chromnames)
+    clr, used, dom, view, facts, notes = prepare(job)
     size, ig = int(clr.binsize), int(p['ignore_diags'])
-    table = table[table.chrom.isin(chroms)]
-    used = [c for c in chroms if (table.chrom == c).any()]
-    if not used:
-        raise ValueError(f'no domain or boundary lies on the selected chromosomes {chroms[:10]}; the table has '
-                         f'{sorted(table.chrom.unique())[:10]}')
-    arms = (job.get('references') or {}).get('arms')
-    view = arms_view(clr, arms, used, p['view'])
-    # domains within one view region (adjacent boundary starts within each expected view region;
-    # given intervals must lie inside one region)
-    dom, dropped = domains_in_view(table, kind, view)
+    is_nested = nested(dom)
+
+    def spans_of(region, r0):
+        return [bin_span(a.start, a.end, size, r0) for a in dom[dom.region == region.name].itertuples()]
 
     def blocks_of(region, r0):
-        return [(s, s) for s in (bin_span(a.start, a.end, size, r0) for a in dom[dom.region == region.name].itertuples())]
+        return [(s, s) for s in spans_of(region, r0)]
 
-    rows, score, pooled_sum, pooled_n = [], [], 0.0, 0
-    for chrom, px, sums in chrom_blocks(clr, used, view, p['weight'], ig, blocks_of):
+    def also(region, r0, i, j, v, good, e):
+        return None if is_nested else matched_sums(i, j, v, good, e, sorted(spans_of(region, r0)), ig)
+
+    rows, score, sums = [], [], None
+    for chrom, px, blocks, extra in chrom_blocks(clr, used, view, p['weight'], ig, blocks_of, also):
         spans = []
-        for region, blocks in sums.items():
-            for a, (total, count) in zip(dom[dom.region == region].itertuples(), blocks):
-                pooled_sum += total
-                pooled_n += count
-                rows.append((a.chrom, int(a.start), int(a.end), region, total / count if count else np.nan, count))
+        for region, found in blocks.items():
+            for a, (total, count) in zip(dom[dom.region == region].itertuples(), found):
+                rows.append((a.chrom, int(a.start), int(a.end), region, a.selected_on,
+                             total / count if count else np.nan, count))
                 spans.append(bin_span(int(a.start), int(a.end), size))
-        # Krijger's domain score on the same domains (as recipes/domain_score.py: whole chromosome, upper triangle)
-        score += [inside / touching if valid > 0 and touching > 0 else np.nan
+            if extra.get(region) is not None:
+                sums = add_sums(sums, extra[region])
+        score += [(inside / touching if touching > 0 else np.nan) if valid > 0 else np.nan
                   for inside, touching, valid in incident_sums(clr, chrom, spans, p['weight'], ig, px)]
-    res = pd.DataFrame(rows, columns=['chrom', 'start', 'end', 'region', 'intra_domain_oe', 'n_valid'])
-    score = np.asarray(score, dtype=float)
-    res['domain_score'] = score
+    res = pd.DataFrame(rows, columns=['chrom', 'start', 'end', 'region', 'selected_on', 'intra_domain_oe', 'n_valid'])
+    res['domain_score'] = np.asarray(score, dtype=float)
+    res['not_evaluable'] = np.where(res.n_valid == 0, 'no finite pixel inside the domain after the diagonal mask',
+                                    np.where(res.domain_score.isna(), 'no positive cis contact sum touching the domain',
+                                             ''))
     res.to_csv(out / 'domains.tsv', sep='\t', index=False, float_format='%.17g')
-    v = res.intra_domain_oe.dropna()
-    summary = {'intra_domain_oe': float(v.mean()) if v.size else np.nan, 'median_domain_oe': float(v.median()) if v.size else np.nan,
-               'pooled_intra_domain_oe': pooled_sum / pooled_n if pooled_n else np.nan,
-               'domain_score': float(np.nanmean(score)) if np.isfinite(score).any() else np.nan,
-               'n_domains': int(len(res)), 'n_eligible': int(v.size),
-               'median_domain_bp': float((res.end - res.start).median()) if len(res) else np.nan}
+
+    # inside against between at matched distance: each band, then every distance (the main reading)
+    if is_nested:
+        why = NESTED
+    elif sums is None or not len(sums[0]):
+        why = 'no region holds a domain'
+    else:
+        why = ''
+    bands = []
+    for band, low, high in BANDS + ((ALL, 0, np.inf),):
+        ratio, inside, between, n_in, n_between = matched(sums, size, low, high) if not why else (np.nan,) * 5
+        empty = why or ('' if np.isfinite(ratio) else 'no distance in the band has pixels both inside a domain and '
+                        'between two neighbouring domains')
+        if band == ALL:
+            inside = between = np.nan                     # the halves are read per band only
+        bands.append({'band': band, 'inside_over_between': ratio, 'inside_oe': inside, 'between_oe': between,
+                      'n_pairs_inside': n_in, 'n_pairs_between': n_between, 'why_empty': empty,
+                      'halves_why_empty': empty or ('the two halves move with how the distances are weighted: read '
+                                                    'them per band' if band == ALL else '')})
+    pd.DataFrame(bands).to_csv(out / 'by_distance.tsv', sep='\t', index=False, float_format='%.17g')
+    main_row = bands[-1]
+
+    label = job.get('label') or 'map'
+    chosen, sel_facts = selection(dom, label)
+    v = res.domain_score.dropna()
+    summary = {'inside_over_between': main_row['inside_over_between'], 'inside_over_between_why_empty': main_row['why_empty'],
+               'n_pairs_inside': main_row['n_pairs_inside'], 'n_pairs_between': main_row['n_pairs_between'],
+               'domain_score': float(v.mean()) if v.size else np.nan, 'n_domains': int(len(res)),
+               'n_eligible': int(res.intra_domain_oe.notna().sum()),
+               'median_domain_bp': float((res.end - res.start).median()) if len(res) else np.nan, **chosen}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
-    notes = []
-    if dropped:
-        notes.append(f'{dropped} given domains cross a view region boundary (a centromere with view arms) and are left out')
-    view_kind = 'chrom' if (p['view'] == 'chrom' or arms is None) else 'arms'
-    facts = {'bin_size': size, 'chroms': used, 'domains_source': source, 'ignore_diags': ig, 'weight': p['weight'],
-             'view': view_kind, 'n_regions': int(len(view)), 'n_dropped_crossing': dropped, 'seconds': timer.seconds(),
-             'chromosome_names': renamed or 'as given',
-             'tool': f'cooler {cooler.__version__} pixels read once per chromosome; cis expected as cooltools expected_cis '
-                     f'({view_kind} view, balanced.avg, smooth off; _domains.diagonal_expected); O/E block sums '
-                     '(_domains.block_oe); domain_score with scipy.sparse (_domains.incident_sums)'}
-    write_result(job, tables={'summary': out / 'summary.tsv', 'domains': out / 'domains.tsv'}, facts=facts, notes=notes)
+    if is_nested:
+        notes.append(f'{NESTED}: inside_over_between and by_distance.tsv are empty; domain_score and the per-domain '
+                     'values are read on each domain\'s own bins (a contact inside a nested domain counts inside the '
+                     'outer one too)')
+    if (res.not_evaluable != '').any():
+        notes.append(f'{int((res.not_evaluable != "").sum())} of {len(res)} domains have no value (domains.tsv '
+                     'not_evaluable)')
+    gaps = 0 if is_nested else sum(int((g.start.to_numpy()[1:] > g.end.to_numpy()[:-1]).sum())
+                                   for _, g in dom.sort_values(['region', 'start']).groupby('region', sort=False))
+    facts.update(sel_facts)
+    facts.update({'ignore_diags': ig, 'seconds': timer.seconds(), 'nested': bool(is_nested),
+                  'neighbours': 'consecutive domains in start order within one view region; '
+                                f'{gaps} neighbour pairs with a gap between them',
+                  'tool': f'cooler {cooler.__version__} pixels read once per chromosome; cis expected as cooltools '
+                          f'expected_cis ({facts["view"]} view, balanced.avg, smooth off; _domains.diagonal_expected); '
+                          'O/E per distance inside and between (_domains.matched_sums) and per domain '
+                          '(_domains.block_oe); domain_score with scipy.sparse (_domains.incident_sums)'})
+    write_result(job, tables={'summary': out / 'summary.tsv', 'by_distance': out / 'by_distance.tsv',
+                              'domains': out / 'domains.tsv'}, facts=facts, notes=notes)
+
 
 if __name__ == '__main__':
     main()
