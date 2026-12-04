@@ -26,7 +26,7 @@ domains domains.tsv (the loop domains) and pairs.tsv (every loop-domain pair wit
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, joined_chroms, joined_scope, read_job, write_result
+from _hic import Timer, _bare, joined_chroms, joined_left_out, joined_scope, read_job, write_result
 from _domains import corner_pairs
 from _loops import (BEDPE, feature_ids, loop_inputs, loop_length, match_choice, match_options, match_text,
                     matched_mask, read_calls, union)
@@ -80,6 +80,16 @@ def main():
     p = job['params']
     timer = Timer()
     lists = read_lists(job['inputs']['calls'])
+    domains = read_domain_intervals(job['inputs']['domains']) if job['inputs'].get('domains') else None
+    # the chromosomes every list and the domains were read on: the set is made, matched and cut there (a loop where
+    # the reference did not read is not specific; a loop where the domains were not called is at no corner to compare)
+    kept, joined = joined_chroms(job, {**{f'calls {c}': (f.chrom1, f.chrom2) for c, _, f in lists},
+                                       **({'domains': domains.chrom} if domains is not None else {})})
+    left_out = joined_left_out(pd.concat([f.chrom1 for _, _, f in lists]),
+                               np.concatenate([kept[f'calls {c}'] for c, _, _ in lists]), 'calls', job)
+    lists = [(c, g, f.loc[kept[f'calls {c}']].reset_index(drop=True)) for c, g, f in lists]
+    if domains is not None:
+        domains = domains.loc[kept['domains']].reset_index(drop=True)
     groups = {caller: group for caller, group, _ in lists}
     mode, ref = p['set'], p.get('reference')
     if mode in ('reference', 'specific') and ref is None:
@@ -125,15 +135,14 @@ def main():
         facts.setdefault('choices', {})['match_tolerance_bp'] = match_choice(widths, len(lists))
     common, scopes = joined_scope(job)
     if common is not None:      # the chromosomes the calls (and the domains) were read on, for a measure joining the set
-        facts['chroms'] = [c for c in dict.fromkeys(c for _, s in scopes for c in s['read']) if c in common]
+        facts['chroms'] = [c for c in dict.fromkeys(c for _, s in scopes for c in s['read']) if _bare(c) in common]
+    facts.update(joined)
     notes = []
     tables = {}
-    if job['inputs'].get('domains'):
-        domains = read_domain_intervals(job['inputs']['domains'])
+    if domains is not None:
         names = {str(c) for c in loops.chrom1}
         bare = {c.removeprefix('chr'): c for c in names}
         domains['chrom'] = [c if c in names else bare.get(str(c).removeprefix('chr'), c) for c in domains.chrom.astype(str)]
-        facts.update(joined_chroms(job, {'loops': (loops.chrom1, loops.chrom2), 'domains': domains.chrom})[1])
         # the corner rule's one home is _domains (arrowhead_domains' loop domains use the same function)
         found = corner_pairs(domains, loops, float(p['loop_domain_max_offset']), float(p['loop_domain_length_fraction']))
         found = found.rename(columns={'offset_start': 'offset1_bp', 'offset_end': 'offset2_bp', 'tolerance': 'tolerance_bp'})
@@ -174,7 +183,8 @@ def main():
     lengths = loop_length(loops) if len(loops) else np.array([])
     summary = pd.DataFrame([dict(set=mode, reference=ref, n_loops=int(len(loops)),
                                  loop_length_median_bp=float(np.median(lengths)) if len(lengths) else np.nan,
-                                 n_loop_domains=facts.get('loop_domains', {}).get('n_loop_domains', np.nan))])
+                                 n_loop_domains=facts.get('loop_domains', {}).get('n_loop_domains', np.nan),
+                                 chroms_left_out=left_out)])
     summary.to_csv(out / 'summary.tsv', sep='\t', index=False)
     if not len(loops):
         raise ValueError(f'the loop set is empty ({made}; calls per list: '

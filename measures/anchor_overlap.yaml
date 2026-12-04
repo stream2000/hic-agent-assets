@@ -17,7 +17,7 @@ read_first:
   - 'A class tested against a background that contains it is tested against the rest of the background (comparison column says so).'
   - 'Three comparisons answer three questions: a class against all sites of its factor (against=<that set>; a class inside it is read against the rest of it) asks whether the class sits at anchors more or less than the factor''s sites as a whole; against a negative-control set (against=<it>: the same selection run where no effect is expected), whether more than that selection gives by itself; against other classes chosen by the same rule (the rows of tests.tsv), whether sitting at anchors is particular to one class. A class can differ from all sites and be level with another class.'
 readings:
-  main: {column: share, answers: 'the share of each set''s sites at the anchors (or of its loops with an anchor on the intervals), per target set: which set sits at the anchors more often. Neighbouring sites share anchors (sites a few kb apart fall in one bin and at one anchor, and hits come in clusters along the genome), so two sets are set against each other by share_difference in tests.tsv with its interval over chromosome draws of per_item.tsv; Fisher''s exact test there takes the items as independent. A set nested in another is set against the rest of it; two sets that share some items are set against each other on the items each holds alone (the shared ones left out of both, their number said); a share resting on a few items can change order with the loop set or the anchor width. With against=<set>, every set is set against that one first (the background the question names, all sites of a factor, or a negative control).'}
+  main: {column: share, answers: 'the share of each set''s sites at the anchors (or of its loops with an anchor on the intervals), per target set: which set sits at the anchors more often. Neighbouring sites share anchors (sites a few kb apart fall in one bin and at one anchor, and hits come in clusters along the genome), so two sets are set against each other by share_difference in tests.tsv with its interval over chromosome draws of per_item.tsv; Fisher''s exact test there takes the items as independent. A set nested in another is set against the rest of it; two sets that share some items are set against each other on the items each holds alone (the shared ones left out of both, their number said); a share resting on a few items can change order with the loop set or the anchor width. With against=<set>, every set is set against that one first (the background the question names, all sites of a factor, or a negative control).', basis: [chroms_left_out]}
   beside:
     - {column: share_difference, table: tests, answers: 'per pair of sets in tests.tsv (comparison says which pair, and whether a nested set is read against the rest of the larger one): share_a minus share_b, with its interval over chromosome draws of the items (share_difference_block_low/high): items of one chromosome are not independent units'}
     - {column: odds_ratio, table: tests, answers: 'the sample odds ratio of each 2x2 table of tests.tsv (set a against set b, or against the rest of b), with its Fisher p and BH q: how much more often a overlaps than b, the items taken as independent'}
@@ -32,10 +32,12 @@ inputs:
 outputs:
   shares:
     file: shares.tsv
+    id_columns: [site_set, loop_set, counted_set]
     columns: {site_set: site set, loop_set: loop set, n_sites: sites in the set, n_at_anchor: 'sites touching an anchor (sites_at_anchors)',
       n_loops: loops in the set, n_overlapping: 'loops counted by loop_rule (loops_at_sites)', n_either: loops with an anchor on the intervals,
       n_both: loops with both anchors on them, share: 'n_at_anchor / n_sites, or n_overlapping / n_loops', loop_rule: either or both,
-      counted_set: 'the set whose items are counted (site_set, or loop_set with loops_at_sites)', n_counted: 'n_at_anchor, or n_overlapping', n_items: 'n_sites, or n_loops'}
+      counted_set: 'the set whose items are counted (site_set, or loop_set with loops_at_sites)', n_counted: 'n_at_anchor, or n_overlapping', n_items: 'n_sites, or n_loops',
+      chroms_left_out: 'the counted set''s items left out per chromosome, because a joined input''s call did not read that chromosome, with that input''s chroms (empty: none left out; facts joined_chroms)'}
   tests:
     file: tests.tsv
     columns: {loop_set/site_set: 'the target set the overlaps are with', set_a: first set, set_b: second set (or the larger set whose rest is used),
@@ -45,7 +47,7 @@ outputs:
     file: per_item.tsv
     columns: {site_set/loop_set: sets, chrom/start/end/name: 'the site (sites_at_anchors)', at_anchor: 'touches an anchor',
       chrom1..end2: 'the loop (loops_at_sites)', anchor1_overlaps: first anchor on the intervals, anchor2_overlaps: second anchor, overlapping: counted by loop_rule}
-summary: {table: shares, columns: [site_set, loop_set, counted_set, share, n_counted, n_items]}
+summary: {table: shares, columns: [site_set, loop_set, counted_set, share, n_counted, n_items, chroms_left_out]}
 p_counts:
   p: 'sites (or loops) of the 2x2 table, taken as independent; neighbouring sites share anchors, so not biological units'
   q: 'the same, Benjamini-Hochberg over the table'

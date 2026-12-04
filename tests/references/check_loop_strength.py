@@ -14,7 +14,7 @@ uneven weights.
   pixel ratios; its value is printed beside, not asserted).
 - center_over_donut: the donut cooltools recommends for 10 kb (recommend_kernels); on a 500 bp map, where it recommends
   none, the library's ring (cooltools get_kernel(7, 4, 'donut')) and a given donut_size=[5, 2], each against the sums
-  over its kernel computed here.
+  over its kernel computed here, for loop_strength and for site_pair_contacts on the loops' anchors.
 - apa_p2ll: Juicer Tools 1.22.01 apa --threads 1 -u -k NONE -r 10000 (window 10, -n 30, corner 6) on the .hic of map A:
   P2LL, and the loops it read (one enhancement value each).
 - center_oe_ge30bins (loops at least 30 bins apart, rounded) equals center_oe of a call with min_distance 295000
@@ -190,6 +190,8 @@ cooler.create_cooler(str(root / 'fine.cool'), s_bins, pd.DataFrame({'bin1_id': s
 pd.DataFrame([(c, a, a + SB, c, b, b + SB) for c, a, b in s_loops], columns=BEDPE_COLS).to_csv(
     root / 'fine.bedpe', sep='\t', index=False)
 fine = cooler.Cooler(str(root / 'fine.cool'))
+pd.DataFrame(sorted({(c, x, x + SB) for c, a, b in s_loops for x in (a, b)})).to_csv(
+    root / 'fine-anchors.bed', sep='\t', header=False, index=False)
 fine_ex = cooltools.expected_cis(fine, ignore_diags=2, smooth=False, aggregate_smoothed=False)
 fine_ex = fine_ex.set_index(['region1', 'dist'])['balanced.avg'].to_dict()
 for given, (w, pp) in ((None, (7, 4)), ([5, 2], (5, 2))):
@@ -203,7 +205,18 @@ for given, (w, pp) in ((None, (7, 4)), ([5, 2], (5, 2))):
     donut = res['facts']['donut']
     assert (donut['w'], donut['p'], donut['outer_kb'], donut['inner_kb']) == (w, pp, w * SB / 1000, pp * SB / 1000), donut
     assert donut['from'].startswith('library convention' if given is None else 'given'), donut
-    print('500 bp bins, donut', w, pp, 'center_over_donut', round(got, 6))
+    # site_pair_contacts on the loops' anchors reads the same ring (donut_size reaches its worker processes)
+    sp_f = job(root / f'fine-sp-{w}', 'site_pairs.py', {'maps': [{'label': 'F', 'path': str(root / 'fine.cool'), 'group': 'f'}],
+                                                        'sites': str(root / 'fine-anchors.bed')},
+               parameters('site_pair_contacts', resolution=SB, flank=10_000, shift_controls=0, distance_classes=0,
+                          min_distance=10 * SB, max_distance=100 * SB, donut_size=given), nproc=1)
+    pairs_f = pd.read_csv(sp_f['tables']['pairs'], sep='\t')
+    o, e, do, de = donut_ref(fine, fine_ex, [(r.chrom1, (r.start1 + r.end1) // 2 // SB, (r.start2 + r.end2) // 2 // SB)
+                                             for r in pairs_f.itertuples()], get_kernel(w, pp, 'donut').astype(bool))
+    got_sp = pd.read_csv(sp_f['tables']['summary'], sep='\t').center_over_donut.iloc[0]
+    assert np.isclose(got_sp, (o / e) / (do / de), rtol=1e-9), (given, got_sp, (o / e) / (do / de))
+    assert (sp_f['facts']['donut']['w'], sp_f['facts']['donut']['p']) == (w, pp), sp_f['facts']['donut']
+    print('500 bp bins, donut', w, pp, 'center_over_donut', round(got, 6), 'loops,', round(got_sp, 6), 'site pairs')
 assert (sp_summary.center_over_donut_why_empty.isna()).all() and "center_over_donut_why_empty" not in summary
 
 # Juicer APA on the .hic of map A (the same counts; weight 1 = Juicer NONE)

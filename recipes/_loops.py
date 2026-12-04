@@ -406,7 +406,7 @@ def donut_facts(size, ring_size, what):
     w, p, origin = ring_size
     return {'w': int(w), 'p': int(p), 'outer_kb': w * size / 1000, 'inner_kb': p * size / 1000, 'from': origin,
             'center_over_donut': f'center_oe over the summed O / summed E of the donut (cooltools get_kernel) {what}; '
-                                 'the ratio grows with the ring\'s width, so it is compared on one ring only'}
+                                 'the ratio changes with the ring\'s width, so it is compared on one ring only'}
 
 
 def donut_empty(size, ring_size, flank):

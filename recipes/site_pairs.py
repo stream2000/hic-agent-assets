@@ -526,6 +526,13 @@ def motif_choice(per_set, min_d, max_d):
                      'distances'}
 
 
+def left_out_of(ctx):
+    """A summary row's chroms_left_out: the chromosomes of chroms left out because a joined input (sites, partners,
+    domains made by a call) did not read them, and that input's chroms; '' when none is."""
+    said = ctx['joined'].get('joined_chroms', '')
+    return said.split(': ', 1)[1] if said else ''
+
+
 def empty_set(ctx, facts, notes, n_all, read_class, partners_path, d):
     """The tables of a set whose motif class or domain relation leaves none of its n_all pairs in range: every reading
     empty, the pairs in range and of each class beside them (the denominators), and what the selection means."""
@@ -541,7 +548,7 @@ def empty_set(ctx, facts, notes, n_all, read_class, partners_path, d):
                  site_bin_share=facts['sites_bins_held']['share'],
                  **({'partner_bin_share': facts['partners_bins_held']['share']} if partners_path else {}),
                  center_oe=nan, center_oe_median=nan, center_over_donut=nan, center_over_donut_why_empty=why,
-                 scaled_contacts=nan,
+                 scaled_contacts=nan, chroms_left_out=left_out_of(ctx),
                  **({'center_oe_shifted_control': nan, 'center_oe_over_shifted_control': nan, 'n_control_windows': 0,
                      'n_control_eligible': 0} if int(p['shift_controls']) else {})) for m in maps]
     pd.DataFrame(rows).to_csv(d / 'summary.tsv', sep='\t', index=False)
@@ -643,7 +650,7 @@ def one_set(ctx, sites, n_input, renamed, d, notes, facts):
                                            int(p['shift_seed']))
     else:
         controls, owner = pairs.iloc[:0][BEDPE].copy(), np.zeros(0, dtype=int)     # typed: concatenated with the pairs
-    q = dict(weight=p['weight'], flank=flank, center_window=cw)
+    q = dict(weight=p['weight'], flank=flank, center_window=cw, donut_size=p.get('donut_size'))
     pair_rows = {ch: np.flatnonzero(pairs.chrom1.to_numpy() == ch) for ch in pd.unique(pairs.chrom1)}
     ctrl_rows = {ch: np.flatnonzero(controls.chrom1.to_numpy() == ch) for ch in pair_rows}
     tmp = Path(job.get('tmp', d / 'tmp'))
@@ -714,7 +721,8 @@ def one_set(ctx, sites, n_input, renamed, d, notes, facts):
         row = dict(sample=m['label'], condition=m.get('group'), **({'site_set': set_name} if set_name else {}),
                    n_pairs=int(n), n_eligible=int(keep.sum()), site_bin_share=facts['sites_bins_held']['share'],
                    **({'partner_bin_share': facts['partners_bins_held']['share']} if partners_path else {}),
-                   center_oe=aggregate, center_oe_median=float(np.median(centre[i][keep])) if keep.any() else np.nan)
+                   center_oe=aggregate, center_oe_median=float(np.median(centre[i][keep])) if keep.any() else np.nan,
+                   chroms_left_out=left_out_of(ctx))
         # the pairs against their own neighbourhood: center_oe over the donut's summed O / E at the same pairs
         de = float(np.nansum(d_exp[i][keep]))
         donut = float(np.nansum(d_obs[i][keep])) / de if ring and de > 0 else np.nan

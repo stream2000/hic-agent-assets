@@ -257,36 +257,59 @@ def select_chroms(clr, spec):
 
 
 def joined_scope(job):
-    """(the chromosomes every input the measure joins covers, or None when no input says; [(input, {chroms, read})]):
-    a table a call made covers the chromosomes that call read (job input_chroms, set by hicrun for the measure's
-    joined_inputs: the call's chroms and the list it read), a given file every chromosome."""
+    """(the chromosomes every input the measure joins covers, as _bare names, or None when no input says; [(input,
+    {chroms, read})]): a table a call made covers the chromosomes that call read (job input_chroms, set by hicrun for
+    the measure's joined_inputs: the call's chroms and the list its job read, per job), a given file every chromosome.
+    Names are compared as the overlaps compare them (_bare: chr1 and 1 are one chromosome)."""
     scopes = [(key + (f' {entry}' if entry else ''), scope) for key, entries in (job.get('input_chroms') or {}).items()
               for entry, scope in entries.items()]
-    return (list(set.intersection(*(set(s['read']) for _, s in scopes))) if scopes else None), scopes
+    return (set.intersection(*({_bare(c) for c in s['read']} for _, s in scopes)) if scopes else None), scopes
+
+
+def _short_of(left_out, scopes):
+    """The inputs whose call did not read the chromosomes `left_out` (bare names), each with its chroms (or the
+    chromosomes it read when its call has no chroms)."""
+    return '; '.join(name + (f"'s chroms is {scope['chroms']}" if scope.get('chroms') is not None
+                             else f" read {', '.join(scope['read'])}")
+                     for name, scope in scopes if not set(left_out) <= {_bare(c) for c in scope['read']})
 
 
 def joined_said(left_out, scopes):
-    """facts joined_chroms: the chromosomes left out and the chroms of each input that did not read them."""
-    short = [name + f"'s chroms is {scope['chroms']}" for name, scope in scopes if not set(left_out) <= set(scope['read'])]
-    return f'read on the chromosomes every joined input covers: {", ".join(left_out)} left out (' + '; '.join(short) + ')'
+    """facts joined_chroms: the chromosomes left out (as spelled) and the chroms of each input that did not read them."""
+    return (f'read on the chromosomes every joined input covers: {", ".join(left_out)} left out ('
+            + _short_of([_bare(c) for c in left_out], scopes) + ')')
 
 
 def joined_chroms(job, objects):
     """The objects of the inputs a measure joins (joined_inputs), read on the chromosomes every one of them covers
     (joined_scope): an object on a chromosome one input did not read would find nothing of that input there; it is
     left out, not counted as apart. objects: {name: chromosome of each object, or a tuple of such arrays (both anchors
-    of a pair)}. Returns ({name: mask of the objects kept}, facts): joined_chroms (joined_said) and objects_left_out
-    ({name: n}) when any object is left out; else {}."""
+    of a pair)}. Returns ({name: mask of the objects kept}, facts): joined_chroms (joined_said: the chromosomes one
+    input read and another did not, said even when no object sits on them) and objects_left_out ({name: n}) when any
+    object is left out; else {}."""
     common, scopes = joined_scope(job)
     columns = {n: [np.asarray(x, dtype=str) for x in (c if isinstance(c, tuple) else (c,))] for n, c in objects.items()}
     if common is None:
         return {n: np.ones(len(c[0]), bool) for n, c in columns.items()}, {}
-    masks = {n: np.logical_and.reduce([np.isin(x, common) for x in c]) for n, c in columns.items()}
+    bare = {n: [np.array([_bare(x) for x in col], dtype=str) for col in c] for n, c in columns.items()}
+    masks = {n: np.logical_and.reduce([np.isin(b, list(common)) for b in c]) for n, c in bare.items()}
     left = {n: int((~m).sum()) for n, m in masks.items() if (~m).any()}
-    if not left:
-        return masks, {}
-    out = list(dict.fromkeys(x for n, c in columns.items() for col in c for x in col[~masks[n]] if x not in common))
-    return masks, {'joined_chroms': joined_said(out, scopes), 'objects_left_out': left}
+    names = [x for _, scope in scopes for x in scope['read']] + [x for c in columns.values() for col in c for x in col]
+    out = list(dict.fromkeys(x for x in names if _bare(x) not in common))
+    out = [x for k, x in enumerate(out) if _bare(x) not in {_bare(y) for y in out[:k]}]
+    facts = ({'joined_chroms': joined_said(out, scopes)} if out else {}) | ({'objects_left_out': left} if left else {})
+    return masks, facts
+
+
+def joined_left_out(chroms, kept, unit, job):
+    """A row's chroms_left_out: the objects of one set left out by joined_chroms (`chroms` of each, `kept` its mask),
+    per chromosome, with the input whose call did not read them; '' when none is."""
+    gone = pd.Series(np.asarray(chroms, dtype=str)[~np.asarray(kept, bool)])
+    if gone.empty:
+        return ''
+    counts = gone.value_counts(sort=False)
+    return (', '.join(f'{c} {n:,}' for c, n in counts.items()) + f' {unit} left out ('
+            + _short_of([_bare(c) for c in counts.index], joined_scope(job)[1]) + ')')
 
 
 def joined_chroms_of(job, chroms):
@@ -295,8 +318,8 @@ def joined_chroms_of(job, chroms):
     common, scopes = joined_scope(job)
     if common is None:
         return list(chroms), {}
-    out = [c for c in chroms if c not in common]
-    return [c for c in chroms if c in common], ({'joined_chroms': joined_said(out, scopes)} if out else {})
+    out = [c for c in chroms if _bare(c) not in common]
+    return [c for c in chroms if _bare(c) in common], ({'joined_chroms': joined_said(out, scopes)} if out else {})
 
 
 def arms_view(clr, arms_path, chroms, view='arms', *, notes=None):

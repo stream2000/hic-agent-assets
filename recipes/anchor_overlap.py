@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import fisher_exact
 
-from _hic import Timer, _bare, joined_chroms, read_job, write_result
+from _hic import Timer, _bare, joined_chroms, joined_left_out, read_job, write_result
 from _loops import loop_inputs, read_calls
 from _stats import difference_columns
 
@@ -159,6 +159,9 @@ def main():
     # the chromosomes both inputs cover: a site where the loops were not called is not apart from them
     kept, joined = joined_chroms(job, {**{f'sites {k}': v.chrom for k, v in sites.items()},
                                        **{f'loops {k}': (v.chrom1, v.chrom2) for k, v in loops.items()}})
+    # per counted set: its items left out (the row's chroms_left_out, printed beside the share)
+    left_out = {**{('sites', k): joined_left_out(v.chrom, kept[f'sites {k}'], 'sites', job) for k, v in sites.items()},
+                **{('loops', k): joined_left_out(v.chrom1, kept[f'loops {k}'], 'loops', job) for k, v in loops.items()}}
     sites = {k: v[kept[f'sites {k}']].reset_index(drop=True) for k, v in sites.items()}
     loops = {k: v[kept[f'loops {k}']].reset_index(drop=True) for k, v in loops.items()}
     direction = p['direction']
@@ -177,7 +180,8 @@ def main():
                 blocks[(sname, lname)] = pd.Series(sframe.chrom.to_numpy(str), index=key.to_numpy())
                 share_rows.append(dict(site_set=sname, loop_set=lname, n_sites=len(sframe), n_at_anchor=int(hit.sum()),
                                        share=float(hit.mean()) if len(hit) else np.nan, n_loops=len(loops[lname]),
-                                       counted_set=sname, n_counted=int(hit.sum()), n_items=len(sframe)))
+                                       counted_set=sname, n_counted=int(hit.sum()), n_items=len(sframe),
+                                       chroms_left_out=left_out['sites', sname]))
                 per_item.append(sframe.assign(site_set=sname, loop_set=lname, at_anchor=hit))
         shares = pd.DataFrame(share_rows)
         test = tests(shares, items, blocks, first(list(sites), p.get('against')), 'loop_set')
@@ -198,7 +202,8 @@ def main():
                 share_rows.append(dict(loop_set=lname, site_set=sname, n_loops=len(lframe), n_overlapping=int(hit.sum()),
                                        n_either=int((h1 | h2).sum()), n_both=int((h1 & h2).sum()),
                                        share=float(hit.mean()) if len(hit) else np.nan, loop_rule=rule,
-                                       counted_set=lname, n_counted=int(hit.sum()), n_items=len(lframe)))
+                                       counted_set=lname, n_counted=int(hit.sum()), n_items=len(lframe),
+                                       chroms_left_out=left_out['loops', lname]))
                 per_item.append(lframe[['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']].assign(
                     loop_set=lname, site_set=sname, anchor1_overlaps=h1, anchor2_overlaps=h2, overlapping=hit))
         shares = pd.DataFrame(share_rows)
