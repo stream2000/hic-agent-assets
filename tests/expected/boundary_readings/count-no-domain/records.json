@@ -50,6 +50,15 @@
    ]
   },
   {
+   "base": "n_boundaries_shared_cutoff",
+   "basis": [],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "n_boundaries_shared_cutoff",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
    "at": 0.5,
    "base": "n_boundaries_shared_cutoff",
    "differs_by": "shared_cutoff (the values in by_cutoff.tsv, column shared_cutoff)",

@@ -16,6 +16,15 @@
      4.0
     ]
    ]
+  },
+  {
+   "base": "n_called",
+   "basis": [],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "n_called",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
   }
  ]
 }

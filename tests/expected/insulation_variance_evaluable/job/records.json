@@ -48,6 +48,15 @@
      0.03971226601446241
     ]
    ]
+  },
+  {
+   "base": "residual_iqr",
+   "basis": [],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "residual_iqr",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
   }
  ]
 }

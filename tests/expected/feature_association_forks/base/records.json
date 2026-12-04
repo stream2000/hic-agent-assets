@@ -21,6 +21,24 @@
    "base": "",
    "basis": [],
    "differs_by": "",
+   "name": "odds_ratio rows line=x",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "auc rows line=x",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
    "name": "spearman rows scope=x_stratum",
    "other_sign": [],
    "role": "main",
@@ -125,6 +143,42 @@
      ""
     ]
    ]
+  },
+  {
+   "base": "odds_ratio rows line=x",
+   "basis": [],
+   "differs_by": "whether the starting value is held fixed (baseline_column)",
+   "name": "odds_ratio_given_baseline rows line=x",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "auc rows line=x",
+   "basis": [],
+   "differs_by": "whether the starting value is held fixed (baseline_column)",
+   "name": "auc_given_baseline rows line=x",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "odds_ratio rows line=x",
+   "basis": [],
+   "differs_by": "the scale of the change (object_change change_difference or change_log2_ratio)",
+   "name": "odds_ratio rows line=other_scale",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "auc rows line=x",
+   "basis": [],
+   "differs_by": "the scale of the change (object_change change_difference or change_log2_ratio)",
+   "name": "auc rows line=other_scale",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
   }
  ]
 }

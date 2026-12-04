@@ -82,6 +82,15 @@
    ]
   },
   {
+   "base": "only_A_minus_only_B rows caller=insulation",
+   "basis": [],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "only_A_minus_only_B rows caller=insulation",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
    "at": "all",
    "base": "only_A_minus_only_B rows caller=insulation",
    "differs_by": "min_replicates (the values in by_replicates.tsv, column min_replicates)",

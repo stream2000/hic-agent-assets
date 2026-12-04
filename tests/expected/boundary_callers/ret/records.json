@@ -213,6 +213,15 @@
      1.0
     ]
    ]
+  },
+  {
+   "base": "frac_retained_in_b rows caller=insulation",
+   "basis": [],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "frac_retained_in_b rows caller=insulation",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
   }
  ]
 }

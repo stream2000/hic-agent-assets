@@ -34,6 +34,15 @@
    ]
   },
   {
+   "base": "inside_over_between",
+   "basis": [],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "inside_over_between",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
    "at": "all",
    "base": "inside_over_between",
    "differs_by": "band (the values in by_distance.tsv, column band)",
