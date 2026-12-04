@@ -334,11 +334,19 @@ def boxes_of(objects, key, clr):
     return pd.DataFrame(rows, columns=['bchrom1', 'bchrom2', 'i0', 'i1', 'j0', 'j1'])
 
 
-def count_map(uri, boxes, chosen, drop_diagonal):
-    """Raw counts per box and the library size (summed counts over the chosen chromosomes), reading the pixel table
-    once, chromosome by chromosome of bin1."""
+def count_map(uri, objects, key, chosen, drop_diagonal, label):
+    """Raw counts per object and the library size (summed counts over the chosen chromosomes), reading the pixel table
+    once, chromosome by chromosome of bin1. The boxes are found on this map's own bins (boxes_of on its coordinates):
+    two maps that list the chromosomes in another order give one region other global bin ids."""
     import cooler
     clr = cooler.Cooler(uri)
+    boxes = boxes_of(objects, key, clr)
+    lost = boxes.i0.lt(0).to_numpy()
+    if lost.any():
+        k = int(np.flatnonzero(lost)[0])
+        raise ValueError(f'map {label}: {int(lost.sum())} of {len(objects)} objects lie on no chromosome of it (the first: '
+                         f'{" ".join(str(x) for x in objects.iloc[k][key])}); the maps of one call need the same '
+                         'chromosomes')
     counts = np.zeros(len(boxes), dtype=np.float64)
     in_scope = np.zeros(clr.info['nbins'], dtype=bool)
     for c in chosen:
@@ -407,11 +415,11 @@ def from_maps(job, p, notes, out):
     if (~ok).any():
         notes.append(f'{int((~ok).sum())} of {len(objects)} objects are off the chosen chromosomes ({p["chroms"]}) or '
                      'empty and are left out')
-    objects, boxes = objects[ok.to_numpy()].reset_index(drop=True), boxes[ok].reset_index(drop=True)
+    objects = objects[ok.to_numpy()].reset_index(drop=True)
     labels = [m['label'] for m in maps]
     mat, libs = np.zeros((len(objects), len(maps))), []
     for k, m in enumerate(maps):
-        mat[:, k], lib = count_map(m['path'], boxes, chosen, bool(p['drop_diagonal']))
+        mat[:, k], lib = count_map(m['path'], objects, key, chosen, bool(p['drop_diagonal']), m['label'])
         libs.append(lib)
     lib_info = pd.DataFrame({'library': labels, 'condition': [m.get('group', '') for m in maps],
                              'unit': [m.get('unit') or m['label'] for m in maps],
@@ -539,19 +547,29 @@ def counting_noise(c, r, Lc, Lr, cut):
     sides in proportion to the library sizes (Lc, Lr), the log2 ratio taken as the reading takes it (0.5 added to each
     side), averaged over the objects: (any fall: ratio < 0, a fall of at least the fold: <= -cut, a rise of at least
     the fold: >= cut). Exact; objects of one total share their sum. Unequal libraries put the objects of equal counts
-    on one side, so the share of any fall is not 1/2."""
+    on one side, so the share of any fall is not 1/2. Each share is one binomial CDF per distinct total."""
     n = np.asarray(c, float) + np.asarray(r, float)
     n = n[np.isfinite(n)].astype(np.int64)
     if not len(n):
         return np.nan, np.nan, np.nan
     q = Lc / (Lc + Lr)
     totals, times = np.unique(n, return_counts=True)
-    got = np.zeros(3)
-    for m, w in zip(totals, times):
-        k = np.arange(m + 1)
-        pmf = stats.binom.pmf(k, m, q)
-        l2 = np.log2(((k + 0.5) / Lc) / ((m - k + 0.5) / Lr))
-        got += w * np.array([pmf[l2 < 0].sum(), pmf[l2 <= -cut].sum(), pmf[l2 >= cut].sum()])
+    l2 = lambda k: np.log2(((k + 0.5) / Lc) / ((totals - k + 0.5) / Lr))
+
+    def last(t, strict):
+        """Per total m, the largest k in -1..m whose ratio is below t (strict) or at most t: the ratio rises with k, so
+        each share is one binomial CDF at that k. The k from the closed form, then set right on the ratio itself."""
+        below = (lambda x: x < t) if strict else (lambda x: x <= t)
+        a = 2.0 ** t * Lc
+        k = np.clip(np.floor((a * (totals + 0.5) - 0.5 * Lr) / (Lr + a)), -1, totals).astype(np.int64)
+        for _ in range(4):
+            nxt = np.minimum(k + 1, totals)
+            k = np.where((k < totals) & below(l2(nxt)), k + 1, k)
+            k = np.where((k >= 0) & ~below(l2(np.maximum(k, 0))), k - 1, k)
+        return k
+    cdf = lambda k: np.where(k < 0, 0.0, stats.binom.cdf(k, totals, q))
+    shares = np.array([cdf(last(0.0, True)), cdf(last(-cut, False)), 1.0 - cdf(last(cut, True))])
+    got = (shares * times).sum(axis=1)
     return tuple(float(x) for x in got / len(n))
 
 

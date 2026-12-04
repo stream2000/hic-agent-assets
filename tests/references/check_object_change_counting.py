@@ -90,4 +90,26 @@ line, = r['facts']['on_these_data']
 assert 'counting noise only, 1 unit(s) against 1: variation between units is not measured' in line, line
 # equal libraries and no ties: the share of any fall under counting alone is 1/2 by symmetry (a check of the formula)
 assert np.isclose(noise([(3, 4), (0, 1), (5, 2)], 10, 10)[0], 0.5)
+
+# two maps that list their chromosomes in another order (chr1, chr2 and 2, 1, read under the first map's names): each
+# map's counts are found on its own bins, so the loop reads 10 on both, as cooler's fetch by coordinates gives
+# (Astra's counterexample of the first batch: the first map's global bin ids read 0 on the second, log2 -4.39)
+def ordered(name, names):
+    b = cooler.binnify(pd.Series({c: 8 * BIN for c in names}), BIN)
+    px = []
+    for k, c in enumerate(names):
+        px += [(k * 8, k * 8 + 1, 80), (k * 8 + 1, k * 8 + 6, 10 if c.endswith('1') else 30)]
+    px.append((2, 11, 40))
+    cooler.create_cooler(str(root / name), b, pd.DataFrame(sorted(px), columns=['bin1_id', 'bin2_id', 'count']),
+                         ordered=True)
+    return str(root / name)
+two = [ordered('order_a.cool', ['chr1', 'chr2']), ordered('order_b.cool', ['2', '1'])]
+(root / 'order.bedpe').write_text('chrom1\tstart1\tend1\tchrom2\tstart2\tend2\nchr1\t1000\t2000\tchr1\t6000\t7000\n')
+o = job(root / 'order', 'object_change.py', {'maps': [{'label': k, 'path': f, 'group': k, 'unit': k} for k, f in
+                                                       zip('AB', two)], 'objects': str(root / 'order.bedpe')},
+        parameters('object_change', reference_condition='A', resolution=BIN, chroms='all', stratum_field='none'))
+by_fetch = [cooler.Cooler(f).matrix(balance=False).fetch((c, 1000, 2000), (c, 6000, 7000)).item()
+            for f, c in zip(two, ['chr1', '1'])]
+row = pd.read_csv(o['tables']['objects'], sep='\t').iloc[0]
+assert by_fetch == [10, 10] and (row.reference_count, row.condition_count) == (10, 10), (by_fetch, row)
 print('object_change counting checks pass')
