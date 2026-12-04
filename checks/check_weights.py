@@ -90,9 +90,6 @@ def retries(root):
         ('genome-wide', 2, False), ('genome-wide', 1000, False), ('cis-only', 1000, True)], facts['attempts']
     assert weight_attrs(clr, applied)['cis_only'] and not bad
     assert np.isfinite(clr.bins()[applied][:].to_numpy()).all()
-    _, _, bad_without, facts_without, _ = prepare_weights(cooler.Cooler(str(path)), 'weight', ['chr1', 'chr2'],
-                                                          root / 'work2', cis_fallback=False)
-    assert facts_without['scope'] == 'genome-wide' and bad_without == ['chr1', 'chr2']
 
     # a star-shaped chrY block (one bin in contact with two others, nothing else) cannot be balanced, so no genome-wide
     # fit that includes it converges; with chrY and chrM masked the fit converges

@@ -376,163 +376,200 @@ def _stored_start(clr, weight, attrs):
     return np.where(good, values, 1.0)
 
 
-def prepare_weights(clr, weight, chroms, work, nproc=1, *, recover=True, cis_fallback=True, scope=None):
-    """Use valid weights or try ICE on a writable copy of this exact cooler layer.
-
-    The retries, in order, until one converges with usable weights in `chroms`:
-    1. the scope and settings recorded on the weight column (cooler defaults for the others, 200 iterations);
-       A stored cis-only (or trans-only) scope is fitted once with up to RETRY_MAX_ITERS iterations instead (the same
-       weights when the recorded cap would have converged);
+def fit_weights(path, weight, chroms, nproc=1, *, attrs=None, reason, force_cis=False, start=None,
+                stored_attrs=None):
+    """ICE into column `weight` of the writable cooler at `path`, by the one retry plan of the set (map_weights recovers
+    a map's weights with it, hic_to_cool balances a converted map with it). The attempts, in order, until one converges
+    with usable weights in `chroms`:
+    1. the scope and settings in `attrs` (those recorded on the weight column; cooler balance's defaults for the others,
+       200 iterations). A recorded cis-only (or trans-only) scope is fitted once with up to RETRY_MAX_ITERS iterations
+       instead (the same weights when the recorded cap would have converged);
     2. genome-wide with the contigs outside the nuclear chromosomes masked (chrY, chrM, unplaced contigs: cooler
-       balance --blacklist; their bins get no weight) and up to RETRY_MAX_ITERS iterations (cooler's default is 200;
-       ICE stops at its tolerance, so the cap only bounds the time of a fit that has not converged). A sparse chrY
-       slows the whole fit: one 25 kb map converged in 72 s with it masked and stood at 50 times the tolerance after
-       1000 iterations without the mask;
-    3. when `cis_fallback`, per chromosome (cooler balance --cis-only), up to RETRY_MAX_ITERS iterations. The weight it
-       stores is marked cis_only, so trans readings refuse it.
-    Every fit holds the pixels in memory (_split.in_memory_fits: cooler 0.9.3's genome-wide and cis-only passes
-    repeated, the same weights bit for bit; cooler reads every chunk from disk at every pass).
-    With none converged the last usable attempt is kept. `scope='cis-only'` rebalances per chromosome whatever the
-    stored weights are (used to give every compared map one balancing). The facts name the scope used (`scope`,
-    `attempts`, `masked_chromosomes`, `cis_fallback`)."""
+       balance --blacklist; their bins get no weight) and up to RETRY_MAX_ITERS iterations (ICE stops at its
+       tolerance, so the cap only bounds the time of a fit that has not converged). A sparse chrY slows the whole fit:
+       one 25 kb map converged in 72 s with it masked and stood at 50 times the tolerance after 1000 iterations
+       without the mask;
+    3. per chromosome (cooler balance --cis-only), up to RETRY_MAX_ITERS iterations. The weight it stores is marked
+       cis_only, so trans readings refuse it.
+    `force_cis` fits per chromosome only (every compared map read with one balancing). `start` (the stored weights on
+    the unrescaled scale) starts the attempts in the stored scope and settings (cooler balance x0): ICE has one fixed
+    point for a given bin filter, so it ends at the same weights within its tolerance. Every fit holds the pixels in
+    memory (_split.in_memory_fits: cooler 0.9.3's genome-wide and cis-only passes repeated, the same weights bit for
+    bit). With none converged the last usable attempt is kept. Returns (usable, facts, notes): facts name the scope
+    used, the settings and every attempt; notes say what was tried."""
+    import cooler
+    from _split import in_memory_fits
+
+    kw = {key: attrs[key] for key in BALANCE_KEYS if attrs and key in attrs and attrs[key] is not None}
+    params = {'max_iters': 200, **kw}
+    stored_scope = 'cis-only' if params.get('cis_only') else 'trans-only' if params.get('trans_only') else 'genome-wide'
+    raised = max(int(params['max_iters']), RETRY_MAX_ITERS)
+    cis_params = {k: v for k, v in params.items() if k != 'trans_only'}
+    cis_params.update(cis_only=True, max_iters=raised)
+    fixed = cooler.Cooler(str(path))
+    plan = []           # (scope, settings, masked contigs)
+    if force_cis:
+        plan.append(('cis-only', cis_params, []))
+    elif stored_scope == 'genome-wide':
+        plan += [(stored_scope, params, []), ('genome-wide', dict(params, max_iters=raised), _outside_nuclear(fixed)),
+                 ('cis-only', cis_params, [])]
+    else:
+        # the same settings with more iterations replace the first attempt: ICE stops at its tolerance, so a fit that
+        # converges within the recorded cap gives the same weights with the raised cap
+        plan.append((stored_scope, dict(params, max_iters=raised), []))
+    bins = fixed.bins()[['chrom']][:]
+    attempts, chosen = [], None
+    for i, (attempt_scope, settings, masked) in enumerate(plan):
+        column = f'{weight}__attempt{i}'
+        options = dict(settings)
+        if masked:
+            options['blacklist'] = np.flatnonzero(bins.chrom.isin(masked).to_numpy())
+        warm = start is not None and attempt_scope == stored_scope and not masked
+        print(f'Balancing {weight!r} ({reason}): {attempt_scope} ICE, up to {settings["max_iters"]} iterations'
+              + (f', {", ".join(masked)} masked' if masked else '')
+              + (', starting from the stored weights' if warm else '') + '.', flush=True)
+        with in_memory_fits():
+            stats = balance_copy(fixed, nproc, column, x0=start if warm else None, **options)
+        fixed = cooler.Cooler(str(path))
+        values = fixed.bins()[:][['chrom', column]]
+        within = values.loc[values.chrom.isin(chroms), column].to_numpy(float)
+        ok = bool(np.any(np.isfinite(within) & (within > 0)))
+        converged = bool(np.all(stats['converged']))
+        attempts.append({'scope': attempt_scope, 'max_iters': int(settings['max_iters']), 'masked': masked,
+                         'converged': converged, 'usable': ok, 'column': column, 'settings': settings,
+                         'start': 'stored weights' if warm else 'ones'})
+        if ok and converged:
+            chosen = attempts[-1]
+            break
+    if chosen is None:
+        chosen = next((a for a in reversed(attempts) if a['usable']), attempts[0])
+    with fixed.open('r+') as handle:
+        for a in attempts:
+            if a is not chosen:
+                del handle['bins'][a['column']]
+        if weight in handle['bins']:
+            del handle['bins'][weight]
+        handle['bins'].move(chosen['column'], weight)
+        handle['bins'][weight].attrs['max_iters'] = chosen['max_iters']
+        if chosen['masked']:
+            handle['bins'][weight].attrs['hicrun_masked_chromosomes'] = list(chosen['masked'])
+    facts = {'reason': reason, 'settings': chosen['settings'], 'scope': chosen['scope'],
+             'attempts': [{k: a[k] for k in ('scope', 'max_iters', 'masked', 'converged', 'usable', 'start')}
+                          for a in attempts]}
+    if chosen['masked']:
+        facts['masked_chromosomes'] = list(chosen['masked'])
+    failed = [a for a in attempts if a is not chosen]
+    if chosen['scope'] == 'cis-only' and not force_cis and failed:
+        facts['cis_fallback'] = 'genome-wide retries ' + ('gave no usable weight' if not any(a['usable'] for a in failed)
+                                                          else 'did not converge')
+    elif not chosen['usable'] and len(attempts) > 1:
+        facts['cis_fallback'] = 'no retry gave usable weights'
+    notes = []
+    tried = '; '.join(f"{a['scope'].capitalize()} ICE up to {a['max_iters']} iterations"
+                      + (f" with {', '.join(a['masked'])} masked" if a['masked'] else '')
+                      + (' did not converge' if a['usable'] else ' gave no usable weight') for a in failed)
+    if chosen['usable'] and chosen['masked'] and chosen['converged']:
+        notes.append(f'{tried}. Genome-wide ICE converged with {", ".join(chosen["masked"])} masked (outside the '
+                     f'nuclear chromosomes; cooler balance --blacklist, no weight there) in up to '
+                     f'{chosen["max_iters"]} iterations.')
+    elif chosen['usable'] and chosen['scope'] == 'cis-only' and force_cis:
+        notes.append('The weights come from per-chromosome (cis-only) ICE, as cooler balance --cis-only, so that '
+                     'every compared map has one balancing; they balance cis contacts only.')
+    elif chosen['usable'] and chosen['scope'] == 'cis-only' and failed:
+        notes.append(f'{tried}. The weights come from a per-chromosome (cis-only) ICE retry, as cooler balance '
+                     '--cis-only; they balance cis contacts only.')
+    return chosen['usable'], facts, notes
+
+
+def prepare_weights(clr, weight, chroms, work, nproc=1, *, scope=None):
+    """(clr, weight read, nonconverged chromosomes, recovery facts or None, notes): the map's weights checked and, when
+    they cannot be read, recovered on a copy of this exact cooler layer in `work` (fit_weights' retry plan). Used by
+    map_weights alone, which hicrun runs before every measure that reads an ICE weight, so every measure reads the
+    same recovered weights.
+
+    Stored weights with a positive finite value in `chroms` and every convergence flag true are used as they are.
+    `scope='cis-only'` rebalances per chromosome whatever the stored weights are (used to give every compared map one
+    balancing)."""
     import cooler
 
     attrs = weight_attrs(clr, weight)
     applied = weight
     available = weight in clr.bins().columns
-    values = clr.bins()[:][['chrom', weight]] if available else None
-
-    def usable(bins, column):
-        if bins is None:
-            return False
-        weights = bins.loc[bins.chrom.isin(chroms), column].to_numpy(float)
-        return bool(np.any(np.isfinite(weights) & (weights > 0)))
-
-    valid = usable(values, weight)
+    values = clr.bins()[:][['chrom', weight]].loc[lambda b: b.chrom.isin(chroms), weight].to_numpy(float) \
+        if available else np.array([])
+    valid = bool(np.any(np.isfinite(values) & (values > 0)))
     bad = [chrom for chrom in nonconverged_chroms(clr, attrs) if chrom in chroms]
-    facts, notes = {}, []
+    facts, notes = None, []
     original_bad = bad
-    fixed_valid = False
     force_cis = scope == 'cis-only' and not attrs.get('cis_only')
-    if recover and chroms and (not valid or bad or force_cis):
+    if chroms and (not valid or bad or force_cis):
         work = Path(work)
         work.mkdir(parents=True, exist_ok=True)
         copy = Path(tempfile.mkdtemp(prefix='ice-', dir=work)) / 'rebalanced.cool'
         cooler.fileops.cp(clr.uri, str(copy), overwrite=True)
-        fixed = cooler.Cooler(str(copy))
-        kw = {key: attrs[key] for key in BALANCE_KEYS if key in attrs and attrs[key] is not None}
-        params = {'max_iters': 200, **kw}
         # Cooler treats these Juicer column names as divisive. ICE weights are multiplicative.
         store_name = 'hicrun_rebalanced_weight' if weight in ('KR', 'VC', 'SQRT_VC', 'VC_SQRT') else weight
-        stored_scope = 'cis-only' if params.get('cis_only') else 'trans-only' if params.get('trans_only') else 'genome-wide'
         reason = ('missing column' if not available else
                   'no positive finite weight in the selected chromosomes' if not valid else
                   'stored ICE did not converge' if bad else 'every compared map read with cis-only weights')
-        raised = max(int(params['max_iters']), RETRY_MAX_ITERS)
-        cis_params = {k: v for k, v in params.items() if k != 'trans_only'}
-        cis_params.update(cis_only=True, max_iters=raised)
-        outside = _outside_nuclear(fixed)
-        plan = []           # (scope, settings, masked contigs)
-        if force_cis:
-            plan.append(('cis-only', cis_params, []))
-        else:
-            plan.append((stored_scope, params, []))
-            if stored_scope == 'genome-wide':
-                plan.append(('genome-wide', dict(params, max_iters=raised), outside))
-                if cis_fallback:
-                    plan.append(('cis-only', cis_params, []))
-            elif raised > int(params['max_iters']):
-                # the same settings with more iterations replace the first attempt: ICE stops at its tolerance, so a
-                # fit that converges within the recorded cap gives the same weights with the raised cap, and one that
-                # does not would be fitted again anyway
-                plan[-1] = (stored_scope, dict(params, max_iters=raised), [])
-        bins = fixed.bins()[['chrom']][:]
-        attempts, chosen = [], None
         start = _stored_start(clr, weight, attrs) if available and valid else None
-        for i, (attempt_scope, settings, masked) in enumerate(plan):
-            column = f'{store_name}__attempt{i}'
-            options = dict(settings)
-            if masked:
-                options['blacklist'] = np.flatnonzero(bins.chrom.isin(masked).to_numpy())
-            # a retry in the stored scope and settings continues from the stored weights (cooler balance x0): ICE has
-            # one fixed point for a given bin filter, so it ends at the same weights within its tolerance, and the
-            # chromosomes that had converged stop after one or two passes
-            warm = start is not None and attempt_scope == stored_scope and not masked
-            print(f'Rebalancing {weight!r} ({reason}): {attempt_scope} ICE, up to {settings["max_iters"]} iterations'
-                  + (f', {", ".join(masked)} masked' if masked else '')
-                  + (', starting from the stored weights' if warm else '') + '.', flush=True)
-            from _split import in_memory_fits      # the same weights bit for bit, each pixel read from disk once
-            with in_memory_fits():
-                stats = balance_copy(fixed, nproc, column, x0=start if warm else None, **options)
-            fixed = cooler.Cooler(str(copy))
-            ok = usable(fixed.bins()[:][['chrom', column]], column)
-            converged = bool(np.all(stats['converged']))
-            attempts.append({'scope': attempt_scope, 'max_iters': int(settings['max_iters']), 'masked': masked,
-                             'converged': converged, 'usable': ok, 'column': column, 'settings': settings,
-                             'start': 'stored weights' if warm else 'ones'})
-            if ok and converged:
-                chosen = attempts[-1]
-                break
-        if chosen is None:
-            chosen = next((a for a in reversed(attempts) if a['usable']), attempts[0])
-        with fixed.open('r+') as handle:
-            for a in attempts:
-                if a is not chosen:
-                    del handle['bins'][a['column']]
-            if store_name in handle['bins']:
-                del handle['bins'][store_name]
-            handle['bins'].move(chosen['column'], store_name)
-            if chosen['masked']:
-                handle['bins'][store_name].attrs['hicrun_masked_chromosomes'] = list(chosen['masked'])
-        fixed = cooler.Cooler(str(copy))
-        fixed_valid = chosen['usable']
-        scope_used = chosen['scope']
-        facts = {'reason': reason, 'settings': chosen['settings'], 'scope': scope_used, 'path': str(copy),
-                 'used': fixed_valid or not valid, 'stored_nonconverged_chromosomes': original_bad,
-                 'attempts': [{k: a[k] for k in ('scope', 'max_iters', 'masked', 'converged', 'usable', 'start')}
-                              for a in attempts]}
-        if chosen['masked']:
-            facts['masked_chromosomes'] = list(chosen['masked'])
-        failed = [a for a in attempts if a is not chosen]
-        if scope_used == 'cis-only' and not force_cis and failed:
-            facts['cis_fallback'] = 'genome-wide retries ' + ('gave no usable weight' if not any(a['usable'] for a in failed)
-                                                              else 'did not converge')
-        elif not chosen['usable'] and len(attempts) > 1:
-            facts['cis_fallback'] = 'no retry gave usable weights'
+        usable, facts, fit_notes = fit_weights(copy, store_name, chroms, nproc, attrs=attrs, reason=reason,
+                                               force_cis=force_cis, start=start)
+        facts.update(path=str(copy), used=usable or not valid, stored_nonconverged_chromosomes=original_bad)
         if facts['used']:
-            clr = fixed
+            clr = cooler.Cooler(str(copy))
             applied = store_name
             notes.append(f'Rebalanced {weight!r} in the work folder ({reason}) using recorded ICE settings '
                          'and cooler defaults for fields without settings.')
-            tried = '; '.join(f"{a['scope'].capitalize()} ICE up to {a['max_iters']} iterations"
-                              + (f" with {', '.join(a['masked'])} masked" if a['masked'] else '')
-                              + (' did not converge' if a['usable'] else ' gave no usable weight') for a in failed)
-            if chosen['masked'] and chosen['converged']:
-                notes.append(f'{tried}. Genome-wide ICE converged with {", ".join(chosen["masked"])} masked (outside the '
-                             f'nuclear chromosomes; cooler balance --blacklist, no weight there) in up to '
-                             f'{chosen["max_iters"]} iterations.')
-            elif scope_used == 'cis-only' and force_cis:
-                notes.append('The weights come from per-chromosome (cis-only) ICE, as cooler balance --cis-only, so that '
-                             'every compared map has one balancing; they balance cis contacts only.')
-            elif scope_used == 'cis-only' and failed:
-                notes.append(f'{tried}. The weights come from a per-chromosome (cis-only) ICE retry, as cooler balance '
-                             '--cis-only; they balance cis contacts only.')
+            notes += fit_notes
         else:
             notes.append(f'Rebalanced {weight!r} in the work folder ({reason}). The retry produced no usable weights. '
                          'Readings use the finite stored weights.')
-
-    used_attrs = weight_attrs(clr, applied)
-    bad = [chrom for chrom in nonconverged_chroms(clr, used_attrs) if chrom in chroms]
+        if facts['used'] and not usable:
+            notes.append('The rebalance produced no positive finite weights in the selected chromosomes. '
+                         'Balanced readings are missing.')
+    bad = [chrom for chrom in nonconverged_chroms(clr, weight_attrs(clr, applied)) if chrom in chroms]
     if bad:
-        scope = 'per chromosome' if used_attrs.get('cis_only') else 'genome-wide'
-        notes.append(f'ICE convergence failed ({scope}) for ' + ', '.join(bad) + '.')
+        notes.append(f'ICE convergence failed ({"per chromosome" if weight_attrs(clr, applied).get("cis_only") else "genome-wide"}) '
+                     'for ' + ', '.join(bad) + '.')
     repaired = [chrom for chrom in original_bad if chrom not in bad]
     if repaired:
         notes.append('The stored ICE flags were false and the retry converged for ' + ', '.join(repaired) + '.')
-    if facts.get('used') and not fixed_valid:
-        notes.append('The rebalance produced no positive finite weights in the selected chromosomes. '
-                     'Balanced readings are missing.')
     return clr, applied, bad, facts, notes
+
+
+def read_weights(clr, weight, chroms, scope=None):
+    """(nonconverged chromosomes, notes): the ICE weight a measure reads, as map_weights left it. hicrun runs map_weights
+    before every measure that reads an ICE weight and hands the measure the recovered copy, so a measure never
+    rebalances. A missing column, or `scope='cis-only'` on weights fitted genome-wide, is refused with the step that
+    gives them; no positive finite weight in `chroms` leaves the balanced readings empty, with a note."""
+    attrs = weight_attrs(clr, weight)
+    if weight not in clr.bins().columns:
+        raise ValueError(f'the map has no {weight!r} column: map_weights balances it (hicrun runs map_weights before '
+                         'this measure), or give weight=NONE to read the stored values')
+    if scope == 'cis-only' and not attrs.get('cis_only'):
+        raise ValueError(f'balance_scope=cis-only reads per-chromosome weights, but {weight!r} was fitted genome-wide: '
+                         'map_weights scope=cis-only gives them (hicrun runs it for balance_scope=cis-only)')
+    notes = []
+    values = clr.bins()[:][['chrom', weight]]
+    within = values.loc[values.chrom.isin(chroms), weight].to_numpy(float)
+    if chroms and not np.any(np.isfinite(within) & (within > 0)):
+        notes.append(f'{weight!r} has no positive finite weight in the selected chromosomes: balanced readings are '
+                     'missing.')
+    bad = [chrom for chrom in nonconverged_chroms(clr, attrs) if chrom in chroms]
+    if bad:
+        notes.append(f'ICE convergence failed ({"per chromosome" if attrs.get("cis_only") else "genome-wide"}) for '
+                     + ', '.join(bad) + '.')
+    return bad, notes
+
+
+def excluding_nonconverged(table, bad, summarize):
+    """{<key>_excluding_nonconverged: value}: the summary again without the chromosomes whose ICE did not converge
+    (`bad`), beside the summary over every chromosome; {} when every one converged. The table's `ice_nonconverged`
+    column marks the same rows."""
+    if not len(bad):
+        return {}
+    return {f'{k}_excluding_nonconverged': v for k, v in summarize(table[~table.chrom.isin(bad)]).items()}
 
 
 def _pool_initial_weights(inputs, weight, settings):

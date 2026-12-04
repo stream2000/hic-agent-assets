@@ -30,8 +30,8 @@ assert scope(human, 'autosomes+X') == human[:23] and scope(['1', '2', 'X', 'MT']
 
 # the R copy: its bare / is_autosome / roman_numerals / autosome_names lines, run on the same names
 lines = (Path(__file__).resolve().parents[1] / 'recipes' / 'diffhic_genome.R').read_text().splitlines()
-rule = [l for l in lines if l.startswith(('bare <- ', 'is_autosome <- ', 'roman_numerals <- ', 'autosome_names <- '))]
-assert len(rule) == 4, rule
+rule = lines[next(i for i, l in enumerate(lines) if l.startswith('# --- chromosome scopes')):
+             next(i for i, l in enumerate(lines) if l.startswith('# --- end chromosome scopes'))]
 for names in (yeast, worm, fly, human, ['1', '2', 'X', 'MT']):
     vector = 'c(' + ', '.join(f'"{n}"' for n in names) + ')'
     out = subprocess.run(['Rscript', '-e', '\n'.join(rule + [f'x <- {vector}', 'cat(x[autosome_names(x)], sep = "\\n")'])],

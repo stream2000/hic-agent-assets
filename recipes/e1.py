@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from _compartment import axis_table, eigenvector, trans_eigenvector
-from _hic import Timer, _bare, prepare_weights, read_job, select_chroms, weight_scope, write_result
+from _hic import Timer, _bare, read_job, read_weights, select_chroms, weight_scope, write_result
 
 
 def reference_values(path, column, bins):
@@ -54,12 +54,11 @@ def main():
                         'are already normalized (map_normalization NONE): E1 is computed on the stored values, not '
                         'rebalanced.']
     if stored:
-        p['weight'], bad, recovery = 'NONE', [], None
+        p['weight'], bad = 'NONE', []
         if str(job['params']['weight']).upper() == 'NONE':
             weight_notes = ['weight NONE: E1 is computed on the stored pixel values as they are (no balancing).']
     else:
-        clr, p['weight'], bad, recovery, weight_notes = prepare_weights(
-            clr, p['weight'], chroms, job.get('tmp', out), job.get('nproc', 1), scope=p.get('balance_scope'))
+        bad, weight_notes = read_weights(clr, p['weight'], chroms, scope=p.get('balance_scope'))
     anchors, anchor_facts = {}, {}
     if p.get('trans_anchor') or p['axis'] == 'trans':
         track, info = trans_eigenvector(clr, chroms, None if p['weight'] == 'NONE' else p['weight'], int(p['n_eigs']))
@@ -78,7 +77,7 @@ def main():
                                                  peaks_path=job['inputs'].get('peaks'), anchors=anchors)
     if anchor_facts:
         facts['anchor_tracks'] = anchor_facts
-    facts.update(weight_used=p['weight'], weight_recovery=recovery,
+    facts.update(weight_used=p['weight'],
                  weight_scope=None if stored else weight_scope(clr, p['weight']))
     table.to_csv(out / 'e1.tsv', sep='\t', index=False, float_format='%.10g')
     raw = [f'E{i + 1}' for i in range(int(p['n_eigs']))]

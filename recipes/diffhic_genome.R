@@ -36,12 +36,29 @@ if (any(n_per < 2))
   stop("the test is replicate-aware (edgeR dispersion between replicates): every condition needs at least 2 libraries; ",
        paste(names(n_per), n_per, sep = " has ", collapse = ", "))
 
+# --- chromosome scopes: the rule of _hic.select_chroms (this image has no Python); tests/test_chrom_scopes.py runs both
+# on one table of names. Numbers up to 200, numbered arms (2L, 3R) and, on maps named in roman numerals (I and II among
+# them), every numeral are autosomes; X is the tenth autosome only when IX or XI is a name too, else the X chromosome.
 bare <- function(x) { x <- sub("^chr", "", x, ignore.case = TRUE); ifelse(toupper(x) %in% c("M", "MT"), "MT", x) }
-is_autosome <- function(x) { b <- bare(x); grepl("^[0-9]+$", b) & suppressWarnings(as.numeric(b)) <= 200 }
-# as _hic.autosome_names: numbers up to 200, numbered arms (2L, 3R) and, on maps named in roman numerals (I and II among
-# them), every numeral; X is the tenth autosome only when IX or XI is a name too, else the X chromosome
-roman_numerals <- as.character(utils::as.roman(1:30))
-autosome_names <- function(x) { b <- toupper(bare(x)); roman <- all(c("I", "II") %in% b); tenth <- roman && any(c("IX", "XI") %in% b); is_autosome(x) | grepl("^[0-9]+[LR]$", b) | (roman & b %in% roman_numerals & (b != "X" | tenth)) }
+autosome_names <- function(x) {
+  b <- toupper(bare(x)); roman <- all(c("I", "II") %in% b); tenth <- roman && any(c("IX", "XI") %in% b)
+  numbered <- grepl("^[0-9]+$", b) & suppressWarnings(as.numeric(b)) <= 200
+  numbered | grepl("^[0-9]+[LR]$", b) | (roman & b %in% as.character(utils::as.roman(1:30)) & (b != "X" | tenth))
+}
+select_chroms <- function(names_all, spec) {
+  if (is.list(spec) || length(spec) > 1) {
+    want <- bare(unlist(spec)); hit <- names_all[bare(names_all) %in% want]
+    miss <- setdiff(want, bare(hit)); if (length(miss)) stop("chromosomes ", paste(miss, collapse = ", "), " are not in the maps")
+    return(hit)
+  }
+  auto <- autosome_names(names_all)
+  if (identical(spec, "all")) names_all
+  else if (identical(spec, "autosomes")) names_all[auto]
+  else if (identical(spec, "autosomes+X")) names_all[auto | bare(names_all) == "X"]
+  else if (identical(spec, "all_nuclear")) names_all[!(bare(names_all) %in% c("Y", "MT", "W")) & (auto | bare(names_all) %in% c("X", "Z"))]
+  else stop("chroms is 'all', 'autosomes', 'autosomes+X', 'all_nuclear' or a list, got ", spec)
+}
+# --- end chromosome scopes
 
 read_cooler <- function(uri) {
   parts <- strsplit(uri, "::", fixed = TRUE)[[1]]
@@ -66,13 +83,7 @@ if (any(vapply(coolers, function(cl) any(cl$pixels$count != round(cl$pixels$coun
 
 names_all <- coolers[[1]]$chroms$name
 spec <- p$chroms
-chosen <- if (is.list(spec) || length(spec) > 1) {
-  want <- bare(unlist(spec)); hit <- names_all[bare(names_all) %in% want]
-  miss <- setdiff(want, bare(hit)); if (length(miss)) stop("chromosomes ", paste(miss, collapse = ", "), " are not in the maps")
-  hit
-} else if (identical(spec, "all")) names_all else if (identical(spec, "autosomes")) names_all[autosome_names(names_all)] else if (identical(spec, "all_nuclear")) {
-  names_all[!(bare(names_all) %in% c("Y", "MT", "W")) & (autosome_names(names_all) | bare(names_all) %in% c("X", "Z"))]
-} else stop("chroms is 'all', 'autosomes', 'all_nuclear' or a list, got ", spec)
+chosen <- select_chroms(names_all, spec)
 if (!length(chosen)) stop("chroms ", spec, " selects no chromosome of the maps (they have ", paste(head(names_all, 12), collapse = ", "), "); give a list")
 
 in_scope <- grid$chrom %in% chosen
