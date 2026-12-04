@@ -300,6 +300,7 @@ def given_baseline(y, base, is_top, is_bottom, k, binary):
                n_left_out_given_baseline=int(((is_top | is_bottom) & ~have).sum()), not_evaluable_given_baseline='')
     if have.sum() < k:
         out['not_evaluable_given_baseline'] = f'{int(have.sum())} objects with a starting value, fewer than {k} strata'
+        out['n_left_out_given_baseline'] = int((is_top | is_bottom).sum())     # none pooled: every object left out
         return out, []
     stratum = np.full(len(y), -1)
     stratum[have] = share_bins_of(base[have], k)
@@ -334,17 +335,26 @@ def given_baseline(y, base, is_top, is_bottom, k, binary):
         out['not_evaluable_given_baseline'] = 'no stratum of the starting value holds objects of both groups'
         return out, per
     out.update(mantel_haenszel(tables) if binary else stratified_rank_sum(tables))
+    out['not_evaluable_given_baseline'] = out.pop('separation', '')
     return out, per
 
 
 def mantel_haenszel(tables):
-    """{odds_ratio_given_baseline, _low, _high, p_given_baseline} over 2x2 tables (a, b, c, d) = (top yes, top no,
-    bottom yes, bottom no), one per stratum: as R mantelhaen.test (2 x 2 x K, exact=FALSE, correct=TRUE)."""
+    """{odds_ratio_given_baseline, _low, _high, p_given_baseline, separation} over 2x2 tables (a, b, c, d) = (top yes,
+    top no, bottom yes, bottom no), one per stratum: as R mantelhaen.test (2 x 2 x K, exact=FALSE, correct=TRUE). Where
+    every pooled stratum separates the groups one way (R gives an odds ratio of Inf or 0), or no stratum holds a
+    discordant pair, the odds ratio is empty and `separation` says which; the test is given as R gives it."""
     a, b, c, d = (np.array(v, float) for v in zip(*tables))
     n = a + b + c + d
     R, S = (a * d / n), (b * c / n)
-    out = dict(odds_ratio_given_baseline=R.sum() / S.sum() if S.sum() else np.nan,
-               odds_ratio_given_baseline_low=np.nan, odds_ratio_given_baseline_high=np.nan)
+    out = dict(odds_ratio_given_baseline=R.sum() / S.sum() if R.sum() and S.sum() else np.nan,
+               odds_ratio_given_baseline_low=np.nan, odds_ratio_given_baseline_high=np.nan,
+               separation='' if R.sum() and S.sum() else
+               'complete separation toward the top group (R mantelhaen.test: odds ratio Inf): within every pooled '
+               'stratum no top object lacks y or no bottom object has it' if R.sum() else
+               'complete separation toward the bottom group (R mantelhaen.test: odds ratio 0): within every pooled '
+               'stratum no top object has y or no bottom object lacks it' if S.sum() else
+               'no pooled stratum holds both a top object and a bottom object that differ in y')
     if R.sum() and S.sum():
         P, Q = (a + d) / n, (b + c) / n
         var = ((P * R).sum() / (2 * R.sum() ** 2) + (P * S + Q * R).sum() / (2 * R.sum() * S.sum())

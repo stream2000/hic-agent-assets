@@ -8,7 +8,9 @@ groups within quintiles of the starting value near 1. Compared with R:
 - a difference that falls steeply with the starting value leaves the bottom group out of the low strata: those strata
   are not pooled and their objects are counted;
 - the other_scale line cuts its groups on the change's other scale (change_log2_ratio);
-- with no starting-value column there is no value given the baseline and no strata table.
+- with no starting-value column there is no value given the baseline and no strata table;
+- groups separated completely in every stratum (R: odds ratio Inf or 0) leave the odds ratio empty with the side
+  named and R's p; fewer objects with a starting value than strata leave every object of the two groups out.
 The rows of cases.yaml (feature_association_contrast/*) archive the recipe's outputs on the files this script writes
 into its folder (tests/data/feature_association_contrast/)."""
 import subprocess
@@ -149,6 +151,23 @@ def main():
               parameters('feature_association', y_column='peak', **base_params))
     c = pd.read_csv(res['tables']['contrast'], sep='\t')
     assert c.odds_ratio_given_baseline.isna().all() and 'contrast_strata' not in res['tables'], c
+    # complete separation in every pooled stratum: R gives Inf and a p; the recipe leaves the odds ratio empty, says
+    # which way, and gives R's p. Fewer objects with a starting value than strata: every object of the groups is left out
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'recipes'))
+    import feature_association as fa
+    sep = [(2, 0, 0, 2), (2, 0, 0, 2)]
+    est, _, _, p = r_mantelhaen(sep)
+    got = fa.mantel_haenszel(sep)
+    assert np.isinf(est) and np.isnan(got['odds_ratio_given_baseline']), (est, got)
+    assert got['separation'].startswith('complete separation toward the top group'), got
+    assert np.isclose(got['p_given_baseline'], p, rtol=1e-6), (got, p)
+    flip = [(0, 2, 2, 0), (0, 2, 2, 0)]
+    assert fa.mantel_haenszel(flip)['separation'].startswith('complete separation toward the bottom group')
+    assert np.isclose(r_mantelhaen(flip)[0], 0) and np.isclose(fa.mantel_haenszel(flip)['p_given_baseline'], p, rtol=1e-6)
+    few, per = fa.given_baseline(np.array([1., 0, 1, 0]), np.array([1., 2, 3, 4]), np.array([1, 1, 0, 0], bool),
+                                 np.array([0, 0, 1, 1], bool), 5, True)
+    assert few['n_given_baseline'] == 0 and few['n_left_out_given_baseline'] == 4 and not per, few
+    print(f'separation: R odds ratio {est}, p {p:.6g}; recipe empty, same p; 4 objects in 5 strata: all 4 left out')
     print('ok: contrast given the baseline (mantelhaen.test, stratified rank sum), strata left out, other scale')
 
 

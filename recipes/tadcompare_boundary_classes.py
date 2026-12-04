@@ -192,19 +192,19 @@ job <- fromJSON(commandArgs(trailingOnly = TRUE)[[1]], simplifyVector = FALSE)
 names <- lapply(job$inputs$maps, function(m) {
   uri <- strsplit(m$path, "::", fixed = TRUE)[[1]]
   root <- if (length(uri) == 1L) "" else sub("/$", "", uri[2])
-  as.list(as.character(h5read(uri[1], paste0(root, "/chroms/name"))))
+  as.character(h5read(uri[1], paste0(root, "/chroms/name")))   # a JSON array of strings, also for one name
 })
 cat(toJSON(names))
 """
 
 
-def shared_scope(names_per_map, spec, nuclear=None):
+def shared_scope(names_per_map, spec, nuclear=None, notes=None):
     """(the chromosomes of `spec` that every map has, in the first map's names; those the scope selects on some map but
     not on every one): each map resolves the scope on its own names (scope_names), matched by bare name ('1' ~ 'chr1').
     A list is passed on as given (the R program says which names a map lacks)."""
     if isinstance(spec, (list, tuple)):
         return list(spec), []
-    per_map = [{_bare(n) for n in scope_names(names, spec, nuclear)} for names in names_per_map]
+    per_map = [{_bare(n) for n in scope_names(names, spec, nuclear, notes)} for names in names_per_map]
     every = set.intersection(*per_map)
     chosen = [n for n in names_per_map[0] if _bare(n) in every]
     some = set.union(*per_map) - every
@@ -212,32 +212,45 @@ def shared_scope(names_per_map, spec, nuclear=None):
     return chosen, list(dict.fromkeys(_bare(n) for n in absent))
 
 
-def parts_table(job, parts):
-    """type_counts.tsv per chromosome part (the autosomes and X apart; parts.tsv), from boundaries.tsv, where the scored
-    chromosomes fall in more than one part. Each part's shares have its own rows as the denominator."""
-    if not parts:
-        return
+def finish(job, notes):
+    """After R: the scope notes (the registration's nuclear chromosomes taken for a map whose chromosomes are not
+    numbered) join the result's notes, and parts.tsv gives type_counts.tsv per chromosome part (the autosomes and X
+    apart) where the chromosomes R scored or skipped fall in more than one part. The parts are taken on the names R
+    wrote (the reference map's spelling), so a scope given as '1', 'X' on a 'chr1' map counts every row; each part's
+    shares have its own rows as the denominator, and a part names the chromosomes scored (with or without boundary
+    rows) apart from those skipped."""
     result = json.loads(Path(job['result']).read_text())
+    result['notes'] = list(result.get('notes') or []) + notes
+    facts = result.get('facts') or {}
+    scored = [str(c) for c in facts.get('chromosomes_scored') or []]
+    skipped = {str(c): why for c, why in (facts.get('chromosomes_skipped') or {}).items()}
     with open(result['tables']['boundaries']) as handle:
         rows = list(csv.DictReader(handle, delimiter='\t'))
     with open(result['tables']['counts']) as handle:
         types = [r['Type'] for r in csv.DictReader(handle, delimiter='\t')]
-    of = part_of([r['chrom'] for r in rows], parts)
-    out = []
-    for name, members in parts.items():
-        mine = [r for r, p in zip(rows, of) if p == name]
-        for kind in types:
-            n = sum(r['Type'] == kind for r in mine)
-            out.append({'part': name, 'chroms': ', '.join(members), 'Type': kind, 'Count': n,
-                        'share': n / len(mine) if mine else '', 'n_boundaries': len(mine),
-                        'n_stronger_in_matrix1': sum(r['Type'] == kind and r['Enriched_In'] == 'Matrix 1' for r in mine),
-                        'n_stronger_in_matrix2': sum(r['Type'] == kind and r['Enriched_In'] == 'Matrix 2' for r in mine)})
-    path = Path(job['out_dir']) / 'parts.tsv'
-    with open(path, 'w', newline='') as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(out[0]), delimiter='\t', lineterminator='\n')
-        writer.writeheader()
-        writer.writerows(out)
-    result['tables']['parts'] = str(path)
+    absent = {_bare(c) for c in job.get('scope_absent') or []}   # out of scope: not every map has it
+    parts = split_parts(scored + [c for c in skipped if _bare(c) not in absent])
+    if parts:
+        of = part_of([r['chrom'] for r in rows], parts)
+        if '' in of:
+            raise RuntimeError(f"boundary rows on chromosomes in no part: {sorted({r['chrom'] for r, p in zip(rows, of) if not p})}")
+        out = []
+        for name, members in parts.items():
+            mine = [r for r, p in zip(rows, of) if p == name]
+            done = [c for c in members if c in scored]
+            for kind in types:
+                n = sum(r['Type'] == kind for r in mine)
+                out.append({'part': name, 'chroms': ', '.join(done),
+                            'chroms_skipped': ', '.join(c for c in members if c not in scored),
+                            'Type': kind, 'Count': n, 'share': n / len(mine) if mine else '', 'n_boundaries': len(mine),
+                            'n_stronger_in_matrix1': sum(r['Type'] == kind and r['Enriched_In'] == 'Matrix 1' for r in mine),
+                            'n_stronger_in_matrix2': sum(r['Type'] == kind and r['Enriched_In'] == 'Matrix 2' for r in mine)})
+        path = Path(job['out_dir']) / 'parts.tsv'
+        with open(path, 'w', newline='') as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(out[0]), delimiter='\t', lineterminator='\n')
+            writer.writeheader()
+            writer.writerows(out)
+        result['tables']['parts'] = str(path)
     Path(job['result']).write_text(json.dumps(result))
 
 
@@ -246,13 +259,14 @@ if __name__ == '__main__':
     spec = job['params'].get('chroms', 'all_nuclear')
     names = json.loads(subprocess.run(['Rscript', '--vanilla', '-', sys.argv[1]], input=_NAMES, text=True, check=True,
                                       capture_output=True).stdout)
-    chosen, absent = shared_scope(names, spec, job.get('nuclear_chromosomes'))
+    notes = []
+    chosen, absent = shared_scope(names, spec, job.get('nuclear_chromosomes'), notes)
     if not chosen:
         sys.exit(f'chroms {spec!r} selects no chromosome every selected map has (the first has {names[0][:12]})')
     job['params']['chroms'] = chosen
-    job.update(scope_spec=spec if isinstance(spec, str) else 'list', scope_absent=absent)
+    job.update(scope_spec=spec if isinstance(spec, str) else list(spec), scope_absent=absent)
     scoped = Path(job.get('tmp') or job['out_dir']) / 'job.scoped.json'
     scoped.parent.mkdir(parents=True, exist_ok=True)
     scoped.write_text(json.dumps(job))
     subprocess.run(['Rscript', '--vanilla', '-', str(scoped)], input=_TADCOMPARE, text=True, check=True)
-    parts_table(job, split_parts(chosen))
+    finish(job, notes)

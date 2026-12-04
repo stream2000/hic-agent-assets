@@ -36,7 +36,7 @@ inputs:
 outputs:
   summary: {file: summary.tsv, columns: {domain_oe: mean O/E of the domain block of the rescaled matrix, flank_oe: mean O/E of the upper-triangle blocks between the domain and its two flanks, n_domains: distinct domains given, n_windows: domains coolpuppy piled, n_selected_high: domains selected on this map, n_selected_low: domains selected low on this map, n_selected_on_read: domains selected on this map either way, n_selected_unknown: domains whose selection is not known}}
   pileup: {file: pileup.tsv, columns: {row: matrix row, col: matrix column, value: O/E (NaN in the masked band)}}
-  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, domain_oe: 'the pile-up of the part''s domains alone', flank_oe: 'the same', n_domains: its domains, n_windows: windows piled}}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, domain_oe: 'the pile-up of the part''s domains alone (the same pass as the whole one, with the same control windows)', flank_oe: 'the same', n_domains: its domains, n_windows: windows piled}}
 summary: {table: summary, columns: [domain_oe, flank_oe, n_windows, n_selected_high, n_selected_low, n_selected_on_read, n_selected_unknown]}
 cost: {cores: 1, minutes_per_sample_100kb: 2}
 parameters:

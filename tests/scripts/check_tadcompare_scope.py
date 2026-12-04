@@ -1,9 +1,10 @@
 """tadcompare_boundary_classes' Python wrapper around its two R programs, with R stubbed (the package runs in its own
-image; its classes are TADCompare's): the scope name is resolved on every map's own chromosome names (all_nuclear on
+image, check_tadcompare_real; its classes are TADCompare's): the scope name is resolved on every map's own chromosome names (all_nuclear on
 'chr1'/'1' spellings keeps the autosomes and X and drops Y and the mitochondrion), a chromosome the scope selects on one
-map and not on another is left out and named to R (scope_absent), a list is passed on as given, a scope that selects
+map and not on another is left out and named to R (scope_absent), a list is passed on as given (and named in the facts), a scope that selects
 nothing stops before R runs; after R, parts.tsv gives the classes per chromosome part (the autosomes and X apart), each
-part's shares over its own rows, and is listed among the result's tables; one part writes no parts.tsv."""
+part's shares over its own rows, and is listed among the result's tables; a chromosome absent from one map is in no part, so one part
+left writes no parts.tsv."""
 import csv
 import json
 import runpy
@@ -53,7 +54,10 @@ def run(case, names, chroms):
             w.writerows([t, sum(r['Type'] == t for r in rows)] for t in TYPES)
         Path(scoped['result']).write_text(json.dumps({'tables': {'boundaries': str(out / 'boundaries.tsv'),
                                                                   'counts': str(out / 'type_counts.tsv')},
-                                                       'facts': {'chroms': scoped['scope_spec']}}))
+                                                       'facts': {'chroms': scoped['scope_spec'],
+                                                                 'chromosomes_scored': scoped['params']['chroms'],
+                                                                 'chromosomes_skipped': {k: 'absent from at least one selected map'
+                                                                                         for k in scoped['scope_absent']}}}))
         return subprocess.CompletedProcess(argv, 0)
     try:
         with patch.object(subprocess, 'run', fake_r), patch.object(sys, 'argv', [str(RECIPE), str(folder / 'job.json')]):
@@ -84,7 +88,7 @@ assert 'parts' not in result['tables'], result            # one part: no parts.t
 given, _ = run('autosomes', [ucsc, ensembl], 'autosomes')
 assert given['params']['chroms'] == ['chr1', 'chr2'], given
 given, _ = run('list', [ucsc, ensembl], ['chr2', 'chrX'])
-assert given['params']['chroms'] == ['chr2', 'chrX'] and given['scope_spec'] == 'list', given
+assert given['params']['chroms'] == ['chr2', 'chrX'] and given['scope_spec'] == ['chr2', 'chrX'], given
 none, said = run('none', [['chrY', 'chrM'], ['Y', 'MT']], 'all_nuclear')
 assert none is None and said.startswith("chroms 'all_nuclear' selects no chromosome every selected map has"), said
 print('ok')

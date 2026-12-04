@@ -1,6 +1,7 @@
 """The chromosome scopes (autosomes, autosomes+X, all_nuclear) on maps not named like a mammal's: roman numerals
 (budding yeast I..XVI, where X is the tenth autosome; I..V with X, where X is the X chromosome) and numbered arms
-(2L, 3R); numbered names keep their scopes. The R copy of the rule (diffhic_genome.R) gives the same autosomes."""
+(2L, 3R); numbered names keep their scopes. The R copy of the rule (diffhic_genome.R) gives the same autosomes. The
+chromosome parts match a chromosome across its spellings ('X' and 'chrX')."""
 import subprocess
 import sys
 from pathlib import Path
@@ -37,4 +38,10 @@ for names in (yeast, worm, fly, human, ['1', '2', 'X', 'MT']):
     out = subprocess.run(['Rscript', '-e', '\n'.join(rule + [f'x <- {vector}', 'cat(x[autosome_names(x)], sep = "\\n")'])],
                          capture_output=True, text=True, check=True).stdout.split()
     assert out == sorted(H.autosome_names(names), key=names.index), (names, out)
+# parts across spellings: one chromosome spelled two ways is one member of one part, and a table that spells it the
+# other way falls in that part (a fixed boundary table's 'X' against a track's 'chrX')
+parts = H.split_parts(['chr1', 'chr2', 'chrX', '1', 'X'])
+assert parts == {'autosomes': ['chr1', 'chr2'], 'chrX': ['chrX']}, parts
+assert H.part_of(['X', '1', 'chrX', 'chrY', 'MT'], parts) == ['chrX', 'autosomes', 'chrX', '', ''], parts
+assert H.part_of(['chrX_mat'], H.split_parts(['chr1', 'chrX_mat', 'chrX_pat'])) == ['chrX_mat']
 print('chromosome scopes on roman-numeral, arm and numbered names ok')

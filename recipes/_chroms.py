@@ -67,14 +67,18 @@ def split_parts(chroms, *, map_names=None):
     """{part: its chromosomes} (chromosome_parts) when the chromosomes fall in more than one part (the autosomes and X,
     each phased copy apart), else {}: a reading that pools chromosomes into one number is then also given per part
     (parts.tsv), so the autosome row reads it without the sex chromosomes."""
-    parts = chromosome_parts([str(c) for c in dict.fromkeys(chroms)], map_names=map_names)
+    first = {}
+    for c in map(str, chroms):            # one chromosome under two spellings ('chrX', 'X') is one member
+        first.setdefault(_bare(c), c)
+    parts = chromosome_parts(list(first.values()), map_names=map_names)
     return parts if len(parts) > 1 else {}
 
 
 def part_of(chroms, parts):
-    """The part of each chromosome in `chroms` (a sequence), or '' for one in no part."""
-    where = {c: name for name, members in parts.items() for c in members}
-    return [where.get(str(c), '') for c in chroms]
+    """The part of each chromosome in `chroms` (a sequence), or '' for one in no part; matched by bare name, so a table
+    that spells a chromosome 'X' falls in the part of a track's 'chrX'."""
+    where = {_bare(c): name for name, members in parts.items() for c in members}
+    return [where.get(_bare(c), '') for c in chroms]
 
 
 def scope_names(names, spec, nuclear=None, notes=None):

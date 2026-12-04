@@ -2698,3 +2698,23 @@
   inputs: {map: '@data/strength_depth_null/shallow.cool::/', track: '@data/strength_depth_null/e1-shallow/out/e1.tsv'}
   references: {gc: '@data/strength_depth_null/gc.parquet'}
   reference: references/check_strength_depth_null.py
+
+# track_correlation: references/check_track_correlation.py
+- id: track_correlation/x
+  measure: insulation_track_correlation
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/track_correlation/A1.tsv'}
+    - {label: A2, group: A, path: '@data/track_correlation/A2.tsv'}
+    - {label: B1, group: B, path: '@data/track_correlation/B1.tsv'}
+    - {label: B2, group: B, path: '@data/track_correlation/B2.tsv'}
+  reference: references/check_track_correlation.py
+- id: track_correlation/autosomes
+  measure: insulation_track_correlation
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/track_correlation/A1-auto.tsv'}
+    - {label: A2, group: A, path: '@data/track_correlation/A2-auto.tsv'}
+    - {label: B1, group: B, path: '@data/track_correlation/B1-auto.tsv'}
+    - {label: B2, group: B, path: '@data/track_correlation/B2-auto.tsv'}
+  reference: references/check_track_correlation.py

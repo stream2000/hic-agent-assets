@@ -93,8 +93,8 @@ def part_counts(parts, **counts):
     objects on the part's chromosomes. counts: {column: the chromosome of each counted object}. None without parts."""
     if not parts:
         return None
-    return pd.DataFrame([{'part': name, 'chroms': ', '.join(members),
-                          **{col: int(np.isin(np.asarray(c, dtype=str), members).sum()) for col, c in counts.items()}}
+    of = {col: np.asarray(part_of([str(x) for x in c], parts), dtype=object) for col, c in counts.items()}
+    return pd.DataFrame([{'part': name, 'chroms': ', '.join(members), **{col: int((o == name).sum()) for col, o in of.items()}}
                          for name, members in parts.items()])
 
 

@@ -7,7 +7,7 @@ where compare's primary row sets the effect apart, for the count only where that
 TADCompare side from the Strength Change rows of the single map pairs (registered pairs of two or more donors all on
 one side, or every pair across beyond the pairs within), and the calibration state (still to run, uncalibrated, or the
 gate); the readings of one thing declared as forks, which the page opens only where their conclusions differ; the
-lost-or-recovered section; a row for a branch not run; the baseline's maps passed to the per-boundary split only; with X read, the counts and classes per chromosome part with each map's X dosage. Every
+lost-or-recovered section; a row for a branch not run; the baseline's maps passed to the per-boundary split only; with X read, the counts (both callers), classes and the count at the shared cutoff per chromosome part with each map's X dosage (empty, with the reason, for a map that lacks X). Every
 column the query reads of a step's values is declared in that measure's summary (the core gives no other). The measures
 are stubbed with fixed tables: they have their own checks and goldens."""
 import csv
@@ -130,13 +130,28 @@ TRACK_END = write(root / 'track_end.tsv', [{'chrom': c, 'start': 0, 'end': 100_0
 PARTS_TRACK = write(root / 'parts_track.tsv', [{'part': 'autosomes', 'chroms': 'chr1, chr2, chr10', 'n_called': 90},
                                                {'part': 'chrX', 'chroms': 'chrX', 'n_called': 10}])
 DOSAGE = {'c': 0.5, 't': 0.9, 'b': 0.5}
+NO_X = set()      # with MODE['parts']: the maps whose track (and depth line) hold no chrX
+TRACK_NO_X = write(root / 'track_no_x.tsv', [{'chrom': c, 'start': 0, 'end': 100_000_000} for c in ('chr10', 'chr2', 'chr1')])
 PARTS_CONS = write(root / 'parts_cons.tsv', [
     dict(caller='insulation', condition_a=REF, condition_b=COND, part='autosomes', chroms='chr1, chr2, chr10', n_A=75,
          n_B=74, matched_A_in_B=65, share_A_in_B=0.867, matched_B_in_A=60, share_B_in_A=0.811, only_A=6, only_B=10,
          only_A_minus_only_B=-4),
     dict(caller='insulation', condition_a=REF, condition_b=COND, part='chrX', chroms='chrX', n_A=10, n_B=6,
          matched_A_in_B=2, share_A_in_B=0.2, matched_B_in_A=2, share_B_in_A=0.333, only_A=8, only_B=4,
+         only_A_minus_only_B=4),
+    dict(caller='dihmm_domains', condition_a=REF, condition_b=COND, part='autosomes', chroms='chr1, chr2, chr10', n_A=60,
+         n_B=58, matched_A_in_B=50, share_A_in_B=0.833, matched_B_in_A=49, share_B_in_A=0.845, only_A=10, only_B=9,
+         only_A_minus_only_B=1),
+    dict(caller='dihmm_domains', condition_a=REF, condition_b=COND, part='chrX', chroms='chrX', n_A=7, n_B=3,
+         matched_A_in_B=2, share_A_in_B=0.286, matched_B_in_A=2, share_B_in_A=0.667, only_A=5, only_B=1,
          only_A_minus_only_B=4)])
+# boundary_count_change parts.tsv per map (shared cutoff): the reference's maps 90 + 10, the condition's 85 + 5 at
+# equal depth (chrX half of the difference), 100 + 12 against 96 + 8 at full depth
+COUNT_PARTS = {(depth, side): write(root / 'count_parts' / f'{depth}-{side}.tsv', [
+    {'part': 'autosomes', 'chroms': 'chr1, chr2, chr10', 'n_boundaries_shared_cutoff': a, 'n_minima_evaluable': 400},
+    {'part': 'chrX', 'chroms': 'chrX', 'n_boundaries_shared_cutoff': x, 'n_minima_evaluable': 40}])
+    for (depth, side), (a, x) in {('equal', 'ref'): (90, 10), ('equal', 'cond'): (85, 5),
+                                  ('full', 'ref'): (100, 12), ('full', 'cond'): (96, 8)}.items()}
 
 
 def tad_parts(depth):
@@ -247,13 +262,14 @@ def measure(name, ds, **kw):
     per = {s[0]: {'sample': s[0], 'condition': s[1]} for s in SAMPLES if s[1] != BASE}
     if name == 'insulation_track':
         names = [s.name for s in kw['samples']]
-        tables = {'track': TRACK_END, 'parts': PARTS_TRACK} if MODE.get('parts') else {'track': TRACK}
+        tables = lambda s: ({'track': TRACK_NO_X if s in NO_X else TRACK_END, 'parts': PARTS_TRACK} if MODE.get('parts')
+                            else {'track': TRACK})
         res = Result(name, [{'sample': s, 'condition': next(x[1] for x in SAMPLES if x[0] == s), 'window_bp': 500000,
-                             'cutoff': 0.2} for s in names], {s: Job(s, tables) for s in names})
-        if MODE.get('parts'):           # the depth line: chrX's cis contacts per Mb over the autosomes' (DOSAGE)
+                             'cutoff': 0.2} for s in names], {s: Job(s, tables(s)) for s in names})
+        if MODE.get('parts'):           # the depth line: chrX's cis contacts per Mb over that on the autosomes (DOSAGE)
             res.depth = {s: {'chroms_table': write(root / 'chroms' / f'{s}.tsv', [
                 {'chrom': c, 'cis_contacts': 1e6 * (DOSAGE[s[0]] if c == 'chrX' else 1)}
-                for c in ('chr1', 'chr2', 'chr10', 'chrX')])} for s in names}
+                for c in ('chr1', 'chr2', 'chr10') + (() if s in NO_X else ('chrX',))])} for s in names}
         return res
     if name == 'dihmm_domains':
         return Result(name, [{**per[k], 'n_gap_boundaries': 50} for k in per], {k: Job(k, {}) for k in per})
@@ -285,8 +301,11 @@ def measure(name, ds, **kw):
                  'n_boundaries_shared_cutoff_equal_depth': BYCUT['equal'][c(k)][1] + OFF[k],
                  'n_minima_evaluable': MINIMA[c(k)][0], 'n_minima_evaluable_equal_depth': MINIMA[c(k)][1],
                  'evaluable_mb': 2000, 'window_bp': 500000} for k in per]
-        eq = Result(name, [], {k: Job(k, {'by_cutoff': by_cutoff(k, c(k), 'equal')}) for k in per})
-        return Result(name, rows, {k: Job(k, {'by_cutoff': by_cutoff(k, c(k), 'full')}) for k in per}, equal=eq,
+        parts = lambda k, depth: ({'parts': COUNT_PARTS[(depth, 'ref' if c(k) == REF else 'cond')]}
+                                  if MODE.get('parts') else {})
+        eq = Result(name, [], {k: Job(k, {'by_cutoff': by_cutoff(k, c(k), 'equal'), **parts(k, 'equal')}) for k in per})
+        return Result(name, rows, {k: Job(k, {'by_cutoff': by_cutoff(k, c(k), 'full'), **parts(k, 'full')}) for k in per},
+                      equal=eq,
                       card_lines=['', '', '', TARGET, '', ''])
     if name == 'tadcompare_boundary_classes':
         label = kw.get('label')
@@ -620,9 +639,10 @@ positions_said(R2, F2, False)
 SAMPLES[:] = kept
 assert bc.read_at_own_calls([{'condition': REF, 'held_out_n_selected_on_read': ''}], REF) is None
 
-# X with the autosomes: the counts and the change classes per chromosome part beside the pooled ones, each map's chrX
-# dosage (raw cis contacts per Mb over the autosomes') in their basis and in values.tsv; the autosome row's order of
-# the specific counts stated where it differs from all chromosomes read
+# X with the autosomes: the counts (both callers), the change classes and the count at the shared cutoff per chromosome
+# part beside the pooled ones, each map's chrX dosage (raw cis contacts per Mb over that on the autosomes) in their
+# basis and in values.tsv; the autosome row's order of the specific counts stated where it differs from all
+# chromosomes read
 MODE['test'] = 'primary'
 MODE['parts'] = True
 R2, F2, _ = run_with()
@@ -630,7 +650,7 @@ k = keyed(R2)
 part = k['sharing:insulation parts']
 assert nums(part['value'], f'autosomes: {REF} 75, {COND} 74', '86.7%', f'specific {REF} 6, {COND} 10',
             f'chrX: {REF} 10, {COND} 6'), part
-assert nums(part['basis'], "chrX dosage (raw cis contacts per Mb over the autosomes', per map): ctrl 0.5 (2 maps), "
+assert nums(part['basis'], 'chrX dosage (raw cis contacts per Mb over that on the autosomes, per map): ctrl 0.5 (2 maps), '
             'treat 0.9 (2 maps)', 'the autosome row orders the specific counts the other way'), part
 classes = next(r for r in R2 if r['label'].startswith('change classes per chromosome part'))
 assert nums(classes['value'], 'autosomes: 90 boundaries: Non-Differential 71.1%', 'chrX: 10 boundaries: '
@@ -638,6 +658,23 @@ assert nums(classes['value'], 'autosomes: 90 boundaries: Non-Differential 71.1%'
 with (CUR['folder'] / 'values.tsv').open() as handle:
     vals = {r['sample']: r for r in csv.DictReader(handle, delimiter='\t')}
 assert abs(float(vals['c1']['dosage_chrX']) - 0.5) < 1e-9 and abs(float(vals['t2']['dosage_chrX']) - 0.9) < 1e-9, vals
+dihmm = k['sharing:dihmm_domains parts']
+assert nums(dihmm['value'], f'autosomes: {REF} 60, {COND} 58', f'chrX: {REF} 7, {COND} 3', f'specific {REF} 5, {COND} 1') \
+    and 'DI-HMM' in dihmm['label'] and 'chrX dosage' in dihmm['basis'], dihmm
+count = k['count:parts']
+assert nums(count['value'], f'autosomes: {REF} 90, {COND} 85 per map (-5, 50.0% of the difference)',
+            f'chrX: {REF} 10, {COND} 5 per map (-5, 50.0% of the difference)') and 'equal depth' in count['label'] \
+    and 'first equal-depth draw' in count['basis'], count
+# a map with no chrX: its dosage is empty with the reason, not 0
+NO_X.add('t2')
+R2, F2, _ = run_with()
+part = keyed(R2)['sharing:insulation parts']
+assert nums(part['basis'], 'treat 0.9 (1 map), treat not given for 1 map: the map has no chrX'), part['basis']
+with (CUR['folder'] / 'values.tsv').open() as handle:
+    vals = {r['sample']: r for r in csv.DictReader(handle, delimiter='\t')}
+assert vals['t2']['dosage_chrX'] == '' and vals['t2']['dosage_chrX_why'].startswith('the map has no chrX'), vals['t2']
+assert abs(float(vals['t1']['dosage_chrX']) - 0.9) < 1e-9 and vals['t1']['dosage_chrX_why'] == '', vals['t1']
+NO_X.clear()
 # without parts (one part read, or no depth line): no row per part
 MODE['parts'] = False
 assert not [r for r in run_with()[0] if 'per chromosome part' in r['label']]

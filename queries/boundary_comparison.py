@@ -3,14 +3,21 @@ comes from a measure's recipe in its image or from hicrun.compare; this file bin
 (hicrun.page): one section per part (readings_by_section), the readings of one thing declared as forks; the tables are
 the report's detail."""
 import csv
+import importlib.util
 import json
 import math
 import re
 import sys
 import time
+from pathlib import Path
 from hicrun import page as hicpage
 from hicrun import MeasureError
 from hicrun.result import compared_row as _prim      # p, a test and a direction only from a primary row
+
+# the asset set's chromosome rule (recipes/_chroms.py, plain Python): parts and names as the recipes take them
+_spec = importlib.util.spec_from_file_location('hicrun_asset_chroms', Path(__file__).resolve().parents[1] / 'recipes' / '_chroms.py')
+_chroms = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_chroms)
 
 EQUAL = '_equal_depth'
 TARGET_BP = 40000          # resolution auto: the shared layer nearest 40 kb (Dixon et al. 2012), finer on a tie
@@ -340,7 +347,10 @@ def _values(hic, ds, params, folder, results, samples, ref, cond, others, calls,
                 table[row['sample']]['dihmm_gap_boundaries'] = row.get('n_gap_boundaries', '')
     for sample, d in _dosage(results['tracks']).items():       # each map's X (Z, phased copy) dosage, a fact
         if sample in table:
-            table[sample].update({f'dosage_{part}': '' if v is None else v for part, v in d.items()})
+            for part, (v, why) in d.items():
+                table[sample][f'dosage_{part}'] = '' if v is None else v
+                if v is None:
+                    table[sample][f'dosage_{part}_why'] = why
     rows = list(table.values())
     keys = []
     for r in rows:
@@ -735,64 +745,79 @@ def _part_rows(result, eq=False):
     return [r for job in res.jobs.values() if job.tables.get('parts') for r in _read(job.tables['parts'])]
 
 
-def _bare(name):
-    return name[3:] if name.lower().startswith('chr') else name
-
-
 def _dosage(tracks):
-    """{sample: {part: raw cis contacts per Mb on the part over the same on the autosomes}} for every part beside the
-    autosomes (X, Z, a phased copy), from the depth line's cis contacts per chromosome (map_depth) and the chromosome
-    ends on the insulation tracks; {} where the tracks hold one part or the call has no depth line."""
-    first = next((j.tables['parts'] for j in tracks.jobs.values() if j.tables.get('parts')), None)
-    members = {r['part']: r['chroms'].split(', ') for r in _read(first)} if first else {}
+    """{sample: {part: (value, why)}} for every part beside the autosomes (X, Z, a phased copy) that some map's track
+    holds: the map's raw cis contacts per Mb on the part over the same on its autosomes, each map on its own track's
+    chromosomes and ends (the chromosomes it read) and its own cis contacts per chromosome (map_depth); value None and
+    why the reason where the map lacks the part or its count. {} where no map reads more than one part or the call has
+    no depth line."""
     depth = getattr(tracks, 'depth', None) or {}
-    if 'autosomes' not in members or len(members) < 2 or not depth:
+    own = {}                                          # sample: {chromosome: its last bin end}
+    for sample, path in tracks.tables().items():
+        ends = {}
+        for r in _read(path):
+            e = _f(r.get('end'))
+            if e is not None:
+                ends[r['chrom']] = max(ends.get(r['chrom'], 0), e)
+        own[sample] = ends
+    parts = _chroms.split_parts([c for ends in own.values() for c in ends])
+    if 'autosomes' not in parts or not depth:
         return {}
-    ends = {}
-    for r in _read(next(iter(tracks.tables().values()))):        # one grid: every track covers these chromosomes
-        e = _f(r.get('end'))
-        if e is not None:
-            ends[_bare(r['chrom'])] = max(ends.get(_bare(r['chrom']), 0), e)
+    beside = [p for p in parts if p != 'autosomes']
     out = {}
-    for sample, row in depth.items():
+    for sample, ends in own.items():
+        row = depth.get(sample) or {}
         if not row.get('chroms_table'):
+            out[sample] = {p: (None, 'no cis contacts per chromosome for this map') for p in beside}
             continue
-        cis = {_bare(r['chrom']): _f(r.get('cis_contacts')) or 0 for r in _read(row['chroms_table'])}
+        cis = {r['chrom']: _f(r.get('cis_contacts')) for r in _read(row['chroms_table'])}
+        where = dict(zip(ends, _chroms.part_of(list(ends), parts)))
 
-        def per_bp(chroms):
-            size = sum(ends.get(_bare(c), 0) for c in chroms)
-            return sum(cis.get(_bare(c), 0) for c in chroms) / size if size else None
-        auto = per_bp(members['autosomes'])
-        if auto:
-            out[sample] = {part: (v / auto if (v := per_bp(chroms)) is not None else None)
-                           for part, chroms in members.items() if part != 'autosomes'}
+        def per_bp(name):
+            chroms = [c for c, q in where.items() if q == name]
+            if not chroms:
+                return None, f'the map has no {name} (its track holds none)'
+            counts = [cis.get(c) for c in chroms]
+            if any(v is None for v in counts):
+                return None, f'no cis count for {name} on this map'
+            size = sum(ends[c] for c in chroms)
+            return (sum(counts) / size if size else None), ''
+        auto, why = per_bp('autosomes')
+        out[sample] = {}
+        for name in beside:
+            v, w = per_bp(name)
+            out[sample][name] = (v / auto, '') if v is not None and auto else \
+                (None, w or why or 'no cis contacts on the autosomes')
     return out
 
 
 def _dosage_text(tracks, ref, cond):
-    """'chrX dosage (raw cis contacts per Mb over the autosomes', per map): ctrl 0.51-0.53 (2 maps), treat 0.90
-    (2 maps)' of the two compared conditions' maps (_dosage), or ''."""
+    """'chrX dosage (raw cis contacts per Mb over that on the autosomes, per map): ctrl 0.51-0.53 (2 maps), treat 0.90
+    (2 maps)' of the two compared conditions' maps (_dosage), with the maps that lack it and why, or ''."""
     dosage = _dosage(tracks)
     of = {r.get('sample'): r.get('condition') for r in tracks.values()}
     out = []
     for part in dict.fromkeys(p for d in dosage.values() for p in d):
         each = []
         for c in (ref, cond):
-            vals = [d.get(part) for name, d in dosage.items() if of.get(name) == c]
-            vals = [v for v in vals if v is not None]
+            got = [d[part] for name, d in dosage.items() if of.get(name) == c and part in d]
+            vals = [v for v, _ in got if v is not None]
             if vals:
                 each.append(f'{c} {_fmt(min(vals))}' + (f'-{_fmt(max(vals))}' if max(vals) > min(vals) else '')
                             + f' ({len(vals)} map{"s" if len(vals) != 1 else ""})')
+            for why in dict.fromkeys(w for v, w in got if v is None):
+                n = sum(1 for v, w in got if v is None and w == why)
+                each.append(f'{c} not given for {n} map{"s" if n != 1 else ""}: {why}')
         if each:
-            out.append(f'{part} dosage (raw cis contacts per Mb over the autosomes\', per map): ' + ', '.join(each))
+            out.append(f'{part} dosage (raw cis contacts per Mb over that on the autosomes, per map): ' + ', '.join(each))
     return '; '.join(out)
 
 
-def _sharing_parts(results, ref, cond, eq_on, main):
-    """(value, basis) of the insulation consensus counts per chromosome part (boundary_consensus_retention parts.tsv,
-    at equal depth when on), or None where the chromosomes read are one part. The basis gives each map's dosage of the
+def _sharing_parts(results, ref, cond, eq_on, main, caller='insulation'):
+    """(value, basis) of one caller's consensus counts per chromosome part (boundary_consensus_retention parts.tsv, at
+    equal depth when on), or None where the chromosomes read are one part. The basis gives each map's dosage of the
     parts beside the autosomes and whether the autosome row orders the specific counts the other way."""
-    rows = [r for r in _part_rows(results.get('consensus'), eq_on) if r.get('caller') == 'insulation'
+    rows = [r for r in _part_rows(results.get('consensus'), eq_on) if r.get('caller') == caller
             and r.get('condition_a') == ref and r.get('condition_b') == cond]
     if not rows:
         return None
@@ -806,6 +831,36 @@ def _sharing_parts(results, ref, cond, eq_on, main):
     if whole and part and whole != part:
         facts.append('the autosome row orders the specific counts the other way from all chromosomes read')
     return value, '; '.join(f for f in facts if f)
+
+
+def _count_parts(results, ref, cond, eq_on):
+    """(value, basis) of the boundaries at the shared cutoff per chromosome part (boundary_count_change parts.tsv, each
+    map's own, from the first equal-depth draw when on): the mean per map of each condition, the difference, and each
+    part's share of the whole difference; or None where the chromosomes read are one part."""
+    count = results.get('count')
+    if count is None:
+        return None
+    res = count.equal_depth[0] if eq_on and getattr(count, 'equal_depth', None) else count
+    of = {r.get('sample'): r.get('condition') for r in count.values()}
+    by = {}                                           # part: {condition: [count per map]}
+    for label, job in res.jobs.items():
+        if not job.tables.get('parts') or of.get(label) not in (ref, cond):
+            continue
+        for r in _read(job.tables['parts']):
+            v = _f(r.get('n_boundaries_shared_cutoff'))
+            if v is not None:
+                by.setdefault(r['part'], {}).setdefault(of[label], []).append(v)
+    diff = {p: _mean(d.get(cond, [])) - _mean(d.get(ref, [])) for p, d in by.items()
+            if d.get(cond) and d.get(ref)}
+    if len(diff) < 2:
+        return None
+    whole = sum(diff.values())
+    value = '; '.join(f'{p}: {ref} {_int(_mean(by[p][ref]))}, {cond} {_int(_mean(by[p][cond]))} per map '
+                      f'({_signed(round(d))}' + (f', {_pct(d / whole)} of the difference' if whole else '') + ')'
+                      for p, d in diff.items())
+    n = {p: f'{len(by[p][ref])} and {len(by[p][cond])}' for p in diff}
+    return value, ('first equal-depth draw; ' if res is not count else '') + \
+        f'maps per condition: {next(iter(n.values()))}; mean per map, no test per part'
 
 
 def _tad_parts(result, eq):
@@ -910,6 +965,10 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
             by_caller.append(add(sec, f'shared and specific, {name}{tag}', _counts_value(x, ref, cond),
                                  '; '.join(t for t in (basis, _recall_floor(x, ref, cond), few) if t),
                                  key=f'sharing:{caller}', conclusion=said))
+            per_part = _sharing_parts(results, ref, cond, eq_on, x, caller)
+            if per_part:
+                add(sec, f'shared and specific per chromosome part, {name}{tag}', *per_part,
+                    key=f'sharing:{caller} parts', table='parts.tsv of boundary_consensus_retention')
             value, basis, said = _largest(x, ref, cond)
             largest.append(add(sec, f'largest class, {name}{tag}', value, basis, key=f'largest:{caller}',
                                conclusion=said))
@@ -1167,6 +1226,10 @@ def _count_section(add, F, results, comparisons, rows, ref, cond, eq_on):
             '' if agree or not d else 'the direction differs between the three cutoffs') if x)
         keys.append(add(sec, f'boundaries at the shared cutoff{label}', _effect(c_n, cond), basis, key=key,
                         conclusion=d if agree else '', note=note if not keys else ''))
+    per_part = _count_parts(results, ref, cond, eq_on)
+    if per_part:
+        add(sec, f'boundaries at the shared cutoff per chromosome part{", equal depth" if eq_on else ""}', *per_part,
+            key='count:parts', table='parts.tsv of boundary_count_change')
     if len(keys) == 2:
         F.append(hicpage.fork('boundary count, by depth', keys,
                               choose_by='counts rise with depth: the equal-depth count is the one free of it'))
