@@ -60,7 +60,7 @@ every.assign(samples=['A'] * len(weak) + ['A,B'] * len(strong)).to_csv(root / 'l
 weak.to_csv(root / 'weak.bedpe', sep='\t', index=False)
 strong.to_csv(root / 'strong.bedpe', sep='\t', index=False)
 params = parameters('loop_strength', resolution=BIN, chroms=CHROMS, flank=FLANK, min_distance=5_000,
-                    max_distance=30_000, shift_controls=0, backgrounds=[])
+                    max_distance=30_000)
 
 plain = job(root / 'plain', 'loop_strength.py', {'maps': maps, 'loops': str(root / 'loops.tsv')}, params)
 b0 = pd.read_csv(plain['tables']['by_set'], sep='\t')

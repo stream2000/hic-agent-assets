@@ -1,0 +1,109 @@
+{
+ "gates": [
+  {
+   "items": [
+    "A",
+    "B"
+   ],
+   "kind": "validity",
+   "n": 2,
+   "object": "loops selected on the read maps",
+   "of": 2
+  }
+ ],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "center_oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     2.6181243176318416
+    ],
+    [
+     "condition=b,sample=B",
+     1.5774846739785107
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "window, background and loop set (Juicer APA: 1 pixel, lower-left, loops 30 bins apart)",
+   "name": "apa_p2ll",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     2.4615285516441756
+    ],
+    [
+     "condition=b,sample=B",
+     1.2621550098681142
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "normalization (share of each map's total)",
+   "name": "scaled_contacts",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     5863.882604636739
+    ],
+    [
+     "condition=b,sample=B",
+     3468.9380646669692
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "loop set (Juicer APA -n 30: loops at least 30 bins apart)",
+   "name": "center_oe_ge30bins",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     2.6317287794999165
+    ],
+    [
+     "condition=b,sample=B",
+     1.4237456709092071
+    ]
+   ]
+  },
+  {
+   "at": "",
+   "base": "center_oe",
+   "differs_by": "loop set (one caller's loops, one class, or the whole set)",
+   "name": "center_oe across loop_set",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  }
+ ]
+}

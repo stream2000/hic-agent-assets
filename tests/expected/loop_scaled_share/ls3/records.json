@@ -24,51 +24,33 @@
    "role": "main",
    "rows": [
     [
-     "condition=a,held_out_callers=B,held_out_self_called=False,sample=A,self_called=True",
+     "condition=a,sample=A",
      1.3977339805122042
     ],
     [
-     "condition=b,held_out_callers=A,held_out_self_called=False,sample=B,self_called=True",
+     "condition=b,sample=B",
      1.0822272237297463
     ]
    ]
   },
   {
    "base": "center_oe",
-   "basis": [],
-   "differs_by": "background (the loop's donut)",
-   "name": "center_over_donut",
-   "other_sign": [],
-   "role": "beside",
-   "rows": []
-  },
-  {
-   "base": "center_oe",
-   "basis": [],
-   "differs_by": "background (the APA lower-left corner)",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "window, background and loop set (Juicer APA: 1 pixel, lower-left, loops 30 bins apart)",
    "name": "apa_p2ll",
    "other_sign": [],
    "role": "beside",
-   "rows": []
-  },
-  {
-   "base": "center_oe",
-   "basis": [
-    "",
-    ""
-   ],
-   "differs_by": "window (the single centre pixel, or center_window x center_window pixels)",
-   "name": "center_oe_pixel",
-   "other_sign": [],
-   "role": "beside",
    "rows": [
     [
-     "condition=a,held_out_callers=B,held_out_self_called=False,sample=A,self_called=True",
-     4.911779117383506
+     "condition=a,sample=A",
+     5.749082141418402
     ],
     [
-     "condition=b,held_out_callers=A,held_out_self_called=False,sample=B,self_called=True",
-     1.9313009979969797
+     "condition=b,sample=B",
+     0.7763982069057438
     ]
    ]
   },
@@ -78,39 +60,39 @@
     "",
     ""
    ],
-   "differs_by": "loop set (loops other samples called)",
-   "name": "held_out_center_oe",
-   "other_sign": [],
-   "role": "beside",
-   "rows": [
-    [
-     "condition=a,held_out_callers=B,held_out_self_called=False,sample=A,self_called=True",
-     1.3871014524224201
-    ],
-    [
-     "condition=b,held_out_callers=A,held_out_self_called=False,sample=B,self_called=True",
-     1.1261345510163259
-    ]
-   ]
-  },
-  {
-   "base": "center_oe",
-   "basis": [
-    "",
-    ""
-   ],
-   "differs_by": "normalization (each map's own distance expected, or one total for every map)",
+   "differs_by": "normalization (share of each map's total)",
    "name": "scaled_contacts",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
-     "condition=a,held_out_callers=B,held_out_self_called=False,sample=A,self_called=True",
+     "condition=a,sample=A",
      17944.20110783974
     ],
     [
-     "condition=b,held_out_callers=A,held_out_self_called=False,sample=B,self_called=True",
+     "condition=b,sample=B",
      14265.067983002069
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "loop set (Juicer APA -n 30: loops at least 30 bins apart)",
+   "name": "center_oe_ge30bins",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     1.5150376714880442
+    ],
+    [
+     "condition=b,sample=B",
+     0.7139837019134098
     ]
    ]
   },
@@ -136,11 +118,11 @@
     ],
     [
      "job=job,condition=b,loop_set=A,sample=B",
-     1.126134551016326
+     1.1261345510163259
     ],
     [
      "job=job,condition=a,loop_set=B,sample=A",
-     1.38710145242242
+     1.3871014524224201
     ],
     [
      "job=job,condition=b,loop_set=B,sample=B",

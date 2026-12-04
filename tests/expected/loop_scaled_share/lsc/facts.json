@@ -1,8 +1,18 @@
 {
- "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA and coolpup.py --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E; center_oe_pixel (center_window > 1) = the same aggregate at the single centre pixel",
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA, coolpup.py 0.9.5 --expected and 1.1.0 --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E",
  "bin_size": 1000,
- "called_by": "not named in the loops table (no samples column)",
  "center_window": 3,
+ "choices": {
+  "selected_on": {
+   "chosen": {
+    "unknown": 6
+   },
+   "means": "the loops table does not say which maps these loops were selected on (no selected_on column): give selected_on= (the maps they were called or chosen on, ;-joined, :low for chosen low; none for a set chosen on no map read here)",
+   "of": 6,
+   "unit": "loops",
+   "value": "auto"
+  }
+ },
  "chromosome_names": "as given",
  "chroms": [
   "chr1",
@@ -22,9 +32,9 @@
  },
  "common_support": "a loop counts where its centre is finite in every map",
  "distance_range": "10,000 bp to 40,000 bp",
- "donut_kernel": null,
  "n_duplicate_coordinates": 7,
  "n_given": 9,
+ "n_loops_selected_on_unknown": 6,
  "n_measured": 7,
  "n_rows_on_unknown_chromosome": 0,
  "n_rows_read": 16,
@@ -32,15 +42,19 @@
   "ignore_diags not recorded on bins/weight; cooltools default 2"
  ],
  "on_these_data": [
-  "where each class sat against every loop of the call, map by map (center_oe 3 x 3; below or above by the chromosome-block interval of the class over every loop): A (every loop 1.4): below every loop (no interval: fewer than 3 chromosomes): far 1.35; above every loop (no interval: fewer than 3 chromosomes): near 1.42; B (every loop 1.08): below every loop (no interval: fewer than 3 chromosomes): far 0.918; above every loop (no interval: fewer than 3 chromosomes): near 1.16. Give it in the answer beside each class's change: a class below every loop in the map before the change was a set of weaker loops before it, one above, of stronger loops. The classes keep one order in every map: far < near.",
-  "the centre pixel is the aggregate's peak in every map (1.98 to 5.53): center_oe_pixel and center_oe (3 x 3) read one dot; name the window with each number."
+  "where each class sat against every loop of the call, map by map (center_oe 3 x 3; below or above by the chromosome-block interval of the class over every loop): A (every loop 1.4): below every loop (no interval: fewer than 3 chromosomes): far 1.35; above every loop (no interval: fewer than 3 chromosomes): near 1.42; B (every loop 1.08): below every loop (no interval: fewer than 3 chromosomes): far 0.918; above every loop (no interval: fewer than 3 chromosomes): near 1.16. Give it in the answer beside each class's change: a class below every loop in the map before the change was a set of weaker loops before it, one above, of stronger loops. The classes keep one order in every map: far < near."
  ],
  "removed_longer_than_max": 0,
  "removed_not_analysed_chromosome": 0,
  "removed_shorter_than_min": 1,
  "removed_trans": 1,
- "seconds": 1.39,
- "shifted_controls": null,
+ "seconds": 1.79,
+ "selected_on_from": "unknown",
+ "selected_on_read": {
+  "A": "unknown",
+  "B": "unknown"
+ },
+ "selected_on_read_same_way": false,
  "view": "chrom",
  "window_bins": 7
 }

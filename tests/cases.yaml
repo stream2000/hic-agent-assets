@@ -1275,6 +1275,79 @@
     tail_fraction: null
   inputs: {values: '@data/loop_recovery_shares/values.tsv'}
   reference: references/check_loop_recovery_shares.py
+- id: loop_recovery_shares/class
+  measure: loop_recovery
+  params:
+    reference: vehicle
+    treated: stim
+    recovery: [kd]
+    tail_fraction: null
+    loop_set: wide
+  inputs: {values: '@data/loop_recovery_shares/classed.tsv'}
+  reference: references/check_loop_recovery_shares.py
+
+# loop_strength: references/check_loop_strength.py
+- id: loop_strength/tools
+  measure: loop_strength
+  params:
+    resolution: 10000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength/b.cool', group: b}
+    loops: '@data/loop_strength/loops.bedpe'
+  reference: references/check_loop_strength.py
+- id: loop_strength/ge30
+  measure: loop_strength
+  params:
+    resolution: 10000
+    min_distance: 295000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength/b.cool', group: b}
+    loops: '@data/loop_strength/loops.bedpe'
+  reference: references/check_loop_strength.py
+- id: loop_strength/one_side
+  measure: loop_strength
+  params:
+    resolution: 10000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength/b.cool', group: b}
+    loops: '@data/loop_strength/one_side.tsv'
+  reference: references/check_loop_strength.py
+- id: loop_strength/both_high
+  measure: loop_strength
+  params:
+    resolution: 10000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength/b.cool', group: b}
+    loops: '@data/loop_strength/both_high.tsv'
+  reference: references/check_loop_strength.py
+- id: loop_strength/by_difference
+  measure: loop_strength
+  params:
+    resolution: 10000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength/b.cool', group: b}
+    loops: '@data/loop_strength/by_difference.tsv'
+  reference: references/check_loop_strength.py
+- id: loop_strength/elsewhere
+  measure: loop_strength
+  params:
+    resolution: 10000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength/b.cool', group: b}
+    loops: '@data/loop_strength/elsewhere.tsv'
+  reference: references/check_loop_strength.py
 
 # loop_scaled_share: references/check_loop_scaled_share.py
 - id: loop_scaled_share/lap
@@ -1286,7 +1359,6 @@
     min_distance: 10000
     max_distance: 40000
     direction: downstream
-    shift_controls: 0
     distance_classes: 0
   inputs:
     maps:
@@ -1302,25 +1374,6 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
-  inputs:
-    maps:
-    - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
-    - {label: B, path: '@data/loop_scaled_share/b.cool', group: b}
-    loops: '@data/loop_scaled_share/loops.bedpe'
-  reference: references/check_loop_scaled_share.py
-- id: loop_scaled_share/ls1
-  measure: loop_strength
-  params:
-    resolution: 1000
-    chroms: [chr1, chr2]
-    flank: 3000
-    min_distance: 10000
-    max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
-    center_window: 1
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
@@ -1335,8 +1388,6 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
@@ -1351,8 +1402,6 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
@@ -1367,8 +1416,6 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
@@ -1383,8 +1430,6 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
@@ -1399,8 +1444,6 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
@@ -2360,8 +2403,6 @@
     flank: 3000
     min_distance: 5000
     max_distance: 30000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_classes/a.cool', group: a}
@@ -2377,54 +2418,12 @@
     flank: 3000
     min_distance: 5000
     max_distance: 30000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_classes/a.cool', group: a}
     - {label: B, path: '@data/loop_classes/b.cool', group: b}
     loops: '@data/loop_classes/loops.tsv'
   reference: references/check_loop_classes.py
-
-# loop_recovery_readings: references/check_loop_recovery_readings.py
-- id: loop_recovery_readings/rec
-  measure: loop_recovery
-  params:
-    reference: stim
-    treated: vehicle
-    recovery: [kd]
-    tail_fraction: null
-  inputs: {values: '@data/loop_recovery_readings/values.tsv'}
-  reference: references/check_loop_recovery_readings.py
-- id: loop_recovery_readings/rec2
-  measure: loop_recovery
-  params:
-    reference: stim
-    treated: vehicle
-    recovery: [kd]
-    tail_fraction: null
-    value: center_oe_pixel
-  inputs: {values: '@data/loop_recovery_readings/values.tsv'}
-  reference: references/check_loop_recovery_readings.py
-- id: loop_recovery_readings/rec3
-  measure: loop_recovery
-  params:
-    reference: stim
-    treated: vehicle
-    recovery: [kd]
-    tail_fraction: null
-    loop_set: wide
-  inputs: {values: '@data/loop_recovery_readings/classed.tsv'}
-  reference: references/check_loop_recovery_readings.py
-- id: loop_recovery_readings/rec4
-  measure: loop_recovery
-  params:
-    reference: stim
-    treated: vehicle
-    recovery: [kd]
-    tail_fraction: null
-  inputs: {values: '@data/loop_recovery_readings/right.tsv'}
-  reference: references/check_loop_recovery_readings.py
 
 # strength_depth_null: references/check_strength_depth_null.py
 - id: strength_depth_null/draw

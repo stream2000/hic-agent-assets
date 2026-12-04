@@ -1,0 +1,45 @@
+{
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA, coolpup.py 0.9.5 --expected and 1.1.0 --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E",
+ "bin_size": 10000,
+ "center_window": 3,
+ "choices": {
+  "selected_on": {
+   "chosen": {
+    "unknown": 6
+   },
+   "means": "the loops table does not say which maps these loops were selected on (no selected_on column): give selected_on= (the maps they were called or chosen on, ;-joined, :low for chosen low; none for a set chosen on no map read here)",
+   "of": 6,
+   "unit": "loops",
+   "value": "auto"
+  }
+ },
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "common_support": "a loop counts where its centre is finite in every map",
+ "distance_range": "295,000 bp to no upper limit",
+ "n_duplicate_coordinates": 0,
+ "n_given": 11,
+ "n_loops_selected_on_unknown": 6,
+ "n_measured": 6,
+ "n_rows_on_unknown_chromosome": 0,
+ "n_rows_read": 11,
+ "near_diagonal_mask": [
+  "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "removed_longer_than_max": 0,
+ "removed_not_analysed_chromosome": 0,
+ "removed_shorter_than_min": 5,
+ "removed_trans": 0,
+ "seconds": 2.11,
+ "selected_on_from": "unknown",
+ "selected_on_read": {
+  "A": "unknown",
+  "B": "unknown"
+ },
+ "selected_on_read_same_way": false,
+ "view": "chrom",
+ "window_bins": 21
+}

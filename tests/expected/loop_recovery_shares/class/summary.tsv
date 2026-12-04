@@ -1,0 +1,4 @@
+sample	condition	value	recovered_fraction
+kd	kd	1.5	0.5714285714
+stim	stim	1.9	-0
+veh	vehicle	1.2	1

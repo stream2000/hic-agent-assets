@@ -1,0 +1,57 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "recovered_fraction",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=kd,sample=kd",
+     0.5714285714285713
+    ],
+    [
+     "condition=stim,sample=stim",
+     -0.0
+    ],
+    [
+     "condition=vehicle,sample=veh",
+     1.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "value",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=kd,sample=kd",
+     1.5
+    ],
+    [
+     "condition=stim,sample=stim",
+     1.9
+    ],
+    [
+     "condition=vehicle,sample=veh",
+     1.2
+    ]
+   ]
+  }
+ ]
+}

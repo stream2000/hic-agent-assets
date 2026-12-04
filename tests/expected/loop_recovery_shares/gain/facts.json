@@ -29,7 +29,7 @@
   "kd"
  ],
  "reference": "vehicle",
- "seconds": 0.13,
+ "seconds": 0.17,
  "tail_fraction": null,
  "treated": "stim",
  "value": "center_oe"

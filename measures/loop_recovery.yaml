@@ -15,17 +15,22 @@ says: >-
   came back (shares.tsv): of the loops that moved from B to D the way the set did (fell, or rose when D strengthened
   the set), those back toward B at V at all, at least half way and all the way, over the loops that moved and over
   every loop, each with a chromosome-block interval; with B the map before a gain and D after it, back toward B is a
-  loop that lost some of its gain. From a per-loop table every
-  reading it can give is computed in the same call (the 3 x 3 window, the single centre pixel, the centre over the
-  donut), each with a chromosome-block interval.
+  loop that lost some of its gain. From a per-loop table with the sums, the fraction of the condition means carries a
+  chromosome-block interval.
 read_first:
-  - 'The recovery reads the strength on one loop set: on the reference condition''s calls it starts high where the reference was selected. Give values from loop_strength on a union set, or value=held_out_center_over_donut from its summary, for a reading no condition chose.'
+  - 'The recovery reads the strength on one loop set: on loops selected on some of the maps read (the reference condition''s calls, a class chosen by a change) it starts high where they were selected; the problem `loops selected on the read maps` names those maps. Give values from loop_strength on a set selected alike on every map (reference_loops, its default union). The shares (shares.tsv) choose the loops that moved and read whether they came back on the same maps: that selection is in them whatever the set.'
 readings:
-  main: {column: recovered_fraction, answers: '(V - D) / (B - D) of the strength value given (value=, default center_oe): 0 = still at the treated level, 1 = back at the reference; it inherits the value''s background and loop set, so read it of center_over_donut or held_out_center_over_donut too when the reference condition''s calls make the set'}
+  main: {column: recovered_fraction, answers: '(V - D) / (B - D) of the strength value given (value=, default center_oe): 0 = still at the treated level, 1 = back at the reference; it inherits the value''s window, background and loop set'}
   beside:
     - {column: value, answers: 'the sample''s strength value the fraction is computed from'}
-  across:
-    - {table: by_reading, column: recovered_fraction_of_means, by: reading, param: value, differs_by: 'window and background of the strength read (the 3 x 3 window, the single centre pixel, the centre over its donut)', answers: 'the fraction for every strength reading of the per-loop table, each over the loops it can be read at in every sample, with its chromosome-block interval: the window and the background move the fraction where the contacts are not at the called pixel (loop_strength''s On these data line says where); report each with its window; an interval holding 0 or 1 does not separate the recovery from none or from full'}
+problems:
+  - kind: validity
+    when: 'selected_on_read_mixed > 0'
+    object: loops selected on the read maps
+    count: n_selected_on_read
+    facts: [selected_on_read]
+    means: 'as loop_strength: the loops were selected on these maps and not on the other maps read, or the other way on them, so the strength the fraction starts from favours these maps'
+    action: 'give values from loop_strength on loops selected the same way on every map read (`reference_loops`, its default union), or select on one half of each map and read the other (`map_halves`)'
 methods: [selected_on_the_same_data, depth_dependent_readings]
 per: group
 recipe: loop_recovery.py
@@ -33,25 +38,24 @@ image: custardpy-3.6.1
 inputs:
   values: "loop_strength's values (strength.table('values'): per loop, gives both readings) or its result / summary (per sample only); any table with sample, condition and the value column (and feature_id for per loop)"
 outputs:
-  summary: {file: summary.tsv, columns: {sample: the sample, condition: its condition, value: 'its loop strength over the loops valid in every sample (from a per-loop table: per_sample, the pileup aggregate by default, as loop_strength center_oe)', recovered_fraction: (value - mean D) / (mean B - mean D)}}
-  range: {file: range.tsv, columns: {recovery_condition: V, n_combinations: B x D x V sample combinations with a finite fraction, recovered_fraction_min/max: their range, recovered_fraction_of_means: from the condition means, denominator: mean B - mean D, reference_pair_max: the largest difference between two B samples, n_reference_pairs: B sample pairs, recovered_fraction_of_means_block_low/_high: 'its chromosome-block interval (as by_reading)', n_blocks: chromosomes}}
-  by_reading: {file: by_reading.tsv, columns: {reading: 'center_oe (3 x 3), center_oe_pixel (single centre pixel) or center_over_donut', recovery_condition: V, recovered_fraction_of_means: 'from the condition means of the reading', recovered_fraction_of_means_block_low/_high: 'chromosome-block 95 % interval (1000 draws, seed 0; none under 3 chromosomes)', n_loops: loops read in every sample, n_blocks: chromosomes holding them}}
+  summary: {file: summary.tsv, id_columns: [sample, condition], columns: {sample: the sample, condition: its condition, value: 'its loop strength over the loops valid in every sample (from a per-loop table: per_sample, the pileup aggregate by default, as loop_strength center_oe)', recovered_fraction: (value - mean D) / (mean B - mean D), selected_on_read: 'from a per-loop table with selected_on (loop_strength values): as loop_strength', n_selected_on_read: as loop_strength, selected_on_read_mixed: as loop_strength}}
+  range: {file: range.tsv, columns: {recovery_condition: V, n_combinations: B x D x V sample combinations with a finite fraction, recovered_fraction_min/max: their range, recovered_fraction_of_means: from the condition means, denominator: mean B - mean D, reference_pair_max: the largest difference between two B samples, n_reference_pairs: B sample pairs, recovered_fraction_of_means_block_low/_high: 'with a per-loop table with the sums: its chromosome-block 95 % interval (1000 draws, seed 0; none under 3 chromosomes)', n_blocks: chromosomes}}
   combinations: {file: combinations.tsv, columns: {reference_sample/treated_sample/recovery_sample: 'one sample of each, with their values', recovered_fraction: 'of the three'}}
   scores: {file: scores.tsv, columns: {chrom1..end2: the loop, feature_id: its identity, reference_value/treated_value: the loop's mean over the B / D samples, loss: B - D, score: summed difference from the median recovery over rank_conditions, rank_fraction: 0-1 rank of the score, group: upper_tail / lower_tail / middle (empty = not ranked), not_evaluable: why a loop is not ranked}}
   recovery: {file: recovery.tsv, columns: {feature_id: the loop, condition: a recovery time, value: its mean over the samples, recovery: (V - D) / (B - D), median_recovery: of the ranked loops, difference: recovery - median, ranked: in the ranking}}
   shares: {file: shares.tsv, columns: {recovery_condition: V, back: 'at all (recovery > 0), at least half way (>= 0.5) or all the way (>= 1)', recovery_at_least: the cut, n_back: loops back by that cut, n_moved: 'loops that moved from B to D the way the set did, with V finite', share_of_moved: n_back / n_moved, share_of_moved_block_low/_high: 'chromosome-block 95 % interval', n_set: 'loops with B, D and V finite', share_of_set: 'n_back / n_set (a loop that did not move counts as not back)', share_of_set_block_low/_high: 'chromosome-block 95 % interval', n_blocks: chromosomes}}
   groups: {file: groups.tsv, columns: {group: upper_tail / lower_tail / middle / all (ranked), n: loops, score_low/score_high: the tail cuts, median_reference/median_treated/median_loss/median_score: of the group, median_recovery_<V>: of the group at each time}}
-summary: {table: summary, columns: [recovered_fraction, value]}
+summary: {table: summary, columns: [recovered_fraction, value, selected_on_read, n_selected_on_read, selected_on_read_mixed]}
 depth_sensitive: {draws: 0, source: 'asked by the caller', why_off: 'a ratio of loop strengths read at fixed positions: depth changes its noise, not its expected value (a downsampling test); loop_strength is off by default for the same reason'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
   loop_set: {default: null, type: str_or_null, level: question, source: 'null = every loop of the table; a class name reads that class of a loop_strength call with classes= (its values name each loop''s classes)'}
-  value: {default: center_oe, type: str, level: convention, source: 'loop_strength center_oe; any per-loop or per-sample column of the table (center_oe_pixel from the per-loop pixel sums, center_over_donut, apa_p2ll from the summary); by_reading.tsv gives the other window and background beside it'}
+  value: {default: center_oe, type: str, level: convention, source: 'loop_strength center_oe; any per-loop or per-sample column of the table (apa_p2ll or center_oe_ge30bins from its summary)'}
   per_sample:
     default: aggregate
     choices: [aggregate, median, mean]
     level: convention
-    source: 'aggregate = summed observed / summed expected over the common loops, as loop_strength center_oe (Juicer APA and coolpup.py sum before dividing); for a value without the two sums in the table (center_obs/center_exp, donut_obs/donut_exp) the median is used and the note says so'
+    source: 'aggregate = summed observed / summed expected over the common loops, as loop_strength center_oe (Juicer APA and coolpup.py sum before dividing); for a value without the two sums in the table (center_obs/center_exp) the median is used and the note says so'
     alternatives: {median: the median of the per-loop values, mean: 'the plain mean of the per-loop values (a few loops with an expected near zero can carry it)'}
   reference: {default: null, type: str, level: question, source: 'the caller names the untreated condition B (never guessed from names)'}
   treated: {default: null, type: str, level: question, source: 'the caller names the treated condition D'}

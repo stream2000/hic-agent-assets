@@ -4,7 +4,8 @@ with a known recovery r = (kd - stim) / (vehicle - stim) of -0.2, 0.2, 0.6 and 1
 reference vehicle and treated stim the set rose, so the loops that rose are the ones evaluated: back toward vehicle at
 all (r > 0) 14, at least half way 10, all the way 4 of the 16 per chromosome, over the loops that moved and over every
 loop. Called the other way round (reference stim, treated vehicle) the same loops are evaluated, each with 1 - r. Every
-chromosome holds the same loops, so each interval is the estimate itself."""
+chromosome holds the same loops, so each interval is the estimate itself. loop_set= reads one class of a classes call
+(values.tsv's classes column): the rows whose classes hold it, as a call on the table cut by hand."""
 import sys
 from pathlib import Path
 
@@ -48,4 +49,16 @@ for name, ref, treated, want in (('gain', 'vehicle', 'stim', {'at all': 14, 'at 
     assert f'{6 * n:,} back toward {ref} at all ({n / 16:.0%} of those that {way}; {6 * n / 120:.0%} of every loop)' in line, line
     assert 'give both' in line and 'denominator named' in line, line
     assert res['facts']['per_loop']['n_ranked'] == 96 and res['facts']['per_loop']['set_moved'] == way, res['facts']
-print('ok loop_recovery shares: back at all / half / all the way over the loops that moved and every loop, both ways round')
+# loop_set= reads one class (classes 'right;wide' on chr4-chr6): the same tables as a call on those rows alone
+values = pd.DataFrame(rows)
+values.assign(classes=np.where(values.chrom1.isin(['chr1', 'chr2', 'chr3']), 'left', 'right;wide')).to_csv(
+    root / 'classed.tsv', sep='\t', index=False)
+values[values.chrom1.isin(['chr4', 'chr5', 'chr6'])].to_csv(root / 'right.tsv', sep='\t', index=False)
+kw = dict(reference='vehicle', treated='stim', recovery=['kd'], tail_fraction=None)
+cls = job(root / 'class', 'loop_recovery.py', {'values': str(root / 'classed.tsv')}, parameters('loop_recovery', **kw, loop_set='wide'))
+cut = job(root / 'cut', 'loop_recovery.py', {'values': str(root / 'right.tsv')}, parameters('loop_recovery', **kw))
+for table in ('range', 'shares'):
+    a, b = (pd.read_csv(r['tables'][table], sep='\t') for r in (cls, cut))
+    assert a.equals(b), (table, a, b)
+assert pd.read_csv(cls['tables']['shares'], sep='\t').set_index('back').loc['at all', 'n_set'] == 60
+print('ok loop_recovery shares: back at all / half / all the way over the loops that moved and every loop, both ways round; one class')
