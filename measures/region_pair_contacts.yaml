@@ -61,6 +61,7 @@ readings:
     - {table: ends_by_width, column: per_million, by: ends_bp, param: ends_bp, of: per_million, answers: 'the end classes'' per_million at half and double ends_bp'}
     - {table: flanks_by_width, column: oe, by: flank_bp, param: flank_bp, where: {class: '*:across_flanks'}, why_empty: oe_why_empty, answers: 'the across-flank O/E at half and double flank_bp (On these data gives each width as a multiple of the interval). A change between maps that holds at the width nearest the interval''s length is across the interval; one that shrinks or turns as the flanks widen past it lies next to the interval; one seen only at the wider flanks is in the neighbouring chromatin. Give the width with the claim and say at which widths it holds'}
 cost: {cores: 4, minutes_per_sample_100kb: 0.05}
+balanced_trans: ['weight != NONE']   # trans pairs: balanced box sums over the chromosome pair mean (expected_trans)
 parameters:
   resolution: {default: null, type: int, level: question, source: 'the map layer read; no default (windows of a few bins want a layer of a tenth of the window or finer)'}
   chroms: {default: all_nuclear, level: question, source: 'trans pairs and the pooled expected read every nuclear chromosome; Y and the mitochondrion left out, as the set''s other genome-wide measures'}

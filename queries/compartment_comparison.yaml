@@ -2,7 +2,7 @@ name: compartment_comparison
 title: A/B compartments compared between conditions, both questions in one call (switching and segregation)
 keywords: [compartments]
 question: 'How A/B compartments differ between two conditions end to end: which bins switch and whether more than the samples show between themselves (compartment_switching), and how strongly A and B segregate, with the contact change by class pair (compartment_segregation), in one call.'
-not_for: 'One of the two questions alone (compartment_switching, compartment_segregation: fewer steps), subcompartments (subcompartment_profile), expression and marks by class (expression_by_compartment, signal_by_class), or whether a change sits in segment centres or at their edges (compartment_segment_change).'
+not_for: 'One of the two questions alone (compartment_switching, compartment_segregation: fewer steps), subcompartments (subcompartment_profile), expression and marks by class (expression_by_compartment, signal_by_class), whether a change sits in segment centres or at their edges (compartment_segment_change), or a gain of long-range cis contacts between conditions, which is a distance-decay reading, not a compartment one (decay_ratio: each map''s cis share per distance band).'
 says: >-
   Runs compartment_switching and compartment_segregation on one setup and gives one decision page of both (the
   switching section, then the segregation section, one line of the regions whose compared axes are different

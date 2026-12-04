@@ -23,6 +23,7 @@ outputs:
   draws: {file: draws.tsv, columns: {source/target/realized: contacts per chromosome of the equal-depth draw}}
 summary: null
 cost: {cores: 2, minutes_per_sample_100kb: 2}
+balanced_trans: ['region == genome and normalization != NONE']   # region genome fetches cis and trans pixels, balanced unless normalization NONE
 parameters:
   region: {default: null, type: str, level: question, source: 'the region, chrom:start-end in bp (0-based, half-open; commas allowed) or a whole chromosome; required',
     alternatives: {genome: 'every chromosome of chroms, cis and trans, as one genome-wide map (observed values; a coarse resolution)'}}

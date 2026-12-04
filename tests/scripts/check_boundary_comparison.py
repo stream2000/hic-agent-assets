@@ -73,6 +73,7 @@ class Result:
         self.errors, self.notes, self.params, self.record = [], [], {}, {'title': name}
         self.folder = root / name
         self.equal_depth = [equal] if equal is not None else []
+        self.depth_line = self.weights_line = ''          # as MeasureResult: the depth and weights facts of the call
 
     def values(self):
         return self._values

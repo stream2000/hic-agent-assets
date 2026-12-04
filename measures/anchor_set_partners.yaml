@@ -64,6 +64,7 @@ readings:
   beside:
     - {column: top_trans_oe, table: summary, answers: 'per map, the outside window with the most contact with the anchors (top_window) and its O/E: a single map''s strongest partner, with no comparison; windows.tsv ranks every window, and local_ratio tells a window above its neighbours from a stretch that contacts the anchors as a whole', differs_by: 'reading (one map''s strongest window, or the change between conditions)'}
 cost: {cores: 4, minutes_per_group: 2}
+balanced_trans: ['weight != NONE']   # trans_oe: balanced trans contacts over cooltools expected_trans
 parameters:
   resolution: {default: null, type: int, level: question, source: 'the map layer read; no default (anchors of a few bins want a layer a tenth of the anchor or finer)'}
   chroms: {default: all_nuclear, level: question, source: 'every nuclear chromosome carries windows and anchors; Y and the mitochondrion left out, as the set''s other genome-wide measures'}

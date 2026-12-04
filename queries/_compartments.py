@@ -24,6 +24,7 @@ import statistics
 from pathlib import Path
 
 from hicrun import page as hicpage
+from hicrun.result import compared_row as _prim   # p only from a primary row
 
 _corner_spec = importlib.util.spec_from_file_location(
     'hicrun_asset_corner', Path(__file__).resolve().parents[1] / 'recipes' / '_corner.py')
@@ -123,11 +124,8 @@ def conditions(hic, ds, params, query):
     registration, the other conditions (all = every other registered one), and the samples of each with a map at the
     resolution (samples= keeps the named ones)."""
     ref, cond = params['reference'], params['condition']
-    for name, value in (('reference', ref), ('condition', cond)):
-        if value not in ds.conditions:
-            raise hic.MeasureError(f'{query}: {name}={value!r} is not a condition of {ds.name}; '
-                                   f'conditions: {ds.conditions}')
     others = params.get('others', 'all')
+    ds.check_conditions(query, reference=ref, condition=cond, others=None if others in ('all', None) else others)
     if others in ('all', None):
         others = [c for c in ds.conditions if c not in (ref, cond)]
     elif isinstance(others, str):
@@ -321,15 +319,6 @@ def strata_of(params):
 
 
 # -------------------------------------------------------------------------------------------- comparison rows
-
-def _prim(c, cond):
-    """The primary row of one comparison for the condition, or {}."""
-    if c is None or isinstance(c, str):
-        return {}
-    rows = [r for r in c.rows if r.get('contrast', '').startswith(cond + ' vs')]
-    prim = [r for r in rows if str(r.get('primary', '')).lower() == 'true']
-    return (prim or rows or [{}])[0]
-
 
 def _tested(c, cond):
     return _f(_prim(c, cond).get('p')) is not None

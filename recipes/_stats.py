@@ -627,12 +627,12 @@ def _cross_stratum_swaps(transitions):
             for indices, observed in (zip(*group) for group in groups.values())]
 
 
-def sign_flip(treated=None, control=None, *, differences=None, transitions=None, effect_kind='difference',
+def sign_flip(treated=None, control=None, *, differences=None, effect_kind='difference',
               alpha=0.05, B=MC_DRAWS, seed=0):
     """The paired test: per-pair differences d_i (treated minus its own control, or the log2 ratio), and an exact
     sign-flip test over all 2**n sign vectors (Fisher 1935). Two-sided, floor 2 / 2**n. n above EXACT_SIGN_FLIP_PAIRS
-    uses B seeded random sign vectors. With `transitions`, a unit's signed changes in stratum counts restrict the
-    randomization to the observed condition counts within each stratum-transition group.
+    uses B seeded random sign vectors. Pairs across strata are not this test's: partially_paired_permutation keeps
+    the stratum counts (its effect is the within-stratum difference, which a mean of every pair difference is not).
 
     Pass `treated` and `control` (equal length), or `differences` directly. The effect is the mean of d. The interval
     inverts the test for a shift: its bounds are subset means of d (the m-th smallest and largest), at the achieved level
@@ -651,33 +651,18 @@ def sign_flip(treated=None, control=None, *, differences=None, transitions=None,
             raise ValueError("effect_kind must be 'difference' or 'log2_ratio'")
     else:
         d = np.asarray(differences, dtype=float).ravel()
-    finite = np.isfinite(d)
-    if transitions is not None and len(transitions) != len(d):
-        raise ValueError('sign_flip needs one stratum transition per difference')
-    groups = _cross_stratum_swaps([t for t, keep in zip(transitions, finite) if keep]) if transitions is not None else []
-    d = d[finite]
+    d = d[np.isfinite(d)]
     n = d.size
     no_test(2 ** n, f'{n} pairs')
     exact = n <= EXACT_SIGN_FLIP_PAIRS
     if exact:
         flips = np.arange(2 ** n, dtype=np.int64)
         member = ((flips[:, None] >> np.arange(n)) & 1).astype(bool)          # True = the sign of d_i is flipped
-        if groups:
-            allowed = np.ones(len(member), dtype=bool)
-            for indices, observed, count in groups:
-                allowed &= (member[:, indices] ^ observed).sum(axis=1) == count
-            member = member[allowed]
         ntot, extra = len(member), 0
     else:
         rng = np.random.default_rng(seed)
         # library choice [A478]
         member = rng.random((B, n)) < 0.5
-        for indices, observed, count in groups:
-            selected = np.zeros((B, len(indices)), dtype=bool)
-            if count:
-                chosen = np.argpartition(rng.random(selected.shape), count - 1, axis=1)[:, :count]
-                np.put_along_axis(selected, chosen, True, axis=1)
-            member[:, indices] = selected ^ observed
         ntot, extra = B + 1, 1
     subset_sum = member.astype(float) @ d
     size = member.sum(axis=1)
