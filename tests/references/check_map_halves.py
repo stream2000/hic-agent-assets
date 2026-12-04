@@ -28,7 +28,10 @@ def main():
     res = job(root / 'split', 'map_halves.py', {'map': src.uri}, p)
     table = pd.read_csv(res['tables']['halves'], sep='\t')
     by_chrom = pd.read_csv(res['tables']['by_chrom'], sep='\t').set_index('chrom')
-    assert list(table.half) == ['map:half1', 'map:half2'], table      # <sample>:half1 (no label in a test job: map)
+    # <sample>:half1@<split> (no label in a test job: map); the split is the seed, resolution and chromosomes hashed
+    import hashlib, json  # noqa: E401
+    split = hashlib.sha256(json.dumps({'seed': 0, 'resolution': 1000, 'chroms': list(chroms)}).encode()).hexdigest()[:8]
+    assert list(table.half) == [f'map:half1@{split}', f'map:half2@{split}'] and res['facts']['split'] == split, table
     h1, h2 = (cooler.Cooler(res['files'][f'half{i}']) for i in (1, 2))
     for chrom in chroms:
         s = pixels(src, chrom)
@@ -51,6 +54,7 @@ def main():
             assert a.pixels()[:].equals(b.pixels()[:]) and a.bins()[:].equals(b.bins()[:]), (other, i)
     other_seed = job(root / 'seed1', 'map_halves.py', {'map': src.uri}, dict(p, seed=1))
     assert not cooler.Cooler(other_seed['files']['half1']).pixels()[:].equals(h1.pixels()[:])
+    assert other_seed['facts']['split'] != res['facts']['split']      # another seed: another split, named apart
     # each half balanced as the source's weight records: cis-only, the source's ignore_diags / min_nnz / mad_max, and
     # cooler's own cis-only fit with those settings gives the same weights
     source = weight_attrs(src)

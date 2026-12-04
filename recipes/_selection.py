@@ -2,7 +2,8 @@
 
 An object table's selected_on column (reference_loops, loop_calls' sample table and object_change write it) holds per
 object the labels of the maps it was selected on (called, classed or ranked by a change; replicate level), ;-joined:
-a label selected low (the side a class was chosen below) carries :low; a half of a map is <label>:half1 or :half2;
+a label selected low (the side a class was chosen below) carries :low; a half of a map is <label>:half1 or :half2,
+with the split it is a half of after @ (map_halves: <label>:half1@<split>);
 unknown is a token like the others (a selection not declared upstream), kept beside the known ones
 (unknown;stim;vehicle:low). An empty value: selected on none of these maps (an independent set). An object table with
 no selected_on column, or an object missing from the tables, is unknown. A reading on maps the objects were selected on
@@ -19,7 +20,7 @@ import pandas as pd
 
 UNKNOWN = 'unknown'
 LOW = ':low'
-_HALF = re.compile(r'^(.*):half([12])$')
+_HALF = re.compile(r'^(.*):half([12])(?:@(\w+))?$')
 # per map read: objects selected high, low, either way (each once), objects with an unknown token, and the gate
 COLUMNS = ['n_selected_high', 'n_selected_low', 'n_selected_on_read', 'n_selected_unknown', 'selected_on_read_mixed']
 
@@ -42,12 +43,15 @@ def join(*values):
 
 
 def same_map(token, label):
-    """A token names the map read: the same label, or a whole map and one of its halves (the halves' reads are the
-    whole map's); the two halves of one split are two maps."""
+    """A token names the map read: the same label; a whole map and one of its halves (the halves' reads are the
+    whole map's); two halves of one map unless they are the two halves of one named split (<label>:half1@<split> and
+    <label>:half2@<split>, disjoint reads): halves of different splits, or of a split not named, share reads."""
     if token == label:
         return True
     t, m = _HALF.match(token), _HALF.match(label)
-    return bool((t and not m and t.group(1) == label) or (m and not t and m.group(1) == token))
+    if t and m:
+        return t.group(1) == m.group(1) and not (t.group(3) and t.group(3) == m.group(3) and t.group(2) != m.group(2))
+    return bool((t and t.group(1) == label) or (m and m.group(1) == token))
 
 
 def _keys(frame, columns):
@@ -145,7 +149,7 @@ def describe(read, of, facts, notes, unit='loops', not_read=()):
     state = {(r['n_selected_high'] > 0, r['n_selected_low'] > 0) for r in read.values()}
     if len(state) == 1 and any(next(iter(state))):
         notes.append(f'every read map selected these {unit} the same way (' + '; '.join(
-            f'{m} {t}' for m, t in facts['selected_on_read'].items()) + '): each map is favoured on its own calls, '
+            f'{m} {t}' for m, t in facts['selected_on_read'].items()) + '): each map is favoured on its own selection, '
             'and the maps compare free of that only as far as each selected as many')
 
 
