@@ -9,15 +9,22 @@ Params: tolerance_bins, min_replicates (all | majority | <n>), reference_conditi
 max_gap_bp, caller_name, split_at.
 
 Consensus: per chromosome, the replicates' evaluable calls are clustered from the
-leftmost unused call, a cluster spanning at most tolerance_bins bins; a cluster with calls from >= min_replicates
-replicates is one consensus boundary at the median start rounded down to the bin grid.
+leftmost unused call, a cluster holding the calls within tolerance_bins bins of that first call; a cluster with calls
+from >= min_replicates replicates is one consensus boundary at the median start rounded down to the bin grid.
 Retention: a consensus boundary of A is matched when B has a consensus boundary
 within the tolerance (inclusive); unmatched ones are A-only when B can evaluate that bin in at least min_replicates of
 its replicates, else not evaluable in B; A-only ones are split into partial (some single B replicate calls within the
 tolerance) and none.
 Another caller: its calls are clustered at their positions (bp), each consensus
 boundary is placed on the tracks' bin grid, and every call counts as evaluable; the tracks still tell A-only from not
-evaluable in B, exactly as for the insulation calls.
+evaluable in B, exactly as for the insulation calls. A domain caller's gaps (DI-HMM) are regions (Dixon et al. 2012 SI
+p. 9: a boundary is the region between two domains, up to 400 kb): every "within the tolerance" (the clusters, the
+match between conditions, the partial calls, the same-type floor, the held-out and per-replicate reads, the circular-
+shift null) reads the space between two regions (_boundary.match_counts: counted once, so a region of one bin reads as
+a position), and a consensus boundary keeps the median first and last bin of its cluster. The position (the region's
+midpoint; the consensus boundary at the median of its calls' positions) is where the dip is read and the bin whose
+evaluability counts: both read one bin, and the midpoint is the bin Dixon's average profiles take (SI p. 13).
+Insulation calls are one bin each and read as before.
 The other condition's dip at the one-type boundaries: at each consensus boundary of A, the local dip (_boundary.local_depth:
 against both flanks within one window) of B (mean over B's replicates) as a share of A's (mean over A's replicates),
 where A's dip is above 0; the A-only boundaries are split at the cuts of split_at (_boundary.split_counts: B's dip under
@@ -388,8 +395,12 @@ def main():
             hows.add(how)
             if dropped:
                 drops[s] = dropped
-        caller_facts[name] = ('; '.join(sorted(hows)) + '; clustered at their positions, each consensus boundary placed '
-                              f'on the tracks\' {size} bp bins, every call evaluable')
+        regions = all('first_bin' in f.columns for f in callers[name].values())
+        caller_facts[name] = ('; '.join(sorted(hows)) + ('; clustered and matched by their regions (the space between '
+                                                         'two regions within the tolerance), each consensus boundary '
+                                                         'at the median position of its calls' if regions else
+                                                         '; clustered at their positions, each consensus boundary')
+                              + f' placed on the tracks\' {size} bp bins, every call evaluable')
         if drops:
             notes.append(f'{name}: calls on chromosomes the tracks do not cover left out: '
                          + ', '.join(f'{s} {n}' for s, n in drops.items()))

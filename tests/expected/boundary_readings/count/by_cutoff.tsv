@@ -1,4 +1,4 @@
-shared_cutoff	n_boundaries_shared_cutoff	n_boundaries_shared_cutoff_why_empty	n_minima_evaluable	window_bp	evaluable_mb
-0.2	5		6	3000	0.054
-0.4	3		6	3000	0.054
-0.8	2		6	3000	0.054
+shared_cutoff	n_boundaries_shared_cutoff	n_boundaries_shared_cutoff_why_empty	n_minima_evaluable	n_domains	median_domain_kb	mean_domain_kb	median_domain_kb_why_empty	window_bp	evaluable_mb
+0.2	5		6	4	10	9.5		3000	0.054
+0.4	3		6	2	15	15		3000	0.054
+0.8	2		6	1	20	20		3000	0.054

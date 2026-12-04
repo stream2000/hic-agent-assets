@@ -1,0 +1,2 @@
+chrom	inside_over_between	n_pairs_inside	n_pairs_between	n_domains	why_empty
+chr1				2	two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and between them

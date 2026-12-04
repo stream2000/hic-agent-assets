@@ -1,7 +1,7 @@
 {
  "bin_size": 1000,
  "callers": {
-  "dihmm_domains": "domain gaps of at most 400000 bp, one boundary at each gap midpoint (calls_rule auto -> gaps); clustered at their positions, each consensus boundary placed on the tracks' 1000 bp bins, every call evaluable",
+  "dihmm_domains": "domain gaps of at most 400000 bp, one boundary region per gap, placed at its midpoint (calls_rule auto -> gaps); clustered and matched by their regions (the space between two regions within the tolerance), each consensus boundary at the median position of its calls placed on the tracks' 1000 bp bins, every call evaluable",
   "insulation": "evaluable insulation calls of the tracks (window 3000 bp)"
  },
  "conditions": [
@@ -31,7 +31,7 @@
    "B2"
   ]
  },
- "seconds": 0.68,
+ "seconds": 0.49,
  "tolerance_bp": 2000,
  "window_beside_bp": null,
  "window_bp": 3000

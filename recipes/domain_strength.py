@@ -18,21 +18,29 @@ map's zeros counted. Each chromosome's stored pixels are read once (_domains.chr
   defined where domains overlap or nest, or where two neighbours share a bin once widened to whole bins
   (_domains.overlapping: empty, with the reason); where the mean between is 0 the two halves stay and the ratio is
   empty (a zero denominator).
-- by_distance.tsv: the same ratio and its two halves within bands of distance, with the pixel pairs of each kind;
-  the row `all` is the main reading (its halves are left empty: they move with how the distances are weighted).
+- by_distance.tsv: the same ratio and its two halves within bands of distance (fixed below 2 Mb, then doubling up to
+  the longest distance with a pixel pair: _domains.distance_bands), with the pixel pairs of each kind and the band's
+  share of the main reading's weight (weight_share: the smaller of the two pixel pair counts summed over the band's
+  distances, over the same sum at every distance); the row `all` is the main reading (its halves are left empty: they
+  move with how the distances are weighted). On these data: how much of the weight lies at 2 Mb and more and the
+  distance beyond which half of it lies (_domains.weight_median_bp), so the reader sees which scale the main reading
+  speaks of when bands differ from it.
+- by_chrom.tsv: the main reading of each chromosome's domains alone, with its pixel pairs (the main reading pools the
+  chromosomes: at each distance the pixels of every chromosome together).
 - domain_score: Krijger's share of a domain's balanced cis contacts that stay inside it (no expected;
   _domains.incident_sums), per domain and its equal-weight mean.
 - per domain: intra_domain_oe, the mean O/E of its own pixels (for object_change), and why a domain has no value.
 - the selection columns of _selection: how many of the domains were selected on this map (selected_on).
 
 Outputs: domains.tsv (chrom start end region selected_on intra_domain_oe n_valid domain_score not_evaluable),
-by_distance.tsv, summary.tsv (one row)."""
+by_distance.tsv, by_chrom.tsv, summary.tsv (one row, with n_dropped_crossing: given intervals left out because they
+cross a view region end, a centromere with view arms; view=chrom reads them)."""
 import cooler
 import numpy as np
 import pandas as pd
 
-from _domains import (ALL, BANDS, NESTED, add_sums, bin_span, chrom_blocks, incident_sums, matched, matched_sums,
-                      overlapping, prepare, selection)
+from _domains import (ALL, NESTED, add_sums, bin_span, chrom_blocks, distance_bands, incident_sums, matched,
+                      matched_sums, overlapping, prepare, selection, weight, weight_median_bp)
 from _hic import Timer, read_job, write_result
 
 
@@ -53,7 +61,7 @@ def main():
     def also(region, r0, i, j, v, good, e):
         return None if undefined else matched_sums(i, j, v, good, e, sorted(spans_of(region, r0)), ig)
 
-    rows, score, sums = [], [], None
+    rows, score, sums, by_chrom = [], [], None, {}
     for chrom, px, blocks, extra in chrom_blocks(clr, used, view, p['weight'], ig, blocks_of, also):
         spans = []
         for region, found in blocks.items():
@@ -63,6 +71,7 @@ def main():
                 spans.append(bin_span(int(a.start), int(a.end), size))
             if extra.get(region) is not None:
                 sums = add_sums(sums, extra[region])
+                by_chrom[chrom] = add_sums(by_chrom.get(chrom), extra[region])
         score += [(inside / touching if touching > 0 else np.nan) if valid > 0 else np.nan
                   for inside, touching, valid in incident_sums(clr, chrom, spans, p['weight'], ig, px)]
     res = pd.DataFrame(rows, columns=['chrom', 'start', 'end', 'region', 'selected_on', 'intra_domain_oe', 'n_valid'])
@@ -79,23 +88,39 @@ def main():
         why = 'no region holds a domain'
     else:
         why = ''
+    def empty_why(ratio, between):
+        if np.isfinite(ratio):
+            return ''
+        if np.isfinite(between) and between == 0:
+            return 'the mean O/E between the domains is 0, so the ratio has a zero denominator'
+        return 'no distance in the band has pixels both inside a domain and between two neighbouring domains'
+
+    total = weight(sums, size) if not why else 0.0
     bands = []
-    for band, low, high in BANDS + ((ALL, 0, np.inf),):
+    for band, low, high in distance_bands(None if why else sums, size) + [(ALL, 0, np.inf)]:
         ratio, inside, between, n_in, n_between = matched(sums, size, low, high) if not why else (np.nan,) * 5
-        if why or np.isfinite(ratio):
-            empty = why
-        elif np.isfinite(between) and between == 0:
-            empty = 'the mean O/E between the domains is 0, so the ratio has a zero denominator'
-        else:
-            empty = 'no distance in the band has pixels both inside a domain and between two neighbouring domains'
+        empty = why or empty_why(ratio, between)
         if band == ALL:
             inside = between = np.nan                     # the halves are read per band only
         bands.append({'band': band, 'inside_over_between': ratio, 'inside_oe': inside, 'between_oe': between,
-                      'n_pairs_inside': n_in, 'n_pairs_between': n_between, 'why_empty': empty,
+                      'n_pairs_inside': n_in, 'n_pairs_between': n_between,
+                      'weight_share': weight(sums, size, low, high) / total if total else np.nan, 'why_empty': empty,
                       'halves_why_empty': empty or ('the two halves move with how the distances are weighted: read '
                                                     'them per band' if band == ALL else '')})
     pd.DataFrame(bands).to_csv(out / 'by_distance.tsv', sep='\t', index=False, float_format='%.17g')
     main_row = bands[-1]
+    # the main reading of each chromosome's domains alone (the main reading pools them)
+    chrom_rows = []
+    for chrom in used:
+        part = by_chrom.get(chrom)
+        ratio, _, between, n_in, n_between = matched(part, size) if part is not None and not why else (np.nan,) * 5
+        chrom_rows.append({'chrom': chrom, 'inside_over_between': ratio, 'n_pairs_inside': n_in,
+                           'n_pairs_between': n_between, 'n_domains': int((dom.chrom == chrom).sum()),
+                           'why_empty': why or ('no domain on this chromosome' if part is None
+                                                else empty_why(ratio, between))})
+    pd.DataFrame(chrom_rows, columns=['chrom', 'inside_over_between', 'n_pairs_inside', 'n_pairs_between', 'n_domains',
+                                      'why_empty']).to_csv(out / 'by_chrom.tsv', sep='\t', index=False,
+                                                           float_format='%.17g')
 
     label = job.get('label') or 'map'
     chosen, sel_facts = selection(dom, label)
@@ -104,7 +129,8 @@ def main():
                'n_pairs_inside': main_row['n_pairs_inside'], 'n_pairs_between': main_row['n_pairs_between'],
                'domain_score': float(v.mean()) if v.size else np.nan, 'n_domains': int(len(res)),
                'n_eligible': int(res.intra_domain_oe.notna().sum()),
-               'median_domain_bp': float((res.end - res.start).median()) if len(res) else np.nan, **chosen}
+               'median_domain_bp': float((res.end - res.start).median()) if len(res) else np.nan,
+               'n_dropped_crossing': int(facts['n_dropped_crossing']), **chosen}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
     if undefined:
         notes.append(f'{undefined}: inside_over_between and by_distance.tsv are empty; domain_score and the per-domain '
@@ -115,6 +141,13 @@ def main():
                      'not_evaluable)')
     gaps = 0 if undefined else sum(int((g.start.to_numpy()[1:] > g.end.to_numpy()[:-1]).sum())
                                    for _, g in dom.sort_values(['region', 'start']).groupby('region', sort=False))
+    if total and np.isfinite(main_row['inside_over_between']):
+        # where the main reading's weight lies: a band read the other way from it weighs this much (by_distance)
+        far = weight(sums, size, 2_000_000) / total
+        facts['on_these_data'] = (f'the main reading weighs each distance by the smaller of its two pixel pair counts: '
+                                  f'{far:.3g} of its weight lies at 2 Mb and more, and half of it at '
+                                  f'{weight_median_bp(sums, size) / 1e6:.3g} Mb and more (weight_share in '
+                                  'by_distance.tsv)')
     facts.update(sel_facts)
     facts.update({'ignore_diags': ig, 'seconds': timer.seconds(), 'nested': undefined == NESTED,
                   'inside_over_between_undefined': undefined,
@@ -125,7 +158,8 @@ def main():
                           'O/E per distance inside and between (_domains.matched_sums) and per domain '
                           '(_domains.block_oe); domain_score with scipy.sparse (_domains.incident_sums)'})
     write_result(job, tables={'summary': out / 'summary.tsv', 'by_distance': out / 'by_distance.tsv',
-                              'domains': out / 'domains.tsv'}, facts=facts, notes=notes)
+                              'by_chrom': out / 'by_chrom.tsv', 'domains': out / 'domains.tsv'}, facts=facts,
+                 notes=notes)
 
 
 if __name__ == '__main__':

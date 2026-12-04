@@ -106,8 +106,17 @@ for ig in (0, 1, 2, 3):
             compared += 1
 
 # ---- the recipe end to end against the dense reading
-BANDS = [('0-200kb', 0, 2e5), ('200-500kb', 2e5, 5e5), ('500kb-1Mb', 5e5, 1e6), ('1-2Mb', 1e6, 2e6),
-         ('≥2Mb', 2e6, np.inf), ('all', 0, np.inf)]
+SHORT = [('0-200kb', 0, 2e5), ('200-500kb', 2e5, 5e5), ('500kb-1Mb', 5e5, 1e6), ('1-2Mb', 1e6, 2e6)]
+
+
+def bands_upto(longest):
+    """The bands by hand: the four short ones, then 2-4, 4-8 Mb, ... while the low end is at or below the longest
+    distance (bp) with a pixel pair of either kind, then all."""
+    out, low = list(SHORT), 2_000_000
+    while low <= longest:
+        out.append((f'{low // 1_000_000}-{2 * low // 1_000_000}Mb', low, 2 * low))
+        low *= 2
+    return out + [('all', 0, np.inf)]
 
 
 def labelled(root, recipe, inputs, params, label):
@@ -133,8 +142,10 @@ def dense_oe(clr, chrom, n, ig):
 
 
 def hand_matched(clr, domains, ig, size):
-    """{band: (ratio, inside, between, pairs inside, pairs between)} by hand: every pixel pair of good bins (i, j),
-    j - i = d >= ig with a finite non-zero expected, inside one domain or between a domain and the next in start order."""
+    """{band: (ratio, inside, between, pairs inside, pairs between, weight share)} by hand: every pixel pair of good
+    bins (i, j), j - i = d >= ig with a finite non-zero expected, inside one domain or between a domain and the next in
+    start order; the weight share is the band's sum of min(pairs inside, pairs between) over the distances, over the
+    same at every distance."""
     W, B = {}, {}
     for chrom, g in domains.groupby('chrom', sort=False):
         n = clr.chromsizes[chrom] // size + (clr.chromsizes[chrom] % size > 0)
@@ -153,25 +164,28 @@ def hand_matched(clr, domains, ig, size):
                         continue
                     into.setdefault(d, []).append(x)
     out = {}
-    for band, lo, hi in BANDS:
+    total = sum(min(len(W.get(d, [])), len(B.get(d, []))) for d in set(W) | set(B))
+    for band, lo, hi in bands_upto(max(set(W) | set(B), default=-1) * size):
         ds = [d for d in set(W) | set(B) if lo <= d * size < hi]
         w = {d: min(len(W.get(d, [])), len(B.get(d, []))) for d in ds}
         nin, nbe = sum(len(W.get(d, [])) for d in ds), sum(len(B.get(d, [])) for d in ds)
+        share = sum(w.values()) / total if total else np.nan
         if not sum(w.values()):
-            out[band] = (np.nan, np.nan, np.nan, nin, nbe)
+            out[band] = (np.nan, np.nan, np.nan, nin, nbe, share)
             continue
         inside = sum(w[d] * np.mean(W[d]) for d in ds if w[d]) / sum(w.values())
         between = sum(w[d] * np.mean(B[d]) for d in ds if w[d]) / sum(w.values())
-        out[band] = (inside / between, inside, between, nin, nbe)
+        out[band] = (inside / between, inside, between, nin, nbe, share)
     return out
 
 
 def check_bands(path, hand, why_other=False):
     got = pd.read_csv(path, sep='\t').set_index('band')
-    assert list(got.index) == [b for b, *_ in BANDS], got.index
-    for band, (ratio, inside, between, nin, nbe) in hand.items():
+    assert list(got.index) == list(hand), (got.index, list(hand))
+    for band, (ratio, inside, between, nin, nbe, share) in hand.items():
         row = got.loc[band]
         assert row.n_pairs_inside == nin and row.n_pairs_between == nbe, (band, row, nin, nbe)
+        assert np.isclose(row.weight_share, share, rtol=1e-12), (band, row.weight_share, share)
         if np.isnan(ratio):
             assert np.isnan(row.inside_over_between) and isinstance(row.why_empty, str) and row.why_empty, (band, row)
             continue
@@ -204,8 +218,18 @@ for row in st.itertuples():
     inside, touching = U[a:b, a:b].sum(), U[a:b, :].sum() + U[:, a:b].sum() - U[a:b, a:b].sum()
     assert np.isclose(row.domain_score, inside / touching, rtol=1e-10), (row, inside / touching)
     assert row.selected_on == 'unknown', row
-hand = hand_matched(clr, pd.read_csv(bed, sep='\t', header=None, names=['chrom', 'start', 'end']), 2, BIN)
+doms6 = pd.read_csv(bed, sep='\t', header=None, names=['chrom', 'start', 'end'])
+hand = hand_matched(clr, doms6, 2, BIN)
 check_bands(root / 'strength/out/by_distance.tsv', hand)
+# each chromosome's domains alone (by_chrom.tsv): the main reading by hand on that chromosome, its share of the weight
+bc = pd.read_csv(root / 'strength/out/by_chrom.tsv', sep='\t').set_index('chrom')
+for chrom, g in doms6.groupby('chrom'):
+    own = hand_matched(clr, g, 2, BIN)['all']
+    assert np.isclose(bc.loc[chrom].inside_over_between, own[0], rtol=1e-10) and bc.loc[chrom].n_domains == len(g), bc
+    assert (bc.loc[chrom].n_pairs_inside, bc.loc[chrom].n_pairs_between) == (own[3], own[4]), (bc, own)
+said = r['facts']['on_these_data']
+assert said.startswith('the main reading weighs each distance by the smaller of its two pixel pair counts: 0 of its '
+                       'weight lies at 2 Mb and more'), said
 summ = pd.read_csv(root / 'strength/out/summary.tsv', sep='\t').iloc[0]
 assert np.isclose(summ.inside_over_between, hand['all'][0], rtol=1e-10) and summ.n_selected_unknown == 6, summ
 assert np.isclose(summ.domain_score, st.domain_score.mean(), rtol=1e-12), summ
@@ -239,7 +263,23 @@ inputs = {'map': str(root / 'bands.cool'), 'domains': str(root / 'bands_domains.
 job(root / 'bands', 'domain_strength.py', inputs, params)
 hand = hand_matched(big, doms, 2, BIG)
 got = check_bands(root / 'bands/out/by_distance.tsv', hand)
+assert list(got.index)[4:] == ['2-4Mb', 'all'], got.index             # neighbours reach 3.8 Mb: one doubling band
 assert got.inside_over_between.notna().sum() == 6, got                # every band holds both kinds
+assert np.isclose(got.weight_share.drop('all').sum(), 1.0) and got.loc['all'].weight_share == 1, got
+
+# ---- a given interval crossing the centromere of an arms view is left out and counted (a problem names view=chrom);
+# view=chrom reads it: the arms of chr1 here are [0, 3 Mb) and [3 Mb, 8 Mb); the second domain, 2.25-4 Mb, crosses 3 Mb
+arms = root / 'bands_arms.tsv'
+pd.DataFrame({'chrom': ['chr1', 'chr1'], 'start': [0, 3_000_000], 'end': [3_000_000, 8_000_000],
+              'name': ['chr1_p', 'chr1_q']}).to_csv(arms, sep='\t', index=False)
+pa = parameters('domain_strength', resolution=BIG, chroms=['chr1'])                 # view arms (the default)
+ra = job(root / 'bands-arms', 'domain_strength.py', inputs, pa, {'arms': str(arms)})
+sa = pd.read_csv(ra['tables']['summary'], sep='\t').iloc[0]
+assert sa.n_dropped_crossing == 1 and sa.n_domains == 3, sa
+assert any('view=chrom reads them' in n for n in ra['notes']), ra['notes']
+assert ra['facts']['n_dropped_crossing'] == 1, ra['facts']
+# the same table with view=chrom: nothing left out, the four domains read (the run above)
+assert pd.read_csv(root / 'bands/out/summary.tsv', sep='\t').iloc[0].n_dropped_crossing == 0
 for label, want in (('A1', (3, 0, 3)), ('A2', (2, 1, 3)), ('B1', (0, 0, 0))):            # high, low, either way
     rl = labelled(root / f'bands-{label}', 'domain_strength.py', inputs, params, label)
     sm = pd.read_csv(rl['tables']['summary'], sep='\t').iloc[0]

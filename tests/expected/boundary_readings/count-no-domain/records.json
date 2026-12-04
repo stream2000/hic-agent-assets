@@ -1,0 +1,97 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "window_bp 3e+03; evaluable_mb 0.054; n_minima_evaluable 6"
+   ],
+   "differs_by": "",
+   "name": "n_boundaries_shared_cutoff",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "counted=all,domains_from=shared_cutoff 0.5",
+     2.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "n_minima_evaluable 6; window_bp 3e+03; evaluable_mb 0.054"
+   ],
+   "differs_by": "",
+   "name": "n_called_evaluable",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "counted=all,domains_from=shared_cutoff 0.5",
+     4.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "n_domains 1"
+   ],
+   "differs_by": "",
+   "name": "median_domain_kb",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "counted=all,domains_from=shared_cutoff 0.5",
+     20.0
+    ]
+   ]
+  },
+  {
+   "at": 0.5,
+   "base": "n_boundaries_shared_cutoff",
+   "differs_by": "shared_cutoff (the values in by_cutoff.tsv, column shared_cutoff)",
+   "name": "n_boundaries_shared_cutoff across shared_cutoff",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job",
+     5.0
+    ],
+    [
+     "job=job",
+     2.0
+    ],
+    [
+     "job=job",
+     1.0
+    ]
+   ]
+  },
+  {
+   "at": 0.5,
+   "base": "median_domain_kb",
+   "differs_by": "shared_cutoff (the values in by_cutoff.tsv, column shared_cutoff)",
+   "name": "median_domain_kb across shared_cutoff",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job",
+     10.0
+    ],
+    [
+     "job=job",
+     20.0
+    ],
+    [
+     "job=job",
+     ""
+    ]
+   ]
+  }
+ ]
+}

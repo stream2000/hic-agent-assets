@@ -4,7 +4,7 @@ circular-shift null, pooling maps). Plain numpy/pandas/cooler/cooltools in the r
 Functions:
 - `evaluable`            evaluable bins (cooltools find_boundaries' min_frac_valid_pixels rule)
 - `crane_boundaries`     Crane et al. 2015 delta rule
-- `match_counts`         boundaries of one set matched in another
+- `match_counts`, `spans`  boundaries of one set matched in another (starts, or a domain caller's gap regions)
 - `consensus`, `classify` consensus boundaries of replicates and their retention classes
 - `local_depth`          the dip at a fixed bin against the highest score within a window on each side
 - `fixed_positions`      a fixed boundary set and the maps each position was selected on (_selection)
@@ -18,7 +18,7 @@ A boundary is a row with is_boundary true; an evaluable boundary also has evalua
 import numpy as np
 import pandas as pd
 
-from _boundary_calls import as_positions
+from _boundary_calls import BINS, as_positions
 from _hic import name_map
 from _selection import UNKNOWN, join
 
@@ -237,42 +237,72 @@ def chrom_sizes(tracks):
 
 # ------------------------------------------------------------------------------------------ matching and consensus
 
+def spans(frame, regions=True):
+    """(first, last) bp of each call: the starts of the first and last bin of its region where the frame carries one
+    (first_bin, last_bin: a domain caller's gap, _boundary_calls.on_grid) and `regions`, else its start for both."""
+    if regions and 'first_bin' in frame.columns:
+        return frame.first_bin.to_numpy(np.int64), frame.last_bin.to_numpy(np.int64)
+    s = frame.start.to_numpy(np.int64)
+    return s, s
+
+
 def match_counts(query, reference, tolerance):
-    """For each query row, the number of reference starts on its chromosome within `tolerance` bp (inclusive)."""
+    """For each query row, the number of reference rows on its chromosome within `tolerance` bp (inclusive). Where both
+    frames carry regions (a domain caller's gaps), two calls are within it when the space between their regions is (a
+    region against the start of the other's first bin, or the end of one's last bin start against the other's first);
+    the tolerance is counted once, so a region of one bin reads exactly as a start (Dixon et al. 2012 SI p. 13 compares
+    boundary regions). Otherwise starts against starts. A frame of evaluable bins carries no region, so a call is
+    evaluable where its position's bin is."""
     counts = np.zeros(len(query), dtype=np.int64)
-    reference_starts = {chrom: np.sort(rows.to_numpy()) for chrom, rows in reference.groupby('chrom', sort=False).start}
-    query_starts = query.start.to_numpy()
+    regions = 'first_bin' in query.columns and 'first_bin' in reference.columns
+    qlo, qhi = spans(query, regions)
+    rlo, rhi = spans(reference, regions)
+    rchrom = reference.chrom.to_numpy()
+    by = {chrom: (np.sort(rlo[ids]), np.sort(rhi[ids]))
+          for chrom, ids in pd.Series(rchrom).groupby(rchrom, sort=False).indices.items()}
     for chrom, ids in query.groupby('chrom', sort=False).indices.items():
-        if chrom in reference_starts:
-            starts = reference_starts[chrom]
-            x = query_starts[ids]
-            counts[ids] = (np.searchsorted(starts, x + tolerance, side='right')
-                           - np.searchsorted(starts, x - tolerance, side='left'))
+        if chrom in by:
+            lo, hi = by[chrom]
+            # reference rows with lo <= query hi + tol and hi >= query lo - tol; hi >= lo on every row, so the second
+            # set is all of the first except those with hi < query lo - tol
+            counts[ids] = (np.searchsorted(lo, qhi[ids] + tolerance, side='right')
+                           - np.searchsorted(hi, qlo[ids] - tolerance, side='left'))
     return counts
 
 
 def consensus(members, minimum, width, tolerance):
-    """Consensus boundaries of one condition: per chromosome, clusters of the
-    replicates' evaluable calls starting at the leftmost unused call and spanning at most `tolerance` bp; a cluster with
-    calls from at least `minimum` replicates is a consensus boundary at the median start rounded down to the bin grid."""
-    cols = COORDS + ['n_replicates_called']
+    """Consensus boundaries of one condition: per chromosome, clusters of the replicates' evaluable calls starting at
+    the leftmost unused call (the seed) and holding the calls within `tolerance` bp of the seed (as match_counts reads
+    it: start against start, or region against region for a domain caller's gaps; compared with the seed only, not
+    chained); a cluster with calls from at least `minimum` replicates is a consensus boundary at the median start
+    rounded down to the bin grid, and, for regions, from the median first bin to the median last bin, each rounded down
+    to the grid."""
+    regions = all('first_bin' in f.columns for f in members.values()) and bool(members)
+    extra = BINS if regions else []
+    cols = COORDS + extra + ['n_replicates_called']
     frames = [f.assign(sample=s) for s, f in members.items()]
     calls_ = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=COORDS + ['sample'])
     if len(members) == 1:
-        return (calls_[COORDS].assign(n_replicates_called=1) if minimum == 1
+        return (calls_[COORDS + extra].assign(n_replicates_called=1) if minimum == 1
                 else pd.DataFrame(columns=cols))
     rows = []
     for chrom, group in calls_.groupby('chrom', sort=True):
-        group = group.sort_values('start', kind='stable')
+        lo, _ = spans(group, regions)
+        group = group.iloc[np.argsort(lo, kind='stable')]
+        lo, hi = spans(group, regions)
         starts = group.start.to_numpy()
         i = 0
         while i < len(group):
-            j = int(np.searchsorted(starts, starts[i] + tolerance, side='right'))
+            j = int(np.searchsorted(lo, hi[i] + tolerance, side='right'))
             cluster = group.iloc[i:j]
             count = cluster['sample'].nunique()
             if count >= minimum:
                 start = int(np.median(starts[i:j]) // width) * width
-                rows.append((chrom, start, min(start + width, int(cluster.end.max())), count))
+                row = (chrom, start, min(start + width, int(cluster.end.max())))
+                if regions:
+                    first = int(np.median(lo[i:j]) // width) * width
+                    row += (first, max(first, int(np.median(hi[i:j]) // width) * width))
+                rows.append(row + (count,))
             i = j
     return pd.DataFrame(rows, columns=cols)
 
@@ -293,22 +323,32 @@ def classify(source, target, target_support, tolerance, target_calls):
 # --------------------------------------------------------------------------------------------- circular-shift null
 
 def _regions(frame):
-    return {str(c): g[['start', 'end']].to_numpy(dtype=np.int64) for c, g in frame.groupby(frame.chrom.astype(str))}
+    """{chrom: [[first, last], ...]} of a call frame (spans: a region's first and last bin, else the start twice): the
+    circular shift moves each whole."""
+    lo, hi = spans(frame)
+    both = pd.DataFrame({'lo': lo, 'hi': hi, 'chrom': frame.chrom.astype(str).to_numpy()})
+    return {str(c): g[['lo', 'hi']].to_numpy(dtype=np.int64) for c, g in both.groupby('chrom')}
 
 
 def start_within(reference, tolerance):
-    """statistic(regions) = share of regions whose start has a reference start within `tolerance` bp."""
-    fixed = {str(c): np.sort(g.start.to_numpy()) for c, g in reference.groupby(reference.chrom.astype(str))}
+    """statistic(regions) = share of the shifted calls with a reference call within `tolerance` bp, read as
+    match_counts reads it (regions against regions where the reference carries them, else starts), so the observed
+    share is the matched share."""
+    regions = 'first_bin' in reference.columns
+    lo, hi = spans(reference)
+    chrom = reference.chrom.astype(str).to_numpy()
+    fixed = {c: (np.sort(lo[ids]), np.sort(hi[ids])) for c, ids in pd.Series(chrom).groupby(chrom).indices.items()}
 
-    def statistic(regions):
+    def statistic(shifted):
         hits = total = 0
-        for chrom, a in regions.items():
+        for c, a in shifted.items():
             total += a.shape[0]
-            if not a.shape[0] or chrom not in fixed:
+            if not a.shape[0] or c not in fixed:
                 continue
-            starts = fixed[chrom]
-            x = a[:, 0]
-            near = np.searchsorted(starts, x + tolerance, side='right') - np.searchsorted(starts, x - tolerance, side='left')
+            rlo, rhi = fixed[c]
+            first, last = a[:, 0], (a[:, 1] if regions else a[:, 0])
+            near = (np.searchsorted(rlo, last + tolerance, side='right')
+                    - np.searchsorted(rhi, (first if regions else last) - tolerance, side='left'))
             hits += int((near > 0).sum())
         return hits / total if total else np.nan
     return statistic

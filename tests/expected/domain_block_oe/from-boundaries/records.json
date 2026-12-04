@@ -58,8 +58,12 @@
      1.1862874749590606
     ],
     [
-     "job=job,band=\u22652Mb",
+     "job=job,band=2-4Mb",
      1.1920860743199224
+    ],
+    [
+     "job=job,band=4-8Mb",
+     ""
     ],
     [
      "job=job,band=all",
@@ -92,8 +96,12 @@
      0.9130777780249564
     ],
     [
-     "job=job,band=\u22652Mb",
+     "job=job,band=2-4Mb",
      0.9486659310812867
+    ],
+    [
+     "job=job,band=4-8Mb",
+     ""
     ],
     [
      "job=job,band=all",
@@ -126,8 +134,12 @@
      1.083172731734455
     ],
     [
-     "job=job,band=\u22652Mb",
+     "job=job,band=2-4Mb",
      1.130891445623745
+    ],
+    [
+     "job=job,band=4-8Mb",
+     ""
     ],
     [
      "job=job,band=all",

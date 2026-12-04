@@ -28,7 +28,7 @@ inputs:
 inputs_at: {tracks: {window: {param: window}}}   # tracks given at another window are made again at this measure's window (the track recipe reads it on its bin grid)
 outputs:
   pairs: {file: pairs.tsv, columns: {caller: insulation or the given caller, frac_retained_in_b: share of A's evaluable calls matched in B, n_called_a: A's evaluable calls, n_retained_in_b: matched, kind: within_condition or across_condition, null_mean: share under the circular-shift null, fold_over_null: observed over null mean, p_above_null: '(1 + draws >= observed) / (1 + draws)', p_floor: 1 / (draws + 1)}}
-  matched: {file: matched.tsv, columns: {retained: A's call has a match in B}}
+  matched: {file: matched.tsv, columns: {retained: A's call has a match in B, 'first_bin/last_bin': 'a domain caller''s gap region on the grid (empty for insulation calls)'}}
 summary: {table: pairs, columns: [caller, sample_a, sample_b, kind, n_called_a, n_retained_in_b, frac_retained_in_b, null_mean, fold_over_null]}
 cost: {cores: 1, minutes_per_sample_100kb: 0.5}
 parameters:
@@ -48,7 +48,7 @@ parameters:
     decision: 'How near counts as the same boundary. The share retained grows with the radius (Zufferey et al. 2018 Fig. 4a tested 0 to 5 bins), so a share is read only against shares at the same radius: within-condition pairs against across-condition pairs, or the shifted chance level (fold_over_null), never against a share from another radius or window.'
   null_draws: {default: 1000, type: int, level: convention, source: 'Crane et al. 2015 and Nakato et al. 2023 (1,000 random placements); 0 skips the null'}
   null_seed: {default: 0, type: int, level: locked, source: library (reproducibility)}
-  calls_rule: {default: auto, type: str, choices: [auto, gaps, ends], level: convention, source: 'as boundary_consensus_retention calls_rule: a domain table becomes one boundary per gap between consecutive domains (Dixon et al. 2012 Supplementary Information p. 9; the old DI-HMM gap_regions reading), or its domain ends when the domains are nested'}
+  calls_rule: {default: auto, type: str, choices: [auto, gaps, ends], level: convention, source: 'as boundary_consensus_retention calls_rule: a domain table becomes one boundary region per gap between consecutive domains (Dixon et al. 2012 Supplementary Information p. 9; the old DI-HMM gap_regions reading), matched by the space between regions, or its domain ends when the domains are nested'}
   max_gap_bp: {default: 400000, type: int, level: convention, source: 'Dixon et al. 2012 Supplementary Information p. 9 (as dihmm_domains max_gap_bp); calls_rule gaps only'}
   caller_name: {default: null, type: str, level: question, source: 'library: the label of the calls rows; null = the measure that wrote the calls'}
 limits:

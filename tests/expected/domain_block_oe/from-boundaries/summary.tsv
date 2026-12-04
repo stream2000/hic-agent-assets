@@ -1,2 +1,2 @@
-inside_over_between	inside_over_between_why_empty	n_pairs_inside	n_pairs_between	domain_score	n_domains	n_eligible	median_domain_bp	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown
-1.221794688		2772	3274	0.4820016959	3	3	1800000	0	0	0	0
+inside_over_between	inside_over_between_why_empty	n_pairs_inside	n_pairs_between	domain_score	n_domains	n_eligible	median_domain_bp	n_dropped_crossing	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown
+1.221794688		2772	3274	0.4820016959	3	3	1800000	0	0	0	0	0

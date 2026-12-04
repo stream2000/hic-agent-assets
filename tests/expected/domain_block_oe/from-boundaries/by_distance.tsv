@@ -1,7 +1,8 @@
-band	inside_over_between	inside_oe	between_oe	n_pairs_inside	n_pairs_between	why_empty	halves_why_empty
-0-200kb	1.427600409	1.013037474	0.7096085621	234	10		
-200-500kb	1.451327236	1.030384131	0.7099598945	639	66		
-500kb-1Mb	1.306260212	1.061507998	0.8126313484	835	260		
-1-2Mb	1.186287475	1.083172732	0.913077778	821	1063		
-≥2Mb	1.192086074	1.130891446	0.9486659311	243	1875		
-all	1.221794688			2772	3274		the two halves move with how the distances are weighted: read them per band
+band	inside_over_between	inside_oe	between_oe	n_pairs_inside	n_pairs_between	weight_share	why_empty	halves_why_empty
+0-200kb	1.427600409	1.013037474	0.7096085621	234	10	0.007722007722		
+200-500kb	1.451327236	1.030384131	0.7099598945	639	66	0.05096525097		
+500kb-1Mb	1.306260212	1.061507998	0.8126313484	835	260	0.2007722008		
+1-2Mb	1.186287475	1.083172732	0.913077778	821	1063	0.5528957529		
+2-4Mb	1.192086074	1.130891446	0.9486659311	243	1665	0.1876447876		
+4-8Mb				0	210	0	no distance in the band has pixels both inside a domain and between two neighbouring domains	no distance in the band has pixels both inside a domain and between two neighbouring domains
+all	1.221794688			2772	3274	1		the two halves move with how the distances are weighted: read them per band

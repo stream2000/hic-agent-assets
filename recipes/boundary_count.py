@@ -12,8 +12,8 @@ track's own cutoff), n_called_evaluable = of them evaluable, n_boundaries = the 
 median_domain_kb, mean_domain_kb = the spans between two consecutive boundaries on one chromosome, as Crane et al. 2015
 take domains between boundaries, read at the boundaries the count reads (domains_from: the shared cutoff when one is
 given and the track can be read at it, else the track's own calls); the spans before the first and after the last are
-not domains), by_cutoff.tsv (the count at half, the given and double shared_cutoff; no rows without one) and
-by_chrom.tsv. A track called by crane_delta holds strengths on the delta scale and only on the bins it called: it
+not domains; with no domain the size is empty with the reason), by_cutoff.tsv (the count, the domains and their size
+at half, the given and double shared_cutoff, each at the cutoff the call passed; no rows without one) and by_chrom.tsv. A track called by crane_delta holds strengths on the delta scale and only on the bins it called: it
 cannot be read at another cutoff, so the shared-cutoff counts are empty with the reason (the own calls are counted)."""
 import numpy as np
 import pandas as pd
@@ -41,6 +41,20 @@ def spans(at):
                           or [np.array([], dtype=float)])
 
 
+NO_DOMAIN = 'no chromosome has two boundaries at these boundaries, so there is no domain to measure'
+
+
+def domain_columns(lengths, why=''):
+    """n_domains, median_domain_kb, mean_domain_kb and the reason the size is empty, of the spans between boundaries."""
+    if why:
+        return {'n_domains': float('nan'), 'median_domain_kb': float('nan'), 'mean_domain_kb': float('nan'),
+                'median_domain_kb_why_empty': why}
+    n = len(lengths)
+    return {'n_domains': n, 'median_domain_kb': float(np.median(lengths)) / 1e3 if n else float('nan'),
+            'mean_domain_kb': float(lengths.mean()) / 1e3 if n else float('nan'),
+            'median_domain_kb_why_empty': '' if n else NO_DOMAIN}
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -63,18 +77,20 @@ def main():
     else:
         own = track.is_boundary & (track.evaluable if p['calls'] == 'evaluable' else True)
         bounds, domains_from = track[own], f'the track\'s own calls ({p["calls"]})'
-    lengths = spans(bounds)
     row = {'window_bp': window, 'n_boundaries_shared_cutoff': at[float(cut)] if cut is not None else float('nan'),
            'n_boundaries_shared_cutoff_why_empty': why, 'n_minima_evaluable': n_minima, 'n_called_raw': raw,
            'n_called_evaluable': ev, 'n_boundaries': head, 'counted': p['calls'], 'evaluable_mb': span,
-           'n_domains': len(lengths), 'median_domain_kb': float(np.median(lengths)) / 1e3 if len(lengths) else float('nan'),
-           'mean_domain_kb': float(lengths.mean()) / 1e3 if len(lengths) else float('nan'), 'domains_from': domains_from}
+           **domain_columns(spans(bounds)), 'domains_from': domains_from}
     pd.DataFrame([row]).to_csv(out / 'counts.tsv', sep='\t', index=False)
+    # each cutoff the call passed (half, given, double): its boundaries and the domains between them, as counts.tsv
+    # reads them at the given one
+    cols = ['shared_cutoff', 'n_boundaries_shared_cutoff', 'n_boundaries_shared_cutoff_why_empty', 'n_minima_evaluable',
+            'n_domains', 'median_domain_kb', 'mean_domain_kb', 'median_domain_kb_why_empty', 'window_bp', 'evaluable_mb']
     pd.DataFrame([{'shared_cutoff': c, 'n_boundaries_shared_cutoff': n, 'n_boundaries_shared_cutoff_why_empty': why,
-                   'n_minima_evaluable': n_minima, 'window_bp': window, 'evaluable_mb': span} for c, n in at.items()],
-                 columns=['shared_cutoff', 'n_boundaries_shared_cutoff', 'n_boundaries_shared_cutoff_why_empty',
-                          'n_minima_evaluable', 'window_bp', 'evaluable_mb']).to_csv(out / 'by_cutoff.tsv', sep='\t',
-                                                                                     index=False)
+                   'n_minima_evaluable': n_minima,
+                   **domain_columns(spans(minima[minima.boundary_strength >= c]) if not crane else None, why),
+                   'window_bp': window, 'evaluable_mb': span} for c, n in at.items()],
+                 columns=cols).to_csv(out / 'by_cutoff.tsv', sep='\t', index=False)
     rows = []
     for c, part in track.groupby('chrom', sort=False):
         r, e, s = count(part)

@@ -3,7 +3,8 @@ become boundaries by the gap rule (ends for nested domains), the insulation rows
 every consensus boundary carries both conditions' local dips and the maps it was selected on, the specific boundaries are
 split by the other condition's dip against the own (lost, weakened, kept), and the held-out check reads one replicate's
 one-type calls on the other replicate (a call only one replicate makes has no dip there to read). A call table that
-names the chromosomes otherwise than the tracks ('1' and 'chr1') is read under the tracks' names."""
+names the chromosomes otherwise than the tracks ('1' and 'chr1') is read under the tracks' names. DI-HMM gaps are
+matched as regions, the tolerance counted once (a one-bin region reads as a position)."""
 import sys
 from pathlib import Path
 
@@ -107,6 +108,37 @@ for col in ('n_A', 'n_B', 'matched_A_in_B', 'only_A', 'only_A_none', 'only_A_los
 ret = result_table(job(root / 'ret', 'boundary_retention.py', {'tracks': tracks, 'calls': calls},
                        parameters('boundary_retention', null_draws=10, window=3 * BIN)), 'pairs')
 assert set(ret.caller) == {'insulation', 'dihmm_domains'} and len(ret) == 24
+
+# DI-HMM gaps are regions (Dixon et al. 2012 SI p. 9): matched when the space between two regions is within the
+# tolerance, counted once. A's wide gap (bins 20-29, midpoint 25; A2's 21-29) and B's one-bin gap at 31 are 2 bins
+# apart: matched (their midpoints are 6.5 bins apart: not). A's gap at bin 40 and B's at 43 are 3 bins apart: not
+# matched (widening both regions by the tolerance would match them). The insulation rows do not move.
+WIDE = {'A1': [(2000, 20000), (30000, 40000), (41000, 55000)], 'A2': [(2000, 21000), (30000, 40000), (41000, 55000)],
+        'B1': [(2000, 31000), (32000, 43000), (44000, 55000)], 'B2': [(2000, 31000), (32000, 43000), (44000, 55000)]}
+wide = []
+for c in calls:
+    out = root / 'wide' / 'jobs' / 'dihmm_domains' / f'{c["label"]}-0000' / 'out'
+    out.mkdir(parents=True)
+    pd.DataFrame(WIDE[c['label']], columns=['start', 'end']).assign(chrom='chr1')[['chrom', 'start', 'end']].to_csv(
+        out / 'domains.tsv', sep='\t', index=False)
+    wide.append({**c, 'path': str(out / 'domains.tsv')})
+wide_result = job(root / 'wide-run', 'boundary_consensus.py', {'tracks': tracks, 'calls': wide}, p)
+wr = result_table(wide_result, 'pairs').set_index('caller')
+w = wr.loc['dihmm_domains']
+assert (w.n_A, w.n_B, w.matched_A_in_B, w.matched_B_in_A, w.only_A, w.only_B) == (2, 2, 1, 1, 1, 1), w
+for col in ('n_A', 'n_B', 'matched_A_in_B', 'only_A', 'only_B', 'only_A_partial', 'only_A_none'):
+    assert wr.loc['insulation'][col] == alone.iloc[0][col], col
+wb = result_table(wide_result, 'boundaries')
+wb = wb[wb.caller.eq('dihmm_domains')].set_index(['condition', 'start'])
+# the consensus boundary at the median position of its calls, its region from the median first to the median last bin
+assert (wb.loc[('A', 25000)].first_bin, wb.loc[('A', 25000)].last_bin) == (20000, 29000), wb
+assert (wb.loc[('B', 31000)].first_bin, wb.loc[('B', 31000)].last_bin) == (31000, 31000), wb
+nl = result_table(wide_result, 'null').set_index(['caller', 'condition'])
+assert np.isclose(nl.loc[('dihmm_domains', 'A')].observed, w.share_A_in_B), (nl, w)  # the null reads the same rule
+rw = result_table(job(root / 'wide-ret', 'boundary_retention.py', {'tracks': tracks, 'calls': wide},
+                      parameters('boundary_retention', null_draws=10, window=3 * BIN)), 'pairs')
+rw = rw[rw.caller.eq('dihmm_domains')].set_index(['sample_a', 'sample_b'])
+assert rw.loc[('A1', 'B1')].n_retained_in_b == 1 and rw.loc[('A1', 'A2')].n_retained_in_b == 2, rw
 
 nested, rule = domain_boundaries(pd.DataFrame({'chrom': 'chr1', 'start': [0, 10], 'end': [100, 50]}), 'auto', 400000)
 assert rule == 'ends' and sorted(nested.position) == [0, 10, 50, 100]

@@ -21,7 +21,9 @@ Units unknown (no design and no unit with the tracks): every sample is its own u
 (counting replicate libraries of one unit as independent would overstate the evidence); effects and directions are
 still given.
 
-Outputs: boundaries.tsv (one row per boundary and contrast), depth.tsv (one row per boundary: every sample's depth),
+Outputs: boundaries.tsv (one row per boundary and contrast, with reference_mean: the reference condition's depth there,
+the mean the effect is taken from: the unit means of the reference, or with registered pairs the paired controls
+averaged per unit, so a reading given the starting value (feature_association baseline_column) has it), depth.tsv (one row per boundary: every sample's depth),
 summary.tsv (one row per contrast: n boundaries tested, how many have q <= alpha, n with a p, the floor, median effect)."""
 import json
 
@@ -113,8 +115,11 @@ def main():
                 for s, c, u in pairs:
                     diffs.setdefault(u, []).append(v[s] - v[c])
                 d = np.array([np.mean(x) for x in diffs.values()])
+                base = {}                 # the paired controls' depth, averaged per unit as the differences are
+                for s, c, u in pairs:
+                    base.setdefault(u, []).append(v[c])
                 row.update(design='paired', n_units=len(d), effect=float(d.mean()), n_up=int((d > 0).sum()),
-                           n_down=int((d < 0).sum()))
+                           n_down=int((d < 0).sum()), reference_mean=float(np.mean([np.mean(x) for x in base.values()])))
                 r = None
                 if len(d) >= min_units:
                     try:
@@ -132,6 +137,7 @@ def main():
                 d = cv - rv.mean() if rv.size else np.array([])
                 row.update(design='unpaired', n_ref_units=len(rv), n_units=len(cv),
                            effect=float(cv.mean() - rv.mean()) if rv.size and cv.size else np.nan,
+                           reference_mean=float(rv.mean()) if rv.size else np.nan,
                            n_up=int((d > 0).sum()), n_down=int((d < 0).sum()))
                 r = None
                 if have_design and min(len(rv), len(cv)) >= min_units:

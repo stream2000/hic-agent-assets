@@ -9,20 +9,28 @@ condition can evaluate from one it cannot. The boundaries compared can come from
 - an insulation_track table (its evaluable calls, the default caller).
 
 Domain tables give boundaries by one of two rules:
-- gaps: one boundary per gap of at most max_gap_bp between consecutive domains of a chromosome, at the gap's midpoint
-  (two touching domains give their shared coordinate; a chromosome end is no boundary). This is Dixon et al. 2012
-  Supplementary Information p. 9 for DI-HMM domains
-  (max_gap_bp 400 kb), the same rule as dihmm_domains' gap_boundaries table.
-- ends: every domain start and end. Nested domains (Arrowhead) have no gaps between consecutive domains, so `auto`
-  takes ends when the domains of a chromosome overlap and gaps otherwise.
-Positions are placed on the tracks' bin grid (start of the bin that holds them)."""
+- gaps: one boundary per gap of at most max_gap_bp between consecutive domains of a chromosome (a chromosome end is no
+  boundary). Dixon et al. 2012 Supplementary Information p. 9 for DI-HMM domains (max_gap_bp 400 kb): the region
+  between two domains is the boundary, an interval (most under 50 kb; two touching domains give a region of no width at
+  their shared coordinate). The boundary keeps its region (region_start, region_end: the end of the domain before, the
+  start of the one after) and is placed at the region's midpoint, the position dihmm_domains' gap_boundaries table and
+  Dixon's own archived files give and the one their average profiles take (SI p. 13). Matching reads the region (Dixon
+  compares boundary regions between cell types and species, SI p. 13); the dip and the evaluable bin read the position.
+- ends: every domain start and end, each a region of no width. Nested domains (Arrowhead) have no gaps between
+  consecutive domains, so `auto` takes ends when the domains of a chromosome overlap and gaps otherwise.
+Positions are placed on the tracks' bin grid (start of the bin that holds them); a region covers the bins from the one
+holding its start to the one holding its last base (first_bin, last_bin; a region of no width, and a call given as a
+position, the one bin holding it)."""
 import math
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 COORDS = ['chrom', 'start', 'end']
 RULES = ('auto', 'gaps', 'ends')
+REGION = ['region_start', 'region_end']         # a boundary region in bp (a domain caller's gap)
+BINS = ['first_bin', 'last_bin']                # the region on the bin grid: starts of its first and last bin
 
 
 def caller_of(path):
@@ -52,15 +60,16 @@ def domain_boundaries(domains, rule, max_gap_bp):
     rows = []
     if rule == 'ends':
         ends = pd.concat([domains[['chrom', 'start']], domains[['chrom', 'end']].rename(columns={'end': 'start'})])
-        rows = list(ends.itertuples(index=False, name=None))
+        rows = [(c, x, x, x) for c, x in ends.itertuples(index=False, name=None)]
     else:
         for chrom, g in domains.sort_values(['chrom', 'start'], kind='stable').groupby('chrom', sort=False):
             starts, ends = g.start.to_numpy(), g.end.to_numpy()
             for before, after in zip(ends[:-1], starts[1:]):
                 gap = int(after) - int(before)
                 if 0 <= gap <= int(max_gap_bp):
-                    rows.append((chrom, int(before) + gap // 2))
-    return pd.DataFrame(rows, columns=['chrom', 'position']).astype({'chrom': str, 'position': 'int64'}), rule
+                    rows.append((chrom, int(before) + gap // 2, int(before), int(after)))
+    return pd.DataFrame(rows, columns=['chrom', 'position'] + REGION).astype(
+        {'chrom': str, 'position': 'int64', 'region_start': 'int64', 'region_end': 'int64'}), rule
 
 
 def read_calls(path, rule='auto', max_gap_bp=400000):
@@ -79,8 +88,8 @@ def read_calls(path, rule='auto', max_gap_bp=400000):
         return frame[['chrom', 'position']].astype({'position': 'int64'}), 'positions (position column)'
     if {'start', 'end'} <= cols:
         pos, used = domain_boundaries(frame[COORDS], rule, max_gap_bp)
-        how = (f'domain gaps of at most {int(max_gap_bp)} bp, one boundary at each gap midpoint' if used == 'gaps'
-               else 'every domain start and end')
+        how = (f'domain gaps of at most {int(max_gap_bp)} bp, one boundary region per gap, placed at its midpoint'
+               if used == 'gaps' else 'every domain start and end')
         return pos, f'{how} (calls_rule {rule}' + (f' -> {used})' if rule == 'auto' else ')')
     if 'start' in cols:
         return frame[['chrom', 'start']].rename(columns={'start': 'position'}).astype({'position': 'int64'}), \
@@ -92,7 +101,10 @@ def read_calls(path, rule='auto', max_gap_bp=400000):
 def on_grid(positions, size, chroms=None, snap=True):
     """(calls as chrom/start/end, number dropped because their chromosome is not in `chroms`). snap: start = the start
     of the bin that holds the position, end = start + size; otherwise start = the position, end = position + 1 (the
-    consensus clusters DI-HMM positions as they are and places each consensus boundary on the grid afterwards)."""
+    consensus clusters DI-HMM positions as they are and places each consensus boundary on the grid afterwards). Calls
+    that carry a region (region_start, region_end: a domain caller's gap) keep it on the grid as first_bin and last_bin,
+    the starts of the bins holding its start and its last base (a region of no width: the bin holding it); matching
+    reads it (_boundary.match_counts)."""
     pos = positions.copy()
     pos['chrom'] = pos.chrom.astype(str)
     dropped = 0
@@ -100,10 +112,16 @@ def on_grid(positions, size, chroms=None, snap=True):
         keep = pos.chrom.isin(set(chroms))
         dropped = int((~keep).sum())
         pos = pos[keep]
-    start = (pos.position.astype('int64') // int(size)) * int(size) if snap else pos.position.astype('int64')
-    end = start + (int(size) if snap else 1)
+    size = int(size)
+    start = (pos.position.astype('int64') // size) * size if snap else pos.position.astype('int64')
+    end = start + (size if snap else 1)
     out = pd.DataFrame({'chrom': pos.chrom.to_numpy(), 'start': start.to_numpy(), 'end': end.to_numpy()})
-    return out.drop_duplicates().sort_values(['chrom', 'start'], kind='stable').reset_index(drop=True), dropped
+    if set(REGION) <= set(pos.columns):
+        lo, hi = pos.region_start.astype('int64').to_numpy(), pos.region_end.astype('int64').to_numpy()
+        out['first_bin'] = lo // size * size
+        out['last_bin'] = np.maximum(out.first_bin.to_numpy(), np.where(hi > lo, (hi - 1) // size * size, lo // size * size))
+    out = out.drop_duplicates(COORDS)
+    return out.sort_values(['chrom', 'start'], kind='stable').reset_index(drop=True), dropped
 
 
 def entries(spec):
@@ -132,7 +150,8 @@ def as_positions(spec, size, rule='auto', max_gap_bp=400000):
     pos, how = read_calls(spec, rule, max_gap_bp)
     grid, _ = on_grid(pos, size)
     who = caller or 'given table'
-    return grid, f'{who} calls of {label or spec}: {how}'
+    # a fixed set is read at one bin per boundary (the dip, the evaluable bin): the position, a gap at its midpoint
+    return grid[COORDS], f'{who} calls of {label or spec}: {how}'
 
 
 def window_on_grid(window_bp, size):

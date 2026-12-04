@@ -10,7 +10,8 @@ Functions:
                          measures: the cis expected (equal to cooltools expected_cis) and the O/E sums and pixel counts
                          of domain blocks (equal to the dense region matrix's)
 - `matched_sums`, `matched`  contacts inside domains and between neighbouring domains at each distance (O/E sums and
-                         pixel pair counts), and the two read at matched distance over a band of distances
+                         pixel pair counts), and the two read at matched distance over a band of distances;
+                         `distance_bands`, `weight`, `weight_median_bp` the bands read and where the weight lies
 - `selection`            the maps a domain set was selected on, against the map a job reads (_selection)
 - `rescaled_block`       the domain block of a coolpup.py rescaled pileup
 - `corner_pairs`         Rao 2014 / Rao 2017 corner rule
@@ -114,7 +115,8 @@ def prepare(job):
              'chromosome_names': renamed or 'as given', 'weight': p['weight'], 'selected_on_from': how}
     notes = []
     if dropped:
-        notes.append(f'{dropped} given domains cross a view region boundary (a centromere with view arms) and are left out')
+        notes.append(f'{dropped} given domains cross a view region boundary (a centromere with view arms) and are left '
+                     'out; view=chrom reads them on whole chromosomes')
     return clr, used, dom, view, facts, notes
 
 
@@ -307,10 +309,47 @@ def add_sums(total, part):
     return out
 
 
-# bands of distance the two halves are read in (bp, [low, high)); the last row reads every distance
-BANDS = (('0-200kb', 0, 200_000), ('200-500kb', 200_000, 500_000), ('500kb-1Mb', 500_000, 1_000_000),
-         ('1-2Mb', 1_000_000, 2_000_000), ('≥2Mb', 2_000_000, np.inf))   # the last band has no upper end
+# bands of distance the two halves are read in (bp, [low, high)): fixed below 2 Mb, then doubling (2-4 Mb, 4-8 Mb, ...)
+# up to the band holding the longest distance with a pixel pair of either kind (distance_bands); the row `all` reads
+# every distance
+SHORT_BANDS = (('0-200kb', 0, 200_000), ('200-500kb', 200_000, 500_000), ('500kb-1Mb', 500_000, 1_000_000),
+               ('1-2Mb', 1_000_000, 2_000_000))
 ALL = 'all'
+
+
+def distance_bands(sums, size):
+    """The bands of distance of these sums: SHORT_BANDS, then [2^k, 2^(k+1)) Mb from 2 Mb while the band's low end
+    is at or below the longest distance with a pixel pair inside or between (none past it: a band with no pixel pair
+    of either kind is not written). Domains far longer than 2 Mb (a chromosome cut in two at one position) put most of
+    the main reading's weight in these bands; without them one open band would hide where in distance it lies."""
+    out = list(SHORT_BANDS)
+    if sums is None or not len(sums[1]):
+        return out
+    has = np.flatnonzero((np.asarray(sums[1]) > 0) | (np.asarray(sums[3]) > 0))
+    longest = int(has[-1]) * size if has.size else -1
+    low = 2_000_000
+    while low <= longest:
+        out.append((f'{low // 1_000_000}-{2 * low // 1_000_000}Mb', low, 2 * low))
+        low *= 2
+    return out
+
+
+def weight(sums, size, low=0, high=np.inf):
+    """The main reading's weight over the distances in [low, high) bp: the sum of the smaller of the two pixel pair
+    counts (inside, between) at each distance, as matched weighs them."""
+    _, Wn, _, Bn = sums
+    dist = np.arange(len(Wn)) * size
+    return float(np.minimum(Wn, Bn)[(dist >= low) & (dist < high)].sum())
+
+
+def weight_median_bp(sums, size):
+    """The distance (bp) at or beyond which half of the main reading's weight lies (NaN with no weight)."""
+    _, Wn, _, Bn = sums
+    w = np.minimum(Wn, Bn)
+    if not w.sum():
+        return np.nan
+    tail = np.cumsum(w[::-1])[::-1]                       # weight at this distance and beyond
+    return float(np.flatnonzero(tail >= w.sum() / 2)[-1] * size)
 
 
 def matched(sums, size, low=0, high=np.inf):

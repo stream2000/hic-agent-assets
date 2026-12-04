@@ -70,6 +70,28 @@
      2.0
     ]
    ]
+  },
+  {
+   "at": 0.4,
+   "base": "median_domain_kb",
+   "differs_by": "shared_cutoff (the values in by_cutoff.tsv, column shared_cutoff)",
+   "name": "median_domain_kb across shared_cutoff",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job",
+     10.0
+    ],
+    [
+     "job=job",
+     15.0
+    ],
+    [
+     "job=job",
+     20.0
+    ]
+   ]
   }
  ]
 }

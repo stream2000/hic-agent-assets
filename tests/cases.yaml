@@ -90,6 +90,36 @@
     - {label: B1, group: B, path: '@data/boundary_callers/work/jobs/dihmm_domains/B1-0000/out/domains.tsv'}
     - {label: B2, group: B, path: '@data/boundary_callers/work/jobs/dihmm_domains/B2-0000/out/domains.tsv'}
   reference: references/check_boundary_callers.py
+- id: boundary_callers/wide
+  measure: boundary_consensus_retention
+  params: {null_draws: 20, window: 3000}
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_callers/A1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/A2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/B2.tsv'}
+    calls:
+    - {label: A1, group: A, path: '@data/boundary_callers/wide/jobs/dihmm_domains/A1-0000/out/domains.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/wide/jobs/dihmm_domains/A2-0000/out/domains.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/wide/jobs/dihmm_domains/B1-0000/out/domains.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/wide/jobs/dihmm_domains/B2-0000/out/domains.tsv'}
+  reference: references/check_boundary_callers.py
+- id: boundary_callers/wide-ret
+  measure: boundary_retention
+  params: {null_draws: 10, window: 3000}
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_callers/A1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/A2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/B2.tsv'}
+    calls:
+    - {label: A1, group: A, path: '@data/boundary_callers/wide/jobs/dihmm_domains/A1-0000/out/domains.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/wide/jobs/dihmm_domains/A2-0000/out/domains.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/wide/jobs/dihmm_domains/B1-0000/out/domains.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/wide/jobs/dihmm_domains/B2-0000/out/domains.tsv'}
+  reference: references/check_boundary_callers.py
 - id: boundary_callers/wrong
   measure: boundary_consensus_retention
   inputs:
@@ -639,6 +669,12 @@
   measure: domain_strength
   params: {resolution: 50000, chroms: [chr1], view: chrom}
   inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_domains.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/bands-arms
+  measure: domain_strength
+  params: {resolution: 50000, chroms: [chr1]}
+  inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_domains.tsv'}
+  references: {arms: '@data/domain_block_oe/bands_arms.tsv'}
   reference: references/check_domain_block_oe.py
 - id: domain_block_oe/from-boundaries
   measure: domain_strength
@@ -1891,6 +1927,11 @@
 - id: boundary_readings/count
   measure: boundary_count_change
   params: {window: 3000, shared_cutoff: 0.4}
+  inputs: {track: '@data/boundary_readings/count.tsv'}
+  reference: references/check_boundary_readings.py
+- id: boundary_readings/count-no-domain
+  measure: boundary_count_change
+  params: {window: 3000, shared_cutoff: 0.5}
   inputs: {track: '@data/boundary_readings/count.tsv'}
   reference: references/check_boundary_readings.py
 - id: boundary_readings/depth

@@ -3,7 +3,9 @@ calls within the tolerance, beside the share expected when A's calls are moved a
 
 Inputs: tracks ([{label, path, group}] insulation_track tables, one window and resolution); optional calls (the same
 samples' calls of another registered caller, e.g. dihmm_domains; read by _boundary_calls, placed on the tracks' bin
-grid, every call evaluable), compared the same way beside the insulation calls (one block of rows per caller).
+grid, every call evaluable), compared the same way beside the insulation calls (one block of rows per caller). A domain
+caller's gaps are regions: two are within the tolerance when the space between them is (_boundary.match_counts), in
+the match and in the circular-shift null alike.
 Params: tolerance_bins, null_draws, null_seed, calls_rule, max_gap_bp, caller_name.
 
 Outputs: pairs.tsv (one row per caller and ordered pair: caller, sample_a, sample_b, condition_a, condition_b, kind (within_condition |
@@ -67,7 +69,8 @@ def main():
     facts = {'window_bp': window, 'bin_size': size, 'tolerance_bp': tol, 'samples': list(tracks),
              'seconds': timer.seconds(),
              'definition': 'n_retained_in_b: evaluable calls of A with an evaluable call of B whose start lies within '
-                           f'{tol} bp (inclusive); denominator: A\'s evaluable calls. Null: A\'s calls moved along each '
+                           f'{tol} bp (inclusive; a domain caller\'s gap regions: the space between the two regions); '
+                           'denominator: A\'s evaluable calls. Null: A\'s calls moved along each '
                            'chromosome by one random offset (circular shift, regioneR), the same share counted; '
                            'p_above_null = (1 + draws >= observed) / (1 + draws)'}
     notes += [f'{caller} {s}: no evaluable boundary calls' for caller, sets in callers.items() for s, c in sets.items()

@@ -58,10 +58,6 @@
      ""
     ],
     [
-     "job=job,band=\u22652Mb",
-     ""
-    ],
-    [
      "job=job,band=all",
      0.9983288824409534
     ]
@@ -92,10 +88,6 @@
      ""
     ],
     [
-     "job=job,band=\u22652Mb",
-     ""
-    ],
-    [
      "job=job,band=all",
      ""
     ]
@@ -123,10 +115,6 @@
     ],
     [
      "job=job,band=1-2Mb",
-     ""
-    ],
-    [
-     "job=job,band=\u22652Mb",
      ""
     ],
     [

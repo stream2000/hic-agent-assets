@@ -307,6 +307,17 @@ assert list(by_cut.n_boundaries_shared_cutoff) == [5, 3, 2] and (by_cut.n_minima
 assert (root / 'count' / 'out' / 'by_cutoff.tsv').read_text().splitlines()[1].startswith('0.2\t5\t'), 'cutoff digits'
 # the domains at the shared cutoff: the evaluable minima at or above 0.4 are 10, 20 and 40 (spans 10 and 20 bins)
 assert c.n_domains == 2 and np.isclose(c.median_domain_kb, 15 * BIN / 1e3) and c.domains_from == 'shared_cutoff 0.4', c
+# the domains at each cutoff the call passed: 0.2 keeps 10, 20, 30, 40, 48 (spans 10, 10, 10, 8 bins), 0.4 keeps 10, 20,
+# 40 (10, 20: the row of counts.tsv), 0.8 keeps 20, 40 (one span of 20 bins)
+assert list(by_cut.n_domains) == [4, 2, 1] and np.allclose(by_cut.median_domain_kb, [10 * BIN / 1e3, 15 * BIN / 1e3,
+                                                                                    20 * BIN / 1e3]), by_cut
+assert by_cut.median_domain_kb_why_empty.isna().all() and c.median_domain_kb_why_empty != c.median_domain_kb_why_empty, c
+# a cutoff no two boundaries of a chromosome clear: no domain, the size empty with the reason (0.25 keeps 10, 20, 30,
+# 40, 48; 0.5 keeps 20 and 40; 1.0 only 40)
+one = result_table(job(root / 'count-one', 'boundary_count.py', {'track': str(root / 'count.tsv')},
+                       parameters('boundary_count_change', window=W * BIN, shared_cutoff=0.5)), 'by_cutoff')
+assert list(one.n_domains) == [4, 1, 0] and np.isnan(one.median_domain_kb.iloc[2]), one
+assert one.median_domain_kb_why_empty.iloc[2].startswith('no chromosome has two boundaries'), one
 none = job(root / 'count-none', 'boundary_count.py', {'track': str(root / 'count.tsv')},
            parameters('boundary_count_change', window=W * BIN))
 c = result_table(none, 'counts').iloc[0]
@@ -331,6 +342,7 @@ assert c.n_boundaries_shared_cutoff_why_empty.startswith('the track was called b
 assert list(by_cut.shared_cutoff) == [0.05, 0.1, 0.2] and by_cut.n_boundaries_shared_cutoff.isna().all(), by_cut
 assert by_cut.n_boundaries_shared_cutoff_why_empty.str.startswith('the track was called by crane_delta').all(), by_cut
 assert c.n_called_raw == 5 and c.n_called_evaluable == 4 and c.n_domains == 4, c        # own calls, own domains
+assert by_cut.n_domains.isna().all() and by_cut.median_domain_kb_why_empty.str.startswith('the track was called').all()
 print('ok')
 
 # --- the floor sentence: conditions whose local dips differ by less than their floors do are named
