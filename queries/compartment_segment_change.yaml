@@ -2,7 +2,7 @@ name: compartment_segment_change
 title: Whether a compartment change sits in A and B segment centres or at their edges, between two conditions, on held-out halves
 keywords: [compartments]
 question: 'Whether a change between two conditions sits in the interiors of A and B compartment segments or at their edges (centre against edge per class), with the segments drawn on one half of the reads and read on the other.'
-not_for: 'Which bins switch between A and B, or segregation strength (compartment_comparison); whether objects sit at A/B edges (compartment_edge_proximity).'
+not_for: 'Which bins switch between A and B, or segregation strength (compartment_comparison); whether objects sit at A/B edges (compartment_edge_proximity); a gain of long-range cis contacts between conditions is a distance-decay reading, not a compartment one (decay_ratio: each map''s cis share per distance band).'
 says: >-
   Splits every sample's reads into two random halves (compartment_split_half). Draws the A and B segments on the map
   pooled over every sample's first half (compartment_baseline, then compartment_segments: runs of one class bounded by

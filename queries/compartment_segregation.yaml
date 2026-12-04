@@ -2,7 +2,7 @@ name: compartment_segregation
 title: A/B compartment segregation compared between conditions (saddle strength, A/B contact ratio, class contacts)
 keywords: [compartments]
 question: 'How strongly A and B segregate in a condition against a reference (saddle strength and A/B contact ratio, on each map''s own classes, on the reference classes and on a map pooled over both conditions), by pair, by chromosome and by distance, and the contact change by class pair.'
-not_for: 'Which bins switch between A and B (compartment_switching; both together: compartment_comparison), subcompartments (subcompartment_profile), or expression and marks by class (expression_by_compartment, signal_by_class).'
+not_for: 'Which bins switch between A and B (compartment_switching; both together: compartment_comparison), subcompartments (subcompartment_profile), or expression and marks by class (expression_by_compartment, signal_by_class); a gain of long-range cis contacts between conditions is a distance-decay reading, not a compartment one (decay_ratio: each map''s cis share per distance band).'
 says: >-
   Compares how segregated A and B are between a condition and a reference condition, per sample and over the
   registered design, and places other conditions against the reference. It reports saddle strength on each map's own

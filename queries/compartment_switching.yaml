@@ -2,7 +2,7 @@ name: compartment_switching
 title: A/B compartment switching between conditions (which bins switch, beyond the samples' own variation)
 keywords: [compartments]
 question: 'Which bins switch between A and B between two conditions (A and B apart), whether more than the samples differ among themselves, which way, and how alike the E1 tracks are; other conditions each placed against the reference.'
-not_for: 'How strongly A and B segregate (compartment_segregation; both together: compartment_comparison), subcompartments (subcompartment_profile), or whether a change sits in segment centres or at their edges (compartment_segment_change).'
+not_for: 'How strongly A and B segregate (compartment_segregation; both together: compartment_comparison), subcompartments (subcompartment_profile), or whether a change sits in segment centres or at their edges (compartment_segment_change); a gain of long-range cis contacts between conditions is a distance-decay reading, not a compartment one (decay_ratio: each map''s cis share per distance band).'
 says: >-
   Compares the A/B sign of each bin between a condition and a reference condition, per sample and over the registered
   design, and places each other condition against the reference on its own (E1 r, kappa, switched share; no order
