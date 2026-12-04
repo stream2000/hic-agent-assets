@@ -133,21 +133,38 @@ def partial_row(contrast, design, ref_u, cond_u, kind, p, strata):
         one_sided = int((~ref_u.stratum.isin(strata)).sum() + (~cond_u.stratum.isin(strata)).sum())
     else:
         labels, one_sided = ([''] * len(ref_u), [''] * len(cond_u)), 0
-    scope = (f"{len(pairs)} registered pairs + {design['unmatched']} unmatched units"
+    scope = (f"{len(pairs)} registered pairs" + (f" + {design['unmatched']} unmatched units" if design['unmatched'] else
+                                                 ' as blocks')
              + (f" within strata ({', '.join(strata)})" if strata else ''))
-    extra = ({'note': f'{one_sided} units sit in a stratum present on one side only; within it they cannot be exchanged, '
-                      'so they do not move the permutation distribution'} if one_sided else {})
+    notes_ = []
+    if one_sided:
+        notes_.append(f'{one_sided} units sit in a stratum present on one side only; within it they cannot be exchanged, '
+                      'so they do not move the permutation distribution')
+    # a pair across strata swaps only with an opposite pair across the same strata: a group all one way stays fixed
+    across = [(labels[0][i], labels[1][j]) for i, j in pairs if labels[0][i] != labels[1][j]]
+    if across:
+        ways = defaultdict(lambda: [0, 0])
+        for a, b in across:
+            ways[tuple(sorted((a, b)))][a < b] += 1
+        fixed = sum(n for k in ways.values() for n in k if not min(k))
+        notes_.append(f'{len(across)} registered pair(s) across strata swap only with an opposite pair across the same '
+                      f'strata (the stratum counts of each side kept); {fixed} of them cannot swap and stay fixed')
+    extra = {'note': '; '.join(notes_)} if notes_ else {}
     try:
         res = st.partially_paired_permutation(ref_u.value.to_numpy(float), cond_u.value.to_numpy(float), pairs,
                                               strata=labels, unit='units', effect_kind=kind,
                                               seed=int(p.get('seed', 0)))
     except ValueError as exc:
         return _row(contrast, scope, 'restricted permutation (pairs as blocks)', error=str(exc), **extra)
-    res = {**res, 'effect_kind': kind}
+    # n as the effect reads it: the units in the strata both sides hold
+    read = (int(ref_u.stratum.isin(strata).sum()), int(cond_u.stratum.isin(strata).sum())) if strata else \
+        (len(ref_u), len(cond_u))
+    res = {**res, 'effect_kind': kind, 'n': {'reference': read[0], 'condition': read[1]}}
     if res.get('p') is None:
         return _row(contrast, scope, 'no test (one unit a side)', res, **extra)
     return _row(contrast, scope, 'restricted permutation: pairs as blocks, unmatched units within stratum', res,
-                n_matched_pairs=len(pairs), n_unmatched_units=design['unmatched'], **extra)
+                n_matched_pairs=len(pairs), n_unmatched_units=design['unmatched'],
+                n_assignments=res.get('n_assignments'), **extra)
 
 
 def pair_row(contrast, pairs, by_sample, unit_of, kind, units_design, scope_tail='', **extra):
@@ -588,10 +605,12 @@ def main():
                              f'{", ".join(across)} (one unit each; placed in one {field} it would follow the order of '
                              f'the rows, in both it would count a technical repeat as a unit)'} if across else {})
         unpaired_primary = paired_primary = None
-        # the pairs within one stratum as blocks, every other unit (a pair across strata included) free within its
-        # stratum; the units across strata stay out as in every stratified test
-        design = pair_design(within_one, unit_of, ref_t, cond_t)
-        if design['kind'] == 'mixed':
+        # every registered pair a block (the units across strata stay out, as in every stratified test). No pair
+        # across strata: pairs and unmatched units by restricted permutation, every unit paired by the sign-flip below.
+        # A pair across strata: the restricted permutation for both, its statistic the within-stratum difference and
+        # the pairs across only swapped as the stratum counts of each side allow (_stats._cross_stratum_swaps)
+        design = pair_design(pairs, unit_of, ref_t, cond_t)
+        if design['kind'] == 'mixed' or (crossing and design['kind'] == 'paired'):
             rows.append(partial_row(contrast, design, ref_t, cond_t, kind, p, strata))
             paired_primary = len(rows) - 1
         if len(strata) >= 2:
@@ -663,11 +682,8 @@ def main():
                 rows.append(_row(contrast, 'all units', 'no test (one unit a side)', st.describe_small(r, c, effect_kind=kind)))
         if crossing and within_one:
             # the pairs within one stratum: the paired test that controls it (primary when it is a test)
-            row = pair_row(contrast, within_one, by_sample, unit_of, kind, design,
-                           scope_tail=f' within one {field}')
-            rows.append(row)
-            if row.get('p') is not None and design['kind'] == 'paired':
-                paired_primary = len(rows) - 1   # every unit in a pair within one stratum
+            rows.append(pair_row(contrast, within_one, by_sample, unit_of, kind, design,
+                                 scope_tail=f' within one {field}'))
         if pairs:
             extra = ({'design': 'all_pairs',
                       'differs_by': f'pairs with their two libraries in different {field} values (the pairs within one {field} only, or every pair)'}

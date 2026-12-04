@@ -248,32 +248,37 @@ with patch.object(api, 'run_job', in_current_image):
     assert not [x for x in r.rows if str(x.get('primary')).lower() == 'true'], r.rows
     assert [x for x in r.problems if x['object'] == 'batch and condition'], r.problems
 
-    # registered pairs control the batch only when both libraries lie in one. Every K library in B2 at 90; two controls
-    # in B2 at 100, six in B1 at 0: the primary takes the two pairs within B2 (-10 each) as blocks and every other unit
-    # as free within its batch (none to exchange with: p 1/2); all eight pairs (+65, exact p 1/32 two-sided) beside it,
-    # not primary; in either order of the rows
+    # pairs across batches: every pair a block, the effect the within-batch difference, a pair across swapped only as
+    # the batch counts of each side allow. Every K library in B2 at 90; two controls in B2 at 100, six in B1 at 0: the
+    # six across all run B1 -> B2, so they stay fixed; the two within B2 flip: 4 assignments, -10, p 1/2, read 2 vs 8
+    # (the units in B2). The sign-flip on the two within B2 and on all eight (+65, exact p 1/32) beside it; in either
+    # order of the rows
     cross = {**{f'w{i}': ('W', f'w{i}', 'B2' if i < 2 else 'B1') for i in range(8)},
              **{f'k{i}': ('K', f'k{i}', 'B2', f'w{i}') for i in range(8)}}
     cv = {**{f'w{i}': 100.0 if i < 2 else 0.0 for i in range(8)}, **{f'k{i}': 90.0 for i in range(8)}}
     for order in (1, -1):
         r = api.compare(cv, design(f'cross{order}', cross, order), reference='W')
         row = primary(r)
-        assert row['design'] == 'pairs_blocks' and row['n_matched_pairs'] == '2', row
+        assert row['design'] == 'pairs_blocks' and row['n_matched_pairs'] == '8' and row['n_assignments'] == '4', row
         assert close(row['effect'], -10) and close(row['p'], 1 / 2), row
+        assert (row['n_reference'], row['n_condition']) == ('2', '8') and '6 of them cannot swap' in row['note'], row
         (within,) = rows_of(r, 'pairs')
         assert close(within['effect'], -10) and str(within['primary']).lower() == 'false', within
         (every,) = rows_of(r, 'all_pairs')
         assert close(every['effect'], 65) and close(every['p'], 1 / 32) and every.get('q_bh') in ('', None), every
         assert every['differs_by'].startswith('pairs with their two libraries in different batch values'), every
         assert r.design['batches']['K vs W']['pairs_across'] == 6, r.design
-    # the same with no condition effect and B1 1.0 lower (six pairs, three across): the three pairs within B2 decide
-    # (+0.013, p 3/4), not the six (+0.51, one-sided p 3/64) that read the batch
+    # the same with no condition effect and B1 1.0 lower (six pairs, three across and fixed): the three within B2 flip,
+    # 8 assignments (+0.013, p 3/4, read 3 vs 6), not the six-pair sign-flip (+0.51, one-sided p 3/64) that reads the
+    # batch
     null = {**{f'w{i}': ('WT', f'd{i}', 'B1' if i < 4 else 'B2') for i in range(1, 7)},
             **{f'k{i}': ('KO', f'd{i}k', 'B2', f'w{i}') for i in range(1, 7)}}
     nv = {'w1': 2.00, 'w2': 2.05, 'w3': 1.97, 'w4': 3.00, 'w5': 3.05, 'w6': 2.97,
           'k1': 3.02, 'k2': 3.02, 'k3': 3.02, 'k4': 3.05, 'k5': 3.02, 'k6': 2.99}
     r = api.compare(nv, design('null_pairs', null), reference='WT')
-    assert primary(r)['design'] == 'pairs_blocks' and close(primary(r)['p'], 3 / 4), primary(r)
+    row = primary(r)
+    assert row['design'] == 'pairs_blocks' and close(row['p'], 3 / 4) and row['n_assignments'] == '8', row
+    assert (row['n_reference'], row['n_condition']) == ('3', '6'), row
     (every,) = rows_of(r, 'all_pairs')
     assert close(every['p_greater'], 3 / 64) and str(every['primary']).lower() == 'false', every
 
