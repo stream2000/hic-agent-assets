@@ -1,16 +1,15 @@
 """HiCCUPS calling nothing is zero loops, not a failure; a tool failure or a missing list still raises.
 _hiccups.call with the tool replaced: (1) exit 0 and an empty merged_loops.bedpe (Juicer writes 0 bytes when no loop
 passes; its log says '0 features written') -> no rows; (2) exit 1 -> RuntimeError; (3) exit 0 and no file ->
-RuntimeError. loop_calls.read_registered reads an empty registered merged_loops.bedpe as an empty BEDPE table, and
-loop_calls' own summary writer gives n_loops 0 with the length statistics empty. A measure reading an empty list
-refuses saying it holds no loop."""
+RuntimeError. loop_calls' own summary writer gives n_loops 0 with the length statistics empty. A measure reading an
+empty list refuses saying it holds no loop."""
 import sys
 from pathlib import Path
 
 import _fixture  # noqa: F401  (puts recipes/ on the path)
 import _hiccups
-import loop_calls
-import numpy as np
+import _loops
+import pandas as pd
 
 root = Path(sys.argv[1])
 
@@ -49,22 +48,13 @@ try:
 except RuntimeError as e:
     assert 'wrote no merged_loops.bedpe' in str(e), e
 
-# a registered empty list (the same Juicer file kept as a registered loop list)
-(root / 'reg').mkdir()
-reg = root / 'reg' / 'merged_loops.bedpe'
-reg.write_text('')
-table, facts = loop_calls.read_registered({'path': str(reg)})
-assert len(table) == 0 and list(table.columns[:6]) == loop_calls.BEDPE, table
-assert facts['caller'].startswith('Juicer HiCCUPS'), facts
-assert table['start1'].dtype == np.int64
-
 # zero loops through the length statistics loop_calls writes
-stats = loop_calls.length_stats(table)
+table = pd.DataFrame(columns=_loops.BEDPE)
+stats = _loops.length_stats(table)
 assert stats['n_loops'] == 0 and all(v != v for k, v in stats.items() if k.startswith('loop_length')), stats
 # a measure reading such a list (loop_strength, loop_anchor_pair_contacts) refuses saying it holds no loop and what to
 # give; a file with rows that do not parse keeps the format message
-import _loops
-for name, text in (('header.tsv', '\t'.join(loop_calls.BEDPE) + '\n'), ('nothing.bedpe', '')):
+for name, text in (('header.tsv', '\t'.join(_loops.BEDPE) + '\n'), ('nothing.bedpe', '')):
     (root / name).write_text(text)
     try:
         _loops.read_bedpe(root / name)

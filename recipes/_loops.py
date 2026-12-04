@@ -28,6 +28,7 @@ import warnings
 from bisect import bisect_left, bisect_right
 from contextlib import contextmanager
 from multiprocessing import get_context
+from pathlib import Path
 
 import cooler
 import cooltools
@@ -41,6 +42,8 @@ _DIST = 'dist'      # cooltools 0.7.0 api.expected._DIST (the diagonal column of
 logging.getLogger().setLevel(logging.WARNING)
 warnings.filterwarnings('ignore', category=FutureWarning)
 
+import _hic
+import _hiccups
 from _hic import balanced_total, name_map, select_chroms
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
@@ -793,11 +796,10 @@ def same_bins(maps):
 
 
 # ------------------------------------------------------------------------------------- loop calls, sets, matching
-# Exact-coordinate deduplication, Juicer CompareLists matching and the length statistics and resolution mix of a
-# loop set. The loop_domains corner rule (Rao 2014) lives in
+# Exact-coordinate deduplication, matching two loop lists (the sum of the anchor widths; Juicer CompareLists' 10 kb
+# for 5 kb calls), the seed rule that unites near calls, and the length statistics and resolution mix of a loop set. The loop_domains corner rule (Rao 2014) lives in
 # _domains.corner_pairs, shared by arrowhead_domains and reference_loops.
 
-JUICER_MATCH_BP = 10000   # Juicer Tools 1.22.01 Feature2D.equals: all four endpoints within 10 kb (CompareLists default)
 PAIR_BLOCK = 2_000_000    # candidate pairs held at once in loop_pairs
 
 
@@ -838,35 +840,55 @@ def resolution_mix(frame):
                          for w in sorted(set(widths))])
 
 
-def match_options(tolerance_bp=None, tolerance_bins=None, bin_size=None):
-    """(tolerance in bp, match_ends). Default: Juicer CompareLists, all four endpoints within 10 kb. A bin tolerance
-    compares the two starts only."""
-    if tolerance_bins is not None:
-        if bin_size is None:
-            raise ValueError('match_tolerance_bins needs the bin size of the calls')
-        return int(tolerance_bins) * int(bin_size), False
-    if tolerance_bp is not None:
-        return int(tolerance_bp), True
-    return JUICER_MATCH_BP, True
+def match_options(tolerance_bp=None):
+    """The matching rule: None (default) = the sum of the two anchor widths, each anchor on its own (loop_pairs); a
+    number = that tolerance in bp at all four ends."""
+    return None if tolerance_bp is None else int(tolerance_bp)
 
 
-def loop_pairs(reference, query, tolerance_bp, match_ends=True):
-    """Index pairs (i of reference, j of query): same chrom1 and chrom2, both starts (and with match_ends both ends)
-    within tolerance_bp (inclusive); rows sorted by (i, j)."""
+def match_text(tolerance_bp):
+    """The rule in words, for facts and Choices."""
+    if tolerance_bp is None:
+        return ('sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, '
+                'both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: '
+                "10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb)")
+    return f'all four ends within {int(tolerance_bp):,} bp (given)'
+
+
+def match_choice(widths, n_lists, unit='loop lists'):
+    """facts.choices.match_tolerance_bp of the default rule: the anchor widths the lists hold and the tolerances they
+    give (the Choices line of a measure that matches loop lists)."""
+    span = (f'{2 * min(widths):,}' + (f'-{2 * max(widths):,}' if len(widths) > 1 else '')) if widths else 'none'
+    shown = ', '.join(f'{w:,}' for w in widths) or 'none'
+    return {'value': 'auto', 'chosen': {f'sum of anchor widths (anchors {shown} bp; tolerance {span} bp)': n_lists},
+            'of': n_lists, 'unit': unit,
+            'means': match_text(None) + '; give match_tolerance_bp=<bp> for one tolerance at all four ends'}
+
+
+def loop_pairs(reference, query, tolerance_bp=None):
+    """Index pairs (i of reference, j of query), rows sorted by (i, j), with `distance` (the largest of the four end
+    offsets): same chrom1 and chrom2 and, by default, both ends of the left anchors within the sum of the two left-anchor
+    widths and both ends of the right anchors within the sum of the two right-anchor widths (inclusive); a number
+    `tolerance_bp`: all four ends within it. The candidates come from a window on start1 at the largest tolerance."""
     codes = [pd.factorize(pd.concat([reference[c], query[c]], ignore_index=True), use_na_sentinel=False)[0]
              for c in ('chrom1', 'chrom2')]
     group = codes[0] * (codes[1].max() + 1 if len(codes[1]) else 1) + codes[1]
     r_group, q_group = group[:len(reference)], group[len(reference):]
-    r_start1, r_start2 = reference.start1.to_numpy(), reference.start2.to_numpy()
-    q_start1, q_start2 = query.start1.to_numpy(), query.start2.to_numpy()
-    ends = [(reference[c].to_numpy(), query[c].to_numpy()) for c in ('end1', 'end2')] if match_ends else ()
+    r = {c: reference[c].to_numpy(np.int64) for c in ('start1', 'end1', 'start2', 'end2')}
+    q = {c: query[c].to_numpy(np.int64) for c in ('start1', 'end1', 'start2', 'end2')}
+    if tolerance_bp is None:
+        r_w = [r['end1'] - r['start1'], r['end2'] - r['start2']]
+        q_w = [q['end1'] - q['start1'], q['end2'] - q['start2']]
+        window = int(r_w[0].max(initial=0) + q_w[0].max(initial=0))
+    else:
+        window = int(tolerance_bp)
     found = []
     for g in np.intersect1d(np.unique(r_group), np.unique(q_group)):
         r_ids, q_ids = np.flatnonzero(r_group == g), np.flatnonzero(q_group == g)
-        q_ids = q_ids[np.argsort(q_start1[q_ids], kind='stable')]
-        sorted_start1 = q_start1[q_ids]
-        low = np.searchsorted(sorted_start1, r_start1[r_ids] - tolerance_bp, side='left')
-        high = np.searchsorted(sorted_start1, r_start1[r_ids] + tolerance_bp, side='right')
+        q_ids = q_ids[np.argsort(q['start1'][q_ids], kind='stable')]
+        sorted_start1 = q['start1'][q_ids]
+        low = np.searchsorted(sorted_start1, r['start1'][r_ids] - window, side='left')
+        high = np.searchsorted(sorted_start1, r['start1'][r_ids] + window, side='right')
         width = high - low
         edge = np.r_[0, np.cumsum(width)]
         cut = np.unique(np.r_[0, np.searchsorted(edge, np.arange(PAIR_BLOCK, edge[-1], PAIR_BLOCK), side='left'),
@@ -878,10 +900,14 @@ def loop_pairs(reference, query, tolerance_bp, match_ends=True):
             i = np.repeat(r_ids[a:b], n)
             offset = np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n) + np.repeat(low[a:b], n)
             j = q_ids[offset]
-            distance = np.maximum(np.abs(r_start1[i] - q_start1[j]), np.abs(r_start2[i] - q_start2[j]))
-            for ref_end, query_end in ends:
-                distance = np.maximum(distance, np.abs(ref_end[i] - query_end[j]))
-            near = distance <= tolerance_bp
+            near = np.ones(len(i), bool)
+            distance = np.zeros(len(i), np.int64)
+            for side, ends in enumerate((('start1', 'end1'), ('start2', 'end2'))):
+                tol = r_w[side][i] + q_w[side][j] if tolerance_bp is None else window
+                for c in ends:
+                    d = np.abs(r[c][i] - q[c][j])
+                    near &= d <= tol
+                    distance = np.maximum(distance, d)
             found.append((i[near], j[near], distance[near]))
     if not found:
         return pd.DataFrame({'i': np.zeros(0, np.int64), 'j': np.zeros(0, np.int64), 'distance': np.zeros(0, np.int64)})
@@ -890,11 +916,36 @@ def loop_pairs(reference, query, tolerance_bp, match_ends=True):
     return pd.DataFrame({'i': i[order].astype(np.int64), 'j': j[order].astype(np.int64), 'distance': distance[order]})
 
 
-def matched_mask(reference, query, tolerance_bp, match_ends=True):
-    """Per loop of reference: some loop of query matches it."""
+def seed_clusters(loops, support, tolerance_bp=None):
+    """Each loop's seed (its row number; a seed is its own): the finest loop first (the smallest sum of its two anchor
+    widths; at equal width the one more sets called, then by coordinate) is a seed and absorbs the loops not yet
+    absorbed that match it under the rule (loop_pairs); then the next loop not yet absorbed. Near calls are not
+    transitive, so a chain of neighbours is not merged into one loop through its middle (Rao 2014 HiCCUPS merges a
+    coarser call into a finer one near it the same way)."""
+    if not len(loops):
+        return np.zeros(0, np.int64)
+    pairs = loop_pairs(loops, loops, tolerance_bp)
+    starts = np.searchsorted(pairs.i.to_numpy(), np.arange(len(loops) + 1))
+    partners = pairs.j.to_numpy()
+    width = (loops.end1 - loops.start1).to_numpy() + (loops.end2 - loops.start2).to_numpy()
+    order = np.lexsort((loops.end2.to_numpy(), loops.start2.to_numpy(), loops.end1.to_numpy(),
+                        loops.start1.to_numpy(), pd.factorize(loops.chrom1.astype(str), sort=True)[0],
+                        -np.asarray(support), width))
+    seed = np.full(len(loops), -1, np.int64)
+    for i in order:
+        if seed[i] >= 0:
+            continue
+        seed[i] = i
+        near = partners[starts[i]:starts[i + 1]]
+        seed[near[seed[near] < 0]] = i
+    return seed
+
+
+def matched_mask(reference, query, tolerance_bp=None):
+    """Per loop of reference: some loop of query matches it (loop_pairs)."""
     if not len(reference) or not len(query):
         return np.zeros(len(reference), dtype=bool)
-    return np.isin(np.arange(len(reference)), loop_pairs(reference, query, tolerance_bp, match_ends)['i'].to_numpy())
+    return np.isin(np.arange(len(reference)), loop_pairs(reference, query, tolerance_bp)['i'].to_numpy())
 
 
 def read_calls(path):
@@ -908,3 +959,140 @@ def read_calls(path):
             frame[c] = frame[c].astype(np.int64)
         return frame
     return read_bedpe(path)
+
+
+# ------------------------------------------------------------------------------------- calling one map
+# loop_calls calls each sample's map, reference_loops each condition's pooled map, with the same function.
+
+# reference_loops calls a pooled map with loop_calls' defaults (its own page sets only caller and resolution); the
+# pooled cooler goes through Juicer pre with SCALE, the route calibrated against the lab's .hic calls (3,840 shared of
+# 3,843 and 3,850 on one 1.67e8 cis library)
+CALL_DEFAULTS = {'hiccups_resolutions': [5000, 10000, 25000], 'normalization': 'SCALE', 'chroms': 'all',
+                 'weight': 'weight', 'view': 'chrom', 'lambda_bin_fdr': 0.1, 'max_loci_separation': 10_000_000,
+                 'clustering_radius': 20_000, 'n_lambda_bins': 40, 'max_nans_tolerated': 1}
+
+DOTS_COLUMNS = ['count', 'la_exp.donut.value', 'la_exp.vertical.value', 'la_exp.horizontal.value',
+                'la_exp.lowleft.value', 'la_exp.donut.qval', 'la_exp.vertical.qval', 'la_exp.horizontal.qval',
+                'la_exp.lowleft.qval', 'region']
+
+
+def hic_normalizations(path, resolution):
+    import hictkpy
+    return list(hictkpy.MultiResFile(str(path))[int(resolution)].avail_normalizations())
+
+
+def drawn_map(uri):
+    """True for a map hicrun drew to equal depth (a map_draw job's drawn.cool; hicrun passes no other marker)."""
+    return '/jobs/map_draw/' in str(uri).split('::')[0]
+
+
+def _hiccups_route(job, p, uri, clr, chroms, work, log, hic=None):
+    tmp = work
+    res = sorted(int(r) for r in p['hiccups_resolutions'])
+    threads = max(1, int(job.get('nproc', 1)))
+    gpu = job.get('backend') == 'cuda'
+    facts = {'caller': 'HiCCUPS', 'tool': f'juicer_tools 1.22.01 hiccups{"" if gpu else " --cpu"} (CustardPy 3.6.1 image)',
+             'resolutions': res, 'threads': threads, 'backend': 'cuda' if gpu else 'cpu',
+             **({'gpu': job.get('gpu')} if gpu else {})}
+    notes = []
+    if hic and drawn_map(uri):
+        # an equal-depth branch: the map is a drawn cooler (map_draw), the .hic is the full-depth file; calling on the
+        # .hic would repeat the full-depth calls under the equal-depth label
+        notes.append('equal-depth branch: called on the drawn cooler (Juicer pre route), not on the full-depth .hic')
+        facts['hic_file_ignored'] = 'equal-depth draw'
+        hic = None
+    norm = p['normalization']
+    if hic:
+        have = hic_normalizations(hic, res[0])
+        if norm == 'auto':
+            norm = 'SCALE' if 'SCALE' in have else 'KR' if 'KR' in have else None
+            if norm is None:
+                raise ValueError(f'the .hic {hic} holds neither SCALE nor KR (it has {have}); give normalization=')
+        elif norm not in have:
+            raise ValueError(f'the .hic {hic} has no {norm} vector (it has {have})')
+        import hictkpy
+        names = list(hictkpy.MultiResFile(str(hic))[res[0]].chromosomes())
+        mapping = name_map(chroms, names)
+        wanted = [mapping[c] for c in chroms if c in mapping] if p['chroms'] not in (None, 'all') else []
+        rows, gaps, more, command = _hiccups.call(hic, tmp / 'hiccups', tmp, res, norm, wanted, threads, log, gpu=gpu)
+        facts.update(input='the sample\'s own .hic', hic=str(hic), normalization=norm, command=command)
+    else:
+        if clr.binsize != res[0]:
+            raise ValueError(f'HiCCUPS on a cooler reads the raw counts of the {res[0]} bp layer (the finest of '
+                             f'hiccups_resolutions); the map is at {clr.binsize} bp: give resolution={res[0]}')
+        norm = 'KR' if norm == 'auto' else norm
+        hic_path, plan, gaps, more = _hiccups.prepare_cooler(uri, tmp, res, norm, log)
+        wanted = chroms if p['chroms'] not in (None, 'all') else []
+        rows, gaps2, more2, command = _hiccups.call(hic_path, tmp / 'hiccups', tmp, res, norm, wanted, threads, log,
+                                                    plan=plan, gpu=gpu)
+        known = {(g['chrom'], g['resolution']) for g in gaps}
+        gaps += [g for g in gaps2 if (g['chrom'], g['resolution']) not in known]
+        more += more2
+        facts.update(input=f'raw cis pixels of the {res[0]} bp cooler layer, Juicer pre -d -k {norm} -r '
+                           f'{",".join(map(str, res))}', normalization=norm, command=command,
+                     java_heap_gb=plan['heap_gb'], java_heap_need_gb=plan['need_gb'], cis_pixels=plan['cis_pixels'])
+        hic_path.unlink()
+    notes += more
+    loops = pd.DataFrame(rows)
+    if not len(loops):
+        loops = pd.DataFrame(columns=BEDPE)
+    for c in ('start1', 'end1', 'start2', 'end2'):
+        loops[c] = loops[c].astype(np.int64)
+    extra = [c for c in loops.columns if c not in BEDPE]
+    for c in extra:
+        loops[c] = pd.to_numeric(loops[c], errors='coerce')
+    if gaps:
+        facts['not_called'] = gaps
+        for g in gaps:
+            notes.append(f'no loops called on {g["chrom"] or "every chromosome"} at {_hiccups.kb(g["resolution"])}: '
+                         f'{g["because"]}')
+    return loops, facts, notes
+
+
+def _dots_route(job, p, clr, chroms):
+    import cooltools
+    view = view_of(clr, chroms, _hic.arms_view(clr, job['references'].get('arms'), chroms, 'arms')
+                   if p['view'] == 'arms' else None)
+    expected = cis_expected(clr, view, p['weight'], nproc=int(job.get('nproc', 1)))
+    view_a, expected_a = aliased(view, expected)
+    raw = cooltools.dots(clr, expected=expected_a, expected_value_col='balanced.avg', clr_weight_name=p['weight'],
+                         view_df=view_a, max_loci_separation=int(p['max_loci_separation']),
+                         max_nans_tolerated=int(p['max_nans_tolerated']), n_lambda_bins=int(p['n_lambda_bins']),
+                         lambda_bin_fdr=float(p['lambda_bin_fdr']), clustering_radius=int(p['clustering_radius']),
+                         nproc=int(job.get('nproc', 1)))
+    raw = raw.loc[raw.chrom1.eq(raw.chrom2) & raw.chrom1.isin(chroms)].reset_index(drop=True)
+    keep = [c for c in DOTS_COLUMNS if c in raw.columns and c != 'region']
+    loops = raw[BEDPE + keep].copy()
+    facts = {'caller': 'cooltools dots', 'tool': f'cooltools {cooltools.__version__} dots', 'resolution': int(clr.binsize),
+             'view': p['view'], 'weight': p['weight'],
+             'expected': 'cooltools expected_cis per region, unsmoothed balanced.avg, masked below the weight\'s ignore_diags',
+             'dots_parameters': {k: p[k] for k in ('lambda_bin_fdr', 'max_loci_separation', 'clustering_radius',
+                                                   'n_lambda_bins', 'max_nans_tolerated')}}
+    return loops, facts, []
+
+
+def call_map(job, p, uri, chroms, work, log, hic=None):
+    """(loops, facts, notes) of one map called by p['caller']: 'hiccups' (Juicer Tools 1.22.01 HiCCUPS, merged
+    5/10/25 kb, _hiccups: on `hic`, the map's own .hic with its stored vector, else on the cooler `uri` through Juicer
+    pre; on the GPU when the job has a CUDA device) or 'dots' (cooltools 0.7.0 dots at the cooler's resolution on its
+    own unsmoothed per-chromosome expected). `work`: a folder of its own for the caller's files. The loops are the cis
+    calls under the map's chromosome names, identical coordinates once. loop_calls calls each sample's map with it,
+    reference_loops each condition's pooled map."""
+    work = Path(work)
+    work.mkdir(parents=True, exist_ok=True)
+    clr = cooler.Cooler(uri)
+    if p['caller'] == 'hiccups':
+        loops, facts, notes = _hiccups_route(job, p, uri, clr, chroms, work, log, hic)
+    elif p['caller'] == 'dots':
+        loops, facts, notes = _dots_route(job, p, clr, chroms)
+    else:
+        raise ValueError(f"caller is 'hiccups' or 'dots', got {p['caller']!r}")
+    loops = loops.loc[loops.chrom1.astype(str).eq(loops.chrom2.astype(str))].reset_index(drop=True)
+    loops, n_unknown, _ = spelled(loops, clr)     # the .hic may spell chromosomes '1' where the map has 'chr1'
+    if n_unknown:
+        notes.append(f'{n_unknown} calls on chromosomes the map does not have were left out')
+    n_called = len(loops)
+    loops = loops.drop_duplicates(BEDPE).reset_index(drop=True)
+    facts.update(n_called=int(n_called), n_duplicate_coordinates=int(n_called - len(loops)),
+                 deduplication='identical BEDPE coordinates count once; nothing else is merged')
+    return loops, facts, notes

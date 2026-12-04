@@ -778,6 +778,7 @@
 # reference_loops: references/check_reference_loops.py
 - id: reference_loops/union
   measure: reference_loops
+  params: {pool: none}
   inputs:
     calls:
     - {label: WT1, path: '@data/reference_loops/wt1.bedpe', group: WT}
@@ -786,13 +787,57 @@
   reference: references/check_reference_loops.py
 - id: reference_loops/specific
   measure: reference_loops
-  params: {set: specific, reference: WT}
+  params: {pool: none, set: specific, reference: WT}
   inputs:
     calls:
     - {label: WT1, path: '@data/reference_loops/wt1.bedpe', group: WT}
     - {label: WT2, path: '@data/reference_loops/wt2.bedpe', group: WT}
     - {label: KO1, path: '@data/reference_loops/ko1.tsv', group: KO}
   reference: references/check_reference_loops.py
+- id: reference_loops/seeds
+  measure: reference_loops
+  params: {pool: none}
+  inputs:
+    calls:
+    - {label: S1, path: '@data/reference_loops/s1.bedpe', group: S1}
+    - {label: S2, path: '@data/reference_loops/s2.bedpe', group: S2}
+    - {label: S3, path: '@data/reference_loops/s3.bedpe', group: S3}
+  reference: references/check_reference_loops.py
+
+# pooled_loops: references/check_pooled_loops.py
+- id: pooled_loops/full_depth
+  measure: reference_loops
+  params: {caller: dots, resolution: 10000}
+  inputs:
+    maps:
+    - {label: WT1, path: '@data/pooled_loops/wt1.cool', group: WT}
+    - {label: WT2, path: '@data/pooled_loops/wt2.cool', group: WT}
+    - {label: KO1, path: '@data/pooled_loops/ko1.cool', group: KO}
+  reference: references/check_pooled_loops.py
+- id: pooled_loops/equal_depth
+  measure: reference_loops
+  params: {caller: dots, resolution: 10000, pool: equal_depth}
+  inputs:
+    maps:
+    - {label: WT1, path: '@data/pooled_loops/wt1.cool', group: WT}
+    - {label: WT2, path: '@data/pooled_loops/wt2.cool', group: WT}
+    - {label: KO1, path: '@data/pooled_loops/ko1.cool', group: KO}
+  reference: references/check_pooled_loops.py
+
+# loop_match: references/check_loop_match.py
+- id: loop_match/sum
+  measure: loop_retention
+  inputs:
+    calls: {B: '@data/loop_match/b.bedpe'}
+    loops: '@data/loop_match/a.bedpe'
+  reference: references/check_loop_match.py
+- id: loop_match/fixed
+  measure: loop_retention
+  params: {match_tolerance_bp: 10000}
+  inputs:
+    calls: {B: '@data/loop_match/b.bedpe'}
+    loops: '@data/loop_match/a.bedpe'
+  reference: references/check_loop_match.py
 
 # region_distance: references/check_region_distance.py
 - id: region_distance/job

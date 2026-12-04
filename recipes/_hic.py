@@ -999,7 +999,7 @@ def balance_copy(clr, nproc, store_name='weight', x0=None, **settings):
 
 
 def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, initialize_from_members=False, chroms=None,
-              equal_groups=False):
+              equal_groups=False, per_group=False):
     """(cooler URI, facts, notes): the members' raw counts summed (cooler.merge_coolers, one bin table) and balanced again
     into `weight` with the balancing parameters stored on the first member's `weight` column (mad_max, min_nnz, ignore_diags,
     cis_only, tol ...), so the pool is balanced the way its members were. One member: its own map and weights.
@@ -1010,9 +1010,16 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
     given; the notes name the chromosomes left out.
     equal_groups: when the members belong to two or more groups (their `group`), each group's maps are binomially
     thinned (_equal_groups) so every group holds the cis contacts of the group with the fewest: summed raw counts lean
-    to the deeper group. The balancing settings are read on the members as given; facts equal_groups."""
+    to the deeper group. The balancing settings are read on the members as given; facts equal_groups.
+    per_group: one pooled map per group instead of one over all members (reference_loops: each condition's pooled
+    map), returned as {group: (cooler URI, facts, notes)} in the order the groups first appear; `out_path` is then a
+    folder for them. A group of one member is its own map unless it was thinned or cut to the shared chromosomes;
+    with equal_groups the thinning is set over all groups, then each group is pooled from its own thinned members."""
     import cooler
     import shutil
+    if per_group:
+        return _pool_per_group(members, Path(out_path), weight, max_iters, nproc, initialize_from_members, chroms,
+                               equal_groups)
     notes = []
     if len(members) == 1:
         return members[0]['path'], {'pooled': False, 'members': [members[0]['label']],
@@ -1031,6 +1038,43 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
         if thinned:
             facts['equal_groups'] = thinned
         return uri, facts, notes
+    finally:
+        for stage in stages:
+            if stage:
+                shutil.rmtree(stage, ignore_errors=True)
+
+
+
+def _pool_per_group(members, folder, weight, max_iters, nproc, initialize_from_members, chroms, equal_groups):
+    """pool_maps(per_group=True): {group: (uri, facts, notes)}."""
+    import cooler
+    import shutil
+    folder.mkdir(parents=True, exist_ok=True)
+    groups = list(dict.fromkeys(str(m.get('group')) for m in members))
+    stages, out, notes = [], {}, []
+    try:
+        inputs = [(m, cooler.Cooler(m['path'])) for m in members]
+        inputs, stage = _shared_chromosomes(inputs, chroms, folder / 'pooled.cool', notes)
+        stages.append(stage)
+        settings, thinned = None, None
+        if equal_groups and len(groups) > 1:
+            stages.append(Path(tempfile.mkdtemp(prefix='equal-', dir=folder)))
+            settings = {m['label']: weight_attrs(clr, weight) for m, clr in inputs}
+            inputs, thinned = _equal_groups(inputs, chroms, stages[-1])
+        for k, group in enumerate(groups):
+            mine = [(m, clr) for m, clr in inputs if str(m.get('group')) == group]
+            own = [m for m in members if str(m.get('group')) == group]
+            drawn = bool(thinned) and thinned['groups'][group]['thinning'] < 1
+            if len(mine) == 1 and not drawn and stage is None:
+                uri, facts, said = own[0]['path'], {'pooled': False, 'members': [own[0]['label']],
+                                                    'note': 'one member: its own map and weights'}, list(notes)
+            else:
+                uri, facts, said = _pool(own, mine, folder / f'{k}.cool', weight, max_iters, nproc,
+                                         initialize_from_members, list(notes), settings)
+            if thinned:
+                facts['equal_groups'] = thinned
+            out[group] = (uri, facts, said)
+        return out
     finally:
         for stage in stages:
             if stage:

@@ -2,17 +2,35 @@
  "anchor_widths_bp": [
   10000
  ],
- "calls_per_sample": {
+ "calls_per_set": {
   "KO1": 3,
   "WT1": 2,
   "WT2": 2
  },
- "made_from": "the calls of KO that match no call of WT (all four endpoints within 10,000 bp)",
- "match": {
-  "endpoints": "starts and ends",
-  "tolerance_bp": 10000
+ "choices": {
+  "match_tolerance_bp": {
+   "chosen": {
+    "sum of anchor widths (anchors 10,000 bp; tolerance 20,000 bp)": 3
+   },
+   "means": "sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: 10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb); give match_tolerance_bp=<bp> for one tolerance at all four ends",
+   "of": 3,
+   "unit": "loop lists",
+   "value": "auto"
+  }
  },
- "n_samples": 3,
- "seconds": 0.06,
- "set": "specific"
+ "made_from": "the calls of KO that match no call of WT",
+ "match": {
+  "rule": "sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: 10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb)",
+  "tolerance_bp": null
+ },
+ "n_sets_given": 3,
+ "pool": "none",
+ "seconds": 0.05,
+ "set": "specific",
+ "set_lines": {
+  "KO1": "3 loops given, 1 of the set's loops in it alone",
+  "WT1": "2 loops given, 0 of the set's loops in it alone",
+  "WT2": "2 loops given, 0 of the set's loops in it alone"
+ },
+ "united": "seed rule: the finest loop first (smallest sum of anchor widths, then the one more sets called, then by coordinate) takes the not yet taken loops matching it; the seed's coordinates written"
 }

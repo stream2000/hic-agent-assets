@@ -12,8 +12,8 @@
    "role": "main",
    "rows": [
     [
-     "set=union",
-     5.0
+     "pool=none,set=union",
+     4.0
     ]
    ]
   },
@@ -28,7 +28,7 @@
    "role": "beside",
    "rows": [
     [
-     "set=union",
+     "pool=none,set=union",
      400000.0
     ]
    ]

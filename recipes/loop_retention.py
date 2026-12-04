@@ -2,10 +2,12 @@
 not in the set.
 
 Inputs: calls (loop_calls: [{label, path, group}] or {name: BEDPE}); loops (the fixed set: a BEDPE, or reference_loops).
-Params: match_tolerance_bp, match_tolerance_bins, length_classes.
+Params: match_tolerance_bp, length_classes.
 
-A fixed loop is retained in a sample when one of the sample's calls has the same chromosomes and all four endpoints
-within 10 kb (Juicer CompareLists). frac_retained = retained / fixed loops; n_new = the sample's
+A fixed loop is retained in a sample when one of the sample's calls matches it (_loops.loop_pairs: the same
+chromosomes, both ends of the left anchors within the sum of the two left-anchor widths and both ends of the right
+anchors within the sum of the two right-anchor widths; 10 kb for 5 kb calls, Juicer CompareLists; or
+match_tolerance_bp at all four ends). frac_retained = retained / fixed loops; n_new = the sample's
 calls that match no fixed loop, frac_new = n_new / its calls; the other direction beside frac_retained:
 frac_calls_in_fixed = the share of the sample's calls that match a fixed loop (1 - frac_new), so a set made from one
 condition's calls is read both ways (a deeper map calls more, which lowers frac_calls_in_fixed and raises
@@ -17,7 +19,8 @@ import numpy as np
 import pandas as pd
 
 from _hic import Timer, read_job, write_result
-from _loops import BEDPE, feature_ids, loop_inputs, loop_length, match_options, matched_mask, read_calls
+from _loops import (BEDPE, feature_ids, loop_inputs, loop_length, match_choice, match_options, match_text, matched_mask,
+                    read_calls)
 
 
 def classes_of(lengths, edges, k):
@@ -35,9 +38,9 @@ def main():
     if not len(fixed):
         raise ValueError('the fixed loop set has no intrachromosomal loop')
     sets = [(label, group, read_calls(path)) for label, group, path in loop_inputs(job['inputs']['calls'])]
-    widths = sorted({int(w) for _, _, f in sets for w in (f.end1 - f.start1).unique()} |
-                    {int(w) for w in (fixed.end1 - fixed.start1).unique()})
-    tol_bp, ends = match_options(p.get('match_tolerance_bp'), p.get('match_tolerance_bins'), min(widths))
+    widths = sorted({int(w) for f in [fixed] + [f for _, _, f in sets]
+                     for w in pd.concat([f.end1 - f.start1, f.end2 - f.start2]).unique()})
+    tol = match_options(None if p.get('match_tolerance_bp') in (None, 'auto') else p['match_tolerance_bp'])
     k = int(p['length_classes'])
     fixed_len = loop_length(fixed)
     edges = np.quantile(fixed_len, np.linspace(0, 1, k + 1))
@@ -45,8 +48,8 @@ def main():
     rows, by_length, status = [], [], []
     for label, group, calls in sets:
         calls = calls.loc[calls.chrom1.eq(calls.chrom2), BEDPE].drop_duplicates().reset_index(drop=True)
-        kept = matched_mask(fixed, calls, tol_bp, ends)
-        new = ~matched_mask(calls, fixed, tol_bp, ends)
+        kept = matched_mask(fixed, calls, tol)
+        new = ~matched_mask(calls, fixed, tol)
         n_calls = len(calls)
         rows.append(dict(sample=label, condition=group, n_fixed=len(fixed), n_retained=int(kept.sum()),
                          frac_retained=float(kept.mean()), n_calls=n_calls, n_calls_in_fixed=int((~new).sum()),
@@ -69,10 +72,11 @@ def main():
     st = pd.concat(status, ignore_index=True)
     st.insert(6, 'feature_id', feature_ids(st))
     st.to_csv(out / 'status.tsv', sep='\t', index=False)
-    facts = {'match': {'tolerance_bp': tol_bp, 'endpoints': 'starts and ends' if ends else 'starts',
-                       'rule': 'Juicer CompareLists (Feature2D.equals)' if ends and tol_bp == 10000 else 'given tolerance'},
+    facts = {'match': {'tolerance_bp': tol, 'rule': match_text(tol)},
              'anchor_widths_bp': widths, 'n_fixed': int(len(fixed)), 'length_edges_bp': [float(x) for x in edges],
              'seconds': timer.seconds()}
+    if tol is None:
+        facts['choices'] = {'match_tolerance_bp': match_choice(widths, len(sets) + 1)}
     notes = []
     for r in rows:
         if r['n_calls'] == 0:

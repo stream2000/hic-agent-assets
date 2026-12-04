@@ -1,0 +1,74 @@
+{
+ "anchor_widths_bp": [
+  10000
+ ],
+ "calls_per_set": {
+  "KO1": 3,
+  "WT (pooled)": 3
+ },
+ "choices": {
+  "match_tolerance_bp": {
+   "chosen": {
+    "sum of anchor widths (anchors 10,000 bp; tolerance 20,000 bp)": 2
+   },
+   "means": "sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: 10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb); give match_tolerance_bp=<bp> for one tolerance at all four ends",
+   "of": 2,
+   "unit": "loop lists",
+   "value": "auto"
+  }
+ },
+ "condition_lines": {
+  "KO": "KO1; 235,186 cis contacts; 3 loops called (cooltools dots); 1 of the set's loops called by it alone",
+  "WT": "WT1, WT2 pooled; 667,280 cis contacts; 3 loops called (cooltools dots); 1 of the set's loops called by it alone"
+ },
+ "conditions": {
+  "KO": {
+   "call": {
+    "n_called": 3,
+    "n_duplicate_coordinates": 0,
+    "resolution": 10000,
+    "tool": "cooltools 0.7.0 dots"
+   },
+   "caller": "cooltools dots",
+   "cis_contacts": 235186,
+   "map": "KO1",
+   "members": [
+    "KO1"
+   ],
+   "n_loops": 3,
+   "pooled": false,
+   "set_caller": "KO1"
+  },
+  "WT": {
+   "call": {
+    "n_called": 3,
+    "n_duplicate_coordinates": 0,
+    "resolution": 10000,
+    "tool": "cooltools 0.7.0 dots"
+   },
+   "caller": "cooltools dots",
+   "cis_contacts": 667280,
+   "converged": true,
+   "map": "<root>/out/pooled/0.cool",
+   "members": [
+    "WT1",
+    "WT2"
+   ],
+   "merge_tool": "hictk",
+   "n_loops": 3,
+   "nonconverged_chromosomes": [],
+   "pooled": true,
+   "set_caller": "WT (pooled)"
+  }
+ },
+ "made_from": "the union of the calls of 2 conditions",
+ "match": {
+  "rule": "sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: 10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb)",
+  "tolerance_bp": null
+ },
+ "n_sets_given": 2,
+ "pool": "full_depth",
+ "seconds": 3.39,
+ "set": "union",
+ "united": "seed rule: the finest loop first (smallest sum of anchor widths, then the one more sets called, then by coordinate) takes the not yet taken loops matching it; the seed's coordinates written"
+}

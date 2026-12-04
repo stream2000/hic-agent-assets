@@ -1,0 +1,19 @@
+{
+ "anchor_widths_bp": [
+  5000,
+  25000
+ ],
+ "length_edges_bp": [
+  390000.0,
+  400000.0,
+  400000.0,
+  400000.0,
+  410000.0
+ ],
+ "match": {
+  "rule": "all four ends within 10,000 bp (given)",
+  "tolerance_bp": 10000
+ },
+ "n_fixed": 18,
+ "seconds": 0.02
+}
