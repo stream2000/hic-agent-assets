@@ -5,7 +5,10 @@ read before (kept here as the reference): on synthetic maps with bad bins (no we
 diagonals with no expected, nested and edge domains, domains that touch and domains with a gap, ignore_diags 0 to 3,
 two view regions on one chromosome, one of them starting inside a bin. Per block the finite pixel count is equal and
 the sum agrees to 1e-12; the recipes' domains.tsv and pairs.tsv equal the dense computation.
-On a real 10 kb map: the same values; domain_strength 150 s to 46 s, adjacent_domain_contacts 102 s to 39 s."""
+On a real 10 kb map: the same values; domain_strength 150 s to 46 s, adjacent_domain_contacts 102 s to 39 s.
+domain_strength's beside readings from the same job: domain_score per domain and in the summary equals the domain_score
+recipe on the same map and domains; pooled_intra_domain_oe is the pixel-weighted mean of the per-domain O/E; the main
+reading is the equal-weight mean."""
 import sys
 from pathlib import Path
 
@@ -14,7 +17,7 @@ import cooltools
 import numpy as np
 import pandas as pd
 
-from _fixture import job, parameters  # noqa: F401  (puts the recipes on the path)
+from _fixture import job, parameters, toy
 from _domains import CisPixels, bin_span, block_oe, diagonal_expected
 
 
@@ -113,6 +116,28 @@ for row in adj.itertuples():
     block = (bin_span(row.start1, row.end1, BIN), bin_span(row.start2, row.end2, BIN))
     ref_sum, ref_n = dense(clr, (row.chrom, 0, sizes[row.chrom]), 'weight', 2, e, block)
     assert row.n_valid == ref_n and np.isclose(row.adjacent_domain_oe, ref_sum / ref_n, rtol=1e-12), (row, ref_sum, ref_n)
+# ---- domain_strength's beside readings
+toy(root / 'beside.cool', chroms=('chr1', 'chr2'))
+bed = root / 'beside.bed'
+pd.DataFrame({'chrom': ['chr1', 'chr1', 'chr1', 'chr2', 'chr2'], 'start': [0, 6000, 15000, 2000, 9000],
+              'end': [6000, 15000, 24000, 9000, 20000]}).to_csv(bed, sep='\t', header=False, index=False)
+common = dict(resolution=1000, chroms=['chr1', 'chr2'], view='chrom')
+inputs = {'map': str(root / 'beside.cool'), 'domains': str(bed)}
+job(root / 'beside-strength', 'domain_strength.py', inputs, parameters('domain_strength', **common))
+job(root / 'beside-score', 'domain_score.py', inputs, parameters('domain_score', **common))
+st = pd.read_csv(root / 'beside-strength/out/domains.tsv', sep='\t')
+sc = pd.read_csv(root / 'beside-score/out/domains.tsv', sep='\t')
+key = ['chrom', 'start', 'end']
+m = st.merge(sc[key + ['domain_score']], on=key, suffixes=('', '_measure'))
+assert len(m) == len(st) == len(sc) == 5, (len(st), len(sc))
+assert np.allclose(m.domain_score, m.domain_score_measure, rtol=1e-12, atol=0), m
+s1 = pd.read_csv(root / 'beside-strength/out/summary.tsv', sep='\t').iloc[0]
+s2 = pd.read_csv(root / 'beside-score/out/summary.tsv', sep='\t').iloc[0]
+assert np.isclose(s1.domain_score, s2.domain_score, rtol=1e-12), (s1.domain_score, s2.domain_score)
+pooled = (st.intra_domain_oe * st.n_valid).sum() / st.n_valid.sum()
+assert np.isclose(s1.pooled_intra_domain_oe, pooled, rtol=1e-12), (s1.pooled_intra_domain_oe, pooled)
+assert np.isclose(s1.intra_domain_oe, st.intra_domain_oe.mean(), rtol=1e-12)
+assert not np.isclose(s1.pooled_intra_domain_oe, s1.intra_domain_oe), 'domains of unequal size should weigh apart'
 print(f'PASS the expected from the pixels equals cooltools expected_cis in {expected} region x ignore_diags cases; '
-      f'block_oe equals the dense O/E block in {compared} region x block x ignore_diags cases; domain_strength '
-      f'({len(st)} domains) and adjacent_domain_contacts ({len(adj)} pairs) equal the dense reading')
+      f'block_oe equals the dense O/E block in {compared} region x block x ignore_diags cases; the recipes equal the dense '
+      'reading; the beside readings equal domain_score and the pixel-weighted mean')

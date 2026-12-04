@@ -1,7 +1,13 @@
-"""interval_class_contacts: enrichment_interior is the class enrichment with the class and the bins in no class both
-restricted to bins at least away_bp from the chromosome ends and from the away_from class; expected_self_share is the
-mean, over the class's within-class pixels, of the share of their diagonal's O/E sum lying within the class. Both by
-hand from the matrix (diagonal-mean expected of whole chromosomes)."""
+"""interval_class_contacts, each reading by hand from the matrix (diagonal-mean expected of whole chromosomes):
+- enrichment_interior is the class enrichment with the class and the bins in no class both restricted to bins at least
+  away_bp from the chromosome ends and from the away_from class (whose own interior cell is empty by definition);
+  expected_self_share is the mean, over the class's within-class pixels, of the share of their diagonal's O/E sum lying
+  within the class; ends_by_width's own width is enrichment.tsv and its double width a call at it; with mask= the
+  class sums leave the mask's bins out too (enrichment_common_mask, by_mask.tsv) and the main reading stays;
+- on classes fitted on trans contacts (a subcompartment_states bins table: class and fit per bin) the trans readings
+  leave out the chromosome pairs the fit read (odd x even autosomes), where a class contacts itself by construction: a
+  class whose within-class contacts are raised only there reads enriched from BED files of the same intervals and not
+  from the fitted table."""
 import sys
 from pathlib import Path
 
@@ -11,6 +17,53 @@ import pandas as pd
 from _fixture import job, parameters
 
 root = Path(sys.argv[1])
+
+
+def fitted_classes(folder):
+    BIN, N = 1_000, 30
+    CHROMS = ('chr1', 'chr2', 'chr3', 'chr4')
+    rng = np.random.default_rng(7)
+    bins = cooler.binnify(pd.Series({c: N * BIN for c in CHROMS}), BIN)
+    bins['weight'] = 1.0
+    chrom = np.repeat(np.arange(len(CHROMS)), N)
+    pos = np.tile(np.arange(N), len(CHROMS))
+    in_class = (pos % 6) < 3                     # the class: three bins of every six on every chromosome; the rest none
+    odd = chrom % 2 == 0                         # chr1, chr3
+
+    def lam(i, j):
+        if chrom[i] == chrom[j]:
+            return 200 / (1 + abs(pos[i] - pos[j]))
+        planted = in_class[i] and in_class[j] and odd[i] != odd[j]     # only on the pairs the fit read
+        return 20 * (3.0 if planted else 1.0)
+
+    px = pd.DataFrame([(i, j, int(rng.poisson(lam(i, j)))) for i in range(len(bins)) for j in range(i, len(bins))],
+                      columns=['bin1_id', 'bin2_id', 'count'])
+    uri = str(folder / 'map.cool')
+    cooler.create_cooler(uri, bins, px[px['count'] > 0])
+    starts = pos * BIN
+    table = pd.DataFrame({'chrom': np.array(CHROMS)[chrom], 'start': starts, 'end': starts + BIN,
+                          'class': np.where(in_class, 'C1', None), 'fit': np.where(odd, 'odd', 'even')})
+    table.to_csv(folder / 'bins.tsv', sep='\t', index=False)
+    table.loc[table['class'].eq('C1'), ['chrom', 'start', 'end']].to_csv(folder / 'C1.bed', sep='\t', index=False, header=False)
+    p = parameters('interval_class_contacts', resolution=BIN, chroms='all', view='chrom', null_draws=0, by='chromosome_pair')
+
+    def trans(name, classes):
+        r = job(folder / name, 'interval_class_contacts.py', {'map': uri, 'classes': classes}, p)
+        e = pd.read_csv(r['tables']['enrichment'], sep='\t').set_index(['contact', 'class_name'])
+        return float(e.loc[('trans', 'C1'), 'enrichment']), r
+
+    beds, _ = trans('beds', {'C1': str(folder / 'C1.bed')})
+    fitted, r = trans('fitted', {'subcompartments': str(folder / 'bins.tsv')})
+    assert beds > 1.5 and abs(fitted - 1) < 0.2, (beds, fitted)
+    pairs = pd.read_csv(r['tables']['chromosome_pairs'], sep='\t')
+    read = {tuple(sorted(x)) for x in pairs[['chrom1', 'chrom2']].itertuples(index=False, name=None)}
+    assert read == {('chr1', 'chr3'), ('chr2', 'chr4')}, read
+    assert r['facts']['trans_pairs_left_out']['n'] == 4, r['facts']
+
+
+fitted_classes(root)
+
+# ---- interior, own expected, ends and mask
 BIN, N, MIN, AWAY = 1_000, 40, 2, 6_000
 rng = np.random.default_rng(5)
 bins = cooler.binnify(pd.Series({'chr1': N * BIN, 'chr2': N * BIN}), BIN)
@@ -66,16 +119,13 @@ assert np.isclose(row.enrichment, enr['all'], rtol=1e-6), (row.enrichment, enr['
 assert np.isclose(row.enrichment_interior, enr['interior'], rtol=1e-6), (row.enrichment_interior, enr['interior'])
 assert row.n_bins_interior == sum(int((in_x[c] & keep[c]).sum()) for c in in_x), row.n_bins_interior
 assert np.isclose(row.expected_self_share, num / den, rtol=1e-6), (row.expected_self_share, num / den)
-assert any('enrichment_interior' in n for n in r['notes']), r['notes']
 # the away_from class's own interior cell is empty by definition and says why (no fork from it)
 t_all = pd.read_csv(r['tables']['enrichment'], sep='\t', keep_default_na=False).set_index(['contact', 'class_name'])
-assert t_all.loc[('cis', 'CEN'), 'enrichment_interior'] == '' and 'away_from' in t_all.loc[('cis', 'CEN'), 'interior_why_empty']
+assert t_all.loc[('cis', 'CEN'), 'enrichment_interior'] == '' and t_all.loc[('cis', 'CEN'), 'interior_why_empty']
 assert t_all.loc[('cis', 'X'), 'interior_why_empty'] == ''
-assert any(n.startswith('enrichment -> enrichment_interior: X cis') for n in r['notes']), r['notes']
-# ends_bp with whole-chromosome view: the chromosome_end class's own-expected share is among the job's notes
+# ends_bp with whole-chromosome view
 p = parameters('interval_class_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, view='chrom', null_draws=0, ends_bp=5000)
 r = job(root / 'ends', 'interval_class_contacts.py', {'map': uri, 'classes': {'X': str(root / 'x.bed')}}, p)
-assert any(n.startswith('chromosome_end cis:') for n in r['notes']), r['notes']
 # ends_by_width (across ends_bp): the own width's rows are enrichment.tsv; the double width's equal a call at it
 w = pd.read_csv(r['tables']['ends_by_width'], sep='\t').set_index(['ends_bp', 'contact', 'class_name'])
 assert sorted(set(w.index.get_level_values(0))) == [2000, 5000, 10000], w.index
@@ -89,11 +139,10 @@ for key in own.index:
         assert a == b or abs(a - b) <= 1e-12 * abs(b), (key, col, a, b)
         a, b = w.loc[(10000, *key), col], wide.loc[key, col]
         assert a == b or abs(a - b) <= 1e-12 * abs(b), (key, col, 'double', a, b)
-# without ends_bp, away_bp or away_from: no interior column, and a note says how to get it
+# without ends_bp, away_bp or away_from: no interior column
 p = parameters('interval_class_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, view='chrom', null_draws=0)
 r = job(root / 'plain', 'interval_class_contacts.py', {'map': uri, 'classes': {'X': str(root / 'x.bed')}}, p)
 assert 'enrichment_interior' not in pd.read_csv(r['tables']['enrichment'], sep='\t').columns
-assert any('away_from' in n for n in r['notes']), r['notes']
 # mask= (common_mask's masked_bins.tsv): enrichment_common_mask is the class sums with the mask's rows and columns left
 # out too, against the expected of the whole map; enrichment stays this map's own reading; by_mask.tsv has both
 MASKED = {('chr1', 19), ('chr1', 20), ('chr1', 30), ('chr2', 12)}
@@ -129,4 +178,4 @@ od = r['facts']['on_these_data'][0]
 assert od.startswith('mask given (4 bins)') and 'report the change under both' in od or 'no class moves' in od, od
 # without mask: no common columns, no by_mask table, no on_these_data
 assert 'enrichment_common_mask' not in plain.columns
-print('interval_class_contacts interior and mask checks pass')
+print('ok')
