@@ -38,6 +38,15 @@
  "donut": {
   "center_over_donut": "empty: no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)"
  },
+ "lowest_anchor_coverage": {
+  "chrom": "chr5",
+  "end": 37000,
+  "estimated_from": "balancing weights (a weight is about 1 / coverage): per anchor bin read with a weight on every map, the median weight over the maps over this map's, over the median of that ratio on this map's anchor bins",
+  "line": "lowest anchor coverage: 0.845 of the other maps (A, chr5:36,000-37,000; estimated from the balancing weights; a finite weight says only that the bin took part in balancing)",
+  "map": "A",
+  "start": 36000,
+  "value": 0.8451165592010983
+ },
  "n_duplicate_coordinates": 20,
  "n_given": 20,
  "n_measured": 20,
@@ -53,7 +62,7 @@
  "removed_not_analysed_chromosome": 0,
  "removed_shorter_than_min": 0,
  "removed_trans": 0,
- "seconds": 3.98,
+ "seconds": 4.22,
  "selected_on_from": "unknown",
  "selected_on_read": {
   "A": "none of 20 loops",

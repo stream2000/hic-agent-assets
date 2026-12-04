@@ -40,7 +40,7 @@
   "min_distance": 10000
  },
  "second_set": false,
- "seconds": 1.18,
+ "seconds": 1.0,
  "shifted_controls": null,
  "sites_bins_held": {
   "bins": 6,

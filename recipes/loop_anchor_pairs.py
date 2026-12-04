@@ -34,7 +34,9 @@ from _selection import attach, join, selected_on_of
 
 def by_distance(values, summary, k, center_window, scaled_total):
     """Per map and distance class: center_oe (summed observed / summed expected) and scaled_contacts (mean balanced
-    observed per centre pixel x scaled_total / the map's balanced cis total) over the eligible pairs of the class.
+    observed per centre pixel x scaled_total / the map's balanced cis total) over the eligible pairs of the class, and
+    expected_scaled (the mean expected at the same pixels, scaled the same way: on one map scaled_contacts = center_oe
+    x expected_scaled).
     Classes: equal-count at the quantiles of the eligible pairs' midpoint separation, left-closed, the outer classes
     open (loop_retention.classes_of)."""
     v = values.loc[np.isfinite(values.center_oe)].copy()
@@ -53,8 +55,9 @@ def by_distance(values, summary, k, center_window, scaled_total):
                        center_oe=float(x.center_obs.sum() / e) if len(x) and e > 0 else np.nan)
             if scaled_total and total is not None:
                 whole = float(total.get(sample, np.nan))
-                row['scaled_contacts'] = (float(x.center_obs.sum() / (len(x) * center_window ** 2) * scaled_total / whole)
-                                          if len(x) and whole > 0 else np.nan)
+                n, ok = len(x) * center_window ** 2, len(x) and whole > 0
+                row['scaled_contacts'] = float(x.center_obs.sum() / n * scaled_total / whole) if ok else np.nan
+                row['expected_scaled'] = float(x.center_exp.sum() / n * scaled_total / whole) if ok else np.nan
             rows.append(row)
     return pd.DataFrame(rows), edges
 

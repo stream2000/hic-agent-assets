@@ -14,6 +14,15 @@
   "p": 2,
   "w": 5
  },
+ "lowest_anchor_coverage": {
+  "chrom": "chr2",
+  "end": 360000,
+  "estimated_from": "balancing weights (a weight is about 1 / coverage): per anchor bin read with a weight on every map, the median weight over the maps over this map's, over the median of that ratio on this map's anchor bins",
+  "line": "lowest anchor coverage: 0.864 of the other maps (B, chr2:350,000-360,000; estimated from the balancing weights; a finite weight says only that the bin took part in balancing)",
+  "map": "B",
+  "start": 350000,
+  "value": 0.8644197274126578
+ },
  "n_duplicate_coordinates": 0,
  "n_given": 4,
  "n_measured": 4,
@@ -26,7 +35,7 @@
  "removed_not_analysed_chromosome": 0,
  "removed_shorter_than_min": 0,
  "removed_trans": 0,
- "seconds": 1.26,
+ "seconds": 1.27,
  "selected_on_from": "table",
  "selected_on_read": {
   "A": "high on 4 of 4 loops",

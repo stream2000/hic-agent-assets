@@ -216,4 +216,133 @@ below = [m for m in s_sp.index if s_sp.loc[m, 'center_oe'] < 1]
 assert lines[0].startswith(f'center_oe lies below 1 on ' + (f'none of the {len(s_sp)} maps' if not below else
                            f'every one of the {len(s_sp)} maps' if len(below) == len(s_sp) else f'{len(below)} of')), lines[0]
 assert f"the sites hold {s_sp.site_bin_share.iloc[0]:.1%} of the analysed bins" in lines[0], lines[0]
-print('scaled_contacts, centre pixel, loop-set and distance-class checks pass')
+
+# ---- the decay and the coverage of the maps (expected_scaled, n_unreadable_here_only, center_oe_why_empty and the
+# lowest anchor coverage), each from the dense balanced matrices by hand
+import h5py
+
+
+def rebuilt(path, src, counts=None, weight=None, nan_bins=()):
+    """A cooler with the bins and pixels of `src`, counts changed by `counts(i, j, count)`, balanced by ICE
+    (cooler.balance_cooler: ignore_diags 2, mad_max 0 so a low-coverage bin keeps its weight) unless `weight` (an
+    array) is given; `nan_bins` lose their weight."""
+    clr = cooler.Cooler(src)
+    px = clr.pixels()[:]
+    if counts is not None:
+        px['count'] = counts(px.bin1_id.to_numpy(), px.bin2_id.to_numpy(), px['count'].to_numpy())
+    px = px[px['count'] > 0]
+    cooler.create_cooler(str(path), clr.bins()[['chrom', 'start', 'end']][:], px)
+    new = cooler.Cooler(str(path))
+    if weight is None:
+        weight, _ = cooler.balance_cooler(new, ignore_diags=2, mad_max=0, min_nnz=0, store=False)
+    weight = np.array(weight, float)
+    weight[list(nan_bins)] = np.nan
+    with h5py.File(path, 'r+') as h5:
+        h5['bins'].create_dataset('weight', data=weight)
+        h5['bins/weight'].attrs['ignore_diags'] = 2
+    return str(path)
+
+
+def expected_by_hand(clr, chrom):
+    """cooltools expected_cis balanced.avg from the dense balanced matrix: per diagonal the mean over the pixels whose
+    two bins have a weight (an absent pixel counts 0), the first two diagonals missing (ignore_diags 2)."""
+    m = clr.matrix(balance=True).fetch(chrom)
+    return np.array([np.nan if d < 2 else np.nanmean(np.diagonal(m, d)) if np.isfinite(np.diagonal(m, d)).any()
+                     else np.nan for d in range(len(m))]), m
+
+
+def read_by_hand(uris, loops):
+    """Per map: center_oe (summed O / summed E over the centre 3 x 3 pixels of the loops finite in every map),
+    expected_scaled and scaled_contacts (the same pixels' mean E and mean O x 1e8 / the balanced cis total), and
+    which loops each map cannot read."""
+    cl = [cooler.Cooler(u) for u in uris]
+    blocks = []
+    for clr in cl:
+        out, tot = [], 0.0
+        exp = {c: expected_by_hand(clr, c) for c in chroms.index}
+        for c in chroms.index:
+            up = np.triu(exp[c][1])
+            tot += float(np.nansum(up[np.isfinite(up)]))
+        for r in loops.itertuples(index=False):
+            e, m = exp[r.chrom1]
+            i, j = r.start1 // BIN, r.start2 // BIN
+            o = m[i - 1:i + 2, j - 1:j + 2]
+            ee = np.array([[e[abs(b - a)] for b in range(j - 1, j + 2)] for a in range(i - 1, i + 2)])
+            out.append((o, ee))
+        blocks.append((out, tot))
+    readable = np.array([[np.isfinite(o / ee).all() for o, ee in out] for out, _ in blocks])
+    keep = readable.all(axis=0)
+    res = []
+    for out, tot in blocks:
+        O = sum(o.sum() for (o, _), k in zip(out, keep) if k)
+        E = sum(ee.sum() for (_, ee), k in zip(out, keep) if k)
+        n = keep.sum() * CW * CW
+        res.append(dict(center_oe=O / E if keep.any() else np.nan, expected_scaled=E / n * SCALE / tot if n else np.nan,
+                        scaled_contacts=O / n * SCALE / tot if n else np.nan))
+    return res, readable
+
+
+def strength(tag, uris, loops_file, **kw):
+    ms = [{'label': k, 'path': u, 'group': k.lower()} for k, u in uris.items()]
+    r = job(root / tag, 'loop_strength.py', {'maps': ms, 'loops': str(root / loops_file)},
+            parameters('loop_strength', resolution=BIN, chroms=['chr1', 'chr2'], flank=FLANK,
+                       **{'min_distance': min_d, 'max_distance': max_d, **kw}), nproc=1)
+    return r, pd.read_csv(r['tables']['summary'], sep='\t', keep_default_na=False, na_values=['']).set_index('sample')
+
+
+a = maps[0]['path']
+# decay: C is A's counts times a factor that grows with the distance, balanced again
+c_map = rebuilt(root / 'c.cool', a, counts=lambda i, j, n: np.round(n * (1 + 0.15 * np.abs(j - i))).astype(int))
+dec, s_dec = strength('decay', {'A': a, 'C': c_map}, 'loops.bedpe')
+want, _ = read_by_hand([a, c_map], pairs)
+for label, w in zip(('A', 'C'), want):
+    row = s_dec.loc[label]
+    assert np.isclose(row.scaled_contacts, row.center_oe * row.expected_scaled, rtol=1e-12), (label, row)
+    for col in ('center_oe', 'expected_scaled', 'scaled_contacts'):
+        assert np.isclose(row[col], w[col], rtol=1e-9), (label, col, row[col], w[col])
+# the decay moved the expected of C, not only its contacts: the two readings move apart
+assert not np.isclose(s_dec.loc['C', 'expected_scaled'] / s_dec.loc['A', 'expected_scaled'], 1, rtol=1e-3)
+
+# coverage: D keeps chr1 bin 22's weight with a tenth of its contacts; E loses chr1 bin 35's weight (its counts as A's)
+low, gone = 22, 35
+d_map = rebuilt(root / 'd.cool', a, counts=lambda i, j, n: np.where((i == low) | (j == low),
+                                                                     np.random.default_rng(3).binomial(n, 0.1), n))
+w_a = cooler.Cooler(a).bins()['weight'][:].to_numpy()
+e_map = rebuilt(root / 'e.cool', a, weight=w_a, nan_bins=[gone])
+cov, s_cov = strength('coverage', {'A': a, 'D': d_map, 'E': e_map}, 'loops.bedpe')
+want, readable = read_by_hand([a, d_map, e_map], pairs)
+for label, w in zip(('A', 'D', 'E'), want):
+    assert np.isclose(s_cov.loc[label, 'center_oe'], w['center_oe'], rtol=1e-9), (label, s_cov.loc[label], w)
+through = ((pairs.chrom1 == 'chr1') & ((pairs.start1 // BIN - gone).abs().le(1) | (pairs.start2 // BIN - gone).abs().le(1)))
+here_only = {k: int((~readable[i] & np.delete(readable, i, axis=0).all(axis=0)).sum()) for i, k in enumerate('ADE')}
+assert here_only == {'A': 0, 'D': 0, 'E': int(through.sum())} and through.sum() > 0, here_only
+assert s_cov.n_unreadable_here_only.to_dict() == here_only, s_cov.n_unreadable_here_only
+# the lowest relative anchor coverage from the weights, by hand: per anchor bin with a weight on every map, the median
+# weight over the maps over this map's, over this map's median of that ratio
+ids = sorted({cooler.Cooler(a).offset(r.chrom1) + r.start1 // BIN for r in pairs.itertuples()} |
+             {cooler.Cooler(a).offset(r.chrom2) + r.start2 // BIN for r in pairs.itertuples()})
+W = np.array([cooler.Cooler(u).bins()['weight'][:].to_numpy()[ids] for u in (a, d_map, e_map)])
+ok = np.isfinite(W).all(axis=0)
+ratio = np.median(W[:, ok], axis=0) / W[:, ok]
+rel = ratio / np.median(ratio, axis=1)[:, None]
+k, b = np.unravel_index(np.argmin(rel), rel.shape)
+fact = cov['facts']['lowest_anchor_coverage']
+assert np.isclose(fact['value'], rel[k, b], rtol=1e-12) and fact['map'] == 'ADE'[k], (fact, rel)
+print('lowest anchor coverage', round(fact['value'], 4), fact['map'], fact['chrom'], fact['start'], '; unreadable here only',
+      here_only, '; decay expected_scaled A, C', s_dec.expected_scaled.round(4).to_dict())
+assert (fact['map'], fact['chrom'], fact['start']) == ('D', 'chr1', low * BIN) and fact['value'] < 0.3, fact
+assert 'lowest anchor coverage' in fact['line'] and 'chr1:22,000-23,000' in fact['line'], fact['line']
+# only E cannot read the loops through bin 35: given alone, the reading is empty and says where E has no weight
+pairs[through.to_numpy()].to_csv(root / 'through.bedpe', sep='\t', index=False)
+alone, s_alone = strength('through', {'A': a, 'E': e_map}, 'through.bedpe')
+assert (s_alone.n_eligible == 0).all() and s_alone.center_oe.isna().all(), s_alone
+why = s_alone.center_oe_why_empty.iloc[0]
+assert why.startswith('only E cannot read') and 'no balancing weight at chr1:35,000-36,000 in E' in why, why
+# a loop whose centre window reaches the masked diagonals: every map has the weights, the O/E is not finite anywhere
+pd.DataFrame([('chr1', 10_000, 11_000, 'chr1', 11_000, 12_000)], columns=pairs.columns).to_csv(
+    root / 'diagonal.bedpe', sep='\t', index=False)
+diag, s_diag = strength('diagonal', {'A': a, 'E': e_map}, 'diagonal.bedpe', min_distance=0)
+why = s_diag.center_oe_why_empty.iloc[0]
+assert why.startswith('no centre is readable on every map') and 'O/E not finite in A' in why and 'no balancing' not in why, why
+print('why_empty:', s_alone.center_oe_why_empty.iloc[0], '|', s_diag.center_oe_why_empty.iloc[0])
+print('scaled_contacts, centre pixel, loop-set, distance-class, decay and coverage checks pass')

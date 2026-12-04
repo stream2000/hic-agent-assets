@@ -9,9 +9,14 @@ Functions:
   a pair of regions); cooltools.pileup is called once per chromosome and map (cutting the windows from per-tile
   O/E gives the same bytes);
 - common support 'center': a loop counts only where its center_window^2 centre is finite in every map, equal weight
-  per loop; the aggregate pileup uses the pixels finite in every map at those loops;
+  per loop; the aggregate pileup uses the pixels finite in every map at those loops; per map the loops only it cannot
+  read (n_unreadable_here_only) and, with none readable everywhere, why (center_oe_why_empty: the anchor bin without
+  a balancing weight on that map, else O/E not finite there);
+- coverage: the lowest relative coverage of the anchor bins read (lowest_coverage, from the balancing weights: a
+  weight is about 1 / coverage), a fact, no threshold;
 - Juicer APA's loop set (apa_apart: anchor midpoints at least 30 bins apart, rounded) and its P2LL; equal-total scaled
-  contacts (GENOVA scaling);
+  contacts (GENOVA scaling) and the expected at the same pixels scaled the same way (expected_scaled: on one map
+  scaled_contacts = center_oe x expected_scaled);
 - the local background (local_ring, masked_oe_sums): the HiCCUPS donut around a centre (loops, site pairs) or the
   four corner blocks around a box (region pairs), summed O and E over its finite pixels;
 - shifted controls (coolpup.py 1.1.0 _control_regions; site_pair_contacts): each pair copied n times, both anchors
@@ -341,7 +346,42 @@ def _map_worker(task):
         apa = (apa, int(len(chosen)))
     total = balanced_total(clr, p['chroms'], weight, 'cis') if p.get('scaled_total') else None
     return dict(stacks=stacks, expected=expected, view=view, apa=apa, cis_total=total, mask=mask,
-                mask_source=mask_source)
+                mask_source=mask_source, anchor_weight=anchor_weights(clr, anchors, weight))
+
+
+def anchor_bins(clr, anchors):
+    """The bin ids of each loop's two anchors (the bin of each anchor's midpoint), (loops, 2)."""
+    out = []
+    for c, s, e in (('chrom1', 'start1', 'end1'), ('chrom2', 'start2', 'end2')):
+        lo = anchors[c].map({x: clr.extent(x)[0] for x in anchors[c].unique()}).to_numpy(np.int64)
+        hi = anchors[c].map({x: clr.extent(x)[1] for x in anchors[c].unique()}).to_numpy(np.int64)
+        out.append(np.clip(lo + ((anchors[s] + anchors[e]).to_numpy(np.int64) // 2) // clr.binsize, lo, hi - 1))
+    return np.stack(out, axis=1) if out[0].size else np.zeros((0, 2), np.int64)
+
+
+def anchor_weights(clr, anchors, weight):
+    """The balancing weight of each loop's two anchor bins, (loops, 2); a bin balancing left out is NaN."""
+    w = clr.bins()[weight][:].to_numpy(float)
+    return w[anchor_bins(clr, anchors)]
+
+
+def lowest_coverage(weights, labels, bins):
+    """facts.lowest_anchor_coverage of the anchor bins read on two maps or more: per bin and map, the median weight of
+    the bin over the maps over this map's weight (a weight is about 1 / coverage), over the median of that ratio on
+    this map's bins; the lowest of these, its map and bin. Only bins with a weight on every map count; None when there
+    are none or one map."""
+    if len(labels) < 2:
+        return None
+    ids = np.unique(bins)
+    w = np.stack([pd.Series(x.ravel()).groupby(bins.ravel()).first().reindex(ids).to_numpy() for x in weights])
+    ok = (np.isfinite(w) & (w > 0)).all(axis=0)
+    if not ok.any():
+        return None
+    w, ids = w[:, ok], ids[ok]
+    ratio = np.median(w, axis=0)[None, :] / w
+    rel = ratio / np.median(ratio, axis=1)[:, None]
+    i, b = np.unravel_index(int(np.argmin(rel)), rel.shape)
+    return float(rel[i, b]), labels[i], int(ids[b])
 
 
 def set_reading(values, ids):
@@ -459,6 +499,8 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
     keep = finite[:, c, c].all(axis=(1, 2))                       # common centre support
     joint = finite & keep[:, None, None]
     central = S[:, :, c, c]
+    readable = np.isfinite(central).all(axis=(2, 3))             # (maps, loops)
+    here_only = ~readable & np.stack([np.delete(readable, i, axis=0).all(axis=0) for i in range(len(maps))])
     with np.errstate(invalid='ignore', divide='ignore'):
         centre = np.where(keep[None, :], central.mean(axis=(2, 3)), np.nan)        # (maps, loops)
     n_valid = np.where(keep, cw * cw, 0)
@@ -505,7 +547,8 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
         e_sum = float(np.nansum(centre_exp[i][keep]))
         aggregate = float(np.nansum(centre_obs[i][keep]) / e_sum) if keep.any() and e_sum > 0 else np.nan
         row = dict(sample=m['label'], condition=m.get('group'), n_loops=int(n_loops), n_eligible=int(keep.sum()),
-                   center_oe=aggregate,
+                   n_unreadable_here_only=int(here_only[i].sum()), center_oe=aggregate,
+                   center_oe_why_empty='' if keep.any() else why_unreadable(maps, parts, readable, anchors, clr0),
                    center_oe_median=float(np.median(centre[i][keep])) if keep.any() else np.nan)
         d_exp = float(np.nansum(donut_exp[i][keep]))
         donut = float(np.nansum(donut_obs[i][keep])) / d_exp if ring is not None and d_exp > 0 else np.nan
@@ -522,8 +565,12 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
             used = keep[:, None, None] & np.isfinite(obs)
             whole = parts[i]['cis_total']
             n_used = int(used.sum())
+            ok = n_used and whole > 0
+            # on one map, at the same pixels: scaled_contacts = center_oe x expected_scaled
             row.update(scaled_contacts=float(np.where(used, obs, 0).sum() / n_used * p['scaled_total'] / whole)
-                       if n_used and whole > 0 else np.nan, balanced_cis_total=whole, n_scaled_pixels=n_used)
+                       if ok else np.nan,
+                       expected_scaled=float(np.where(used, ex, 0).sum() / n_used * p['scaled_total'] / whole)
+                       if ok else np.nan, balanced_cis_total=whole, n_scaled_pixels=n_used)
         rows.append(row)
     values = []
     for i, m in enumerate(maps):
@@ -559,7 +606,44 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
                            f'no HiCCUPS donut at {size:,} bp bins (cooltools recommends one for 4-28 kb bins)'
                            if ring_size is None else f'the window (flank {p["flank"]:,} bp) is narrower than the donut '
                            f'({ring_size[0]} bins a side)')})}
+    low = lowest_coverage([x['anchor_weight'] for x in parts], [m['label'] for m in maps], anchor_bins(clr0, anchors))
+    if low:
+        value, label, b = low
+        chrom, start, end = clr0.bins()[b:b + 1][['chrom', 'start', 'end']].iloc[0]
+        facts['lowest_anchor_coverage'] = {
+            'value': value, 'map': label, 'chrom': str(chrom), 'start': int(start), 'end': int(end),
+            'estimated_from': 'balancing weights (a weight is about 1 / coverage): per anchor bin read with a weight on '
+                              'every map, the median weight over the maps over this map\'s, over the median of that '
+                              'ratio on this map\'s anchor bins',
+            'line': f'lowest anchor coverage: {value:.3g} of the other maps ({label}, {chrom}:{int(start):,}-{int(end):,}; '
+                    'estimated from the balancing weights; a finite weight says only that the bin took part in '
+                    'balancing)'}
     return rows, values, cells, facts
+
+
+def why_unreadable(maps, parts, readable, anchors, clr):
+    """center_oe_why_empty when no loop is readable on every map: per map that cannot read some, the anchor bin
+    without a balancing weight there, else that its O/E is not finite."""
+    if not len(anchors):
+        return 'no loops to read'
+    said = []
+    for i, m in enumerate(maps):
+        bad = ~readable[i]
+        if not bad.any():
+            continue
+        w = parts[i]['anchor_weight']
+        nowt = bad[:, None] & ~(np.isfinite(w) & (w > 0))
+        if nowt.any():
+            k, side = (int(x[0]) for x in np.nonzero(nowt))
+            b = int(anchor_bins(clr, anchors.iloc[[k]])[0, side])
+            chrom, start, end = clr.bins()[b:b + 1][['chrom', 'start', 'end']].iloc[0]
+            said.append(f'no balancing weight at {chrom}:{int(start):,}-{int(end):,} in {m["label"]}')
+        else:
+            said.append(f'O/E not finite in {m["label"]} (expected missing, near-diagonal mask or window edge)')
+    only = [m['label'] for i, m in enumerate(maps) if (~readable[i]).any()]
+    lead = ('only ' + only[0] + ' cannot read the centres' if len(only) == 1 < len(maps)
+            else 'no centre is readable on every map')
+    return lead + ': ' + '; '.join(said[:3]) + ('' if len(said) <= 3 else f'; and {len(said) - 3} more maps')
 
 
 def check_window(flank, size, center_window):

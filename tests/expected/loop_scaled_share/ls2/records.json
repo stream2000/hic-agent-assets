@@ -49,7 +49,7 @@
     "",
     ""
    ],
-   "differs_by": "normalization (share of each map's total)",
+   "differs_by": "normalization (each map's own distance expected, or one total for every map); on one map, scaled_contacts = center_oe x expected_scaled (the map's mean expected at these pixels, scaled the same way); between conditions the two need not decompose",
    "name": "scaled_contacts",
    "other_sign": [],
    "role": "beside",

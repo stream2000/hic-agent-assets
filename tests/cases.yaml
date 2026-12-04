@@ -1451,6 +1451,63 @@
     loops: '@data/loop_scaled_share/loops.bedpe'
     classes: {near: '@data/loop_scaled_share/near.bedpe', far: '@data/loop_scaled_share/far.bedpe'}
   reference: references/check_loop_scaled_share.py
+- id: loop_scaled_share/decay
+  measure: loop_strength
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    flank: 3000
+    min_distance: 10000
+    max_distance: 40000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
+    - {label: C, path: '@data/loop_scaled_share/c.cool', group: c}
+    loops: '@data/loop_scaled_share/loops.bedpe'
+  reference: references/check_loop_scaled_share.py
+- id: loop_scaled_share/coverage
+  measure: loop_strength
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    flank: 3000
+    min_distance: 10000
+    max_distance: 40000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
+    - {label: D, path: '@data/loop_scaled_share/d.cool', group: d}
+    - {label: E, path: '@data/loop_scaled_share/e.cool', group: e}
+    loops: '@data/loop_scaled_share/loops.bedpe'
+  reference: references/check_loop_scaled_share.py
+- id: loop_scaled_share/through
+  measure: loop_strength
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    flank: 3000
+    min_distance: 10000
+    max_distance: 40000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
+    - {label: E, path: '@data/loop_scaled_share/e.cool', group: e}
+    loops: '@data/loop_scaled_share/through.bedpe'
+  reference: references/check_loop_scaled_share.py
+- id: loop_scaled_share/diagonal
+  measure: loop_strength
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    flank: 3000
+    min_distance: 0
+    max_distance: 40000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
+    - {label: E, path: '@data/loop_scaled_share/e.cool', group: e}
+    loops: '@data/loop_scaled_share/diagonal.bedpe'
+  reference: references/check_loop_scaled_share.py
 - id: loop_scaled_share/sp
   measure: site_pair_contacts
   params:
