@@ -1031,17 +1031,17 @@
     genes: '@data/genes_near_boundaries/genes.bed'
     test_genes: '@data/genes_near_boundaries/degs.bed'
   reference: references/check_genes_near_boundaries.py
-- id: genes_near_boundaries/tss-bed
+- id: genes_near_boundaries/ids-left
   measure: genes_near_boundaries
-  params: {max_distance: 60000, step: 20000, n_permutations: 40, seed: 5, gene_point: tss}
+  params: {seed: 5, n_permutations: 40, max_distance: 60000, step: 20000}
   inputs: {boundaries: '@data/genes_near_boundaries/test.bed', background_boundaries: '@data/genes_near_boundaries/back.bed',
-    genes: '@data/genes_near_boundaries/genes.bed', test_genes: '@data/genes_near_boundaries/degs.bed'}
+    genes: '@data/genes_near_boundaries/genes.bed', test_genes: '@data/genes_near_boundaries/ids_left.txt'}
   reference: references/check_genes_near_boundaries.py
-- id: genes_near_boundaries/tss-ids
+- id: genes_near_boundaries/intervals
   measure: genes_near_boundaries
-  params: {max_distance: 60000, step: 20000, n_permutations: 40, seed: 5, gene_point: tss}
+  params: {seed: 5, n_permutations: 40, max_distance: 60000, step: 20000}
   inputs: {boundaries: '@data/genes_near_boundaries/test.bed', background_boundaries: '@data/genes_near_boundaries/back.bed',
-    genes: '@data/genes_near_boundaries/genes.bed', test_genes: '@data/genes_near_boundaries/ids.txt'}
+    genes: '@data/genes_near_boundaries/genes.bed', test_genes: '@data/genes_near_boundaries/intervals.bed'}
   reference: references/check_genes_near_boundaries.py
 
 # interval_class_contacts: references/check_interval_class_contacts.py

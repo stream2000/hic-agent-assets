@@ -9,9 +9,13 @@ says: >-
   10 kb steps (each boundary widened by the distance on both sides; near = the gene overlaps it by one base or more,
   bedtools intersect -u). The same share near random draws of as many boundaries from a background set (all
   boundaries) gives the null: the script's 50%, 90% and 95% quantile bands over 1000 draws per distance, the null
-  mean and the share of draws at or above, or at or below, the observed share.
+  mean and the share of draws at or above, or at or below, the observed share. Test genes are genes of the pool,
+  settled by gene id (or a BED matched once to the genes); each gene is read as its body (the script's reading) and as
+  its TSS, from the same draws (by_gene_point.tsv). Beside: the other question, whether the test genes sit nearer the
+  boundaries than the other genes of the pool (an exact hypergeometric tail against their share of the pool,
+  pool_share), and a rotation null of the same share.
 read_first:
-  - 'p_greater and p_less are empirical, over draws of boundaries from the background, one per distance; the distances share genes (a gene near at 50 kb is near at every larger distance) and there is no correction over them; read the profile, not one distance.'
+  - 'Read the whole curve, not one distance: the share falls toward the background as the distance grows, so one distance picks the answer; p_greater and p_less are empirical, one per distance, and the distances share genes (a gene near at 50 kb is near at every larger distance), so a count of distances past a line is not a test of the curve. Give a distance the question names from its row, beside the curve''s range.'
   - 'The test set decides the answer as much as the background: which boundaries count as changed is a choice made before this measure (TADCompare classes of tadcompare_boundary_classes, a per-boundary test over units of boundary_per_boundary_change, or the condition-specific classes of boundary_consensus_retention), and the sets differ in size and members; say which set each claim uses, and give the others beside it where the question does not settle it (boundary_sets reads them in one call, adjusted together).'
   - 'The background decides the comparison: test boundaries drawn from a background they belong to (the script''s use: lost boundaries among all boundaries) ask whether these boundaries differ from boundaries in general; genes far from every boundary do not enter.'
 per: group
@@ -20,53 +24,60 @@ recipe: genes_near_boundaries.py
 image: custardpy-3.6.1
 inputs:
   boundaries: 'optional: the boundaries to test: BED or a headed table with chrom (or chromosome), start, end (the script''s --border_test); give boundaries or boundary_sets'
-  boundary_sets: 'named files {set name: boundaries}, optional: several test sets in one call (e.g. the changed boundaries of two rules), each read as boundaries with the same genes and seed; the first set''s tables are profile and summary, and by_set.tsv adjusts each p across the sets at each distance (Holm)'
+  boundary_sets: 'named files {set name: boundaries}, optional: several test sets in one call (e.g. the changed boundaries of two rules), each read as boundaries with the same genes and seed; the first set''s tables are profile, summary and by_gene_point, and by_set.tsv gives every set at each gene point, each p adjusted across the sets at each gene point and distance (Holm)'
   background_boundaries: 'the boundaries to draw from, the same format (the script''s --border_control; all boundaries of the samples); with boundary_sets, one for all or named files with the same set names (each set''s own caller)'
   genes: 'all genes (the script''s --gene_control): a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); gene bodies are used'
-  test_genes: 'the genes to test (the script''s --gene_test): a BED of gene intervals, or gene ids (one per line or a table with id_column) found in genes'
+  test_genes: 'the genes to test (the script''s --gene_test): gene ids (one per line or a table with id_column), or a BED whose name column holds ids of genes, or a BED of the genes'' own intervals (matched to genes by chrom, start, end); each entry must name one gene of genes: entries found nowhere, given twice or matching several genes are counted in the facts and left out'
 outputs:
   profile:
     file: profile.tsv
     columns: {distance: 'bp each boundary is widened by on both sides', n_genes_near: genes overlapping a widened test boundary, n_test_genes_near: test genes overlapping one,
       ratio: n_test_genes_near / n_genes_near (0 when none), null_q25/null_q75: 'the 50% band of the draws', null_q05/null_q95: the 90% band, null_q025/null_q975: the 95% band,
       null_mean: mean ratio of the draws, p_greater: '(1 + draws with ratio >= observed) / (1 + draws)', p_less: '(1 + draws with ratio <= observed) / (1 + draws)',
+      pool_share: 'test genes / genes (the share of the pool; empty when a test entry is not matched once)', pool_p_greater/pool_p_less: 'exact hypergeometric tails of n_test_genes_near among n_genes_near drawn from the pool (one-sided Fisher)', pool_why_empty: 'why the pool columns are empty',
       rotation_null_mean: 'mean ratio with the test labels turned along each arm''s background boundaries', rotation_null_q025/rotation_null_q975: 'its 95% band', rotation_p_greater/rotation_p_less: 'as p_greater and p_less, over rotation_draws rotations'}
   draws:
     file: draws.tsv
     columns: {draw: draw number, 'ratio_<distance>': the ratio of that draw at the distance}
+  by_gene_point:
+    file: by_gene_point.tsv
+    columns: {gene_point: 'body (the rows of profile.tsv) or tss (each gene as its TSS, one base: start on +, end - 1 on -)', distance: as profile, n_genes_near: as profile, n_test_genes_near: as profile, ratio: as profile, '...': 'the other columns of profile.tsv (with boundary_sets, of the first set)'}
   by_set:
     file: by_set.tsv
-    columns: {boundary_set: 'the set''s name (boundary_sets)', n_test_boundaries: its boundaries, '...': the columns of profile.tsv for that set, '<p>_holm': 'each p adjusted across the sets at the distance (Holm 1979)'}
+    columns: {boundary_set: 'the set''s name (boundary_sets)', n_test_boundaries: its boundaries, gene_point: as by_gene_point, '...': the columns of profile.tsv for that set and gene point, '<p>_holm': 'each p adjusted across the sets at each gene point and distance (Holm 1979)'}
   summary: {file: summary.tsv, columns: {'...': the rows of profile.tsv}}
 summary: {table: summary, columns: [distance, n_genes_near, n_test_genes_near, ratio, null_q025, null_q975, null_mean, p_greater, p_less]}
 readings:
   main: {column: ratio, answers: 'per distance, test genes near a boundary over the mean under random boundaries (null_q025/null_q975 the 95 % band, p_greater and p_less in the same row). Read whether the observed share stays above (or below) the band over a run of distances; single distances and p move with the seed, the draws and the gene set'}
   beside:
-    - {column: rotation_p_greater, table: profile, answers: 'the same share against the test labels turned along each arm''s background boundaries (band rotation_null_q025/q975): it keeps the count per arm and how changed boundaries cluster, which random draws do not. Where the two nulls part, say which a claim uses'}
+    - {column: rotation_p_greater, table: profile, answers: 'the same question against the test labels turned along each arm''s background boundaries (band rotation_null_q025/q975): it keeps the count per arm and how changed boundaries cluster, which random draws do not. Where the two nulls part, say which a claim uses'}
+    - {column: pool_p_greater, table: profile, basis: [pool_share, pool_p_less], why_empty: pool_why_empty, answers: 'another question: whether the test genes sit nearer these boundaries than the other genes of the pool (the boundaries fixed, the genes drawn: an exact hypergeometric tail, a one-sided Fisher test); read ratio against pool_share as against null_mean. Where it parts from the background boundaries, say which question a claim answers'}
+  across:
+    - {table: by_gene_point, column: ratio, by: gene_point, at: body, differs_by: 'each gene read as its body or as its TSS', answers: 'the same share with each gene read as its TSS (one base): promoter-centred, and long genes no longer count near more boundaries; with boundary_sets, every set at each is in by_set.tsv'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.5}
 parameters:
-  max_distance: {default: 300000, type: int, level: convention, source: 'DEG_boundary_analysis --maxdistance default 300000'}
+  max_distance:
+    default: 300000
+    type: int
+    level: convention
+    source: 'DEG_boundary_analysis --maxdistance default 300000 (its figure: the curve from 0 to 300 kb in 10 kb steps)'
+    decision: 'The curve, not one distance: the share falls toward the background as the distance grows (in one recorded analysis the fold over the gene pool''s share went from 2.7 at 10 kb to 1.7 at 300 kb), and papers that fix one window (1 to 100 kb) give no reason for it. Report the range over the curve and a distance the question names from its row.'
   step: {default: 10000, type: int, level: convention, source: 'DEG_boundary_analysis --step default 10000'}
   n_permutations: {default: 1000, type: int, level: convention, source: 'DEG_boundary_analysis -n default 1000'}
   seed: {default: 0, type: int, level: convention, source: 'library: the script draws with numpy''s global state, unseeded; seed s gives the draws of the script run after numpy.random.seed(s)'}
   id_column: {default: gene_id, type: str, level: convention, source: 'library: the column of genes test gene ids are looked up in when test_genes holds ids'}
-  gene_point:
-    default: body
-    choices: [body, tss]
-    level: question
-    source: 'DEG_boundary_analysis intersects gene bodies (bedtools intersect -u of the gene intervals)'
-    alternatives: {tss: 'each gene as its TSS (one base): promoter-centred questions'}
-    decision: 'Near by any base of the body, or by the TSS: bodies favour long genes. Give the one the question names, the other beside it where it does not say.'
   rotation_draws: {default: 1000, type: int, level: convention, source: 'rotations per distance, as n_permutations (0 = none)'}
   quantiles: {default: [0.25, 0.75, 0.05, 0.95, 0.025, 0.975], type: list, level: locked, source: 'DEG_boundary_analysis back_function: numpy quantiles 0.25, 0.75, 0.05, 0.95, 0.025, 0.975 (the 50%, 90% and 95% bands of its figure)'}
 limits:
-  - 'A gene counts when any base of its body is within the distance of a boundary; long genes are near more boundaries.'
-  - 'Test genes are intersected on their own, as the script does: test genes missing from genes can push the ratio above the share among genes near.'
+  - 'The main rows count a gene when any base of its body is within the distance of a boundary, so long genes are near more boundaries; the TSS rows (by_gene_point.tsv) read the promoter only.'
+  - 'Test genes are the genes of the pool their entries name: the script intersects a test BED on its own, so a test interval that is no gene of genes counts there and not here.'
+  - 'The gene-pool p treats the genes as independent draws: test genes that cluster (neighbouring genes regulated together) make its null too narrow, so a pool p near 0.05 is not a pass.'
   - 'Random draws keep the number of boundaries, not their size, chromosome or gene density; a background of boundaries in gene-dense regions moves the null. The rotation null needs the test boundaries listed among the background ones (same chrom, start, end).'
   - 'Empirical p cannot go below 1 / (1 + n_permutations).'
 sources:
-  - Nakato R. et al. 2023, Nat Commun 14:5647 (the DEG-near-boundary analysis, CustardPy)
+  - Nakato R. et al. 2023, Nat Commun 14:5647 (the DEG-near-boundary analysis, CustardPy; its archived DEG analysis draws genes from the tested genes, the gene-pool question)
   - CustardPy 3.6.1 (custardpy 0.9.2) DEG_boundary_analysis
   - Quinlan A.R. and Hall I.M. 2010, Bioinformatics 26:841-842 (bedtools intersect -u, the overlap rule)
   - Gel B. et al. 2016, Bioinformatics 32:289-291 (regioneR circular randomisation, the rotation null)
+  - Fisher R.A. 1922, J R Stat Soc 85:87-94 (the exact test of a 2 x 2 table; one-sided, the hypergeometric tail of the gene-pool null)
   - Holm S. 1979, Scand J Stat 6:65-70 (the adjustment across boundary_sets)

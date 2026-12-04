@@ -1,19 +1,26 @@
 {
- "gene_point": "body",
  "max_distance": 60000,
  "n_arms_rotated": 2,
  "n_background_boundaries": 30,
- "n_genes": 200,
+ "n_genes": 205,
  "n_permutations": 40,
  "n_test_boundaries": 8,
- "n_test_genes": 34,
+ "n_test_genes": 36,
  "n_test_rotated": 8,
  "on_these_data": [
-  "test genes near these 8 boundaries (other.bed): above the 95 % band of random background boundaries at 0 of 4 distances, below it at 0; at 0 kb 0.2 against a null mean of 0.174 (1.15 times, p_greater 0.39); against the test labels turned along each arm's background boundaries: above the 95 % band at 0 of 4 distances, below it at 0 (at 0 kb p_greater 0.313). The test set is one choice of changed boundaries: a set from another rule can pass where this one does not, so give the sets read together (boundary_sets)"
+  "test genes near these 8 boundaries (other.bed), genes read as their bodies: at 0 kb a share of 0.2 among the genes near, against 0.191 near random background boundaries (mean) and 0.176 in the gene pool; over 0 to 60 kb 0.808 to 1.05 times the background mean and 0.73 to 1.14 times the pool share; above the 95 % band of random background boundaries at 0 of 4 distances, below it at 0; against the test labels turned along each arm's background boundaries: above the 95 % band at 0, below it at 0; pool_p_greater 0.481 to 0.868, pool_p_less 0.25 to 0.74",
+  "test genes near these 8 boundaries (other.bed), genes read as their TSSs: at 0 kb a share of 0.167 among the genes near, against 0.172 near random background boundaries (mean) and 0.176 in the gene pool; over 0 to 60 kb 0.849 to 1.01 times the background mean and 0.813 to 0.949 times the pool share; above the 95 % band of random background boundaries at 0 of 4 distances, below it at 0; against the test labels turned along each arm's background boundaries: above the 95 % band at 0, below it at 0; pool_p_greater 0.657 to 0.755, pool_p_less 0.416 to 0.646",
+  "The distances share genes (a gene near at one distance is near at every larger one), so the counts of distances are not separate tests; a distance the question names is its row of profile.tsv (by_gene_point.tsv for TSSs). The test set is one choice of changed boundaries: a set from another rule can pass where this one does not, so give the sets read together (boundary_sets)"
  ],
- "seconds": 1.8,
+ "seconds": 2.28,
  "seed": 5,
  "step": 20000,
- "test_genes_from": "bed",
- "tool": "custardpy 0.9.2 DEG_boundary_analysis (set_border, calculate_ratio, back_function), ported with sparse overlaps and a seeded numpy RandomState"
+ "test_entries": {
+  "ambiguous": 0,
+  "given": 36,
+  "missing": 0,
+  "repeated": 0
+ },
+ "test_genes_from": "BED names as gene_id",
+ "tool": "custardpy 0.9.2 DEG_boundary_analysis (set_border, calculate_ratio, back_function), ported with sparse overlaps and a seeded numpy RandomState; scipy.stats.hypergeom for the gene-pool null"
 }

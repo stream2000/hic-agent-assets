@@ -16,19 +16,19 @@
    "rows": [
     [
      "",
-     0.3333333333333333
+     0.35714285714285715
     ],
     [
      "",
-     0.23076923076923078
+     0.2777777777777778
     ],
     [
      "",
-     0.1875
+     0.23809523809523808
     ],
     [
      "",
-     0.2727272727272727
+     0.2962962962962963
     ]
    ]
   },
@@ -60,6 +60,79 @@
     [
      "job=job",
      1.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "pool_share 0.176; pool_p_less 0.98",
+    "pool_share 0.176; pool_p_less 0.929",
+    "pool_share 0.176; pool_p_less 0.863",
+    "pool_share 0.176; pool_p_less 0.974"
+   ],
+   "differs_by": "",
+   "name": "pool_p_greater",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job",
+     0.07589341707937501
+    ],
+    [
+     "job=job",
+     0.18808409605674828
+    ],
+    [
+     "job=job",
+     0.2978626183948879
+    ],
+    [
+     "job=job",
+     0.07233140101395115
+    ]
+   ]
+  },
+  {
+   "at": "body",
+   "base": "ratio",
+   "differs_by": "each gene read as its body or as its TSS",
+   "name": "ratio across gene_point",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,gene_point=body",
+     0.35714285714285715
+    ],
+    [
+     "job=job,gene_point=body",
+     0.2777777777777778
+    ],
+    [
+     "job=job,gene_point=body",
+     0.23809523809523808
+    ],
+    [
+     "job=job,gene_point=body",
+     0.2962962962962963
+    ],
+    [
+     "job=job,gene_point=tss",
+     0.2727272727272727
+    ],
+    [
+     "job=job,gene_point=tss",
+     0.2857142857142857
+    ],
+    [
+     "job=job,gene_point=tss",
+     0.29411764705882354
+    ],
+    [
+     "job=job,gene_point=tss",
+     0.2727272727272727
     ]
    ]
   }

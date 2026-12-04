@@ -1,0 +1,140 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "ratio",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "",
+     0.35714285714285715
+    ],
+    [
+     "",
+     0.2777777777777778
+    ],
+    [
+     "",
+     0.23809523809523808
+    ],
+    [
+     "",
+     0.2962962962962963
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "rotation_p_greater",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job",
+     1.0
+    ],
+    [
+     "job=job",
+     1.0
+    ],
+    [
+     "job=job",
+     1.0
+    ],
+    [
+     "job=job",
+     1.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "pool_p_greater",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job",
+     ""
+    ],
+    [
+     "job=job",
+     ""
+    ],
+    [
+     "job=job",
+     ""
+    ],
+    [
+     "job=job",
+     ""
+    ]
+   ]
+  },
+  {
+   "at": "body",
+   "base": "ratio",
+   "differs_by": "each gene read as its body or as its TSS",
+   "name": "ratio across gene_point",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,gene_point=body",
+     0.35714285714285715
+    ],
+    [
+     "job=job,gene_point=body",
+     0.2777777777777778
+    ],
+    [
+     "job=job,gene_point=body",
+     0.23809523809523808
+    ],
+    [
+     "job=job,gene_point=body",
+     0.2962962962962963
+    ],
+    [
+     "job=job,gene_point=tss",
+     0.2727272727272727
+    ],
+    [
+     "job=job,gene_point=tss",
+     0.2857142857142857
+    ],
+    [
+     "job=job,gene_point=tss",
+     0.29411764705882354
+    ],
+    [
+     "job=job,gene_point=tss",
+     0.2727272727272727
+    ]
+   ]
+  }
+ ]
+}
