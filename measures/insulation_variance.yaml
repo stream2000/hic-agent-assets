@@ -1,43 +1,58 @@
 name: insulation_variance
-title: Variance of the insulation score track
+title: Spread of the insulation score track (interquartile range after the slow variation)
 keywords: [domains_and_boundaries]
-question: 'How much domain-scale contrast each sample''s insulation track has (its variance): a genome-wide reading of domains weakening or sharpening, with no boundary set.'
+question: 'How much domain-scale contrast each sample''s whole insulation track has (its spread once variation slower than domains is taken out): a genome-wide reading of domains weakening or sharpening that needs no boundary set.'
 not_for: 'Strength at given boundaries (boundary_insulation_change: can order samples differently); which boundaries change: boundary_per_boundary_change.'
 says: >-
-  One number per sample: the variance of its insulation scores (insulation_track, every analysed chromosome pooled,
-  the bins of the track's evaluable mask);
-  higher means deeper minima and higher maxima, more domain-scale contrast along the track. A map losing domains
-  flattens the track and the variance falls. Per chromosome in by_chrom. It reads the whole track, maxima and
-  noise included; the depth at a fixed boundary set (boundary_insulation_change) reads the dips only. The two answer
-  different questions and can order samples differently: say which one a claim about
-  boundary strength uses, or give both. The window and resolution are the track's (insulation_track default 200 kb;
-  the boundary comparison measures read 500 kb).
+  One number per sample from its insulation scores (insulation_track, every analysed chromosome pooled, the bins of
+  the track's evaluable mask): the interquartile range of the scores once the slow variation is taken out (each
+  score minus the mean of the scores centred on it over slow_window, 2 Mb). The spread of a whole track holds three
+  things: the dips at domain boundaries, variation slower than domains (folding over several megabases, as in mitotic
+  or meiotic prophase chromosomes and an inactive X), and a few outlying bins. The variance squares every deviation,
+  so the outliers and the slow variation take much of it; the interquartile range is not moved by the outliers but
+  still holds the slow variation; taking out the 2 Mb mean leaves the domain-scale contrast. A map losing domains
+  flattens the track and the spread falls. The interquartile range of the scores themselves and the variance are
+  beside it, for a claim made in those terms. Per chromosome in by_chrom. It reads the whole track; the depth at a
+  fixed boundary set (boundary_insulation_change) reads the dips at those positions only. The two answer different
+  questions and can order samples differently: say which one a claim about boundary strength uses, or give both.
+  The window and resolution are the track's (insulation_track default 500 kb on the bin grid, as the boundary
+  comparison measures read).
 read_first:
-  - 'Noise adds variance: shallower maps read higher (variance_equal_depth is the comparison); read at one window, resolution and chromosome set.'
-  - 'A chromosome-wide change (copy number, a translocation) can move the pooled variance without a domain change; read by_chrom.'
+  - 'Noise adds spread: shallower maps read higher (the equal-depth reading is the comparison); read at one window, resolution and chromosome set.'
+  - 'A chromosome-wide change (copy number, a translocation) can move the pooled spread without a domain change; read by_chrom.'
 readings:
-  main: {column: variance, table: variance, answers: 'variance of the insulation score over the genome: the domain contrast of the map (per chromosome in by_chrom.tsv for a chromosome-wide change); with one map a condition, by_chrom.tsv gives the value per chromosome of each map: how many chromosomes differ the same way is within-map evidence that the difference runs through the genome of these maps, not that another sample would show it; depth at fixed boundaries can order them otherwise'}
+  main: {column: residual_iqr, table: variance, answers: 'the domain-scale contrast of the whole track: the interquartile range of the scores once variation slower than slow_window is taken out (per chromosome in by_chrom.tsv for a chromosome-wide change); with one map a condition, by_chrom.tsv gives the value per chromosome of each map: how many chromosomes differ the same way is within-map evidence that the difference runs through the genome of these maps, not that another sample would show it. It needs no boundary set, so no map is favoured by having chosen one; depth at fixed boundaries can order samples otherwise'}
   beside:
-    - {column: variance_equal_depth, table: variance, answers: 'the same with the compared maps drawn to equal depth (with depth_draws): read it across samples of different depth', differs_by: depth}
+    - {column: iqr, table: variance, answers: 'the interquartile range of the scores themselves: it holds variation slower than domains as well as the domain-scale contrast, so where large-scale folding differs between the conditions it can order them otherwise; the reading of a claim made on the interquartile range of the track', differs_by: 'variation slower than slow_window taken out or kept'}
+    - {column: variance, table: variance, answers: 'the variance of the scores (the reading of a claim made on the track''s variance): it squares every deviation, so outlying bins and variation slower than domains take much of it. It is in squared units, unlike the interquartile range: a variance halved is a linear spread down by a factor of 1.41', differs_by: 'statistic (variance or interquartile range) and slow variation kept'}
 methods: [depth_dependent_readings]
 per: sample
 recipe: insulation_variance.py
 image: custardpy-3.6.1
 inputs: {track: the sample's insulation_track result (window and resolution are the track's)}
 outputs:
-  variance: {file: variance.tsv, columns: {variance: population variance of the log2 insulation scores of the track's evaluable bins, sd: its square root, mean: mean score, n_evaluable: bins read (the track's evaluable column), window_bp: the track's window}}
-  by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, variance: the same per chromosome, sd: its square root, mean: mean score, n_evaluable: bins read}}
-summary: {table: variance, columns: [window_bp, variance, n_evaluable]}
+  variance: {file: variance.tsv, columns: {residual_iqr: 'interquartile range of each evaluable score minus the centred mean over slow_window_bp (at least half of it evaluable)', n_residual: bins with a slow mean, iqr: interquartile range of the log2 insulation scores of the track's evaluable bins, variance: their population variance (squared units), sd: its square root, mean: mean score, n_evaluable: bins read (the track's evaluable column), window_bp: the track's window, slow_window_bp: the stretch the slow mean is taken over (an odd number of bins)}}
+  by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, residual_iqr: the same per chromosome, n_residual: bins with a slow mean, iqr: the same per chromosome, variance: the same per chromosome, sd: its square root, mean: mean score, n_evaluable: bins read}}
+summary: {table: variance, columns: [window_bp, residual_iqr, iqr, variance, n_evaluable]}
 cost: {cores: 1, minutes_per_sample_100kb: 0.2}
 parameters:
   ddof: {default: 0, type: int, level: locked, source: 'numpy var, ddof 0 (population variance)'}
+  slow_window:
+    default: 2000000
+    type: int
+    level: convention
+    source: 'library convention: no paper or tool sets the scale at which slow variation is taken out of an insulation track. 2 Mb is above the domain scale the 500 kb square reads and below the multi-megabase folding of mitotic and meiotic chromosomes and the inactive X; on the data the library was checked on, the direction between conditions was the same with 1, 2 and 4 Mb, and it differed from the untreated interquartile range where large-scale folding differed'
+    alternatives: {1000000: 'a closer cut: takes out more of the contrast of large domains', 4000000: 'a looser cut: keeps more of the slow variation'}
+    decision: 'Where domain-scale contrast ends and slow variation begins: the data do not draw that line. Give slow_window with the value; where a direction is claimed, check that 1 and 4 Mb give the same one.'
 limits:
-  - The variance follows the window, the resolution and which bins are evaluable. Bins outside the track's evaluable mask (chromosome ends, next to masked bins, too few valid pixels) are left out; their scores spread several times wider than the rest and move with the depth.
+  - The spread follows the window, the resolution and which bins are evaluable. Bins outside the track's evaluable mask (chromosome ends, next to masked bins, too few valid pixels) are left out; their scores spread several times wider than the rest and move with the depth.
+  - Near a chromosome end, and next to a long masked stretch, the slow mean covers fewer bins; bins with less than half of slow_window evaluable around them have no residual.
 sources:
   - Gibcus J.H. et al. 2018, Science 359:eaao6135 (insulation variance falls on mitotic entry, Fig. 2)
+  - Giorgetti L. et al. 2016, Nature 535:575-579 (interquartile range of the insulation track of the inactive and active X)
   - Yardimci G.G. et al. 2019, Genome Biol 20:57 (match depth before comparing maps)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation)
 reference: compared with a direct run of cooltools 0.7.0
 depth_sensitive:
   draws: 1
-  source: 'sampling noise adds variance, so a shallower map reads higher in expectation (this measure''s limit). Depth is matched before comparing maps (Yardimci et al. 2019): the draw matches cis contacts per chromosome to the lowest among the compared maps (map_draw)'
+  source: 'sampling noise adds spread, so a shallower map reads higher in expectation (this measure''s limit). Depth is matched before comparing maps (Yardimci et al. 2019): the draw matches cis contacts per chromosome to the lowest among the compared maps (map_draw)'

@@ -1,0 +1,53 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "residual_iqr",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "",
+     0.1807903107462025
+    ]
+   ]
+  },
+  {
+   "base": "residual_iqr",
+   "basis": [
+    ""
+   ],
+   "differs_by": "variation slower than slow_window taken out or kept",
+   "name": "iqr",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     0.8206330786450837
+    ]
+   ]
+  },
+  {
+   "base": "residual_iqr",
+   "basis": [
+    ""
+   ],
+   "differs_by": "statistic (variance or interquartile range) and slow variation kept",
+   "name": "variance",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     0.2252283128865207
+    ]
+   ]
+  }
+ ]
+}

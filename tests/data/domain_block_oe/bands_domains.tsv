@@ -1,0 +1,5 @@
+chrom	start	end	selected_on
+chr1	0	2250000	A1;A2
+chr1	2250000	4000000	A1;A2
+chr1	4200000	6250000	A1;A2:low
+chr1	6250000	8000000	

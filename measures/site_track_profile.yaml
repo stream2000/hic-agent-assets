@@ -4,7 +4,7 @@ keywords: [object_association]
 question: 'How a per-bin track (insulation, E1, DLR, a signal) averages around a set of sites or over intervals, and how it differs between sets.'
 not_for: 'Hi-C contacts piled up at sites: site_stripe_profile, site_pair_contacts.'
 says: >-
-  Averages a per-bin track of each sample (any per-bin track of the set: insulation, directionality index, compartment E1,
+  Averages a per-bin track of each sample (any per-bin track of the set: insulation, directionality index (dihmm_domains track), compartment E1,
   distal/local ratio, OCI, or a bedGraph) around every site of one or more site sets, as deepTools computeMatrix does
   (Ramirez et al. 2016). reference_point: windows of bin_size bp centred on each site's reference point, from -flank to
   +flank. scale_regions: the flanks in bin_size windows and each interval's body cut into body_bins equal pieces.
@@ -29,8 +29,9 @@ references: [arms]
 recipe: site_track_profile.py
 image: custardpy-3.6.1
 inputs:
-  tracks: "per-bin tables, one per sample (a per-sample track result such as insulation_track or directionality_index), or a path: a table with sample/condition columns or a bedGraph"
+  tracks: "per-bin tables, one per sample (a per-sample track result such as insulation_track, whose first table is the track, or dihmm_domains, whose track table is read), or a path: a table with sample/condition columns or a bedGraph"
   sites: "named files {set name: BED, narrowPeak or a headed table}; several sets in one call; an insulation_track table gives its is_boundary rows, a reference_boundaries table its evaluable rows"
+input_tables: {tracks: {dihmm_domains: track}}
 outputs:
   summary:
     file: summary.tsv

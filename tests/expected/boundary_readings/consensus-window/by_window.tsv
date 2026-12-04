@@ -1,3 +1,3 @@
 caller	condition_a	condition_b	n_A	n_B	matched_A_in_B	share_A_in_B	matched_B_in_A	share_B_in_A	only_A	only_B	only_A_minus_only_B	only_A_none	only_B_none	only_none_A_minus_only_none_B	share_A_lacking_consensus_in_B	share_A_lacking_any_call_in_B	only_A_minus_only_B_block_low	only_A_minus_only_B_block_high	only_none_A_minus_only_none_B_block_low	only_none_A_minus_only_none_B_block_high	n_chroms	window	window_bp	tolerance_bins	min_replicates
-insulation	A	B	1	2	1	1	1	0.5	0	1	-1	0	1	-1	0	0	-1	-1	-1	-1	1	3000	3000	2	all
-insulation	A	B	1	3	1	1	1	0.3333333333	0	2	-2	0	1	-1	0	0	-2	-2	-1	-1	1	6000	6000	2	all
+insulation	A	B	1	2	1	1	1	0.5	0	1	-1	0	1	-1	0	0					1	3000	3000	2	all
+insulation	A	B	1	3	1	1	1	0.3333333333	0	2	-2	0	1	-1	0	0					1	6000	6000	2	all

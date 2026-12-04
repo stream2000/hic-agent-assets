@@ -20,6 +20,15 @@
    "rows": []
   },
   {
+   "base": "share_not_recovered rows role=main",
+   "basis": [],
+   "differs_by": "flank rule (both flanks rise, or one is enough)",
+   "name": "share_not_recovered rows role=flank",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
    "base": "held_out_median_depth",
    "basis": [],
    "differs_by": "the background of the dip (the chromosome mean of the score, or the flanks within one window)",
@@ -51,19 +60,19 @@
    "role": "beside",
    "rows": [
     [
-     "condition=A,positions=given,sample=A1,self_called=False",
+     "condition=A,positions=given,sample=A1",
      0.0
     ],
     [
-     "condition=A,positions=given,sample=A2,self_called=False",
+     "condition=A,positions=given,sample=A2",
      0.0
     ],
     [
-     "condition=B,positions=given,sample=B1,self_called=False",
+     "condition=B,positions=given,sample=B1",
      0.0
     ],
     [
-     "condition=B,positions=given,sample=B2,self_called=False",
+     "condition=B,positions=given,sample=B2",
      0.0
     ]
    ]
@@ -82,19 +91,19 @@
    "role": "beside",
    "rows": [
     [
-     "condition=A,positions=given,sample=A1,self_called=False",
+     "condition=A,positions=given,sample=A1",
      0.8
     ],
     [
-     "condition=A,positions=given,sample=A2,self_called=False",
+     "condition=A,positions=given,sample=A2",
      0.8
     ],
     [
-     "condition=B,positions=given,sample=B1,self_called=False",
+     "condition=B,positions=given,sample=B1",
      0.5
     ],
     [
-     "condition=B,positions=given,sample=B2,self_called=False",
+     "condition=B,positions=given,sample=B2",
      0.5
     ]
    ]
@@ -113,19 +122,19 @@
    "role": "beside",
    "rows": [
     [
-     "condition=A,positions=given,sample=A1,self_called=False",
+     "condition=A,positions=given,sample=A1",
      0.8
     ],
     [
-     "condition=A,positions=given,sample=A2,self_called=False",
+     "condition=A,positions=given,sample=A2",
      0.8
     ],
     [
-     "condition=B,positions=given,sample=B1,self_called=False",
+     "condition=B,positions=given,sample=B1",
      1.0
     ],
     [
-     "condition=B,positions=given,sample=B2,self_called=False",
+     "condition=B,positions=given,sample=B2",
      1.0
     ]
    ]

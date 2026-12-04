@@ -8,7 +8,8 @@
   "B"
  ],
  "counting_unit": "each consensus boundary counted once per direction; shares have the source condition's consensus boundaries as denominator",
- "heldout": "calls of one replicate with no consensus boundary of the other condition within the tolerance (evaluable there), read on the same condition's other replicates (which did not select them) and on the other condition; difference = held-out own minus other, insulation depth as other_depth; matched calls of the replicate read the same way give the depth offset between the conditions, subtracted in one_type_minus_matched",
+ "dip": "local dip (the lower of the highest log2 insulation scores within 3 bins on each side, minus the score at the bin), mean over a condition's replicates; ratio = the other condition's dip over the own, where the own is above 0; split at 0.3333 and 0.6667 (split_at)",
+ "heldout": "calls of one replicate with no consensus boundary of the other condition within the tolerance (evaluable there), split by the other condition's dip against the own, the own read on the selecting replicate (selected) and on the same condition's other replicates (held_out)",
  "lacking": "share of a condition's consensus boundaries the other condition lacks, over those it can evaluate (matched + only): with no consensus boundary of the other nearby (upper bound: a single missed replicate call loses it), with no call of any of its replicates nearby (lower bound: a single call keeps it), and per replicate: 1 - (1 - the other condition's replicate miss rate) / (1 - the own held-out replicate miss rate) at the consensus of the own other replicates",
  "min_replicates": {
   "A": 3,
@@ -18,7 +19,6 @@
  "on_these_data": [
   "of A's boundaries B lacks 0 with no B consensus nearby (upper bound) and 0 with no B call (lower bound); per replicate 0 beyond calling noise (a held-out A replicate misses 0.25 of the other A replicates' boundaries, a B replicate 0.25)"
  ],
- "other_depth": "insulation depth (-log2 insulation score) of the other condition: mean over its replicates that can evaluate the bin (at least min_replicates of them), the deepest bin within the tolerance of the boundary; background = the same over all its bins",
  "replicates": {
   "A": [
    "A1",
@@ -30,7 +30,7 @@
    "B2"
   ]
  },
- "seconds": 0.54,
+ "seconds": 0.39,
  "tolerance_bp": 2000,
  "window_beside_bp": null,
  "window_bp": 3000

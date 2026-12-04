@@ -10,7 +10,8 @@ plot_heatmap_diffsamples):
 - a boundary's score in a sample = the mean of the track's 500 kb scores at bins whose start lies in [start, end),
   bins without a score read as 0 (the script's value there) unless missing_score=skip;
 - boundaries whose mean over the samples is not above mean_score_min (0.3) are dropped;
-- diff = sample - reference sample; label (first match): Gain when at least int(n/2) of the n other samples have
+- diff = sample - reference sample; label (first match; empty with one other sample, where the script's majority is 0
+  and it labels every boundary Gain: an intentional deviation): Gain when at least int(n/2) of the n other samples have
   diff <= -delta, Loss when at least int(n/2) have diff > delta, Non-boundary when the reference score >= 0.8, else
   Robust;
 - Ward linkage (scipy) of the boundaries on their diff vectors over all chromosomes, cut into n_clusters (maxclust).
@@ -100,7 +101,9 @@ def main():
             status.append('Non-boundary')
         else:
             status.append('Robust')
-    table['custardpy_status'] = status
+    # one sample besides the reference: the script's majority int(1/2) = 0 labels every boundary Gain whatever its
+    # difference; the labels are left empty instead (an intentional deviation; the differences and clusters stay)
+    table['custardpy_status'] = status if half else ''
     k = int(p['n_clusters'])
     notes = []
     if len(table) >= 2:
@@ -128,17 +131,19 @@ def main():
     for c, g in table.groupby('ward_cluster'):
         d = diff.loc[g.index]
         cl.append({'ward_cluster': int(c), 'n_boundaries': len(g), **{f'mean_diff_{l}': float(d[l].mean()) for l in others},
-                   **{f'n_{s}': int(g.custardpy_status.eq(s).sum()) for s in LABELS}})
+                   **{f'n_{s}': int(g.custardpy_status.eq(s).sum()) if half else np.nan for s in LABELS}})
     pd.DataFrame(cl).to_csv(out / 'clusters.tsv', sep='\t', index=False, float_format='%.17g')
     summary = {'reference_sample': ref, 'n_others': len(others), 'n_boundaries_given': n_given,
-               'n_boundaries_kept': int(len(table)), **{f'n_{s.replace("-", "_")}': int(table.custardpy_status.eq(s).sum())
-                                                       for s in LABELS},
+               'n_boundaries_kept': int(len(table)),
+               **{f'n_{s.replace("-", "_")}': int(table.custardpy_status.eq(s).sum()) if half else np.nan
+                  for s in LABELS},
                'n_clusters': int(table.ward_cluster.nunique()) if len(table) >= 2 else 0}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False)
     if half == 0:
-        notes.append(f"{len(others)} sample besides the reference: the script's majority int(n/2) is 0, so every kept "
-                     "boundary meets the first rule and is labelled Gain; give two or more other samples for labels "
-                     "that read the differences")
+        notes.append(f"{len(others)} sample besides the reference: the script's majority int(n/2) is 0, so the "
+                     "script labels every kept boundary Gain whatever its difference; the labels and their counts are "
+                     "left empty here (the differences and the Ward clusters are given). Give two or more other "
+                     "samples for labels that read the differences")
     if left_out:
         notes.append(f'{left_out} boundaries on chromosomes without a track are left out')
     notes.append("custardpy_status is the script's label (custardpy_clustering_boundary annotate_boundary: Gain = "

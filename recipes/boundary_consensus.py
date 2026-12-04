@@ -6,7 +6,7 @@ Inputs: tracks ([{label, path, group}] insulation_track tables; group = conditio
 optional calls (the same samples' calls of another caller: a per-sample result such as dihmm_domains or
 arrowhead_domains, or {sample: table}; read by _boundary_calls).
 Params: tolerance_bins, min_replicates (all | majority | <n>), reference_condition, null_draws, null_seed, calls_rule,
-max_gap_bp, caller_name.
+max_gap_bp, caller_name, split_at.
 
 Consensus: per chromosome, the replicates' evaluable calls are clustered from the
 leftmost unused call, a cluster spanning at most tolerance_bins bins; a cluster with calls from >= min_replicates
@@ -18,17 +18,17 @@ tolerance) and none.
 Another caller: its calls are clustered at their positions (bp), each consensus
 boundary is placed on the tracks' bin grid, and every call counts as evaluable; the tracks still tell A-only from not
 evaluable in B, exactly as for the insulation calls.
-The other condition's insulation at each consensus boundary: the deepest point (insulation depth = -log2 insulation
-score, averaged over the other condition's replicates that can evaluate the bin, bins with fewer than min_replicates such
-replicates left out) within the tolerance of the boundary; given per class beside the depth at the matched boundaries
-and over all the other condition's bins. It reads the same for every caller.
+The other condition's dip at the one-type boundaries: at each consensus boundary of A, the local dip (_boundary.local_depth:
+against both flanks within one window) of B (mean over B's replicates) as a share of A's (mean over A's replicates),
+where A's dip is above 0; the A-only boundaries are split at the cuts of split_at (_boundary.split_counts: B's dip under
+1/3 of A's, 1/3 to 2/3, at least 2/3; the same rule as boundary_insulation_change's per-boundary split), with the
+boundaries not readable counted apart and the matched boundaries' share under the low cut beside it (the rule at
+boundaries B also calls). It reads the same for every caller.
 Held-out check of one-type calls (conditions with two or more replicates): the calls of one replicate with no consensus
-boundary of the other condition within the tolerance (and evaluable there) are read on the same condition's other
-replicates, which did not select them (insulation depth as above, mean over those replicates), and on the other
-condition; the per-site difference held-out own minus other is the reading (matched calls of that replicate read the
-same way beside it: their difference is the two conditions' depth offset, and one_type_minus_matched removes it).
-Selecting and reading on one map would favour the selecting condition; the held-out replicates do
-not.
+boundary of the other condition within the tolerance (and evaluable there), selected high on that replicate and low on
+the other condition's maps, split the same way twice: with the selecting replicate's own dip as the denominator, and
+with the mean of the same condition's other replicates (which did not select them). The second reads the one-type calls
+free of the noise that selected them on their own condition's side.
 
 Lacking shares: of A's consensus boundaries B can evaluate, the share with no B consensus boundary within the tolerance
 (only_A over matched + only_A: an upper bound on the share B lacks, as one missed replicate call loses a boundary), the
@@ -44,23 +44,25 @@ windows (one row per pair and window, as by_radius.tsv).
 Outputs: boundaries.tsv (caller condition chrom start end n_replicates_called), pairs.tsv (one row per caller and pair
 of conditions: n_A n_B matched_A_in_B share_A_in_B matched_B_in_A share_B_in_A only_A only_B only_A_minus_only_B not_evaluable_*
 only_*_partial only_*_none, only_A_share and only_A_none_share with their chromosome-block intervals, and the
-insulation depth readings), null.tsv (each caller and direction: the share against
-the circular-shift null), classes.tsv (each consensus boundary with its class in the other condition and both
-conditions' insulation depth there), heldout.tsv (one row per caller, direction and selecting replicate),
+split of the A-only boundaries by B's dip), null.tsv (each caller and direction: the share against the circular-shift
+null), classes.tsv (each consensus boundary with its class in the other condition, both conditions' dips there, their
+ratio and the maps it was selected on), heldout.tsv (one row per caller, direction, selecting replicate and read),
 by_replicates.tsv and by_radius.tsv (the counts and shares of every caller and pair under each registered min_replicates
 value that gives another requirement, and at tolerance_bins half, as given and double; one choice changed at a time,
 the other at the call's value; the row at the call's own values is the pairs.tsv row; each difference with a 95 %
 chromosome-block interval: chromosomes drawn with replacement 1000 times, seed 0)."""
 import itertools
+import warnings
 
 import numpy as np
 import pandas as pd
 
-from _boundary import (COORDS, calls, chrom_sizes, circular_shift, classify, consensus, match_counts, read_tracks,
-                       start_within)
+from _boundary import (COORDS, calls, chrom_sizes, circular_shift, classify, consensus, local_depth, match_counts,
+                       on_track_names, read_tracks, split_counts, split_cuts, start_within)
 from _boundary_calls import caller_of, check_window, entries, on_grid, read_calls
 from _hic import Timer, read_job, write_result
-from _stats import share_columns
+from _selection import LOW, join
+from _stats import block_interval, share_columns
 
 INSULATION = 'insulation'
 
@@ -105,7 +107,8 @@ def consensus_sets(by_sample, members, need, size, tol, conds, placed):
 def setting_row(caller, a, b, sets, support, any_call, tol, draws=1000, seed=0):
     """The counts of one pair of conditions under one setting (rows of by_replicates.tsv and by_radius.tsv), with a
     chromosome-block interval of each difference: chromosomes drawn with replacement, the per-chromosome differences
-    summed (boundaries of one chromosome are not independent units, as in the main reading's test)."""
+    summed (boundaries of one chromosome are not independent units, as in the main reading's test; _stats.block_interval,
+    none under three chromosomes)."""
     A, B = sets[a], sets[b]
     hit_a, only_a, _, _, none_a = classify(A, B, support[b], tol, any_call[b])
     hit_b, only_b, _, _, none_b = classify(B, A, support[a], tol, any_call[a])
@@ -116,21 +119,21 @@ def setting_row(caller, a, b, sets, support, any_call, tol, draws=1000, seed=0):
                only_none_A_minus_only_none_B=none_a - none_b,
                share_A_lacking_consensus_in_B=only_a / (hit_a + only_a) if hit_a + only_a else np.nan,
                share_A_lacking_any_call_in_B=none_a / (hit_a + only_a) if hit_a + only_a else np.nan)
-    per = {}
+    per = {}            # chromosome: the [only, none] differences on it, and its boundaries (any one makes it a block)
     for sign, S, T, src, dst in ((1, A, B, a, b), (-1, B, A, b, a)):
         only = (match_counts(S, T, tol) == 0) & (match_counts(S, support[dst], 0) > 0)
         none = only & (match_counts(S, any_call[dst], tol) == 0)
         for chrom, o, n in zip(S.chrom.astype(str), only, none):
-            d = per.setdefault(chrom, [0, 0])
+            d = per.setdefault(chrom, [0, 0, 0])
             d[0] += sign * int(o)
             d[1] += sign * int(n)
+            d[2] += 1
     if per:
-        diffs = np.array(list(per.values()), dtype=float)
-        rng = np.random.default_rng(seed)
-        boot = diffs[rng.integers(0, len(diffs), size=(draws, len(diffs)))].sum(axis=1)
+        sums = np.array(list(per.values()), dtype=float)
         for k, col in enumerate(('only_A_minus_only_B', 'only_none_A_minus_only_none_B')):
-            row[f'{col}_block_low'], row[f'{col}_block_high'] = np.percentile(boot[:, k], [2.5, 97.5])
-        row['n_chroms'] = len(diffs)
+            got = block_interval(sums, lambda t, k=k: t[:, k], draws=draws, seed=seed)
+            row[f'{col}_block_low'], row[f'{col}_block_high'] = (np.nan if got[e] is None else got[e] for e in ('low', 'high'))
+        row['n_chroms'] = len(sums)
     return row
 
 
@@ -139,90 +142,56 @@ SPECIFIC = {'only_A_share': ('only_partial', 'only_none'), 'only_A_none_share': 
 
 def specific_shares(a, b):
     """The share of A among the specific boundaries of a pair (only_A over only_A + only_B; only_A_none_share: those
-    with no call of the other condition nearby) with its chromosome-block interval: the boundaries of one chromosome
-    are not independent units, so chromosomes are drawn (_stats.share_columns). `a`, `b`: (chromosome, class) of each consensus
-    boundary of A matched in B, and of B in A."""
+    with no call of the other condition nearby; only_A_lost_share: those where the other condition's dip is under the
+    low cut of A's) with its chromosome-block interval: the boundaries of one chromosome are not independent units, so
+    chromosomes are drawn (_stats.share_columns). `a`, `b`: (chromosome, class, lost) of each consensus boundary of A
+    matched in B, and of B in A."""
     out = {}
     for name, kinds in SPECIFIC.items():
         out.update(share_columns(name, a[0] + b[0], [k in kinds for k in a[1]] + [False] * len(b[1]),
                                  [False] * len(a[1]) + [k in kinds for k in b[1]]))
+    out.update(share_columns('only_A_lost_share', a[0] + b[0], list(a[2]) + [False] * len(b[2]),
+                             [False] * len(a[2]) + list(b[2])))
     return out
 
 
-def near_depth(tracks, members, need, size, tol_bins):
-    """{condition: Series (chrom, start) -> the deepest mean insulation depth within tol_bins bins}."""
-    out = {}
-    for c, labels in members.items():
-        frames = []
-        for s in labels:
-            t = tracks[s]
-            frames.append(pd.Series(np.where(t.evaluable, -t.log2_insulation_score.to_numpy(float), np.nan),
-                                    index=pd.MultiIndex.from_arrays([t.chrom.astype(str), t.start.astype(int)])))
-        both = pd.concat(frames, axis=1)
-        n_ok = both.notna().sum(axis=1)
-        mean = both.mean(axis=1).where(n_ok >= need[c])
-        parts = []
-        for chrom, ser in mean.groupby(level=0, sort=False):
-            ser = ser.droplevel(0).sort_index()
-            grid = ser.reindex(range(int(ser.index.min()), int(ser.index.max()) + size, size))
-            near = grid.rolling(2 * tol_bins + 1, center=True, min_periods=1).max()
-            parts.append(pd.Series(near.to_numpy(), index=pd.MultiIndex.from_product([[chrom], near.index])))
-        out[c] = pd.concat(parts) if parts else pd.Series(dtype=float)
-    return out
+def dip_of(tracks, labels, positions, flank):
+    """The local dip (_boundary.local_depth, both flanks within `flank` bins) at `positions`, mean over the tracks of
+    `labels` that read it."""
+    if not len(positions):
+        return np.array([])
+    with np.errstate(invalid='ignore'), warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)        # a position no track reads: NaN
+        return np.nanmean([local_depth(tracks[s], positions, flank) for s in labels], axis=0)
 
 
-def at(series, frame):
-    key = pd.MultiIndex.from_arrays([frame.chrom.astype(str), frame.start.astype(int)])
-    return series.reindex(key).to_numpy(float)
+def dip_ratio(own, other):
+    """The other condition's dip as a share of the own condition's, where the own dip is above 0 (else NaN: not
+    readable)."""
+    with np.errstate(invalid='ignore', divide='ignore'):
+        return np.where(np.isfinite(own) & np.isfinite(other) & (own > 0), other / own, np.nan)
 
 
-def depth_reading(other, cls, background):
-    """The other condition's insulation depth per class of one direction (numbers, no cutoff)."""
-    def med(x):
-        x = x[np.isfinite(x)]
-        return float(np.median(x)) if x.size else np.nan
-    matched = other[cls == 'matched']
-    only = other[np.isin(cls, ['only_partial', 'only_none'])]
-    m_ok = matched[np.isfinite(matched)]
-    q25 = float(np.percentile(m_ok, 25)) if m_ok.size else np.nan
-    o_ok = only[np.isfinite(only)]
-    return {'matched_median': med(matched), 'matched_q25': q25, 'only_median': med(only),
-            'only_above_matched_q25': float((o_ok >= q25).mean()) if o_ok.size and np.isfinite(q25) else np.nan,
-            'only_with_depth': int(o_ok.size), 'background_median': med(background)}
-
-
-def heldout(caller, src, dst, members, by_sample, target, support_dst, tracks, near_dst, size, tol_bins, tol):
-    """Rows of the held-out check for one direction: one per selecting replicate of src (needs >= 2 replicates)."""
+def heldout(caller, src, dst, members, by_sample, target, support_dst, tracks, size, tol, flank, cuts):
+    """Rows of heldout.tsv for one direction (src with >= 2 replicates): per selecting replicate r of src, its calls
+    with no consensus boundary of dst within the tolerance (and evaluable there), split by dst's dip against src's
+    (dip_ratio, split_counts) twice: read on r (selected: r chose them) and on src's other replicates (held_out)."""
     rows = []
     if len(members[src]) < 2:
         return rows
     for r in members[src]:
         rest = [s for s in members[src] if s != r]
-        own = near_depth(tracks, {'held': rest}, {'held': 1}, size, tol_bins)['held']
         sites = by_sample[r].assign(start=lambda x: x.start.astype('int64') // size * size)
         sites = sites.drop_duplicates(['chrom', 'start']).reset_index(drop=True)
-        matched = match_counts(sites, target, tol) > 0
-        can = match_counts(sites, support_dst, 0) > 0
-        row = dict(caller=caller, condition=src, against=dst, selected_on=r, read_on=','.join(rest),
-                   tolerance_bins=tol_bins)
-        for tag, keep in (('one_type', ~matched & can), ('matched', matched)):
-            pick = sites[keep]
-            a, b = at(own, pick), at(near_dst, pick)
-            ok = np.isfinite(a) & np.isfinite(b)
-            d = a[ok] - b[ok]
-            row[f'n_{tag}'] = int(keep.sum())
-            row[f'n_{tag}_read'] = int(ok.sum())
-            row[f'{tag}_heldout_median'] = float(np.median(a[ok])) if ok.any() else np.nan
-            row[f'{tag}_other_median'] = float(np.median(b[ok])) if ok.any() else np.nan
-            row[f'{tag}_diff_median'] = float(np.median(d)) if d.size else np.nan
-            row[f'{tag}_share_heldout_deeper'] = float((d > 0).mean()) if d.size else np.nan
-            if tag == 'one_type':
-                by_chrom = pd.Series(d).groupby(pick.chrom.to_numpy()[ok]).median()
-                row['chroms_heldout_deeper'] = int((by_chrom > 0).sum())
-                row['chroms_read'] = int(by_chrom.size)
-        # the difference at the calls both conditions make is the two conditions' depth offset; subtract it
-        row['one_type_minus_matched'] = row['one_type_diff_median'] - row['matched_diff_median']
-        rows.append(row)
+        pick = sites[(match_counts(sites, target, tol) == 0) & (match_counts(sites, support_dst, 0) > 0)]
+        pick = pick.reset_index(drop=True)
+        other = dip_of(tracks, members[dst], pick, flank)
+        for read, labels in (('selected', [r]), ('held_out', rest)):
+            lost, weak, kept, unread = split_counts(dip_ratio(dip_of(tracks, labels, pick, flank), other), cuts)
+            n = lost + weak + kept
+            rows.append(dict(caller=caller, condition=src, against=dst, selected_on=join(r, *[m + LOW for m in members[dst]]),
+                             read=read, read_on=join(*labels), n_one_type=len(pick), n_read=n, n_lost=lost,
+                             n_weakened=weak, n_kept=kept, share_lost=lost / n if n else np.nan))
     return rows
 
 
@@ -244,7 +213,7 @@ def replicate_miss(caller, src, dst, members, by_sample, tracks, support_dst, ru
             t = tracks[read]
             Sv = S[match_counts(S, t.loc[t.evaluable, COORDS], 0) > 0]
             hit = match_counts(Sv, by_sample[read], tol) > 0
-            rows.append(dict(caller=caller, condition=src, against=dst, held_out=r, selected_on=','.join(rest),
+            rows.append(dict(caller=caller, condition=src, against=dst, held_out=r, selected_on=join(*rest),
                              read_on=read, read_condition=src if read == r else dst, n_sites=len(Sv),
                              missed=int((~hit).sum()), miss_share=float((~hit).mean()) if len(Sv) else np.nan))
     return rows
@@ -310,14 +279,26 @@ def window_said(by_window, window, beside):
     return [text]
 
 
+def same_names(tracks, first=None):
+    """Every track's chromosomes named as `first` (default the first track) names them (_boundary.on_track_names: '1'
+    and 'chr1' are one chromosome), so a pooled map's track and a single map's compare their boundaries, never a silent
+    'not evaluable'."""
+    first = next(iter(tracks.values())) if first is None else first
+    for t in tracks.values():
+        t['chrom'] = on_track_names(t.chrom.astype(str).to_numpy(), first)
+
+
 def main():
     job, out = read_job()
     p = job['params']
     timer = Timer()
     tracks, groups, window, size = read_tracks(job['inputs']['tracks'])
     check_window(p, window, size, 'boundary_consensus_retention')
+    same_names(tracks)
     tol_bins = int(p['tolerance_bins'])
     tol = tol_bins * size
+    flank = max(1, window // size)          # the dip against its flanks within one window, as boundary_insulation_change
+    cuts = split_cuts(p['split_at'])
     members = {}
     for s, g in groups.items():
         members.setdefault(g, []).append(s)
@@ -357,7 +338,6 @@ def main():
             notes.append(f'{name}: calls on chromosomes the tracks do not cover left out: '
                          + ', '.join(f'{s} {n}' for s, n in drops.items()))
     support = supported(tracks, {c: members[c] for c in conds}, need)
-    near = near_depth(tracks, members, need, size, tol_bins)
     # the same counts under the other registered replicate rules and radii (one choice changed at a time): the
     # consensus sets are re-clustered from the same calls, no other track is read
     rules, seen = [], {tuple(need[c] for c in conds)}
@@ -417,23 +397,28 @@ def main():
                 can = match_counts(S, support[dst], 0) > 0
                 part = match_counts(S, any_call[dst], tol) > 0
                 cls = np.where(m, 'matched', np.where(can, np.where(part, 'only_partial', 'only_none'), 'not_evaluable'))
-                cls_of[src] = (list(S.chrom.astype(str)), list(cls))
-                other, own = at(near[dst], S), at(near[src], S)
-                classes.append(S.assign(caller=caller, condition=src, against=dst, cls=cls, own_depth=own,
-                                        other_depth=other).rename(columns={'cls': 'class'}))
-                d = depth_reading(other, cls, near[dst].to_numpy(float))
-                row.update({f'matched_{x}_depth_in_{y}_median': d['matched_median'],
-                            f'matched_{x}_depth_in_{y}_q25': d['matched_q25'],
-                            f'only_{x}_depth_in_{y}_median': d['only_median'],
-                            f'only_{x}_above_matched_q25_in_{y}': d['only_above_matched_q25'],
-                            f'only_{x}_with_depth_in_{y}': d['only_with_depth'],
-                            f'depth_{y}_background_median': d['background_median']})
-                h = heldout(caller, src, dst, members, by_sample, T, support[dst], tracks, near[dst], size, tol_bins,
-                            tol)
+                own, other = dip_of(tracks, members[src], S, flank), dip_of(tracks, members[dst], S, flank)
+                ratio = dip_ratio(own, other)
+                only = np.isin(cls, ['only_partial', 'only_none'])
+                lost, weak, kept, unread = split_counts(ratio[only], cuts)
+                m_lost, m_weak, m_kept, _ = split_counts(ratio[m], cuts)
+                cls_of[src] = (list(S.chrom.astype(str)), list(cls), list(only & (ratio < cuts[0])))
+                # the maps each boundary was selected on: its own condition's; a matched one the other's too; a one-type
+                # one the other's low (chosen where the other condition has no consensus boundary)
+                mine, theirs = join(*members[src]), join(*members[dst])
+                low = join(*[r + LOW for r in members[dst]])
+                selected = np.where(m, join(mine, theirs), np.where(only, join(mine, low), mine))
+                classes.append(S.assign(caller=caller, condition=src, against=dst, cls=cls, own_dip=own,
+                                        other_dip=other, ratio=ratio, selected_on=selected).rename(columns={'cls': 'class'}))
+                n_m = m_lost + m_weak + m_kept
+                row.update({f'only_{x}_lost_in_{y}': lost, f'only_{x}_weakened_in_{y}': weak,
+                            f'only_{x}_kept_in_{y}': kept, f'only_{x}_unreadable_in_{y}': unread,
+                            f'matched_{x}_lost_in_{y}_share': m_lost / n_m if n_m else np.nan})
+                h = heldout(caller, src, dst, members, by_sample, T, support[dst], tracks, size, tol, flank, cuts)
                 held += h
-                for col, key in (('one_type_diff_median', ''), ('one_type_minus_matched', '_vs_matched')):
-                    vals = [e[col] for e in h if np.isfinite(e[col])]
-                    row[f'only_{x}_heldout_minus_{y}{key}'] = float(np.median(vals)) if vals else np.nan
+                for read in ('selected', 'held_out'):
+                    vals = [e['share_lost'] for e in h if e['read'] == read and np.isfinite(e['share_lost'])]
+                    row[f'only_{x}_lost_in_{y}_{read}'] = float(np.mean(vals)) if vals else np.nan
                 if int(p['null_draws']) > 0 and len(S) and len(T):
                     r = circular_shift(S, sizes, start_within(T, tol), B=int(p['null_draws']), seed=int(p['null_seed']))
                     nulls.append(dict(caller=caller, window_bp=window, tolerance_bins=tol_bins, condition=src,
@@ -441,25 +426,21 @@ def main():
                                       null_low=r['null_low'], null_high=r['null_high'], fold=r['fold'],
                                       p_above=r['p_above'], p_below=r['p_below'], p=r['p'], p_floor=r['p_floor'],
                                       B=r['B'], seed=r['seed']))
+            row['only_lost_A_minus_only_lost_B'] = row['only_A_lost_in_B'] - row['only_B_lost_in_A']
             row.update(specific_shares(cls_of[a], cls_of[b]))
             pairs.append(row)
             for x, y, src, dst in (('A', 'B', a, b), ('B', 'A', b, a)):
-                q, share = row[f'matched_{x}_depth_in_{y}_q25'], row[f'only_{x}_above_matched_q25_in_{y}']
-                if row[f'only_{x}'] and np.isfinite(q):
-                    notes.append(f'{caller}, {src}-only ({row[f"only_{x}"]}): {dst} insulation depth there median '
-                                 f'{row[f"only_{x}_depth_in_{y}_median"]:.3g}; at the matched {src} boundaries lower '
-                                 f'quartile {q:.3g}, median {row[f"matched_{x}_depth_in_{y}_median"]:.3g}; over all '
-                                 f'{dst} bins median {row[f"depth_{y}_background_median"]:.3g}; share of the {src}-only '
-                                 f'boundaries at or above that quartile {share:.3g}')
-    for h in held:
-        if h['n_one_type_read']:
-            notes.append(f'{h["caller"]}, held-out check, {h["condition"]} calls of {h["selected_on"]} with no {h["against"]} '
-                         f'consensus boundary ({h["n_one_type_read"]} read): insulation depth on {h["read_on"]} median '
-                         f'{h["one_type_heldout_median"]:.3g}, on {h["against"]} {h["one_type_other_median"]:.3g}; '
-                         f'per-site difference median {h["one_type_diff_median"]:.3g}, held-out deeper at '
-                         f'{h["one_type_share_heldout_deeper"]:.3g} of sites and on {h["chroms_heldout_deeper"]} of '
-                         f'{h["chroms_read"]} chromosomes; at its matched calls (the two conditions\' depth offset) '
-                         f'{h["matched_diff_median"]:.3g}, so {h["one_type_minus_matched"]:.3g} beyond it')
+                if row[f'only_{x}']:
+                    g = lambda k: row[k.format(x=x, y=y)]
+                    notes.append(f'{caller}, {src}-only ({g("only_{x}")}): {dst}\'s dip there under {cuts[0]:.3g} of '
+                                 f'{src}\'s at {g("only_{x}_lost_in_{y}")}, {cuts[0]:.3g} to {cuts[1]:.3g} at '
+                                 f'{g("only_{x}_weakened_in_{y}")}, at least {cuts[1]:.3g} at {g("only_{x}_kept_in_{y}")} '
+                                 f'({g("only_{x}_unreadable_in_{y}")} not readable: no dip of {src} there); at the matched '
+                                 f'{src} boundaries under {cuts[0]:.3g} at a share of {g("matched_{x}_lost_in_{y}_share"):.3g}'
+                                 + (f'; one replicate\'s one-type calls under {cuts[0]:.3g} at a share of '
+                                    f'{g("only_{x}_lost_in_{y}_held_out"):.3g} read on the other {src} replicates, '
+                                    f'{g("only_{x}_lost_in_{y}_selected"):.3g} on the selecting one'
+                                    if np.isfinite(g('only_{x}_lost_in_{y}_held_out')) else ''))
     if len(callers) > 1:
         notes.append('callers side by side (consensus boundaries per condition): ' + '; '.join(
             f'{r["caller"]} {r["condition_a"]} {r["n_A"]} / {r["condition_b"]} {r["n_B"]}, shared {r["matched_A_in_B"]}'
@@ -470,6 +451,7 @@ def main():
     side = job['inputs'].get('tracks_beside')
     if side:
         t2, g2, w2, size2 = read_tracks(side)
+        same_names(t2, next(iter(tracks.values())))
         if size2 != size or set(t2) != set(tracks) or any(g2[s] != groups[s] for s in t2):
             raise ValueError('tracks_beside must be the same samples, conditions and bin grid as tracks '
                              f'({size2} bp, {sorted(t2)} against {size} bp, {sorted(tracks)})')
@@ -507,14 +489,12 @@ def main():
              'callers': caller_facts,
              'counting_unit': 'each consensus boundary counted once per direction; shares have the source condition\'s '
                               'consensus boundaries as denominator',
-             'other_depth': 'insulation depth (-log2 insulation score) of the other condition: mean over its replicates '
-                            'that can evaluate the bin (at least min_replicates of them), the deepest bin within the '
-                            'tolerance of the boundary; background = the same over all its bins',
+             'dip': f'local dip (the lower of the highest log2 insulation scores within {flank} bins on each side, minus '
+                    'the score at the bin), mean over a condition\'s replicates; ratio = the other condition\'s dip over '
+                    f'the own, where the own is above 0; split at {cuts[0]:.4g} and {cuts[1]:.4g} (split_at)',
              'heldout': 'calls of one replicate with no consensus boundary of the other condition within the tolerance '
-                        '(evaluable there), read on the same condition\'s other replicates (which did not select them) '
-                        'and on the other condition; difference = held-out own minus other, insulation depth as '
-                        'other_depth; matched calls of the replicate read the same way give the depth offset between '
-                        'the conditions, subtracted in one_type_minus_matched',
+                        '(evaluable there), split by the other condition\'s dip against the own, the own read on the '
+                        'selecting replicate (selected) and on the same condition\'s other replicates (held_out)',
              'lacking': 'share of a condition\'s consensus boundaries the other condition lacks, over those it can '
                         'evaluate (matched + only): with no consensus boundary of the other nearby (upper bound: a single '
                         'missed replicate call loses it), with no call of any of its replicates nearby (lower bound: a '

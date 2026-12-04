@@ -595,22 +595,6 @@
   reference: references/check_decay.py
 
 # domain_block_oe: references/check_domain_block_oe.py
-- id: domain_block_oe/adjacent
-  measure: adjacent_domain_contacts
-  params:
-    resolution: 1000
-    chroms: [chr1, chr2]
-    view: chrom
-  inputs: {map: '@data/domain_block_oe/m.cool', domains: '@data/domain_block_oe/domains.bed'}
-  reference: references/check_domain_block_oe.py
-- id: domain_block_oe/beside-score
-  measure: domain_score
-  params:
-    resolution: 1000
-    chroms: [chr1, chr2]
-    view: chrom
-  inputs: {map: '@data/domain_block_oe/beside.cool', domains: '@data/domain_block_oe/beside.bed'}
-  reference: references/check_domain_block_oe.py
 - id: domain_block_oe/beside-strength
   measure: domain_strength
   params:
@@ -626,6 +610,52 @@
     chroms: [chr1, chr2]
     view: chrom
   inputs: {map: '@data/domain_block_oe/m.cool', domains: '@data/domain_block_oe/domains.bed'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/bands
+  measure: domain_strength
+  params: {resolution: 50000, chroms: [chr1], view: chrom}
+  inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_domains.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/from-boundaries
+  measure: domain_strength
+  params: {resolution: 50000, chroms: [chr1], view: chrom}
+  inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_boundaries.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/nested
+  measure: domain_strength
+  params: {resolution: 50000, chroms: [chr1], view: chrom}
+  inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_nested.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/shared-bin
+  measure: domain_strength
+  params: {resolution: 1000, chroms: [chr1], view: chrom}
+  inputs: {map: '@data/domain_block_oe/ones.cool', domains: '@data/domain_block_oe/ones_shared-bin.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/zero-between
+  measure: domain_strength
+  params: {resolution: 1000, chroms: [chr1], view: chrom}
+  inputs: {map: '@data/domain_block_oe/apart.cool', domains: '@data/domain_block_oe/apart.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/given-selection
+  measure: domain_strength
+  params: {resolution: 50000, chroms: [chr1], view: chrom, selected_on: 'A1;B1:low'}
+  inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_domains.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/reference-shares
+  measure: reference_boundaries
+  params: {resolution: 50000, chroms: [chr1], window: 500000}
+  inputs:
+    maps:
+    - {label: A1, group: A, path: '@data/domain_block_oe/bands.cool'}
+    - {label: B1, group: B, path: '@data/domain_block_oe/bands_third.cool'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/object-change
+  measure: object_change
+  params: {value: domain_score, reference_condition: WT}
+  inputs:
+    tables:
+    - {label: w1, path: '@data/domain_block_oe/w1_domains.tsv', group: WT, unit: w1, pair_with: '', stratum: ''}
+    - {label: k1, path: '@data/domain_block_oe/k1_domains.tsv', group: KO, unit: k1, pair_with: '', stratum: ''}
   reference: references/check_domain_block_oe.py
 
 # e1_inputs: references/check_e1_inputs.py
@@ -697,6 +727,11 @@
 - id: insulation_variance_evaluable/job
   measure: insulation_variance
   inputs: {track: '@data/insulation_variance_evaluable/track.tsv'}
+  reference: references/check_insulation_variance_evaluable.py
+- id: insulation_variance_evaluable/slow
+  measure: insulation_variance
+  params: {slow_window: 40000}
+  inputs: {track: '@data/insulation_variance_evaluable/slow.tsv'}
   reference: references/check_insulation_variance_evaluable.py
 
 # interval_marks: references/check_interval_marks.py
@@ -1042,6 +1077,11 @@
 - id: insulation_kernel/track-5
   measure: insulation_track
   params: {resolution: 1000, window: 5000, chroms: all, crane_flank_bp: 10000}
+  inputs: {map: '@data/insulation_kernel/toy.cool::/'}
+  reference: scripts/check_insulation_kernel.py
+- id: insulation_kernel/track-off-grid
+  measure: insulation_track
+  params: {resolution: 1000, window: 3500, chroms: all, crane_flank_bp: 10000}
   inputs: {map: '@data/insulation_kernel/toy.cool::/'}
   reference: scripts/check_insulation_kernel.py
 
@@ -1803,7 +1843,7 @@
   reference: references/check_boundary_readings.py
 - id: boundary_readings/count
   measure: boundary_count_change
-  params: {window: 3000}
+  params: {window: 3000, shared_cutoff: 0.4}
   inputs: {track: '@data/boundary_readings/count.tsv'}
   reference: references/check_boundary_readings.py
 - id: boundary_readings/depth
@@ -1877,6 +1917,19 @@
     - {label: B1, group: B, path: '@data/boundary_readings/RB1.tsv'}
     - {label: B2, group: B, path: '@data/boundary_readings/RB2.tsv'}
   reference: references/check_boundary_readings.py
+- id: boundary_readings/recovery-cuts
+  measure: boundary_insulation_change
+  params: {window: 3000, reference_condition: R, baseline_condition: C, split_at: '1/2,3/4'}
+  inputs:
+    tracks:
+    - {label: R1, group: R, path: '@data/boundary_readings/R1.tsv'}
+    - {label: R2, group: R, path: '@data/boundary_readings/R2.tsv'}
+    - {label: R3, group: R, path: '@data/boundary_readings/R3.tsv'}
+    - {label: C1, group: C, path: '@data/boundary_readings/C1.tsv'}
+    - {label: C2, group: C, path: '@data/boundary_readings/C2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_readings/RB1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_readings/RB2.tsv'}
+  reference: references/check_boundary_readings.py
 - id: boundary_readings/recovery-one
   measure: boundary_insulation_change
   params: {window: 3000, reference_condition: R}
@@ -1910,6 +1963,17 @@
     - {label: A2, group: A, path: '@data/boundary_readings/cA2.tsv'}
     - {label: B1, group: B, path: '@data/boundary_readings/cB1.tsv'}
     - {label: B2, group: B, path: '@data/boundary_readings/cB2.tsv'}
+  reference: references/check_boundary_readings.py
+- id: boundary_readings/consensus-alias
+  measure: boundary_consensus_retention
+  params: {null_draws: 10, window: 3000}
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_readings/aA1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_readings/aA2.tsv'}
+    - {label: A3, group: A, path: '@data/boundary_readings/aA3.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_readings/a1B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_readings/a1B2.tsv'}
   reference: references/check_boundary_readings.py
 
 # concordance_gates: references/check_concordance_gates.py

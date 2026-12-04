@@ -212,5 +212,9 @@ b = result_table(res, 'boundaries')
 assert list(b.custardpy_status) == ['Gain', 'Gain'], b   # the 0.2 boundary fails the mean filter (> 0.3)
 one = job(root / 'bc1', 'boundary_clustering.py', {'tracks': [tracks[0], tr('C', base + 0.5)],
                                                   'boundaries': str(root / 'b.bed')}, p)
-assert set(result_table(one, 'boundaries').custardpy_status) == {'Gain'}   # majority int(1/2) = 0
+# one other sample: the script's majority int(1/2) = 0 would label every boundary Gain; the labels are left empty (an
+# intentional deviation), the differences and the clusters given
+ob = result_table(one, 'boundaries')
+assert ob.custardpy_status.isna().all() and ob.ward_cluster.notna().all(), ob
+assert np.isnan(result_table(one, 'summary').n_Gain.iloc[0])
 print('ok')

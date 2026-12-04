@@ -1,0 +1,4 @@
+shared_cutoff	n_boundaries_shared_cutoff	n_boundaries_shared_cutoff_why_empty	n_minima_evaluable	window_bp	evaluable_mb
+0.2	5		6	3000	0.054
+0.4	3		6	3000	0.054
+0.8	2		6	3000	0.054

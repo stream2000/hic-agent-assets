@@ -333,7 +333,8 @@ def main():
     gaps = gap_boundaries(domains, params["max_gap_bp"]).drop_duplicates().rename(columns={"start": "position"})
     summary = pd.DataFrame([{"n_domains": len(domains), "n_boundaries": len(boundaries),
                              "n_gap_boundaries": len(gaps)}])
-    tables = {"domains": domains, "boundaries": boundaries, "gap_boundaries": gaps, "summary": summary}
+    tables = {"domains": domains, "boundaries": boundaries, "gap_boundaries": gaps, "summary": summary,
+              "track": track[["chrom", "start", "end", "upstream", "downstream", "di"]]}
     paths = {name: out / f"{name}.tsv" for name in tables}
     for name, frame in tables.items():
         frame.to_csv(paths[name], sep="\t", index=False)

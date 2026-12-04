@@ -13,14 +13,17 @@ says: >-
   between the domain and its flanks (contacts of the domain with its neighbourhood); the near-diagonal band coolpuppy
   masks is left out. The domains are given: an interval table (arrowhead_domains calls, reference_boundaries domains,
   a TAD list; nested domains are fine) or a boundary table. Per-sample values on the same domains; compare conditions
-  with hicrun.compare.
+  with hicrun.compare. The windows' O/E is averaged as it is (coolpup.py's default); analyses that take the log of
+  O/E per domain before averaging (Bonev 2017) weigh the low pixels of large domains' far corners more, so when the
+  distance decay changes the two averages can move the inside alone in opposite directions, while the inside against
+  the flanks kept one direction under both where the library checked it. To reproduce such an analysis, give the
+  order (log per domain, then the mean), how zero pixels were left out and the expected it used. The summary counts
+  the domains selected on this map (selected_on of the domains).
 readings:
-  main: {column: domain_oe, answers: 'the average contact enrichment inside the domains of the set, rescaled to one size (aggregate domain analysis, Flyamer 2017, Rosencrance 2020): every domain once whatever its length'}
+  main: {column: domain_oe, basis: [n_domains, n_selected_on_read, n_selected_unknown], answers: 'the average contact enrichment inside the domains of the set, rescaled to one size (aggregate domain analysis, Flyamer 2017, Rosencrance 2020): every domain once whatever its length; n_selected_on_read: of the n_domains, how many were selected on this map, n_selected_unknown: how many have no known selection'}
   beside:
-    - {column: flank_oe, answers: 'the average enrichment between the domains and their flanks (Bonev 2017 Fig. 3A, S4A): contacts of a domain with its neighbourhood, another question than the inside. Against adjacent_domain_contacts (the block of each two consecutive domains, each pair once): the flank here is one domain length (rescale_flank) whatever the neighbour''s size, so it reaches into part of a longer neighbour or past a shorter one, every domain weighs the same on the rescaled grid, and the mean is of O/E itself, where Bonev 2017 averages log O/E per domain'}
+    - {column: flank_oe, answers: 'the average enrichment between the domains and their flanks (Bonev 2017 Fig. 3A, S4A): contacts of a domain with its neighbourhood, another question than the inside; the reading to reproduce an aggregate-domain analysis. It differs from domain_strength''s contacts between neighbouring domains (between_oe, per band of distance) in three choices: the flank is one domain length (rescale_flank) whatever the neighbour''s size, so it reaches into part of a longer neighbour or past a shorter one; every domain is rescaled to one grid, so long and short domains weigh the same and the pixels are not matched in distance; and the O/E is averaged as it is, where Bonev 2017 averages log O/E per domain. The two can differ in size and in direction between conditions: say which one each claim uses'}
 methods: [selected_on_the_same_data]
-read_first:
-  - 'The domains decide the reading: domains called on one condition''s map favour it (selected_on_the_same_data). Read every sample on one set no compared condition chose alone: reference_boundaries of the maps of every compared condition (samples= all of them), or a TAD list from other data; say where the domains came from.'
 pools: n_windows
 per: sample
 recipe: domain_pileup.py
@@ -30,9 +33,9 @@ inputs:
   map: the sample's balanced map at `resolution`
   domains: the domains (an interval table, or a boundary table with an `evaluable` or `is_boundary` column)
 outputs:
-  summary: {file: summary.tsv, columns: {domain_oe: mean O/E of the domain block of the rescaled matrix, flank_oe: mean O/E of the upper-triangle blocks between the domain and its two flanks, n_domains: distinct domains given, n_windows: domains coolpuppy piled}}
+  summary: {file: summary.tsv, columns: {domain_oe: mean O/E of the domain block of the rescaled matrix, flank_oe: mean O/E of the upper-triangle blocks between the domain and its two flanks, n_domains: distinct domains given, n_windows: domains coolpuppy piled, n_selected_high: domains selected on this map, n_selected_low: domains selected low on this map, n_selected_on_read: domains selected on this map either way, n_selected_unknown: domains whose selection is not known}}
   pileup: {file: pileup.tsv, columns: {row: matrix row, col: matrix column, value: O/E (NaN in the masked band)}}
-summary: {table: summary, columns: [domain_oe, flank_oe, n_windows]}
+summary: {table: summary, columns: [domain_oe, flank_oe, n_windows, n_selected_high, n_selected_low, n_selected_on_read, n_selected_unknown]}
 cost: {cores: 1, minutes_per_sample_100kb: 2}
 parameters:
   resolution:
@@ -78,9 +81,10 @@ parameters:
     type: int
     level: convention
     source: '42, for reproducibility only (arbitrary); read only with pileup_expected shifted_controls; the pileup runs with one process so the seed fixes it'
+  selected_on: {default: auto, type: str, level: question, source: 'auto = the domains table''s selected_on column (reference_boundaries writes it: the pooled members), the sample of one sample''s insulation track, unknown otherwise (the Choices line says so). A value here holds for every domain: the labels of the maps the domains were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here'}
 limits:
   - The value depends on the domains; read every sample on the same set. Domains called on one sample favour that sample.
-  - Every domain counts once whatever its length; short and long domains are stretched to the same grid, so the matrix is the average shape of the set, not a number per domain (domain_strength, domain_score).
+  - Every domain counts once whatever its length; short and long domains are stretched to the same grid, so the matrix is the average shape of the set, not a number per domain (domain_strength).
   - domain_oe is a mean of per-window O/E on a resampled grid with the near-diagonal band masked, the same kind of quantity as domain_strength but not equal to it.
   - With shifted_controls the expected comes from random windows of the same map; the seed fixes it, another seed gives a slightly different value.
   - One domain set per call; for classes of domains (by size, by compartment) call once per class.

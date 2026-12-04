@@ -19,7 +19,7 @@ inputs:
   tracks: insulation_track results of the samples (one resolution; made again at this measure's `window`, 500 kb on the bin grid by default, when given at another)
   boundaries: the fixed boundary set (reference_boundaries of the reference condition, a chrom/start table such as boundary_consensus_retention classes.tsv rows, a chrom/position table, or one sample's result of another caller such as dihmm_domains, whose domains become boundaries by the gap rule)
   design: optional TSV with sample, condition, unit, paired_control (the registry's sample facts; without it, units and registered pairs come with the tracks)
-inputs_at: {tracks: {window: {param: window, grid: resolution}}}   # tracks given at another window are made again at this measure's window on their bin grid
+inputs_at: {tracks: {window: {param: window}}}   # tracks given at another window are made again at this measure's window (the track recipe reads it on its bin grid)
 outputs:
   boundaries: {file: boundaries.tsv, columns: {effect: 'depth, condition minus reference: mean pair difference (paired) or difference of unit means (unpaired)', hodges_lehmann: Hodges-Lehmann shift (unpaired), n_units: independent units (pairs) behind it, test: 'sign_flip, rank_sum_units or none (why)', p: exact test, q_bh: BH over the boundaries of the contrast, p_floor: smallest p the design can give, n_up: units with a positive difference, n_down: negative}}
   depth: {file: depth.tsv, columns: {'<sample>': insulation depth (-log2 score) at the boundary}}
@@ -52,7 +52,7 @@ parameters:
     type: int
     level: convention
     source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). Tracks given as tables at another window stop the job'
-    alternatives: {200000: 'sub-domain-scale comparisons: the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
+    alternatives: {200000: 'sub-domain-scale comparisons (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
     decision: 'Which square, and so which boundaries'' insulation. The depth at a boundary and its change follow the square (200 kb reads sub-domain insulation, 500 kb domain-scale insulation; Crane et al. 2015), and the test of a change can cross 0.05 between windows and resolutions. Take the scale the question asks about, give the window with every depth, and compare only at one window.'
   reference_condition: {default: null, type: str, level: question, source: 'the control condition (required)'}
   min_units:

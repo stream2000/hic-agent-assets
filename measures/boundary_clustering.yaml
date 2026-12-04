@@ -14,7 +14,7 @@ says: >-
   score of insulation_track; boundary_per_boundary_change gives the per-boundary test over the design on the standard
   score.
 read_first:
-  - 'custardpy_status is the script''s fixed-threshold label of map differences (no test, no replicate model); with one sample besides the reference every kept boundary is Gain (the script''s majority int(1/2) = 0). Compare per-boundary scores over samples with hicrun.compare or boundary_per_boundary_change.'
+  - 'custardpy_status is the script''s fixed-threshold label of map differences (no test, no replicate model); with one sample besides the reference the script labels every kept boundary Gain (its majority int(1/2) = 0); here the labels and their counts are left empty, the differences and clusters given. Compare per-boundary scores over samples with hicrun.compare or boundary_per_boundary_change.'
   - 'Bins without a score count as 0 in a boundary''s mean, as in the script (missing_score=zero); the mean filter (> 0.3) then drops boundaries over masked regions, and missing_score=skip averages scored bins only.'
 readings:
   main: {column: diff, table: scores, answers: 'per boundary and sample, the insulation score difference from the reference sample; its sign at boundaries with a clear minimum in every sample is the reading that holds across depth and sample sets'}
@@ -50,7 +50,7 @@ parameters:
   reference_sample: {default: null, type: str_or_null, level: question, source: 'custardpy_clustering_boundary: the first input sample, which every other sample is compared with; required'}
   distance: {default: 500000, type: int, level: locked, source: 'custardpy_clustering_boundary reads the 500 kb score (getInsulationScore(distance=500000), Insulationscore.<chr>.500k)'}
   mean_score_min: {default: 0.3, type: float, level: convention, source: 'custardpy_clustering_boundary get_averaged_insulation_score_for_boundaries: keeps boundaries whose mean score over the samples is > 0.3'}
-  delta: {default: 0.13, type: float, level: convention, source: 'custardpy_clustering_boundary annotate_boundary: thre = 0.13 (Loss: diff > 0.13), thre_insu = -0.13 (Gain: diff <= -0.13)'}
+  delta: {default: 0.13, type: float, level: convention, source: 'custardpy_clustering_boundary annotate_boundary: thre = 0.13 (Loss: diff > 0.13), thre_insu = -0.13 (Gain: diff <= -0.13), with the majority int(n/2) of the n other samples. Intentional deviation from the script: with one other sample (majority 0) the script labels every boundary Gain; the library leaves the labels and their counts empty'}
   reference_score_max: {default: 0.8, type: float, level: convention, source: 'custardpy_clustering_boundary annotate_boundary: Non-boundary when the reference (control) score >= 0.8'}
   n_clusters: {default: 4, type: int, level: convention, source: 'custardpy_clustering_boundary --ncluster default 4'}
   missing_score:

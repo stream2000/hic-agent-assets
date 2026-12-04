@@ -154,6 +154,11 @@ counts <- as.data.frame(table(factor(table$Type, levels = union(types, na.omit(t
                         responseName = "Count", stringsAsFactors = FALSE)
 names(counts)[1] <- "Type"
 counts$share <- if (nrow(table)) counts$Count / nrow(table) else NA_real_
+# which map each class's rows are stronger in (the package's Enriched_In: the map with the larger boundary score)
+side <- function(m) vapply(seq_len(nrow(counts)), function(i)
+  sum(table$Type %in% counts$Type[i] & table$Enriched_In %in% m), 0L)
+counts$n_stronger_in_matrix1 <- side("Matrix 1")
+counts$n_stronger_in_matrix2 <- side("Matrix 2")
 counts$condition_a <- groups[first[1]]
 counts$condition_b <- groups[second[1]]
 counts$n_boundaries <- nrow(table)

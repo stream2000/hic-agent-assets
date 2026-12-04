@@ -7,6 +7,8 @@ Functions:
 - `match_counts`         boundaries of one set matched in another
 - `consensus`, `classify` consensus boundaries of replicates and their retention classes
 - `local_depth`          the dip at a fixed bin against the highest score within a window on each side
+- `fixed_positions`      a fixed boundary set and the maps each position was selected on (_selection)
+- `split_counts`         the three-way split of a dip (or gain) against the reference's
 - `circular_shift`, `start_within`  circular shift null and start matching (regioneR circularRandomizeRegions, Gel et
                          al. 2016)
 
@@ -16,7 +18,9 @@ A boundary is a row with is_boundary true; an evaluable boundary also has evalua
 import numpy as np
 import pandas as pd
 
+from _boundary_calls import as_positions
 from _hic import name_map
+from _selection import UNKNOWN, join
 
 TRACK_COLUMNS = ['chrom', 'start', 'end', 'is_bad_bin', 'log2_insulation_score', 'n_valid_pixels', 'boundary_strength',
                  'is_boundary', 'evaluable', 'window_bp']
@@ -74,8 +78,9 @@ def insulation_frame(clr, window, chroms, weight, ignore_diags, support_fraction
     frame['is_boundary'] = frame.is_boundary.fillna(False).astype(bool)
     frame['is_bad_bin'] = frame.is_bad_bin.astype(bool)
     frame['window_bp'] = window
+    frame['threshold_rule'] = str(threshold)
     frame['chrom'] = frame.chrom.astype(str)
-    return frame[TRACK_COLUMNS].reset_index(drop=True), facts
+    return frame[TRACK_COLUMNS + ['threshold_rule']].reset_index(drop=True), facts
 
 
 def range_sum_diamond(pixel_query, bins, window=10, ignore_diags=2, norm_by_median=True, clr_weight_name='weight'):
@@ -412,45 +417,80 @@ def local_depth_all(track, flank, side='lower'):
 
 def domains_between(boundaries, chrom_sizes_=None):
     """Fixed domains: within each chromosome, the intervals between adjacent boundary bins (start of one boundary bin to
-    the start of the next), the two chromosome ends excluded."""
+    the start of the next), the two chromosome ends excluded. Where the boundaries carry selected_on (_selection), each
+    domain carries the maps of both its ends."""
+    marked = 'selected_on' in boundaries.columns
     rows = []
     for chrom, g in boundaries.groupby(boundaries.chrom.astype(str), sort=False):
         starts = np.unique(g.start.to_numpy(int))
+        mark = g.groupby(g.start.astype(int)).selected_on.agg(lambda x: join(*x)) if marked else None
         for a, b in zip(starts[:-1], starts[1:]):
-            rows.append((chrom, int(a), int(b)))
-    return pd.DataFrame(rows, columns=COORDS)
+            rows.append((chrom, int(a), int(b)) + ((join(mark[a], mark[b]),) if marked else ()))
+    return pd.DataFrame(rows, columns=COORDS + (['selected_on'] if marked else []))
 
 
 def fixed_positions(spec, size):
-    """(positions, called_on, source) of a `boundaries` input: a reference_boundaries table (its evaluable rows; the
-    called_on column names the samples pooled to call it), an insulation_track table of one sample (its evaluable
-    calls), or any table with chrom/start (every row; starts floored to the bin grid). `spec` is a path or a list with
-    one {label, path} entry."""
+    """(positions, selected_on, source) of a `boundaries` input: a reference_boundaries table (its evaluable rows), an
+    insulation_track table of one sample (its evaluable calls), another caller's result or a table of positions
+    (_boundary_calls.as_positions), or any table with chrom/start (every row; starts floored to the bin grid). `spec` is
+    a path or a list with one {label, path} entry. selected_on (_selection, one value per position): the table's
+    selected_on column where it has one (reference_boundaries: the pooled members), the sample's label for one
+    sample's calls, else unknown."""
     label = None
     if isinstance(spec, list):
         if len(spec) != 1:
             raise ValueError(f'boundaries= has {len(spec)} samples\' tables; give one sample\'s insulation_track, a '
                              'reference_boundaries result (pooled samples) or one table of positions')
-        label, spec = spec[0]['label'], spec[0]['path']
-    frame = pd.read_csv(spec, sep='\t', dtype={'chrom': str})
+        label = spec[0]['label']
+    given = as_positions(spec, size)
+    if given is not None:
+        return given[0], [label or UNKNOWN] * len(given[0]), given[1]
+    path = spec[0]['path'] if isinstance(spec, list) else spec
+    frame = pd.read_csv(path, sep='\t', dtype={'chrom': str})
     for col in ('chrom', 'start'):
         if col not in frame.columns:
-            raise ValueError(f'{spec}: a boundaries table needs chrom and start columns (has {list(frame.columns)})')
+            raise ValueError(f'{path}: a boundaries table needs chrom and start columns (has {list(frame.columns)})')
     for col in ('is_boundary', 'evaluable'):
         if col in frame.columns:
             frame[col] = frame[col].astype(str).str.lower().isin(['true', '1'])
     if 'is_boundary' in frame.columns:
         frame = frame[frame.is_boundary & frame.evaluable]
-        source = f'evaluable calls of the insulation track of {label or spec}'
-        called_on = [label] if label else []
-    elif 'evaluable' in frame.columns:
-        frame = frame[frame.evaluable]
-        called_on = sorted({x for v in frame.get('called_on', pd.Series(dtype=str)).dropna() for x in str(v).split(';')})
-        source = f'evaluable calls of {spec}' + (f' (called on {";".join(called_on)})' if called_on else '')
+        source = f'evaluable calls of the insulation track of {label or path}'
+        marks = [label or UNKNOWN] * len(frame)
     else:
-        called_on = []
-        source = f'every row of {spec}'
-    pos = frame[['chrom']].copy()
-    pos['start'] = (frame.start.astype(int) // size) * size
+        if 'evaluable' in frame.columns:
+            frame = frame[frame.evaluable]
+        marks = list(frame.selected_on) if 'selected_on' in frame.columns else [UNKNOWN] * len(frame)
+        source = (f'evaluable calls of {path}' if 'evaluable' in frame.columns else f'every row of {path}')
+    pos = frame[['chrom']].assign(start=(frame.start.astype(int) // size) * size)
     pos['end'] = pos.start + size
-    return pos.drop_duplicates().reset_index(drop=True), called_on, source
+    pos['selected_on'] = marks
+    pos = pos.groupby(['chrom', 'start', 'end'], sort=False).selected_on.agg(lambda x: join(*x)).reset_index()
+    return pos[COORDS], list(pos.selected_on), source
+
+
+# ------------------------------------------------------------------------------------------- the three-way split
+
+def split_cuts(text):
+    """(low, high) of a split_at value: two fractions ('1/3,2/3') or decimals, 0 < low < high."""
+    def number(x):
+        top, _, bottom = x.strip().partition('/')
+        return float(top) / float(bottom) if bottom else float(top)
+    try:
+        cuts = [number(x) for x in str(text).split(',')]
+    except (ValueError, ZeroDivisionError):
+        cuts = []
+    if len(cuts) != 2 or not 0 < cuts[0] < cuts[1]:
+        raise ValueError(f'split_at={text!r}: give two cuts, low then high, as fractions or decimals above 0 (1/3,2/3)')
+    return tuple(cuts)
+
+
+def split_counts(ratio, cuts):
+    """(under low, low to high, at least high, not readable) of per-position ratios against a reference: the one
+    three-way split of the boundary comparisons (a condition's dip as a share of the reference's, or its gain as a
+    share of the reference's gain). NaN is not readable."""
+    r = np.asarray(ratio, dtype=float)
+    ok = np.isfinite(r)
+    low, high = cuts
+    return (int((ok & (r < low)).sum()), int((ok & (r >= low) & (r < high)).sum()), int((ok & (r >= high)).sum()),
+            int((~ok).sum()))

@@ -18,39 +18,39 @@
    "role": "main",
    "rows": [
     [
-     "condition=R,held_out_callers=R2;R3,held_out_self_called=False,sample=R1",
+     "condition=R,held_out_callers=R2;R3,sample=R1",
      0.8
     ],
     [
-     "condition=R,held_out_callers=R1;R3,held_out_self_called=False,sample=R2",
+     "condition=R,held_out_callers=R1;R3,sample=R2",
      0.8
     ],
     [
-     "condition=R,held_out_callers=R1;R2,held_out_self_called=False,sample=R3",
+     "condition=R,held_out_callers=R1;R2,sample=R3",
      0.8
     ],
     [
-     "condition=C,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=C1",
+     "condition=C,held_out_callers=R1;R2;R3,sample=C1",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=C2",
-     0.0
-    ],
-    [
-     "condition=B,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=B1",
+     "condition=C,held_out_callers=R1;R2;R3,sample=C2",
      0.4000000000000001
     ],
     [
-     "condition=B,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=B2",
-     0.4000000000000001
+     "condition=B,held_out_callers=R1;R2;R3,sample=B1",
+     0.5083333333333333
+    ],
+    [
+     "condition=B,held_out_callers=R1;R2;R3,sample=B2",
+     0.5083333333333333
     ]
    ]
   },
   {
    "base": "",
    "basis": [
-    ""
+    "share_partly_recovered 0.217; share_recovered 0.433; share_under_third_reference_replicate 0.0667"
    ],
    "differs_by": "",
    "name": "share_not_recovered rows role=main",
@@ -59,7 +59,23 @@
    "rows": [
     [
      "job=job,against=R,baseline=C,condition=B,flank_rule=lower,rule=gain",
-     0.4000000000000001
+     0.35000000000000003
+    ]
+   ]
+  },
+  {
+   "base": "share_not_recovered rows role=main",
+   "basis": [
+    "share_partly_recovered 0.217; share_recovered 0.65; share_under_third_reference_replicate 0.0667"
+   ],
+   "differs_by": "flank rule (both flanks rise, or one is enough)",
+   "name": "share_not_recovered rows role=flank",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,against=R,baseline=C,condition=B,flank_rule=higher,rule=gain",
+     0.13333333333333333
     ]
    ]
   },
@@ -80,32 +96,32 @@
    "role": "beside",
    "rows": [
     [
-     "condition=R,held_out_callers=R2;R3,held_out_self_called=False,sample=R1",
+     "condition=R,held_out_callers=R2;R3,sample=R1",
      0.8
     ],
     [
-     "condition=R,held_out_callers=R1;R3,held_out_self_called=False,sample=R2",
+     "condition=R,held_out_callers=R1;R3,sample=R2",
      0.8
     ],
     [
-     "condition=R,held_out_callers=R1;R2,held_out_self_called=False,sample=R3",
+     "condition=R,held_out_callers=R1;R2,sample=R3",
      0.8
     ],
     [
-     "condition=C,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=C1",
+     "condition=C,held_out_callers=R1;R2;R3,sample=C1",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=C2",
-     0.0
-    ],
-    [
-     "condition=B,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=B1",
+     "condition=C,held_out_callers=R1;R2;R3,sample=C2",
      0.4000000000000001
     ],
     [
-     "condition=B,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=B2",
-     0.4000000000000001
+     "condition=B,held_out_callers=R1;R2;R3,sample=B1",
+     0.5083333333333333
+    ],
+    [
+     "condition=B,held_out_callers=R1;R2;R3,sample=B2",
+     0.5083333333333333
     ]
    ]
   },
@@ -126,31 +142,31 @@
    "role": "beside",
    "rows": [
     [
-     "condition=R,held_out_callers=R2;R3,held_out_self_called=False,sample=R1",
+     "condition=R,held_out_callers=R2;R3,sample=R1",
      0.0
     ],
     [
-     "condition=R,held_out_callers=R1;R3,held_out_self_called=False,sample=R2",
+     "condition=R,held_out_callers=R1;R3,sample=R2",
      0.0
     ],
     [
-     "condition=R,held_out_callers=R1;R2,held_out_self_called=False,sample=R3",
+     "condition=R,held_out_callers=R1;R2,sample=R3",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=C1",
+     "condition=C,held_out_callers=R1;R2;R3,sample=C1",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=C2",
+     "condition=C,held_out_callers=R1;R2;R3,sample=C2",
      0.0
     ],
     [
-     "condition=B,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=B1",
+     "condition=B,held_out_callers=R1;R2;R3,sample=B1",
      0.0
     ],
     [
-     "condition=B,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=B2",
+     "condition=B,held_out_callers=R1;R2;R3,sample=B2",
      0.0
     ]
    ]
@@ -172,31 +188,31 @@
    "role": "beside",
    "rows": [
     [
-     "condition=R,held_out_callers=R2;R3,held_out_self_called=False,sample=R1",
+     "condition=R,held_out_callers=R2;R3,sample=R1",
      0.0
     ],
     [
-     "condition=R,held_out_callers=R1;R3,held_out_self_called=False,sample=R2",
+     "condition=R,held_out_callers=R1;R3,sample=R2",
      0.0
     ],
     [
-     "condition=R,held_out_callers=R1;R2,held_out_self_called=False,sample=R3",
+     "condition=R,held_out_callers=R1;R2,sample=R3",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=C1",
+     "condition=C,held_out_callers=R1;R2;R3,sample=C1",
      0.0
     ],
     [
-     "condition=C,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=C2",
+     "condition=C,held_out_callers=R1;R2;R3,sample=C2",
      0.0
     ],
     [
-     "condition=B,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=B1",
+     "condition=B,held_out_callers=R1;R2;R3,sample=B1",
      0.0
     ],
     [
-     "condition=B,held_out_callers=R1;R2;R3,held_out_self_called=False,sample=B2",
+     "condition=B,held_out_callers=R1;R2;R3,sample=B2",
      0.0
     ]
    ]

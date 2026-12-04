@@ -1,7 +1,8 @@
 {
  "counted": "all",
- "definition": "n_called_raw: bins with is_boundary (the threshold rule of the track); n_called_evaluable: of them evaluable; boundaries_per_mb: evaluable calls per Mb of evaluable bins; a domain: the span between two consecutive counted calls on one chromosome",
- "seconds": 0.02,
- "shared_cutoff": null,
+ "definition": "n_boundaries_shared_cutoff: evaluable local minima with strength >= shared_cutoff; n_called_raw: bins with is_boundary (the threshold rule of the track); n_called_evaluable: of them evaluable; a domain: the span between two consecutive boundaries on one chromosome, at the boundaries domains_from names",
+ "seconds": 0.05,
+ "shared_cutoff": 0.4,
+ "threshold_rule": null,
  "window_bp": 3000
 }

@@ -1,2 +1,2 @@
-intra_domain_oe	median_domain_oe	pooled_intra_domain_oe	domain_score	n_domains	n_eligible	median_domain_bp
-0.9538858351	1.033263196	0.9640701165	0.3431287919	6	6	42500
+inside_over_between	inside_over_between_why_empty	n_pairs_inside	n_pairs_between	domain_score	n_domains	n_eligible	median_domain_bp	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown
+0.8630568758		4260	4106	0.3431287919	6	6	42500	0	0	0	6

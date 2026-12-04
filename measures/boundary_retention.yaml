@@ -12,7 +12,7 @@ says: >-
   calls (calls=, e.g. dihmm_domains) get their own rows (caller column). Pair values only; no verdict.
 read_first:
   - 'Kept or lost is all this gives. How boundaries change between two maps or two pooled conditions (shifted, merged, split, strength changed) is tadcompare_boundary_classes; shared and condition-specific boundaries reproduced across replicates are boundary_consensus_retention.'
-  - 'The share follows the caller and its cutoff: give calls=<dihmm_domains result> (or another caller''s) for that caller''s rows beside the insulation rows, and read each caller''s shares against its own null. The insulation shares follow the window: this comparison reads domain-scale boundaries at 500 kb on the bin grid (Crane et al. 2015; 520 kb at 40 kb bins), and tracks given at another window (the insulation_track default is 200 kb, which also counts sub-domain boundaries) are made again at it, as the same insulation_track jobs, and the run log entry says so; window=200000 here compares at the given 200 kb tracks.'
+  - 'The share follows the caller and its cutoff: give calls=<dihmm_domains result> (or another caller''s) for that caller''s rows beside the insulation rows, and read each caller''s shares against its own null. The insulation shares follow the window: this comparison reads domain-scale boundaries at 500 kb on the bin grid (Crane et al. 2015; 520 kb at 40 kb bins), and tracks given at another window (a 200 kb square also counts sub-domain boundaries) are made again at it, as the same insulation_track jobs, and the run log entry says so; window=200000 here compares at the given 200 kb tracks.'
 readings:
   main: {column: frac_retained_in_b, table: pairs, where: {caller: insulation}, answers: 'share of A''s insulation calls B also calls within tolerance_bins, per ordered pair (kind: within_condition pairs are the replicate level, across_condition pairs the boundaries kept)'}
   beside:
@@ -25,7 +25,7 @@ image: custardpy-3.6.1
 inputs:
   tracks: insulation_track results of the samples (one resolution; made again at this measure's `window` when given at another)
   calls: 'optional: the same samples'' calls of another registered caller (a per-sample result such as dihmm_domains or arrowhead_domains, or {sample: table} with chrom and position or start), compared beside the insulation calls'
-inputs_at: {tracks: {window: {param: window, grid: resolution}}}   # tracks given at another window are made again at this measure's window on their bin grid
+inputs_at: {tracks: {window: {param: window}}}   # tracks given at another window are made again at this measure's window (the track recipe reads it on its bin grid)
 outputs:
   pairs: {file: pairs.tsv, columns: {caller: insulation or the given caller, frac_retained_in_b: share of A's evaluable calls matched in B, n_called_a: A's evaluable calls, n_retained_in_b: matched, kind: within_condition or across_condition, null_mean: share under the circular-shift null, fold_over_null: observed over null mean, p_above_null: '(1 + draws >= observed) / (1 + draws)', p_floor: 1 / (draws + 1)}}
   matched: {file: matched.tsv, columns: {retained: A's call has a match in B}}
@@ -37,7 +37,7 @@ parameters:
     type: int
     level: convention
     source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). Tracks given as tables at another window stop the job'
-    alternatives: {200000: 'sub-domain-scale comparisons: the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
+    alternatives: {200000: 'sub-domain-scale comparisons (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
     decision: 'Which square, and so which boundaries. A 200 kb square also calls boundaries inside domains, so its boundary and shared counts run well above a 400-520 kb square''s, while the order between conditions can hold. 500 kb reads domain-scale boundaries (Crane et al. 2015). Take the scale the question asks about, give the window with every count and share, and compare counts only at one window.'
   tolerance_bins:
     default: 2

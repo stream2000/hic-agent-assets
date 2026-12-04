@@ -30,8 +30,9 @@ import pandas as pd
 
 import _stats as st
 from _boundary import depth_matrix, fixed_positions, read_tracks
-from _boundary_calls import as_positions, check_window
+from _boundary_calls import check_window
 from _hic import Timer, read_job, write_result
+from _selection import parse, same_map
 
 
 def read_design(path, samples, groups, entries=()):
@@ -77,9 +78,8 @@ def main():
     timer = Timer()
     tracks, groups, window, size = read_tracks(job['inputs']['tracks'])
     check_window(p, window, size, 'boundary_per_boundary_change')
-    given = as_positions(job['inputs']['boundaries'], size)
-    pos, called_on, source = ((given[0], [], given[1]) if given is not None
-                              else fixed_positions(job['inputs']['boundaries'], size))
+    pos, marks, source = fixed_positions(job['inputs']['boundaries'], size)
+    called_on = [s for s in tracks if any(same_map(t, s) for m in marks for t, _ in parse(m)[0])]
     design, have_design = read_design(job['inputs'].get('design'), list(tracks), groups, job['inputs']['tracks'])
     ref = p.get('reference_condition')
     conds = []
@@ -182,8 +182,9 @@ def main():
                         "is too small; units='pooled' on the call averages a condition's libraries into one unit)"
                         if any(b.startswith('library') for b in bases) else ''))
     if called_on:
-        notes.append(f'the boundary set was called on {";".join(called_on)}: those samples are measured where the set was '
-                     'selected, which favours them (effects lean toward a loss in the other condition)')
+        notes.append(f'the boundary set was selected on {";".join(called_on)} (its selected_on): those samples are '
+                     'measured where the set was selected, which favours them (effects lean toward a loss in the other '
+                     'condition)')
     facts = {'window_bp': window, 'bin_size': size, 'positions_source': source, 'n_set': int(len(joint)),
              'n_joint': int(joint.sum()), 'reference_condition': ref, 'design_given': have_design,
              'units': {s: design[s]['unit'] for s in tracks}, 'seconds': timer.seconds(),

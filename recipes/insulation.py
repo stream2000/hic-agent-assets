@@ -1,7 +1,8 @@
 """insulation_track: the cooltools diamond insulation score of one map, its boundary calls and the evaluable mask.
 
 Inputs: map (cooler URI at `resolution`).
-Params: resolution, window, chroms, weight (a bins column, or NONE: the stored values), ignore_diags, threshold (Li | Otsu | <number> | crane_delta),
+Params: resolution, window (read on the bin grid: the nearest whole multiple of the bin size, half a bin rounded up),
+chroms, weight (a bins column, or NONE: the stored values), ignore_diags, threshold (Li | Otsu | <number> | crane_delta),
 support_fraction, crane_flank_bp, crane_min_strength.
 
 Outputs: track.tsv (one row per bin: chrom start end is_bad_bin log2_insulation_score n_valid_pixels boundary_strength
@@ -13,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from _boundary import insulation_frame
+from _boundary_calls import window_on_grid
 from _hic import Timer, read_job, select_chroms, write_result
 
 
@@ -39,7 +41,9 @@ def main():
     except (TypeError, ValueError):
         if threshold not in ('Li', 'Otsu', 'crane_delta'):
             raise ValueError(f"threshold is Li, Otsu, crane_delta or a number, not {threshold!r}")
-    track, facts = insulation_frame(clr, int(p['window']), chroms, weight, int(p['ignore_diags']),
+    size, asked = int(clr.binsize), int(p['window'])
+    window = window_on_grid(asked, size)
+    track, facts = insulation_frame(clr, window, chroms, weight, int(p['ignore_diags']),
                                     float(p['support_fraction']), threshold, nproc=int(job.get('nproc', 1)),
                                     crane_flank_bp=int(p['crane_flank_bp']),
                                     crane_min_strength=float(p['crane_min_strength']))
@@ -47,7 +51,6 @@ def main():
     called = track.loc[track.is_boundary, ['chrom', 'start', 'end', 'boundary_strength', 'evaluable']].rename(
         columns={'boundary_strength': 'strength'})
     called.to_csv(out / 'boundaries.tsv', sep='\t', index=False, float_format='%.17g')
-    window, size = int(p['window']), int(clr.binsize)
     per_chrom = {c: {'bins': int((track.chrom == c).sum()),
                      'finite_score': int(np.isfinite(track.log2_insulation_score[track.chrom == c]).sum()),
                      'evaluable': int(track.evaluable[track.chrom == c].sum()),
@@ -58,6 +61,9 @@ def main():
                'n_called_evaluable': int(called.evaluable.sum())}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
     notes = []
+    if window != asked:
+        notes.append(f'window {asked} bp is read as {window} bp ({window // size} bins of {size} bp), the nearest whole '
+                     'multiple of the bin size (half a bin rounded up)')
     if window // size < 3:
         notes.append(f'the window is {window // size} bins of {size} bp: a diamond this small is noisy and resolves only '
                      'large boundaries (cooltools examples use about 10 bins or more)')

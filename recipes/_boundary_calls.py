@@ -136,10 +136,10 @@ def as_positions(spec, size, rule='auto', max_gap_bp=400000):
 
 
 def window_on_grid(window_bp, size):
-    """The insulation window in bp a boundary comparison reads at `size` bp bins: `window_bp` rounded to the nearest
-    whole multiple of the bin size (cooltools needs a multiple), half a bin rounded up. cworld matrix2insulation, the
-    reference implementation of Crane et al. 2015, converts its square to bins with ceil, so a tie goes the same way and
-    the square is not smaller than asked (500 kb at 40 kb bins: 520 kb)."""
+    """The insulation window in bp a track and the boundary comparisons read at `size` bp bins: `window_bp` rounded to
+    the nearest whole multiple of the bin size (cooltools needs a multiple), half a bin rounded up. cworld
+    matrix2insulation, the reference implementation of Crane et al. 2015, converts its square to bins with ceil, so a
+    tie goes the same way and the square is not smaller than asked (500 kb at 40 kb bins: 520 kb)."""
     size = int(size)
     return max(1, math.floor(int(window_bp) / size + 0.5)) * size
 

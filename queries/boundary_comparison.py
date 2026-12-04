@@ -8,6 +8,7 @@ import math
 import sys
 import time
 from hicrun import page as hicpage
+from hicrun.result import compared_row as _prim      # p, a test and a direction only from a primary row
 
 EQUAL = '_equal_depth'
 TARGET_BP = 40000          # resolution auto: the shared layer nearest 40 kb (Dixon et al. 2012), finer on a tie
@@ -17,6 +18,8 @@ CLASSES = ['Non-Differential', 'Shifted', 'Merge', 'Split', 'Strength Change', '
 COST = {'insulation': 'insulation tracks 3 min, readings at the fixed set and genome-wide 8 min',
         'draws': 'the equal-depth map draws are made once, by the first step that needs them, and reused',
         'tadcompare': 'TADCompare 12 min per compared condition, full and equal depth',
+        'units': ('TADCompare per map pair (pooled+units): up to three pairs across the conditions and three within each '
+                  'of the two, each at full and equal depth; about 35 min in all on 50 kb maps, about 1.8 h at 10 kb'),
         'dihmm': 'DI-HMM 11 min (3 min on 4 maps at 40 kb)',
         'consensus': 'consensus counts with the equal-depth map draws 14 min'}
 COST_BASIS = '14 maps at 50 kb, 32 cores, cold; a second call reuses every finished step'
@@ -72,11 +75,6 @@ def _check(hic, step, result):
     return result
 
 
-def _on_grid(value, size):
-    """value as the nearest whole multiple of size, half a step rounded up (as the boundary measures' inputs_at)."""
-    return max(1, (2 * int(value) + int(size)) // (2 * int(size))) * int(size)
-
-
 def _layer(hic, value, samples):
     shared = sorted(set.intersection(*[set(s.resolutions()) for s in samples]))
     if not shared:
@@ -92,13 +90,14 @@ def _layer(hic, value, samples):
 
 def run(hic, ds, params, folder):
     t0 = time.time()
-    ref, cond = params['reference'], params['condition']
-    for name, value in (('reference', ref), ('condition', cond)):
-        if value not in ds.conditions:
-            raise hic.MeasureError(f'boundary_comparison: {name}={value!r} is not a condition of {ds.name}; '
-                                   f'conditions: {ds.conditions}')
+    ref, cond, base = params['reference'], params['condition'], params.get('baseline')
+    ds.check_conditions('boundary_comparison', reference=ref, condition=cond, baseline=base)
     if ref == cond:
         raise hic.MeasureError('boundary_comparison: reference and condition are the same condition')
+    if base in (ref, cond):
+        raise hic.MeasureError(f'boundary_comparison: baseline={base!r} is the {"reference" if base == ref else "condition"}; '
+                               'the baseline is a third condition the recovery is counted from (an earlier time point, a '
+                               'depleted state): leave it out to read the end point as a share of the reference')
     for key, allowed in (('callers', ('insulation+dihmm', 'insulation')), ('tadcompare', ('pooled', 'pooled+units', 'none')),
                          ('equal_depth', ('auto', 'none'))):
         if params[key] not in allowed:
@@ -108,12 +107,11 @@ def run(hic, ds, params, folder):
         others = [c for c in ds.conditions if c not in (ref, cond)]
     elif isinstance(others, str):
         others = [others]
-    bad = [o for o in others if o not in ds.conditions]
-    if bad:
-        raise hic.MeasureError(f'boundary_comparison: others {bad} are not conditions of {ds.name}')
+    ds.check_conditions('boundary_comparison', others=list(others))
+    others = [o for o in others if o != base]          # the baseline's maps are read by the recovery split only
+    keep = None if params.get('samples') in (None, 'all') else set(params['samples'])
     candidates = [s for s in ds.samples(condition=[ref, cond] + list(others)) if s.resolutions()]
-    if params.get('samples') not in (None, 'all'):
-        keep = set(params['samples'])
+    if keep is not None:
         candidates = [s for s in candidates if s.name in keep]
     if not candidates:
         raise hic.MeasureError('boundary_comparison: no sample of the compared conditions has a map')
@@ -126,7 +124,13 @@ def run(hic, ds, params, folder):
     for c in (ref, cond):
         if not any(s.condition == c for s in samples):
             raise hic.MeasureError(f'boundary_comparison: no {c} sample has a map at {res} bp')
-    window = _on_grid(params['window'], res)
+    base_s = []
+    if base:
+        base_s = [s for s in ds.samples(condition=base) if s.has_layer(res) and (keep is None or s.name in keep)]
+        if not base_s:
+            raise hic.MeasureError(f'boundary_comparison: baseline={base!r} has no map at {res} bp'
+                                   + (' among the samples given' if keep is not None else '')
+                                   + '; give one of its samples in samples=, or leave baseline out to read the end point')
     draws = 1 if params['equal_depth'] == 'auto' else 0
     common = {'window': int(params['window'])}
     seconds = {}
@@ -141,9 +145,11 @@ def run(hic, ds, params, folder):
     say = lambda text: print(f'boundary_comparison: {text}', file=sys.stderr, flush=True)
     say(_plan(params, samples, res, others))
     tracks = _check(hic, 'insulation_track', timed('insulation_track', lambda: hic.measure(
-        'insulation_track', ds, samples=samples, resolution=res, window=window, chroms=params['chroms'])))
+        'insulation_track', ds, samples=samples + base_s, resolution=res, window=int(params['window']),
+        chroms=params['chroms'])))
     results['tracks'] = tracks
-    missing = [s.name for s in samples if s.name not in tracks.tables()]
+    window = _track_window(tracks, params['window'])      # the square the tracks were made at, on their bin grid
+    missing = [s.name for s in samples + base_s if s.name not in tracks.tables()]
     if missing:
         raise hic.MeasureError(f'boundary_comparison: no insulation track for {", ".join(missing)}')
     chroms = []
@@ -158,10 +164,10 @@ def run(hic, ds, params, folder):
         for c in [cond] + list(others):
             side = ref_s + [s for s in samples if s.condition == c]
             say(f'TADCompare {c} vs {ref} ({len(side)} maps pooled by side)...')
-            tad[('pooled', c)] = _check(hic, f'tadcompare_boundary_classes ({c})', timed(f'tadcompare {c}', lambda: hic.measure(
+            tad[('pooled', c, c)] = _check(hic, f'tadcompare_boundary_classes ({c})', timed(f'tadcompare {c}', lambda: hic.measure(
                 'tadcompare_boundary_classes', ds, samples=side, resolution=res, reference_condition=ref,
                 chroms=chroms, depth_draws=draws, label=_safe(f'{c}-vs-{ref}'))))
-            full_t, eq_t = _tad_counts(tad[('pooled', c)])
+            full_t, eq_t = _tad_counts(tad[('pooled', c, c)])
             say(f'TADCompare {c} vs {ref} done ({seconds[f"tadcompare {c}"] / 60:.1f} min): '
                 + _tad_text(eq_t if eq_t is not None else full_t) + (' (equal depth)' if eq_t is not None else ''))
     results.update({f'tadcompare {k[1]}': v for k, v in tad.items()})
@@ -169,20 +175,25 @@ def run(hic, ds, params, folder):
     results['reference_set'] = _check(hic, 'reference_boundaries', timed('reference_boundaries', lambda: hic.measure(
         'reference_boundaries', ds, samples=ref_s, resolution=res, window=window, chroms=params['chroms'],
         label='reference')))
+    # the readings at fixed positions are read at full depth (no depth_draws): the positions are fixed, so the calls'
+    # growth with depth does not enter them; the count, consensus, callers and the whole-track spread are drawn
     results['depth'] = _check(hic, 'boundary_insulation_change', timed('boundary_insulation_change', lambda: hic.measure(
-        'boundary_insulation_change', ds, samples=samples, tracks=tracks, boundaries=results['reference_set'],
-        reference_condition=ref, depth_draws=draws, **common)))
+        'boundary_insulation_change', ds, samples=samples + base_s, tracks=tracks, boundaries=results['reference_set'],
+        reference_condition=ref, split_at=params['split_at'], **({'baseline_condition': base} if base else {}),
+        **common)))
     results['per_boundary'] = _check(hic, 'boundary_per_boundary_change', timed('boundary_per_boundary_change', lambda: hic.measure(
         'boundary_per_boundary_change', ds, samples=samples, tracks=tracks, boundaries=results['reference_set'],
-        reference_condition=ref, depth_draws=draws, **common)))
+        reference_condition=ref, **common)))
     results['variance'] = _check(hic, 'insulation_variance', timed('insulation_variance', lambda: hic.measure(
         'insulation_variance', ds, samples=samples, track=tracks, depth_draws=draws)))
+    cutoff = _shared_cutoff(tracks, ref_s)
     results['count'] = _check(hic, 'boundary_count_change', timed('boundary_count_change', lambda: hic.measure(
-        'boundary_count_change', ds, samples=samples, track=tracks, depth_draws=draws, **common)))
+        'boundary_count_change', ds, samples=samples, track=tracks, depth_draws=draws, shared_cutoff=cutoff,
+        **common)))
     rows, metrics, comparisons = _values(hic, ds, params, folder, results, samples, ref, cond, others, None)
     results['comparisons'] = comparisons
     left = (['DI-HMM calls'] if params['callers'] == 'insulation+dihmm' else []) + ['consensus counts (sharing)'] + (
-        ['TADCompare per unit pair'] if params['tadcompare'] == 'pooled+units' else [])
+        ['TADCompare per map pair'] if params['tadcompare'] == 'pooled+units' else [])
     _write_cost(folder, seconds)
     _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, others, samples, res, shared, window,
             chroms, tad, seconds, dropped, partial=left)
@@ -197,11 +208,11 @@ def run(hic, ds, params, folder):
     cons_given = {'calls': calls} if calls is not None else {}
     say('consensus of shared and specific boundaries...')
     results['consensus'] = _check(hic, 'boundary_consensus_retention', timed('boundary_consensus_retention', lambda: hic.measure(
-        'boundary_consensus_retention', ds, tracks=tracks, reference_condition=ref, depth_draws=draws, **common,
-        **cons_given)))
+        'boundary_consensus_retention', ds, samples=samples, tracks=tracks, reference_condition=ref,
+        depth_draws=draws, split_at=params['split_at'], **common, **cons_given)))
     if params['tadcompare'] == 'pooled+units':
-        for kind, a, b in _unit_pairs(samples, ref, [cond] + list(others)):
-            tad[(kind, f'{b.name} vs {a.name}')] = _check(hic, f'tadcompare_boundary_classes ({b.name})', timed(
+        for kind, a, b in _unit_pairs(samples, ref, cond):
+            tad[(kind, f'{b.name} vs {a.name}', a.condition)] = _check(hic, f'tadcompare_boundary_classes ({b.name})', timed(
                 f'tadcompare {b.name} vs {a.name}', lambda: hic.measure(
                     'tadcompare_boundary_classes', ds, samples=[a, b], resolution=res, chroms=chroms,
                     depth_draws=draws, label=_safe(f'{b.name}-vs-{a.name}'))))
@@ -221,12 +232,27 @@ def run(hic, ds, params, folder):
                            detail=detail)
 
 
+def _track_window(tracks, asked):
+    """The square the insulation tracks were made at (their summary's window_bp: the asked window on the bin grid)."""
+    got = {int(v) for v in (_f(r.get('window_bp')) for r in tracks.values()) if v}
+    return got.pop() if len(got) == 1 else int(asked)
+
+
+def _shared_cutoff(tracks, ref_s):
+    """One boundary-strength cutoff for every map's count: the mean of the reference maps' own Li cutoffs (the tracks'
+    summary cutoff), or None."""
+    names = {s.name for s in ref_s}
+    vals = [v for v in (_f(r.get('cutoff')) for r in tracks.values() if r.get('sample') in names) if v is not None]
+    return sum(vals) / len(vals) if vals else None
+
+
 def _plan(params, samples, res, others):
     """The first stderr line: what this call runs, in order, and the measured cost of each branch."""
     parts = [COST['insulation']]
     if params['tadcompare'] != 'none':
-        parts.append(COST['tadcompare'] + (f', {1 + len(others)} here' if others else '')
-                     + (' (plus one call per unit pair with pooled+units)' if params['tadcompare'] == 'pooled+units' else ''))
+        parts.append(COST['tadcompare'] + (f', {1 + len(others)} here' if others else ''))
+    if params['tadcompare'] == 'pooled+units':
+        parts.append(COST['units'])
     if params['callers'] == 'insulation+dihmm':
         parts.append(COST['dihmm'])
     parts.append(COST['consensus'])
@@ -243,6 +269,9 @@ def _skipped(params):
     if params['tadcompare'] == 'none':
         out.append('TADCompare change classes, the standard reading of how boundaries change (tadcompare=none; add '
                    f'them with tadcompare=pooled: {COST["tadcompare"]})')
+    if params['tadcompare'] == 'pooled':
+        out.append('TADCompare per map pair, which says how much classing two maps of one condition give, so whether '
+                   f'the classes exceed it (tadcompare=pooled; add it with tadcompare=pooled+units: {COST["units"]})')
     if params['callers'] == 'insulation':
         out.append(f'DI-HMM, the second caller of the shared and specific counts (callers=insulation; add it with '
                    f'callers=insulation+dihmm: {COST["dihmm"]})')
@@ -274,8 +303,8 @@ def _values(hic, ds, params, folder, results, samples, ref, cond, others, calls,
     and count steps, so a second pass (after DI-HMM, which adds a column) reuses them."""
     table = {s.name: {'sample': s.name, 'condition': s.condition, 'unit': s.unit, 'pair_with': s.pair_with or ''}
              for s in samples}
-    for key, cols in (('depth', ('median_depth', 'held_out_median_depth', 'n_positions')),
-                      ('variance', ('variance',)), ('count', ('n_boundaries', 'boundaries_per_mb'))):
+    for key, cols in (('depth', ('median_depth', 'held_out_median_depth', 'n_positions', 'held_out_n_selected_on_read')),
+                      ('variance', ('residual_iqr', 'iqr', 'variance')), ('count', ('n_boundaries_shared_cutoff', 'n_boundaries', 'boundaries_per_mb', 'evaluable_mb'))):
         for row in results[key].values():
             if row.get('sample') in table:
                 for c in cols:
@@ -314,51 +343,44 @@ def _safe(text):
     return ''.join(ch if ch.isalnum() or ch in '-_.' else '_' for ch in text)[:80]
 
 
-def _unit_pairs(samples, ref, conds):
-    """TADCompare map pairs for pooled+units: each registered pair (control, treated), else the maps of each compared
-    condition and the reference matched by name order; and one pair of reference maps of two different units (the
-    first two by name), the same-condition reading."""
-    out = []
+PAIRS = 3       # map pairs per kind with pooled+units (across the conditions; within each condition)
+
+
+def _unit_pairs(samples, ref, cond):
+    """TADCompare map pairs for pooled+units, (kind, matrix 1, matrix 2): across the conditions (reference map first),
+    each registered pair, else maps of one donor or unit, else matched by name order ('pair', 'unit', 'order'); and
+    within each of the two conditions, pairs of maps of different units ('within'). At most PAIRS of each."""
     refs = [s for s in samples if s.condition == ref]
+    mine = [s for s in samples if s.condition == cond]
     by_name = {s.name: s for s in samples}
-    for c in conds:
-        mine = [s for s in samples if s.condition == c]
-        paired = [(by_name[s.pair_with], s) for s in mine if s.pair_with and s.pair_with in by_name
-                  and by_name[s.pair_with].condition == ref]
-        if paired:
-            out += [('pair', a, b) for a, b in paired]
-        else:
-            out += [('unit', a, b) for a, b in zip(refs, mine)]
-    within = []
-    for s in refs:
-        if all(s.unit != x.unit for x in within):
-            within.append(s)
-    if len(within) >= 2:
-        out.append(('within_reference', within[0], within[1]))
+    pairs = [(by_name[s.pair_with], s) for s in mine if s.pair_with in by_name and by_name[s.pair_with].condition == ref]
+    if pairs:
+        out = [('pair', a, b) for a, b in pairs]
+    else:
+        units = {s.unit: s for s in refs}
+        same = [(units[s.unit], s) for s in mine if s.unit in units]
+        out = [('unit', a, b) for a, b in same] if same else [('order', a, b) for a, b in zip(refs, mine)]
+    out = out[:PAIRS]
+    for c in (ref, cond):
+        maps = [s for s in samples if s.condition == c]
+        within = [(a, b) for i, a in enumerate(maps) for b in maps[i + 1:] if a.unit != b.unit][:PAIRS]
+        out += [('within', a, b) for a, b in within]
     return out
 
 
 METRICS = [
     ('held_out_median_depth', 'insulation depth (-log2 score, higher = stronger boundary) at the boundaries each '
                               'reference map called, read on every other map; the mean over callers [selection-free]'),
-    ('held_out_median_depth' + EQUAL, 'the same on maps drawn to equal depth'),
     ('median_depth', 'insulation depth at the reference condition\'s pooled boundary set [favours the reference: its '
                      'maps made the set]'),
-    ('median_depth' + EQUAL, 'the same on maps drawn to equal depth (the set called again on the drawn pooled map)'),
-    ('variance', 'variance of the insulation track, all chosen chromosomes (domain-scale contrast)'),
-    ('variance' + EQUAL, 'the same on maps drawn to equal depth (noise adds variance, so the full-depth variance moves with depth)'),
-    ('n_boundaries', 'insulation boundaries each map calls on its own track'),
-    ('n_boundaries' + EQUAL, 'the same on maps drawn to equal depth (counts rise with depth)'),
+    ('residual_iqr', 'interquartile range of the insulation track after its 2 Mb running mean is taken out, all chosen '
+                     'chromosomes (domain-scale contrast of the whole track)'),
+    ('residual_iqr' + EQUAL, 'the same on maps drawn to equal depth (noise adds spread, so the full-depth value moves '
+                             'with depth)'),
+    ('n_boundaries_shared_cutoff', 'insulation boundaries each map has at one strength cutoff for every map (the '
+                                   'reference maps\' mean Li cutoff)'),
+    ('n_boundaries_shared_cutoff' + EQUAL, 'the same on maps drawn to equal depth (counts rise with depth)'),
 ]
-
-
-def _prim(c, cond):
-    """The primary row of a comparison for one condition (or its within-stratum row), or {}."""
-    if c is None or isinstance(c, str):
-        return {}
-    rows = [r for r in c.rows if r.get('contrast', '').startswith(cond + ' vs')]
-    prim = [r for r in rows if str(r.get('primary', '')).lower() == 'true']
-    return (prim or rows or [{}])[0]
 
 
 def _short_values(vals):
@@ -381,6 +403,12 @@ def _sign(x):
     return None if v is None or v == 0 else (1 if v > 0 else -1)
 
 
+def _split_text(params):
+    """The split_at cuts as written ('1/3', '2/3')."""
+    low, _, high = str(params.get('split_at') or '1/3,2/3').partition(',')
+    return low.strip(), high.strip()
+
+
 def _cons_rows(results):
     return results['consensus'].values() if 'consensus' in results else []
 
@@ -395,20 +423,23 @@ def _cons_pick(rows, caller, a, b):
 
 
 def _cons_line(r, flip, ref, cond, suffix=''):
-    """(n_ref, n_cond, shared(ref matched), only_ref, only_cond, the shares, the held-out checks and the dip shares) of
-    one consensus row, oriented ref -> cond."""
+    """One consensus row oriented ref -> cond (the recipe's A and B are its condition_a and condition_b; flip when
+    condition_a is cond): the counts, shared (the reference's boundaries matched in the condition), the not-evaluable
+    counts, the split of each side's specific boundaries by the other side's dip (lost, weakened, kept, not readable)
+    and its replicate floors."""
     if r is None:
         return None
     g = lambda k: _f(r.get(k + suffix))
-    if not flip:
-        return {'n_ref': g('n_A'), 'n_cond': g('n_B'), 'shared': g('matched_A_in_B'), 'only_ref': g('only_A'),
-                'only_cond': g('only_B'), 'share_ref': g('share_A_in_B'), 'share_cond': g('share_B_in_A'),
-                'heldout_ref': g('only_A_heldout_minus_B_vs_matched'), 'heldout_cond': g('only_B_heldout_minus_A_vs_matched'),
-                'dip_ref': g('only_A_above_matched_q25_in_B'), 'dip_cond': g('only_B_above_matched_q25_in_A')}
-    return {'n_ref': g('n_B'), 'n_cond': g('n_A'), 'shared': g('matched_A_in_B'), 'only_ref': g('only_B'),
-            'only_cond': g('only_A'), 'share_ref': g('share_B_in_A'), 'share_cond': g('share_A_in_B'),
-            'heldout_ref': g('only_B_heldout_minus_A_vs_matched'), 'heldout_cond': g('only_A_heldout_minus_B_vs_matched'),
-            'dip_ref': g('only_B_above_matched_q25_in_A'), 'dip_cond': g('only_A_above_matched_q25_in_B')}
+    x, y = ('B', 'A') if flip else ('A', 'B')
+    out = {'n_ref': g(f'n_{x}'), 'n_cond': g(f'n_{y}'), 'shared': g(f'matched_{x}_in_{y}'), 'only_ref': g(f'only_{x}'),
+           'only_cond': g(f'only_{y}'), 'share_ref': g(f'share_{x}_in_{y}'), 'share_cond': g(f'share_{y}_in_{x}'),
+           'ne_ref': g(f'not_evaluable_{x}_in_{y}'), 'ne_cond': g(f'not_evaluable_{y}_in_{x}')}
+    for side, s, t in (('ref', x, y), ('cond', y, x)):
+        for k in ('lost', 'weakened', 'kept', 'unreadable'):
+            out[f'{k}_{side}'] = g(f'only_{s}_{k}_in_{t}')
+        out[f'floor_matched_{side}'] = g(f'matched_{s}_lost_in_{t}_share')
+        out[f'floor_held_{side}'] = g(f'only_{s}_lost_in_{t}_held_out')
+    return out
 
 
 def _tad_counts(result):
@@ -422,7 +453,8 @@ def _tad_counts(result):
         n = None
         for r in _read(path):
             name = r.get('Type') or 'unclassified'
-            out[name] = (_f(r.get('Count')), _f(r.get('share')))
+            out[name] = (_f(r.get('Count')), _f(r.get('share')), _f(r.get('n_stronger_in_matrix1')),
+                         _f(r.get('n_stronger_in_matrix2')))
             n = _f(r.get('n_boundaries'))
         return {'classes': out, 'n': n, 'notes': job.notes}
     full = read(result)
@@ -452,9 +484,10 @@ def _signed(x):
     return ('+' if v > 0 else '') + _fmt(v)
 
 
-# A20: the depth at fixed boundaries and the insulation variance are two ways to read insulation strength: the page
+# the depth at fixed boundaries and the spread of the whole track are two ways to read insulation strength: the page
 # declares them as a fork, which opens where their test's directions differ.
 FLIP_CHOICE = 'where the track is read (the dips at fixed boundaries or the whole track)'
+SPREAD = 'whole-track spread (interquartile range after the 2 Mb running mean)'
 
 
 def _effect(c, cond):
@@ -467,7 +500,7 @@ def _design_line(comparisons, rows, ref, cond):
     comparison (every comparison of this call has the same design)."""
     units = {c: len({r['unit'] for r in rows if r['condition'] == c}) for c in (ref, cond)}
     r = {}
-    for key in ('held_out_median_depth', 'variance', 'n_boundaries'):
+    for key in ('held_out_median_depth', 'residual_iqr', 'n_boundaries_shared_cutoff'):
         r = _prim(comparisons.get(key), cond)
         if r:
             break
@@ -475,27 +508,54 @@ def _design_line(comparisons, rows, ref, cond):
     if r.get('p_counts'):
         text += f' (n counts {r["p_counts"]})'
     if _f(r.get('p')) is None:
-        return text + '; one unit a side (two label assignments or fewer), so the comparisons give values and no test over units'
+        return text + ('; no test over units (one unit a side, or strata that separate the conditions): the comparisons '
+                       'give effects and no p')
     return text + f'; {r.get("test")}, smallest p {_fmt(r.get("p_floor"))}; each p is that test over the units'
 
 
-def _share_basis(r, flip, ref, cond, suffix=''):
+def _share_basis(r, flip, ref, cond, suffix='', name='only_A_share', what='specific'):
     """(basis text, conclusion) of the specific counts of one consensus row: the share of the specific boundaries that
-    are the reference's, with its chromosome-block interval (the recipe's only_A_share columns), and which condition
-    has more specific boundaries where that interval leaves out one half ('' where it holds it, or without one)."""
+    are the reference's, with its chromosome-block interval (the recipe's only_A_share columns; name: only_A_lost_share
+    for those lost in the other condition), and which condition has more where that interval leaves out one half ('' where
+    it holds it, or without one)."""
     if r is None:
         return '', ''
-    g = lambda k: _f(r.get(f'only_A_share{k}{suffix}'))
+    g = lambda k: _f(r.get(f'{name}{k}{suffix}'))
     share, lo, hi, n = g(''), g('_block_low'), g('_block_high'), g('_blocks')
     if share is None:
         return '', ''
     if flip:      # only_A is the condition's: the reference's share is one minus it
         share, lo, hi = 1 - share, (1 - hi if hi is not None else None), (1 - lo if lo is not None else None)
     if lo is None or hi is None:
-        return f'{ref}-only share of the specific {_pct(share)} (no block interval: fewer than 3 chromosomes)', ''
+        return f'{ref}-only share of the {what} {_pct(share)} (no block interval: fewer than 3 chromosomes)', ''
     said = f'{ref}-only more' if lo > 0.5 else f'{cond}-only more' if hi < 0.5 else ''
-    return (f'{ref}-only share of the specific {_pct(share)} (chromosome blocks {_pct(lo)} to {_pct(hi)}, '
+    return (f'{ref}-only share of the {what} {_pct(share)} (chromosome blocks {_pct(lo)} to {_pct(hi)}, '
             f'{_fmt(n)} chromosomes, within one call of each condition)'), said
+
+
+def _lost_value(x, ref, cond, cuts):
+    """The specific counts split by the other condition's dip, in the specific count's unit: three counts that add up
+    to it (with the not readable apart)."""
+    low, high = cuts
+    def side(own, other, k):
+        return (f'of {_fmt(x["only_" + k])} {own}-only, {other}\'s dip there under {low} of {own}\'s at '
+                f'{_fmt(x["lost_" + k])}, {low} to {high} at {_fmt(x["weakened_" + k])}, at least {high} at '
+                f'{_fmt(x["kept_" + k])}' + (f' ({_fmt(x["unreadable_" + k])} not readable)'
+                                              if x['unreadable_' + k] else ''))
+    return f'{side(ref, cond, "ref")}; {side(cond, ref, "cond")}'
+
+
+def _lost_floor(x, ref, cond):
+    """The replicate floor of the lost counts: the matched boundaries' share under the low cut and one replicate's
+    one-type calls read on the same condition's other replicates."""
+    parts = []
+    for side, own in (('ref', ref), ('cond', cond)):
+        m, h = x.get('floor_matched_' + side), x.get('floor_held_' + side)
+        if m is not None or h is not None:
+            parts.append(f'{own}: matched {_pct(m)}' + (f', one replicate\'s one-type calls on its other replicates '
+                                                        f'{_pct(h)}' if h is not None else ''))
+    return ('floor under the low cut where nothing was lost (' + '; '.join(parts) + '); the one-type positions were '
+            'selected by both conditions\' calls') if parts else ''
 
 
 def _counts_value(x, ref, cond):
@@ -525,11 +585,54 @@ def _direction(c, cond):
     return 'up' if e > 0 else 'down'
 
 
+def _largest(x, ref, cond):
+    """(value, conclusion) of which class is largest: 'shared n1, then <class> n2 (<class> n3)', the largest named only
+    where it is ahead ('' on a tie)."""
+    got = [(k, v) for k, v in (('shared', x.get('shared')), (f'{ref}-only', x.get('only_ref')),
+                               (f'{cond}-only', x.get('only_cond'))) if v is not None]
+    if len(got) < 2:
+        return '', ''
+    got.sort(key=lambda kv: -kv[1])
+    (k1, n1), (k2, n2) = got[0], got[1]
+    value = f'{k1} {_fmt(n1)}, then {k2} {_fmt(n2)}' + (f' ({got[2][0]} {_fmt(got[2][1])})' if len(got) > 2 else '')
+    return value, (f'{k1} largest' if n1 > n2 else '')
+
+
+def _not_run(add, sec, what, why):
+    """A row for a branch this call did not run: what it would answer."""
+    add(sec, what, 'not run', why)
+
+
+def _tad_direction(t):
+    """(share stronger in matrix 1, n) over the differential rows of one TADCompare result, or (None, 0)."""
+    if t is None:
+        return None, 0
+    m1 = sum(v[2] or 0 for k, v in t['classes'].items() if k != 'Non-Differential')
+    m2 = sum(v[3] or 0 for k, v in t['classes'].items() if k != 'Non-Differential')
+    return (m1 / (m1 + m2), int(m1 + m2)) if m1 + m2 else (None, 0)
+
+
+def _range(vals):
+    vals = [v for v in vals if v is not None]
+    if not vals:
+        return ''
+    return _pct(vals[0]) if len(vals) == 1 else f'{_pct(min(vals))} to {_pct(max(vals))}'
+
+
+def _median(vals):
+    vals = sorted(v for v in vals if v is not None)
+    if not vals:
+        return None
+    m = len(vals) // 2
+    return vals[m] if len(vals) % 2 else (vals[m - 1] + vals[m]) / 2
+
+
 def _records(results, comparisons, rows, ref, cond, tad, params):
-    """(readings, forks, gates, design): one section per part of the comparison (the keys of readings_by_section in
-    the definition), each reading with its numbers and what it rests on; where two readings of one thing are declared
-    (two callers, two depths, the dips at fixed boundaries or the whole track) a fork, which the page opens when their
-    conclusions differ. A reading whose sign differs from the main one says so in its third column."""
+    """(readings, forks, gates): one section per part of the comparison (the keys of readings_by_section in the
+    definition), each reading with its numbers and what it rests on; where two readings of one thing are declared
+    (two callers, two depths, what counts as specific, two boundary sets, the dips or the whole track) a fork, which
+    the page opens when their conclusions differ. A reading whose sign differs from the main one says so in its third
+    column. p, a test and a direction come from a primary comparison row only (_prim)."""
     R, F, G = [], [], []
     cons = _cons_rows(results)
     # equal depth is on when the consensus has its columns (or, before the consensus has run, the comparisons do)
@@ -550,8 +653,10 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
     shared_share = None
     if main:
         shared_share = main.get('share_ref')
+        ne = (f'; not evaluable in the other: {ref} {_fmt(main["ne_ref"])}, {cond} {_fmt(main["ne_cond"])}'
+              if main.get('ne_ref') or main.get('ne_cond') else '')
         basis, said = _share_basis(ins, flip, ref, cond, suffix)
-        k_main = add(sec, f'shared and specific, insulation{tag}', _counts_value(main, ref, cond), basis,
+        k_main = add(sec, f'shared and specific, insulation{tag}', _counts_value(main, ref, cond), basis + ne,
                      key='sharing:insulation', conclusion=said, table='pairs.tsv of boundary_consensus_retention')
         if eq_on:
             full = _cons_line(ins, flip, ref, cond)
@@ -560,148 +665,305 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
                          key='sharing:insulation full', conclusion=said)
             F.append(hicpage.fork('which condition has more specific boundaries, by depth', [k_main, k_full],
                                   choose_by='calls grow with depth: the equal-depth counts are the ones free of it'))
-        by_caller = [k_main]
+        by_caller, largest = [k_main], []
+        value, said = _largest(main, ref, cond)
+        largest.append(add(sec, f'largest class, insulation{tag}', value,
+                           f'shared = {ref}\'s boundaries with a {cond} boundary within the tolerance ({cond}\'s '
+                           f'matched the other way: {_fmt(_f((ins or {}).get(("matched_A_in_B" if flip else "matched_B_in_A") + suffix)))}); '
+                           'each direction finds its own neighbours, so the three are not exclusive classes',
+                           key='largest:insulation', conclusion=said))
         for caller in sorted({r.get('caller') for r in cons} - {'insulation'}):
             r2, f2 = _cons_pick(cons, caller, ref, cond)
             x = _cons_line(r2, f2, ref, cond, suffix)
             if not x:
                 continue
+            name = caller_name.get(caller, caller)
             basis, said = _share_basis(r2, f2, ref, cond, suffix)
-            k2 = add(sec, f'shared and specific, {caller_name.get(caller, caller)}{tag}', _counts_value(x, ref, cond),
-                     basis, key=f'sharing:{caller}', conclusion=said)
-            by_caller.append(k2)
+            by_caller.append(add(sec, f'shared and specific, {name}{tag}', _counts_value(x, ref, cond), basis,
+                                 key=f'sharing:{caller}', conclusion=said))
+            value, said = _largest(x, ref, cond)
+            largest.append(add(sec, f'largest class, {name}{tag}', value, key=f'largest:{caller}', conclusion=said))
+        if params['callers'] == 'insulation':
+            _not_run(add, sec, 'shared and specific, DI-HMM (Dixon et al. 2012)',
+                     'callers=insulation: whether the order of the specific counts and the largest class hold under '
+                     'a second caller (callers=insulation+dihmm adds it)')
         if len(by_caller) > 1:
             F.append(hicpage.fork('which condition has more specific boundaries, by caller', by_caller,
                                   choose_by='callers read boundaries differently (insulation minima, or DI-HMM '
                                             'domain starts): give the counts with the caller'))
-        held = [(ref, main.get('heldout_ref')), (cond, main.get('heldout_cond'))]
-        if any(v is not None for _, v in held):
-            weak = [side for side, v in held if v is not None and v <= 0]
-            add(sec, 'held-out check of "specific"', ', '.join(f'{side}-only {_signed(v)}' for side, v in held
-                                                                  if v is not None),
-                'insulation depth of one-type calls on the replicates that did not call them, against matched calls; '
-                'above 0 a deeper dip there' + (f'; {", ".join(weak)}-only: no deeper dip, calls below the other\'s '
-                                                'cutoff rather than specific boundaries' if weak else ''))
-        dips = [(side, other, v) for side, other, v in ((ref, cond, main.get('dip_ref')),
-                                                        (cond, ref, main.get('dip_cond'))) if v is not None]
-        if dips:
-            add(sec, 'dip in the other type', '; '.join(f'{side}-only {_pct(v)}' for side, _, v in dips),
-                'share of one-type calls where the other condition\'s insulation dips at least to the lower quartile '
-                'of matched boundaries: a boundary the other did not call, not one it lacks')
+            F.append(hicpage.fork('which class is largest, by caller', largest,
+                                  choose_by='callers read boundaries differently: give the classes with the caller, '
+                                            'and the gap between the two largest'))
+        if main.get('lost_ref') is not None:
+            basis, said = _share_basis(ins, flip, ref, cond, suffix, 'only_A_lost_share', 'lost')
+            k_lost = add(sec, f'specific and lost in the other, insulation{tag}',
+                         _lost_value(main, ref, cond, _split_text(params)),
+                         '; '.join(t for t in (basis, _lost_floor(main, ref, cond)) if t), key='sharing:insulation lost',
+                         conclusion=said)
+            F.append(hicpage.fork('which condition has more specific boundaries, by what counts as specific',
+                                  [k_main, k_lost],
+                                  choose_by='a boundary the other condition does not call can still dip there: '
+                                            'specific by calls, or lost where the other\'s dip is under the low cut'))
 
     # change_type
-    if params['tadcompare'] != 'none':
-        main_tad = tad.get(('pooled', cond))
-        full_t, eq_t = _tad_counts(main_tad) if main_tad is not None else (None, None)
-        head_t = eq_t if eq_t is not None else full_t
-        sec = f'change_type (TADCompare classes, pooled {cond} vs pooled {ref})'
-        add(sec, 'change classes' + (', equal depth' if eq_t is not None else ''), _tad_text(head_t),
-            note='A boundary kept in place can still change strength: the non-differential share is not the shared '
-                 'share' + (f' ({_pct(shared_share)})' if shared_share is not None else '') + '.')
-        if eq_t is not None and full_t is not None:
-            add(sec, 'non-differential, full depth', _pct(_nondiff(full_t)))
-        unit_rows = [(k, v) for k, v in tad.items() if k[0] in ('pair', 'unit')]
-        nd = [x for x in (_nondiff((lambda f, e: e if e is not None else f)(*_tad_counts(v))) for _, v in unit_rows)
-              if x is not None]
-        if nd:
-            add(sec, f'non-differential over {len(nd)} {unit_rows[0][0]} pairs', f'{_pct(min(nd))} to {_pct(max(nd))}')
-        for k, v in [(k, v) for k, v in tad.items() if k[0] == 'within_reference']:
-            f_w, e_w = _tad_counts(v)
-            w = e_w if e_w is not None else f_w
-            a, b = _nondiff(w), _nondiff(head_t)
-            add(sec, f'two {ref} maps ({k[1]}), non-differential', _pct(a), f'{cond} vs {ref} {_pct(b)}')
-            if a is not None and b is not None and a <= b:
-                G.append(hicpage.gate(
-                    'validity', 'change classes', f'two {ref} maps ({k[1]}) share no more non-differential boundaries '
-                    f'({_pct(a)}) than {cond} and {ref} do ({_pct(b)})',
-                    'the change classes are not distinguishable from the classing two maps of one condition give',
-                    'say the change classes do not exceed what two maps of one condition give; read sharing and '
-                    'insulation_strength for the change', measure='tadcompare_boundary_classes'))
+    if params['tadcompare'] == 'none':
+        _not_run(add, f'change_type (TADCompare classes, pooled {cond} vs pooled {ref})', 'change classes',
+                 'tadcompare=none: how boundaries change (shifted, merged, split, strength changed), beyond kept or not')
+    else:
+        _change_type(add, G, tad, ref, cond, shared_share, params)
 
-    # insulation_strength
+    # insulation_strength (fixed positions: full depth)
     sec = f'insulation_strength ({cond} minus {ref})'
-    one_ref = len({r['unit'] for r in rows if r['condition'] == ref}) < 2
-    keys = ('held_out_median_depth' + suffix, 'held_out_median_depth' if eq_on else None,
-            'median_depth' + suffix, 'median_depth' if eq_on else None)
-    labels = {keys[0]: f'depth at fixed boundaries (held out{tag})', keys[1]: 'depth at fixed boundaries (held out, '
-              'full depth)', keys[2]: f'depth at the {ref} pooled set{tag}', keys[3]: f'depth at the {ref} pooled set, '
-              'full depth'}
-    base = _sign(_prim(comparisons.get(keys[0]), cond).get('effect'))
+    own = read_at_own_calls(rows, ref)
+    labels = {'held_out_median_depth': 'depth at fixed boundaries (centre value, held out, full depth)',
+              'median_depth': f'depth at the {ref} pooled set, full depth'}
+    # where the positions come from: the main row reads boundaries the reference maps called; the row and the reading
+    # groups below say the same thing from the one judgement (own)
+    where = POSITIONS[own].format(ref=ref)
+    base = _sign(_prim(comparisons.get('held_out_median_depth'), cond).get('effect'))
     depth_keys = []
-    for k in [x for x in keys if x]:
+    for k, label in labels.items():
         c = comparisons.get(k)
         if c is None:
             continue
         s = _sign(_prim(c, cond).get('effect'))
-        fact = (f'opposite sign to {labels[keys[0]]}' if k != keys[0] and s is not None and base is not None
-                and s != base else '')
-        extra = (f'not selection-free: {ref} has one unit, read at its own calls'
-                 if k == keys[0] and one_ref else '')
-        depth_keys.append(add(sec, labels[k], _effect(c, cond), '; '.join(x for x in (_p_text(c, cond), fact, extra) if x),
+        fact = (f'opposite sign to {labels["held_out_median_depth"]}' if k != 'held_out_median_depth' and s is not None
+                and base is not None and s != base else '')
+        extra = (f'{where}; the centre value moves with the local dip (held_out_median_local_depth) and can '
+                 'differ from it about twofold in size' if k == 'held_out_median_depth' else '')
+        depth_keys.append(add(sec, label, _effect(c, cond), '; '.join(x for x in (_p_text(c, cond), fact, extra) if x),
                               key=f'strength:{k}', conclusion=_direction(c, cond)))
     if len(depth_keys) > 1:
-        F.append(hicpage.fork('depth at fixed boundaries, by boundary set and depth', depth_keys,
-                              choose_by=f'the held-out set is selection-free, the {ref} pooled set was selected on the '
-                                        f'{ref} maps; calls and dips grow with depth'))
-    for label, value in _recovery_rows(results['depth'], cond, ref):
-        add(sec, label, value, 'the threshold and the flank rule are not set by the data: give the split with both')
-    c_v = comparisons.get('variance' + suffix)
+        F.append(hicpage.fork('depth at fixed boundaries, by boundary set', depth_keys,
+                              choose_by=HELD_BY[own].format(ref=ref)))
+    c_v = comparisons.get('residual_iqr' + suffix)
     var_keys = []
     if c_v is not None:
-        var_keys.append(add(sec, f'insulation variance{tag}', _effect(c_v, cond), _p_text(c_v, cond),
-                            key='strength:variance', conclusion=_direction(c_v, cond)))
-        if eq_on and comparisons.get('variance') is not None:
-            c_f = comparisons['variance']
+        var_keys.append(add(sec, f'{SPREAD}{tag}', _effect(c_v, cond), _p_text(c_v, cond),
+                            key='strength:spread', conclusion=_direction(c_v, cond)))
+        if eq_on and comparisons.get('residual_iqr') is not None:
+            c_f = comparisons['residual_iqr']
             a, b = _sign(_prim(c_v, cond).get('effect')), _sign(_prim(c_f, cond).get('effect'))
-            var_keys.append(add(sec, 'insulation variance, full depth', _effect(c_f, cond),
-                                '; '.join(x for x in (_p_text(c_f, cond), 'opposite sign to the equal-depth variance'
+            var_keys.append(add(sec, f'{SPREAD}, full depth', _effect(c_f, cond),
+                                '; '.join(x for x in (_p_text(c_f, cond), 'opposite sign to the equal-depth spread'
                                                       if a is not None and b is not None and a != b else '') if x),
-                                key='strength:variance full', conclusion=_direction(c_f, cond)))
-            F.append(hicpage.fork('insulation variance, by depth', var_keys,
-                                  choose_by='the full-depth variance follows depth'))
+                                key='strength:spread full', conclusion=_direction(c_f, cond)))
+            F.append(hicpage.fork('whole-track spread, by depth', var_keys,
+                                  choose_by='noise adds spread, so the full-depth value follows depth'))
     if depth_keys and var_keys:
         F.append(hicpage.fork(f'insulation strength, by {FLIP_CHOICE}', [depth_keys[0], var_keys[0]],
-                              choose_by='the variance reads the whole track, the depth the dips at boundaries: give '
-                                        'the one the question asks for and say why, or both where it does not settle '
-                                        'it'))
+                              choose_by='the depth reads the dips at the fixed boundaries (how much of these '
+                                        'boundaries is left); the spread reads the domain-scale contrast of the whole '
+                                        'track (how much of it is left anywhere), with variation slower than 2 Mb '
+                                        'taken out: boundaries that move or appear enter the spread and not the '
+                                        'depth. ' + STRENGTH_BY[own].format(ref=ref)))
 
-    # per_boundary_change (the design's floor is the step's own gate: boundary_per_boundary_change)
+    # lost_or_recovered: per boundary of the reference's fixed set, how much of the dip the condition keeps (main), the
+    # same with one rising flank, whether the condition still calls them (consensus), and the test per boundary
+    sec = f'lost_or_recovered (which and how many of {ref}\'s boundaries {cond} loses or recovers, per boundary)'
+    for label, value, basis in _recovery_rows(results['depth'], cond, ref, _split_text(params)):
+        add(sec, label, value, basis)
+    still = _still_called(ins, flip, ref, cond, suffix)
+    add(sec, f'does {cond} still call {ref}\'s boundaries (insulation consensus{tag if cons else ""})',
+        still or ('with the consensus counts (still to run)' if not cons else 'not read'),
+        f'calls are each condition\'s own cutoff: whether {cond} still calls the boundary, not how much of its '
+        'insulation remains' if still else '')
     row = next((r for r in results['per_boundary'].values() if r.get('condition') == cond), None)
     if row:
-        sec = f'per_boundary_change ({row.get("design", "")} test per boundary, BH)'
-        m_eq = _f(row.get('median_effect' + EQUAL))
-        add(sec, f'median effect over the {_fmt(row.get("n_boundaries"))} fixed boundaries',
-            (f'{_signed(m_eq)} at equal depth, ' if m_eq is not None else '') + f'{_signed(row.get("median_effect"))} '
-            f'at full depth', f'up {_fmt(row.get("n_effect_positive"))}, down {_fmt(row.get("n_effect_negative"))}')
-        q_full, q_eq = _f(row.get('n_q_at_or_below_alpha')), _f(row.get('n_q_at_or_below_alpha' + EQUAL))
-        add(sec, 'single boundaries at q <= 0.05',
-            f'none tested ({_fmt(row.get("n_with_p")) or "0"} with a p)' if q_full is None and q_eq is None else
-            f'{_fmt(q_full) or "none tested"} at full depth' + (f', {_fmt(q_eq)} at equal depth' if q_eq is not None
-                                                                else ''))
+        q = _f(row.get('n_q_at_or_below_alpha'))
+        add(sec, f'test per boundary ({row.get("design", "")}, BH) over the {_fmt(row.get("n_boundaries"))} fixed '
+                 'boundaries, full depth',
+            (f'{_fmt(q)} at q <= 0.05' if q is not None else f'none tested ({_fmt(row.get("n_with_p")) or "0"} with a p)'),
+            f'median effect {_signed(row.get("median_effect"))} (up {_fmt(row.get("n_effect_positive"))}, down '
+            f'{_fmt(row.get("n_effect_negative"))})')
 
     # count
-    sec = f'count (insulation caller, {cond} minus {ref})'
-    c_n = comparisons.get('n_boundaries' + suffix)
-    if c_n is not None:
-        k_n = add(sec, f'boundaries called{tag}', _effect(c_n, cond), _p_text(c_n, cond),
-                  key='count:main', conclusion=_direction(c_n, cond),
-                  note=_domains(results['count'], cond, ref, eq_on).removeprefix('; '))
-        if eq_on and comparisons.get('n_boundaries') is not None:
-            c_f = comparisons['n_boundaries']
-            a, b = _sign(_prim(c_n, cond).get('effect')), _sign(_prim(c_f, cond).get('effect'))
-            k_f = add(sec, 'boundaries called, full depth', _effect(c_f, cond),
-                      '; '.join(x for x in (_p_text(c_f, cond), 'opposite sign to the equal-depth count'
-                                            if a is not None and b is not None and a != b else '') if x),
-                      key='count:full', conclusion=_direction(c_f, cond))
-            F.append(hicpage.fork('boundary count, by depth', [k_n, k_f],
-                                  choose_by='counts rise with depth: the equal-depth count is the one free of it'))
+    _count_section(add, F, results, comparisons, ref, cond, eq_on, tag, suffix)
     return R, F, G
 
 
-def _recovery_rows(depth, cond, ref):
-    """[(label, value)] of the per-boundary split of the depth step (recovery.tsv, main rule): how many of the
-    reference's held-out boundaries the condition keeps under 1/3, 1/3 to 2/3 and at least 2/3 of the reference's dip,
-    the first with its chromosome-block interval, and the first read with one rising flank."""
+def _still_called(ins, flip, ref, cond, suffix):
+    """The three bounds of the share of the reference's consensus boundaries the condition lacks (no consensus nearby,
+    no call at all, per replicate beyond calling noise), oriented ref -> cond, or ''."""
+    if ins is None:
+        return ''
+    x, y = ('B', 'A') if flip else ('A', 'B')
+    g = lambda k: _f(ins.get(k + suffix, ins.get(k)))
+    up, low, per = (g(f'share_{x}_lacking_consensus_in_{y}'), g(f'share_{x}_lacking_any_call_in_{y}'),
+                    g(f'share_{x}_lacking_in_{y}_per_replicate'))
+    if up is None:
+        return ''
+    return (f'lacks {_pct(up)} with no {cond} consensus nearby (upper bound), {_pct(low)} with no {cond} call (lower '
+            f'bound)' + (f', {_pct(per)} per replicate beyond calling noise' if per is not None else '')
+            + f' (of {_fmt(g(f"evaluable_{x}_in_{y}"))} {cond} can evaluate)')
+
+
+def _change_type(add, G, tad, ref, cond, shared_share, params):
+    """The TADCompare section: the pooled classes (matrix 1 = the reference), the single map pairs with the
+    same-condition pairs as the calibration of the non-differential share (a gate where the pairs across the conditions
+    are not below them), and which side the differential boundaries are stronger in."""
+    main_tad = tad.get(('pooled', cond, cond))
+    full_t, eq_t = _tad_counts(main_tad) if main_tad is not None else (None, None)
+    head_t = eq_t if eq_t is not None else full_t
+    sec = f'change_type (TADCompare classes, pooled {cond} vs pooled {ref}; matrix 1 = {ref})'
+    add(sec, 'change classes' + (', equal depth' if eq_t is not None else ''), _tad_text(head_t),
+        note='A boundary kept in place can still change strength: the non-differential share is not the shared '
+             'share' + (f' ({_pct(shared_share)})' if shared_share is not None else '') + '.')
+    if eq_t is not None and full_t is not None:
+        add(sec, 'non-differential, full depth', _pct(_nondiff(full_t)))
+    pick = lambda v: (lambda f, e: e if e is not None else f)(*_tad_counts(v))
+    across = [(k[1], pick(v)) for k, v in tad.items() if k[0] in ('pair', 'unit', 'order')]
+    within = {c: [(k[1], pick(v)) for k, v in tad.items() if k[0] == 'within' and k[2] == c] for c in (ref, cond)}
+    same = [_nondiff(t) for c in (ref, cond) for _, t in within[c]]
+    same = [v for v in same if v is not None]
+    cross = [v for v in (_nondiff(t) for _, t in across) if v is not None]
+    m = _median(cross) if cross else _nondiff(head_t)
+    if params['tadcompare'] == 'pooled+units' or across or same:
+        where = (f'median of {len(cross)} map pairs across the conditions {_pct(m)} ({_range(cross)})' if cross
+                 else f'pooled {_pct(m)}')
+        ranges = '; '.join(f'two {c} maps {_range([_nondiff(t) for _, t in within[c]])} ({len(within[c])} pairs)'
+                           for c in (ref, cond) if within[c])
+        if not same:
+            add(sec, 'non-differential against two maps of one condition', where,
+                'uncalibrated: no pair of maps of one condition (two units) was classed')
+        else:
+            add(sec, 'non-differential against two maps of one condition', where, ranges)
+            if m is not None and m >= min(same):
+                G.append(hicpage.gate(
+                    'validity', 'change classes', f'the map pairs across the conditions share as many non-differential '
+                    f'boundaries ({_pct(m)}) as two maps of one condition do ({ranges})',
+                    'the change classes are not distinguishable from the classing two maps of one condition give',
+                    'say the change classes do not exceed what two maps of one condition give; read sharing and '
+                    'insulation_strength for the change', measure='tadcompare_boundary_classes'))
+    elif params['tadcompare'] == 'pooled':
+        _not_run(add, sec, 'non-differential against two maps of one condition',
+                 'the classes are uncalibrated (tadcompare=pooled): how much classing two maps of one condition give, '
+                 'so whether the classes exceed it (tadcompare=pooled+units adds it)')
+    share, n = _tad_direction(head_t)
+    if share is not None:
+        dev = {c: [(name, _tad_direction(t)[0]) for name, t in within[c]] for c in (ref, cond)}
+        devs = [abs(v - 0.5) for c in dev for _, v in dev[c] if v is not None]
+        sides = [v for v in (_tad_direction(t)[0] for _, t in across) if v is not None]
+        paired = any(k[0] == 'pair' for k in tad)
+        apart = bool(devs) and abs(share - 0.5) > max(devs)
+        same_side = paired and sides and (all(v > 0.5 for v in sides) or all(v < 0.5 for v in sides))
+        said = ('' if share == 0.5 or not (apart or same_side) else
+                f'stronger in {ref}' if share > 0.5 else f'stronger in {cond}')
+        add(sec, f'differential boundaries stronger in {ref} (matrix 1)', f'{_pct(share)} of {n}',
+            '; '.join(x for x in (
+                ('two maps of one condition (which is matrix 1 is arbitrary there): ' + '; '.join(
+                    f'{name} {_pct(v)}' for c in dev for name, v in dev[c] if v is not None)
+                 + f', up to {100 * max(devs):.0f} points from 50%') if devs else 'no pair of maps of one condition',
+                ('across the conditions, map by map: ' + ', '.join(_pct(v) for v in sides)
+                 + (' (registered pairs)' if paired else '')) if sides else '') if x),
+            key='change:direction', conclusion=said)
+
+
+def _count_section(add, F, results, comparisons, ref, cond, eq_on, tag, suffix):
+    """The count: boundaries at one strength cutoff for every map (main, equal depth when drawn), the same at half and
+    double the cutoff, full depth beside; a direction only where the three cutoffs agree; each map's own cutoff as a
+    named fact."""
+    sec = f'count (insulation, one strength cutoff for every map, {cond} minus {ref})'
+    count = results['count']
+    by_cut = _cutoff_means(count, eq_on)
+    c_n = comparisons.get('n_boundaries_shared_cutoff' + suffix)
+    signs = {_sign((v.get(cond) or 0) - (v.get(ref) or 0)) if cond in v and ref in v else None for v in by_cut.values()}
+    agree = len(by_cut) == 3 and len(signs) == 1 and None not in signs
+    cuts = '; '.join(f'{_fmt(k)}: {ref} {_fmt(v.get(ref))}, {cond} {_fmt(v.get(cond))}' for k, v in sorted(by_cut.items()))
+    own = _own_cutoff(count, ref, cond)
+    note = '; '.join(x for x in (
+        'the count says more or fewer at a strength line, not how many fewer: the size moves with the cutoff',
+        own, getattr(count, 'depth_line', '') or '') if x)
+    if c_n is not None:
+        d = _direction(c_n, cond)
+        k_n = add(sec, f'boundaries at the shared cutoff{tag}', _effect(c_n, cond),
+                  '; '.join(x for x in (_p_text(c_n, cond), f'mean per map at half, the given and double the cutoff: {cuts}'
+                                        if cuts else '', '' if agree or not d else 'the direction differs between the '
+                                        'three cutoffs') if x),
+                  key='count:main', conclusion=d if agree else '', note=note)
+        if eq_on and comparisons.get('n_boundaries_shared_cutoff') is not None:
+            c_f = comparisons['n_boundaries_shared_cutoff']
+            a, b = _sign(_prim(c_n, cond).get('effect')), _sign(_prim(c_f, cond).get('effect'))
+            k_f = add(sec, 'boundaries at the shared cutoff, full depth', _effect(c_f, cond),
+                      '; '.join(x for x in (_p_text(c_f, cond), 'opposite sign to the equal-depth count'
+                                            if a is not None and b is not None and a != b else '') if x),
+                      key='count:full', conclusion=_direction(c_f, cond) if agree else '')
+            F.append(hicpage.fork('boundary count, by depth', [k_n, k_f],
+                                  choose_by='counts rise with depth: the equal-depth count is the one free of it'))
+
+
+def _cutoff_means(count, eq_on):
+    """{cutoff: {condition: mean count per map}} of the count step's by_cutoff tables (the equal-depth branch when
+    drawn)."""
+    res = count.equal_depth[0] if eq_on and getattr(count, 'equal_depth', None) else count
+    cond_of = {r.get('sample'): r.get('condition') for r in count.values()}
+    acc = {}
+    for label, job in res.jobs.items():
+        path = job.tables.get('by_cutoff')
+        c = cond_of.get(label)
+        if not path or c is None:
+            continue
+        for r in _read(path):
+            k, v = _f(r.get('shared_cutoff')), _f(r.get('n_boundaries_shared_cutoff'))
+            if k is not None and v is not None:
+                acc.setdefault(k, {}).setdefault(c, []).append(v)
+    return {k: {c: sum(v) / len(v) for c, v in d.items()} for k, d in acc.items()}
+
+
+def _own_cutoff(count, ref, cond):
+    """Each map's own Li cutoff count as a named fact (it follows each map's depth and noise), with its window and the
+    evaluable span."""
+    by = {}
+    for r in count.values():
+        v = _f(r.get('n_boundaries'))
+        if v is not None and r.get('condition') in (ref, cond):
+            by.setdefault(r['condition'], []).append((v, _f(r.get('evaluable_mb')), _f(r.get('window_bp'))))
+    if len(by) < 2:
+        return ''
+    mean = lambda c, i: sum(x[i] for x in by[c] if x[i] is not None) / max(1, sum(x[i] is not None for x in by[c]))
+    w = next((x[2] for c in by for x in by[c] if x[2]), None)
+    return (f'each map\'s own Li cutoff (n_boundaries, full depth) gives {ref} {mean(ref, 0):.0f}, {cond} '
+            f'{mean(cond, 0):.0f} per map: it follows each map\'s depth and noise'
+            + (f'; window {_fmt(w)} bp' if w else '')
+            + (f', evaluable {mean(ref, 1):.0f} and {mean(cond, 1):.0f} Mb' if any(x[1] for x in by[ref]) else ''))
+
+
+# where the held-out depth's positions come from, by read_at_own_calls: True, False, or None (not given)
+POSITIONS = {
+    True: 'positions: {ref}\'s own calls, read on the {ref} maps that called them (self-selected: it favours {ref})',
+    False: 'positions: the boundaries each {ref} map called, each read on the other maps',
+    None: 'positions: the boundaries the {ref} maps called (whether a {ref} map is read at its own calls is not given)'}
+HELD_BY = {
+    True: 'both sets were selected on the {ref} maps read: the held-out set reads each {ref} map at its own calls (no '
+          'other {ref} map called them), the {ref} pooled set at the calls of their pooled map',
+    False: 'the held-out set reads each {ref} map at the other maps\' calls (selection-free); the {ref} pooled set was '
+           'selected on the {ref} maps',
+    None: 'the {ref} pooled set was selected on the {ref} maps; whether the held-out set reads a {ref} map at its own '
+          'calls is not given'}
+STRENGTH_BY = {
+    True: 'Here the depth reads each {ref} map at its own calls, which favour {ref}; the spread chooses no positions, '
+          'so no selection enters it.',
+    False: 'Here each {ref} map is read at calls of the other maps, so neither reading is selected on the map it reads; '
+           'the spread chooses no positions at all.',
+    None: 'Whether the depth reads a {ref} map at its own calls is not given; the spread chooses no positions, so no '
+          'selection enters it.'}
+
+
+def read_at_own_calls(rows, ref):
+    """Whether the held-out depth reads a reference map at positions that map called: True when a reference sample's
+    held_out_n_selected_on_read (the depth step's count of held-out positions selected on the map read) is above 0,
+    False when every reference sample gives 0, None when the depth step gives no count. The callers are the maps the
+    depth step held out, not the units: two maps of one unit are read at each other's calls."""
+    got = [_f(r.get('held_out_n_selected_on_read')) for r in rows if r.get('condition') == ref]
+    got = [x for x in got if x is not None]
+    return None if not got else any(x > 0 for x in got)
+
+
+def _recovery_rows(depth, cond, ref, cuts):
+    """[(label, value, basis)] of the per-boundary split of the depth step (recovery.tsv): the main row (both flanks
+    rise, the main rule: the gain from the baseline, or the end-point ratio) and the same with one rising flank (role
+    flank), each with its chromosome-block interval; the main one with the reference-replicate floor."""
+    low, high = cuts
     try:
         paths = depth.tables('recovery')
     except Exception:
@@ -710,19 +972,29 @@ def _recovery_rows(depth, cond, ref):
     for label, path in paths.items():
         with open(path) as handle:
             rows = [x for x in csv.DictReader(handle, delimiter='\t') if x.get('condition') == cond]
-        r = next((x for x in rows if x.get('role') == 'main'), None)
-        if not r:
-            continue
-        f = lambda k: _f(r.get(k))
-        lo, hi = f('share_not_recovered_block_low'), f('share_not_recovered_block_high')
-        high = next((x for x in rows if x.get('flank_rule') == 'higher' and x.get('rule') == r.get('rule')
-                     and x.get('window_bp') == r.get('window_bp')), None)
-        out.append((f'{cond}\'s dip as a share of {ref}\'s, per held-out boundary' + (f' ({label})' if len(paths) > 1
-                                                                                         else ''),
-                    f'under 1/3 {_pct(f("share_not_recovered"))}'
-                    + (f' [{_pct(lo)}-{_pct(hi)}]' if lo is not None and hi is not None else '')
-                    + f', 1/3 to 2/3 {_pct(f("share_partly_recovered"))}, at least 2/3 {_pct(f("share_recovered"))}'
-                    + (f'; with one rising flank under 1/3 {_pct(_f(high.get("share_not_recovered")))}' if high else '')))
+        tail = f' ({label})' if len(paths) > 1 else ''
+        for role in ('main', 'flank'):
+            r = next((x for x in rows if x.get('role') == role), None)
+            if not r:
+                continue
+            f = lambda k: _f(r.get(k))
+            lo, hi = f('share_not_recovered_block_low'), f('share_not_recovered_block_high')
+            what = (f'{cond}\'s gain from {r.get("baseline")} as a share of {ref}\'s' if r.get('rule') == 'gain'
+                    else f'{cond}\'s dip as a share of {ref}\'s')
+            value = (f'under {low} {_pct(f("share_not_recovered"))}' + (f' [{_pct(lo)}-{_pct(hi)}]' if lo is not None
+                                                                         and hi is not None else '')
+                     + f', {low} to {high} {_pct(f("share_partly_recovered"))}, at least {high} {_pct(f("share_recovered"))}')
+            if role == 'main':
+                floor = f('share_under_third_reference_replicate')
+                out.append((f'{what}, per held-out boundary, both flanks rise{tail}', value,
+                            '; '.join(x for x in (
+                                f'one {ref} sample against its others under {low}: {_pct(floor)}' if floor is not None
+                                else '', f'of {_fmt(f("n_boundaries"))} boundaries' if f('n_boundaries') else '',
+                                'full depth; the dip against the highest score within one window on each side') if x)))
+            else:
+                out.append((f'the same with one rising flank (the higher side){tail}', value,
+                            'a boundary with one side rising counts: the two rules part at boundaries between one '
+                            'domain and a region without one; the data do not settle which'))
     return out
 
 
@@ -772,8 +1044,8 @@ def _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, 
     cols = ['caller', 'condition_a', 'condition_b', 'n_A', 'n_B', 'matched_A_in_B', 'share_A_in_B', 'share_B_in_A',
             'only_A', 'only_B', 'only_A_none', 'only_B_none', 'share_A_lacking_consensus_in_B',
             'share_A_lacking_any_call_in_B', 'share_A_lacking_in_B_per_replicate', 'share_B_lacking_consensus_in_A',
-            'share_B_lacking_any_call_in_A', 'share_B_lacking_in_A_per_replicate', 'only_A_heldout_minus_B_vs_matched',
-            'only_B_heldout_minus_A_vs_matched']
+            'share_B_lacking_any_call_in_A', 'share_B_lacking_in_A_per_replicate', 'only_A_lost_in_B',
+            'only_A_weakened_in_B', 'only_A_kept_in_B', 'only_B_lost_in_A', 'only_B_weakened_in_A', 'only_B_kept_in_A']
     cons = _cons_rows(results)
     have = [c for c in cols if c in (cons[0] if cons else {})]
     eqc = [c + EQUAL for c in ('n_A', 'n_B', 'matched_A_in_B', 'only_A', 'only_B') if cons and c + EQUAL in cons[0]]
@@ -796,7 +1068,7 @@ def _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, 
         L += ['## TADCompare classes', '',
               'Share of the returned boundary rows in each package class (a shifted boundary can give two rows).', '']
         trow = []
-        for (kind, name), v in tad.items():
+        for (kind, name, _), v in tad.items():
             f_t, e_t = _tad_counts(v)
             for depth_name, t in (('full', f_t), ('equal', e_t)):
                 if t is None:
@@ -838,8 +1110,10 @@ def _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, 
 
     L += ['## Per sample', '', f'Per-sample values table: {folder}/values.tsv', '']
     vcols = [c for c in ['sample', 'condition', 'unit', 'held_out_median_depth', 'held_out_median_depth' + EQUAL,
-                         'median_depth', 'median_depth' + EQUAL, 'variance', 'variance' + EQUAL, 'n_boundaries',
-                         'n_boundaries' + EQUAL, 'dihmm_gap_boundaries'] if any(c in r for r in rows)]
+                         'median_depth', 'median_depth' + EQUAL, 'residual_iqr', 'residual_iqr' + EQUAL, 'iqr',
+                         'variance',
+                         'n_boundaries_shared_cutoff', 'n_boundaries_shared_cutoff' + EQUAL, 'n_boundaries',
+                         'dihmm_gap_boundaries'] if any(c in r for r in rows)]
     L += _md_table(rows, vcols) + ['']
 
     L += run
