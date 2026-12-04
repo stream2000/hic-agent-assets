@@ -88,7 +88,7 @@ problems:
     count: n_selected_on_read
     facts: [n_objects]
     means: 'the objects were selected (called, classed or ranked by a change) on maps this call reads and not on the others it reads, or the other way on them (high on one side, low on the other): the noise that selected them stays in these counts, so the shares that fall and rise mix the selection with the change, and no counting value is given'
-    action: 'read a set not selected on the libraries compared: objects selected outside them (another study''s calls, ChIP-defined anchors, calls on a map not in this comparison; selected_on none), or the union of every compared map''s calls (reference_loops), each map having selected its own the same way; selected_on= says where the objects of a file were selected'
+    action: 'read a set not selected on the libraries compared: objects selected outside them (another study''s calls, ChIP-defined anchors, calls on a map not in this comparison; selected_on none), or the union of every compared map''s calls (reference_loops), each map having selected its own the same way; or a class chosen on half 1 of every map and read on half 2 (map_halves, one split for the query, each half read as a map), at half depth, and only where the candidates it is chosen from were not called on a whole map read either; selected_on= says where the objects of a file were selected'
 p_counts:
   objects_signed_rank_p: 'objects (domains, loops) of the same maps, taken as independent; not biological units'
   PValue: 'objects: libraries (biological units, paired by the registry when it pairs them) of each condition, edgeR QL'
