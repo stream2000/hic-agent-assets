@@ -11,7 +11,8 @@
   a decision point (`decision:`, `problems:`, `readings:`), not fixed as a default whose change would move another
   query's conclusion.
 - The set's tests (`scripts/test/integration.sh <images> <core checkout>`; `tests/`, pytest) are the integration
-  test: the maintainers run the whole set before an evaluation run is launched and before a release. After a change,
+  test: the maintainers run the whole set before an evaluation run is launched, and with `--references` (the
+  reference scripts of `tests/references/` run again) before a release. After a change,
   run by name the tests of what you touched: `-k '<group or script>'` for the rows of `tests/cases.yaml` and the
   scripts of the measures, recipes and code you changed, `--row <id>` for one row, and `-k test_definitions` (the
   checks check_keywords, check_yaml_columns, check_decision_fields and check_param_guidance) when you change
