@@ -2,7 +2,8 @@
 insul_diamond (window^2 passes) on synthetic maps: several chromosomes, bad bins (no weight), an empty stretch no pixel
 reaches, windows of 1 to 9 bins, ignore_diags 0 to 3, balanced and stored values. The score, valid pixels and both sums
 agree to 1e-9 (relative), NaN where cooltools gives NaN; insulation_frame (which reads the sums from the range-sum
-kernel) gives the same track, strengths and calls as cooltools.insulation run unpatched.
+kernel) gives the same track, strengths and calls as cooltools.insulation run unpatched. A window of 3.5 bins is read
+on the bin grid as 4 (half a bin rounded up), as the boundary comparisons read it.
 On real maps (Q24, 10 kb, 500 kb square; iteration 4 replay of the type): score within 4e-11, identical calls, about
 8 s per map against minutes."""
 import sys
@@ -87,5 +88,20 @@ for window in (3, 5):
     measured = pd.read_csv(result['tables']['track'], sep='\t')
     a, b = stock[f'log2_insulation_score_{w}'].to_numpy(float), measured.log2_insulation_score.to_numpy(float)
     assert np.array_equal(np.isnan(a), np.isnan(b)) and np.allclose(a[np.isfinite(a)], b[np.isfinite(a)], rtol=1e-9), window
+# a window off the bin grid: 3.5 bins is read as 4 (half a bin rounded up), the window the boundary comparisons read the
+# same track at (check_window takes it), and the track equals the one made at 4000 bp
+from _boundary_calls import check_window, window_on_grid
+result = job(root / 'track-off-grid', 'insulation.py', {'map': clr.uri},
+             parameters('insulation_track', resolution=BIN, window=3500, chroms='all', crane_flank_bp=10 * BIN))
+summary = pd.read_csv(result['tables']['summary'], sep='\t').iloc[0]
+assert summary.window_bp == 4000 == window_on_grid(3500, BIN) and summary.window_bins == 4, summary
+check_window({'window': 3500}, int(summary.window_bp), BIN, 'boundary_count_change')
+stock = cooltools.insulation(clr, [4000], view_df=view, ignore_diags=2, clr_weight_name='weight',
+                             min_frac_valid_pixels=0.66, threshold='Li')
+measured = pd.read_csv(result['tables']['track'], sep='\t')
+a, b = stock['log2_insulation_score_4000'].to_numpy(float), measured.log2_insulation_score.to_numpy(float)
+assert np.array_equal(np.isnan(a), np.isnan(b)) and np.allclose(a[np.isfinite(a)], b[np.isfinite(a)], rtol=1e-9)
+assert (stock['is_boundary_4000'].fillna(False).astype(bool).to_numpy() == measured.is_boundary.to_numpy()).all()
+assert any('is read as 4000 bp' in n for n in result['notes']), result['notes']
 print(f'PASS range-sum diamond equals cooltools insul_diamond in {compared} chromosome x weight x window x ignore_diags '
-      'cases; insulation_frame equals cooltools.insulation at two windows')
+      'cases; insulation_frame equals cooltools.insulation at two windows; a 3.5-bin window is read as 4 bins')

@@ -10,8 +10,8 @@ says: >-
   flattens the track and the variance falls. Per chromosome in by_chrom. It reads the whole track, maxima and
   noise included; the depth at a fixed boundary set (boundary_insulation_change) reads the dips only. The two answer
   different questions and can order samples differently: say which one a claim about
-  boundary strength uses, or give both. The window and resolution are the track's (insulation_track default 200 kb;
-  the boundary comparison measures read 500 kb).
+  boundary strength uses, or give both. The window and resolution are the track's (insulation_track default 500 kb on the bin grid,
+  as the boundary comparison measures read).
 read_first:
   - 'Noise adds variance: shallower maps read higher (variance_equal_depth is the comparison); read at one window, resolution and chromosome set.'
   - 'A chromosome-wide change (copy number, a translocation) can move the pooled variance without a domain change; read by_chrom.'
