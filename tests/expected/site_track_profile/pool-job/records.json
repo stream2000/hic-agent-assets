@@ -127,7 +127,10 @@
    "base": "change rows reading=vs_flanks",
    "differs_by": "flank (the values in contrast_by_flank.tsv, column flank)",
    "name": "change across flank",
-   "other_sign": {},
+   "other_sign": {
+    "1000": [],
+    "2000": []
+   },
    "role": "across",
    "rows": [
     [
