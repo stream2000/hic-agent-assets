@@ -13,6 +13,7 @@ says: >-
   values; compare conditions with hicrun.compare; feed the domains to domain_strength or
   domain_rescaled_pileup to read every sample on one set.
 per: sample
+joined_inputs: [map, loops]
 recipe: arrowhead.py
 image: custardpy-3.6.1
 inputs:
@@ -20,11 +21,11 @@ inputs:
   map: 'the sample''s cooler at `resolution` (called through Juicer pre when no .hic is bound)'
   loops: optional; the sample's loop calls (BEDPE, e.g. Juicer merged_loops.bedpe or loop_calls loops) for the loop-domain corner rule
 outputs:
-  domains: {file: domains.tsv, columns: {corner_score: Arrowhead corner score, uvar: upper triangle variance score, lvar: lower triangle variance score, usign: upper triangle sign score, lsign: lower triangle sign score, n_corner_loops: loops at the corners (with loops), loop_domain: true when a loop sits at the corners (with loops)}}
-  summary: {file: summary.tsv, columns: {n_domains: domains called, median_length_bp: median domain length, mean_length_bp: mean length, q25_length_bp: first quartile, q75_length_bp: third quartile, coverage_bp: bases covered by at least one domain, n_loop_domains: loop domains (with loops), loop_domain_fraction: n_loop_domains / n_domains (with loops), n_loops: cis loops given on the chromosomes, n_corner_loops: loops at a domain corner (with loops)}}
+  domains: {file: domains.tsv, columns: {corner_score: Arrowhead corner score, uvar: upper triangle variance score, lvar: lower triangle variance score, usign: upper triangle sign score, lsign: lower triangle sign score, n_corner_loops: 'loops at the corners (with loops; empty for a domain the corner rule did not read)', loop_domain: 'true when a loop sits at the corners (with loops; empty for a domain the corner rule did not read)'}}
+  summary: {file: summary.tsv, columns: {n_domains: domains called, median_length_bp: median domain length, mean_length_bp: mean length, q25_length_bp: first quartile, q75_length_bp: third quartile, coverage_bp: bases covered by at least one domain, n_loop_domains: loop domains (with loops), loop_domain_fraction: 'n_loop_domains / the domains the corner rule read (with loops: those on the chromosomes the loops'' call read too)', n_loops: cis loops given on the chromosomes, n_corner_loops: loops at a domain corner (with loops), chroms_left_out: 'with loops: the domains left out of the corner rule per chromosome, because the call that made the loops did not read that chromosome, with its chroms (empty: none left out; facts joined_chroms)'}}
   corner_loops: {file: corner_loops.tsv, columns: {n_domains: domains whose corners the loop sits at}}
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_domains: 'the part''s domains', median_length_bp: their median length}}
-summary: {table: summary, columns: [n_domains, median_length_bp, coverage_bp, n_loop_domains, loop_domain_fraction]}
+summary: {table: summary, columns: [n_domains, median_length_bp, coverage_bp, n_loop_domains, loop_domain_fraction, chroms_left_out]}
 readings:
   main: {column: n_domains, answers: 'domains Arrowhead calls in the map (on maps drawn to equal depth when the depths differ, full depth beside): a count of calls, which moves with depth, resolution and normalization; domain strength on one fixed set is domain_strength'}
   beside:

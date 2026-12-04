@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 from coolpuppy import coolpup
 
-from _domains import COORDS, prepare, rescaled_readouts, selection
+from _domains import COORDS, chroms_left_out, prepare, rescaled_readouts, selection
 from _selection import join
 from _hic import Timer, part_of, read_job, split_parts, write_result
 
@@ -77,7 +77,7 @@ def main():
     chosen, sel_facts = selection(marks, job.get('label') or 'map')
     facts.update(sel_facts)
     summary = {'domain_oe': ro['domain_oe'], 'flank_oe': ro['flank_oe'], 'n_domains': int(len(features)),
-               'n_windows': n_windows, **chosen}
+               'n_windows': n_windows, **chosen, 'chroms_left_out': chroms_left_out(facts)}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
     tables = {'summary': out / 'summary.tsv', 'pileup': out / 'pileup.tsv'}
     part_rows = []

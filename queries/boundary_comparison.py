@@ -836,31 +836,51 @@ def _sharing_parts(results, ref, cond, eq_on, main, caller='insulation'):
 def _count_parts(results, ref, cond, eq_on):
     """(value, basis) of the boundaries at the shared cutoff per chromosome part (boundary_count_change parts.tsv, each
     map's own, from the first equal-depth draw when on): the mean per map of each condition, the difference, and each
-    part's share of the whole difference; or None where the chromosomes read are one part."""
+    part's share of the whole difference (the mean of every map's whole count, counts.tsv, the condition's less the
+    reference's); or None where the chromosomes read are one part. A map whose chromosomes are one part (no X) writes
+    no parts.tsv: its whole count is that part's, so it enters that part's row and the whole difference, and not the
+    rows of the parts it lacks; the basis then gives each part's maps."""
     count = results.get('count')
     if count is None:
         return None
     res = count.equal_depth[0] if eq_on and getattr(count, 'equal_depth', None) else count
     of = {r.get('sample'): r.get('condition') for r in count.values()}
-    by = {}                                           # part: {condition: [count per map]}
+    by, whole = {}, {}                                # part: {condition: [count per map]}; condition: [whole count]
     for label, job in res.jobs.items():
-        if not job.tables.get('parts') or of.get(label) not in (ref, cond):
+        c = of.get(label)
+        if c not in (ref, cond):
             continue
-        for r in _read(job.tables['parts']):
-            v = _f(r.get('n_boundaries_shared_cutoff'))
+        total = next((_f(r.get('n_boundaries_shared_cutoff')) for r in _read(job.tables['counts'])), None) \
+            if job.tables.get('counts') else None
+        if job.tables.get('parts'):
+            rows = [(r['part'], _f(r.get('n_boundaries_shared_cutoff'))) for r in _read(job.tables['parts'])]
+        else:                                         # one part: the map's chromosomes name it
+            chroms = [r['chrom'] for r in _read(job.tables['by_chrom'])] if job.tables.get('by_chrom') else []
+            one = list(_chroms.chromosome_parts(chroms))
+            rows = [(one[0], total)] if len(one) == 1 else []
+        for part, v in rows:
             if v is not None:
-                by.setdefault(r['part'], {}).setdefault(of[label], []).append(v)
+                by.setdefault(part, {}).setdefault(c, []).append(v)
+        if total is None and job.tables.get('parts'):
+            total = sum(v for _, v in rows if v is not None)
+        if total is not None:
+            whole.setdefault(c, []).append(total)
     diff = {p: _mean(d.get(cond, [])) - _mean(d.get(ref, [])) for p, d in by.items()
             if d.get(cond) and d.get(ref)}
     if len(diff) < 2:
         return None
-    whole = sum(diff.values())
+    total = _mean(whole[cond]) - _mean(whole[ref]) if whole.get(cond) and whole.get(ref) else None
     value = '; '.join(f'{p}: {ref} {_int(_mean(by[p][ref]))}, {cond} {_int(_mean(by[p][cond]))} per map '
-                      f'({_signed(round(d))}' + (f', {_pct(d / whole)} of the difference' if whole else '') + ')'
+                      f'({_signed(round(d))}' + (f', {_pct(d / total)} of the difference' if total else '') + ')'
                       for p, d in diff.items())
     n = {p: f'{len(by[p][ref])} and {len(by[p][cond])}' for p in diff}
-    return value, ('first equal-depth draw; ' if res is not count else '') + \
-        f'maps per condition: {next(iter(n.values()))}; mean per map, no test per part'
+    maps = (f'maps per condition: {next(iter(n.values()))}' if len(set(n.values())) == 1 else
+            'maps per condition by part: ' + ', '.join(f'{p} {x}' for p, x in n.items()) +
+            ' (a map without a part is in the others\' rows and the whole difference)')
+    whole_text = (f'whole difference {_signed(round(total))} ({ref} {_int(_mean(whole[ref]))}, {cond} '
+                  f'{_int(_mean(whole[cond]))} per map, every map)' if total is not None else '')
+    return value, '; '.join(x for x in (('first equal-depth draw' if res is not count else ''), maps, whole_text,
+                                        'mean per map, no test per part') if x)
 
 
 def _tad_parts(result, eq):

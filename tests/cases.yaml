@@ -2967,6 +2967,15 @@
     - {label: B1, group: B, path: '@data/track_correlation/B1-auto.tsv'}
     - {label: B2, group: B, path: '@data/track_correlation/B2-auto.tsv'}
   reference: references/check_track_correlation.py
+- id: track_correlation/alias
+  measure: insulation_track_correlation
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/track_correlation/A1.tsv'}
+    - {label: A2, group: A, path: '@data/track_correlation/A2.tsv'}
+    - {label: A1b, group: B, path: '@data/track_correlation/A1-bare.tsv'}
+    - {label: A2b, group: B, path: '@data/track_correlation/A2-bare.tsv'}
+  reference: references/check_track_correlation.py
 # stripes: references/check_stripes.py
 - id: stripes/two-windows
   measure: site_stripe_profile

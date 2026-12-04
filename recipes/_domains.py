@@ -82,12 +82,14 @@ def prepare(job):
     """The shared first steps of a per-sample domain measure: (clr, chroms, domains with region, view, facts, notes).
     Params read: resolution, chroms, view, weight."""
     import cooler
-    from _hic import arms_view, select_chroms
+    from _hic import arms_view, joined_chroms_of, select_chroms
     p = job['params']
     clr = cooler.Cooler(job['inputs']['map'])
     if int(clr.binsize) != int(p['resolution']):
         raise ValueError(f'the map has {clr.binsize} bp bins, not resolution={p["resolution"]}')
-    chroms = select_chroms(clr, p['chroms'])
+    # the map is read on the chromosomes the domains' call read too (joined_inputs): a chromosome that call did not read
+    # has no domains because nobody looked, not because it has none; facts joined_chroms names it
+    chroms, joined = joined_chroms_of(job, select_chroms(clr, p['chroms']))
     table, kind, source = read_domains(job['inputs']['domains'], chroms)
     src = (job.get('sources') or {}).get('domains') or {}
     if p.get('selected_on') not in (None, 'auto'):
@@ -116,12 +118,19 @@ def prepare(job):
                  'arms' if not whole else f'arms; whole chromosome for {", ".join(whole)} (no arm table entry)')
     facts = {'bin_size': int(clr.binsize), 'chroms': used, 'domains_source': source, 'domains_kind': kind,
              'view': view_kind, 'n_regions': int(len(view)), 'n_dropped_crossing': dropped,
-             'chromosome_names': renamed or 'as given', 'weight': p['weight'], 'selected_on_from': how}
+             'chromosome_names': renamed or 'as given', 'weight': p['weight'], 'selected_on_from': how, **joined}
     notes = []
     if dropped:
         notes.append(f'{dropped} given domains cross a view region boundary (a centromere with view arms) and are left '
                      'out; view=chrom reads them on whole chromosomes')
     return clr, used, dom, view, facts, notes
+
+
+def chroms_left_out(facts):
+    """A summary row's chroms_left_out: the chromosomes of chroms left out because the domains' call did not read them,
+    and its chroms (facts joined_chroms); '' when none is."""
+    said = facts.get('joined_chroms', '')
+    return said.split(': ', 1)[1] if said else ''
 
 
 def bin_span(start, end, size, offset=0):

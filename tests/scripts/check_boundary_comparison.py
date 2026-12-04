@@ -301,8 +301,12 @@ def measure(name, ds, **kw):
                  'n_boundaries_shared_cutoff_equal_depth': BYCUT['equal'][c(k)][1] + OFF[k],
                  'n_minima_evaluable': MINIMA[c(k)][0], 'n_minima_evaluable_equal_depth': MINIMA[c(k)][1],
                  'evaluable_mb': 2000, 'window_bp': 500000} for k in per]
-        parts = lambda k, depth: ({'parts': COUNT_PARTS[(depth, 'ref' if c(k) == REF else 'cond')]}
-                                  if MODE.get('parts') else {})
+        # a map with no chrX (NO_X) has one part: no parts.tsv, its whole count (60) in counts.tsv
+        no_x = lambda k: {'counts': write(root / 'count_no_x' / f'{k}-counts.tsv', [{'n_boundaries_shared_cutoff': 60}]),
+                          'by_chrom': write(root / 'count_no_x' / f'{k}-by_chrom.tsv',
+                                            [{'chrom': ch, 'n_boundaries': 20} for ch in ('chr1', 'chr2', 'chr10')])}
+        parts = lambda k, depth: ({} if not MODE.get('parts') else no_x(k) if k in NO_X else
+                                  {'parts': COUNT_PARTS[(depth, 'ref' if c(k) == REF else 'cond')]})
         eq = Result(name, [], {k: Job(k, {'by_cutoff': by_cutoff(k, c(k), 'equal'), **parts(k, 'equal')}) for k in per})
         return Result(name, rows, {k: Job(k, {'by_cutoff': by_cutoff(k, c(k), 'full'), **parts(k, 'full')}) for k in per},
                       equal=eq,
@@ -674,6 +678,13 @@ with (CUR['folder'] / 'values.tsv').open() as handle:
     vals = {r['sample']: r for r in csv.DictReader(handle, delimiter='\t')}
 assert vals['t2']['dosage_chrX'] == '' and vals['t2']['dosage_chrX_why'].startswith('the map has no chrX'), vals['t2']
 assert abs(float(vals['t1']['dosage_chrX']) - 0.9) < 1e-9 and vals['t1']['dosage_chrX_why'] == '', vals['t1']
+# the count per part with that map (its 60 boundaries all autosomal): it is in the autosome row and the whole
+# difference (75 against 100 per map: -25), not in the chrX row
+count = keyed(R2)['count:parts']
+assert nums(count['value'], f'autosomes: {REF} 90, {COND} 72 per map (-18, 70.0% of the difference)',
+            f'chrX: {REF} 10, {COND} 5 per map (-5, 20.0% of the difference)'), count['value']
+assert nums(count['basis'], 'maps per condition by part: autosomes 2 and 2, chrX 2 and 1',
+            f'whole difference -25 ({REF} 100, {COND} 75 per map, every map)'), count['basis']
 NO_X.clear()
 # without parts (one part read, or no depth line): no row per part
 MODE['parts'] = False

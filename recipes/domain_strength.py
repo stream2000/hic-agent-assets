@@ -41,8 +41,8 @@ import cooler
 import numpy as np
 import pandas as pd
 
-from _domains import (ALL, NESTED, add_sums, bin_span, chrom_blocks, distance_bands, incident_sums, matched,
-                      matched_sums, overlapping, prepare, selection, weight, weight_median_bp)
+from _domains import (ALL, NESTED, add_sums, bin_span, chrom_blocks, chroms_left_out, distance_bands, incident_sums,
+                      matched, matched_sums, overlapping, prepare, selection, weight, weight_median_bp)
 from _hic import Timer, read_job, split_parts, write_result
 
 
@@ -151,7 +151,8 @@ def main():
                'domain_score': float(v.mean()) if v.size else np.nan, 'n_domains': int(len(res)),
                'n_eligible': int(res.intra_domain_oe.notna().sum()),
                'median_domain_bp': float((res.end - res.start).median()) if len(res) else np.nan,
-               'n_dropped_crossing': int(facts['n_dropped_crossing']), **chosen}
+               'n_dropped_crossing': int(facts['n_dropped_crossing']), **chosen,
+               'chroms_left_out': chroms_left_out(facts)}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
     if undefined:
         notes.append(f'{undefined}: inside_over_between and by_distance.tsv are empty; domain_score and the per-domain '

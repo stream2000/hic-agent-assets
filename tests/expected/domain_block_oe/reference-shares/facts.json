@@ -37,11 +37,11 @@
   "pooled": true,
   "pooled_pixels": "all",
   "seconds": {
-   "balance": 0.25,
-   "merge": 1.34
+   "balance": 0.09,
+   "merge": 0.9
   }
  },
- "seconds": 2.0,
+ "seconds": 1.14,
  "threshold_rule": "Li",
  "tool": "cooler merge + balance, cooltools 0.7.0 insulation",
  "window_bp": 500000

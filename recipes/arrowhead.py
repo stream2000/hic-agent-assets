@@ -33,7 +33,8 @@ import pandas as pd
 
 import _hiccups
 from _domains import corner_pairs
-from _hic import Timer, name_map, part_counts, read_job, select_chroms, split_parts, write_result
+from _hic import (Timer, joined_chroms, joined_left_out, name_map, part_counts, read_job, select_chroms, split_parts,
+                  write_result)
 
 JAR = '/opt/juicer/juicer_tools.1.22.01.jar'
 # 12 GB: the JVM grows to its heap; with -Xmx16g the call on the pooled Rao 2017 HCT116 RAD21 .hic at 25 kb peaked at
@@ -125,6 +126,27 @@ def coverage(dom):
     return int(total)
 
 
+def corner_rule(dom, loops, job, max_offset, fraction):
+    """The loop domains (Rao 2014 / 2017 corner rule, _domains.corner_pairs), read on the chromosomes the loops' call
+    read too (joined_inputs): a domain where no loop was looked for is not a domain without a corner loop, so it is
+    left out of the fraction (n_corner_loops and loop_domain empty). Sets dom's n_corner_loops and loop_domain; returns
+    (the loops at a corner, facts joined_chroms, the summary's loop counts with chroms_left_out)."""
+    kept, joined = joined_chroms(job, {'domains': dom.chrom, 'loops': (loops.chrom1, loops.chrom2)})
+    read, loops = dom.loc[kept['domains']], loops.loc[kept['loops']]
+    pairs = corner_pairs(read, loops, max_offset, fraction)
+    per_dom = pairs.groupby('domain').size()
+    dom['n_corner_loops'] = pd.Series(read.index.map(per_dom).fillna(0).astype(int), index=read.index).reindex(
+        dom.index).astype('Int64')
+    dom['loop_domain'] = (dom.n_corner_loops > 0).astype('boolean')
+    per_loop = pairs.groupby('loop').size()
+    corner = loops.loc[sorted(per_loop.index)].assign(n_domains=lambda t: t.index.map(per_loop).astype(int))
+    n_loop = int(dom.loop_domain.sum())
+    counts = {'n_loop_domains': n_loop, 'loop_domain_fraction': n_loop / len(read) if len(read) else np.nan,
+              'n_loops': int(len(loops)), 'n_corner_loops': int(len(corner)),
+              'chroms_left_out': joined_left_out(dom.chrom, kept['domains'], 'domains', job)}
+    return corner, joined, counts
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -176,17 +198,12 @@ def main():
             subset=['chrom1', 'chrom2'])
         if chroms:
             loops = loops[loops.chrom1.isin(chroms)]
-        pairs = corner_pairs(dom, loops, float(p['max_corner_offset']), float(p['corner_length_fraction']))
-        per_dom = pairs.groupby('domain').size()
-        dom['n_corner_loops'] = dom.index.map(per_dom).fillna(0).astype(int)
-        dom['loop_domain'] = dom.n_corner_loops > 0
-        per_loop = pairs.groupby('loop').size()
-        corner = loops.loc[sorted(per_loop.index)].assign(n_domains=lambda t: t.index.map(per_loop).astype(int))
+        corner, joined, counts = corner_rule(dom, loops, job, float(p['max_corner_offset']),
+                                             float(p['corner_length_fraction']))
+        facts.update(joined)
         corner.to_csv(out / 'corner_loops.tsv', sep='\t', index=False)
         tables['corner_loops'] = out / 'corner_loops.tsv'
-        summary.update({'n_loop_domains': int(dom.loop_domain.sum()),
-                        'loop_domain_fraction': float(dom.loop_domain.mean()) if len(dom) else np.nan,
-                        'n_loops': int(len(loops)), 'n_corner_loops': int(len(corner))})
+        summary.update(counts)
         facts['corner_rule'] = (f'loop anchors within min({int(p["max_corner_offset"])} bp, '
                                 f'{p["corner_length_fraction"]} x domain length) of the domain start and end; distance '
                                 'from the corner coordinate to the anchor bin, 0 inside it; cis loops only')

@@ -23,7 +23,7 @@
  "n_regions": 1,
  "neighbours": "consecutive domains in start order within one view region; 0 neighbour pairs with a gap between them",
  "nested": true,
- "seconds": 0.11,
+ "seconds": 0.05,
  "selected_on_from": "not known: the domains table has no selected_on column",
  "selected_on_read": "not known for any of 3 domains",
  "tool": "cooler 0.9.3 pixels read once per chromosome; cis expected as cooltools expected_cis (chrom view, balanced.avg, smooth off; _domains.diagonal_expected); O/E per distance inside and between (_domains.matched_sums) and per domain (_domains.block_oe); domain_score with scipy.sparse (_domains.incident_sums)",

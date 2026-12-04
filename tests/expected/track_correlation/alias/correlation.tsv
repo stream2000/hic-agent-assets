@@ -1,0 +1,7 @@
+sample_a	sample_b	condition_a	condition_b	same_condition	window_bp	n_bins	r
+A1	A2	A	A	True	30000	90	0.7984709575
+A1	A1b	A	B	False	30000	100	1
+A1	A2b	A	B	False	30000	90	0.7984709575
+A2	A1b	A	B	False	30000	90	0.7984709575
+A2	A2b	A	B	False	30000	107	1
+A1b	A2b	B	B	True	30000	90	0.7984709575

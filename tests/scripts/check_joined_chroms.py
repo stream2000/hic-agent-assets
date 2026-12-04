@@ -5,8 +5,10 @@ anchor_overlap with boundaries read on the autosomes and loops on the autosomes 
 in the facts and in the share row's chroms_left_out (with no scope given, an X loop counts as at no boundary, as
 before); reference_loops makes, matches and cuts its set on the chromosomes every list and the domains were read on
 (a target loop where the reference did not read is not specific; the corner share counts the comparable loops only);
-site_pair_contacts reads its sites' bin share on the chromosomes the sites' call read; joined_chroms_of narrows a
-measure's own chromosome list."""
+site_pair_contacts reads its sites' bin share on the chromosomes the sites' call read; domain_strength and
+domain_rescaled_pileup read the map on the chromosomes the domains' call read; Arrowhead's corner rule counts the
+loop domains among the domains on the chromosomes the loops' call read; joined_chroms_of narrows a measure's own
+chromosome list."""
 import sys
 from pathlib import Path
 
@@ -126,6 +128,42 @@ for name, given, share, said in (('plain', None, 2 / 48, ''), ('scoped', {'sites
     row = result_table(res, 'summary').fillna('').iloc[0]
     assert np.isclose(row.site_bin_share, share) and row.chroms_left_out == said, (name, row.site_bin_share, row.chroms_left_out)
     assert row.n_pairs == 1, (name, row.n_pairs)
+
+# domain_strength and domain_rescaled_pileup: domains on chr1 and chrX of a chr1 + chrX map, the domains' call read
+# chr1 only (as a chrX-less call): the map is read on chr1, the summary row says chrX was left out; a given domain
+# file (no scope) keeps both
+dom_bed = root / 'two-domains.bed'
+dom_bed.write_text(''.join(f'{c}\t{s * 1000}\t{(s + 6) * 1000}\n' for c in ('chr1', 'chrX') for s in (3, 9, 15)))
+for measure, recipe, extra in (('domain_strength', 'domain_strength.py', {}),
+                               ('domain_rescaled_pileup', 'domain_pileup.py', {'rescale_flank': 1,
+                                                                               'pileup_expected': 'cis_expected'})):
+    dp = parameters(measure, resolution=1000, chroms=['chr1', 'chrX'], view='chrom', **extra)
+    for name, given, n, said in (('plain', None, 6, ''), ('scoped', {'domains': {'': {'chroms': None, 'read': ['chr1']}}},
+                                                          3, 'chrX left out (domains read chr1)')):
+        res = job(root / f'{measure}-{name}', recipe, {'map': str(root / 'two.cool'), 'domains': str(dom_bed)}, dp,
+                  **({'input_chroms': given} if given else {}))
+        row = result_table(res, 'summary').fillna('').iloc[0]
+        assert (int(row.n_domains), row.chroms_left_out) == (n, said), (measure, name, row.n_domains, row.chroms_left_out)
+        assert res['facts']['chroms'] == (['chr1', 'chrX'] if given is None else ['chr1']), (measure, res['facts'])
+        assert ('parts' in res['tables']) == (given is None), (measure, name, res['tables'])
+
+# Arrowhead's corner rule: domains on chr1 and chrX, loops called on chr1 only (one at the first chr1 domain's
+# corner): the chrX domains are left out of the fraction (1 of 3, not 1 of 6), their loop columns empty
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'recipes'))
+import arrowhead  # noqa: E402
+dom = pd.DataFrame([(c, s * 10_000, (s + 6) * 10_000) for c in ('chr1', 'chrX') for s in (3, 9, 15)],
+                   columns=['chrom', 'start', 'end'])
+corner_loop = pd.DataFrame([('chr1', 30_000, 35_000, 'chr1', 85_000, 90_000)],
+                           columns=['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2'])
+for name, given, frac, left in (('plain', {}, 1 / 6, ''),
+                                ('scoped', {'input_chroms': {'loops': {'': {'chroms': 'autosomes', 'read': ['chr1']}}}},
+                                 1 / 3, "chrX 3 domains left out (loops's chroms is autosomes)")):
+    d = dom.copy()
+    corner, joined, counts = arrowhead.corner_rule(d, corner_loop.copy(), given, 20_000, 0.2)
+    assert len(corner) == 1 and counts['n_loop_domains'] == 1, (name, corner, counts)
+    assert np.isclose(counts['loop_domain_fraction'], frac) and counts['chroms_left_out'] == left, (name, counts)
+    assert d.n_corner_loops.isna().sum() == (3 if given else 0) and d.loop_domain.isna().sum() == (3 if given else 0), d
+    assert ('joined_chroms' in joined) == bool(given), joined
 
 # the helper alone: no scope keeps every object; a pair counts only with both anchors covered
 masks, facts = joined_chroms({}, {'x': pd.Series(['chr1', 'chrY'])})
