@@ -370,6 +370,20 @@ def query_measure(name, ds, **options):
 with patch.object(cc, 'conditions', return_value=(REF, COND, [], dict(common, resolution=250000), test_samples)):
     setup = cc.setup(SimpleNamespace(measure=query_measure), None, {}, 'compartment_switching')
 by_sample = {r['sample']: r for r in setup['conc'].values()}
+# signed by gene density, every step that decomposes a map gets orientation and genes once (E1 reads genes either way)
+seen = {}
+
+
+def recording_measure(name, ds, **options):
+    seen[name] = options
+    return query_measure(name, ds, **options)
+
+
+with patch.object(cc, 'conditions', return_value=(REF, COND, [], dict(common, resolution=250000), test_samples)):
+    cc.setup(SimpleNamespace(measure=recording_measure), None, {'orientation': 'gene_density', 'genes': 'genes.tsv'},
+             'compartment_switching')
+for name in ('compartment_eigenvector', 'compartment_baseline', 'compartment_split_half'):
+    assert (seen[name]['orientation'], seen[name]['genes']) == ('gene_density', 'genes.tsv'), (name, seen[name])
 # a map no region of which has an A/B sign has no E1: the query stops there and says what to give
 e1_rows[0].update(regions_unoriented=3)
 with patch.object(cc, 'conditions', return_value=(REF, COND, [], dict(common, resolution=250000), test_samples)):

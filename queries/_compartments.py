@@ -199,8 +199,9 @@ def setup(hic, ds, params, query):
     the concordance of E1 with the halves, regions and min_delta given. One job each when both queries run them."""
     ref, cond, others, common, samples = conditions(hic, ds, params, query)
     orient = orientation_of(params)
+    # E1 reads genes under either orientation (gene rho per region beside the GC one); the other steps only the sign
     e1 = _check(hic, 'compartment_eigenvector', hic.measure('compartment_eigenvector', ds, samples=samples, **common,
-                                                               **genes_of(params), **orient), query)
+                                                               **{**genes_of(params), **orient}), query)
     ok = [s for s in samples if s.name in e1.tables()]
     missing = [s.name for s in samples if s.name not in e1.tables()]
     if missing:
