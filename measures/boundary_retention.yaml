@@ -25,7 +25,7 @@ image: custardpy-3.6.1
 inputs:
   tracks: insulation_track results of the samples (one resolution; made again at this measure's `window` when given at another)
   calls: 'optional: the same samples'' calls of another registered caller (a per-sample result such as dihmm_domains or arrowhead_domains, or {sample: table} with chrom and position or start), compared beside the insulation calls'
-inputs_at: {tracks: {window: {param: window, grid: resolution}}}   # tracks given at another window are made again at this measure's window on their bin grid
+inputs_at: {tracks: {window: {param: window}}}   # tracks given at another window are made again at this measure's window (the track recipe reads it on its bin grid)
 outputs:
   pairs: {file: pairs.tsv, columns: {caller: insulation or the given caller, frac_retained_in_b: share of A's evaluable calls matched in B, n_called_a: A's evaluable calls, n_retained_in_b: matched, kind: within_condition or across_condition, null_mean: share under the circular-shift null, fold_over_null: observed over null mean, p_above_null: '(1 + draws >= observed) / (1 + draws)', p_floor: 1 / (draws + 1)}}
   matched: {file: matched.tsv, columns: {retained: A's call has a match in B}}

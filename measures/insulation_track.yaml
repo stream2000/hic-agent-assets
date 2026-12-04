@@ -12,13 +12,13 @@ says: >-
 readings:
   main: {column: log2_insulation_score, table: track, answers: 'the insulation score per bin (lower = more insulating); a change at fixed positions is boundary_insulation_change (held out)'}
   beside:
-    - {column: n_called_evaluable, table: summary, answers: 'boundaries called and evaluable under the cutoff set on this track: how many a map calls under its own cutoff moves with its depth and noise and with the window; numbers between maps are read at one cutoff (boundary_count_change, shared_cutoff)'}
+    - {column: n_called_evaluable, table: summary, basis: [window_bp], answers: 'boundaries called and evaluable under the cutoff set on this track: how many a map calls under its own cutoff moves with its depth and noise and with the window; numbers between maps are read at one cutoff (boundary_count_change, shared_cutoff)'}
 per: sample
 recipe: insulation.py
 image: custardpy-3.6.1
 inputs: {map: "the sample's map at `resolution` (balanced, or read with weight NONE)"}
 outputs:
-  track: {file: track.tsv, columns: {log2_insulation_score: cooltools log2 insulation score (lower = more insulating), n_valid_pixels: valid pixels in the diamond, boundary_strength: prominence of a local minimum, is_boundary: called by the threshold rule, evaluable: comparable bin (see says), window_bp: the window}}
+  track: {file: track.tsv, id_columns: [chrom, start, end], columns: {log2_insulation_score: cooltools log2 insulation score (lower = more insulating), n_valid_pixels: valid pixels in the diamond, boundary_strength: prominence of a local minimum, is_boundary: called by the threshold rule, evaluable: comparable bin (see says), window_bp: the window read, threshold_rule: 'the rule that set is_boundary and boundary_strength (Li, Otsu, a number, or crane_delta: strengths on the delta scale and only on called bins)'}}
   boundaries: {file: boundaries.tsv, columns: {strength: boundary strength, evaluable: as in the track}}
   summary: {file: summary.tsv, columns: {cutoff: the strength cutoff the rule set on this track, n_called: boundaries called, n_called_evaluable: of them evaluable}}
 summary: {table: summary, columns: [window_bp, cutoff, n_called, n_called_evaluable]}
@@ -29,14 +29,14 @@ parameters:
     nearest: {target: 40000}
     type: int
     level: question
-    source: 'library: the layer every sample stores that is nearest 40 kb, the finer one on a tie, the layer boundary_comparison reads, so a track made here and the comparison read the same bins (Dixon et al. 2012 called domains at 40 kb). On moderately deep maps a coarser layer is steadier: in a recorded comparison of six donors the 25 kb layer turned the sign of one donor that 50 kb did not, and one map''s stored 25 kb weights were unusable. On maps that store only 25 and 50 kb it falls on 50 kb, where the 500 kb window is 10 bins, under the 12-30 bins the pipelines and published analyses use: give 25000 there when the maps are deep'
-    alternatives: {25000: 'deep maps: the lab pipeline (CustardPy) reads 25 kb with the 500 kb square (20 bins)', 10000: 'very deep maps, small domains (the cooltools insulation tutorial uses 10 kb; Crane et al. 2015 read the 500 kb square at 10 kb)', 100000: 'shallow maps or only a coarse layer (the window is then 5 bins: give 1000000)'}
+    source: 'library: the layer every sample stores that is nearest 40 kb, the finer one on a tie, the layer boundary_comparison reads, so a track made here and the comparison read the same bins (Dixon et al. 2012 called domains at 40 kb). On moderately deep maps a coarser layer is steadier: in a recorded comparison of six donors the 25 kb layer turned the sign of one donor that 50 kb did not, and one map''s stored 25 kb weights were unusable. On maps that store only 25 and 50 kb it falls on 50 kb, where the 500 kb window is 10 bins, under the 12-30 bins the pipelines and published analyses use; 25 kb keeps it at 20 bins where the maps are deep enough for that layer'
+    alternatives: {25000: 'deep maps: the lab pipeline (CustardPy) reads 25 kb with the 500 kb square (20 bins)', 10000: 'very deep maps, small domains (the cooltools insulation tutorial uses 10 kb; Crane et al. 2015 read the 500 kb square at 10 kb)', 100000: 'shallow maps or only a coarse layer (the 500 kb window is then 5 bins, 1 Mb 10)'}
   window:
     default: 500000
     type: int
     level: convention
     source: 'library: one default for the track and the boundary comparison measures, the domain scale, 500 kb on the bin grid (Crane et al. 2015 Methods: a 500 kb square captures best the major robust boundaries; cworld matrix2insulation --is 500000; CustardPy TADs.w500000; HiC-bench 480 kb at 40 kb). It is 13 bins at 40 kb and 20 at 25 kb, inside the 12-30 bins the pipelines and published analyses use; at 50 kb it is 10, under them. A window that is not a whole multiple of the bin size is read at the nearest one, half a bin rounded up as cworld''s ceil gives it (520 kb at 40 kb); window_bp in the summary is the window read'
-    alternatives: {200000: 'sub-domain scale (8 bins at 25 kb, 5 at 40 kb): a smaller square also calls boundaries inside domains, about twice as many; the boundary comparisons give it beside the main window as window_beside', 120000: 'a scale a paper names for deep maps (for example 120 kb, 12 bins at 10 kb), when the question follows that paper; a smaller square raises the replicate floor of a share', 1000000: 'large domains or a 100 kb layer'}
+    alternatives: {200000: 'sub-domain scale (8 bins at 25 kb, 5 at 40 kb): a smaller square also calls boundaries inside domains, about twice as many; the boundary comparisons give it beside the main window as window_beside', 1000000: 'large domains or a 100 kb layer'}
     decision: 'Which square, and so which boundaries. 500 kb reads domain-scale boundaries and is the default where the question names no scale; 200 kb also resolves boundaries inside domains and calls about twice as many; a paper''s own square is the one to take when the question follows that paper. Counts, shares and depths move with the square: give the window read with every score and count, and compare only at one window.'
   chroms:
     default: autosomes

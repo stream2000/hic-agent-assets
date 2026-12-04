@@ -27,7 +27,7 @@
    "finite_score": 40
   }
  },
- "seconds": 0.41,
+ "seconds": 0.19,
  "support_fraction": 0.66,
  "threshold_rule": "Li",
  "tool": "cooltools 0.7.0 insulation (log2 diamond score, find_boundaries prominence); evaluable = finite score, not a bad bin, n_valid_pixels >= support_fraction x the largest, window inside the chromosome",
