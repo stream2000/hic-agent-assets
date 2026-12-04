@@ -374,6 +374,12 @@ assert len(G2) == 1 and G2[0]['measure'] == 'tadcompare_boundary_classes', G2
 d = keyed(R2)['change:direction']
 assert d['conclusion'] == f'stronger in {REF}' and 'up to 10 points from 50%' in d['basis'], d
 
+# the window the page reports is the one the tracks were made at (their window_bp on the bin grid), not the asked one
+f = root / 'q-window'
+f.mkdir()
+o = bc.run(hic, Dataset(), {**params, 'window': 480000, 'tadcompare': 'none'}, f)
+assert o.declared['subject'].endswith('window 500000') and kws['insulation_track']['window'] == 480000, o.declared
+
 # a design with no p for any boundary leaves n_q_at_or_below_alpha empty: the reading says none was tested
 saved = dict(PB[0])
 PB[0].update(n_with_p=0, n_q_at_or_below_alpha='', p_floor=1)
