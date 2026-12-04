@@ -31,7 +31,7 @@ readings:
     - {column: AA_over_AB, answers: 'the A side: A-A over A-B contacts of the same corners', differs_by: 'the side of the saddle read (the two sides add up to the product on the log2 scale)'}
     - {column: BB_over_AB, answers: 'the B side: B-B over A-B contacts of the same corners', differs_by: 'the side of the saddle read (the two sides add up to the product on the log2 scale)'}
   across:
-    - {table: strength_by_distance, column: strength_product, by: band, at: all, ranks: false, answers: 'cis contacts of each decade band only'}
+    - {table: strength_by_distance, column: strength_product, by: band, at: all, answers: 'cis contacts of each decade band only'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.3}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: as compartment_eigenvector}

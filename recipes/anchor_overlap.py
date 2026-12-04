@@ -7,6 +7,7 @@ Overlap is bedtools intersect's: at least 1 bp in common between half-open inter
 bedtools pairtobed -type either / both for loops). Anchors can be widened by anchor_flank_bp on each side. Between
 two item sets the 2x2 table is (overlapping, not) x (set a, set b), tested with scipy fisher_exact (two-sided, the
 sample odds ratio). When every item of set a is also in set b (same coordinates), a is compared with the rest of b.
+With against=<set>, that set is taken first, so its pairs with every other set are the first rows of tests.tsv.
 
 Inputs: sites (named files {set: BED}), loops (a per-sample loop result, {name: BEDPE} or one BEDPE path).
 """
@@ -76,6 +77,13 @@ def anchors(loops, flank):
 
 def key_of(frame, cols):
     return frame[cols].astype(str).agg('\t'.join, axis=1)
+
+
+def first(names, against):
+    """The set names with `against` (the set the question reads every other one against) first, the rest in order."""
+    if against is not None and against not in names:
+        raise ValueError(f'against={against!r} is not a set of this call ({", ".join(names)})')
+    return sorted(names, key=lambda n: n != against)
 
 
 def tests(shares, items, blocks, set_order, target_col):
@@ -168,7 +176,7 @@ def main():
                                        counted_set=sname, n_counted=int(hit.sum()), n_items=len(sframe)))
                 per_item.append(sframe.assign(site_set=sname, loop_set=lname, at_anchor=hit))
         shares = pd.DataFrame(share_rows)
-        test = tests(shares, items, blocks, list(sites), 'loop_set')
+        test = tests(shares, items, blocks, first(list(sites), p.get('against')), 'loop_set')
         per = pd.concat(per_item, ignore_index=True)[['site_set', 'loop_set', 'chrom', 'start', 'end', 'name', 'at_anchor']]
     elif direction == 'loops_at_sites':
         rule = p['loop_rule']
@@ -190,7 +198,7 @@ def main():
                 per_item.append(lframe[['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']].assign(
                     loop_set=lname, site_set=sname, anchor1_overlaps=h1, anchor2_overlaps=h2, overlapping=hit))
         shares = pd.DataFrame(share_rows)
-        test = tests(shares, items, blocks, list(loops), 'site_set')
+        test = tests(shares, items, blocks, first(list(loops), p.get('against')), 'site_set')
         per = pd.concat(per_item, ignore_index=True)
     else:
         raise ValueError(f"direction is 'sites_at_anchors' or 'loops_at_sites', got {direction!r}")

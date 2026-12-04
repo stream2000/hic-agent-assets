@@ -17,7 +17,7 @@ says: >-
 read_first:
   - 'The segments come from the reads of one half and the values from the other, so a value is not far from 0 just because the segment was drawn where it has one sign. A reading on the full map, with segments drawn on the data read, is another question and needs compartment_segments with site_track_profile on the same track.'
   - 'Two readings are main, because which one the question means is a fork the data do not settle: E1 (each half''s own axis) and the contact preference (contacts to A over B on the other half''s classes); and two weightings, per segment (the many short segments) and per base (the few long ones). The answer shows per-segment E1 and contact preference. The tables also give per-base values and both contact terms. A problem names opposite directions when both sample-difference ranges exclude zero.'
-readings_by_section:             # per section of the result answer block (its **<section>** label); step = the query step whose table holds the column (values = the query's per-sample values.tsv)
+readings_by_section:             # per section of the query's page (the section its readings are rows of); step = the query step whose table holds the column (values = the query's per-sample values.tsv)
   whole_class:
     main: {step: ratios, table: summary, column: segregation, also: [A_mean, B_mean], answers: 'the change of the whole classes'' contact preference on the held-out half (ab_contact_ratio on the discovery half''s classes, both folds averaged, whole_class.tsv): whether A and B keep more or less to themselves, before where in the segments it sits'}
   segments:

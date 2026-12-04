@@ -12,7 +12,7 @@ says: >-
   interval set (NADs, LADs) as the bases in the class over its share and over random placements, and gene expression
   of the class's genes against the rest. It does not name the classes A1..B4: REPORT.md lays out the profiles for the
   reader to name them. The same profiles are available for the local fits.
-readings_by_section:             # per section of the result answer block (its **<section>** label); step = the query result holding the table
+readings_by_section:             # per section of the query's page (the section its readings are rows of); step = the query result holding the table
   subclasses:
     main: {step: signals, table: tests, column: estimate, answers: 'how each class differs in a mark, replication or lamina signal from the classified genome (class median over the median of all classified bins): the profile that names a class'}
     beside:

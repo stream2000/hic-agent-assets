@@ -22,8 +22,8 @@ read_first:
 readings:
   main: {column: n_loops, answers: 'how many loops this caller calls in the map (on maps drawn to equal depth when the depths differ, full depth beside): a count of calls, not of loops present; it moves with depth, caller and threshold. Whether loops weaken is read at fixed positions (loop_strength).'}
   beside:
-    - {column: loop_length_median_bp, least_difference: anchor_bin_bp, answers: 'the median distance between the two anchors of the calls: whether the called loops are longer. A difference smaller than the widest anchor of the call (anchor_bin_bp) is within the precision of the calls and no direction'}
-    - {column: loop_length_q90_bp, least_difference: anchor_bin_bp, answers: 'the 90th percentile of the call lengths: the long tail of the calls'}
+    - {column: loop_length_median_bp, answers: 'the median distance between the two anchors of the calls: whether the called loops are longer. A difference smaller than the widest anchor of the call (anchor_bin_bp in values.tsv) is within the precision of the calls'}
+    - {column: loop_length_q90_bp, answers: 'the 90th percentile of the call lengths: the long tail of the calls'}
 problems:
   - kind: validity
     when: 'n_loops == 0'

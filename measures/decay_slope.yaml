@@ -29,7 +29,7 @@ readings:
     - {column: slope_long, why_empty: long_why_empty, answers: 'the combined slope from 10 Mb to the tail start (range_long), whatever slope_ranges is: the longest distances the pooled curve reads, past the library ranges; a change there need not show in slope_1, slope_2 or far_near_ratio'}
     - {column: far_near_ratio, answers: 'contacts per valid pixel at far_band over near_band: a rise means more contacts at far_band relative to near_band, as a slope closer to 0 between them does; it does not see past far_band, where slope_long reads'}
   across:
-    - {table: slope_by_range, column: slope, by: fit, at: range_1, ranks: false, answers: 'each decade and half-decade: a change can sit in part of a range (steeper below 300 kb, flatter above, or the reverse)'}
+    - {table: slope_by_range, column: slope, by: fit, at: range_1, answers: 'each decade and half-decade: a change can sit in part of a range (steeper below 300 kb, flatter above, or the reverse)'}
 cost: {cores: 2, minutes_per_sample_100kb: 1}
 parameters:
   resolution:

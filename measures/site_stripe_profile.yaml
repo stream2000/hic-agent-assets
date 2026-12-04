@@ -13,17 +13,17 @@ says: >-
   direction over a distance band go to compare, with the insulation strength of the aggregate (coolpup.py's
   within-side over cross-quadrant mean O/E; > 1 = the anchors separate the contacts on their two sides).
 readings:
-  main: {column: reach_3prime_bp, answers: 'how far the 3prime stripe reaches: the distance where its running mean O/E falls to reach_level (van Ruiten et al. 2022 Fig. 4e compare how far the profiles extend); missing when censored (reach_3prime_lower_bound_bp): a censored reach is beyond the window, not none found', lower_bound: reach_3prime_lower_bound_bp}
+  main: {column: reach_3prime_bp, answers: 'how far the 3prime stripe reaches: the distance where its running mean O/E falls to reach_level (van Ruiten et al. 2022 Fig. 4e compare how far the profiles extend); missing when censored (reach_3prime_lower_bound_bp): a censored reach is beyond the window, not none found', basis: [reach_3prime_lower_bound_bp]}
   also:
     - {column: mean_oe_3prime, answers: 'how strong the 3prime stripe is: the mean O/E over the band (every distance of the window by default), not how far it reaches: amplitude and reach are two properties, each read on its own'}
     - {column: mean_oe_5prime, answers: 'the same amplitude toward the 5prime side'}
   beside:
-    - {column: reach_5prime_bp, answers: 'the same toward the 5prime side (lower coordinates, or upstream of the motif with strand_column)', lower_bound: reach_5prime_lower_bound_bp}
+    - {column: reach_5prime_bp, answers: 'the same toward the 5prime side (lower coordinates, or upstream of the motif with strand_column)', basis: [reach_5prime_lower_bound_bp]}
     - {column: far_near_3prime, answers: 'the farthest decade band''s mean O/E over the nearest''s, below 1 where the stripe is stronger near the anchor; it can move while the reach does not'}
     - {column: insulation_strength, answers: 'how strongly the anchors separate the contacts on their two sides (coolpup.py insulation strength of the aggregate); a property of the window, not of the stripe''s length'}
   across:
-    - {table: bands, column: mean_oe_3prime, by: band, at: summary, ranks: false, of: mean_oe_3prime, answers: 'the 3prime amplitude per decade band of distance: a rise near the anchor and a fall far from it average out over a band spanning both'}
-    - {table: bands, column: mean_oe_5prime, by: band, at: summary, ranks: false, of: mean_oe_5prime, answers: 'the same toward the 5prime side'}
+    - {table: bands, column: mean_oe_3prime, by: band, at: summary, of: mean_oe_3prime, answers: 'the 3prime amplitude per decade band of distance: a rise near the anchor and a fall far from it average out over a band spanning both'}
+    - {table: bands, column: mean_oe_5prime, by: band, at: summary, of: mean_oe_5prime, answers: 'the same toward the 5prime side'}
 problems:
   - kind: validity
     when: 'reach_3prime_lower_bound_bp > 0'

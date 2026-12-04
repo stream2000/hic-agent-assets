@@ -16,7 +16,7 @@ read_first:
   - 'Noise adds variance: shallower maps read higher (variance_equal_depth is the comparison); read at one window, resolution and chromosome set.'
   - 'A chromosome-wide change (copy number, a translocation) can move the pooled variance without a domain change; read by_chrom.'
 readings:
-  main: {column: variance, table: variance, answers: 'variance of the insulation score over the genome: the domain contrast of the map (per chromosome in by_chrom.tsv for a chromosome-wide change); conditions are ordered only where the call''s own evidence sets two apart; with one map a condition the order pairs the chromosomes of each map (by_chrom.tsv: how many chromosomes differ the same way and the block interval of the mean per-chromosome difference), within-map evidence that the difference runs through the genome of these maps, not that another sample would show it; depth at fixed boundaries can order them otherwise', ranks: condition, test: {blocks: {table: by_chrom, block: chrom, value: variance}}}
+  main: {column: variance, table: variance, answers: 'variance of the insulation score over the genome: the domain contrast of the map (per chromosome in by_chrom.tsv for a chromosome-wide change); with one map a condition, by_chrom.tsv gives the value per chromosome of each map: how many chromosomes differ the same way is within-map evidence that the difference runs through the genome of these maps, not that another sample would show it; depth at fixed boundaries can order them otherwise'}
   beside:
     - {column: variance_equal_depth, table: variance, answers: 'the same with the compared maps drawn to equal depth (with depth_draws): read it across samples of different depth', differs_by: depth}
 methods: [depth_dependent_readings]

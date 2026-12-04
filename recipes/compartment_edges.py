@@ -3,8 +3,8 @@ reference track more often than chance, and (with a second track) at bins whose 
 
 Inputs: track (a compartment track: an E1 table with a header, chrom/start/end/<track_column>, or a headerless BED of
 classes, chrom start end label); condition_track (optional, the same layout, the compared condition's track);
-objects (named files {name: BED}). Params: near_bp, track_column, null_draws, seed
-(against is read by the runtime).
+objects (named files {name: BED}). Params: near_bp, track_column, null_draws, seed, against (the set every other set
+is read against: its pairs are the first rows of pairs.tsv).
 
 Classes: a numeric value is A where > 0 and B where < 0 (0 or missing: no class); a text label is A or B by its last
 letter after trailing digits are removed ('A', 'Strong B', 'A1'); any other label is no class.
@@ -290,7 +290,11 @@ def main():
         set_rows.append(row)
     sets = pd.DataFrame(set_rows)
 
-    pairs = set_pairs(table, {n: set(zip(objects[n].bare, objects[n].start, objects[n].end)) for n in objects}, cond)
+    against = p.get('against')
+    if against is not None and against not in objects:
+        raise ValueError(f'against={against!r} is not a set of this call ({", ".join(objects)})')
+    pairs = set_pairs(table, {n: set(zip(objects[n].bare, objects[n].start, objects[n].end))
+                              for n in sorted(objects, key=lambda n: n != against)}, cond)
 
     table.to_csv(out / 'objects.tsv', sep='\t', index=False, float_format='%.6g')
     sets.to_csv(out / 'sets.tsv', sep='\t', index=False, float_format='%.6g')
