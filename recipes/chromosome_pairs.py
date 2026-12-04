@@ -28,6 +28,7 @@ import pandas as pd
 
 import _trans as T
 from _hic import Timer, read_job, select_chroms, write_result
+from _stats import bh
 
 PAIR_COLUMNS = ['chrom1', 'chrom2', 'observed', 'trans1', 'trans2', 'trans_total', 'expected', 'oe', 'log2_oe']
 CHROM_COLUMNS = ['chrom', 'cis', 'trans', 'total', 'trans_fraction']
@@ -253,8 +254,8 @@ def bootstrap(read, scope, pairs, p):
             other_columns, _ = T.bootstrap_columns(pairs.oe_other_expected.to_numpy(float), other)
             pairs['oe_other_expected_low'] = other_columns['oe_low'].to_numpy()
             pairs['oe_other_expected_high'] = other_columns['oe_high'].to_numpy()
-            pairs['q_enriched'] = T.bh(pairs.p_enriched.to_numpy())
-            pairs['q_depleted'] = T.bh(pairs.p_depleted.to_numpy())
+            pairs['q_enriched'] = np.asarray(bh(pairs.p_enriched.to_numpy(float))['q'], dtype=float)
+            pairs['q_depleted'] = np.asarray(bh(pairs.p_depleted.to_numpy(float))['q'], dtype=float)
             facts['fdr'] = 'Benjamini-Hochberg 1995 over the pairs, separately for p_enriched and p_depleted'
             pairs['bootstrap_draws'] = finite
             facts['failed_draws'] = int(draws - finite.min()) if len(finite) else 0

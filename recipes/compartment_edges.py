@@ -39,8 +39,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import fisher_exact
 
-from _blocks import count_blocks, difference_columns
 from _hic import Timer, _bare, read_job, write_result
+from _stats import difference_columns
 from _tracks import ab_class, read_class_track
 
 TAIL = 0.025
@@ -115,9 +115,6 @@ def set_pairs(table, keys, cond):
     pairs = []
     names = list(keys)
     key_of = lambda t: pd.Series(list(zip(t.chrom.map(_bare), t.start, t.end)), index=t.index)
-    # every chromosome of the read objects, drawn once for every pair (_blocks), per reading
-    universe = {at_col: sorted({str(c) for c in table.loc[table[n_col].astype(bool), 'chrom']})
-                for n_col, at_col in (('read', 'at_edge'), ('read_switch', 'at_switch')) if n_col in table.columns}
     for i, x in enumerate(names):
         for y in names[i + 1:]:
             # a set nested in another (all its objects in it, by coordinates) is set against the rest of it; two sets
@@ -148,9 +145,8 @@ def set_pairs(table, keys, cond):
                     odds, pv = fisher_exact([[ax, nx - ax], [ay, ny - ay]])
                 else:
                     odds, pv = np.nan, np.nan
-                spread = difference_columns(count_blocks(list(ra.chrom.astype(str)), ra[at_col].to_numpy() == 1),
-                                            count_blocks(list(rb.chrom.astype(str)), rb[at_col].to_numpy() == 1),
-                                            universe.get(at_col))
+                spread = difference_columns('share_difference', ra.chrom.astype(str), ra[at_col].to_numpy() == 1,
+                                            rb.chrom.astype(str), rb[at_col].to_numpy() == 1)
                 pairs.append({'reading': reading, 'set_a': sa, 'set_b': sb, 'comparison': comparison, 'at_a': ax,
                               'read_a': nx, 'at_b': ay, 'read_b': ny, 'share_a': ax / nx if nx else np.nan,
                               'share_b': ay / ny if ny else np.nan, 'odds_ratio': odds, 'p_fisher': pv, **spread})

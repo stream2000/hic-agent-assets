@@ -19,6 +19,9 @@ What each test counts (the unit), and what its p is:
                          ordered conditions, as named options.
   block_interval         blocks of the genome (chromosomes): a percentile interval of any statistic of sums over
                          loci, the loci of one chromosome drawn together (not a test; one map per condition is enough).
+                         The asset set's one block sampler (block_weights): share_columns and difference_columns
+                         give a share of items and a difference of two shares with it, as the columns a reading prints
+                         beside its value.
 
 p-values from random draws are (1 + b) / (1 + B), never 0 (Phipson & Smyth 2010). Exact enumeration is used when the
 number of assignments is at most EXACT_LIMIT (12 vs 12, DESIGN §8); above it there are B = 9,999 seeded draws, and the
@@ -939,7 +942,7 @@ def describe_small(reference, condition, *, effect_kind='difference'):
 
 # ------------------------------------------------------------------------------------- chromosome-block intervals
 
-BLOCK_DRAWS = 1000                    # as core hicrun.blocks and boundary_consensus: 1000 draws, seed 0, 95 % percentile
+BLOCK_DRAWS = 1000                    # 1000 draws, seed 0, 95 % percentile
 BLOCK_SEED = 0
 BLOCK_FEWEST = 3                      # fewer blocks holding loci: no interval (replicates_are_the_unit)
 
@@ -958,7 +961,7 @@ def block_interval(sums, statistic, *, draws=BLOCK_DRAWS, seed=BLOCK_SEED, level
 
     Loci on one chromosome are not independent (they share domains, anchors, a compartment, the map's balancing), so
     the unit drawn is the block: the cluster bootstrap of Davison & Hinkley 1997 §3.8 with chromosomes as clusters (the
-    ENCODE Genome Structure Correction kind, Bickel et al. 2010; core hicrun.blocks draws the same way).
+    ENCODE Genome Structure Correction kind, Bickel et al. 2010).
 
     sums: (blocks, k) array of additive per-block quantities (e.g. the summed observed and expected of every map over
     the loci of each chromosome); statistic: a function of a (draws, k) array of totals returning (draws,) values,
@@ -973,7 +976,8 @@ def block_interval(sums, statistic, *, draws=BLOCK_DRAWS, seed=BLOCK_SEED, level
     held = ~np.all(S == 0, axis=1)
     S = S[held]
     names = [b for b, h in zip(blocks, held) if h] if blocks is not None else None
-    estimate = float(np.asarray(statistic(S.sum(axis=0)[None, :]), dtype=float).ravel()[0]) if len(S) else float('nan')
+    with np.errstate(invalid='ignore', divide='ignore'):
+        estimate = float(np.asarray(statistic(S.sum(axis=0)[None, :]), dtype=float).ravel()[0]) if len(S) else float('nan')
     out = {'estimate': estimate, 'low': None, 'high': None, 'level': level, 'n_blocks': int(len(S)), 'draws': int(draws),
            'seed': int(seed), 'n_finite': 0,
            'method': 'chromosome-block bootstrap (percentile; blocks drawn with replacement, Davison & Hinkley 1997 §3.8)'}
@@ -990,6 +994,45 @@ def block_interval(sums, statistic, *, draws=BLOCK_DRAWS, seed=BLOCK_SEED, level
     tail = (1 - level) / 2
     out['low'], out['high'] = (float(x) for x in np.quantile(finite, [tail, 1 - tail]))
     return out
+
+
+def block_sums(blocks, *columns):
+    """(names, sums): the blocks the items are on (sorted, as text) and a (blocks, k) array of each per-item column
+    summed over the items of each block (a boolean column counts its true items): the `sums` of block_interval."""
+    names, inverse = np.unique(np.asarray([str(b) for b in blocks], dtype=object).astype(str), return_inverse=True)
+    S = np.zeros((len(names), len(columns)))
+    for j, column in enumerate(columns):
+        np.add.at(S[:, j], inverse.ravel(), np.asarray(column, dtype=float))
+    return list(names), S
+
+
+def interval_columns(name, interval):
+    """{<name>, <name>_block_low, <name>_block_high, <name>_blocks} of a block_interval result: the estimate, the
+    interval (NaN where there is none) and the blocks holding items."""
+    nan = float('nan')
+    return {name: interval['estimate'], f'{name}_block_low': nan if interval['low'] is None else interval['low'],
+            f'{name}_block_high': nan if interval['high'] is None else interval['high'],
+            f'{name}_blocks': interval['n_blocks']}
+
+
+def share_columns(name, blocks, a, b):
+    """The share a / (a + b) of two per-item counts or flags (`blocks`: the block of each item), with its block
+    interval, as interval_columns: items of one chromosome (neighbouring boundaries, objects of one domain) are not
+    independent units, so the chromosomes are drawn."""
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    _, S = block_sums(blocks, a, a + b)
+    return interval_columns(name, block_interval(S, lambda t: t[:, 0] / t[:, 1]))
+
+
+def difference_columns(name, blocks_x, x, blocks_y, y):
+    """Share x minus share y, x and y flags over two sets of items (the share of each set's items that are true),
+    with the block interval of the difference, as interval_columns: the blocks are drawn once for both sets, a drawn
+    block bringing the items of both on it."""
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    zx, zy = np.zeros(len(y)), np.zeros(len(x))
+    _, S = block_sums(list(blocks_x) + list(blocks_y), np.r_[x, zx], np.r_[np.ones(len(x)), zx], np.r_[zy, y],
+                      np.r_[zy, np.ones(len(y))])
+    return interval_columns(name, block_interval(S, lambda t: t[:, 0] / t[:, 1] - t[:, 2] / t[:, 3]))
 
 
 # ------------------------------------------------------------------------------- runs along the genome (new, 12-01)

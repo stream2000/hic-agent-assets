@@ -59,8 +59,8 @@ import pandas as pd
 from _boundary import (COORDS, calls, chrom_sizes, circular_shift, classify, consensus, match_counts, read_tracks,
                        start_within)
 from _boundary_calls import caller_of, check_window, entries, on_grid, read_calls
-from _blocks import count_blocks, share_columns
 from _hic import Timer, read_job, write_result
+from _stats import share_columns
 
 INSULATION = 'insulation'
 
@@ -140,13 +140,12 @@ SPECIFIC = {'only_A_share': ('only_partial', 'only_none'), 'only_A_none_share': 
 def specific_shares(a, b):
     """The share of A among the specific boundaries of a pair (only_A over only_A + only_B; only_A_none_share: those
     with no call of the other condition nearby) with its chromosome-block interval: the boundaries of one chromosome
-    are not independent units, so chromosomes are drawn (_blocks). `a`, `b`: (chromosome, class) of each consensus
+    are not independent units, so chromosomes are drawn (_stats.share_columns). `a`, `b`: (chromosome, class) of each consensus
     boundary of A matched in B, and of B in A."""
     out = {}
     for name, kinds in SPECIFIC.items():
-        blocks = count_blocks(a[0] + b[0], [k in kinds for k in a[1]] + [False] * len(b[1]),
-                              [False] * len(a[1]) + [k in kinds for k in b[1]])
-        out.update(share_columns(name, sum(v[0] for v in blocks.values()), sum(v[1] for v in blocks.values()), blocks))
+        out.update(share_columns(name, a[0] + b[0], [k in kinds for k in a[1]] + [False] * len(b[1]),
+                                 [False] * len(a[1]) + [k in kinds for k in b[1]]))
     return out
 
 

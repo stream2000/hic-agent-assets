@@ -161,18 +161,6 @@ def bootstrap_columns(observed_oe, replicates, prefix=''):
     return pd.DataFrame(rows), n
 
 
-def bh(p):
-    """Benjamini-Hochberg q values (1995) over the finite p."""
-    p = np.asarray(p, float)
-    q = np.full(len(p), np.nan)
-    ok = np.flatnonzero(np.isfinite(p))
-    if len(ok):
-        order = ok[np.argsort(p[ok])]
-        ranked = p[order] * len(ok) / np.arange(1, len(ok) + 1)
-        q[order] = np.minimum(1, np.minimum.accumulate(ranked[::-1])[::-1])
-    return q
-
-
 def expected_pairs(trans, total, model):
     """Symmetric matrix of expected counts. The diagonal is excluded from the pair table."""
     if model not in (PRODUCT, QUASI_INDEPENDENCE):

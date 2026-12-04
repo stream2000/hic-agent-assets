@@ -22,7 +22,7 @@ import numpy as np
 
 from _fixture import RECIPES, SET, job, page_of, parameters, result_table
 import yaml
-from concordance import switch_direction
+from concordance import heldout_change, switch_direction
 
 root = Path(sys.argv[1])
 spec = importlib.util.spec_from_file_location('cc', RECIPES.parent / 'queries' / '_compartments.py')
@@ -233,18 +233,23 @@ assert '0.491' not in str(next(r for r in cc.segregation_records(s, rows, {'stre
 
 # 8b. corners chosen, the two-step rule: own E1 and held-out (H) of opposite sign veto the own direction (a settled
 #     fork, no gate); the H direction is read only on its own evidence. Replicates whose H overlap: no difference. One map a
-#     side: the chromosome-block interval of the H difference (by_chrom corner sums) without 0: the held-out direction
+#     side: the chromosome-block interval of the H change without 0 (e1_concordance heldout_change.tsv, made here by
+#     the recipe's own function from by_chrom corner sums): the held-out direction
 class Split:
-    def __init__(self, held, by_chrom=None):
+    def __init__(self, held):
         self._rows = [{'sample': k, 'heldout_strength': v, 'insample_strength': v + 0.3} for k, v in held.items()]
-        self.jobs = {k: Job({'by_chrom': write(root / f'{k}_by_chrom.tsv', rows)}) for k, rows in (by_chrom or {}).items()}
 
     def values(self):
         return self._rows
 
 
-def two_step(split, ref_s, cond_s):
-    s = dict(state(concordance('m11', 60, 20)), ref_s=ref_s, cond_s=cond_s, ok=ref_s + cond_s, split=split)
+def two_step(split, ref_s, cond_s, by_chrom=None):
+    conc = concordance('m11', 60, 20)
+    if by_chrom:
+        bound = [{'label': k, 'group': REF if k.startswith('c') else COND,
+                  'path': write(root / f'{k}_by_chrom.tsv', rows)} for k, rows in by_chrom.items()]
+        conc.jobs['group'].tables['heldout_change'] = write(root / 'heldout_change.tsv', heldout_change(bound, REF))
+    s = dict(state(conc), ref_s=ref_s, cond_s=cond_s, ok=ref_s + cond_s, split=split)
     seg = {'strength_own': Compared(0.2), 'strength_heldout': Compared(-0.02), 'strength_insample': Compared(0.36)}
     R, F, sec, cols = cc.segregation_records(s, [], seg, {})
     page_of(R, F)
@@ -259,11 +264,21 @@ assert {r['key'] for r in R} >= set(fork['readings']) and 'overlap' in fork['why
 sums = lambda h: [{'chrom': c, 'primary_part': True, **{f'{k}_{d}': v for d in ('1to2', '2to1') for k, v in
                                   zip(cc._corner.GENOME_SUMS,
                                       (h * (100 + 7 * i), 100 + 7 * i, 100, 100, 100.0 + i, 100.0 + i))}} for i, c in enumerate(CHROMS)]
-fork, R = two_step(Split({'c0': 1.5, 'k0': 1.48}, {'c0': sums(1.5), 'k0': [{**r, 'aa_sum_genome_1to2': r['aa_sum_genome_1to2'] * (0.97 + 0.002 * i)}
-                                                                         for i, r in enumerate(sums(1.5))]}),
-                   ref_s[:1], cond_s[:1])
+lower = [{**r, 'aa_sum_genome_1to2': r['aa_sum_genome_1to2'] * (0.97 + 0.002 * i)} for i, r in enumerate(sums(1.5))]
+fork, R = two_step(Split({'c0': 1.5, 'k0': 1.48}), ref_s[:1], cond_s[:1], {'c0': sums(1.5), 'k0': lower})
 assert fork['status'] == 'settled' and fork['chosen'].startswith('held-out'), fork
-assert 'chromosome-block' in fork['why'], fork
+assert 'chromosome-block' in fork['why'] and 'over 8 chromosomes' in fork['why'], fork
+# the recipe's point estimate is the change of log2 H on the summed corners (each direction's AA BB / AB^2)
+change = next(iter(csv.DictReader(open(root / 'heldout_change.tsv'), delimiter='\t')))
+H = lambda rows, d: (sum(r[f'aa_sum_genome_{d}'] for r in rows) / sum(r[f'aa_count_genome_{d}'] for r in rows)) * (
+    sum(r[f'bb_sum_genome_{d}'] for r in rows) / sum(r[f'bb_count_genome_{d}'] for r in rows)) / (
+    sum(r[f'ab_sum_genome_{d}'] for r in rows) / sum(r[f'ab_count_genome_{d}'] for r in rows)) ** 2
+held = lambda rows: (H(rows, '1to2') + H(rows, '2to1')) / 2
+assert math.isclose(float(change['heldout_change']), math.log2(held(lower)) - math.log2(held(sums(1.5))), rel_tol=1e-9)
+assert float(change['heldout_change_block_high']) < 0 and int(change['heldout_change_blocks']) == 8, change
+# fewer than three common chromosomes: no interval, said so
+fork, R = two_step(Split({'c0': 1.5, 'k0': 1.48}), ref_s[:1], cond_s[:1], {'c0': sums(1.5)[:2], 'k0': lower[:2]})
+assert fork['chosen'] == 'no difference' and '2 chromosomes common' in fork['why'], fork
 # D08 takes only the compared maps that need a second layer and have it registered. H values from both
 # jobs remain facts on the page and in the per-chromosome report, even when the coarse interval includes 1.
 def split_job(sample, bp, values, interval):

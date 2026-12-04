@@ -34,9 +34,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from _blocks import bh_q
 from _hic import Timer, read_job, write_result
 from _spatial import arm_blocks, block_weights, headline, interval, spearman_reading
+from _stats import bh
 
 STATS = ['n', 'n_missing', 'n_controls', 'spearman', 'spearman_low', 'spearman_high', 'spearman_p',
          'pearson', 'pearson_low', 'pearson_high', 'pearson_p', 'bootstrap_valid', 'not_evaluable']
@@ -355,7 +355,7 @@ def with_q(frame, pairs):
         idx = [i for i in range(len(frame)) if np.isfinite(v[i])]
         q = [np.nan] * len(frame)
         if idx and all(np.isfinite(pv[i]) for i in idx):
-            for i, x in zip(idx, bh_q([float(pv[i]) for i in idx])):
+            for i, x in zip(idx, bh([float(pv[i]) for i in idx])['q']):
                 q[i] = x
         frame[f'{pc}_q'] = q
     return frame

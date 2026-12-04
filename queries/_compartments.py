@@ -23,7 +23,7 @@ import math
 import statistics
 from pathlib import Path
 
-from hicrun import blocks as hicblocks, page as hicpage
+from hicrun import page as hicpage
 
 _corner_spec = importlib.util.spec_from_file_location(
     'hicrun_asset_corner', Path(__file__).resolve().parents[1] / 'recipes' / '_corner.py')
@@ -230,7 +230,8 @@ def setup(hic, ds, params, query):
     scope = {k: params[k] for k in ('regions', 'min_delta') if params.get(k) not in (None, '')}
     concordance = _check(hic, 'e1_concordance', hic.measure(
         'e1_concordance', ds, samples=ok, tracks=e1, reference=baseline_reference, reference_condition=ref,
-        **({'halves': split, 'split_summary': split} if split is not None else {}), **scope), query)
+        **({'halves': split, 'split_summary': split, 'split_chroms': split} if split is not None else {}), **scope),
+        query)
     names = {s.name for s in cond_s}
     return dict(ref=ref, cond=cond, others=others, common=common, orient=orient, ok=ok, ref_s=ref_s, cond_s=cond_s, e1=e1,
                 base_ref=baseline_reference, split=split, split_coarse=coarse, conc=concordance,
@@ -754,20 +755,12 @@ def _sign(c, cond):
     return None if not e else ('up' if e > 0 else 'down')
 
 
-def _heldout_draws(rows, names, weights):
-    """Apply each draw's chromosome weights to every corner sum and count."""
-    keys = [f'{key}_{direction}' for direction in ('1to2', '2to1') for key in _corner.GENOME_SUMS]
-    by_column = list(zip(*[[_f(rows[c][k]) for k in keys] for c in names]))
-    return [_f(_corner.heldout_strength([sum(w * x for w, x in zip(draw, col)) for col in by_column]))
-            for draw in weights]
-
-
 def heldout_evidence(s):
     """(direction, why) of the held-out strength change of the condition from the reference, on its own evidence: with
     two or more units a side the replicates (every unit's held-out strength of one condition above every one of the
-    other; units as the comparison counts them); else the chromosome-block interval of the difference of the sides' mean
-    held-out strength without 0 (the per-chromosome corner sums of compartment_split_half by_chrom.tsv, the chromosomes
-    common to every map drawn together, hicrun.blocks). (None, why) when neither sets a direction."""
+    other; units as the comparison counts them); else the chromosome-block interval of the change of the sides' mean
+    log2 held-out strength without 0 (e1_concordance heldout_change.tsv, from the per-chromosome corner sums of
+    compartment_split_half). (None, why) when neither sets a direction."""
     split, ref, cond = s.get('split'), s['ref'], s['cond']
     held = {r['sample']: _f(r.get('heldout_strength')) for r in (split.values() if split is not None else ())}
     side = {c: [x for x in s['ok'] if x.condition == c and held.get(x.name) is not None] for c in (ref, cond)}
@@ -785,26 +778,15 @@ def heldout_evidence(s):
         if max(h[cond]) < min(h[ref]):
             return 'down', f'every unit\'s held-out strength of {cond} below every one of {ref} ({n})'
         return None, f'the units\' held-out strengths overlap ({n})'
-    tables = {x.name: (split.jobs[x.name].tables or {}).get('by_chrom') for c in side for x in side[c]}
-    if not all(tables.values()):
+    path = _table(s['conc'], 'heldout_change')
+    row = next((r for r in (_read(path) if path else []) if r['condition'] == cond), None)
+    if row is None:
         return None, 'no per-chromosome corner sums'
-    counts = [f'{k}_{d}' for d in ('1to2', '2to1') for k in _corner.GENOME_SUMS[1::2]]
-    sums = [f'{k}_{d}' for d in ('1to2', '2to1') for k in _corner.GENOME_SUMS[::2]]
-    rows = {x: {r['chrom']: r for r in _read(p) if r['primary_part'].lower() == 'true'
-                and all(_f(r[k]) for k in counts) and all(_f(r[k]) is not None for k in sums)}
-            for x, p in tables.items()}
-    names = sorted(set.intersection(*(set(r) for r in rows.values())))
-    if len(names) < hicblocks.FEWEST:
-        return None, f'{len(names)} chromosomes common to the maps, too few for blocks'
-    weights = hicblocks.weights(len(names))
-    per = {x: _heldout_draws(r, names, weights) for x, r in rows.items()}
-    mean = lambda c, i: sum(math.log2(per[x.name][i]) for x in side[c]) / len(side[c])
-    diff = [mean(cond, i) - mean(ref, i) for i in range(hicblocks.DRAWS)
-            if all(per[x][i] is not None and per[x][i] > 0 for x in per)]
-    if len(diff) < hicblocks.DRAWS / 2:
-        return None, 'too few block draws with a strength'
-    lo, hi = hicblocks.quantile(diff, hicblocks.TAIL), hicblocks.quantile(diff, 1 - hicblocks.TAIL)
-    why = f'chromosome-block 95 % interval of the held-out difference [{lo:+.3g}, {hi:+.3g}] over {len(names)} chromosomes'
+    lo, hi, n = (_f(row.get(k)) for k in ('heldout_change_block_low', 'heldout_change_block_high', 'heldout_change_blocks'))
+    if lo is None or hi is None:
+        return None, (f'no chromosome-block interval of the held-out change ({int(n or 0)} chromosomes common to the '
+                      'maps: under three, or under half the draws with a strength on every map)')
+    why = f'chromosome-block 95 % interval of the held-out difference [{lo:+.3g}, {hi:+.3g}] over {int(n)} chromosomes'
     return ('up' if lo > 0 else 'down' if hi < 0 else None), why
 
 

@@ -33,7 +33,6 @@ import pandas as pd
 from _hic import name_map
 from _stats import BLOCK_FEWEST, block_weights as sample_blocks
 
-DRAWS = 1000
 TAIL = 0.025
 
 
@@ -238,7 +237,7 @@ def class_effects(s, a, b, w=None):
     return s.median(a, w) - s.median(b, w), auc
 
 
-def class_reading(values, track_row, track_class, rotation, block, a, b, *, draws=DRAWS, seed=0, shift=True,
+def class_reading(values, track_row, track_class, rotation, block, a, b, *, draws, seed=0, shift=True,
                   bootstrap=True):
     """Spatial reading of `a` against `b` (class labels) over objects with a finite value.
     values: per object; track_row: per object the row of the class track it reads (-1 = none); track_class: per track
@@ -327,7 +326,7 @@ def _wresidual(a, w, groups=None, covariate=None):
     return a
 
 
-def spearman_reading(x, y, chrom, position, block, *, groups=None, covariate=None, draws=DRAWS, seed=0, shift=True,
+def spearman_reading(x, y, chrom, position, block, *, groups=None, covariate=None, draws, seed=0, shift=True,
                      bootstrap=True, pearson=False):
     """Spatial reading of Spearman rho between x and y over objects (both finite), in genome order inside each
     chromosome. With groups (category codes) or covariate, rho is that of the residuals after removing the category

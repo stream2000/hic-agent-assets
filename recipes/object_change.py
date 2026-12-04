@@ -38,8 +38,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from _blocks import count_blocks, share_columns
 from _hic import Timer, read_job, select_chroms, write_result
+from _stats import share_columns
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
 BED = ['chrom', 'start', 'end']
@@ -529,16 +529,14 @@ def fell_by_blocks(table, summary):
     """On each stratum=all row of summary.tsv: n_increased_share, the objects that rise over those that fall or rise
     (0.5: as many each way; it moves the way the median change does), with its interval over chromosome draws
     (n_increased_share_block_low/_high, n_increased_share_blocks): objects of one chromosome are not independent units,
-    so the chromosomes are drawn (_blocks), as many as there are."""
+    so the chromosomes are drawn (_stats.share_columns), as many as there are."""
     block = next((c for c in ('chrom', 'chrom1') if c in table.columns), None)
     if block is None:
         return summary
     for at in summary.index[summary.stratum.eq('all')]:
         part = table[table.condition.eq(summary.at[at, 'condition'])]
         sign = part.change_sign.to_numpy()
-        blocks = count_blocks(list(part[block].astype(str)), sign == 'increased', sign == 'decreased')
-        got = share_columns('n_increased_share', sum(v[0] for v in blocks.values()), sum(v[1] for v in blocks.values()),
-                            blocks)
+        got = share_columns('n_increased_share', part[block].astype(str), sign == 'increased', sign == 'decreased')
         for k, v in got.items():
             summary.loc[at, k] = v
     return summary

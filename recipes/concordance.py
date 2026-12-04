@@ -86,6 +86,10 @@ Outputs:
   on both reference halves, per chromosome: A->B on both nA x pB1 x pB2 among the nA bins A on both, B->A alike), their
   ratio with its chromosome-block interval; a pair whose interval reaches 1 is at chance, a validity problem (by_sample
   split_pairs_at_chance); under three chromosomes there is no interval and no call (split_pairs_no_call).
+- heldout_change.tsv (split_chroms: compartment_split_half results bound to by_chrom; with reference_condition): per
+  condition the mean log2 held-out strength of its maps minus the reference maps', on the chromosomes common to every
+  map, with its chromosome-block interval (the chromosomes drawn together for every map): the held-out direction on its
+  own evidence where a side has one unit (a query reads it when own E1 and held-out corners give opposite signs).
 - scoped_switching.tsv and by_interval.tsv (regions: a BED of intervals, and/or min_delta: |delta E1| at least it; with
   reference_condition): the condition-mean switching and its direction in the intervals, outside them and over the
   genome, among every bin or the bins whose condition-mean E1 moved by at least min_delta (delta = condition mean minus
@@ -100,9 +104,9 @@ from scipy.cluster.hierarchy import dendrogram, linkage
 from scipy.spatial.distance import squareform
 from scipy.stats import spearmanr
 
-from _corner import interval_holds_one
+from _corner import GENOME_SUMS, heldout_strength, interval_holds_one
 from _hic import Timer, _bare, chromosome_parts, read_job, write_result
-from _stats import BLOCK_FEWEST, block_interval
+from _stats import BLOCK_FEWEST, block_interval, interval_columns
 
 QUINTILES = 5
 EXCHANGE_EXACT_UNITS = 12             # up to 4096 labelings enumerated; more units take random labelings
@@ -447,6 +451,49 @@ def read_heldout(items):
     columns = ['part', 'heldout_strength', 'heldout_low', 'heldout_high']
     return {it['label']: {r[0]: tuple(r[1:]) for r in pd.read_csv(it['path'], sep='\t', usecols=columns)
                           .itertuples(index=False, name=None)} for it in items or []}
+
+
+CORNERS = [f'{key}_{direction}' for direction in ('1to2', '2to1') for key in GENOME_SUMS]
+
+
+def heldout_change(items, ref_cond):
+    """heldout_change.tsv rows from the bound split by_chrom tables (compartment_split_half by_chrom.tsv: each map's
+    corner sums and counts per chromosome under the genome group boundaries, both directions): per condition other than
+    the reference, the mean log2 held-out strength of its maps minus that of the reference maps, with its
+    chromosome-block interval (_stats.block_interval), the chromosomes common to every map of the two drawn together. A
+    chromosome counts on the main part with every corner count above 0 and every sum given. The held-out direction on
+    its own evidence, read where a strength change on own E1 and on held-out corners have opposite signs and a side has
+    one unit."""
+    if isinstance(items, dict):
+        items = [{'label': k, 'path': v} for k, v in items.items()]
+    counts, sums = CORNERS[1::2], CORNERS[::2]
+    corners, group = {}, {}
+    for it in items or []:
+        t = pd.read_csv(it['path'], sep='\t', dtype={'chrom': str})
+        main = t.primary_part.astype(str).str.lower().eq('true')
+        ok = main & (t[counts].fillna(0) != 0).all(axis=1) & np.isfinite(t[sums].to_numpy(float)).all(axis=1)
+        corners[it['label']] = t[ok].set_index('chrom')[CORNERS]
+        group[it['label']] = it.get('group', '')
+    rows = []
+    reference = [m for m in corners if group[m] == ref_cond]
+    for c in sorted({g for g in group.values() if g != ref_cond}):
+        condition = [m for m in corners if group[m] == c]
+        if not reference or not condition:
+            continue
+        maps = reference + condition
+        names = sorted(set.intersection(*(set(corners[m].index) for m in maps)))
+        k = len(CORNERS)
+        S = np.hstack([corners[m].loc[names].to_numpy(float) for m in maps]) if names else np.zeros((0, k * len(maps)))
+
+        def change(totals):
+            h = np.array([[heldout_strength(list(t[j * k:(j + 1) * k])) for j in range(len(maps))] for t in totals])
+            with np.errstate(invalid='ignore', divide='ignore'):
+                logs = np.where(h > 0, np.log2(np.where(h > 0, h, 1.0)), np.nan)
+            return logs[:, len(reference):].mean(axis=1) - logs[:, :len(reference)].mean(axis=1)
+
+        rows.append({'condition': c, 'reference_condition': ref_cond, 'maps_condition': len(condition),
+                     'maps_reference': len(reference), **interval_columns('heldout_change', block_interval(S, change))})
+    return rows
 
 
 def own_segregation(shares_little, held, low, high):
@@ -1127,6 +1174,10 @@ def main():
             compared.loc[m, cols] = np.nan
         split_said = split_switching(job, groups, units, strata, labels, members, rows, out, tables, cdrop, wide.index, primary_mask)
         held = read_heldout(job['inputs'].get('split_summary'))
+        if job['inputs'].get('split_chroms'):
+            pd.DataFrame(heldout_change(job['inputs']['split_chroms'], ref_cond)).to_csv(
+                out / 'heldout_change.tsv', sep='\t', index=False, float_format='%.10g')
+            tables['heldout_change'] = out / 'heldout_change.tsv'
         none = (np.nan, np.nan, np.nan)
         for r in rows:
             h, lo, hi = next(iter(held[r['sample']].values())) if r['sample'] in held else none

@@ -15,9 +15,9 @@ import numpy as np
 import pandas as pd
 from scipy.stats import fisher_exact
 
-from _blocks import count_blocks, difference_columns
 from _hic import Timer, _bare, read_job, write_result
 from _loops import loop_inputs, read_calls
+from _stats import difference_columns
 
 
 def read_bed(path):
@@ -91,9 +91,8 @@ def tests(shares, items, blocks, set_order, target_col):
     the other) is compared with the rest of the larger set, and two sets that share some items but each hold items of
     their own are compared on the items each holds alone (the shared ones in neither, so the two sides of the table do
     not hold the same items). Each row has the share difference with its interval over chromosome draws (`blocks`:
-    each item's chromosome; every chromosome of the items drawn once for every pair)."""
+    each item's chromosome; the chromosomes holding items of either set drawn, _stats.difference_columns)."""
     rows = []
-    universe = sorted({str(b) for v in blocks.values() for b in v.to_numpy()})
     for target in shares[target_col].unique():
         hit = {s: items[(s, target)] for s in set_order}
         where = {s: blocks[(s, target)] for s in set_order}
@@ -114,8 +113,8 @@ def tests(shares, items, blocks, set_order, target_col):
                     comparison = f'{a} vs {b}'
                 va, vb = hit[first].loc[keep_a], hit[second].loc[keep_b]
                 ba, bb = where[first].loc[keep_a], where[second].loc[keep_b]
-                spread = difference_columns(count_blocks(list(ba.astype(str)), va.to_numpy()),
-                                            count_blocks(list(bb.astype(str)), vb.to_numpy()), universe)
+                spread = difference_columns('share_difference', ba.astype(str), va.to_numpy(), bb.astype(str),
+                                            vb.to_numpy())
                 a_in, a_out = int(va.sum()), int((~va).sum())
                 b_in, b_out = int(vb.sum()), int((~vb).sum())
                 if min(a_in + a_out, b_in + b_out) == 0:
