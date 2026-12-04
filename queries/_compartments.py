@@ -23,7 +23,7 @@ import math
 import statistics
 from pathlib import Path
 
-from hicrun import blocks as hicblocks, page as hicpage, result as hicresult
+from hicrun import blocks as hicblocks, page as hicpage
 
 _corner_spec = importlib.util.spec_from_file_location(
     'hicrun_asset_corner', Path(__file__).resolve().parents[1] / 'recipes' / '_corner.py')
@@ -34,7 +34,6 @@ SECTIONS = ('switching', 'segregation', 'parts')   # the page sections readings_
 # e1_concordance's validity gates, by their object (the measure's declared problems): the samples are in its items
 COLLAPSED = 'samples whose E1 shares little with the reference'
 AT_CHANCE = 'samples switching at chance on split halves'
-OWN_CORNERS = 'corners chosen on the map they are read on'
 # the queries that read each map's saddle strength on its own E1: every compared map is split in halves, so the
 # corners chosen on the map read are set against corners chosen on the other half of its reads (corners_records)
 OWN_STRENGTH = ('compartment_segregation', 'compartment_comparison')
@@ -299,8 +298,8 @@ def compare_all(hic, ds, rows, metrics, ref, cond, others, ok, strata):
 def compare_strength(hic, ds, step, s, strata, label):
     """The CompareResult (or the error text) of one compartment_strength step's product on the log2 scale, the
     condition and the other conditions against the reference. compare runs the same design on the two side factors the
-    measure declares as forks of the product and reports a side whose change runs against it (A and B moving in
-    opposite directions); the page reads that report (side_forks) and the sides' changes (side_effects)."""
+    measure declares beside the product; the page writes the sides' changes (side_effects) and, where they move
+    opposite ways, says so in the product's row."""
     have = {r['sample'] for r in step.values() if _f(r.get('strength_product')) is not None}
     conds = [s['cond']] + [c for c in s['others'] if any(x.condition == c and x.name in have for x in s['ok'])]
     try:
@@ -314,13 +313,6 @@ def side_effects(c, cond):
     """(A side, B side) change of the condition from a compare_strength result, None where not compared."""
     beside = getattr(c, 'beside', None) or {}
     return tuple(_f(_prim(beside.get(side), cond).get('effect')) for side in SIDES)
-
-
-def side_forks(c, step):
-    """The open forks of a compare_strength result whose reading is a side factor: compare found a side whose change
-    runs against the product's (opposite signs, or a change under one only), as the forks of a step are read."""
-    return [hicpage.fork_of_problem([(p, f'step {step} (compare)')]) for p in getattr(c, 'problems', None) or []
-            if p['kind'] == 'depends on choice' and (p.get('fork') or {}).get('reading') in SIDES]
 
 
 def strata_of(params):
@@ -366,31 +358,6 @@ def _yardstick(c, cond):
     """compare's yardstick of the condition's contrast (CompareResult.yardstick), or None."""
     ys = getattr(c, 'yardstick', None) or {}
     return next((y for k, y in ys.items() if k.startswith(cond + ' vs')), None)
-
-
-def _apart(c, cond):
-    """Whether this call's spread sets the effect apart from 0 (hicresult.separated over the comparison's rows)."""
-    if c is None or isinstance(c, str):
-        return None
-    return hicresult.separated(_prim(c, cond), 'effect', None, getattr(c, 'rows', ()))
-
-
-def _change_word(c, cond):
-    """The conclusion one comparison gives: 'up' / 'down' where this call's spread sets it apart from 0, 'not apart
-    from 0' where it does not, the sign alone ('up, no spread') where the call gives no spread."""
-    e = _f(_prim(c, cond).get('effect'))
-    if e is None or e == 0:
-        return ''
-    sep = _apart(c, cond)
-    word = 'up' if e > 0 else 'down'
-    return word if sep is True else 'not apart from 0' if sep is False else f'{word}, no spread'
-
-
-def _outside(c, cond, value):
-    """Whether `value` lies outside the reading's interval over the units (ci_low to ci_high); None without one."""
-    r = _prim(c, cond)
-    lo, hi = _f(r.get('ci_low')), _f(r.get('ci_high'))
-    return None if lo is None or hi is None or value is None else (value < lo or value > hi)
 
 
 def subject_text(ds, params, ref, cond):
@@ -451,19 +418,18 @@ def direction_records(s, section):
         return [], []
     table = 'consensus_switches.tsv of e1_concordance'
     main, main_side = direction_text(row, 'mean')
-    R = [hicpage.reading('switch direction (A->B / B->A)', main, section=section, table=table)]
+    R = [hicpage.reading('switch direction (A->B / B->A)', main, section=section, table=table,
+                         key='switching:direction', conclusion=main_side or '')]
     cut = _f(row['threshold_large'])
     if cut is None:
         return R, []
     large, large_side = direction_text(row, 'large')
     what = (f'|delta E1| over {cut:.3g} ({_fmt(row["threshold_large_sd_reference"], 2)} sd of the {s["ref"]} mean, '
             f'{_fmt(row["threshold_large_sd_delta"], 2)} sd of delta)')
-    R.append(hicpage.reading('switch direction, large changes', large, what, section=section, table=table))
-    if not main_side or not large_side or main_side == large_side:
-        return R, []
-    return R, [hicpage.fork('every sign change of the condition means, or the large changes', 'switch direction',
-                            [('every sign change', main, main_side), (f'large changes ({what})', large, large_side)],
-                            status='open', section=section, key='switching:large changes',
+    R.append(hicpage.reading('switch direction, large changes', large, what, section=section, table=table,
+                             key='switching:direction large', conclusion=large_side or ''))
+    return R, [hicpage.fork('every sign change of the condition means, or the large changes',
+                            ['switching:direction', 'switching:direction large'], key='switching:large changes',
                             choose_by='small sign changes near E1 0 can lean one way from a drift every replicate '
                                       'shares; a magnitude cut removes it, and its cut is data-relative, no general '
                                       'unit')]
@@ -702,14 +668,15 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     collapsed = all_collapsed(s)
     R, F = [], []
 
-    def add(label, value, against='', note='', table=''):
+    def add(label, value, basis='', note='', table='', key=None):
         if value not in (None, ''):
-            R.append(hicpage.reading(label, value, against, section=sec, note=note, table=table))
+            R.append(hicpage.reading(label, value, basis, section=sec, note=note, table=table,
+                                     key=f'segregation:{key}' if key else None))
 
-    def row(key, label, note=''):
-        c = comparisons.get(key)
+    def row(step, label, note='', key=None):
+        c = comparisons.get(step)
         if c is not None and not isinstance(c, str):
-            add(label, _diff(c, cond), _p(c, cond), note=note)
+            add(label, _diff(c, cond), _p(c, cond), note=note, key=key)
     chosen = str(params.get('class_set') or 'both')
     labels = {'own': 'own E1 classes', 'pooled': 'pooled-map classes', 'reference': f'fixed {ref} classes'}
     keys = {'own': 'strength_own', 'pooled': 'strength_pooled', 'reference': 'strength_baseline'}
@@ -720,15 +687,19 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     if c is not None and not isinstance(c, str):
         ea, eb = side_effects(c, cond)
         sides = f' (A {_signed(ea)}, B {_signed(eb)})' if ea is not None and eb is not None else ''
-        add(f'saddle strength, {labels[primary]} (log2 change)', _diff(c, cond) + sides, _p(c, cond))
-        F += side_forks(c, main_key)
+        # D06: the product is the reading; its two sides are printed with it, and where they move opposite ways (one
+        # up, one down) the row says so: a fact of this call, not a fork
+        apart = ea is not None and eb is not None and ea * eb < 0
+        add(f'saddle strength, {labels[primary]} (log2 change)', _diff(c, cond) + sides,
+            '; '.join(x for x in (_p(c, cond), 'A and B sides move opposite ways' if apart else '') if x),
+            key=primary)
     other_key = keys[beside]
     if _sign(c, cond) and _sign(comparisons.get(other_key), cond) not in (None, _sign(c, cond)):
         other_note = 'opposite direction on this class set'
     else:
         other_note = ''
-    row(other_key, f'saddle strength, {labels[beside]} (log2 change)', note=other_note)
-    row('strength_heldout', 'saddle strength, own E1 held out (log2 change)')
+    row(other_key, f'saddle strength, {labels[beside]} (log2 change)', note=other_note, key=beside)
+    row('strength_heldout', 'saddle strength, own E1 held out (log2 change)', key='heldout')
     if ratio and not collapsed:
         depth_note = ('The shallower condition can have inflated in-sample strength on its own E1. '
                       'Compare at equal depth with depth_draws=1, or read fixed classes.' if ratio >= 4 else '')
@@ -760,10 +731,9 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     if len(fit) >= 2:
         add(f'fit of the {ref} classes: r of E1 with the {ref} baseline', '; '.join(f'{c} {v}' for c, v in fit.items()),
             f'{ref} maps are members of the baseline', table='agreement.tsv of e1_concordance')
-    G = []
     if not collapsed:
-        G, F = corners_records(s, comparisons, sec, G, F)
-    return R, F, G, sec, columns
+        F += corners_records(s, comparisons, sec, R)
+    return R, F, sec, columns
 
 
 def _sign(c, cond):
@@ -825,42 +795,37 @@ def heldout_evidence(s):
     return ('up' if lo > 0 else 'down' if hi < 0 else None), why
 
 
-def corners_records(s, comparisons, sec, G, F):
-    """(gates, forks) of the corners chosen on the map read. Corners chosen on the reads they are then read on carry
-    those reads' noise (the in-sample reading I runs high); corners chosen on the other half of the reads (held-out, H)
-    are diluted by the half's own noise (H runs low): the change lies between them. Own E1 and H changes of one sign
-    agree. Of opposite sign the own direction is vetoed (a design gate), and the held-out direction stands only on its
-    own evidence (heldout_evidence); without it the change is read as no difference. I, from the same half as H, is
-    listed beside: the same-depth check that the sign turns with the selection, not with depth."""
-    cond, ref = s['cond'], s['ref']
+def corners_records(s, comparisons, sec, R):
+    """The settled fork of the corners chosen on the map read (appended to R: the in-sample row it names). Corners
+    chosen on the reads they are then read on carry those reads' noise (the in-sample reading I runs high); corners
+    chosen on the other half of the reads (held-out, H) are diluted by the half's own noise (H runs low): the change
+    lies between them. Own E1 and H changes of one sign agree: no fork. Of opposite sign the own direction is not read,
+    and the held-out direction stands only on its own evidence (heldout_evidence); without it the change is read as no
+    difference. I, from the same half as H, is listed beside: the same-depth check that the sign turns with the
+    selection, not with depth."""
+    cond = s['cond']
     own, held, ins = (comparisons.get(k) for k in ('strength_own', 'strength_heldout', 'strength_insample'))
     if isinstance(own, (str, type(None))) or isinstance(held, (str, type(None))):
-        return G, F
+        return []
     so, sh = _sign(own, cond), _sign(held, cond)
-    branches = [('own', _diff(own, cond), so or ''),
-                ('in-sample half', _diff(ins, cond) if not isinstance(ins, (str, type(None))) else 'not compared'),
-                ('held-out', _diff(held, cond), sh or '')]
-    kw = dict(section=sec, key='segregation:corners chosen')
-    by, changes = 'corners chosen on the map read, or on the other half of its reads', 'sign of the change'
     if so == sh or not so or not sh:
-        return G, F
+        return []
+    keys = ['segregation:own', 'segregation:heldout']
+    if not isinstance(ins, (str, type(None))):
+        R.append(hicpage.reading('saddle strength, corners chosen and read on one half (log2 change)',
+                                 _diff(ins, cond), _p(ins, cond), section=sec, key='segregation:insample'))
+        keys.insert(1, 'segregation:insample')
+    by = 'corners chosen on the map read, or on the other half of its reads'
     found, evidence = heldout_evidence(s)
     if found == sh:
-        F.append(hicpage.fork(by, changes, branches, status='settled', chosen='held-out',
-                              why=f'own E1 and held-out corners give opposite signs; {evidence}', **kw))
-    else:
-        branches.append(('no difference', 'own and held-out of opposite sign, the held-out direction without evidence',
-                         'no difference'))
-        F.append(hicpage.fork(by, changes, branches, status='settled', chosen='no difference',
-                              why=f'own E1 and held-out corners give opposite signs and the held-out direction has no '
-                                  f'evidence of its own ({evidence}): the change lies between the held-out (diluted) '
-                                  'and the in-sample (selected) reading, which hold 0 between them', **kw))
-    G.append(hicpage.gate('design', OWN_CORNERS,
-                          f'{cond} minus {ref} saddle strength on own E1 {_diff(own, cond)}, with corners chosen on the '
-                          f'other half of the reads {_diff(held, cond)}: opposite signs',
-                          'the own-E1 direction is the corners following each map\'s own noise, not read',
-                          'read {F:segregation:corners chosen}', measure='compartment_strength'))
-    return G, F
+        return [hicpage.fork(by, keys, status='settled', chosen=f'held-out ({sh})', key='segregation:corners chosen',
+                             why=f'own E1 and held-out corners give opposite signs, so the own-E1 direction (the '
+                                 f'corners following each map\'s own noise) is not read; {evidence}')]
+    return [hicpage.fork(by, keys, status='settled', chosen='no difference', key='segregation:corners chosen',
+                         why=f'own E1 and held-out corners give opposite signs, so the own-E1 direction (the corners '
+                             f'following each map\'s own noise) is not read, and the held-out direction has no '
+                             f'evidence of its own ({evidence}): the change lies between the held-out (diluted) and the '
+                             'in-sample (selected) reading, which hold 0 between them')]
 
 
 def segregation_steps(hic, ds, s, params, query):
@@ -1024,10 +989,9 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
         R, first = switching_records(s, rows, comparisons, fixed=fixed if not isinstance(fixed, str) else None)
         readings += R
     if segregation:
-        R, F, G, sec, cols = segregation_records(s, rows, comparisons, params, s.get('draws', 0), s.get('ratio'))
+        R, F, sec, cols = segregation_records(s, rows, comparisons, params, s.get('draws', 0), s.get('ratio'))
         readings += R
         forks += F
-        gates += G
         columns.update(cols)
         first = first or sec
     gate = no_switch_gate(s)
@@ -1040,11 +1004,13 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
     elif (structure := structure_reading(s, first)) is not None:
         readings.append(structure)
     steps = getattr(s.get('e1'), 'jobs', None) or {}
+    # K1: a region whose axis the two-block rule replaced is a fact of the page (this row); one where the rule fired and
+    # no replacement was made is compartment_eigenvector's validity gate (regions_two_block_kept), not repeated here
     actions = [(sample, row) for sample, job in steps.items()
                for path in [getattr(job, 'tables', {}).get('axes')] if path and Path(path).is_file()
-               for row in _read(path) if row.get('two_block_action')]
+               for row in _read(path) if str(row.get('two_block_action') or '').startswith('replaced')]
     if actions:
-        readings.append(hicpage.reading('autosomal two-block axes',
+        readings.append(hicpage.reading('autosomal axes replaced by the two-block rule',
                                        '; '.join(f'{sample} {r["region"]}: {r["two_block_action"]}' for sample, r in actions),
                                        section=first, table='axes.tsv of compartment_eigenvector'))
     R, _ = others_records(s)
@@ -1058,7 +1024,7 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
     return hic.QueryResult(name, folder, results, gates=gates, readings=readings, forks=forks,
                            design=design_text(rows, comparisons, s['ref'], s['cond'], keys),
                            subject=subject_text(ds, params, s['ref'], s['cond']), columns=columns, more=list(more),
-                           detail='\n'.join(detail), compared=(s['ref'], s['cond']))
+                           detail='\n'.join(detail))
 
 
 def steps_of(s):

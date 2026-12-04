@@ -1,7 +1,10 @@
 """subcompartment_profile: the verified composition (see subcompartment_profile.yaml). Host-side Python only: every
-number comes from a measure's recipe in its image; this file binds them and writes REPORT.md."""
+number comes from a measure's recipe in its image; this file binds them and gives the page as records (hicrun.page):
+per sample its fit and its classes by size and side; the profile tables are the report's detail."""
 import csv
 import math
+
+from hicrun import page as hicpage
 
 
 def _read(path):
@@ -70,9 +73,15 @@ def run(hic, ds, params, folder):
         results[prefix] = local_states
         results.update({f'{prefix}_{key}': value
                         for key, value in _profiles(hic, ds, params, samples, local_states).items()})
-    answer = _answer(params, results, samples, local)
-    _report(params, folder, results, samples, local, answer)
-    return hic.QueryResult('subcompartment_profile', folder, results, answer='\n'.join(answer))
+    return hic.QueryResult('subcompartment_profile', folder, results, gates=[],
+                           readings=_readings(params, results, samples, local),
+                           design='bins are the units of the signal, interval and expression tests and are not '
+                                  'independent: read the ratios, auc and rho for size. The classes are not named (A1, '
+                                  'A2, B1 ...): the profile tables in REPORT.md are for naming them',
+                           subject=f'{len(samples)} sample' + ('s' if len(samples) != 1 else '')
+                                   + f', {res} bp, k = {params["n_states"]}, weight {params["weight"]}',
+                           columns={_section(s): ('value', 'basis or table') for s in samples},
+                           detail=_detail(params, results, samples, local))
 
 
 def _cutoff(params):
@@ -81,45 +90,41 @@ def _cutoff(params):
     return {} if value is None or float(value) == 0.3 else {'missing_cutoff': float(value)}
 
 
-def _answer(params, results, samples, local):
-    """The result answer block: for each sample the fit (call) and its classes by size and A/B side (subclasses), and the
-    qualifiers the fit itself gives (the share of bins each fit kept, odd-even pairs that are not mutual best). Naming
-    the classes is a reading of the profile tables in the query report, not part of the block."""
-    L = ['## For your answer', '',
-         'Bins are the units of the signal, interval and expression tests and are not independent: read the ratios, auc '
-         'and rho for size. The classes are not named (A1, A2, B1 ...): the profile tables in the query report are for '
-         'naming them.', '']
+def _section(sample):
+    return f'{sample.name}: classes of trans contacts'
+
+
+def _readings(params, results, samples, local):
+    """Per sample: the fit (k, bins classified), the share each fit kept, convergence, and the classes by size and A/B
+    side. Whether odd and even classes pair one to one is subcompartment_states' own gate."""
+    R = []
+    cut = params.get('missing_cutoff')
+    cut = 0.3 if cut is None else float(cut)
     for sample in samples:
         job = results['states'].jobs[sample.name]
         summary = _read(job.tables['summary'])[0]
         classes = _read(job.tables['classes'])
-        L.append(f'**call** ({sample.name}): k = {summary["n_states"]} classes from trans contacts, '
-                 f'{summary["bins_classified"]} bins classified ({_fmt(summary["fraction_retained"])} of the chosen '
-                 'bins).')
-        cut = params.get('missing_cutoff')
-        cut = 0.3 if cut is None else float(cut)
+        sec = _section(sample)
+        add = lambda label, value, basis='', note='', table='': R.append(hicpage.reading(
+            label, value, basis, section=sec, note=note, table=table))
+        add('fit', f'k = {summary["n_states"]} classes, {summary["bins_classified"]} bins classified '
+                   f'({_fmt(summary["fraction_retained"])} of the chosen bins)', 'classes.tsv', table='classes.tsv')
         sides = '; '.join(f'{fit} fit {_fmt(summary.get(f"fraction_retained_{fit}"))}' for fit in ('odd', 'even')
                           if summary.get(f'fraction_retained_{fit}') not in (None, ''))
-        L.append(f'- Kept after the missing-contact cutoff {_fmt(cut)} on the weighted columns: {sides} (Rao et al. '
-                 '2014\'s own input keeps about 0.90). The other bins get no class; sparse rows are mostly '
-                 'late-replicating, lamina-associated ones, so the classes and every profile below are of the bins '
-                 'kept (per chromosome: retention.tsv).')
-        k = str(summary['n_states'])
+        if sides:
+            add(f'bins kept after the missing-contact cutoff {_fmt(cut)}', sides,
+                "Rao et al. 2014's own input keeps about 0.90",
+                note='The other bins get no class; sparse rows are mostly late-replicating, lamina-associated ones, so '
+                     'the classes and every profile are of the bins kept.', table='retention.tsv')
         if str(summary.get('all_selected_converged')) == 'False':
-            L.append('- A selected fit did not converge (fits.tsv, converged).')
-        if summary.get('mutual_best_pairs') not in (None, '', k):
-            L.append(f'- {summary["mutual_best_pairs"]} of {summary["n_states"]} odd-even class pairs are mutual best '
-                     'partners (matching.tsv names the others).')
-        L.append(f'**subclasses** ({sample.name}): ' + '; '.join(
-            f"{c['class']} {_fmt(float(c['n_bases']) / 1e6, 4)} Mb, {c['side'] or c['side_status']}" for c in classes)
-                 + '.')
-        L.append('')
-    if local:
-        L.append(f'Local fits ({", ".join(local)}) are in the query report.')
-    else:
-        L.append('Not run: local fits of single autosomes (local_chromosomes=[...]).')
-    L.append('')
-    return L
+            add('selected fits converged', 'no: a selected fit did not converge', 'fits.tsv converged',
+                table='fits.tsv')
+        add('classes by size and side', '; '.join(
+            f"{c['class']} {_fmt(float(c['n_bases']) / 1e6, 4)} Mb, {c['side'] or c['side_status']}" for c in classes),
+            'side from the sample\'s E1', table='classes.tsv')
+        if local:
+            add('local fits', ', '.join(local), 'profile tables in REPORT.md')
+    return R
 
 
 def _profiles(hic, ds, params, samples, states):
@@ -139,8 +144,9 @@ def _profiles(hic, ds, params, samples, states):
     return results
 
 
-def _report(params, folder, results, samples, local, answer=()):
-    L = ['# Subcompartment profile', '', *answer,
+def _detail(params, results, samples, local):
+    """The report's detail: per sample the profile tables of its classes (and of each local fit)."""
+    L = ['## Profiles', '',
          f'Samples: {", ".join(s.name for s in samples)}; {params["resolution"]} bp; k = {params["n_states"]}; '
          f'weight {params["weight"]}.', '',
          'Classes are clusters of trans contact profiles (Gaussian HMM, odd and even autosomes fitted against each '
@@ -150,16 +156,16 @@ def _report(params, folder, results, samples, local, answer=()):
     if not local:
         L += ['Set `local_chromosomes` to fit any selected autosome separately and profile its local classes.', '']
     for sample in samples:
-        L += [f'## {sample.name}', '', '### Genome-wide classes', '']
+        L += [f'### {sample.name}', '', '#### Genome-wide classes', '']
         L += _profile_lines(params, results, sample.name, results['states'].jobs[sample.name])
         for chrom in local:
             prefix = f'local_{chrom}'
-            L += [f'### Local classes on {chrom}', '',
+            L += [f'#### Local classes on {chrom}', '',
                   'This fit uses contacts with the other autosomes and labels its own classes S1, S2, and so on.', '']
             profiles = {key: results[f'{prefix}_{key}'] for key in ('signals', 'annotations', 'expression')
                         if f'{prefix}_{key}' in results}
             L += _profile_lines(params, profiles, sample.name, results[prefix].jobs[sample.name], paired=False)
-    (folder / 'REPORT.md').write_text('\n'.join(L) + '\n')
+    return '\n'.join(L)
 
 
 def _profile_lines(params, results, sample, job, paired=True):
@@ -180,7 +186,7 @@ def _profile_lines(params, results, sample, job, paired=True):
         rows = _read(results['signals'].jobs[sample].tables['tests'])
         names = list(dict.fromkeys(r['signal'] for r in rows))
         cls = [c['class'] for c in classes]
-        L += ['', '#### Signals: class median over the median of all classified bins (difference for signed tracks); '
+        L += ['', '##### Signals: class median over the median of all classified bins (difference for signed tracks); '
               '[auc vs the rest]', '', '| signal | ' + ' | '.join(cls) + ' |', '|---|' + '---|' * len(cls)]
         by = {(r['signal'], r['class_a']): r for r in rows}
         for n in names:
@@ -193,14 +199,14 @@ def _profile_lines(params, results, sample, job, paired=True):
             L.append(f'| {n} | ' + ' | '.join(cells) + ' |')
     if 'annotations' in results:
         rows = _read(results['annotations'].jobs[sample].tables['overlap'])
-        L += ['', '#### Interval sets: covered bases over the class share (ChromHMM fold) and over random placements',
+        L += ['', '##### Interval sets: covered bases over the class share (ChromHMM fold) and over random placements',
               '', '| annotation | class | covered Mb | fold vs share | fold vs random | q |', '|---|---|---|---|---|---|']
         for r in rows:
             L.append(f"| {r['annotation']} | {r['class']} | {_fmt(float(r['covered_bp']) / 1e6, 4)} | "
                      f"{_fmt(r['fold_share'])} | {_fmt(r['fold_null'])} | {_fmt(r['q'], 2)} |")
     if 'expression' in results:
         rows = _read(results['expression'].jobs[sample].tables['tests'])
-        L += ['', f'#### Expression ({params["value_column"]}) of the class\'s genes against all other classified genes',
+        L += ['', f'##### Expression ({params["value_column"]}) of the class\'s genes against all other classified genes',
               '', 'Two units: per gene (a typical gene of the class) and per bin (the summed values of a bin\'s genes: '
               'gene density times value per gene, a total of transcription only for a linear expression value).', '',
               '| class | genes | median | median of the rest | auc per gene | auc per bin | genes per bin (class / rest) |',

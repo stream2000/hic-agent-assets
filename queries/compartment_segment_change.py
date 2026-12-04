@@ -1,11 +1,13 @@
 """compartment_segment_change: the verified composition (see compartment_segment_change.yaml). Host-side Python only:
 every number comes from a measure's recipe in its image or from compare; this file binds them, averages the two folds
-per sample and writes REPORT.md."""
+per sample and gives the page as records (hicrun.page)."""
 import csv
 import dataclasses
 import math
 from itertools import product
 import statistics
+
+from hicrun import page as hicpage
 
 PARTS = ('A_centre', 'A_edge', 'B_centre', 'B_edge')
 VALUES = PARTS + ('A_centre_minus_edge', 'B_centre_minus_edge')
@@ -303,15 +305,18 @@ def run(hic, ds, params, folder):
                   'main']
         _write(folder / 'across.tsv', list(effects.values()) or [{}], fields)
     results['comparisons'] = comparisons
-    forks = []
-    answer = _answer(rows, [c for c in cover if (c['pieces'], c['min_bins']) == main_cut], comparisons, ref,
-                     cond, forks, settings, effects)
-    _report(params, folder, answer, rows)
-    return hic.QueryResult('compartment_segment_change', folder, results, answer='\n'.join(answer),
-                           problems=[hic.problem(measure='compartment_segment_change', **f) for f in forks])
+    readings, forks, columns = _records(rows, [c for c in cover if (c['pieces'], c['min_bins']) == main_cut],
+                                        comparisons, ref, cond, settings, effects)
+    by_condition = {c: len({r['sample'] for r in rows if r['condition'] == c}) for c in (ref, cond)}
+    return hic.QueryResult('compartment_segment_change', folder, results, gates=[], readings=readings, forks=forks,
+                           design=f'{ref} {by_condition[ref]} and {cond} {by_condition[cond]} libraries with both '
+                                  'folds; condition tests over registered biological units',
+                           subject=f'{cond} vs {ref}, pieces {main_cut[0]}, min_bins {main_cut[1]}', columns=columns,
+                           more=[('across.tsv', 'both weightings and every compared cut')] if settings[1:] else [],
+                           detail=_detail(rows))
 
 
-# ---------------------------------------------------------------------------------------------------- answer block
+# ---------------------------------------------------------------------------------------------------- records
 def _prim(c, cond):
     if c is None or isinstance(c, str):
         return {}
@@ -337,74 +342,82 @@ def _direction(row):
     return 1 if lo > 0 and effect > 0 else -1 if hi < 0 and effect < 0 else None
 
 
-def _effect_text(row):
-    effect = _signed(row.get('effect'))
-    if not effect:
-        return 'unavailable'
-    lo, hi = (_signed(row.get(f'sample_difference_{end}')) for end in ('low', 'high'))
-    interval = f' [{lo}, {hi}]' if lo and hi else ''
-    return effect + interval + ('' if _direction(row) else ' (direction unresolved)')
+# the reading rules a centre-edge change is read under besides the main one (per segment, E1, the main cut): what the
+# choice turns on
+CHOOSE_BY = {
+    'weighting': 'per segment counts each segment once (the many short ones near A/B crossings), per base weighs the '
+                 'few long ones: give the one the question means',
+    'track': 'E1 reads each half\'s own axis, the contact preference the contacts to A over B on the other half\'s '
+             'classes: which one the question means is not settled by the data',
+    'cut': 'how a segment is cut into centre and edges, and how short a run still counts (pieces, min_bins): set the '
+           'cut the question names'}
 
 
-def _choice_text(row):
-    return (f'{row["track"]}, {row["weighting"]}, pieces {row["pieces"]}, min_bins {row["min_bins"]} '
-            f'{_effect_text(row)}')
+def _alternatives(key, settings):
+    """[(key of the other reading, choice, label suffix)] of a main reading (per segment, the main cut): per base, the
+    contact preference (from E1), and each other cut."""
+    pieces, min_bins, track, scope, weight, value = key
+    out = [((pieces, min_bins, track, scope, 'bp', value), 'weighting', 'per base')] if weight == 'segment' else []
+    if track == 'E1' and weight == 'segment':
+        out.append(((pieces, min_bins, 'contact', scope, weight, value), 'track', None))
+    out += [((*cut, track, scope, weight, value), 'cut', f'pieces {cut[0]}, min_bins {cut[1]}') for cut in settings[1:]]
+    return out
 
 
-def _direction_forks(effects, settings):
-    """One comparison rule for tracks, weights and cuts, within the same scope and value."""
+def _records(rows, cover, comparisons, ref, cond, settings, effects):
+    """(readings, forks, columns): the held-out whole classes, the segments read, and per scope the centre-edge change of
+    each part on E1 and on the contact preference (per segment, the main cut), each with the range of its sample
+    differences and its direction where that range leaves out 0. A reading under another rule (per base, the contact
+    preference, another cut) whose direction is the opposite one stands beside it, declared as a fork."""
     main = settings[0]
-    for key, row in effects.items():
-        pieces, min_bins, track, scope, weight, value = key
-        sign = _direction(row)
-        if (pieces, min_bins) != main or sign is None:
-            continue
-        alternatives = [((*main, track, scope, 'bp', value), 'weighting')] if weight == 'segment' else []
-        if track == 'E1' and weight == 'segment':
-            alternatives.append(((*main, 'contact', scope, weight, value), 'track'))
-        alternatives += [((*cut, track, scope, weight, value), 'cut') for cut in settings[1:]]
-        for other_key, choice in alternatives:
-            other = effects.get(other_key, {})
-            if _direction(other) == -sign:
-                yield dict(kind='depends on choice', object=f'{scope}: {value.replace("_", " ")} by {choice}',
-                           text=f'{_choice_text(row)}; {_choice_text(other)}.',
-                           means='sample-difference ranges exclude zero in opposite directions',
-                           action=f'report both readings with their {choice}', unit='readings', items=[value])
-
-
-def _answer(rows, cover, comparisons, ref, cond, forks, settings, effects):
-    """Present per-segment readings and direct readers to the tables for other quantities."""
-    main = settings[0]
-    by_condition = {c: len({r['sample'] for r in rows if r['condition'] == c}) for c in (ref, cond)}
-    L = ['## For your answer', '', f'Libraries with both folds: {ref} {by_condition[ref]}, {cond} {by_condition[cond]}. '
-         'Condition tests use registered biological units.', '']
-    if any(not isinstance(comparisons.get(('whole', v)), (str, type(None))) for v, _, _ in WHOLE):
-        L += ['**whole_class**',
-              '- Held-out whole classes: ' + ', '.join(
-                  f'{say} {_reading_turned(comparisons.get(("whole", v)), cond, sign)}' for v, say, sign in WHOLE) + '.', '']
+    R, F, columns = [], [], {}
+    sec = f'whole_class (held-out whole classes, {cond} minus {ref})'
+    for v, say, sign in WHOLE:
+        c = comparisons.get(('whole', v))
+        if not isinstance(c, (str, type(None))):
+            R.append(hicpage.reading(say, _reading_turned(c, cond, sign), section=sec, table='whole_class.tsv'))
     folds = {}
     for c in cover:
         folds.setdefault((c['class'], c['scope']), []).append(f'{c["segments_read"]} of {c["segments"]}')
-    L += ['**segments**',
-          f'- Centres and both edges supported in every library (pieces {main[0]}, min_bins {main[1]}): '
-          + '; '.join(f'{cls} {scope} ' + ', '.join(v) + ' segments (fold 1, fold 2)'
-                      for (cls, scope), v in sorted(folds.items())) + '.', '',
-          f'**centre_edge** ({cond} minus {ref}, per segment)']
-    for scope, track in product(sorted({r['scope'] for r in rows}), TRACKS):
-        values = {v: effects.get((*main, track, scope, 'segment', v), {}) for v in VALUES}
-        if any(values.values()):
-            L.append(f'- {scope}, {TRACK_LABELS[track]}: ' + '; '.join(
-                f'{v.replace("_", " ")} {_effect_text(values[v])}' for v in VALUES) + '.')
-    forks.extend(_direction_forks(effects, settings))
-    L.append('- Both weightings and the same-class and opposite-class contact terms are in values.tsv.')
-    if settings[1:]:
-        L.append('- Both weightings and all compared cuts are in across.tsv. Fold coverage is in segments_read.tsv.')
-    return L
+    sec = f'segments (centre and both edges read in every library; pieces {main[0]}, min_bins {main[1]})'
+    for (cls, scope), v in sorted(folds.items()):
+        R.append(hicpage.reading(f'{cls} {scope}', ', '.join(v) + ' segments (fold 1, fold 2)', section=sec,
+                                 table='segments_read.tsv'))
+    keys = {}
+
+    def add(key, label, section):
+        row = effects.get(key) or {}
+        if not row or key in keys:
+            return keys.get(key)
+        d = _direction(row)
+        k = 'centre_edge:' + ':'.join(map(str, key))
+        lo, hi = (_signed(row.get(f'sample_difference_{end}')) for end in ('low', 'high'))
+        R.append(hicpage.reading(label, _signed(row.get('effect')) or 'unavailable', f'[{lo}, {hi}]' if lo and hi else '',
+                                 section=section, key=k, conclusion={1: 'up', -1: 'down'}.get(d, ''),
+                                 table='across.tsv' if key[:2] != main or key[4] != 'segment' else 'values.tsv'))
+        keys[key] = k
+        return k
+    for scope in sorted({r['scope'] for r in rows}):
+        sec = f'centre_edge, {scope} ({cond} minus {ref}, per segment)'
+        columns[sec] = (f'{cond} minus {ref}', 'range of the sample differences (each condition library minus each '
+                                               'reference library)')
+        for track, v in product(TRACKS, VALUES):
+            key = (*main, track, scope, 'segment', v)
+            k = add(key, f'{TRACK_LABELS[track]}: {v.replace("_", " ")}', sec)
+            if k is None or not _direction(effects[key]):
+                continue
+            for other, choice, suffix in _alternatives(key, settings):
+                if _direction(effects.get(other) or {}) != -_direction(effects[key]):
+                    continue
+                label = (f'{TRACK_LABELS[other[2]]}: {v.replace("_", " ")}' + (f', {suffix}' if suffix else ''))
+                k2 = add(other, label, sec)
+                F.append(hicpage.fork(f'{v.replace("_", " ")} by {choice}', [k, k2], choose_by=CHOOSE_BY[choice],
+                                      key=f'fork:{scope}:{v}:{choice}:{":".join(map(str, other))}'))
+    return R, F, columns
 
 
-def _report(params, folder, answer, rows):
-    L = [f'# Compartment segments, centre against edge: {params["condition"]} vs {params["reference"]}', '', *answer, '',
-         '## Per sample (both folds averaged; values.tsv)', '',
+def _detail(rows):
+    L = ['## Per sample (both folds averaged; values.tsv)', '',
          '| track | scope | weighting | sample | condition | ' + ' | '.join(VALUES) + ' |',
          '|---|---|---|---|---|' + '---|' * len(VALUES)]
     for r in sorted(rows, key=lambda r: (r['track'], r['scope'], r['weighting'], r['condition'], r['sample'])):
@@ -413,4 +426,4 @@ def _report(params, folder, answer, rows):
     L += ['', 'Tables: values.tsv (per sample, the main cut), whole_class.tsv (the whole classes), '
               'per_sample_by_fold.tsv (each fold and cut), segments_read.tsv (segments kept), '
               'tracks_half1.tsv and tracks_half2.tsv (the held-out tracks), half*_<class>_<part>.tsv (the intervals read).']
-    (folder / 'REPORT.md').write_text('\n'.join(L) + '\n')
+    return '\n'.join(L)

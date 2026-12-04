@@ -585,6 +585,16 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     summary['regions_not_checkerboard'] = len(one_sided)
     summary['regions_one_sided'] = len(one_sided)
     summary['regions_two_block'] = sum('two_block_action' in r for r in regions)
+    # K1: where the rule fired and a later vector replaced the axis, a fact (a note); where it fired and nothing replaced
+    # it, the axis kept is the two-block pattern: the count the measure's gate reads
+    replaced = [r for r in regions if str(r.get('two_block_action') or '').startswith('replaced')]
+    summary['regions_two_block_kept'] = summary['regions_two_block'] - len(replaced)
+    summary['regions_two_block_replaced'] = len(replaced)
+    if replaced:
+        notes.append('The two-block rule replaced the axis in ' + ', '.join(
+            f"{r['region']} ({r['two_block_action'].removeprefix('replaced ')})" for r in replaced[:12])
+                     + (f' and {len(replaced) - 12} more' if len(replaced) > 12 else '')
+                     + ': the first vector fit two blocks and a later one follows GC more closely (axes.tsv).')
     summary['one_sided_share_min'] = float(min(r['minority_share'] for r in one_sided)) if one_sided else np.nan
     fits = [r for r in regions if r.get('step_r2') is not None]
     top = max(fits, key=lambda r: r['step_r2']) if fits else None
