@@ -53,6 +53,7 @@ problems:
     table: axes.tsv
 summary: {table: summary, columns: [bins_with_E1, A_fraction, regions_weak, median_gc_rho, regions_opposite_on_check_track, regions_unoriented, regions_with_axis, regions_not_checkerboard, regions_one_sided, regions_two_block, regions_two_block_kept, regions_two_block_replaced, one_sided_share_min, axis_step_r2_max, axis_step_r2_region, axis_anchor_r_median, axis_anchor_r_min, regions_anchor_fallback]}
 cost: {cores: 2, minutes_per_sample_100kb: 2}
+balanced_trans: ['axis == trans and weight != NONE', 'trans_anchor == True and weight != NONE']   # the genome-wide trans eigenvector (axis=trans or trans_anchor) reads balanced trans contacts
 parameters:
   resolution:
     default: 100000

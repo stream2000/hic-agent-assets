@@ -61,6 +61,7 @@ outputs:
     columns: {chrom1/chrom2: chromosome pair, class_a/class_b: classes, n_pixels: finite pixels, mean_oe: mean O/E (by chromosome_pair only)}
 summary: {table: enrichment, columns: [contact, class_name, enrichment, enrichment_interior, expected_self_share, null_mean, p, within_oe, with_other_oe, enrichment_common_mask, within_oe_common_mask, interior_why_empty]}
 cost: {cores: 1, minutes_per_sample_100kb: 4}
+balanced_trans: ['weight != NONE']   # trans O/E of the class pairs (cooltools trans obs/exp on the weights)
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'as compartment_strength (cooltools saddle on 100 kb maps); class domains of tens of kb want 10-50 kb'}
   chroms: {default: all_nuclear, level: question, source: 'trans contacts need every nuclear chromosome; Y and the mitochondrion left out'}

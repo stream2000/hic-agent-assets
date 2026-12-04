@@ -8,6 +8,7 @@ from itertools import product
 import statistics
 
 from hicrun import page as hicpage
+from hicrun.result import compared_row as _prim   # p only from a primary row
 
 PARTS = ('A_centre', 'A_edge', 'B_centre', 'B_edge')
 VALUES = PARTS + ('A_centre_minus_edge', 'B_centre_minus_edge')
@@ -316,14 +317,6 @@ def run(hic, ds, params, folder):
 
 
 # ---------------------------------------------------------------------------------------------------- records
-def _prim(c, cond):
-    if c is None or isinstance(c, str):
-        return {}
-    rows = [r for r in c.rows if r.get('contrast', '').startswith(cond + ' vs')]
-    prim = [r for r in rows if str(r.get('primary', '')).lower() == 'true']
-    return (prim or rows or [{}])[0]
-
-
 def _reading_turned(c, cond, sign):
     """_reading with the effect's sign turned when sign is -1 (B read so that a larger value is further into B)."""
     r = _prim(c, cond)

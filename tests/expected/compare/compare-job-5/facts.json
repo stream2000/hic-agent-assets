@@ -1,0 +1,30 @@
+{
+ "conditions": [
+  "ko"
+ ],
+ "effect_kind": "difference",
+ "family": "the primary tests of this call (BH)",
+ "reference": "wt",
+ "seconds": 0.04,
+ "units": {
+  "ko": 1,
+  "wt": 1
+ },
+ "within": null,
+ "yardstick": {
+  "ko vs wt": {
+   "effects": {
+    "E1": 0.031,
+    "E2": 0.032
+   },
+   "field": "batch",
+   "larger": 2,
+   "of": 2,
+   "reference": {
+    "E1": 0.149,
+    "E2": 0.167
+   },
+   "spread": 0.018000000000000016
+  }
+ }
+}

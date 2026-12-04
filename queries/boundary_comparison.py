@@ -758,7 +758,7 @@ def _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, 
            f'Layer: {res} bp (resolution={params["resolution"]!r}; shared layers {shared}). Insulation square: {window} bp '
            f'on that grid; every step reads these tracks. Chromosomes: {params["chroms"]} ({len(chroms)}). Callers: '
            f'{params["callers"]}. TADCompare: {params["tadcompare"]}. Equal depth: {params["equal_depth"]}.',
-           *([results['tracks'].params['_depth_line']] if results['tracks'].params.get('_depth_line') else []),
+           *([results['tracks'].depth_line] if results['tracks'].depth_line else []),
            *([_equal_summary(results)] if _equal_summary(results) else []),
            *([f'Other conditions without a map at {res} bp are left out: {", ".join(dropped)}.'] if dropped else []),
            'Time this call took (wall, this machine; steps already run are reused): '
@@ -848,9 +848,8 @@ def _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, 
     for key, res_ in results.items():
         if hasattr(res_, 'errors'):
             facts += [f'{key}: {x}' for x in res_.notes]
-            for line in ('_weights_line',):
-                if res_.params.get(line):
-                    facts.append(f'{key}: {res_.params[line]}')
+            if res_.weights_line:
+                facts.append(f'{key}: {res_.weights_line}')
             for line in res_.params.get('_resolved', []) or []:
                 facts.append(f'{key}: {line}')
     seen = []
