@@ -126,15 +126,15 @@ def partial_row(contrast, design, ref_u, cond_u, kind, p, strata):
     ref_index = {u: i for i, u in enumerate(design['ref_units'])}
     cond_index = {u: i for i, u in enumerate(design['cond_units'])}
     pairs = [(ref_index[a], cond_index[b]) for a, b in design['pairs']]
-    # the same stratification rule as the rest of compare: strata only when at least two strata have both sides;
-    # otherwise one stratum (a batch that coincides with the condition would leave nothing to permute)
-    if len(strata) >= 2:
+    # the strata compare tests in: a unit in a stratum present on one side only cannot be exchanged (with one shared
+    # stratum the units outside it stay where they are); with none, one stratum
+    if strata:
         labels = (list(ref_u.stratum.astype(str)), list(cond_u.stratum.astype(str)))
         one_sided = int((~ref_u.stratum.isin(strata)).sum() + (~cond_u.stratum.isin(strata)).sum())
     else:
         labels, one_sided = ([''] * len(ref_u), [''] * len(cond_u)), 0
     scope = (f"{len(pairs)} registered pairs + {design['unmatched']} unmatched units"
-             + (f" within strata ({', '.join(strata)})" if len(strata) >= 2 else ''))
+             + (f" within strata ({', '.join(strata)})" if strata else ''))
     extra = ({'note': f'{one_sided} units sit in a stratum present on one side only; within it they cannot be exchanged, '
                       'so they do not move the permutation distribution'} if one_sided else {})
     try:
@@ -148,6 +148,41 @@ def partial_row(contrast, design, ref_u, cond_u, kind, p, strata):
         return _row(contrast, scope, 'no test (one unit a side)', res, **extra)
     return _row(contrast, scope, 'restricted permutation: pairs as blocks, unmatched units within stratum', res,
                 n_matched_pairs=len(pairs), n_unmatched_units=design['unmatched'], **extra)
+
+
+def pair_row(contrast, pairs, by_sample, unit_of, kind, units_design, scope_tail='', **extra):
+    """The exact sign-flip on registered pair differences, one per unit: pairs of one unit (two cultures of one donor)
+    are one observation, their sides averaged first (geometric mean for log2_ratio, so the unit's log ratio is the
+    mean of its pairs' log ratios)."""
+    t = np.array([float(by_sample.loc[s, 'value']) for s, _ in pairs])
+    c0 = np.array([float(by_sample.loc[ctl, 'value']) for _, ctl in pairs])
+    d = (np.log2(t) - np.log2(c0)) if kind == 'log2_ratio' else (t - c0)
+    extra = {**extra, 'pair_differences': json.dumps({f'{s}-{ctl}': round(float(x), 6) for (s, ctl), x in zip(pairs, d)})}
+    groups = defaultdict(list)
+    for i, (s, _) in enumerate(pairs):
+        groups[unit_of.get(s, s)].append(i)
+    agg = (lambda x: float(2 ** np.mean(np.log2(x)))) if kind == 'log2_ratio' else (lambda x: float(np.mean(x)))
+    tu = np.array([agg(t[idx]) for idx in groups.values()])
+    cu = np.array([agg(c0[idx]) for idx in groups.values()])
+    merged = {u: [f'{pairs[i][0]}-{pairs[i][1]}' for i in idx] for u, idx in groups.items() if len(idx) > 1}
+    scope = f'{len(pairs)} registered pairs' + (f' in {len(groups)} units' if merged else '') + scope_tail
+    notes_ = []
+    if merged:
+        notes_.append('pairs of one unit averaged before the test: '
+                      + '; '.join(f'{u}: {", ".join(v)}' for u, v in merged.items()))
+    if units_design['kind'] == 'none':
+        notes_.append('pairs are not one-to-one between units (a shared control, or a unit in more than one '
+                      'pair): this row is not primary; the unpaired row is')
+    if notes_:
+        extra['note'] = '; '.join(notes_)
+    du = (np.log2(tu) - np.log2(cu)) if kind == 'log2_ratio' else (tu - cu)
+    try:
+        res = with_parametric(st.sign_flip(tu, cu, effect_kind=kind), differences=du)
+        return _row(contrast, scope, 'exact sign-flip on pair differences (one per unit)', res, **extra)
+    except st.TooSmallForTest as exc:
+        return _row(contrast, scope, 'no test (one unit with a pair)', error=str(exc), **extra,
+                    n_condition=len(groups), effect=float(np.mean(du)),
+                    same_direction=int(np.sum(np.sign(du) == np.sign(np.mean(du)))))
 
 
 def per_unit(frame, kind='difference'):
@@ -518,37 +553,53 @@ def main():
         contrast = f'{cond} vs {ref_name}'
         part = data[data.condition.isin([ref_name, cond])]
         ref_s, cond_s, shared_s, registered = side_strata(part, ref_name, cond)
-        # one shared stratum with units outside it: the comparison inside it is the primary row and the comparison of
-        # all units beside it; no shared stratum while every row has one: the strata separate the conditions
-        one = shared_s[0] if len(shared_s) == 1 and part.stratum.ne(shared_s[0]).any() else None
-        separated = registered and bool(ref_s) and bool(cond_s) and not shared_s
-        if one or separated:
-            batches[contrast] = {'field': field, 'compared': cond, 'reference': ref_s, 'condition': cond_s, 'shared': shared_s,
-                                 'rule': 'one shared' if one else 'separated'}
         cu = contrast_units(part, shared_s, kind)
-        ref_u = cu[cu.condition == ref_name]
-        cond_u = cu[cu.condition == cond]
+        ref_u, cond_u = cu[cu.condition == ref_name], cu[cu.condition == cond]
+        # a unit with libraries in two shared strata is one unit and enters no stratified test: placed in one stratum it
+        # would be placed by the order of the rows, in both it would count a technical repeat as a unit. When every
+        # unit is such a unit the strata are technical (one cell line read with two enzymes): the merged test.
+        inside = cu.stratum.apply(lambda x: bool(x) and set(x.split('+')) <= set(shared_s))
+        spans = inside & cu.stratum.str.contains('+', regex=False)
+        technical = bool(spans.any()) and not (inside & ~spans).any()
+        across = [] if technical else sorted(set(cu.loc[spans, 'unit'].astype(str)))
+        ref_t, cond_t = (ref_u, cond_u) if technical else (x[~spans.loc[x.index]] for x in (ref_u, cond_u))
+        strata = sorted(set(ref_t.stratum) & set(cond_t.stratum) & set(shared_s))
+        # one stratum to test in, with units outside it: the comparison inside it is the primary row and the comparison
+        # of all units beside it; no shared stratum while every row has one: the strata separate the conditions
+        one = strata[0] if len(strata) == 1 and part.stratum.ne(strata[0]).any() else None
+        separated = registered and bool(ref_s) and bool(cond_s) and not shared_s
+        any_registered = bool(part.stratum.ne('').any())
+        unregistered = {side: sorted(set(part.loc[part.condition == x].groupby('unit')['stratum']
+                                         .agg(lambda v: v.ne('').any()).pipe(lambda h: h.index[~h]).astype(str)))
+                        for side, x in (('reference', ref_name), ('condition', cond))} if any_registered else {}
+        unregistered = {k: v for k, v in unregistered.items() if v}
         first_row = len(rows)
-        # registered pairs: each condition sample with its own control in the reference condition
+        # registered pairs: each condition sample with its own control in the reference condition; a pair controls the
+        # stratum only when both its libraries lie in one (or when no stratum is registered)
         pairs = [(s, ctl) for s, ctl, cnd in zip(data['sample'], data.pair_with, data.condition)
                  if cnd == cond and ctl and ctl in by_sample.index and by_sample.loc[ctl, 'condition'] == ref_name]
+        within_one = [(s, ctl) for s, ctl in pairs if not any_registered
+                      or by_sample.loc[s, 'stratum'] == by_sample.loc[ctl, 'stratum'] != '']
+        crossing = len(within_one) < len(pairs)
 
         def shared(r_units, c_units):
             return shared_pairs(pairs, unit_of, set(map(str, r_units)), set(map(str, c_units)))
-        strata = sorted(set(ref_u.stratum) & set(cond_u.stratum) - {''})
+        left_out = ({'note': f'{len(across)} unit(s) with libraries in more than one {field} left out of this test: '
+                             f'{", ".join(across)} (one unit each; placed in one {field} it would follow the order of '
+                             f'the rows, in both it would count a technical repeat as a unit)'} if across else {})
         unpaired_primary = paired_primary = None
-        design = pair_design(pairs, unit_of, ref_u, cond_u)
-        if design['kind'] == 'mixed':
+        design = pair_design(within_one, unit_of, ref_u, cond_u)
+        if design['kind'] == 'mixed' and not crossing:
             rows.append(partial_row(contrast, design, ref_u, cond_u, kind, p, strata))
             paired_primary = len(rows) - 1
         if len(strata) >= 2:
-            groups = {s: (ref_u.loc[ref_u.stratum == s, 'value'].to_numpy(float),
-                          cond_u.loc[cond_u.stratum == s, 'value'].to_numpy(float)) for s in strata}
+            groups = {s: (ref_t.loc[ref_t.stratum == s, 'value'].to_numpy(float),
+                          cond_t.loc[cond_t.stratum == s, 'value'].to_numpy(float)) for s in strata}
             try:
                 res = st.van_elteren(groups, effect_kind=kind, seed=int(p.get('seed', 0)))
                 rows.append(_row(contrast, 'all strata (' + ', '.join(strata) + ')', 'van Elteren stratified rank-sum', res,
-                                 **shared(ref_u.loc[ref_u.stratum.isin(strata), 'unit'],
-                                          cond_u.loc[cond_u.stratum.isin(strata), 'unit'])))
+                                 **{**shared(ref_t.loc[ref_t.stratum.isin(strata), 'unit'],
+                                             cond_t.loc[cond_t.stratum.isin(strata), 'unit']), **left_out}))
                 unpaired_primary = len(rows) - 1
             except st.TooSmallForTest as exc:
                 rows.append(_row(contrast, 'all strata', 'van Elteren stratified rank-sum', error=str(exc)))
@@ -557,21 +608,28 @@ def main():
                 try:
                     res = with_parametric(st.rank_sum_samples(r, c, effect_kind=kind), r, c, kind=kind)
                     rows.append(_row(contrast, f'stratum {s}', 'exact rank-sum (Mann-Whitney) over units', res,
-                                     **shared(ref_u.loc[ref_u.stratum == s, 'unit'], cond_u.loc[cond_u.stratum == s, 'unit'])))
+                                     **shared(ref_t.loc[ref_t.stratum == s, 'unit'], cond_t.loc[cond_t.stratum == s, 'unit'])))
                 except st.TooSmallForTest:
                     rows.append(_row(contrast, f'stratum {s}', 'no test (one unit a side)', st.describe_small(r, c, effect_kind=kind)))
-        elif one:
-            r = ref_u.loc[ref_u.stratum == one, 'value'].to_numpy(float)
-            c = cond_u.loc[cond_u.stratum == one, 'value'].to_numpy(float)
-            try:
-                res = with_parametric(st.rank_sum_samples(r, c, effect_kind=kind), r, c, kind=kind)
-                rows.append(_row(contrast, f'stratum {one}', f'exact rank-sum (Mann-Whitney) over units within {field} '
-                                 f'{one}', res, design='unpaired',
-                                 **shared(ref_u.loc[ref_u.stratum == one, 'unit'], cond_u.loc[cond_u.stratum == one, 'unit'])))
-                unpaired_primary = len(rows) - 1
-            except st.TooSmallForTest:
-                rows.append(_row(contrast, f'stratum {one}', f'no test within {field} {one} (one unit a side)',
-                                 st.describe_small(r, c, effect_kind=kind), design='unpaired'))
+        elif one or (shared_s and not technical):
+            if one:
+                r = ref_t.loc[ref_t.stratum == one, 'value'].to_numpy(float)
+                c = cond_t.loc[cond_t.stratum == one, 'value'].to_numpy(float)
+                try:
+                    res = with_parametric(st.rank_sum_samples(r, c, effect_kind=kind), r, c, kind=kind)
+                    rows.append(_row(contrast, f'stratum {one}', f'exact rank-sum (Mann-Whitney) over units within '
+                                     f'{field} {one}', res, design='unpaired',
+                                     **{**shared(ref_t.loc[ref_t.stratum == one, 'unit'],
+                                                 cond_t.loc[cond_t.stratum == one, 'unit']), **left_out}))
+                    unpaired_primary = len(rows) - 1
+                except st.TooSmallForTest:
+                    rows.append(_row(contrast, f'stratum {one}', f'no test within {field} {one} (one unit a side)',
+                                     st.describe_small(r, c, effect_kind=kind), design='unpaired', **left_out))
+            else:
+                # the units across strata left out, no shared stratum holds units of both sides: nothing to test
+                rows.append(_row(contrast, f'{field} {", ".join(shared_s)}', f'no test: no {field} holds units of '
+                                 f'both sides once the units in more than one {field} are left out', design='unpaired',
+                                 **left_out))
             # beside it, every unit of both sides (merged over all their samples): the strata not controlled
             au = per_unit(part, kind)
             ra, ca = au[au.condition == ref_name], au[au.condition == cond]
@@ -579,7 +637,8 @@ def main():
             out_side = [n for n, x in (('reference', ref_name), ('condition', cond))
                         if part.loc[part.condition == x, 'stratum'].ne(one).any()]
             extra = {'design': 'all_units',
-                     'differs_by': f'{" and ".join(out_side)} units ({field} {one} only, or every {field})'}
+                     'differs_by': (f'{" and ".join(out_side)} units ({field} {one} only, or every {field})' if one else
+                                    f'units in more than one {field} (left out, or each merged over its libraries)')}
             scope = f'all units ({r.size} vs {c.size}), {field} not controlled'
             try:
                 res = with_parametric(st.rank_sum_samples(r, c, effect_kind=kind), r, c, kind=kind)
@@ -600,42 +659,22 @@ def main():
                 unpaired_primary = len(rows) - 1
             except st.TooSmallForTest:
                 rows.append(_row(contrast, 'all units', 'no test (one unit a side)', st.describe_small(r, c, effect_kind=kind)))
+        if crossing and within_one:
+            # the pairs within one stratum: the paired test that controls it (primary when it is a test)
+            row = pair_row(contrast, within_one, by_sample, unit_of, kind, design,
+                           scope_tail=f' within one {field}')
+            rows.append(row)
+            if row.get('p') is not None and design['kind'] != 'none':
+                paired_primary = len(rows) - 1
         if pairs:
-            t = np.array([float(by_sample.loc[s, 'value']) for s, _ in pairs])
-            c0 = np.array([float(by_sample.loc[ctl, 'value']) for _, ctl in pairs])
-            d = (np.log2(t) - np.log2(c0)) if kind == 'log2_ratio' else (t - c0)
-            detail = json.dumps({f'{s}-{ctl}': round(float(x), 6) for (s, ctl), x in zip(pairs, d)})
-            # pairs of one unit (two cultures of one donor) are one observation: their sides are averaged first
-            # (geometric mean for log2_ratio, so the unit's log ratio is the mean of its pairs' log ratios)
-            groups = defaultdict(list)
-            for i, (s, _) in enumerate(pairs):
-                groups[unit_of.get(s, s)].append(i)
-            agg = (lambda x: float(2 ** np.mean(np.log2(x)))) if kind == 'log2_ratio' else (lambda x: float(np.mean(x)))
-            tu = np.array([agg(t[idx]) for idx in groups.values()])
-            cu = np.array([agg(c0[idx]) for idx in groups.values()])
-            merged = {u: [f'{pairs[i][0]}-{pairs[i][1]}' for i in idx] for u, idx in groups.items() if len(idx) > 1}
-            scope = f'{len(pairs)} registered pairs' + (f' in {len(groups)} units' if merged else '')
-            extra = {'pair_differences': detail}
-            notes_ = []
-            if merged:
-                notes_.append('pairs of one unit averaged before the test: '
-                              + '; '.join(f'{u}: {", ".join(v)}' for u, v in merged.items()))
-            if design['kind'] == 'none':
-                notes_.append('pairs are not one-to-one between units (a shared control, or a unit in more than one '
-                              'pair): this row is not primary; the unpaired row is')
-            if notes_:
-                extra['note'] = '; '.join(notes_)
-            try:
-                du = (np.log2(tu) - np.log2(cu)) if kind == 'log2_ratio' else (tu - cu)
-                res = with_parametric(st.sign_flip(tu, cu, effect_kind=kind), differences=du)
-                rows.append(_row(contrast, scope, 'exact sign-flip on pair differences (one per unit)', res, **extra))
-                if design['kind'] == 'paired':
-                    paired_primary = len(rows) - 1   # every unit on both sides is in a registered pair
-            except st.TooSmallForTest as exc:
-                du = (np.log2(tu) - np.log2(cu)) if kind == 'log2_ratio' else (tu - cu)
-                rows.append(_row(contrast, scope, 'no test (one unit with a pair)', error=str(exc), **extra,
-                                 n_condition=len(groups), effect=float(np.mean(du)),
-                                 same_direction=int(np.sum(np.sign(du) == np.sign(np.mean(du))))))
+            extra = ({'design': 'all_pairs',
+                      'differs_by': f'pairs with their two libraries in different {field} values (the pairs within one {field} only, or every pair)'}
+                     if crossing else {})
+            row = pair_row(contrast, pairs, by_sample, unit_of, kind, design if not crossing else {'kind': 'all'},
+                           **extra)
+            rows.append(row)
+            if not crossing and design['kind'] == 'paired' and row.get('p') is not None:
+                paired_primary = len(rows) - 1   # every unit on both sides is in a registered pair
         within = p.get('within')
         chosen = paired_primary if paired_primary is not None else unpaired_primary
         if separated:
@@ -643,7 +682,7 @@ def main():
             for row in rows[first_row:]:
                 row['test'] = f'{row["test"]} (descriptive: {field} separates the conditions)'
             chosen = None
-        elif data.stratum.ne('').any() and (within or (chosen is None and not one)):
+        elif any_registered and (within or (chosen is None and not one)):
             have = {str(r.get('scope', '')) for r in rows[first_row:] if str(r.get('scope', '')).startswith('stratum ')}
             extra_rows = [r for r in within_strata(contrast, data, ref_name, cond, kind, field, bool(within))
                           if not (r.get('design') == 'stratum_effect' and r['scope'] in have)]
@@ -661,6 +700,18 @@ def main():
                 row['p_counts'] = p_counts(str(row.get('test', '')), r_part, c_part)
         if chosen is not None:
             primary.append(chosen)
+        info = {'rule': 'separated' if separated else 'one shared' if one else
+                'units across' if shared_s and not strata and not technical else None,
+                'across': across, 'unregistered': unregistered, 'pairs_across': len(pairs) - len(within_one)}
+        if any(info.values()):
+            mates = sorted(x for x in data.condition.unique() if x not in (cond, ref_name)
+                           and set(data.loc[data.condition == x, 'stratum']) & set(cond_s)) if separated else []
+            tested = rows[chosen] if chosen is not None else None
+            batches[contrast] = {'field': field, 'compared': cond, 'reference': ref_s, 'condition': cond_s,
+                                 'shared': shared_s, **{k: v for k, v in info.items() if v},
+                                 **({'same_batch': mates} if mates else {}),
+                                 'tested': (f'{tested.get("n_reference")} vs {tested.get("n_condition")} '
+                                            f'({tested["scope"]})' if tested else 'no primary test')}
     table = pd.DataFrame(rows)
     if primary:
         ps = [table.loc[i, 'p'] for i in primary]
@@ -691,6 +742,8 @@ def main():
              'within': p.get('strata_field') if p.get('within') else None,
              **({'batches': batches} if batches else {}),
              'units': {c: int((units.condition == c).sum()) for c in units.condition.unique()},
+             **({'units_across': sorted(set(units.loc[units.stratum.str.contains('+', regex=False), 'unit'].astype(str)))}
+                if units.stratum.str.contains('+', regex=False).any() else {}),
              'family': 'the primary tests of this call (BH)', 'seconds': timer.seconds(),
              # the summaries the runtime prints (the per-key changes are in the paired table)
              **({'yardstick': yardstick} if yardstick else {}),

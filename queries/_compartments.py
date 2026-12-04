@@ -24,6 +24,7 @@ import statistics
 from pathlib import Path
 
 from hicrun import page as hicpage
+from hicrun.result import compared_row as _prim   # p only from a primary row
 
 _corner_spec = importlib.util.spec_from_file_location(
     'hicrun_asset_corner', Path(__file__).resolve().parents[1] / 'recipes' / '_corner.py')
@@ -318,15 +319,6 @@ def strata_of(params):
 
 
 # -------------------------------------------------------------------------------------------- comparison rows
-
-def _prim(c, cond):
-    """The primary row of one comparison for the condition, or {}."""
-    if c is None or isinstance(c, str):
-        return {}
-    rows = [r for r in c.rows if r.get('contrast', '').startswith(cond + ' vs')]
-    prim = [r for r in rows if str(r.get('primary', '')).lower() == 'true']
-    return (prim or rows or [{}])[0]
-
 
 def _tested(c, cond):
     return _f(_prim(c, cond).get('p')) is not None

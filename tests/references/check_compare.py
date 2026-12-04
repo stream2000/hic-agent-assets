@@ -13,7 +13,11 @@
 - batches read on the rows: one shared batch (the comparison inside it primary, every unit beside it, batch not
   controlled), several (van Elteren), none (no primary row, a design problem; none with no batch registered, and none
   with pairs split across the batches), a unit across batches (its other batch's library left out of the shared one),
-  and the rows in another order (the same table)."""
+  and the rows in another order (the same table); units with libraries in two shared batches left out of the
+  stratified test and named (never a third batch), every unit so the merged test; registered pairs controlling the
+  batch only when both libraries lie in one (the pairs within one batch primary, every pair beside); batches registered
+  for some units only (a fact naming them); a query reads p only from a primary row. The page wording is the core's
+  (tests/test_compare_batches.py); here the rows and the facts."""
 import csv
 import itertools
 import json
@@ -28,6 +32,7 @@ import yaml
 from _fixture import SET, job
 from hicrun import api
 from hicrun.data import Dataset
+from hicrun.result import P_COLUMNS, compared_row
 from hicrun.run import JobResult
 
 import _stats as st
@@ -182,9 +187,10 @@ with patch.object(api, 'run_job', in_current_image):
 
     # batches, read on the rows before repeats are merged (a synthetic design; p by hand)
     def design(name, units, order=1):
-        """units {sample: (condition, unit, batch or None)}, written in the given order"""
+        """units {sample: (condition, unit, batch or None[, paired control])}, written in the given order"""
         items = list(units.items())[::order]
-        return registry(name, {s: {'condition': c, 'unit': u, **({'batch': b} if b else {})} for s, (c, u, b) in items})
+        return registry(name, {s: {'condition': c, 'unit': u, **({'batch': b} if b else {}),
+                                   **({'paired_control': pair[0]} if pair else {})} for s, (c, u, b, *pair) in items})
 
     def rows_by(result):
         return {(r['scope'], r['design']): r for r in result.rows}
@@ -200,10 +206,9 @@ with patch.object(api, 'run_job', in_current_image):
     assert str(beside['primary']).lower() == 'false' and beside.get('q_bh') in ('', None), beside
     assert close(beside['p_floor_one_sided'], 1 / 21) and close(beside['p_greater'], 1 / 21), beside
     assert beside['differs_by'] == 'reference units (batch B2 only, or every batch)', beside
-    assert r.design['batches']['KO vs WT']['rule'] == 'one shared', r.design
-    page = r.text
-    assert 'KO vs WT: KO in batch B2 only, WT in B1, B2' in page, page
-    assert 'KO vs WT, all units (5 vs 2), batch not controlled' in page and 'differs by reference units' in page, page
+    facts = r.design['batches']['KO vs WT']
+    assert (facts['rule'], facts['condition'], facts['reference'], facts['shared']) == \
+        ('one shared', ['B2'], ['B1', 'B2'], ['B2']), facts
     # rows in another order: the same table
     again = api.compare(dict(reversed(list(vals.items()))),
                         design('one_reversed', {**wt, 'k1': ('KO', 'k1', 'B2'), 'k2': ('KO', 'k2', 'B2')}, -1),
@@ -228,7 +233,10 @@ with patch.object(api, 'run_job', in_current_image):
     assert not [x for x in r.rows if str(x.get('primary')).lower() == 'true'], r.rows
     assert all('descriptive' in x['test'] for x in r.rows) and r.design['batches']['KO vs WT']['rule'] == 'separated'
     (gate,) = [x for x in r.problems if x['object'] == 'batch and condition']
-    assert gate['kind'] == 'design' and 'KO vs WT (KO in batch B2, WT in B1)' in gate['text'], gate
+    assert gate['kind'] == 'design' and gate['items'] == ['KO vs WT'], gate
+    # a query reads the effect of the first row and no p: no primary row is no test
+    seen = compared_row(r, 'KO')
+    assert seen['effect'] and not [k for k in P_COLUMNS if seen.get(k) not in ('', None)], seen
     r = api.compare(v, design('none', {s: (c, u, None) for s, (c, u, b) in sep.items()}), reference='WT')
     assert close(primary(r)['p_greater'], 1 / 20) and not r.design['batches'], r.rows
     assert not [x for x in r.problems if x['object'] == 'batch and condition'], r.problems
@@ -239,6 +247,67 @@ with patch.object(api, 'run_job', in_current_image):
     r = api.compare(v, paired, reference='WT')
     assert not [x for x in r.rows if str(x.get('primary')).lower() == 'true'], r.rows
     assert [x for x in r.problems if x['object'] == 'batch and condition'], r.problems
+
+    # registered pairs control the batch only when both libraries lie in one. Every K library in B2 at 90; two controls
+    # in B2 at 100, six in B1 at 0: the two pairs within B2 (-10 each) are the primary sign-flip (p 1/2), all eight
+    # (+65, exact p 1/32 two-sided) beside it, not primary; in either order of the rows
+    cross = {**{f'w{i}': ('W', f'w{i}', 'B2' if i < 2 else 'B1') for i in range(8)},
+             **{f'k{i}': ('K', f'k{i}', 'B2', f'w{i}') for i in range(8)}}
+    cv = {**{f'w{i}': 100.0 if i < 2 else 0.0 for i in range(8)}, **{f'k{i}': 90.0 for i in range(8)}}
+    for order in (1, -1):
+        r = api.compare(cv, design(f'cross{order}', cross, order), reference='W')
+        row = primary(r)
+        assert row['design'] == 'pairs' and (row['n_reference'], row['n_condition']) == ('2', '2'), row
+        assert close(row['effect'], -10) and close(row['p'], 1 / 2), row
+        (every,) = rows_of(r, 'all_pairs')
+        assert close(every['effect'], 65) and close(every['p'], 1 / 32) and every.get('q_bh') in ('', None), every
+        assert every['differs_by'].startswith('pairs with their two libraries in different batch values'), every
+        assert r.design['batches']['K vs W']['pairs_across'] == 6, r.design
+    # the same with no condition effect and B1 1.0 lower (six pairs, three across): the pairs within B2 primary
+    # (+0.013, p 3/4), not the six (+0.51, one-sided p 3/64) that read the batch
+    null = {**{f'w{i}': ('WT', f'd{i}', 'B1' if i < 4 else 'B2') for i in range(1, 7)},
+            **{f'k{i}': ('KO', f'd{i}k', 'B2', f'w{i}') for i in range(1, 7)}}
+    nv = {'w1': 2.00, 'w2': 2.05, 'w3': 1.97, 'w4': 3.00, 'w5': 3.05, 'w6': 2.97,
+          'k1': 3.02, 'k2': 3.02, 'k3': 3.02, 'k4': 3.05, 'k5': 3.02, 'k6': 2.99}
+    r = api.compare(nv, design('null_pairs', null), reference='WT')
+    assert primary(r)['design'] == 'pairs' and close(primary(r)['p'], 3 / 4), primary(r)
+    (every,) = rows_of(r, 'all_pairs')
+    assert close(every['p_greater'], 3 / 64) and str(every['primary']).lower() == 'false', every
+
+    # a unit with libraries in both shared batches is one unit: left out of the stratified test and named, never a
+    # third batch; w3 in B1 and B2 (and k5 too): van Elteren over 2 vs 4, both named, no scope B1+B2
+    two = {'w1': ('WT', 'w1', 'B1'), 'w2': ('WT', 'w2', 'B2'), 'w3a': ('WT', 'w3', 'B1'), 'w3b': ('WT', 'w3', 'B2'),
+           'k1': ('KO', 'k1', 'B1'), 'k2': ('KO', 'k2', 'B1'), 'k3': ('KO', 'k3', 'B2'), 'k4': ('KO', 'k4', 'B2'),
+           'k5a': ('KO', 'k5', 'B1'), 'k5b': ('KO', 'k5', 'B2')}
+    tv = {'w1': 1.0, 'w2': 1.1, 'w3a': 5.0, 'w3b': 5.2, 'k1': 2.0, 'k2': 2.1, 'k3': 2.2, 'k4': 2.3, 'k5a': 2.4,
+          'k5b': 2.5}
+    r = api.compare(tv, design('across', two), reference='WT')
+    row = primary(r)
+    assert row['design'] == 'strata' and (row['n_reference'], row['n_condition']) == ('2', '4'), row
+    assert 'k5, w3' in row['note'] and not [x for x in r.rows if '+' in str(x['scope'])], r.rows
+    assert r.design['batches']['KO vs WT']['across'] == ['k5', 'w3'], r.design
+    # every reference unit across both batches, the condition units in one each: no stratified test is left, no row is
+    # primary, every unit beside (the merged test is for every unit across, one cell line read with two enzymes)
+    span = {**{f'w{i}{b}': ('W', f'w{i}', b) for b in ('B1', 'B2') for i in range(4)},
+            **{f'k{i}': ('K', f'k{i}', 'B1' if i < 7 else 'B2') for i in range(8)}}
+    sv = {**{f'w{i}{b}': 0.0 if b == 'B1' else 100.0 for b in ('B1', 'B2') for i in range(4)},
+          **{f'k{i}': 1.0 if i < 7 else 101.0 for i in range(8)}}
+    r = api.compare(sv, design('all_across', span), reference='W')
+    assert not [x for x in r.rows if str(x.get('primary')).lower() == 'true'], r.rows
+    assert r.design['batches']['K vs W']['across'] == [f'w{i}' for i in range(4)] and rows_of(r, 'all_units'), r.rows
+    assert compared_row(r, 'K').get('p') is None, compared_row(r, 'K')
+
+    # batches registered for some units only: the units with none named on their side, the test as the rest allow
+    # (k3 without a batch, the others separated: every unit, 3 vs 3; w3 without one, the rest in B2: inside B2, 2 vs 2)
+    part = {**sep, 'k3': ('KO', 'k3', None)}
+    r = api.compare(v, design('part_sep', part), reference='WT')
+    assert r.design['batches']['KO vs WT']['unregistered'] == {'condition': ['k3']}, r.design
+    assert primary(r)['scope'] == 'all units', primary(r)
+    part = {'w1': ('WT', 'w1', 'B2'), 'w2': ('WT', 'w2', 'B2'), 'w3': ('WT', 'w3', None),
+            'k1': ('KO', 'k1', 'B2'), 'k2': ('KO', 'k2', 'B2')}
+    r = api.compare({k: v[k] for k in part}, design('part_one', part), reference='WT')
+    assert r.design['batches']['KO vs WT']['unregistered'] == {'reference': ['w3']}, r.design
+    assert primary(r)['scope'] == 'stratum B2' and primary(r)['n_reference'] == '2', primary(r)
 
 # from draws: Monte Carlo, the floors those of the draws
 r = st.rank_sum_samples([1, 2, 3, 4], [5, 6, 7, 8], exact_limit=10, B=99)
