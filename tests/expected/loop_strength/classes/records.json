@@ -2,11 +2,12 @@
  "gates": [
   {
    "items": [
-    "A"
+    "A",
+    "B"
    ],
    "kind": "validity",
-   "n": 1,
-   "object": "loops selected on the read maps",
+   "n": 2,
+   "object": "loop classes selected on the read maps",
    "of": 2
   }
  ],
@@ -24,11 +25,11 @@
    "rows": [
     [
      "condition=a,sample=A",
-     2.6181243176318416
+     2.606574830959616
     ],
     [
      "condition=b,sample=B",
-     1.5774846739785107
+     1.548525443912469
     ]
    ]
   },
@@ -45,11 +46,11 @@
    "rows": [
     [
      "condition=a,sample=A",
-     2.4615285516441756
+     2.3558018952261754
     ],
     [
      "condition=b,sample=B",
-     1.2621550098681142
+     1.3197350016157654
     ]
    ]
   },
@@ -66,11 +67,11 @@
    "rows": [
     [
      "condition=a,sample=A",
-     5863.882604636739
+     5689.156921604626
     ],
     [
      "condition=b,sample=B",
-     3468.9380646669692
+     3352.5788078395267
     ]
    ]
   },
@@ -87,22 +88,39 @@
    "rows": [
     [
      "condition=a,sample=A",
-     2.6317287794999165
+     2.6265073527110503
     ],
     [
      "condition=b,sample=B",
-     1.4237456709092071
+     1.46875437956503
     ]
    ]
   },
   {
-   "at": "",
+   "at": "all",
    "base": "center_oe",
    "differs_by": "loop set (one caller's loops, one class, or the whole set)",
    "name": "center_oe across loop_set",
    "other_sign": {},
    "role": "across",
-   "rows": []
+   "rows": [
+    [
+     "job=job,condition=a,loop_set=all,sample=A",
+     2.606574830959616
+    ],
+    [
+     "job=job,condition=b,loop_set=all,sample=B",
+     1.548525443912469
+    ],
+    [
+     "job=job,condition=a,loop_set=changed,sample=A",
+     2.597525548583579
+    ],
+    [
+     "job=job,condition=b,loop_set=changed,sample=B",
+     1.5844498878544113
+    ]
+   ]
   }
  ]
 }

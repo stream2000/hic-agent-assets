@@ -20,7 +20,8 @@ import pandas as pd
 
 from _hic import Timer, read_job, write_result
 from _domains import corner_pairs
-from _loops import BEDPE, feature_ids, joined_tokens, loop_inputs, loop_length, match_options, matched_mask, read_calls
+from _loops import BEDPE, feature_ids, loop_inputs, loop_length, match_options, matched_mask, read_calls
+from _selection import join
 
 
 def read_domain_intervals(path):
@@ -57,7 +58,7 @@ def union(frames):
     grouped = allrows.groupby(BEDPE, sort=False)
     out = grouped['_label'].agg(lambda s: ','.join(dict.fromkeys(s))).rename('samples').reset_index()
     out['n_sets'] = grouped['_label'].nunique().to_numpy()
-    out['selected_on'] = grouped['_sel'].agg(lambda s: joined_tokens(*s)).to_numpy()
+    out['selected_on'] = grouped['_sel'].agg(lambda s: join(*s)).to_numpy()
     return out[BEDPE + ['n_sets', 'samples', 'selected_on']]
 
 
@@ -95,8 +96,8 @@ def main():
         hit = matched_mask(candidates, reference_loops, tol_bp, ends)
         loops = candidates.loc[~hit].reset_index(drop=True)
         # the reference samples took part in the choice: a loop is here because none of them called it (selected low)
-        low = joined_tokens(*[f'{label}:low' for label, _ in reference_frames])
-        loops['selected_on'] = [joined_tokens(x, low) for x in loops.selected_on]
+        low = join(*[f'{label}:low' for label, _ in reference_frames])
+        loops['selected_on'] = [join(x, low) for x in loops.selected_on]
         made = (f'the calls of {", ".join(wanted)} that match no call of {ref} '
                 f'({"all four endpoints" if ends else "both starts"} within {tol_bp:,} bp)')
     else:

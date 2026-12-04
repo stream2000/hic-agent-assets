@@ -7,7 +7,7 @@
    "chosen": {
     "unknown": 3
    },
-   "means": "the loops table does not say which maps these loops were selected on (no selected_on column): give selected_on= (the maps they were called or chosen on, ;-joined, :low for chosen low; none for a set chosen on no map read here)",
+   "means": "it is not known on which maps these loops were selected (no selected_on column, or unknown in it): give selected_on= (the labels of the maps they were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here)",
    "of": 3,
    "unit": "loops",
    "value": "auto"
@@ -22,7 +22,6 @@
  "distance_range": "10,000 bp to 40,000 bp",
  "n_duplicate_coordinates": 0,
  "n_given": 3,
- "n_loops_selected_on_unknown": 3,
  "n_measured": 3,
  "n_rows_on_unknown_chromosome": 0,
  "n_rows_read": 3,
@@ -36,10 +35,9 @@
  "seconds": 1.07,
  "selected_on_from": "unknown",
  "selected_on_read": {
-  "A": "unknown",
-  "B": "unknown"
+  "A": "none of 3 loops",
+  "B": "none of 3 loops"
  },
- "selected_on_read_same_way": false,
  "view": "chrom",
  "window_bins": 7
 }

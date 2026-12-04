@@ -1,7 +1,7 @@
-loop_set	sample	condition	n_loops	center_oe	own_calls	center_oe_block_low	center_oe_block_high	center_oe_over_all	center_oe_over_all_block_low	center_oe_over_all_block_high
-all	A	a	6	1.397733981	0					
-all	B	b	6	1.082227224	0					
-near	A	a	3	1.418547821	0			1.014891131		
-near	B	b	3	1.156250449	0			1.068398968		
-far	A	a	3	1.352601578	0			0.9677103063		
-far	B	b	3	0.9175026495	0			0.8477911379		
+loop_set	sample	condition	n_loops	center_oe	own_calls	center_oe_block_low	center_oe_block_high	center_oe_over_all	center_oe_over_all_block_low	center_oe_over_all_block_high	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown	selected_on_read_mixed
+all	A	a	6	1.397733981	0						0	0	0	6	0
+all	B	b	6	1.082227224	0						0	0	0	6	0
+near	A	a	3	1.418547821	0			1.014891131			0	0	0	3	0
+near	B	b	3	1.156250449	0			1.068398968			0	0	0	3	0
+far	A	a	3	1.352601578	0			0.9677103063			0	0	0	3	0
+far	B	b	3	0.9175026495	0			0.8477911379			0	0	0	3	0

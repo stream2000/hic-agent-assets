@@ -28,8 +28,8 @@ association on the other), strata.tsv (the change within each stratum),
 summary.tsv (per condition, all and per stratum: objects, mean / median change, how many and what share fell or rose,
 the signed-rank test across objects, labelled as objects within the same maps); with objects, decreased.tsv and
 increased.tsv (the objects called at the FDR, BEDPE first: loops={'weakened': ..., 'strengthened': ...} of
-anchor_overlap) and counts.tsv. Their selected_on column (_loops: the maps an object was selected on) holds the
-objects' own (a selected_on column of objects=, as reference_loops writes) and this call's choice: an increased object
+anchor_overlap) and counts.tsv. Their selected_on column (_selection: the maps an object was selected on) holds the
+objects' own (a selected_on column of objects=, as reference_loops writes; unknown without one) and this call's choice: an increased object
 was chosen high on the condition's libraries and low on the reference's, a decreased one the other way; a reading of
 these objects on the same maps (loop_strength) sets it against the maps it reads."""
 import json
@@ -42,6 +42,7 @@ import pandas as pd
 from scipy import stats
 
 from _hic import Timer, read_job, select_chroms, write_result
+from _selection import UNKNOWN, join
 from _stats import share_columns
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
@@ -378,16 +379,15 @@ def count_map(uri, boxes, chosen, drop_diagonal):
 
 
 def chosen_on(tested, lib_info, ref):
-    """Per tested object, the maps it was selected on (_loops selected_on): its own (the objects' selected_on column;
-    none when objects= has no such column) and this call's choice: increased chosen high on the condition's libraries
-    and low on the reference's, decreased the other way."""
-    from _loops import joined_tokens
+    """Per tested object, the maps it was selected on (_selection): its own (the objects' selected_on column; unknown
+    when objects= has no such column) and this call's choice: increased chosen high on the condition's libraries and
+    low on the reference's, decreased the other way."""
     libs = {c: list(lib_info.loc[lib_info.condition.eq(c), 'library']) for c in lib_info.condition.unique()}
-    own = tested['selected_on'] if 'selected_on' in tested else pd.Series('', index=tested.index)
+    own = tested['selected_on'] if 'selected_on' in tested else pd.Series(UNKNOWN, index=tested.index)
     out = []
     for prior, cond, way in zip(own, tested.condition, tested.direction):
         high, low = (libs[cond], libs[ref]) if way == 'increased' else (libs[ref], libs[cond])
-        out.append(joined_tokens(prior, *high, *[f'{x}:low' for x in low]))
+        out.append(join(prior, *high, *[f'{x}:low' for x in low]))
     return out
 
 

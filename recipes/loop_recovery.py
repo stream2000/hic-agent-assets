@@ -31,15 +31,18 @@ drawn chromosome entering its sums; 1000 draws, seed 0, 95 % percentile).
 
 The shares count loops chosen and read on the same maps (a loop that moved, then whether it came back, both on these
 maps): the selection of each loop's own noise stays in them; the selected_on gate does not reach it (the counting of
-loops against a no-change floor is to come with the per-loop change). A per-loop table with a selected_on column
-(loop_strength's values) is set against the maps read as loop_strength does (_loops.selection_read)."""
+loops against a no-change floor is to come with the per-loop change). The loops' selection is set against the maps
+read as loop_strength does (_selection): a per-loop table's selected_on column (loop_strength's values; with loop_set=,
+the class's selected_on_<class>), unknown without one; a per-sample table's count columns (loop_strength's summary),
+judged again over the samples read."""
 from itertools import combinations, product
 
 import numpy as np
 import pandas as pd
 
 from _hic import Timer, read_job, write_result
-from _loops import BEDPE, selection_note, selection_read
+from _loops import BEDPE
+from _selection import UNKNOWN, attach, describe, from_summary, join, selection_read, unknown_choice
 from _stats import block_interval
 
 # a per-loop ratio and the summed observed / expected it is read from (loop_strength values.tsv)
@@ -195,6 +198,37 @@ def back_shares(wide, coords, times, moved, ref, treated, recovery, sign, out):
     return rows, said
 
 
+def selection(summary, values, loops, p, facts, notes):
+    """The summary with the gate of the loops read (_selection): per loop, the table's selected_on (with loop_set=, its
+    class's selected_on_<class>, which carries the class's own selection), unknown without one; per sample, the
+    count columns of loop_strength's summary judged again over the samples read, or unknown with what is missing."""
+    rows, samples, given = summary.to_dict('records'), list(summary['sample']), p.get('selected_on')
+    if loops is not None:
+        column = next((c for c in (f'selected_on_{p.get("loop_set")}', 'selected_on') if c in values), None)
+        if given not in (None, 'auto'):
+            marks, how = {f: join(given) for f in loops}, 'given'
+        elif column:
+            mark = values.drop_duplicates('feature_id').set_index('feature_id')[column]
+            marks, how = {f: mark.get(f) for f in loops}, 'table'
+        else:
+            marks, how = {f: UNKNOWN for f in loops}, 'unknown'
+        attach(rows, marks, samples, facts, notes, how=how)
+        return pd.DataFrame(rows)
+    of = int(values['n_eligible'].max()) if 'n_eligible' in values else None
+    read = selection_read({i: join(given) for i in range(of or 1)}, samples) if given not in (None, 'auto') else \
+        from_summary(values, samples)
+    if read is None:
+        facts['choices'] = {'selected_on': dict(unknown_choice(len(samples), len(samples), 'samples'), means=(
+            'the per-sample table does not carry where its loops were selected (loop_strength\'s summary writes '
+            'n_selected_high, n_selected_low, n_selected_on_read and n_selected_unknown): give loop_strength\'s values '
+            '(per loop, with selected_on), or selected_on='))}
+        return summary
+    for r in rows:
+        r.update(read[r['sample']])
+    describe(read, of, facts, notes)
+    return pd.DataFrame(rows)
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -306,14 +340,7 @@ def main():
     summary = pd.DataFrame([dict(sample=s, condition=cond_of[s], value=float(sample_value[s]),
                                  recovered_fraction=fraction(float(sample_value[s]), mean_d, mean_b))
                             for s in sample_value.index if cond_of[s] in asked])
-    if looped and 'selected_on' in values.columns:
-        # which maps the loops read were selected on (loop_strength's values carry it), against the maps read
-        marks = values.drop_duplicates('feature_id').set_index('feature_id').selected_on
-        read, _, sel_facts = selection_read({f: marks.get(f) for f in common.index}, list(summary['sample']))
-        for k in ('selected_on_read', 'n_selected_on_read', 'selected_on_read_mixed'):
-            summary[k] = summary['sample'].map(lambda x: read[x][k])
-        facts.update(sel_facts)
-        notes += [x for x in [selection_note(sel_facts)] if x]
+    summary = selection(summary, values, common.index if looped else None, p, facts, notes)
     summary.to_csv(out / 'summary.tsv', sep='\t', index=False)
     tables = {'summary': out / 'summary.tsv', 'range': out / 'range.tsv', 'combinations': out / 'combinations.tsv'}
     if ranges and ruler and abs(mean_b - mean_d) <= max(ruler):

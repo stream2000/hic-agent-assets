@@ -1327,26 +1327,6 @@
     - {label: B, path: '@data/loop_strength/b.cool', group: b}
     loops: '@data/loop_strength/loops.bedpe'
   reference: references/check_loop_strength.py
-- id: loop_strength/one_side
-  measure: loop_strength
-  params:
-    resolution: 10000
-  inputs:
-    maps:
-    - {label: A, path: '@data/loop_strength/a.cool', group: a}
-    - {label: B, path: '@data/loop_strength/b.cool', group: b}
-    loops: '@data/loop_strength/one_side.tsv'
-  reference: references/check_loop_strength.py
-- id: loop_strength/both_high
-  measure: loop_strength
-  params:
-    resolution: 10000
-  inputs:
-    maps:
-    - {label: A, path: '@data/loop_strength/a.cool', group: a}
-    - {label: B, path: '@data/loop_strength/b.cool', group: b}
-    loops: '@data/loop_strength/both_high.tsv'
-  reference: references/check_loop_strength.py
 - id: loop_strength/by_difference
   measure: loop_strength
   params:
@@ -1357,7 +1337,7 @@
     - {label: B, path: '@data/loop_strength/b.cool', group: b}
     loops: '@data/loop_strength/by_difference.tsv'
   reference: references/check_loop_strength.py
-- id: loop_strength/elsewhere
+- id: loop_strength/classes
   measure: loop_strength
   params:
     resolution: 10000
@@ -1365,7 +1345,8 @@
     maps:
     - {label: A, path: '@data/loop_strength/a.cool', group: a}
     - {label: B, path: '@data/loop_strength/b.cool', group: b}
-    loops: '@data/loop_strength/elsewhere.tsv'
+    loops: '@data/loop_strength/classed.tsv'
+    classes: {changed: '@data/loop_strength/changed.tsv'}
   reference: references/check_loop_strength.py
 
 # loop_scaled_share: references/check_loop_scaled_share.py

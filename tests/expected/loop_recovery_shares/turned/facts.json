@@ -1,4 +1,15 @@
 {
+ "choices": {
+  "selected_on": {
+   "chosen": {
+    "unknown": 120
+   },
+   "means": "it is not known on which maps these loops were selected (no selected_on column, or unknown in it): give selected_on= (the labels of the maps they were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here)",
+   "of": 120,
+   "unit": "loops",
+   "value": "auto"
+  }
+ },
  "input": "per loop",
  "interval": "chromosome-block bootstrap: chromosomes drawn with replacement, every loop of a drawn chromosome entering its sums, 1000 draws, seed 0, 95 % percentile; none with fewer than 3 chromosomes",
  "loop_set": "every loop of the table",
@@ -29,7 +40,13 @@
   "kd"
  ],
  "reference": "stim",
- "seconds": 0.09,
+ "seconds": 0.08,
+ "selected_on_from": "unknown",
+ "selected_on_read": {
+  "kd": "none of 120 loops",
+  "stim": "none of 120 loops",
+  "veh": "none of 120 loops"
+ },
  "tail_fraction": null,
  "treated": "vehicle",
  "value": "center_oe"

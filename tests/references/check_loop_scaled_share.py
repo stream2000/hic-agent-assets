@@ -3,8 +3,9 @@ loop_strength, site_pair_contacts and loop_anchor_pair_contacts give the same nu
 the hand computation from the dense balanced matrices (centre pixels of the pairs finite in every map, per pixel, over
 the map's finite balanced upper-triangle cis total). loop_strength also counts the loops given, measured and left
 out, reads every map on one caller's loops (by_set.tsv) beside the whole set and named classes in one call;
-loop_anchor_pair_contacts reads the single centre pixel (center_oe_pixel); site_pair_contacts splits the pairs by
-distance."""
+loop_anchor_pair_contacts reads the single centre pixel (center_oe_pixel) and takes a pair's selection from the loops
+giving both its anchors (the middle primary loop, selected on A, gives the 3' anchor of 10->35 kb and the 5' anchor of
+22->47 kb: two of the three pairs selected on A); site_pair_contacts splits the pairs by distance."""
 import sys
 from pathlib import Path
 
@@ -105,7 +106,7 @@ assert s_ls.loc['A', 'scaled_contacts'] > s_ls.loc['B', 'scaled_contacts']
 # loop_anchor_pair_contacts on primary loops whose extended pairs are these pairs gives the same scaled_contacts
 primary = pd.DataFrame([('chr1', 10_000, 11_000, 'chr1', 22_000, 23_000), ('chr1', 22_000, 23_000, 'chr1', 35_000, 36_000),
                         ('chr1', 35_000, 36_000, 'chr1', 47_000, 48_000)], columns=pairs.columns)
-primary.to_csv(root / 'primary.bedpe', sep='\t', index=False)
+primary.assign(selected_on=['', 'A', '']).to_csv(root / 'primary.bedpe', sep='\t', index=False)
 lap = job(root / 'lap', 'loop_anchor_pairs.py', {'maps': maps, 'loops': str(root / 'primary.bedpe')},
           parameters('loop_anchor_pair_contacts', resolution=BIN, chroms=['chr1', 'chr2'], flank=FLANK,
                      min_distance=min_d, max_distance=max_d, direction='downstream',
@@ -125,6 +126,10 @@ for label in hand:
 # loop_anchor_pair_contacts keeps the single centre pixel beside its 3 x 3 window
 for label in hand:
     assert np.isfinite(s_lap.loc[label, 'center_oe_pixel']), label
+# a pair's selection: its primary loop and the loop giving its target anchor
+got = s_lap[['n_eligible', 'n_selected_high', 'n_selected_on_read', 'selected_on_read_mixed']].to_dict('index')
+assert got == {'A': dict(n_eligible=3, n_selected_high=2, n_selected_on_read=2, selected_on_read_mixed=1),
+               'B': dict(n_eligible=3, n_selected_high=0, n_selected_on_read=0, selected_on_read_mixed=0)}, got
 
 # every map on one caller's loops (by_set.tsv): 'all' is the summary's set, each caller's rows are by_caller's, and
 # own_calls marks the map that called them

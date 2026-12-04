@@ -7,28 +7,36 @@
   "chr1",
   "chr2"
  ],
+ "classes": {
+  "changed": {
+   "n_eligible": 3,
+   "n_given": 3,
+   "n_measured": 3
+  }
+ },
  "common_support": "a loop counts where its centre is finite in every map",
  "distance_range": "no lower limit to no upper limit",
- "n_duplicate_coordinates": 0,
- "n_given": 11,
- "n_loops_selected_on_unknown": 0,
- "n_measured": 11,
+ "n_duplicate_coordinates": 3,
+ "n_given": 7,
+ "n_measured": 7,
  "n_rows_on_unknown_chromosome": 0,
- "n_rows_read": 11,
+ "n_rows_read": 10,
  "near_diagonal_mask": [
   "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "on_these_data": [
+  "where each class sat against every loop of the call, map by map (center_oe 3 x 3; below or above by the chromosome-block interval of the class over every loop): A (every loop 2.61): below every loop (no interval: fewer than 3 chromosomes): changed 2.6; B (every loop 1.55): above every loop (no interval: fewer than 3 chromosomes): changed 1.58. Give it in the answer beside each class's change: a class below every loop in the map before the change was a set of weaker loops before it, one above, of stronger loops."
  ],
  "removed_longer_than_max": 0,
  "removed_not_analysed_chromosome": 0,
  "removed_shorter_than_min": 0,
  "removed_trans": 0,
- "seconds": 2.01,
+ "seconds": 1.29,
  "selected_on_from": "table",
  "selected_on_read": {
-  "A": "none of 11 loops",
-  "B": "none of 11 loops"
+  "A": "high on 7 of 7 loops",
+  "B": "high on 7 of 7 loops"
  },
- "selected_on_read_same_way": false,
  "view": "chrom",
  "window_bins": 21
 }

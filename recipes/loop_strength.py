@@ -26,13 +26,14 @@ Steps:
 6. the share of the whole map (scaled_total, as loop_anchor_pair_contacts): the balanced observed at the same centre
    pixels of the same loops, per pixel, times scaled_total over the map's balanced cis total on the analysed
    chromosomes (scaled_contacts); unlike center_oe it keeps a change of the contact decay.
-7. selected_on: which maps each loop was selected on (selected_on=, else the selected_on column of the loops table and
-   the classes, else unknown), set against the maps read (_loops.selection_read): per map how many loops were
-   selected on it and which way, and whether the read maps were selected alike (the summary's selected_on_read_mixed,
-   which the definition's problem reads).
+7. selected_on (_selection): which maps each loop was selected on (selected_on=, else the loops table's selected_on
+   column, unknown without one; a loop only in classes takes its classes'), set against the maps read: per map the
+   loops selected on it high and low, and whether the read maps were selected alike (selected_on_read_mixed, the
+   definition's problem). A class's loops carry the whole set's selection and the class file's (object_change writes
+   it): each by_set row is judged on its own set, and n_classes_selected_mixed counts per map the classes mixed there.
 
 Outputs: summary.tsv (one row per map); values.tsv (per loop and map, with the summed observed and expected at its
-centre and its selected_on); pileup.tsv (the O/E window per map over the jointly finite pixels: value_aggregate =
+centre, its selected_on and with classes selected_on_<class>); pileup.tsv (the O/E window per map over the jointly finite pixels: value_aggregate =
 summed observed / summed expected per pixel, value_mean = mean O/E); loops.tsv (the measured loops with their
 identities, callers and selected_on); by_set.tsv (every map on the whole set and on each caller's loops, or with
 classes on the whole set and each class; every row with the chromosome-block interval of center_oe, and a caller's or
@@ -42,8 +43,8 @@ import pandas as pd
 
 from _hic import Timer, arms_view, read_job, write_result
 from _loops import (BEDPE, apa_apart, check_window, chroms_of, class_order, distance_filter, feature_ids, joint_pileup,
-                    read_bedpe, same_bins, selected_on_of, selection_note, selection_read, set_intervals, set_reading,
-                    spelled, unknown_choice)
+                    read_bedpe, same_bins, set_intervals, set_reading, spelled)
+from _selection import attach, join, selected_on_of, selection_read
 
 import cooler
 
@@ -53,7 +54,7 @@ def callers_of(path, kept, mapping):
     called these exact coordinates), or None when the table does not name its callers."""
     try:
         table = pd.read_csv(path, sep='\t', comment='#', dtype={'chrom1': str, 'chrom2': str})
-    except Exception:
+    except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError):
         return None
     if 'samples' not in table.columns or not set(BEDPE) <= set(table.columns):
         return None
@@ -83,7 +84,7 @@ def main():
     clr = cooler.Cooler(maps[0]['path'])
     chroms = chroms_of(clr, p['chroms'])
     check_window(int(p['flank']), size, int(p['center_window']))
-    given = read_bedpe(job['inputs']['loops'])
+    given = read_bedpe(job['inputs']['loops']).assign(_in_loops=True)
     named = job['inputs'].get('classes') or {}
     if named and not isinstance(named, dict):
         raise ValueError('classes takes named files: {class: BEDPE path}')
@@ -94,7 +95,7 @@ def main():
         part, _, _ = spelled(read_bedpe(path), clr)
         members[str(name)] = part.drop_duplicates(BEDPE)
     if members:
-        given = pd.concat([given, *[m[BEDPE] for m in members.values()]], ignore_index=True)
+        given = pd.concat([given, *[m[BEDPE].assign(_in_loops=False) for m in members.values()]], ignore_index=True)
     loops, n_unknown, mapping = spelled(given, clr)
     n_rows = len(loops)
     loops = loops.drop_duplicates(BEDPE).reset_index(drop=True)
@@ -105,32 +106,35 @@ def main():
         arms = arms_view(clr, job['references'].get('arms'), chroms, 'arms')
     q = dict(chroms=chroms, weight=p['weight'], flank=int(p['flank']), center_window=int(p['center_window']),
              min_diag=None, expected_value_col=p['expected_value_col'], p2ll=True,
-             scaled_total=float(p['scaled_total']) if p.get('scaled_total') else None)
+             scaled_total=float(p['scaled_total']) if p.get('scaled_total') else None, center_pixel=False)
     if not len(kept):
         raise ValueError(f'no loop left to measure: {filt}')
     rows, values, cells, facts = joint_pileup(maps, kept, q, nproc=int(job.get('nproc', 1)), arms=arms)
-    values = values.drop(columns=[c for c in ('pixel_obs', 'pixel_exp') if c in values])
-    for r in rows:
-        r.pop('center_oe_pixel', None)
     groups = {m['label']: m.get('group') or '' for m in maps}
     # Juicer APA's loop set (-n 30) in the common support: center_oe there, beside the whole set's
     apart = dict(zip(kept.feature_id, apa_apart(kept, size)))
     for smp, r in set_reading(values, [f for f, a in apart.items() if a]).items():
         row = next(x for x in rows if x['sample'] == smp)
         row['center_oe_ge30bins'], row['n_ge30bins'] = r['center_oe'], r['n']
-    # selection: which maps the loops were selected on, against the maps read
-    marks, how = selected_on_of([job['inputs']['loops'], *named.values()], kept, mapping, p.get('selected_on'))
+    # selection: the whole set's from the loops table (a loop only in classes: its classes'), each class's with it
+    labels, notes = [m['label'] for m in maps], []
+    marks, how = selected_on_of([job['inputs']['loops']], kept, BEDPE, p.get('selected_on'), mapping)
+    marks = dict(zip(kept.feature_id, marks))
+    in_class = {str(c): dict(zip(kept.feature_id, selected_on_of([path], kept, BEDPE, None, mapping)[0]))
+                for c, path in named.items()}
+    fid_of = dict(zip(map(tuple, kept[BEDPE].itertuples(index=False, name=None)), kept.feature_id))
+    class_ids = {c: [fid_of[t] for t in map(tuple, m[BEDPE].itertuples(index=False, name=None)) if t in fid_of]
+                 for c, m in members.items()}
+    for f in kept.feature_id[~kept._in_loops.astype(bool)]:
+        marks[f] = join(*[in_class[c][f] for c, fids in class_ids.items() if f in fids])
+    class_marks = {c: {f: join(marks[f], in_class[c][f]) for f in fids} for c, fids in class_ids.items()}
     values['selected_on'] = values.feature_id.map(marks)
+    for c, got in class_marks.items():            # loop_recovery loop_set=<class> reads its class's selection
+        values[f'selected_on_{c}'] = values.feature_id.map(got)
     kept['selected_on'] = kept.feature_id.map(marks)
     eligible = set(values.loc[values.center_oe.notna(), 'feature_id'])
-    read, n_marked_unknown, sel_facts = selection_read({f: marks[f] for f in eligible}, [m['label'] for m in maps])
-    for r in rows:
-        r.update(read[r['sample']])
-    facts.update(sel_facts, selected_on_from=how)
-    if n_marked_unknown:
-        facts['choices'] = {'selected_on': unknown_choice(n_marked_unknown, len(eligible))}
+    attach(rows, {f: marks[f] for f in kept.feature_id if f in eligible}, labels, facts, notes, how=how)
     callers = callers_of(job['inputs']['loops'], kept, mapping)
-    notes = [x for x in [selection_note(sel_facts)] if x]
     tables = {}
     names = sorted({c for v in (callers or {}).values() for c in v})
     sets = [whole_rows(rows, names)]        # own_calls 1 on the whole set where the map called some of its loops
@@ -147,11 +151,7 @@ def main():
                               'n_loops_without_caller': int(sum(not v for v in callers.values()))}
     elif names:
         kept['callers'] = [';'.join(callers.get(f, [])) for f in kept.feature_id]
-    class_ids = {}
     if members:
-        ids = dict(zip(map(tuple, kept[BEDPE].itertuples(index=False, name=None)), kept.feature_id))
-        class_ids = {c: [ids[t] for t in map(tuple, m[BEDPE].itertuples(index=False, name=None)) if t in ids]
-                     for c, m in members.items()}
         class_rows = pd.DataFrame([dict(loop_set=c, sample=smp, condition=groups.get(smp, ''), n_loops=r['n'],
                                         center_oe=r['center_oe'], own_calls=0)
                                    for c, fids in class_ids.items() for smp, r in set_reading(values, fids).items()])
@@ -176,11 +176,18 @@ def main():
                 ids_of[name] = class_ids[name]
             elif name != 'all':
                 ids_of[name] = [f for f, v in (callers or {}).items() if name in v]
+        gates = []        # each set's own selection against the maps read (a class's, the whole set's otherwise)
         for name, ids in ids_of.items():
             got = set_intervals(values, chrom_of, ids, None if name == 'all' else every_id)
             for k in by_set.index[by_set.loop_set == name]:
                 for col, v in got.get(by_set.at[k, 'sample'], {}).items():
                     by_set.loc[k, col] = np.nan if v is None else v
+            read = selection_read({f: class_marks.get(name, marks)[f] for f in ids if f in eligible}, labels)
+            gates += [dict(loop_set=name, sample=smp, **cols) for smp, cols in read.items()]
+        by_set = by_set.merge(pd.DataFrame(gates), on=['loop_set', 'sample'], how='left')
+        mixed = by_set[by_set.loop_set.isin(list(members))].groupby('sample').selected_on_read_mixed.sum()
+        for r in rows if members else []:
+            r['n_classes_selected_mixed'] = int(mixed.get(r['sample'], 0))
         by_set.to_csv(out / 'by_set.tsv', sep='\t', index=False)
         tables['by_set'] = out / 'by_set.tsv'
         if members:

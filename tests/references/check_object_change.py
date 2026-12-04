@@ -84,6 +84,12 @@ for way, want in (('decreased', 'WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low;KO_u2:low'),
                   ('increased', 'WT_u1;WT_u2;KO_u1;KO_u2;WT_u1:low;WT_u2:low')):
     t = pd.read_csv(r['tables'][way], sep='\t')
     assert (t.selected_on == want).all() if len(t) else 'selected_on' in t.columns, (way, t)
+# objects with no selected_on column, or unknown in it: unknown is kept beside this call's choice
+from object_change import chosen_on
+libs = pd.DataFrame({'condition': ['WT', 'KO'], 'library': ['WT_u1', 'KO_u1']})
+one = pd.DataFrame({'condition': ['KO'], 'direction': ['increased']})
+assert chosen_on(one, libs, 'WT') == ['unknown;KO_u1;WT_u1:low'], chosen_on(one, libs, 'WT')
+assert chosen_on(one.assign(selected_on='unknown;stim'), libs, 'WT') == ['unknown;stim;KO_u1;WT_u1:low']
 # what counts as fallen, three ways side by side: any fall, a fall of at least min_fold (2) on logFC, the FDR call
 want = np.select([objs.logFC <= -1, objs.logFC >= 1, objs.logFC.notna()], ['decreased', 'increased', 'within'], '')
 assert (objs.fold_call.fillna('').to_numpy() == want).all(), objs[['logFC', 'fold_call']]

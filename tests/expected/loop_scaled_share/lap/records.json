@@ -1,5 +1,15 @@
 {
- "gates": [],
+ "gates": [
+  {
+   "items": [
+    "A"
+   ],
+   "kind": "validity",
+   "n": 1,
+   "object": "pairs whose primary loops were selected on the read maps",
+   "of": 2
+  }
+ ],
  "readings": [
   {
    "base": "",

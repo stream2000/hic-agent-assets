@@ -1,5 +1,16 @@
 {
- "gates": [],
+ "gates": [
+  {
+   "items": [
+    "stim",
+    "veh"
+   ],
+   "kind": "validity",
+   "n": 2,
+   "object": "loops selected on the read maps",
+   "of": 3
+  }
+ ],
  "readings": [
   {
    "base": "",

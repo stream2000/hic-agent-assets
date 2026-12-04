@@ -9,16 +9,21 @@ uneven weights.
   summed balanced observed over the summed expected; loop_strength's pileup.tsv (value_aggregate) is the same pixel by
   pixel on each map wherever the pixel is finite at every loop (coolpup.py averages observed over the loops where it
   is finite and expected over all, so the two differ by construction at the near-diagonal pixels of the short
-  loops), and center_oe is the sum of the centre 3 x 3 pixels' observed over their expected (coolpup.py's
-  own centre score averages the 9 pixel ratios; its value is printed beside, not asserted).
+  loops); center_oe is the sum of the centre 3 x 3 pixels' balanced observed over their expected, computed here from
+  the map (cooler balanced matrix) and cooltools expected_cis directly (coolpup.py's own centre score averages the 9
+  pixel ratios; its value is printed beside, not asserted).
 - apa_p2ll: Juicer Tools 1.22.01 apa --threads 1 -u -k NONE -r 10000 (window 10, -n 30, corner 6) on the .hic of map A:
   P2LL, and the loops it read (one enhancement value each).
 - center_oe_ge30bins (loops at least 30 bins apart, rounded) equals center_oe of a call with min_distance 295000
   (29.5 bins: the rounding edge), and n_ge30bins its n_eligible; the loops Juicer APA read (n_p2ll) are the same.
-- the selected_on gate (records.json, hicrun.result.declared_problems): loops selected on A only (the gate names A);
-  on A and B both high (no gate, the same way on every map read); by a difference, high on A and low on B (the gate
-  names both); on another map C (no gate); no selected_on column (unknown: no gate, the Choices line
-  facts.choices.selected_on)."""
+- the selected_on gate (records.json, hicrun.result.declared_problems), on the same two maps: no selected_on column
+  (unknown: no gate, the Choices line facts.choices.selected_on; the tools row); by a difference, high on A and low on
+  B (the gate names both; the by_difference row, the chr2 loops); a whole set selected on A and B alike with a class
+  chosen by a difference (the classes row: the whole set's gate stays off, the class's fires in by_set and
+  n_classes_selected_mixed, values.tsv carries selected_on_changed); loops selected on A only (the gate names A); on a
+  map not read (no gate, the label printed as not read); unknown beside a direction (the direction still counts, the
+  Choices line says unknown). Last, reference_loops writes and loop_strength reads: the union of A's and B's calls is
+  selected on each map by its own calls, the same way (no gate; the counts are each map's calls)."""
 import subprocess
 import sys
 from pathlib import Path
@@ -98,10 +103,15 @@ for m in maps:
     full = num == len(loops)
     assert full[width // 2 - 1:width // 2 + 2, width // 2 - 1:width // 2 + 2].all() and full.mean() > 0.8, full.mean()
     assert np.allclose(mine.to_numpy()[full], amap[full], rtol=1e-9), (m['label'], np.nanmax(np.abs(mine - amap)[full]))
-    g = cells[cells['sample'] == m['label']]
-    c = g[(g.offset_x.abs() <= 1) & (g.offset_y.abs() <= 1)]
-    want = c.observed_sum.sum() / c.expected_sum.sum()
-    assert np.isclose(summary.loc[m['label'], 'center_oe'], want, rtol=1e-12), (m['label'], want)
+    # the centre 3 x 3 pixels of every loop from the balanced matrix and the expected at their diagonals
+    ex = expected.set_index(['region1', 'dist'])['balanced.avg']
+    obs = exp = 0.0
+    for chrom, a, b in LOOPS:
+        mat = clr.matrix(balance=True).fetch(chrom)
+        bi, bj = (a + BIN // 2) // BIN, (b + BIN // 2) // BIN
+        obs += mat[bi - 1:bi + 2, bj - 1:bj + 2].sum()
+        exp += sum(ex[chrom, (bj + y) - (bi + x)] for x in (-1, 0, 1) for y in (-1, 0, 1))
+    assert np.isclose(summary.loc[m['label'], 'center_oe'], obs / exp, rtol=1e-9), (m['label'], obs / exp)
     k = width // 2
     coolpup_centre[m['label']] = float(np.nanmean(amap[k - 1:k + 2, k - 1:k + 2]))
 print('coolpup.py centre score (mean of the 9 pixel ratios) beside center_oe:',
@@ -139,34 +149,66 @@ for label in ('A', 'B'):
 # the selected_on gate, as the runtime reads the declaration (hicrun.result.declared_problems on the summary rows)
 from hicrun import result as rs
 spec = yaml.safe_load((SET / 'measures' / 'loop_strength.yaml').read_text())
+GATE, CLASSES = 'loops selected on the read maps', 'loop classes selected on the read maps'
 
 
-def gate(name, column):
-    table = loops if column is None else loops.assign(selected_on=column)
+def gate(name, table, classes=None):
     table.to_csv(root / f'{name}.tsv', sep='\t', index=False)
-    res = job(root / name, 'loop_strength.py', {'maps': maps, 'loops': str(root / f'{name}.tsv')}, p, nproc=1)
+    for c, t in (classes or {}).items():
+        t.to_csv(root / f'{c}.tsv', sep='\t', index=False)
+    ins = {'maps': maps, 'loops': str(root / f'{name}.tsv')}
+    if classes:
+        ins['classes'] = {c: str(root / f'{c}.tsv') for c in classes}
+    res = job(root / name, 'loop_strength.py', ins, p, nproc=1)
     rows = pd.read_csv(res['tables']['summary'], sep='\t', keep_default_na=False).to_dict('records')
-    rows = [{k: str(v) for k, v in r.items()} for r in rows]
-    gates = [g for g in rs.declared_problems(spec, rows, p) if g['object'] == 'loops selected on the read maps']
+    gates = {g['object']: g for g in rs.declared_problems(spec, [{k: str(v) for k, v in r.items()} for r in rows], p)}
     return res, pd.DataFrame(rows).set_index('sample'), gates
 
 
-res, s, gates = gate('one_side', 'A')
-assert len(gates) == 1 and gates[0]['n'] == 1 and 'A' in str(gates[0]['items']), gates
-assert s.loc['A', 'selected_on_read'] == f'high on {len(loops)} of {len(loops)} loops', s
-assert s.loc['B', 'selected_on_read'] == f'none of {len(loops)} loops' and s.loc['B', 'selected_on_read_mixed'] == '0', s
-res, s, gates = gate('both_high', 'A;B')
-assert not gates and (s.selected_on_read_mixed == '0').all(), (gates, s)
-assert res['notes'] and any('selected these loops the same way' in n for n in res['notes']), res['notes']
-res, s, gates = gate('by_difference', 'A;B:low')
-assert len(gates) == 1 and gates[0]['n'] == 2, gates
-assert s.loc['B', 'selected_on_read'] == f'low on {len(loops)} of {len(loops)} loops', s
-res, s, gates = gate('elsewhere', 'C')
-assert not gates and (s.n_selected_on_read == '0').all(), (gates, s)
-assert 'choices' not in res['facts'], res['facts'].get('choices')
-# no column: unknown, no gate; the call's Choices line says how many loops
+def counts(s, label):
+    return tuple(int(s.loc[label, c]) for c in ('n_selected_high', 'n_selected_low', 'n_selected_on_read',
+                                                'selected_on_read_mixed'))
+
+
+# no column (the tools row): unknown, no gate; the call's Choices line says how many loops
 assert ls['facts']['choices']['selected_on']['chosen'] == {'unknown': len(loops)}, ls['facts'].get('choices')
-assert (summary.selected_on_read == 'unknown').all() and (summary.selected_on_read_mixed == 0).all(), summary
+assert (summary.n_selected_unknown == len(loops)).all() and (summary.selected_on_read_mixed == 0).all(), summary
 rows = [{k: str(v) for k, v in r.items()} for r in pd.read_csv(ls['tables']['summary'], sep='\t').to_dict('records')]
-assert not [g for g in rs.declared_problems(spec, rows, p) if g['object'] == 'loops selected on the read maps']
+assert not [g for g in rs.declared_problems(spec, rows, p) if g['object'] == GATE]
+# by a difference (the by_difference row, the chr2 loops): high on A, low on B, the gate names both
+chr2 = loops[loops.chrom1 == 'chr2']
+res, s, gates = gate('by_difference', chr2.assign(selected_on='A;B:low'))
+assert gates[GATE]['n'] == 2 and counts(s, 'A') == (4, 0, 4, 1) and counts(s, 'B') == (0, 4, 4, 1), (gates, s)
+# the whole set selected alike on A and B, a class chosen on them by a difference (the classes row)
+chr1 = loops[loops.chrom1 == 'chr1']
+res, s, gates = gate('classed', chr1.assign(selected_on='A;B'), {'changed': chr1.head(3).assign(selected_on='A;B:low')})
+assert GATE not in gates and counts(s, 'A') == (7, 0, 7, 0) and counts(s, 'B') == (7, 0, 7, 0), (gates, s)
+assert any('selected these loops the same way' in n for n in res['notes']), res['notes']
+assert gates[CLASSES]['n'] == 2 and (s.n_classes_selected_mixed == 1).all(), (gates, s)
+by_set = pd.read_csv(res['tables']['by_set'], sep='\t').set_index(['loop_set', 'sample'])
+assert by_set.loc[('changed', 'B'), ['n_selected_high', 'n_selected_low', 'selected_on_read_mixed']].tolist() == [3, 3, 1]
+assert by_set.loc[('all', 'B'), 'selected_on_read_mixed'] == 0, by_set
+v = pd.read_csv(res['tables']['values'], sep='\t')
+assert set(v.loc[v.classes == 'changed', 'selected_on_changed']) == {'A;B;B:low'}, v
+assert v.loc[v.classes.isna(), 'selected_on_changed'].isna().all() and set(v.selected_on) == {'A;B'}, v
+# on A only; on a map not read (printed, no gate); unknown beside a direction (the direction counts, Choices unknown)
+res, s, gates = gate('one_side', loops.assign(selected_on='A'))
+assert gates[GATE]['n'] == 1 and 'A' in str(gates[GATE]['items']) and counts(s, 'B') == (0, 0, 0, 0), (gates, s)
+res, s, gates = gate('elsewhere', loops.assign(selected_on='C'))
+assert not gates and (s.n_selected_on_read == 0).all() and 'choices' not in res['facts'], (gates, res['facts'])
+assert res['facts']['selected_on_not_read'] == ['C'] and any('not read here: C' in n for n in res['notes'])
+res, s, gates = gate('unknown_direction', loops.assign(selected_on='unknown;A;B:low'))
+assert gates[GATE]['n'] == 2 and res['facts']['choices']['selected_on']['chosen'] == {'unknown': len(loops)}, gates
+
+# reference_loops writes, loop_strength reads: the union of each map's calls, each selected on its own calls alike
+calls = {'A': loops[loops.chrom1 == 'chr1'].iloc[:5], 'B': loops.iloc[3:]}
+for label, t in calls.items():
+    t.to_csv(root / f'calls_{label}.bedpe', sep='\t', index=False)
+union = job(root / 'union', 'reference_loops.py', {'calls': [{'label': k, 'path': str(root / f'calls_{k}.bedpe'),
+                                                              'group': k.lower()} for k in calls]},
+            parameters('reference_loops'))
+res = job(root / 'chained', 'loop_strength.py', {'maps': maps, 'loops': union['tables']['loops']}, p, nproc=1)
+s = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
+assert counts(s, 'A') == (5, 0, 5, 0) and counts(s, 'B') == (8, 0, 8, 0), s
+assert res['facts']['selected_on_from'] == 'table' and 'choices' not in res['facts'], res['facts']
 print('loop_strength against coolpup.py 1.1.0 and Juicer APA, center_oe_ge30bins and the selected_on gate pass')

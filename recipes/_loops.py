@@ -14,12 +14,9 @@ Functions:
   contacts (GENOVA scaling);
 - shifted controls (coolpup.py 1.1.0 _control_regions; site_pair_contacts): each pair copied n times, both anchors
   moved by one random distance in [min_shift, max_shift) with a random sign (numpy RandomState draws, as coolpup.py);
-- selected_on: which maps a loop was selected on (called, classed, ranked) and in which direction, and what that
-  means for the maps a call reads (selection_read);
 - loop-anchor pairs (van Ruiten et al. 2022 extended loops)."""
 import hashlib
 import logging
-import re
 import warnings
 from bisect import bisect_left, bisect_right
 from multiprocessing import get_context
@@ -154,129 +151,6 @@ def loop_anchor_pairs(loops, min_distance, max_distance, direction):
                 distance = (sum(target) - midpoint) / 2
                 pairs.append((chrom, *left, chrom, *target, primary_id, *partner, distance, rank))
     return pd.DataFrame(pairs, columns=BEDPE + LINEAGE)
-
-
-# ------------------------------------------------------------------------------------------------- selected_on
-# Which maps a loop was selected on: called on, classed or ranked by a change. A loop table's selected_on column holds
-# the map labels (replicate level), ;-joined; a label selected low (the side a class was chosen below) carries :low; a
-# half of a map is <label>:half1 or :half2 (map_halves); empty = selected on none of these maps (an independent set);
-# unknown = not declared. A reading on maps the loops were selected on keeps the noise that selected them.
-
-UNKNOWN = 'unknown'
-_HALF = re.compile(r'^(.*):half([12])$')
-
-
-def selected_tokens(text):
-    """[(label, 'high' | 'low')] of one selected_on value; None when it is unknown."""
-    text = '' if text is None or (isinstance(text, float) and np.isnan(text)) else str(text).strip()
-    if text.lower() == UNKNOWN:
-        return None
-    if text.lower() in ('', 'none', 'nan'):
-        return []
-    out = []
-    for token in (t.strip() for t in text.split(';')):
-        if token:
-            low = token.endswith(':low')
-            out.append((token[:-4] if low else token, 'low' if low else 'high'))
-    return out
-
-
-def joined_tokens(*values):
-    """One selected_on value holding every token of the given values once, in order (unknown if any is)."""
-    tokens = []
-    for v in values:
-        got = selected_tokens(v)
-        if got is None:
-            return UNKNOWN
-        tokens += [label + (':low' if way == 'low' else '') for label, way in got]
-    return ';'.join(dict.fromkeys(tokens))
-
-
-def same_map(token, label):
-    """A token names the map read: the same label, or a whole map and one of its halves (the halves' reads are the
-    whole map's); the two halves of one split are two maps."""
-    if token == label:
-        return True
-    t, m = _HALF.match(token), _HALF.match(label)
-    return bool((t and not m and t.group(1) == label) or (m and not t and m.group(1) == token))
-
-
-def selection_read(marks, labels):
-    """What the selection of the read loops means for the maps read. `marks`: {loop: selected_on value} of the loops a
-    reading is over; `labels`: the maps read. Returns ({label: {selected_on_read, n_selected_on_read,
-    selected_on_read_mixed}}, n_unknown, facts): per map how many loops were selected on it high and low; mixed (1) on
-    a map selected on when the read maps were not all selected the same way (some selected, others not, or high on one
-    and low on another), the maps whose readings the selection favours or disfavours against the others."""
-    parsed = {k: selected_tokens(v) for k, v in marks.items()}
-    known = {k: v for k, v in parsed.items() if v is not None}
-    n_unknown = len(parsed) - len(known)
-    counts = {m: {'high': 0, 'low': 0} for m in labels}
-    for tokens in known.values():
-        for m in labels:
-            for way in {way for label, way in tokens if same_map(label, m)}:
-                counts[m][way] += 1
-    state = {m: (c['high'] > 0, c['low'] > 0) for m, c in counts.items()}
-    mixed = bool(known) and len(set(state.values())) > 1
-    of = len(known)
-
-    def said(c):
-        if not of:
-            return UNKNOWN if n_unknown else ''
-        parts = [f'{way} on {c[way]:,}' for way in ('high', 'low') if c[way]]
-        return (', '.join(parts) if parts else 'none') + f' of {of:,} loops'
-
-    rows = {m: {'selected_on_read': said(c), 'n_selected_on_read': int(max(c['high'], c['low'])),
-                'selected_on_read_mixed': int(mixed and any(state[m]))} for m, c in counts.items()}
-    facts = {'selected_on_read': {m: said(c) for m, c in counts.items()},
-             'selected_on_read_same_way': bool(known) and not mixed and any(any(v) for v in state.values()),
-             'n_loops_selected_on_unknown': int(n_unknown)}
-    return rows, n_unknown, facts
-
-
-def selection_note(facts):
-    """The fact a call writes when every read map selected the loops the same way (no problem: the selection moves
-    every map alike as far as each selected as many), else None."""
-    if not facts.get('selected_on_read_same_way'):
-        return None
-    return ('every read map selected these loops the same way (' + '; '.join(
-        f'{m} {t}' for m, t in facts['selected_on_read'].items()) + '): each map is favoured on its own calls, and the '
-        'maps compare free of that only as far as each selected as many')
-
-
-def selected_on_of(paths, kept, mapping, given):
-    """{feature_id: selected_on value} of the measured loops, and how it was found: the caller's selected_on= for every
-    loop (given, not 'auto'); else the selected_on column of the loop tables given (the loops and its classes:
-    reference_loops, loop_calls and object_change write it), a loop in several of them holding every token, a loop in
-    none of them unknown; with no such column anywhere, unknown."""
-    if given not in (None, 'auto'):
-        value = joined_tokens(given)
-        return {f: value for f in kept.feature_id}, 'given'
-    keyed, found = {}, False
-    for path in paths:
-        try:
-            table = pd.read_csv(path, sep='\t', comment='#', dtype={'chrom1': str, 'chrom2': str})
-        except Exception:
-            continue
-        if 'selected_on' not in table.columns or not set(BEDPE) <= set(table.columns):
-            continue
-        found = True
-        table = table.assign(chrom1=table.chrom1.map(lambda c: mapping.get(c, c)),
-                             chrom2=table.chrom2.map(lambda c: mapping.get(c, c)))
-        for r in table[BEDPE + ['selected_on']].itertuples(index=False):
-            key = tuple(int(x) if i % 3 else x for i, x in enumerate(r[:6]))
-            keyed[key] = joined_tokens(keyed[key], r[6]) if key in keyed else joined_tokens(r[6])
-    if not found:
-        return {f: UNKNOWN for f in kept.feature_id}, 'unknown'
-    return {fid: keyed.get(tuple(row), UNKNOWN) for fid, *row in kept[['feature_id'] + BEDPE].itertuples(index=False)}, \
-        'table'
-
-
-def unknown_choice(n_unknown, n_loops):
-    """facts.choices.selected_on when loops have no declared selection (the call's Choices line)."""
-    return {'value': 'auto', 'chosen': {UNKNOWN: int(n_unknown)}, 'of': int(n_loops), 'unit': 'loops',
-            'means': 'the loops table does not say which maps these loops were selected on (no selected_on column): '
-                     'give selected_on= (the maps they were called or chosen on, ;-joined, :low for chosen low; none '
-                     'for a set chosen on no map read here)'}
 
 
 # ------------------------------------------------------------------------------------------------- per-map pieces
@@ -576,7 +450,8 @@ def class_order(by_class, whole=None):
 def joint_pileup(maps, anchors, p, nproc=1, arms=None):
     """Pile up the same loops on every map with the common-centre support. `maps`: [{label, path, group}]; `anchors`: the
     measured loops (BEDPE + feature_id); p: chroms, weight, flank, center_window, min_diag, expected_value_col, p2ll
-    (bool), scaled_total (number or None). Returns (summary rows, per-loop value frame, cells frame, facts)."""
+    (bool), scaled_total (number or None), center_pixel (bool, default true: the single centre pixel's sums and
+    center_oe_pixel when center_window > 1). Returns (summary rows, per-loop value frame, cells frame, facts)."""
     tasks = [(m['path'], anchors, p, arms) for m in maps]
     workers = max(1, min(int(nproc), len(tasks)))
     if workers > 1:
@@ -607,7 +482,7 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
     centre_obs = np.full((len(maps), n_loops), np.nan)
     centre_exp = np.full((len(maps), n_loops), np.nan)
     # per loop, the single centre pixel (center_window > 1; loop_anchor_pair_contacts' center_oe_pixel sums it)
-    pix = cw > 1
+    pix = cw > 1 and p.get('center_pixel', True)
     pixel_obs, pixel_exp = (np.full((len(maps), n_loops), np.nan) for _ in range(2))
     obs_sums = np.zeros((len(maps), width, width))
     exp_sums = np.zeros((len(maps), width, width))

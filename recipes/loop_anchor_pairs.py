@@ -15,8 +15,9 @@ Steps:
    scaling, as the paper's maps scaled to 100 million contacts);
 4. the same two readings within distance classes: the eligible pairs cut into distance_classes equal-count classes at
    the quantiles of their midpoint separation (as loop_retention's length classes), each class summed the same way;
-5. selected_on: a pair was selected where its primary loop was (selected_on=, else the loops table's selected_on
-   column, else unknown), set against the maps read as loop_strength does (_loops.selection_read).
+5. selected_on: a pair was selected where the loops giving its anchors were, its primary loop and every loop whose 3'
+   anchor is its target (selected_on=, else the loops table's selected_on column, unknown without one), set against
+   the maps read as loop_strength does (_selection).
 
 Outputs: summary.tsv (per map; the nearest and farthest class beside the whole range), values.tsv (per link with its
 lineage, per map), pairs.tsv (the links and lineage), pileup.tsv (the aggregate O/E window per map), by_distance.tsv
@@ -27,8 +28,8 @@ import pandas as pd
 
 from _hic import Timer, read_job, write_result
 from _loops import (BEDPE, LINEAGE, check_window, chroms_of, distance_filter, feature_ids, joint_pileup,
-                    joined_tokens, loop_anchor_pairs, read_bedpe, same_bins, selected_on_of, selection_note,
-                    selection_read, spelled, unknown_choice)
+                    loop_anchor_pairs, read_bedpe, same_bins, spelled)
+from _selection import attach, join, selected_on_of
 
 
 def by_distance(values, summary, k, center_window, scaled_total):
@@ -90,25 +91,22 @@ def main():
              min_diag=None, expected_value_col='balanced.avg', p2ll=False,
              scaled_total=float(scaled) if scaled else None)
     rows, values, cells, facts = joint_pileup(maps, kept, q, nproc=int(job.get('nproc', 1)))
-    # a pair was selected where its primary loop was
-    marks, how = selected_on_of([job['inputs']['loops']], primary.assign(feature_id=range(len(primary))), mapping,
-                                p.get('selected_on'))
-    by_loop = {}       # a primary loop by its chromosome and its anchors in midpoint order, as the links name it
-    for i, (chrom, s1, e1, _, s2, e2) in enumerate(primary[BEDPE].itertuples(index=False, name=None)):
-        key = (chrom, *sorted(((s1, e1), (s2, e2)), key=lambda anchor: (sum(anchor), anchor)))
-        by_loop[key] = joined_tokens(by_loop[key], marks[i]) if key in by_loop else marks[i]
+    # a pair was selected where the loops giving its two anchors were: its primary loop (the 5' anchor) and every
+    # loop whose 3' anchor is its target
+    marks, how = selected_on_of([job['inputs']['loops']], primary, BEDPE, p.get('selected_on'), mapping)
+    by_loop, by_target = {}, {}       # by chromosome and the anchors in midpoint order, as the links name them
+    for (chrom, s1, e1, _, s2, e2), mark in zip(primary[BEDPE].itertuples(index=False, name=None), marks):
+        left, right = sorted(((s1, e1), (s2, e2)), key=lambda anchor: (sum(anchor), anchor))
+        by_loop[chrom, left, right] = join(by_loop.get((chrom, left, right)), mark)
+        by_target[chrom, right] = join(by_target.get((chrom, right)), mark)
     of_pair = {}
-    for pair, chrom, s1, e1, s2, e2 in links[['feature_id', 'chrom1', 'start1', 'end1', 'primary_start2',
-                                              'primary_end2']].itertuples(index=False, name=None):
-        mark = by_loop.get((chrom, (s1, e1), (s2, e2)), 'unknown')
-        of_pair[pair] = joined_tokens(of_pair[pair], mark) if pair in of_pair else mark
+    for pair, chrom, s1, e1, s2, e2, t1, t2 in links[['feature_id', 'chrom1', 'start1', 'end1', 'primary_start2',
+                                                      'primary_end2', 'start2', 'end2']].itertuples(index=False, name=None):
+        of_pair[pair] = join(of_pair.get(pair), by_loop[chrom, (s1, e1), (s2, e2)], by_target[chrom, (t1, t2)])
     eligible = set(values.loc[values.center_oe.notna(), 'feature_id'])
-    read, n_marked_unknown, sel_facts = selection_read({f: of_pair[f] for f in eligible}, [m['label'] for m in maps])
-    for r in rows:
-        r.update(read[r['sample']])
-    facts.update(sel_facts, selected_on_from=how)
-    if n_marked_unknown:
-        facts['choices'] = {'selected_on': unknown_choice(n_marked_unknown, len(eligible))}
+    notes = []
+    attach(rows, {f: of_pair[f] for f in kept.feature_id if f in eligible}, [m['label'] for m in maps], facts, notes,
+           unit='pairs', how=how)
     summary = pd.DataFrame(rows).rename(columns={'n_loops': 'n_pairs'})
     summary.insert(3, 'n_links', int(len(links)))
     k = int(p.get('distance_classes') or 0)
@@ -136,7 +134,7 @@ def main():
                   'seconds': timer.seconds()})
     notes = [f'{len(links)} links from {len(primary)} primary loops give {len(unique)} distinct coordinate pairs; '
              'each pair counts once in a map\'s mean, a pair shared by several primary loops appears once per link in '
-             'values.tsv'] + [x for x in [selection_note(sel_facts)] if x]
+             'values.tsv'] + notes
     tables = {'summary': out / 'summary.tsv', 'values': out / 'values.tsv', 'pairs': out / 'pairs.tsv',
               'pileup': out / 'pileup.tsv'}
     if k >= 2:

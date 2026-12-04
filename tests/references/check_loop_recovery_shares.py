@@ -5,7 +5,11 @@ reference vehicle and treated stim the set rose, so the loops that rose are the 
 all (r > 0) 14, at least half way 10, all the way 4 of the 16 per chromosome, over the loops that moved and over every
 loop. Called the other way round (reference stim, treated vehicle) the same loops are evaluated, each with 1 - r. Every
 chromosome holds the same loops, so each interval is the estimate itself. loop_set= reads one class of a classes call
-(values.tsv's classes column): the rows whose classes hold it, as a call on the table cut by hand."""
+(values.tsv's classes column): the rows whose classes hold it, as a call on the table cut by hand. Its selection is
+the class's own (selected_on_wide, unknown beside a direction: stim high, veh low), not the whole set's (none): the
+gate names veh and stim and the Choices line says unknown; a table with no selected_on is unknown throughout. A
+per-sample summary carrying loop_strength's count columns keeps that gate, judged again over the samples read; one
+without them says unknown, per sample."""
 import sys
 from pathlib import Path
 
@@ -51,8 +55,10 @@ for name, ref, treated, want in (('gain', 'vehicle', 'stim', {'at all': 14, 'at 
     assert res['facts']['per_loop']['n_ranked'] == 96 and res['facts']['per_loop']['set_moved'] == way, res['facts']
 # loop_set= reads one class (classes 'right;wide' on chr4-chr6): the same tables as a call on those rows alone
 values = pd.DataFrame(rows)
-values.assign(classes=np.where(values.chrom1.isin(['chr1', 'chr2', 'chr3']), 'left', 'right;wide')).to_csv(
-    root / 'classed.tsv', sep='\t', index=False)
+right = ~values.chrom1.isin(['chr1', 'chr2', 'chr3'])
+values.assign(classes=np.where(right, 'right;wide', 'left'), selected_on='',
+              selected_on_wide=np.where(right, 'unknown;stim;veh:low', '')).to_csv(root / 'classed.tsv', sep='\t',
+                                                                                  index=False)
 values[values.chrom1.isin(['chr4', 'chr5', 'chr6'])].to_csv(root / 'right.tsv', sep='\t', index=False)
 kw = dict(reference='vehicle', treated='stim', recovery=['kd'], tail_fraction=None)
 cls = job(root / 'class', 'loop_recovery.py', {'values': str(root / 'classed.tsv')}, parameters('loop_recovery', **kw, loop_set='wide'))
@@ -61,4 +67,21 @@ for table in ('range', 'shares'):
     a, b = (pd.read_csv(r['tables'][table], sep='\t') for r in (cls, cut))
     assert a.equals(b), (table, a, b)
 assert pd.read_csv(cls['tables']['shares'], sep='\t').set_index('back').loc['at all', 'n_set'] == 60
+gate = pd.read_csv(cls['tables']['summary'], sep='\t').set_index('sample')
+assert gate.selected_on_read_mixed.to_dict() == {'veh': 1, 'stim': 1, 'kd': 0}, gate
+assert cls['facts']['choices']['selected_on']['chosen'] == {'unknown': 60}, cls['facts']
+assert cut['facts']['choices']['selected_on']['chosen'] == {'unknown': 60} and cut['facts']['selected_on_from'] == 'unknown'
+# per sample: the class call's summary as the input (value as center_oe) keeps its gate; without the count columns,
+# unknown per sample and what is missing
+per = gate.reset_index().rename(columns={'value': 'center_oe'})
+for name, table in (('per_sample', per), ('per_sample_bare', per.drop(columns=[c for c in per if 'selected' in c]))):
+    table.to_csv(root / f'{name}.tsv', sep='\t', index=False)
+    res = job(root / name, 'loop_recovery.py', {'values': str(root / f'{name}.tsv')}, parameters('loop_recovery', **kw))
+    got = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
+    if name == 'per_sample':
+        assert got.selected_on_read_mixed.to_dict() == gate.selected_on_read_mixed.to_dict(), got
+        assert res['facts']['choices']['selected_on']['chosen'] == {'unknown': 60}, res['facts']
+    else:
+        ch = res['facts']['choices']['selected_on']
+        assert ch['chosen'] == {'unknown': 3} and ch['unit'] == 'samples' and 'n_selected_high' in ch['means'], ch
 print('ok loop_recovery shares: back at all / half / all the way over the loops that moved and every loop, both ways round; one class')

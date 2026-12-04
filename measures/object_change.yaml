@@ -38,7 +38,7 @@ image: custardpy-3.6.1
 maps_with: objects
 inputs:
   tables: 'optional: a per-sample measure result with one row per object (domain_score, a per-bin table); every sample on the same objects'
-  objects: 'optional: a BEDPE of loops or region pairs (chrom1 start1 end1 chrom2 start2 end2; a reference_loops result) or a BED of intervals (domains), counted on the samples'' maps; a selected_on column (reference_loops writes it) goes with each object into decreased.tsv and increased.tsv'
+  objects: 'optional: a BEDPE of loops or region pairs (chrom1 start1 end1 chrom2 start2 end2; a reference_loops result) or a BED of intervals (domains), counted on the samples'' maps; a selected_on column (reference_loops writes it) goes with each object into decreased.tsv and increased.tsv, unknown without one'
   maps: 'optional, read with objects: the samples'' maps at one resolution, raw counts (the count column)'
 outputs:
   objects:
