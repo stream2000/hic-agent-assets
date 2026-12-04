@@ -15,7 +15,7 @@ from scipy.special import logsumexp
 from sklearn.cluster import KMeans
 
 from _directionality import read_track
-from _hic import read_job, write_result
+from _hic import part_counts, read_job, split_parts, write_result
 
 
 class InvalidCandidate(ValueError):
@@ -335,6 +335,11 @@ def main():
                              "n_gap_boundaries": len(gaps)}])
     tables = {"domains": domains, "boundaries": boundaries, "gap_boundaries": gaps, "summary": summary,
               "track": track[["chrom", "start", "end", "upstream", "downstream", "di"]]}
+    # the counts per chromosome part (the autosomes and X apart), where the track's chromosomes fall in more than one
+    parts = part_counts(split_parts(track.chrom.astype(str)), n_domains=domains.chrom, n_boundaries=boundaries.chrom,
+                        n_gap_boundaries=gaps.chrom)
+    if parts is not None:
+        tables["parts"] = parts
     paths = {name: out / f"{name}.tsv" for name in tables}
     for name, frame in tables.items():
         frame.to_csv(paths[name], sep="\t", index=False)

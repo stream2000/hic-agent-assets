@@ -25,6 +25,7 @@ readings_by_section:             # per section of the query's page (the section 
       - {step: consensus, table: pairs, where: {caller: dihmm_domains}, column: only_A_minus_only_B, also: [share_A_in_B, share_B_in_A, replicate_miss_A_own, replicate_miss_B_own], answers: 'the same on the DI-HMM consensus (Dixon et al. 2012), with its own replicates'' miss where nothing changed and its counts over the insulation ones: the order of specific counts can differ between callers; report the caller with every count', differs_by: 'boundary caller'}
       - {step: consensus, table: pairs, where: {caller: insulation}, column: matched_A_in_B, also: [only_A, only_B, matched_B_in_A], answers: 'which class is largest (shared, or specific to one condition), per caller: written as the largest with the next one (shared n1, then n2), so the gap shows; each direction finds its own neighbours within the tolerance, so the three are not exclusive classes', differs_by: 'boundary caller'}
       - {step: consensus, table: pairs, where: {caller: insulation}, column: only_lost_A_minus_only_lost_B, also: [only_A_lost_in_B, only_A_weakened_in_B, only_A_kept_in_B, only_B_lost_in_A, only_B_weakened_in_A, only_B_kept_in_A, same_A_lost_share, same_B_lost_share], answers: 'the specific boundaries split by the other condition''s dip there (its local dip as a share of the own, at the cuts of split_at): how many are lost in the other condition, weakened and kept, in the unit of the specific count; its floor is two maps of one condition (one calls, the other does not: the second''s dip under the low cut where nothing changed), with the matched boundaries and the held-out calls (a sensitivity, not a floor) beside it', differs_by: 'what counts as specific (not called by the other condition, or its dip under the low cut)'}
+      - {step: consensus, table: parts, where: {caller: insulation}, column: only_A_minus_only_B, also: [n_A, n_B, share_A_in_B, share_B_in_A], answers: 'the same counts per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy, with each map''s dosage of it (raw cis contacts per Mb over the autosomes'', also in values.tsv as dosage_<part>): the autosome row reads the comparison without X; the change classes are given per part the same way', differs_by: 'chromosome part (the autosomes and X apart)'}
   insulation_strength:
     main: {step: depth, column: held_out_median_depth, answers: 'how much of these boundaries is left: insulation depth (the centre value, -log2 score against the chromosome mean) at fixed boundaries another reference map called (held out), at full depth (the positions are fixed, so calls growing with depth do not enter): a change of boundary strength free of selecting the set on the same map. With one reference map it is read at that map''s own calls and favours the reference; the result row says where its positions came from. The local dip at the same positions (held_out_median_local_depth) moves the same way and can differ from it about twofold in size'}
     beside:
@@ -51,7 +52,7 @@ answers:
 methods: [replicates_are_the_unit, selected_on_the_same_data, depth_dependent_readings]
 code: boundary_comparison.py
 steps:
-  - insulation_track of every sample of the compared conditions on one layer (resolution) with the comparison measures' own square (window, 500 kb on the bin grid; Crane et al. 2015), autosomes by default
+  - insulation_track of every sample of the compared conditions on one layer (resolution) with the comparison measures' own square (window, 500 kb on the bin grid; Crane et al. 2015), the autosomes and X by default
   - tadcompare_boundary_classes of each compared condition against the reference (each side's raw maps summed; Cresswell and Dozmorov 2020), at full and equal depth
   - reference_boundaries of the reference condition's pooled map (the fixed boundary set)
   - boundary_insulation_change at that set and held out (each reference map's calls read on every other map), at full depth (fixed positions), with the per-boundary split at split_at (from the baseline condition's maps when baseline is given)
@@ -77,7 +78,12 @@ parameters:
     source: 'the insulation square of the boundary comparison measures (boundary_consensus_retention, boundary_insulation_change, boundary_per_boundary_change, boundary_count_change, reference_boundaries): Crane et al. 2015 Methods (500 kb captures domain-scale boundaries), on the bin grid (nearest whole multiple of the bin size, a tie rounded up); every step reads the tracks made at it'
     alternatives: {200000: 'sub-domain-scale boundaries: roughly doubles the boundary counts; compare only with readings made at 200 kb'}
     decision: 'Which square, and so which boundaries. A 200 kb square also calls boundaries inside domains, so its boundary and shared counts run well above a 400-520 kb square''s, while the order between conditions can hold, and a test at fixed boundaries can cross 0.05 between windows and resolutions. 500 kb reads domain-scale boundaries (Crane et al. 2015). Take the scale the question asks about, give the window with every count and depth, and compare readings only at one window.'
-  chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: 'as insulation_track; DI-HMM and TADCompare read the chromosomes the insulation tracks cover'}
+  chroms:
+    default: all_nuclear
+    choices: [all_nuclear, autosomes, autosomes+X]
+    level: question
+    source: 'as insulation_track (the autosomes and X, without Y, the mitochondrion and contigs); DI-HMM and TADCompare read the chromosomes the insulation tracks cover'
+    decision: 'X is read with the autosomes. Its share of a map varies with sex, cell type and an inactive X (each map''s X dosage, its X cis contacts per Mb over the autosomes'', is a fact of the page), so where the selected chromosomes hold X the shared and specific counts and the change classes are also given for the autosomes and for X apart: the autosome row reads the comparison without X.'
   callers:
     default: insulation+dihmm
     choices: [insulation+dihmm, insulation]

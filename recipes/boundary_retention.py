@@ -19,7 +19,7 @@ import pandas as pd
 
 from _boundary import calls, chrom_sizes, circular_shift, match_counts, read_tracks, start_within
 from _boundary_calls import caller_of, check_window, entries, on_grid, read_calls
-from _hic import Timer, read_job, write_result
+from _hic import Timer, part_of, read_job, split_parts, write_result
 
 
 def main():
@@ -65,7 +65,22 @@ def main():
             rows.append(row)
             matched.append(x.assign(caller=caller, sample_a=a, sample_b=b, retained=hit))
     pd.DataFrame(rows).to_csv(out / 'pairs.tsv', sep='\t', index=False, float_format='%.17g')
-    pd.concat(matched, ignore_index=True).to_csv(out / 'matched.tsv', sep='\t', index=False)
+    matched = pd.concat(matched, ignore_index=True)
+    matched.to_csv(out / 'matched.tsv', sep='\t', index=False)
+    tables = {'pairs': out / 'pairs.tsv', 'matched': out / 'matched.tsv'}
+    parts = split_parts(dict.fromkeys(c for t in tracks.values() for c in t.chrom.astype(str)))
+    if parts:           # the share per chromosome part (the autosomes and X apart), from the matched calls
+        m = matched.assign(part=part_of(matched.chrom.astype(str), parts))
+        got = m.groupby(['caller', 'sample_a', 'sample_b', 'part'], sort=False).retained.agg(['size', 'sum'])
+        part_rows = [{'caller': r['caller'], 'sample_a': r['sample_a'], 'sample_b': r['sample_b'],
+                      'condition_a': r['condition_a'], 'condition_b': r['condition_b'], 'kind': r['kind'], 'part': name,
+                      'chroms': ', '.join(members), 'n_called_a': int(n), 'n_retained_in_b': int(k),
+                      'frac_retained_in_b': k / n if n else np.nan}
+                     for r in rows for name, members in parts.items()
+                     for n, k in [tuple(got.loc[(r['caller'], r['sample_a'], r['sample_b'], name)])
+                                  if (r['caller'], r['sample_a'], r['sample_b'], name) in got.index else (0, 0)]]
+        pd.DataFrame(part_rows).to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.17g')
+        tables['parts'] = out / 'parts.tsv'
     facts = {'window_bp': window, 'bin_size': size, 'tolerance_bp': tol, 'samples': list(tracks),
              'seconds': timer.seconds(),
              'definition': 'n_retained_in_b: evaluable calls of A with an evaluable call of B whose start lies within '
@@ -75,7 +90,7 @@ def main():
                            'p_above_null = (1 + draws >= observed) / (1 + draws)'}
     notes += [f'{caller} {s}: no evaluable boundary calls' for caller, sets in callers.items() for s, c in sets.items()
               if not len(c)]
-    write_result(job, tables={'pairs': out / 'pairs.tsv', 'matched': out / 'matched.tsv'}, facts=facts, notes=notes)
+    write_result(job, tables=tables, facts=facts, notes=notes)
 
 
 if __name__ == '__main__':

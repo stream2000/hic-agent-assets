@@ -338,6 +338,9 @@ def _values(hic, ds, params, folder, results, samples, ref, cond, others, calls,
         for row in calls.values():
             if row.get('sample') in table:
                 table[row['sample']]['dihmm_gap_boundaries'] = row.get('n_gap_boundaries', '')
+    for sample, d in _dosage(results['tracks']).items():       # each map's X (Z, phased copy) dosage, a fact
+        if sample in table:
+            table[sample].update({f'dosage_{part}': '' if v is None else v for part, v in d.items()})
     rows = list(table.values())
     keys = []
     for r in rows:
@@ -723,6 +726,100 @@ def _tad_direction(t):
     return (m1 / (m1 + m2), int(m1 + m2)) if m1 + m2 else (None, 0)
 
 
+def _part_rows(result, eq=False):
+    """The rows of a step's parts table (the autosomes and each sex chromosome or phased copy apart, where the
+    chromosomes read hold more than one: recipes/_chroms.split_parts), from its first equal-depth draw when eq."""
+    if result is None:
+        return []
+    res = result.equal_depth[0] if eq and getattr(result, 'equal_depth', None) else result
+    return [r for job in res.jobs.values() if job.tables.get('parts') for r in _read(job.tables['parts'])]
+
+
+def _bare(name):
+    return name[3:] if name.lower().startswith('chr') else name
+
+
+def _dosage(tracks):
+    """{sample: {part: raw cis contacts per Mb on the part over the same on the autosomes}} for every part beside the
+    autosomes (X, Z, a phased copy), from the depth line's cis contacts per chromosome (map_depth) and the chromosome
+    ends on the insulation tracks; {} where the tracks hold one part or the call has no depth line."""
+    first = next((j.tables['parts'] for j in tracks.jobs.values() if j.tables.get('parts')), None)
+    members = {r['part']: r['chroms'].split(', ') for r in _read(first)} if first else {}
+    depth = getattr(tracks, 'depth', None) or {}
+    if 'autosomes' not in members or len(members) < 2 or not depth:
+        return {}
+    ends = {}
+    for r in _read(next(iter(tracks.tables().values()))):        # one grid: every track covers these chromosomes
+        e = _f(r.get('end'))
+        if e is not None:
+            ends[_bare(r['chrom'])] = max(ends.get(_bare(r['chrom']), 0), e)
+    out = {}
+    for sample, row in depth.items():
+        if not row.get('chroms_table'):
+            continue
+        cis = {_bare(r['chrom']): _f(r.get('cis_contacts')) or 0 for r in _read(row['chroms_table'])}
+
+        def per_bp(chroms):
+            size = sum(ends.get(_bare(c), 0) for c in chroms)
+            return sum(cis.get(_bare(c), 0) for c in chroms) / size if size else None
+        auto = per_bp(members['autosomes'])
+        if auto:
+            out[sample] = {part: (v / auto if (v := per_bp(chroms)) is not None else None)
+                           for part, chroms in members.items() if part != 'autosomes'}
+    return out
+
+
+def _dosage_text(tracks, ref, cond):
+    """'chrX dosage (raw cis contacts per Mb over the autosomes', per map): ctrl 0.51-0.53 (2 maps), treat 0.90
+    (2 maps)' of the two compared conditions' maps (_dosage), or ''."""
+    dosage = _dosage(tracks)
+    of = {r.get('sample'): r.get('condition') for r in tracks.values()}
+    out = []
+    for part in dict.fromkeys(p for d in dosage.values() for p in d):
+        each = []
+        for c in (ref, cond):
+            vals = [d.get(part) for name, d in dosage.items() if of.get(name) == c]
+            vals = [v for v in vals if v is not None]
+            if vals:
+                each.append(f'{c} {_fmt(min(vals))}' + (f'-{_fmt(max(vals))}' if max(vals) > min(vals) else '')
+                            + f' ({len(vals)} map{"s" if len(vals) != 1 else ""})')
+        if each:
+            out.append(f'{part} dosage (raw cis contacts per Mb over the autosomes\', per map): ' + ', '.join(each))
+    return '; '.join(out)
+
+
+def _sharing_parts(results, ref, cond, eq_on, main):
+    """(value, basis) of the insulation consensus counts per chromosome part (boundary_consensus_retention parts.tsv,
+    at equal depth when on), or None where the chromosomes read are one part. The basis gives each map's dosage of the
+    parts beside the autosomes and whether the autosome row orders the specific counts the other way."""
+    rows = [r for r in _part_rows(results.get('consensus'), eq_on) if r.get('caller') == 'insulation'
+            and r.get('condition_a') == ref and r.get('condition_b') == cond]
+    if not rows:
+        return None
+    value = '; '.join(f'{r["part"]}: {ref} {_fmt(r.get("n_A"))}, {cond} {_fmt(r.get("n_B"))}, shared '
+                      f'{_pct(r.get("share_A_in_B"))} of {ref}\'s, {_pct(r.get("share_B_in_A"))} of {cond}\'s, '
+                      f'specific {ref} {_fmt(r.get("only_A"))}, {cond} {_fmt(r.get("only_B"))}' for r in rows)
+    facts = [_dosage_text(results['tracks'], ref, cond)]
+    auto = next((r for r in rows if r['part'] == 'autosomes'), None)
+    whole = _sign((main.get('only_ref') or 0) - (main.get('only_cond') or 0))
+    part = _sign(_f(auto.get('only_A_minus_only_B'))) if auto else None
+    if whole and part and whole != part:
+        facts.append('the autosome row orders the specific counts the other way from all chromosomes read')
+    return value, '; '.join(f for f in facts if f)
+
+
+def _tad_parts(result, eq):
+    """The pooled TADCompare classes per chromosome part (tadcompare_boundary_classes parts.tsv, at equal depth when
+    drawn), as _tad_text per part, or ''."""
+    by = {}
+    for r in _part_rows(result, eq):
+        t = by.setdefault(r['part'], {'classes': {}, 'n': _f(r.get('n_boundaries'))})
+        t['classes'][r.get('Type') or 'unclassified'] = (_f(r.get('Count')), _f(r.get('share')),
+                                                         _f(r.get('n_stronger_in_matrix1')),
+                                                         _f(r.get('n_stronger_in_matrix2')))
+    return '; '.join(f'{part}: {_tad_text(t)}' for part, t in by.items())
+
+
 def _range(vals):
     vals = [v for v in vals if v is not None]
     if not vals:
@@ -779,6 +876,10 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
                          _lost_value(main, ref, cond, _split_text(params)),
                          '; '.join(t for t in (basis, _lost_floor(main, ref, cond, low)) if t),
                          key='sharing:insulation lost', conclusion=said)
+        per_part = _sharing_parts(results, ref, cond, eq_on, main)
+        if per_part:
+            add(sec, f'shared and specific per chromosome part, insulation{tag}', *per_part,
+                key='sharing:insulation parts', table='parts.tsv of boundary_consensus_retention')
         if eq_on:
             full = _cons_line(ins)
             basis, said = _share_basis(ins, ref, cond)
@@ -834,7 +935,7 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
         _not_run(add, f'change_type (TADCompare classes, pooled {cond} vs pooled {ref})', 'change classes',
                  'tadcompare=none: how boundaries change (shifted, merged, split, strength changed), beyond kept or not')
     else:
-        _change_type(add, G, tad, ref, cond, shared_share, params, partial)
+        _change_type(add, G, tad, ref, cond, shared_share, params, partial, results.get('tracks'))
 
     # insulation_strength (fixed positions: full depth)
     sec = f'insulation_strength ({cond} minus {ref})'
@@ -922,7 +1023,7 @@ def _still_called(ins, ref, cond, suffix):
             + f' (of {_fmt(g(f"evaluable_{x}_in_{y}"))} {cond} can evaluate)')
 
 
-def _change_type(add, G, tad, ref, cond, shared_share, params, partial=False):
+def _change_type(add, G, tad, ref, cond, shared_share, params, partial=False, tad_tracks=None):
     """The TADCompare section: the pooled classes (matrix 1 = the reference); the non-differential share of single map
     pairs across the conditions against pairs of two maps of one condition (calibrated only where both conditions have
     such pairs and pairs across ran; a gate where the pairs across are not below them); and which side the Strength
@@ -935,6 +1036,11 @@ def _change_type(add, G, tad, ref, cond, shared_share, params, partial=False):
     add(sec, 'change classes' + (', equal depth' if eq_t is not None else ''), _tad_text(head_t),
         note='A boundary kept in place can still change strength: the non-differential share is not the shared '
              'share' + (f' ({_pct(shared_share)})' if shared_share is not None else '') + '.')
+    per_part = _tad_parts(main_tad, eq_t is not None)
+    if per_part:
+        add(sec, 'change classes per chromosome part' + (', equal depth' if eq_t is not None else ''), per_part,
+            _dosage_text(tad_tracks, ref, cond) if tad_tracks is not None else '',
+            table='parts.tsv of tadcompare_boundary_classes')
     if eq_t is not None and full_t is not None:
         add(sec, 'non-differential, full depth', _pct(_nondiff(full_t)))
     pick = lambda v: (lambda f, e: e if e is not None else f)(*_tad_counts(v))

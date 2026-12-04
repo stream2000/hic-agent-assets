@@ -63,7 +63,8 @@ heldout.tsv (one row per caller, direction, selecting replicate and read),
 by_replicates.tsv and by_radius.tsv (the counts and shares of every caller and pair under each registered min_replicates
 value that gives another requirement, and at tolerance_bins half, as given and double; one choice changed at a time,
 the other at the call's value; the row at the call's own values is the pairs.tsv row; each difference with a 95 %
-chromosome-block interval: chromosomes drawn with replacement 1000 times, seed 0)."""
+chromosome-block interval: chromosomes drawn with replacement 1000 times, seed 0), parts.tsv where the tracks'
+chromosomes fall in more than one part (the autosomes and X apart): the counts of every caller and pair per part."""
 import itertools
 import warnings
 
@@ -73,7 +74,7 @@ import pandas as pd
 from _boundary import (COORDS, calls, chrom_sizes, circular_shift, classify, consensus, local_depth, match_counts,
                        on_track_names, read_tracks, split_counts, split_cuts, start_within)
 from _boundary_calls import caller_of, check_window, entries, on_grid, read_calls
-from _hic import Timer, read_job, write_result
+from _hic import Timer, part_of, read_job, split_parts, write_result
 from _selection import LOW, join
 from _stats import block_interval, block_sums, share_columns
 
@@ -341,6 +342,26 @@ def window_said(by_window, window, beside):
     return [text]
 
 
+def part_rows(pairs, classes, parts):
+    """The counts of every caller and pair (pairs.tsv) per chromosome part (the autosomes and X apart), from the class of
+    each consensus boundary in the other condition (classes.tsv): n, matched and its share, specific (only), and the
+    difference of the specific counts."""
+    of = classes.assign(part=part_of(classes.chrom.astype(str), parts))
+    rows = []
+    for r in pairs:
+        for name, members in parts.items():
+            row = dict(caller=r['caller'], condition_a=r['condition_a'], condition_b=r['condition_b'], part=name,
+                       chroms=', '.join(members))
+            for src, dst, x, y in ((r['condition_a'], r['condition_b'], 'A', 'B'), (r['condition_b'], r['condition_a'], 'B', 'A')):
+                c = of['class'][of.caller.eq(r['caller']) & of.condition.eq(src) & of.against.eq(dst) & of.part.eq(name)]
+                m, only = int(c.eq('matched').sum()), int(c.isin(['only_partial', 'only_none']).sum())
+                row.update({f'n_{x}': len(c), f'matched_{x}_in_{y}': m,
+                            f'share_{x}_in_{y}': m / len(c) if len(c) else np.nan, f'only_{x}': only})
+            row['only_A_minus_only_B'] = row['only_A'] - row['only_B']
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def same_names(tracks, first=None):
     """Every track's chromosomes named as `first` (default the first track) names them (_boundary.on_track_names: '1'
     and 'chr1' are one chromosome), so a pooled map's track and a single map's compare their boundaries, never a silent
@@ -544,7 +565,13 @@ def main():
     boundaries.to_csv(out / 'boundaries.tsv', sep='\t', index=False)
     pd.DataFrame(pairs).to_csv(out / 'pairs.tsv', sep='\t', index=False, float_format='%.17g')
     pd.DataFrame(nulls).to_csv(out / 'null.tsv', sep='\t', index=False, float_format='%.17g')
-    pd.concat(classes, ignore_index=True).to_csv(out / 'classes.tsv', sep='\t', index=False, float_format='%.6g')
+    classes = pd.concat(classes, ignore_index=True)
+    classes.to_csv(out / 'classes.tsv', sep='\t', index=False, float_format='%.6g')
+    tables = {}
+    parts = split_parts(dict.fromkeys(c for t in tracks.values() for c in t.chrom.astype(str)))
+    if parts:           # the counts per chromosome part (the autosomes and X apart)
+        part_rows(pairs, classes, parts).to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.17g')
+        tables['parts'] = out / 'parts.tsv'
     pd.DataFrame(held).to_csv(out / 'heldout.tsv', sep='\t', index=False, float_format='%.6g')
     pd.DataFrame(floors, columns=['caller', 'condition', 'called_on', 'read_on', 'n_one_replicate', 'n_read', 'n_lost',
                                   'n_weakened', 'n_kept', 'n_unreadable', 'share_lost']).to_csv(
@@ -557,7 +584,6 @@ def main():
     notes += [f'{c}: one replicate; its consensus set is that replicate\'s evaluable calls (no reproducibility '
               'requirement)' for c in conds if len(members[c]) == 1]
     said = lacking_said(pairs, ref) + window_said(by_window, window, window_beside)
-    tables = {}
     if by_window:
         pd.DataFrame(by_window).to_csv(out / 'by_window.tsv', sep='\t', index=False, float_format='%.17g')
         tables['by_window'] = out / 'by_window.tsv'

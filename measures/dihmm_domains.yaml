@@ -18,6 +18,7 @@ readings:
   main: {column: n_domains, answers: 'domains this map calls (on maps drawn to equal depth when the depths differ, full depth beside): a count of DI-HMM calls, which moves with depth and resolution; where boundaries are shared or specific is read with calls= in boundary_consensus_retention'}
   beside:
     - {column: n_gap_boundaries, answers: 'boundaries by the Dixon 2012 gap rule (the midpoints of short gaps between domains), the calls a calls= reading takes'}
+    - {column: n_domains, table: parts, basis: [n_gap_boundaries], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy: the autosome row reads it without them, X apart (X''s share of a map varies with sex, cell type and an inactive X)'}
 per: sample
 recipe: dihmm_domains.py
 image: hmmlearn-0.2.2
@@ -28,11 +29,17 @@ outputs:
   gap_boundaries: {file: gap_boundaries.tsv, columns: {chrom: chromosome, position: midpoint in bp of an interior gap at or below max_gap_bp}}
   summary: {file: summary.tsv, columns: {n_domains: completed domains, n_boundaries: unique endpoints, n_gap_boundaries: interior gap midpoints}}
   track: {file: track.tsv, columns: {chrom: chromosome, start: start bp, end: end bp, upstream: 'raw contacts from the bin to the di_window upstream of it', downstream: 'the same downstream', di: 'signed directionality index (positive = downstream bias; empty with no contact on either side)'}}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_domains: 'the part''s domains', n_boundaries: the same, n_gap_boundaries: the same}}
 summary: {table: summary, columns: [n_domains, n_boundaries, n_gap_boundaries]}
 cost: {cores: 4, minutes_per_sample_100kb: 5}
 parameters:
   resolution: {default: nearest, nearest: {target: 40000}, type: int, level: question, source: 'Dixon 2012 Supplementary Information pp. 6–8 (40 kb bins): the shared layer nearest 40 kb'}
-  chroms: {default: all, level: question, source: 'every chromosome of the map; a list of names selects them'}
+  chroms:
+    default: all_nuclear
+    choices: [all_nuclear, autosomes, autosomes+X, all]
+    level: question
+    source: 'all_nuclear = the autosomes and X (Z in birds): Y, W, the mitochondrion and unplaced contigs left out, as insulation_track and the pipelines'' per-chromosome steps (Dixon 2012 fits each chromosome on its own; contigs and chrM hold no directionality index, and a female map called domains on Y); a list of names selects them'
+    decision: 'X is read with the autosomes. Its share of a map varies with sex, cell type and an inactive X, so where the selected chromosomes hold X the readings that pool chromosomes are also given for the autosomes and for X apart (parts.tsv): the autosome row reads the comparison without X.'
   di_window: {default: 2000000, type: int, level: convention, source: 'Dixon 2012 Supplementary Information Eq. 1, 2 Mb per flank in whole bins'}
   n_states: {default: 3, choices: [3], type: int, level: locked, source: 'Dixon 2012 Supplementary Information pp. 7–8 and HMM_calls.m'}
   max_mixtures: {default: 20, type: int, level: locked, source: 'HMM_calls.m fits 1–20 mixtures per state'}

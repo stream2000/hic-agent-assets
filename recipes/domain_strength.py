@@ -26,7 +26,9 @@ map's zeros counted. Each chromosome's stored pixels are read once (_domains.chr
   distance beyond which half of it lies (_domains.weight_median_bp), so the reader sees which scale the main reading
   speaks of when bands differ from it.
 - by_chrom.tsv: the main reading of each chromosome's domains alone, with its pixel pairs (the main reading pools the
-  chromosomes: at each distance the pixels of every chromosome together).
+  chromosomes: at each distance the pixels of every chromosome together); parts.tsv, where the chromosomes read fall in
+  more than one part (_hic.split_parts: the autosomes, X, each phased copy), the same pooled over each part's
+  chromosomes, with the mean domain score of its domains.
 - domain_score: Krijger's share of a domain's balanced cis contacts that stay inside it (no expected;
   _domains.incident_sums), per domain and its equal-weight mean.
 - per domain: intra_domain_oe, the mean O/E of its own pixels (for object_change), and why a domain has no value.
@@ -41,7 +43,7 @@ import pandas as pd
 
 from _domains import (ALL, NESTED, add_sums, bin_span, chrom_blocks, distance_bands, incident_sums, matched,
                       matched_sums, overlapping, prepare, selection, weight, weight_median_bp)
-from _hic import Timer, read_job, write_result
+from _hic import Timer, read_job, split_parts, write_result
 
 
 def main():
@@ -122,6 +124,25 @@ def main():
                                       'why_empty']).to_csv(out / 'by_chrom.tsv', sep='\t', index=False,
                                                            float_format='%.17g')
 
+    # the same reading per chromosome part (the autosomes and X apart) where the chromosomes read fall in more than one
+    parts, part_rows = split_parts(used, map_names=clr.chromnames), []
+    for name, members in parts.items():
+        part = None
+        for c in members:
+            if by_chrom.get(c) is not None:
+                part = add_sums(part, by_chrom[c])
+        ratio, _, between, n_in, n_between = matched(part, size) if part is not None and not why else (np.nan,) * 5
+        scores = res.domain_score[res.chrom.isin(members)].dropna()
+        part_rows.append({'part': name, 'chroms': ', '.join(members), 'inside_over_between': ratio,
+                          'n_pairs_inside': n_in, 'n_pairs_between': n_between,
+                          'n_domains': int(res.chrom.isin(members).sum()),
+                          'domain_score': float(scores.mean()) if scores.size else np.nan,
+                          'why_empty': why or ('no domain in this part' if part is None else empty_why(ratio, between))})
+    parts_table = {}
+    if part_rows:
+        pd.DataFrame(part_rows).to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.17g')
+        parts_table['parts'] = out / 'parts.tsv'
+
     label = job.get('label') or 'map'
     chosen, sel_facts = selection(dom, label)
     v = res.domain_score.dropna()
@@ -158,7 +179,7 @@ def main():
                           'O/E per distance inside and between (_domains.matched_sums) and per domain '
                           '(_domains.block_oe); domain_score with scipy.sparse (_domains.incident_sums)'})
     write_result(job, tables={'summary': out / 'summary.tsv', 'by_distance': out / 'by_distance.tsv',
-                              'by_chrom': out / 'by_chrom.tsv', 'domains': out / 'domains.tsv'}, facts=facts,
+                              'by_chrom': out / 'by_chrom.tsv', 'domains': out / 'domains.tsv', **parts_table}, facts=facts,
                  notes=notes)
 
 

@@ -16,10 +16,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-PHASE_SUFFIX = re.compile(r'[_\-.](?:maternal|paternal|mat|pat|hap(?:lotype)?[_\-.]?[12])$', re.IGNORECASE)
-COMPACT_PHASE_NAME = re.compile(r'(\d+|[XYZW])(?:mat|pat)$', re.IGNORECASE)
+from _chroms import (AUTOSOME_LIMIT, COMPACT_PHASE_NAME, PHASE_SUFFIX, ROMAN_NUMERALS, _bare, _roman,  # noqa: F401
+                     _unphased, autosome_names, chromosome_parts, is_autosome, part_of, scope_names, split_parts)
+
 HICTK = '/opt/micromamba/envs/hictk/bin/hictk'
-AUTOSOME_LIMIT = 200   # chromosome numbers above this are not treated as autosomes (contigs)
 # the registration's nuclear chromosomes (job field nuclear_chromosomes, when hicrun passes one): the fallback of a
 # chromosome scope that selects nothing on a map whose chromosomes are not numbered (LGI..LGVII); said in the notes
 _NUCLEAR = None
@@ -61,26 +61,12 @@ def _json_default(value):
     raise TypeError(type(value).__name__)
 
 
-def _bare(name):
-    name = str(name)
-    low = name.lower()
-    if low.startswith('chr'):
-        name = name[3:]
-    return {'m': 'MT', 'mt': 'MT'}.get(name.lower(), name)
-
-
 def name_map(reference_names, map_names):
     """{reference name: map name} for the chromosomes both have, matching '1'~'chr1' and 'MT'~'chrM'."""
     by_bare = {}
     for name in map_names:
         by_bare.setdefault(_bare(name), name)
     return {ref: by_bare[_bare(ref)] for ref in reference_names if _bare(ref) in by_bare}
-
-
-def _unphased(name):
-    bare = _bare(name)
-    compact = COMPACT_PHASE_NAME.fullmatch(bare)
-    return compact[1] if compact else PHASE_SUFFIX.sub('', bare)
 
 
 def reference_contig(chrom, length, reference_sizes, *, phased=True):
@@ -96,76 +82,20 @@ def reference_contig(chrom, length, reference_sizes, *, phased=True):
     return aliases[0] if len(aliases) == 1 else None
 
 
-def is_autosome(name):
-    bare = _unphased(name)
-    return bare.isdigit() and int(bare) <= AUTOSOME_LIMIT
-
-
-def _roman(n):
-    out = ''
-    for value, letters in ((10, 'X'), (9, 'IX'), (5, 'V'), (4, 'IV'), (1, 'I')):
-        while n >= value:
-            out, n = out + letters, n - value
-    return out
-
-
-ROMAN_NUMERALS = {_roman(i): i for i in range(1, 31)}
-ARM_NAME = re.compile(r'\d+[LR]')   # a numbered chromosome arm named as a chromosome (Drosophila 2L, 3R)
-
-
-def autosome_names(names):
-    """The autosomes among a map's chromosome names: numbers up to AUTOSOME_LIMIT, numbered arms (2L, 3R), and, on a
-    map that names its chromosomes in roman numerals (I and II among them), each numeral; X is the tenth autosome
-    there only when IX or XI is also a name (I..XVI), and the X chromosome otherwise (I..V with X)."""
-    bare = {n: _unphased(n).upper() for n in names}
-    numerals = {ROMAN_NUMERALS[b] for b in bare.values() if b in ROMAN_NUMERALS}
-    roman = {1, 2} <= numerals
-    tenth = roman and bool({9, 11} & numerals)
-    return {n for n, b in bare.items()
-            if is_autosome(n) or ARM_NAME.fullmatch(b) or (roman and b in ROMAN_NUMERALS and (b != 'X' or tenth))}
-
-
-def chromosome_parts(chroms, *, map_names=None):
-    """Selected autosomes, each sex chromosome (including each phased copy), and other selected contigs."""
-    autosomes = autosome_names(chroms if map_names is None else map_names)
-    parts = {}
-    for chrom in chroms:
-        part = ('autosomes' if chrom in autosomes else
-                chrom if _unphased(chrom).upper() in ('X', 'Y', 'Z', 'W') else 'other contigs')
-        parts.setdefault(part, []).append(chrom)
-    return {part: parts[part] for part in sorted(parts, key=lambda part: part != 'autosomes')}
-
-
 def select_chroms(clr, spec):
-    """The chromosomes of `spec` the map has: 'all' (every chromosome of the map), 'autosomes', 'autosomes+X', 'all_nuclear' (no Y, no M), or a list."""
-    names = list(clr.chromnames)
-    if spec in (None, 'all'):
-        return names
-    if isinstance(spec, (list, tuple)):
-        wanted = {_bare(x) for x in spec}
-        chosen = [n for n in names if _bare(n) in wanted]
-        missing = sorted(wanted - {_bare(n) for n in chosen})
-        if missing:
-            raise ValueError(f'chromosomes {missing} are not in the map (it has {names[:30]})')
-        return chosen
-    autosomes = autosome_names(names)
-    if spec == 'autosomes':
-        chosen = [n for n in names if n in autosomes]
-    elif spec == 'autosomes+X':
-        chosen = [n for n in names if n in autosomes or _unphased(n) == 'X']
-    elif spec == 'all_nuclear':
-        chosen = [n for n in names if _bare(n) not in ('Y', 'MT', 'W') and (n in autosomes or _unphased(n) in ('X', 'Z'))]
-    else:
-        raise ValueError(f"chroms is 'all', 'autosomes', 'autosomes+X', 'all_nuclear' or a list, got {spec!r}")
-    if not chosen and _NUCLEAR:
-        wanted = {_bare(x) for x in _NUCLEAR}
-        chosen = [n for n in names if _bare(n) in wanted]
-        if chosen:
-            note = (f"chroms {spec!r} selects no chromosome of this map (its chromosomes are not numbered); the "
-                    f"registration's nuclear chromosomes are used: {', '.join(chosen)}")
-            if note not in _SCOPE_NOTES:
-                _SCOPE_NOTES.append(note)
-    return chosen
+    """The chromosomes of `spec` the map has (_chroms.scope_names, with the registration's nuclear chromosomes as the
+    fallback of a scope that selects nothing, said in the notes)."""
+    return scope_names(clr.chromnames, spec, _NUCLEAR, _SCOPE_NOTES)
+
+
+def part_counts(parts, **counts):
+    """parts.tsv of count readings (_chroms.split_parts: the autosomes and X apart): one row per part, each count the
+    objects on the part's chromosomes. counts: {column: the chromosome of each counted object}. None without parts."""
+    if not parts:
+        return None
+    return pd.DataFrame([{'part': name, 'chroms': ', '.join(members),
+                          **{col: int(np.isin(np.asarray(c, dtype=str), members).sum()) for col, c in counts.items()}}
+                         for name, members in parts.items()])
 
 
 def arms_view(clr, arms_path, chroms, view='arms', *, notes=None):

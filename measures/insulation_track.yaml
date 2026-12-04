@@ -13,6 +13,7 @@ readings:
   main: {column: log2_insulation_score, table: track, answers: 'the insulation score per bin (lower = more insulating); a change at fixed positions is boundary_insulation_change (held out)'}
   beside:
     - {column: n_called_evaluable, table: summary, basis: [window_bp], answers: 'boundaries called and evaluable under the cutoff set on this track: how many a map calls under its own cutoff moves with its depth and noise and with the window; numbers between maps are read at one cutoff (boundary_count_change, shared_cutoff)'}
+    - {column: n_called_evaluable, table: parts, differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy: the autosome row reads it without them, X apart (X''s share of a map varies with sex, cell type and an inactive X)'}
 per: sample
 recipe: insulation.py
 image: custardpy-3.6.1
@@ -21,6 +22,7 @@ outputs:
   track: {file: track.tsv, id_columns: [chrom, start, end], columns: {log2_insulation_score: cooltools log2 insulation score (lower = more insulating), n_valid_pixels: valid pixels in the diamond, boundary_strength: prominence of a local minimum, is_boundary: called by the threshold rule, evaluable: comparable bin (see says), window_bp: the window read, threshold_rule: 'the rule that set is_boundary and boundary_strength (Li, Otsu, a number, or crane_delta: strengths on the delta scale and only on called bins)'}}
   boundaries: {file: boundaries.tsv, columns: {strength: boundary strength, evaluable: as in the track}}
   summary: {file: summary.tsv, columns: {cutoff: the strength cutoff the rule set on this track, n_called: boundaries called, n_called_evaluable: of them evaluable}}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_called: 'the part''s called bins', n_called_evaluable: the same}}
 summary: {table: summary, columns: [window_bp, cutoff, n_called, n_called_evaluable]}
 cost: {cores: 2, minutes_per_sample_100kb: 1}
 parameters:
@@ -39,11 +41,12 @@ parameters:
     alternatives: {200000: 'sub-domain scale (8 bins at 25 kb, 5 at 40 kb): a smaller square also calls boundaries inside domains, about twice as many; the boundary comparisons give it beside the main window as window_beside', 1000000: 'large domains or a 100 kb layer'}
     decision: 'Which square, and so which boundaries. 500 kb reads domain-scale boundaries and is the default where the question names no scale; 200 kb also resolves boundaries inside domains and calls about twice as many; a paper''s own square is the one to take when the question follows that paper. Counts, shares and depths move with the square: give the window read with every score and count, and compare only at one window.'
   chroms:
-    default: autosomes
+    default: all_nuclear
     type: str
-    choices: [autosomes, autosomes+X, all_nuclear]
+    choices: [all_nuclear, autosomes, autosomes+X, all]
     level: question
-    source: 'autosomes: sex chromosomes differ in copy number between samples; a list of names selects them (e.g. [chrXmat, chrXpat] for phased X maps)'
+    source: 'all_nuclear = the autosomes and X (Z in birds): Y, W, the mitochondrion and unplaced contigs left out. CustardPy''s insulation step skips chrY, chrM and chrMT and keeps X (makeInsulationScore.sh; its cooltools insulation reads the whole map); a list of names selects them (e.g. [chrXmat, chrXpat] for phased X maps)'
+    decision: 'X is read with the autosomes. Its share of a map varies with sex, cell type and an inactive X, so where the selected chromosomes hold X the readings that pool chromosomes are also given for the autosomes and for X apart (parts.tsv): the autosome row reads the comparison without X.'
   weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (cooler balance; Imakaev et al. 2012), cooltools clr_weight_name; NONE = the stored pixel values (cooltools insulation clr_weight_name None, no bad-bin mask), for maps without weights: raw counts, or a matrix the authors corrected', alternatives: {NONE: 'the stored values'}}
   balance_scope:
     default: stored

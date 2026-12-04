@@ -20,7 +20,7 @@ import pandas as pd
 
 from _boundary import CRANE, read_track
 from _boundary_calls import check_window
-from _hic import Timer, read_job, write_result
+from _hic import Timer, read_job, split_parts, write_result
 
 NOT_AT_A_CUTOFF = ('the track was called by crane_delta: its strengths are on the delta scale and only on the bins it '
                    'called, so the minima below its own cutoff are not in it and it cannot be counted at another '
@@ -96,14 +96,29 @@ def main():
         r, e, s = count(part)
         rows.append({'chrom': c, 'window_bp': window, 'n_called_raw': r, 'n_called_evaluable': e, 'evaluable_mb': s})
     pd.DataFrame(rows).to_csv(out / 'by_chrom.tsv', sep='\t', index=False)
+    # the same counts per chromosome part (the autosomes and X apart), where the track's chromosomes fall in more than one
+    tables = {'counts': out / 'counts.tsv', 'by_cutoff': out / 'by_cutoff.tsv', 'by_chrom': out / 'by_chrom.tsv'}
+    parts = split_parts(track.chrom.astype(str))
+    if parts:
+        part_rows = []
+        for name, members in parts.items():
+            mine = track[track.chrom.astype(str).isin(members)]
+            r, e, s = count(mine)
+            low = minima[minima.chrom.astype(str).isin(members)]
+            part_rows.append({'part': name, 'chroms': ', '.join(members), 'window_bp': window,
+                              'n_boundaries_shared_cutoff': (int((low.boundary_strength >= float(cut)).sum())
+                                                             if cut is not None and not crane else float('nan')),
+                              'n_minima_evaluable': float('nan') if crane else len(low), 'n_called_raw': r,
+                              'n_called_evaluable': e, 'evaluable_mb': s})
+        pd.DataFrame(part_rows).to_csv(out / 'parts.tsv', sep='\t', index=False)
+        tables['parts'] = out / 'parts.tsv'
     facts = {'window_bp': window, 'counted': p['calls'], 'shared_cutoff': cut, 'seconds': timer.seconds(),
              'threshold_rule': str(track.threshold_rule.iloc[0]) if 'threshold_rule' in track and len(track) else None,
              'definition': 'n_boundaries_shared_cutoff: evaluable local minima with strength >= shared_cutoff; '
                            'n_called_raw: bins with is_boundary (the threshold rule of the track); n_called_evaluable: '
                            'of them evaluable; a domain: the span between two consecutive boundaries on one chromosome, '
                            'at the boundaries domains_from names'}
-    write_result(job, tables={'counts': out / 'counts.tsv', 'by_cutoff': out / 'by_cutoff.tsv',
-                              'by_chrom': out / 'by_chrom.tsv'}, facts=facts)
+    write_result(job, tables=tables, facts=facts)
 
 
 def g(x):

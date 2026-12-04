@@ -15,12 +15,15 @@ ratio and the bands empty with the reason, and domain_score and the per-domain v
 is the share of a domain's balanced cis contacts inside it (scipy-free dense sums). The selection columns: domains
 carrying selected_on count against the map read (selected on it, not on it), a table without the column counts every
 domain unknown and puts a Choices line; boundaries carry the maps of both ends to the domain between them.
-object_change(tables=domain_strength's per-domain tables, value=domain_score) reads the same per-domain values."""
+object_change(tables=domain_strength's per-domain tables, value=domain_score) reads the same per-domain values.
+With X read beside an autosome, parts.tsv gives the ratio of each part's domains alone (by hand per chromosome)."""
+import shutil
 import sys
 from pathlib import Path
 
 import cooler
 import cooltools
+
 import numpy as np
 import pandas as pd
 
@@ -227,6 +230,23 @@ for chrom, g in doms6.groupby('chrom'):
     own = hand_matched(clr, g, 2, BIN)['all']
     assert np.isclose(bc.loc[chrom].inside_over_between, own[0], rtol=1e-10) and bc.loc[chrom].n_domains == len(g), bc
     assert (bc.loc[chrom].n_pairs_inside, bc.loc[chrom].n_pairs_between) == (own[3], own[4]), (bc, own)
+# X with the autosomes (parts.tsv): the same map with chr2 named chrX gives an autosome row equal to chr1 alone and an
+# X row equal to chr2 alone (each hand_matched on its own domains), each with its domains and mean domain score
+shutil.copy(root / 'm.cool', root / 'mx.cool')
+cooler.rename_chroms(cooler.Cooler(str(root / 'mx.cool')), {'chr2': 'chrX'})
+bedx = root / 'domains_x.bed'
+doms6.replace({'chrom': {'chr2': 'chrX'}}).to_csv(bedx, sep='\t', header=False, index=False)
+rx = job(root / 'parts-x', 'domain_strength.py', {'map': str(root / 'mx.cool'), 'domains': str(bedx)},
+         parameters('domain_strength', resolution=BIN, chroms=['chr1', 'chrX'], view='chrom'))
+px = pd.read_csv(rx['tables']['parts'], sep='\t').set_index('part')
+assert list(px.index) == ['autosomes', 'chrX'] and list(px.chroms) == ['chr1', 'chrX'], px
+for part, chrom in (('autosomes', 'chr1'), ('chrX', 'chr2')):
+    own = hand_matched(clr, doms6[doms6.chrom == chrom], 2, BIN)['all']
+    assert np.isclose(px.loc[part].inside_over_between, own[0], rtol=1e-10), (part, px, own)
+    assert (px.loc[part].n_pairs_inside, px.loc[part].n_pairs_between) == (own[3], own[4]), (part, px, own)
+    assert px.loc[part].n_domains == (doms6.chrom == chrom).sum(), px
+    assert np.isclose(px.loc[part].domain_score, st[st.chrom == chrom].domain_score.mean(), rtol=1e-12), px
+assert 'parts' not in r['tables']           # chr1 and chr2: one part, no parts table
 said = r['facts']['on_these_data']
 assert said.startswith('the main reading weighs each distance by the smaller of its two pixel pair counts: 0 of its '
                        'weight lies at 2 Mb and more'), said

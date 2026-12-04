@@ -665,6 +665,14 @@
     view: chrom
   inputs: {map: '@data/domain_block_oe/m.cool', domains: '@data/domain_block_oe/domains.bed'}
   reference: references/check_domain_block_oe.py
+- id: domain_block_oe/parts-x
+  measure: domain_strength
+  params:
+    resolution: 1000
+    chroms: [chr1, chrX]
+    view: chrom
+  inputs: {map: '@data/domain_block_oe/mx.cool', domains: '@data/domain_block_oe/domains_x.bed'}
+  reference: references/check_domain_block_oe.py
 - id: domain_block_oe/bands
   measure: domain_strength
   params: {resolution: 50000, chroms: [chr1], view: chrom}
@@ -2357,6 +2365,28 @@
   params: {x_column: change, y_column: feature, bootstrap_reps: 200, permutations: 200}
   inputs: {x: '@data/feature_association_forks/x.tsv', x_strata: '@data/feature_association_forks/strata.tsv'}
   reference: references/check_feature_association_forks.py
+
+# feature_association_contrast: references/check_feature_association_contrast.py
+- id: feature_association_contrast/binary
+  measure: feature_association
+  params: {x_column: change, bootstrap_reps: 0, permutations: 0, permutation: none, share_bins: 0, quantile_contrast_cut: 0.2, y_column: peak}
+  inputs: {x: '@data/feature_association_contrast/x.tsv'}
+  reference: references/check_feature_association_contrast.py
+- id: feature_association_contrast/numeric
+  measure: feature_association
+  params: {x_column: change, bootstrap_reps: 0, permutations: 0, permutation: none, share_bins: 0, quantile_contrast_cut: 0.2, y_column: signal}
+  inputs: {x: '@data/feature_association_contrast/x.tsv'}
+  reference: references/check_feature_association_contrast.py
+- id: feature_association_contrast/steep
+  measure: feature_association
+  params: {x_column: change, bootstrap_reps: 0, permutations: 0, permutation: none, share_bins: 0, quantile_contrast_cut: 0.2, y_column: peak}
+  inputs: {x: '@data/feature_association_contrast/steep.tsv'}
+  reference: references/check_feature_association_contrast.py
+- id: feature_association_contrast/nobase
+  measure: feature_association
+  params: {x_column: change, bootstrap_reps: 0, permutations: 0, permutation: none, share_bins: 0, quantile_contrast_cut: 0.2, y_column: peak}
+  inputs: {x: '@data/feature_association_contrast/x_nobase.tsv'}
+  reference: references/check_feature_association_contrast.py
 
 # e1_axis: references/check_e1_axis.py
 - id: e1_axis/alternative_E2

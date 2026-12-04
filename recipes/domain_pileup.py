@@ -19,7 +19,8 @@ Steps:
    between the domain and its flanks in the upper triangle.
 
 Outputs: summary.tsv (one row: domain_oe, flank_oe, n_domains, n_windows, and how many of the domains were selected on
-this map: _domains.selection), pileup.tsv (row col value, the matrix)."""
+this map: _domains.selection), pileup.tsv (row col value, the matrix), parts.tsv where the domains' chromosomes fall in
+more than one part (_hic.split_parts: the autosomes, X, each phased copy): the same pile-up of each part's domains."""
 import cooltools
 import numpy as np
 import pandas as pd
@@ -27,7 +28,7 @@ from coolpuppy import coolpup
 
 from _domains import COORDS, prepare, rescaled_readouts, selection
 from _selection import join
-from _hic import Timer, read_job, write_result
+from _hic import Timer, read_job, split_parts, write_result
 
 MINSHIFT, MAXSHIFT = 100000, 1000000          # coolpup.py 1.1.0 --minshift / --maxshift defaults (the reference's values)
 
@@ -46,13 +47,14 @@ def main():
     if p['pileup_expected'] == 'cis_expected':
         expected = cooltools.expected_cis(clr, view_df=view, ignore_diags=ig, smooth=False, aggregate_smoothed=False,
                                           clr_weight_name=p['weight'], nproc=int(job.get('nproc', 1)))
-        row = coolpup.pileup(clr, features, expected_df=expected, **common).iloc[0]
+        pile = lambda f: coolpup.pileup(clr, f, expected_df=expected, **common).iloc[0]
         control = 'the cooltools cis expected of the view region (balanced.avg, smooth off)'
     else:
-        row = coolpup.pileup(clr, features, nshifts=int(p['nshifts']), minshift=MINSHIFT, maxshift=MAXSHIFT,
-                             seed=int(p['seed']), **common).iloc[0]
+        pile = lambda f: coolpup.pileup(clr, f, nshifts=int(p['nshifts']), minshift=MINSHIFT, maxshift=MAXSHIFT,
+                                        seed=int(p['seed']), **common).iloc[0]
         control = (f'{int(p["nshifts"])} randomly shifted control windows per domain ({MINSHIFT}-{MAXSHIFT} bp, '
                    f'seed {int(p["seed"])})')
+    row = pile(features)
     n_windows = int(row['n'])
     if n_windows == 0:
         raise ValueError(f'coolpuppy piled none of the {len(features)} domains (each window with its flanks must lie '
@@ -69,6 +71,24 @@ def main():
     summary = {'domain_oe': ro['domain_oe'], 'flank_oe': ro['flank_oe'], 'n_domains': int(len(features)),
                'n_windows': n_windows, **chosen}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
+    # the same pile-up of each chromosome part's domains (the autosomes and X apart), where the domains fall in more than one
+    tables = {'summary': out / 'summary.tsv', 'pileup': out / 'pileup.tsv'}
+    part_rows = []
+    for name, members in split_parts(chroms, map_names=clr.chromnames).items():
+        mine = features[features.chrom.isin(members)].reset_index(drop=True)
+        got = pile(mine) if len(mine) else None
+        if got is None or int(got['n']) == 0:
+            part_rows.append({'part': name, 'chroms': ', '.join(members), 'n_domains': len(mine), 'n_windows': 0})
+            continue
+        m = np.asarray(got['data'], dtype=float)
+        m[m == 0] = np.nan
+        r = rescaled_readouts(m, flank)
+        part_rows.append({'part': name, 'chroms': ', '.join(members), 'domain_oe': r['domain_oe'],
+                          'flank_oe': r['flank_oe'], 'n_domains': len(mine), 'n_windows': int(got['n'])})
+    if part_rows:
+        pd.DataFrame(part_rows, columns=['part', 'chroms', 'domain_oe', 'flank_oe', 'n_domains', 'n_windows']).to_csv(
+            out / 'parts.tsv', sep='\t', index=False, float_format='%.17g')
+        tables['parts'] = out / 'parts.tsv'
     if n_windows < len(features):
         notes.append(f'coolpuppy piled {n_windows} of {len(features)} domains (a window with its flanks must lie inside '
                      'one view region and the chromosome)')
@@ -79,7 +99,7 @@ def main():
                   'tool': f'coolpuppy 1.1.0 coolpup.pileup(local=True, rescale=True, rescale_size={size}, '
                           f'rescale_flank={flank}, min_diag={ig}, nproc=1); cooltools {cooltools.__version__}',
                   'masked_band': 'pixels coolpuppy writes as 0 (the near-diagonal band) are NaN'})
-    write_result(job, tables={'summary': out / 'summary.tsv', 'pileup': out / 'pileup.tsv'}, facts=facts, notes=notes)
+    write_result(job, tables=tables, facts=facts, notes=notes)
 
 
 if __name__ == '__main__':

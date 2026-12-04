@@ -33,7 +33,7 @@ import pandas as pd
 import _stats as st
 from _boundary import depth_matrix, fixed_positions, read_tracks
 from _boundary_calls import check_window
-from _hic import Timer, read_job, write_result
+from _hic import Timer, part_of, read_job, split_parts, write_result
 from _selection import parse, same_map
 
 
@@ -177,6 +177,20 @@ def main():
                         'n_effect_positive': int((eff > 0).sum()), 'n_effect_negative': int((eff < 0).sum())})
     pd.DataFrame(rows).to_csv(out / 'boundaries.tsv', sep='\t', index=False, float_format='%.17g')
     pd.DataFrame(summary).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
+    tables = {'boundaries': out / 'boundaries.tsv', 'summary': out / 'summary.tsv', 'depth': out / 'depth.tsv'}
+    parts = split_parts(pos.chrom.astype(str))
+    if parts and rows:      # the typical effect per chromosome part (the autosomes and X apart)
+        b = pd.DataFrame(rows)
+        b['part'] = part_of(b.chrom.astype(str), parts)
+        part_rows = []
+        for (cond, name), g in b.groupby(['condition', 'part'], sort=False):
+            eff = g.effect.to_numpy(float)
+            part_rows.append({'condition': cond, 'reference': ref, 'part': name, 'chroms': ', '.join(parts.get(name, [])),
+                              'n_boundaries': len(g), 'median_effect': float(np.nanmedian(eff)) if np.isfinite(eff).any()
+                              else np.nan, 'n_effect_positive': int((eff > 0).sum()),
+                              'n_effect_negative': int((eff < 0).sum())})
+        pd.DataFrame(part_rows).to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.17g')
+        tables['parts'] = out / 'parts.tsv'
     notes = []
     if not have_design:
         notes.append('units unknown (no design table, and the tracks carry no unit): every sample counts as its own unit '
@@ -196,8 +210,7 @@ def main():
              'units': {s: design[s]['unit'] for s in tracks}, 'seconds': timer.seconds(),
              'definition': 'depth = -log2 insulation score (higher = stronger boundary); effect = condition minus '
                            'reference; BH over the boundaries of one contrast'}
-    write_result(job, tables={'boundaries': out / 'boundaries.tsv', 'summary': out / 'summary.tsv',
-                              'depth': out / 'depth.tsv'}, facts=facts, notes=notes)
+    write_result(job, tables=tables, facts=facts, notes=notes)
 
 
 if __name__ == '__main__':

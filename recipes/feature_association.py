@@ -18,7 +18,12 @@ Steps:
 - strata by sign: '<col> > 0', '<col> < 0', '<col> = 0'; a missing stratum value is in no stratum;
 - quantile contrast: cuts at the linear quantiles q and 1 - q of x over complete pairs, objects strictly beyond each cut
   (ties at a cut excluded); y binary (all 0/1): fractions and two-sided Fisher exact; else Mann-Whitney U two-sided,
-  auc = U / (n_top n_bottom).
+  auc = U / (n_top n_bottom). With baseline_column, the same two groups within baseline_strata quantile strata of the
+  starting value (cut on every object with x, y and a starting value), pooled over the strata where both groups have
+  objects: Mantel-Haenszel odds ratio, Robins-Breslow-Greenland interval and the CMH test with continuity correction
+  (as R mantelhaen.test), or for a numeric y the pooled AUC (sum of U over the sum of n_top n_bottom) with the summed
+  within-stratum rank sums (tie-corrected normal approximation), the same weights; contrast_strata.tsv gives each
+  stratum. With x on the change's other scale, the same contrast on it (line other_scale).
 Other scale: when x is object_change's change on one scale and holds the other (change_difference and
 change_log2_ratio; for change and abs_change the scale is change_scale), the pooled line again with x on the other
 scale (its absolute value for abs_ columns): spearman_other_scale, its intervals and p_perm (scope other_scale).
@@ -43,9 +48,14 @@ STATS = ['n', 'n_missing', 'n_controls', 'spearman', 'spearman_low', 'spearman_h
 SPATIAL = ['spearman_block_low', 'spearman_block_high', 'n_blocks', 'p_perm', 'p_perm_above', 'p_perm_below',
            'perm_rho_mean', 'perm_rho_sd', 'perm_rho_low', 'perm_rho_high', 'perm_draws', 'pearson_block_low',
            'pearson_block_high', 'p_perm_pearson', 'block_draws_valid']
-CONTRAST = ['x', 'x_column', 'y', 'y_column', 'response', 'quantile', 'top_cut', 'bottom_cut', 'n_top', 'n_bottom',
-            'n_missing', 'n_middle', 'fraction_top', 'fraction_bottom', 'odds_ratio', 'mean_top', 'mean_bottom',
-            'median_top', 'median_bottom', 'U', 'auc', 'p', 'not_evaluable']
+CONTRAST = ['line', 'x', 'x_column', 'y', 'y_column', 'response', 'quantile', 'top_cut', 'bottom_cut', 'n_top',
+            'n_bottom', 'n_missing', 'n_middle', 'fraction_top', 'fraction_bottom', 'odds_ratio', 'mean_top',
+            'mean_bottom', 'median_top', 'median_bottom', 'U', 'auc', 'p', 'not_evaluable', 'odds_ratio_given_baseline',
+            'odds_ratio_given_baseline_low', 'odds_ratio_given_baseline_high', 'auc_given_baseline', 'p_given_baseline',
+            'n_baseline_strata', 'n_strata_pooled', 'n_given_baseline', 'n_left_out_given_baseline',
+            'not_evaluable_given_baseline']
+CONTRAST_STRATA = ['line', 'stratum', 'baseline_low', 'baseline_high', 'n_objects', 'n_top', 'n_bottom', 'pooled',
+                   'top_yes', 'bottom_yes', 'odds_ratio', 'U', 'auc']
 CELLS = 2_000_000
 
 
@@ -230,39 +240,142 @@ def associate(frame, by, names, strata, residual, covariate, reps, seed, tail, s
                                        *(SPATIAL if spatial else [])])
 
 
-def quantile_contrast(frame, by, names, q):
-    rows = []
+def quantile_contrast(frame, by, names, q, lines, k):
+    """The objects in the top and bottom quantile q of x compared on y, per by group and per line of x (x as given; x on
+    the change's other scale): the raw comparison, and the same two groups within k quantile strata of the starting
+    value (_baseline), pooled. Returns (contrast rows, strata rows)."""
+    rows, strata_rows = [], []
     for key, part in (frame.groupby(by, sort=False, dropna=False) if by else [((), frame)]):
         key = key if isinstance(key, tuple) else (key,)
-        x, y = part._x.to_numpy(float), part._y.to_numpy(float)
-        finite = np.isfinite(x) & np.isfinite(y)
-        x, y = x[finite], y[finite]
-        lower, upper = np.quantile(x, [q, 1 - q]) if len(x) else (np.nan, np.nan)
-        top, bottom = y[x > upper], y[x < lower]
-        binary = len(y) > 0 and np.isin(y, [0, 1]).all()
-        row = dict(zip(by, key), **names, response='binary' if binary else 'numeric', quantile=q, top_cut=upper,
-                   bottom_cut=lower, n_top=len(top), n_bottom=len(bottom), n_missing=len(part) - len(x),
-                   n_middle=len(x) - len(top) - len(bottom), not_evaluable='')
+        y_all = part._y.to_numpy(float)
+        base_all = part._baseline.to_numpy(float) if '_baseline' in part else None
+        for line, column in lines:
+            x_all = part[column].to_numpy(float)
+            finite = np.isfinite(x_all) & np.isfinite(y_all)
+            x, y = x_all[finite], y_all[finite]
+            lower, upper = np.quantile(x, [q, 1 - q]) if len(x) else (np.nan, np.nan)
+            is_top, is_bottom = x > upper, x < lower
+            top, bottom = y[is_top], y[is_bottom]
+            binary = len(y) > 0 and np.isin(y, [0, 1]).all()
+            head = dict(zip(by, key), line=line)
+            row = dict(head, **names, response='binary' if binary else 'numeric', quantile=q, top_cut=upper,
+                       bottom_cut=lower, n_top=len(top), n_bottom=len(bottom), n_missing=len(part) - len(x),
+                       n_middle=len(x) - len(top) - len(bottom), not_evaluable='')
+            if binary:
+                top_yes, bottom_yes = int(top.sum()), int(bottom.sum())
+                row.update(fraction_top=top_yes / len(top) if len(top) else np.nan,
+                           fraction_bottom=bottom_yes / len(bottom) if len(bottom) else np.nan)
+                if len(top) and len(bottom):
+                    f = stats.fisher_exact([[top_yes, len(top) - top_yes], [bottom_yes, len(bottom) - bottom_yes]],
+                                           alternative='two-sided')
+                    row.update(odds_ratio=f.statistic, p=f.pvalue)
+            else:
+                if len(top):
+                    row.update(mean_top=float(top.mean()), median_top=float(np.median(top)))
+                if len(bottom):
+                    row.update(mean_bottom=float(bottom.mean()), median_bottom=float(np.median(bottom)))
+                if len(top) and len(bottom):
+                    u = stats.mannwhitneyu(top, bottom, alternative='two-sided')
+                    row.update(U=float(u.statistic), p=float(u.pvalue), auc=float(u.statistic) / (len(top) * len(bottom)))
+            if not len(top) or not len(bottom):
+                row['not_evaluable'] = 'one or both quantile tails have no objects'
+            if base_all is not None:
+                given, per = given_baseline(y, base_all[finite], is_top, is_bottom, k, binary)
+                row.update(given)
+                strata_rows += [dict(head, **r) for r in per]
+            rows.append(row)
+    return (pd.DataFrame(rows, columns=[*by, *CONTRAST]),
+            pd.DataFrame(strata_rows, columns=[*by, *CONTRAST_STRATA]))
+
+
+def given_baseline(y, base, is_top, is_bottom, k, binary):
+    """The same top and bottom groups within k quantile strata of the starting value, pooled over the strata where both
+    groups have objects. The strata are cut on every object of the group with x, y and a starting value (average ranks:
+    tied objects share a stratum), not on the two groups alone. 0/1 y: Mantel-Haenszel odds ratio, its 95 % interval
+    (Robins, Breslow and Greenland 1986) and the Cochran-Mantel-Haenszel test with R mantelhaen.test's continuity
+    correction; numeric y: the pooled AUC (the within-stratum U summed over the within-stratum pairs) and the stratified
+    rank sum with the same weights (the within-stratum Wilcoxon statistics summed, normal approximation)."""
+    have = np.isfinite(base)
+    out = dict(n_baseline_strata=0, n_strata_pooled=0, n_given_baseline=0,
+               n_left_out_given_baseline=int(((is_top | is_bottom) & ~have).sum()), not_evaluable_given_baseline='')
+    if have.sum() < k:
+        out['not_evaluable_given_baseline'] = f'{int(have.sum())} objects with a starting value, fewer than {k} strata'
+        return out, []
+    stratum = np.full(len(y), -1)
+    stratum[have] = share_bins_of(base[have], k)
+    tables, per = [], []
+    for s in range(k):
+        inside = stratum == s
+        if not inside.any():
+            continue
+        out['n_baseline_strata'] += 1
+        t, b = y[inside & is_top], y[inside & is_bottom]
+        both = len(t) > 0 and len(b) > 0
+        r = dict(stratum=s + 1, baseline_low=float(base[inside].min()), baseline_high=float(base[inside].max()),
+                 n_objects=int(inside.sum()), n_top=len(t), n_bottom=len(b), pooled=both)
         if binary:
-            top_yes, bottom_yes = int(top.sum()), int(bottom.sum())
-            row.update(fraction_top=top_yes / len(top) if len(top) else np.nan,
-                       fraction_bottom=bottom_yes / len(bottom) if len(bottom) else np.nan)
-            if len(top) and len(bottom):
-                f = stats.fisher_exact([[top_yes, len(top) - top_yes], [bottom_yes, len(bottom) - bottom_yes]],
-                                       alternative='two-sided')
-                row.update(odds_ratio=f.statistic, p=f.pvalue)
+            a, c = int(t.sum()), int(b.sum())
+            r.update(top_yes=a, bottom_yes=c)
+            if both:
+                tables.append((a, len(t) - a, c, len(b) - c))
+                r['odds_ratio'] = (a * (len(b) - c)) / ((len(t) - a) * c) if (len(t) - a) * c else np.nan
+        elif both:
+            ranks = stats.rankdata(np.r_[t, b])
+            tables.append((ranks, len(t), len(b)))
+            u = float(ranks[:len(t)].sum() - len(t) * (len(t) + 1) / 2)
+            r.update(U=u, auc=u / (len(t) * len(b)))
+        if both:
+            out['n_strata_pooled'] += 1
+            out['n_given_baseline'] += len(t) + len(b)
         else:
-            if len(top):
-                row.update(mean_top=float(top.mean()), median_top=float(np.median(top)))
-            if len(bottom):
-                row.update(mean_bottom=float(bottom.mean()), median_bottom=float(np.median(bottom)))
-            if len(top) and len(bottom):
-                u = stats.mannwhitneyu(top, bottom, alternative='two-sided')
-                row.update(U=float(u.statistic), p=float(u.pvalue), auc=float(u.statistic) / (len(top) * len(bottom)))
-        if not len(top) or not len(bottom):
-            row['not_evaluable'] = 'one or both quantile tails have no objects'
-        rows.append(row)
-    return pd.DataFrame(rows, columns=[*by, *CONTRAST])
+            out['n_left_out_given_baseline'] += len(t) + len(b)
+        per.append(r)
+    if not tables:
+        out['not_evaluable_given_baseline'] = 'no stratum of the starting value holds objects of both groups'
+        return out, per
+    out.update(mantel_haenszel(tables) if binary else stratified_rank_sum(tables))
+    return out, per
+
+
+def mantel_haenszel(tables):
+    """{odds_ratio_given_baseline, _low, _high, p_given_baseline} over 2x2 tables (a, b, c, d) = (top yes, top no,
+    bottom yes, bottom no), one per stratum: as R mantelhaen.test (2 x 2 x K, exact=FALSE, correct=TRUE)."""
+    a, b, c, d = (np.array(v, float) for v in zip(*tables))
+    n = a + b + c + d
+    R, S = (a * d / n), (b * c / n)
+    out = dict(odds_ratio_given_baseline=R.sum() / S.sum() if S.sum() else np.nan,
+               odds_ratio_given_baseline_low=np.nan, odds_ratio_given_baseline_high=np.nan)
+    if R.sum() and S.sum():
+        P, Q = (a + d) / n, (b + c) / n
+        var = ((P * R).sum() / (2 * R.sum() ** 2) + (P * S + Q * R).sum() / (2 * R.sum() * S.sum())
+               + (Q * S).sum() / (2 * S.sum() ** 2))
+        z = stats.norm.ppf(0.975) * np.sqrt(var)
+        log_or = np.log(out['odds_ratio_given_baseline'])
+        out.update(odds_ratio_given_baseline_low=float(np.exp(log_or - z)),
+                   odds_ratio_given_baseline_high=float(np.exp(log_or + z)))
+    delta = (a - (a + b) * (a + c) / n).sum()
+    variance = ((a + b) * (c + d) * (a + c) * (b + d) / (n ** 2 * (n - 1))).sum()
+    yates = 0.5 if abs(delta) >= 0.5 else 0.0
+    out['p_given_baseline'] = (float(stats.chi2.sf((abs(delta) - yates) ** 2 / variance, 1)) if variance > 0
+                               else np.nan)
+    return out
+
+
+def stratified_rank_sum(tables):
+    """{auc_given_baseline, p_given_baseline} over strata (ranks of the top then the bottom objects, n_top, n_bottom):
+    the pooled AUC (sum of U over the sum of n_top n_bottom) and the sum of the within-stratum rank sums of the top
+    group against its null mean, over the root of the summed tie-corrected variances (two-sided normal p). Both weigh a
+    stratum by its pairs, so the AUC and the test have one sign."""
+    u = pairs = centred = variance = 0.0
+    for ranks, m, n in tables:
+        u += ranks[:m].sum() - m * (m + 1) / 2
+        pairs += m * n
+        centred += ranks[:m].sum() - m * (m + n + 1) / 2
+        _, ties = np.unique(ranks, return_counts=True)
+        N = m + n
+        variance += m * n / 12 * ((N + 1) - ((ties ** 3 - ties).sum() / (N * (N - 1)) if N > 1 else 0))
+    return dict(auc_given_baseline=u / pairs,
+                p_given_baseline=float(2 * stats.norm.sf(abs(centred) / np.sqrt(variance))) if variance > 0 else np.nan)
 
 
 def share_bins_of(x, k):
@@ -569,8 +682,18 @@ def main():
     if q is not None:
         if not 0 < float(q) < 0.5:
             raise ValueError(f'quantile_contrast_cut {q} must lie between 0 and 0.5')
-        quantile_contrast(frame, by, names, float(q)).to_csv(out / 'contrast.tsv', sep='\t', index=False)
+        lines = [('x', '_x')] + ([('other_scale', '_x_other')] if scale else [])
+        k = int(p.get('baseline_strata') or 5)
+        contrast, strata_table = quantile_contrast(frame, by, names, float(q), lines, k)
+        contrast.to_csv(out / 'contrast.tsv', sep='\t', index=False)
         tables['contrast'] = out / 'contrast.tsv'
+        if baseline:
+            strata_table.to_csv(out / 'contrast_strata.tsv', sep='\t', index=False)
+            tables['contrast_strata'] = out / 'contrast_strata.tsv'
+            facts['baseline_strata'] = k
+            notes.append(f'contrast given the baseline: the same top and bottom groups within {k} quantile strata of '
+                         f'{baseline}, pooled over the strata where both groups have objects (contrast_strata.tsv: '
+                         'each stratum)')
     facts.update(keys=keys, by=by, resampling=('objects with replacement within each line\'s set (a stratum within '
                                                'itself); residuals recomputed in every resample; percentile interval'),
                  p_value='t distribution, n - 2 - n_controls degrees of freedom, objects taken as independent',

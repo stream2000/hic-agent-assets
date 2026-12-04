@@ -38,14 +38,15 @@ others (what the rule gives where nothing changed).
 Outputs: summary.tsv (one row per sample), positions.tsv (each fixed position with every sample's depth and joint),
 by_caller.tsv (held out: one row per caller and measured sample), by_chrom.tsv (median_depth, held_out_median_depth and
 their local dips of each sample per chromosome, on the same positions: the blocks of one map, for an order between conditions of one
-map each)."""
+map each), parts.tsv (the same per chromosome part where the tracks' chromosomes fall in more than one: the autosomes
+and X apart)."""
 import numpy as np
 import pandas as pd
 
 from _boundary import (calls, depth_matrix, fixed_positions, local_depth, local_depth_all, read_tracks, split_counts,
                        split_cuts)
 from _boundary_calls import check_window
-from _hic import Timer, read_job, write_result
+from _hic import Timer, part_of, read_job, split_parts, write_result
 from _selection import COLUMNS, attach, join, selection_read
 from _stats import block_interval
 
@@ -55,10 +56,10 @@ def med(x):
     return float(np.median(x)) if x.size else np.nan
 
 
-def held_out(tracks, groups, reference, per_chrom, flank):
+def held_out(tracks, groups, reference, per_chrom, flank, parts=None):
     """One row per caller and measured sample (the depth and the local dip, and the selection columns of _selection:
     the caller's calls are selected on its map, read on the others and, with one caller, on its own); `per_chrom` gets
-    the same medians per chromosome."""
+    the same medians per chromosome (chrom) and per chromosome part (part, where `parts` holds more than one)."""
     callers = [s for s in tracks if groups[s] == reference]
     if not callers:
         raise ValueError(f'reference_condition {reference!r} has no track (conditions: {sorted(set(groups.values()))})')
@@ -79,12 +80,22 @@ def held_out(tracks, groups, reference, per_chrom, flank):
                          'n_positions': int(joint.sum()), 'median_depth': float(np.median(d)) if d.size else np.nan,
                          'mean_depth': float(d.mean()) if d.size else np.nan, 'median_local_depth': med(local[joint]),
                          'median_flank_level': med(level[joint]), **read[s]})
-            for c in dict.fromkeys(chrom[joint]):
-                on = joint & (chrom == c)
-                per_chrom.append({'calling_sample': a, 'sample': s, 'chrom': c,
+            for key, c, on in blocks(chrom, joint, parts):
+                per_chrom.append({'calling_sample': a, 'sample': s, key: c,
                                   'median_depth': float(np.median(depth[s].to_numpy()[on])),
                                   'median_local_depth': med(local[on])})
     return pd.DataFrame(rows)
+
+
+def blocks(chrom, joint, parts=None):
+    """(key, name, mask) of each chromosome holding joint positions, then of each chromosome part (_hic.split_parts:
+    the autosomes and X apart) holding some."""
+    for c in dict.fromkeys(chrom[joint]):
+        yield 'chrom', c, joint & (chrom == c)
+    of = np.asarray(part_of(chrom, parts or {}), dtype=object)
+    for name in parts or {}:
+        if (joint & (of == name)).any():
+            yield 'part', name, joint & (of == name)
 
 
 def at_window(tracks, groups, spec, size, reference, held, flank):
@@ -390,6 +401,9 @@ def main():
     rows = {s: {'sample': s, 'condition': groups[s], 'window_bp': window} for s in tracks}
     tables = {}
     by_chrom = {}      # (sample, chrom): {median_depth, held_out_median_depth}, the summary's readings per chromosome
+    by_part = {}       # (sample, part): the same per chromosome part, where the tracks' chromosomes fall in more than one
+    parts = split_parts(dict.fromkeys(c for t in tracks.values() for c in t.chrom.astype(str)))
+    into = {'chrom': by_chrom, 'part': by_part}
     if spec is not None:
         pos, marks, source = fixed_positions(spec, size)
         if p.get('selected_on') not in (None, 'auto'):           # the caller's value holds for every position
@@ -406,10 +420,9 @@ def main():
         tables['positions'] = out / 'positions.tsv'
         chrom = pos['chrom'].astype(str).to_numpy()
         for s in tracks:
-            for c in dict.fromkeys(chrom[joint]):
-                on = joint & (chrom == c)
-                by_chrom.setdefault((s, c), {}).update(median_depth=float(np.median(depth[s].to_numpy()[on])),
-                                                       median_local_depth=med(local[s][on]))
+            for key, c, on in blocks(chrom, joint, parts):
+                into[key].setdefault((s, c), {}).update(median_depth=float(np.median(depth[s].to_numpy()[on])),
+                                                        median_local_depth=med(local[s][on]))
             d = depth[s].to_numpy()[joint]
             rows[s].update(positions='given', n_set=len(pos), n_positions=int(joint.sum()),
                            n_evaluable_own=int(ok[s].sum()), median_depth=float(np.median(d)) if d.size else np.nan,
@@ -425,12 +438,16 @@ def main():
                          f'{len(pos)})')
     if p['held_out'] and reference:
         per_chrom = []
-        by = held_out(tracks, groups, reference, per_chrom, flank)
-        if per_chrom:          # a sample's held-out depth on a chromosome: the mean over its callers, as the summary
-            pc = pd.DataFrame(per_chrom).groupby(['sample', 'chrom'], sort=False)[['median_depth', 'median_local_depth']].mean()
+        by = held_out(tracks, groups, reference, per_chrom, flank, parts)
+        for key in ('chrom', 'part') if per_chrom else ():
+            # a sample's held-out depth on a chromosome (a part): the mean over its callers, as the summary
+            pc = pd.DataFrame([r for r in per_chrom if key in r])
+            if not len(pc):
+                continue
+            pc = pc.groupby(['sample', key], sort=False)[['median_depth', 'median_local_depth']].mean()
             for (s, c), v in pc.iterrows():
-                by_chrom.setdefault((s, c), {}).update(held_out_median_depth=float(v.median_depth),
-                                                       held_out_median_local_depth=float(v.median_local_depth))
+                into[key].setdefault((s, c), {}).update(held_out_median_depth=float(v.median_depth),
+                                                        held_out_median_local_depth=float(v.median_local_depth))
         by.to_csv(out / 'by_caller.tsv', sep='\t', index=False, float_format='%.17g')
         tables['by_caller'] = out / 'by_caller.tsv'
         for s in tracks:
@@ -500,6 +517,10 @@ def main():
         pd.DataFrame([{'sample': s, 'chrom': c, **v} for (s, c), v in by_chrom.items()]).to_csv(
             out / 'by_chrom.tsv', sep='\t', index=False, float_format='%.17g')
         tables['by_chrom'] = out / 'by_chrom.tsv'
+    if by_part:
+        pd.DataFrame([{'sample': s, 'part': c, 'chroms': ', '.join(parts[c]), **v} for (s, c), v in by_part.items()]).to_csv(
+            out / 'parts.tsv', sep='\t', index=False, float_format='%.17g')
+        tables['parts'] = out / 'parts.tsv'
     facts['seconds'] = timer.seconds()
     facts['definition'] = ('insulation depth = -log2 insulation score of the track (higher = stronger boundary); '
                            'median over the positions evaluable in every measured track')

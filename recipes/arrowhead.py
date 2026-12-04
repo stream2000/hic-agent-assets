@@ -33,7 +33,7 @@ import pandas as pd
 
 import _hiccups
 from _domains import corner_pairs
-from _hic import Timer, name_map, read_job, select_chroms, write_result
+from _hic import Timer, name_map, part_counts, read_job, select_chroms, split_parts, write_result
 
 JAR = '/opt/juicer/juicer_tools.1.22.01.jar'
 # 12 GB: the JVM grows to its heap; with -Xmx16g the call on the pooled Rao 2017 HCT116 RAD21 .hic at 25 kb peaked at
@@ -142,6 +142,8 @@ def main():
     norm, norm_how = choose_norm(p['normalization'], norms)
     spec = p['chroms']
     chroms = None if spec in (None, 'all') else select_chroms(SimpleNamespace(chromnames=list(sizes)), spec)
+    if chroms is not None and not chroms:      # an empty -c would read every chromosome
+        raise ValueError(f'chroms {spec!r} selects no chromosome of the .hic (it has {list(sizes)[:12]})')
     calls = tmp / 'arrowhead'
     calls.mkdir(parents=True, exist_ok=True)
     command = ['java', f'-Djava.io.tmpdir={tmp}', HEAP, '-jar', JAR, 'arrowhead',
@@ -192,6 +194,13 @@ def main():
     dom.to_csv(out / 'domains.tsv', sep='\t', index=False, float_format='%.17g')
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
     per_chrom = dom.groupby('chrom').size().to_dict()
+    split = split_parts(chroms if chroms is not None else list(sizes), map_names=list(sizes))
+    parts = part_counts(split, n_domains=dom.chrom)
+    if parts is not None:       # the count and median length per chromosome part (the autosomes and X apart)
+        on = [dom.chrom.astype(str).isin(m) for m in split.values()]
+        parts['median_length_bp'] = [float(np.median(length[o.to_numpy()])) if o.any() else np.nan for o in on]
+        parts.to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.17g')
+        tables['parts'] = out / 'parts.tsv'
     nested = any((g.sort_values('start').start.to_numpy()[1:] < g.sort_values('start').end.to_numpy()[:-1]).any()
                  for _, g in dom.groupby('chrom'))
     if nested:

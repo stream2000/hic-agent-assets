@@ -17,6 +17,8 @@ says: >-
   the set leans toward the boundaries and domains of the condition with the larger share.
 readings:
   main: {column: n_called, basis: [n_evaluable, n_domains, n_members, contact_share_largest, contact_share_smallest], answers: 'how many boundaries the pooled map calls (n_evaluable of them evaluable; n_domains between them), the set every sample is then read at. With members of two or more conditions, the largest and smallest condition''s share of the pooled cis contacts (each condition''s share in summary.tsv contact_shares and in the line under it): the set leans toward the boundaries and domains of the condition with the larger share'}
+  beside:
+    - {column: n_called, table: parts, basis: [n_evaluable, n_domains], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy: the autosome row reads it without them, X apart (X''s share of a map varies with sex, cell type and an inactive X)'}
 read_first:
   - 'Its members read high at the set (it was selected on their own dips): read a member''s depth at it as self-called, and prefer the held-out reading of boundary_insulation_change. Which maps make the set is a choice: the reference condition''s asks how its boundaries and domains fare in another condition (boundaries the other condition moved or gained are not in it; holding out maps removes the noise of the choice, not this) and favours it; the maps of every compared condition (samples=) give positions no one condition chose alone.'
   - 'The pooled map is deeper than a replicate, so it calls more, weaker boundaries than one replicate under the same rule.'
@@ -30,6 +32,7 @@ outputs:
   domains: {file: domains.tsv, columns: {start: a boundary start, end: the next boundary start, selected_on: 'the maps that chose its two ends'}}
   track: {file: track.tsv, columns: {log2_insulation_score: the pooled map's track}}
   summary: {file: summary.tsv, columns: {n_called: boundaries called on the pooled map, n_evaluable: of them evaluable, n_domains: domains between adjacent calls, n_members: maps pooled, contact_share_largest: 'the largest condition''s share of the pooled cis contacts on the chosen chromosomes (members of two or more conditions)', contact_share_smallest: the smallest condition's share, contact_shares: 'each condition''s share, as text'}}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_called: 'the part''s called boundaries', n_evaluable: the same, n_domains: the same}}
 summary: {table: summary, columns: [n_called, n_evaluable, n_domains, n_members, contact_share_largest, contact_share_smallest]}
 cost: {cores: 8, minutes_per_sample_100kb: 2}
 parameters:
@@ -46,7 +49,13 @@ parameters:
     source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). The pooled map is read at this window; give the comparison measures tracks of the same window'
     alternatives: {200000: 'sub-domain scale (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
     decision: 'Which square, and so which boundaries. A 200 kb square also calls boundaries inside domains, so its boundary and shared counts run well above a 400-520 kb square''s, while the order between conditions can hold. 500 kb reads domain-scale boundaries (Crane et al. 2015). Take the scale the question asks about, give the window with every count and share, and compare counts only at one window.'
-  chroms: {default: autosomes, type: str, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as insulation_track}
+  chroms:
+    default: all_nuclear
+    type: str
+    choices: [all_nuclear, autosomes, autosomes+X, all]
+    level: question
+    source: as insulation_track
+    decision: 'X is read with the autosomes. Its share of a map varies with sex, cell type and an inactive X, so where the selected chromosomes hold X the readings that pool chromosomes are also given for the autosomes and for X apart (parts.tsv): the autosome row reads the comparison without X.'
   weight: {default: weight, type: str, level: convention, source: 'the members'' stored ICE weights; the pooled map is balanced into weight'}
   balance_scope:
     default: stored

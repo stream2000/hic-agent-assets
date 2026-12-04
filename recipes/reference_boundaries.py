@@ -21,7 +21,7 @@ import pandas as pd
 
 from _boundary import domains_between, insulation_frame
 from _boundary_calls import window_on_grid
-from _hic import Timer, name_map, pool_maps, read_job, select_chroms, write_result
+from _hic import Timer, name_map, part_counts, pool_maps, read_job, select_chroms, split_parts, write_result
 from _selection import join
 
 
@@ -102,8 +102,14 @@ def main():
                   'n_evaluable': int(called.evaluable.sum()), 'n_domains': int(len(domains)), 'seconds': timer.seconds(),
                   'tool': f'cooler merge + balance, cooltools {cooltools.__version__} insulation'})
     files = {'pooled_map': out / 'pooled.cool'} if pooling['pooled'] else {}
-    write_result(job, tables={'summary': out / 'summary.tsv', 'boundaries': out / 'boundaries.tsv',
-                              'domains': out / 'domains.tsv', 'track': out / 'track.tsv'}, files=files, facts=facts, notes=notes)
+    tables = {'summary': out / 'summary.tsv', 'boundaries': out / 'boundaries.tsv', 'domains': out / 'domains.tsv',
+              'track': out / 'track.tsv'}
+    parts = part_counts(split_parts(chroms, map_names=clr.chromnames), n_called=called.chrom,
+                        n_evaluable=called.chrom[called.evaluable.astype(bool)], n_domains=domains.chrom)
+    if parts is not None:       # the counts per chromosome part (the autosomes and X apart)
+        parts.to_csv(out / 'parts.tsv', sep='\t', index=False)
+        tables['parts'] = out / 'parts.tsv'
+    write_result(job, tables=tables, files=files, facts=facts, notes=notes)
 
 
 if __name__ == '__main__':

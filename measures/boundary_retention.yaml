@@ -18,6 +18,7 @@ readings:
   beside:
     - {column: fold_over_null, table: pairs, where: {caller: insulation}, answers: 'the same share over its circular-shift chance level at that boundary density: reads shares of maps that call different numbers of boundaries'}
     - {column: frac_retained_in_b, table: pairs, where: {caller: '*_domains'}, answers: 'the share on the calls= caller''s calls (read against that caller''s own null)'}
+    - {column: frac_retained_in_b, table: parts, where: {caller: insulation}, differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy: the autosome row reads it without them, X apart (X''s share of a map varies with sex, cell type and an inactive X)'}
 methods: [depth_dependent_readings]
 per: group
 recipe: boundary_retention.py
@@ -29,6 +30,7 @@ inputs_at: {tracks: {window: {param: window}}}   # tracks given at another windo
 outputs:
   pairs: {file: pairs.tsv, columns: {caller: insulation or the given caller, frac_retained_in_b: share of A's evaluable calls matched in B, n_called_a: A's evaluable calls, n_retained_in_b: matched, kind: within_condition or across_condition, null_mean: share under the circular-shift null, fold_over_null: observed over null mean, p_above_null: '(1 + draws >= observed) / (1 + draws)', p_floor: 1 / (draws + 1)}}
   matched: {file: matched.tsv, columns: {retained: A's call has a match in B, 'first_bin/last_bin': 'a domain caller''s gap region on the grid (empty for insulation calls)'}}
+  parts: {file: parts.tsv, columns: {caller: as pairs, sample_a: as pairs, sample_b: as pairs, condition_a: as pairs, condition_b: as pairs, kind: as pairs, part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_called_a: 'A''s calls on the part', n_retained_in_b: the same, frac_retained_in_b: the same}}
 summary: {table: pairs, columns: [caller, sample_a, sample_b, kind, n_called_a, n_retained_in_b, frac_retained_in_b, null_mean, fold_over_null]}
 cost: {cores: 1, minutes_per_sample_100kb: 0.5}
 parameters:

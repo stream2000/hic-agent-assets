@@ -25,6 +25,7 @@ readings:
   beside:
     - {column: iqr, table: variance, answers: 'the interquartile range of the scores themselves: it holds variation slower than domains as well as the domain-scale contrast, so where large-scale folding differs between the conditions it can order them otherwise; the reading of a claim made on the interquartile range of the track', differs_by: 'variation slower than slow_window taken out or kept'}
     - {column: variance, table: variance, answers: 'the variance of the scores (the reading of a claim made on the track''s variance): it squares every deviation, so outlying bins and variation slower than domains take much of it. It is in squared units, unlike the interquartile range: a variance halved is a linear spread down by a factor of 1.41', differs_by: 'statistic (variance or interquartile range) and slow variation kept'}
+    - {column: residual_iqr, table: parts, differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy: the autosome row reads it without them, X apart (X''s share of a map varies with sex, cell type and an inactive X)'}
 methods: [depth_dependent_readings]
 per: sample
 recipe: insulation_variance.py
@@ -33,6 +34,7 @@ inputs: {track: the sample's insulation_track result (window and resolution are 
 outputs:
   variance: {file: variance.tsv, columns: {residual_iqr: 'interquartile range of each evaluable score minus the centred mean over slow_window_bp (at least half of it evaluable)', n_residual: bins with a slow mean, iqr: interquartile range of the log2 insulation scores of the track's evaluable bins, variance: their population variance (squared units), sd: its square root, mean: mean score, n_evaluable: bins read (the track's evaluable column), window_bp: the track's window, slow_window_bp: the stretch the slow mean is taken over (an odd number of bins)}}
   by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, residual_iqr: the same per chromosome, n_residual: bins with a slow mean, iqr: the same per chromosome, variance: the same per chromosome, sd: its square root, mean: mean score, n_evaluable: bins read}}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, window_bp: the window, residual_iqr: 'as variance, on the part''s bins', n_residual: the same, iqr: the same, variance: the same, sd: the same, mean: the same, n_evaluable: the same}}
 summary: {table: variance, columns: [window_bp, residual_iqr, iqr, variance, n_evaluable]}
 cost: {cores: 1, minutes_per_sample_100kb: 0.2}
 parameters:

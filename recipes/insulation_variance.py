@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from _boundary import read_track
-from _hic import Timer, read_job, write_result
+from _hic import Timer, read_job, split_parts, write_result
 
 
 def iqr(x):
@@ -70,6 +70,13 @@ def main():
     pd.DataFrame([row]).to_csv(out / 'variance.tsv', sep='\t', index=False, float_format='%.17g')
     rows = [{'chrom': c, 'window_bp': window, **stats(g, ddof)} for c, g in track.groupby('chrom', sort=False)]
     pd.DataFrame(rows).to_csv(out / 'by_chrom.tsv', sep='\t', index=False, float_format='%.17g')
+    tables = {'variance': out / 'variance.tsv', 'by_chrom': out / 'by_chrom.tsv'}
+    parts = split_parts(track.chrom.astype(str))
+    if parts:           # the same pooled over each chromosome part (the autosomes and X apart)
+        pd.DataFrame([{'part': name, 'chroms': ', '.join(members), 'window_bp': window,
+                       **stats(track[track.chrom.astype(str).isin(members)], ddof)} for name, members in parts.items()]
+                     ).to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.17g')
+        tables['parts'] = out / 'parts.tsv'
     notes = []
     if not row['n_residual'] and row['n_evaluable']:
         notes.append(f'no bin has a slow mean: no chromosome holds half of a {row["slow_window_bp"]} bp stretch of '
@@ -80,8 +87,7 @@ def main():
                            f'pooled: residual_iqr = IQR of each score minus the centred mean over {row["slow_window_bp"]} '
                            'bp (at least half of it evaluable); iqr = IQR of the scores; variance with ddof '
                            f'{ddof}; bins outside the track\'s evaluable mask are left out'}
-    write_result(job, tables={'variance': out / 'variance.tsv', 'by_chrom': out / 'by_chrom.tsv'}, facts=facts,
-                 notes=notes)
+    write_result(job, tables=tables, facts=facts, notes=notes)
 
 
 if __name__ == '__main__':

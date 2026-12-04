@@ -1,6 +1,13 @@
-"""Run the original Bioconductor operator on two raw cis maps in the TADCompare image."""
+"""Run the original Bioconductor operator on two raw cis maps in the TADCompare image. A named chromosome scope
+(autosomes, all_nuclear, ...) is resolved here on each map's names by the set's one rule (_chroms.scope_names; the
+image's Python has no third-party package), and the R program reads the chromosomes it gives."""
+import csv
+import json
 import subprocess
 import sys
+from pathlib import Path
+
+from _chroms import _bare, part_of, scope_names, split_parts
 
 
 # Inline the R program so its source is included in the Python recipe's job key.
@@ -80,13 +87,9 @@ chrom_names <- as.character(h5read(maps[[first[1]]]$file, paste0(maps[[first[1]]
 key_names <- setNames(chrom_names, bare(chrom_names))
 common <- Reduce(intersect, lapply(maps, function(m) m$keys))
 requested <- unlist(p$chroms)
-if (identical(requested, "all")) {
-  scope <- common
-} else {
-  scope <- unique(bare(requested))
-  missing <- setdiff(scope, common)
-  if (length(missing)) stop("chromosomes missing from at least one selected map: ", paste(missing, collapse = ", "))
-}
+scope <- unique(bare(requested))
+missing <- setdiff(scope, common)
+if (length(missing)) stop("chromosomes missing from at least one selected map: ", paste(missing, collapse = ", "))
 if (!length(scope)) stop("the selected maps share no chromosomes to score")
 
 pre_tads <- p$pre_tads
@@ -101,11 +104,7 @@ if (!is.null(pre_tads)) {
 }
 min_bins <- 2L * p$window_size + 1L
 skipped <- list()
-if (identical(requested, "all")) {
-  for (key in setdiff(unique(unlist(lapply(maps, function(m) m$keys))), common)) {
-    skipped[[key]] <- "absent from at least one selected map"
-  }
-}
+for (key in unlist(job$scope_absent)) skipped[[key]] <- "absent from at least one selected map"
 # Chromosomes are independent TADCompare calls: run them on job$nproc cores (mclapply forks; each child reads its own
 # pixels), then keep the results in chromosome order, so the tables are the same as the serial loop gives.
 score_chrom <- function(key) {
@@ -180,10 +179,80 @@ notes <- c(sprintf("TADCompare matrix 1 (%s) uses %s. Matrix 2 (%s) uses %s.",
            paste0("Rows by package class: ", type_notes, "."))
 for (c in names(skipped)) notes <- c(notes, sprintf("%s: %s.", c, skipped[[c]]))
 facts <- list(matrix1 = as.list(labels[first]), matrix2 = as.list(labels[second]), tool = "TADCompare 1.20.0",
+              chroms = job$scope_spec,
               chromosomes_scored = as.list(names(frames)), chromosomes_skipped = skipped, n_boundaries = nrow(table))
 write(toJSON(list(tables = files, facts = facts, notes = as.list(notes)), auto_unbox = TRUE), job$result)
 """
 
 
+# Each map's chromosome names, in its own order (rhdf5; the R program reads them again with the pixels).
+_NAMES = r"""
+suppressPackageStartupMessages({library(jsonlite); library(rhdf5)})
+job <- fromJSON(commandArgs(trailingOnly = TRUE)[[1]], simplifyVector = FALSE)
+names <- lapply(job$inputs$maps, function(m) {
+  uri <- strsplit(m$path, "::", fixed = TRUE)[[1]]
+  root <- if (length(uri) == 1L) "" else sub("/$", "", uri[2])
+  as.list(as.character(h5read(uri[1], paste0(root, "/chroms/name"))))
+})
+cat(toJSON(names))
+"""
+
+
+def shared_scope(names_per_map, spec, nuclear=None):
+    """(the chromosomes of `spec` that every map has, in the first map's names; those the scope selects on some map but
+    not on every one): each map resolves the scope on its own names (scope_names), matched by bare name ('1' ~ 'chr1').
+    A list is passed on as given (the R program says which names a map lacks)."""
+    if isinstance(spec, (list, tuple)):
+        return list(spec), []
+    per_map = [{_bare(n) for n in scope_names(names, spec, nuclear)} for names in names_per_map]
+    every = set.intersection(*per_map)
+    chosen = [n for n in names_per_map[0] if _bare(n) in every]
+    some = set.union(*per_map) - every
+    absent = [n for names in names_per_map for n in names if _bare(n) in some]
+    return chosen, list(dict.fromkeys(_bare(n) for n in absent))
+
+
 if __name__ == '__main__':
-    subprocess.run(['Rscript', '--vanilla', '-', sys.argv[1]], input=_TADCOMPARE, text=True, check=True)
+    job = json.loads(Path(sys.argv[1]).read_text())
+    spec = job['params'].get('chroms', 'all_nuclear')
+    names = json.loads(subprocess.run(['Rscript', '--vanilla', '-', sys.argv[1]], input=_NAMES, text=True, check=True,
+                                      capture_output=True).stdout)
+    chosen, absent = shared_scope(names, spec, job.get('nuclear_chromosomes'))
+    if not chosen:
+        sys.exit(f'chroms {spec!r} selects no chromosome every selected map has (the first has {names[0][:12]})')
+    job['params']['chroms'] = chosen
+    job.update(scope_spec=spec if isinstance(spec, str) else 'list', scope_absent=absent)
+    scoped = Path(job.get('tmp') or job['out_dir']) / 'job.scoped.json'
+    scoped.parent.mkdir(parents=True, exist_ok=True)
+    scoped.write_text(json.dumps(job))
+    subprocess.run(['Rscript', '--vanilla', '-', str(scoped)], input=_TADCOMPARE, text=True, check=True)
+    parts_table(job, split_parts(chosen))
+
+
+def parts_table(job, parts):
+    """type_counts.tsv per chromosome part (the autosomes and X apart; parts.tsv), from boundaries.tsv, where the scored
+    chromosomes fall in more than one part. Each part's shares have its own rows as the denominator."""
+    if not parts:
+        return
+    result = json.loads(Path(job['result']).read_text())
+    with open(result['tables']['boundaries']) as handle:
+        rows = list(csv.DictReader(handle, delimiter='\t'))
+    with open(result['tables']['counts']) as handle:
+        types = [r['Type'] for r in csv.DictReader(handle, delimiter='\t')]
+    of = part_of([r['chrom'] for r in rows], parts)
+    out = []
+    for name, members in parts.items():
+        mine = [r for r, p in zip(rows, of) if p == name]
+        for kind in types:
+            n = sum(r['Type'] == kind for r in mine)
+            out.append({'part': name, 'chroms': ', '.join(members), 'Type': kind, 'Count': n,
+                        'share': n / len(mine) if mine else '', 'n_boundaries': len(mine),
+                        'n_stronger_in_matrix1': sum(r['Type'] == kind and r['Enriched_In'] == 'Matrix 1' for r in mine),
+                        'n_stronger_in_matrix2': sum(r['Type'] == kind and r['Enriched_In'] == 'Matrix 2' for r in mine)})
+    path = Path(job['out_dir']) / 'parts.tsv'
+    with open(path, 'w', newline='') as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(out[0]), delimiter='\t', lineterminator='\n')
+        writer.writeheader()
+        writer.writerows(out)
+    result['tables']['parts'] = str(path)
+    Path(job['result']).write_text(json.dumps(result))

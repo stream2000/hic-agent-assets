@@ -1,0 +1,218 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "spearman",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "other_scale=log2_ratio,scope=all,x=change,x_column=change,y=peak,y_column=peak",
+     -0.3002484742528245
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "p 4.17e-11; fraction_top 0.342; fraction_bottom 0.767; n_top 120; n_bottom 120"
+   ],
+   "differs_by": "",
+   "name": "odds_ratio rows line=x",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,response=binary,x=change,x_column=change,y=peak,y_column=peak",
+     0.15795266923500276
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "p 4.17e-11; n_top 120; n_bottom 120"
+   ],
+   "differs_by": "",
+   "name": "auc rows line=x",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,response=binary,x=change,x_column=change,y=peak,y_column=peak",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "spearman rows scope=x_stratum",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "spearman rows scope=stratum",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "spearman",
+   "basis": [
+    ""
+   ],
+   "differs_by": "ranks or values",
+   "name": "pearson",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "other_scale=log2_ratio,scope=all,x=change,x_column=change,y=peak,y_column=peak",
+     -0.3030815570865296
+    ]
+   ]
+  },
+  {
+   "base": "spearman",
+   "basis": [
+    ""
+   ],
+   "differs_by": "whether the starting value is held fixed (baseline_column)",
+   "name": "spearman_given_baseline",
+   "other_sign": [
+    "other_scale=log2_ratio,scope=all,x=change,x_column=change,y=peak,y_column=peak"
+   ],
+   "role": "beside",
+   "rows": [
+    [
+     "other_scale=log2_ratio,scope=all,x=change,x_column=change,y=peak,y_column=peak",
+     0.019508331967588798
+    ]
+   ]
+  },
+  {
+   "base": "spearman",
+   "basis": [
+    ""
+   ],
+   "differs_by": "the scale of the change (object_change change_difference or change_log2_ratio)",
+   "name": "spearman_other_scale",
+   "other_sign": [
+    "other_scale=log2_ratio,scope=all,x=change,x_column=change,y=peak,y_column=peak"
+   ],
+   "role": "beside",
+   "rows": [
+    [
+     "other_scale=log2_ratio,scope=all,x=change,x_column=change,y=peak,y_column=peak",
+     0.010661986714701928
+    ]
+   ]
+  },
+  {
+   "base": "spearman",
+   "basis": [],
+   "differs_by": "whether the objects' span is held fixed",
+   "name": "spearman_given_span",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "spearman_given_span",
+   "basis": [],
+   "differs_by": "events read as shares per quantile of x (span kept) or as a rank correlation given span",
+   "name": "y_share_difference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "size_share_difference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "odds_ratio rows line=x",
+   "basis": [
+    "interval 0.354 to 3.42; p_given_baseline 0.875; n_strata_pooled 3; n_baseline_strata 5; n_left_out_given_baseline 79"
+   ],
+   "differs_by": "whether the starting value is held fixed (baseline_column)",
+   "name": "odds_ratio_given_baseline rows line=x",
+   "other_sign": [
+    "job=job,response=binary,x=change,x_column=change,y=peak,y_column=peak"
+   ],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,response=binary,x=change,x_column=change,y=peak,y_column=peak",
+     1.1009854423292273
+    ]
+   ]
+  },
+  {
+   "base": "auc rows line=x",
+   "basis": [
+    "p_given_baseline 0.875; n_strata_pooled 3; n_baseline_strata 5; n_left_out_given_baseline 79"
+   ],
+   "differs_by": "whether the starting value is held fixed (baseline_column)",
+   "name": "auc_given_baseline rows line=x",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,response=binary,x=change,x_column=change,y=peak,y_column=peak",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "odds_ratio rows line=x",
+   "basis": [
+    "p 0.796; odds_ratio_given_baseline 1.28 (interval 0.716 to 2.28); n_strata_pooled 5"
+   ],
+   "differs_by": "the scale of the change (object_change change_difference or change_log2_ratio)",
+   "name": "odds_ratio rows line=other_scale",
+   "other_sign": [
+    "job=job,response=binary,x=change,x_column=change,y=peak,y_column=peak"
+   ],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,response=binary,x=change,x_column=change,y=peak,y_column=peak",
+     1.105263157894737
+    ]
+   ]
+  },
+  {
+   "base": "auc rows line=x",
+   "basis": [
+    "p 0.796; n_strata_pooled 5"
+   ],
+   "differs_by": "the scale of the change (object_change change_difference or change_log2_ratio)",
+   "name": "auc rows line=other_scale",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,response=binary,x=change,x_column=change,y=peak,y_column=peak",
+     ""
+    ]
+   ]
+  }
+ ]
+}

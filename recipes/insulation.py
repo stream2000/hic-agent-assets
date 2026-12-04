@@ -15,7 +15,7 @@ import pandas as pd
 
 from _boundary import insulation_frame
 from _boundary_calls import window_on_grid
-from _hic import Timer, read_job, select_chroms, write_result
+from _hic import Timer, part_counts, read_job, select_chroms, split_parts, write_result
 
 
 def main():
@@ -80,8 +80,13 @@ def main():
                   'tool': f'cooltools {cooltools.__version__} insulation (log2 diamond score, find_boundaries '
                           'prominence); evaluable = finite score, not a bad bin, n_valid_pixels >= support_fraction x the '
                           'largest, window inside the chromosome'})
-    write_result(job, tables={'track': out / 'track.tsv', 'boundaries': out / 'boundaries.tsv',
-                              'summary': out / 'summary.tsv'}, facts=facts, notes=notes)
+    tables = {'track': out / 'track.tsv', 'boundaries': out / 'boundaries.tsv', 'summary': out / 'summary.tsv'}
+    parts = part_counts(split_parts(chroms, map_names=clr.chromnames), n_called=called.chrom,
+                        n_called_evaluable=called.chrom[called.evaluable.astype(bool)])
+    if parts is not None:       # the counts per chromosome part (the autosomes and X apart)
+        parts.to_csv(out / 'parts.tsv', sep='\t', index=False)
+        tables['parts'] = out / 'parts.tsv'
+    write_result(job, tables=tables, facts=facts, notes=notes)
 
 
 if __name__ == '__main__':
