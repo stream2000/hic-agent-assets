@@ -310,7 +310,7 @@ def add_sums(total, part):
 
 
 # bands of distance the two halves are read in (bp, [low, high)): fixed below 2 Mb, then doubling (2-4 Mb, 4-8 Mb, ...)
-# up to the band holding the longest distance with a pixel pair of either kind (distance_bands); the row `all` reads
+# up to the band holding the longest distance with pixel pairs of both kinds (distance_bands); the row `all` reads
 # every distance
 SHORT_BANDS = (('0-200kb', 0, 200_000), ('200-500kb', 200_000, 500_000), ('500kb-1Mb', 500_000, 1_000_000),
                ('1-2Mb', 1_000_000, 2_000_000))
@@ -319,13 +319,13 @@ ALL = 'all'
 
 def distance_bands(sums, size):
     """The bands of distance of these sums: SHORT_BANDS, then [2^k, 2^(k+1)) Mb from 2 Mb while the band's low end
-    is at or below the longest distance with a pixel pair inside or between (none past it: a band with no pixel pair
-    of either kind is not written). Domains far longer than 2 Mb (a chromosome cut in two at one position) put most of
+    is at or below the longest distance with pixel pairs of both kinds, inside and between (none past it: a band
+    with no distance holding both kinds has no reading and is not written). Domains far longer than 2 Mb (a chromosome cut in two at one position) put most of
     the main reading's weight in these bands; without them one open band would hide where in distance it lies."""
     out = list(SHORT_BANDS)
     if sums is None or not len(sums[1]):
         return out
-    has = np.flatnonzero((np.asarray(sums[1]) > 0) | (np.asarray(sums[3]) > 0))
+    has = np.flatnonzero((np.asarray(sums[1]) > 0) & (np.asarray(sums[3]) > 0))
     longest = int(has[-1]) * size if has.size else -1
     low = 2_000_000
     while low <= longest:

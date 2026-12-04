@@ -19,7 +19,7 @@ map's zeros counted. Each chromosome's stored pixels are read once (_domains.chr
   (_domains.overlapping: empty, with the reason); where the mean between is 0 the two halves stay and the ratio is
   empty (a zero denominator).
 - by_distance.tsv: the same ratio and its two halves within bands of distance (fixed below 2 Mb, then doubling up to
-  the longest distance with a pixel pair: _domains.distance_bands), with the pixel pairs of each kind and the band's
+  the longest distance with pixel pairs of both kinds: _domains.distance_bands), with the pixel pairs of each kind and the band's
   share of the main reading's weight (weight_share: the smaller of the two pixel pair counts summed over the band's
   distances, over the same sum at every distance); the row `all` is the main reading (its halves are left empty: they
   move with how the distances are weighted). On these data: how much of the weight lies at 2 Mb and more and the

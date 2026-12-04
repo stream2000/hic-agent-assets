@@ -111,7 +111,7 @@ SHORT = [('0-200kb', 0, 2e5), ('200-500kb', 2e5, 5e5), ('500kb-1Mb', 5e5, 1e6), 
 
 def bands_upto(longest):
     """The bands by hand: the four short ones, then 2-4, 4-8 Mb, ... while the low end is at or below the longest
-    distance (bp) with a pixel pair of either kind, then all."""
+    distance (bp) with pixel pairs of both kinds, then all."""
     out, low = list(SHORT), 2_000_000
     while low <= longest:
         out.append((f'{low // 1_000_000}-{2 * low // 1_000_000}Mb', low, 2 * low))
@@ -165,7 +165,7 @@ def hand_matched(clr, domains, ig, size):
                     into.setdefault(d, []).append(x)
     out = {}
     total = sum(min(len(W.get(d, [])), len(B.get(d, []))) for d in set(W) | set(B))
-    for band, lo, hi in bands_upto(max(set(W) | set(B), default=-1) * size):
+    for band, lo, hi in bands_upto(max(set(W) & set(B), default=-1) * size):
         ds = [d for d in set(W) | set(B) if lo <= d * size < hi]
         w = {d: min(len(W.get(d, [])), len(B.get(d, []))) for d in ds}
         nin, nbe = sum(len(W.get(d, [])) for d in ds), sum(len(B.get(d, [])) for d in ds)
