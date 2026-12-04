@@ -1,12 +1,13 @@
 """boundary_comparison binds its member measures without changing their numbers, and gives these records (the core
-tests the page they make; no wording or layout here): one section per part (sharing, change_type, insulation_strength,
-per_boundary_change, count); the consensus counts oriented reference -> condition (also when the measure wrote the pair
-the other way round), at equal depth when its columns exist; each reading's conclusion (which condition has more
-specific boundaries where the chromosome-block interval of the specific share leaves out one half; up or down where
-compare's test sets the effect apart); the two readings of one thing (two callers, two depths, two boundary sets, the
-dips or the whole track) declared as forks, which the page opens only where their conclusions differ; a reading of the
-other sign says so in its basis. The steps run in an order that leaves a partial report before DI-HMM. The measures are
-stubbed with fixed tables: they have their own checks and goldens."""
+tests the page they make): the consensus counts oriented reference -> condition (also when the measure wrote the pair
+the other way round: the shared count is then the reference's matched one), at equal depth when its columns exist;
+each reading's conclusion (which condition has more specific boundaries where the chromosome-block interval leaves out
+one half; which class is largest where it is ahead; up or down only where compare's primary row sets the effect apart,
+for the count only where half and double the cutoff agree); the readings of one thing declared as forks, which the
+page opens only where their conclusions differ; the lost-or-recovered section with the split, the higher flank, whether
+the condition still calls the boundaries and the test per boundary; a row for a branch not run; the baseline's maps
+passed to the per-boundary split only; TADCompare pairs within both conditions calibrating the classes. The measures
+are stubbed with fixed tables: they have their own checks and goldens."""
 import csv
 import importlib.util
 import os
@@ -25,8 +26,9 @@ spec = importlib.util.spec_from_file_location('bc', here.parents[1] / 'queries' 
 bc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bc)
 
-REF, COND = 'ctrl', 'treat'
-SAMPLES = [('c1', REF, 'u1', ''), ('c2', REF, 'u2', ''), ('t1', COND, 'u1', 'c1'), ('t2', COND, 'u2', 'c2')]
+REF, COND, BASE = 'ctrl', 'treat', 'base'
+SAMPLES = [('c1', REF, 'u1', ''), ('c2', REF, 'u2', ''), ('t1', COND, 'u1', 'c1'), ('t2', COND, 'u2', 'c2'),
+           ('b1', BASE, 'u1', '')]
 
 
 class MeasureError(ValueError):
@@ -46,11 +48,17 @@ class Sample:
 
 class Dataset:
     name = 'toy'
-    conditions = [REF, COND]
+    conditions = [REF, COND, BASE]
 
     def samples(self, condition=None):
         conds = condition if isinstance(condition, list) else [condition]
         return [Sample(*s) for s in SAMPLES if condition is None or s[1] in conds]
+
+    def check_conditions(self, who, **given):          # as hicrun.data.Dataset.check_conditions
+        bad = [f'{k}={v!r}' for k, vs in given.items() for v in ([] if vs is None else [vs] if isinstance(vs, str) else vs)
+               if v not in self.conditions]
+        if bad:
+            raise MeasureError(f'{who}: {", ".join(bad)} is not a condition of {self.name}')
 
 
 def write(path, rows):
@@ -78,8 +86,8 @@ class Result:
     def values(self):
         return self._values
 
-    def tables(self):
-        return {k: j.tables.get('track') for k, j in self.jobs.items()}
+    def tables(self, name='track'):
+        return {k: j.tables[name] for k, j in self.jobs.items() if j.tables.get(name)}
 
     def evidence(self, row, column=None):
         """As hicrun's MeasureResult.evidence: the measure's reading of the row, with its item table."""
@@ -101,36 +109,62 @@ CONS = [dict(caller='insulation', condition_a=COND, condition_b=REF, n_A=90, n_B
              only_B_lost_in_A_held_out_equal_depth=0.4, only_A_lost_share_equal_depth=0.231,
              only_A_lost_share_block_low_equal_depth=0.15, only_A_lost_share_block_high_equal_depth=0.3,
              only_A_lost_share_blocks_equal_depth=20,
+             evaluable_B_in_A_equal_depth=80, share_B_lacking_consensus_in_A_equal_depth=0.25,
+             share_B_lacking_any_call_in_A_equal_depth=0.1, share_B_lacking_in_A_per_replicate_equal_depth=0.12,
              only_A_share=0.375, only_A_share_block_low=0.3, only_A_share_block_high=0.45, only_A_share_blocks=20,
              only_A_share_equal_depth=0.375, only_A_share_block_low_equal_depth=0.3,
              only_A_share_block_high_equal_depth=0.45, only_A_share_blocks_equal_depth=20),
         dict(caller='dihmm_domains', condition_a=COND, condition_b=REF, n_A=60, n_B=70, matched_A_in_B=20, share_A_in_B=0.33,
              share_B_in_A=0.29, only_A=35, only_B=45, n_A_equal_depth=55, n_B_equal_depth=60, matched_A_in_B_equal_depth=18,
-             only_A_equal_depth=40, only_B_equal_depth=30, only_A_share_equal_depth=0.571,
+             matched_B_in_A_equal_depth=19, only_A_equal_depth=40, only_B_equal_depth=30, only_A_share_equal_depth=0.571,
              only_A_share_block_low_equal_depth=0.53, only_A_share_block_high_equal_depth=0.62,
              only_A_share_blocks_equal_depth=20)]
+CLS = ('Non-Differential', 'Shifted', 'Merge', 'Split', 'Complex', 'Strength Change')
+# (count, stronger in matrix 1, in matrix 2): the full-depth classes lean to matrix 1 at 20 of 30 differential rows,
+# the equal-depth ones at 12 of 20
 TAD = write(root / 'tad' / 'type_counts.tsv', [
-    {'Type': t, 'Count': c, 'share': c / 100, 'n_boundaries': 100} for t, c in
-    (('Non-Differential', 70), ('Shifted', 10), ('Merge', 5), ('Split', 5), ('Complex', 4), ('Strength Change', 6))])
+    {'Type': t, 'Count': c, 'share': c / 100, 'n_boundaries': 100, 'n_stronger_in_matrix1': m1,
+     'n_stronger_in_matrix2': m2} for t, (c, m1, m2) in
+    zip(CLS, ((70, 35, 35), (10, 7, 3), (5, 3, 2), (5, 3, 2), (4, 2, 2), (6, 5, 1)))])
 TAD_EQ = write(root / 'tad_eq' / 'type_counts.tsv', [
-    {'Type': t, 'Count': c, 'share': c / 80, 'n_boundaries': 80} for t, c in
-    (('Non-Differential', 60), ('Shifted', 8), ('Merge', 4), ('Split', 4), ('Complex', 2), ('Strength Change', 2))])
+    {'Type': t, 'Count': c, 'share': c / 80, 'n_boundaries': 80, 'n_stronger_in_matrix1': m1,
+     'n_stronger_in_matrix2': m2} for t, (c, m1, m2) in
+    zip(CLS, ((60, 30, 30), (8, 6, 2), (4, 2, 2), (4, 2, 2), (2, 1, 1), (2, 1, 1)))])
 PB = [dict(condition=COND, reference=REF, design='paired', n_boundaries=500, n_with_p=500, n_q_at_or_below_alpha=40,
-           p_floor=0.5, median_effect=-0.05, n_effect_positive=100, n_effect_negative=400,
-           n_q_at_or_below_alpha_equal_depth=3)]
-called = []
+           p_floor=0.5, median_effect=-0.05, n_effect_positive=100, n_effect_negative=400)]
+RECOVERY = write(root / 'recovery.tsv', [
+    dict(condition=COND, against=REF, baseline='', rule='ratio', role='main', share_not_recovered=0.35,
+         share_not_recovered_block_low=0.3, share_not_recovered_block_high=0.4, share_partly_recovered=0.22,
+         share_recovered=0.43, share_under_third_reference_replicate=0.05, n_boundaries=500),
+    dict(condition=COND, against=REF, baseline='', rule='ratio', role='flank', share_not_recovered=0.15,
+         share_not_recovered_block_low=0.12, share_not_recovered_block_high=0.18, share_partly_recovered=0.25,
+         share_recovered=0.6, share_under_third_reference_replicate='', n_boundaries=500),
+    dict(condition=COND, against=REF, baseline='', rule='ratio', role='beside', share_not_recovered=0.5,
+         share_not_recovered_block_low='', share_not_recovered_block_high='', share_partly_recovered=0.2,
+         share_recovered=0.3, share_under_third_reference_replicate='', n_boundaries=500)])
+# the count at half, the given and double the shared cutoff, per map: fewer in treat at all three
+BYCUT = {REF: (700, 500, 300), COND: (650, 450, 280)}
+COUNT = {'c1': 500, 'c2': 520, 't1': 450, 't2': 470}
+MODE = {'test': 'primary'}
+called, kws, partial = [], {}, {}
 
 
-partial = {}
+def by_cutoff(sample, cond, shift=0):
+    return write(root / 'by_cutoff' / f'{sample}{shift}.tsv', [
+        {'shared_cutoff': c, 'n_boundaries_shared_cutoff': n - shift, 'n_minima_evaluable': 900}
+        for c, n in zip((0.1, 0.2, 0.4), BYCUT[cond])])
 
 
 def measure(name, ds, **kw):
     called.append(name)
+    kws[name] = kw
     if name == 'dihmm_domains' and (root / 'q' / 'REPORT.md').exists():
         partial['report'] = (root / 'q' / 'REPORT.md').read_text()     # what a call stopped during DI-HMM leaves
-    per = {s[0]: {'sample': s[0], 'condition': s[1]} for s in SAMPLES}
+    per = {s[0]: {'sample': s[0], 'condition': s[1]} for s in SAMPLES if s[1] != BASE}
     if name == 'insulation_track':
-        return Result(name, [], {s[0]: Job(s[0], {'track': TRACK}) for s in SAMPLES})
+        names = [s.name for s in kw['samples']]
+        return Result(name, [{'sample': s, 'condition': next(x[1] for x in SAMPLES if x[0] == s), 'window_bp': 500000,
+                              'cutoff': 0.2} for s in names], {s: Job(s, {'track': TRACK}) for s in names})
     if name == 'dihmm_domains':
         return Result(name, [{**per[k], 'n_gap_boundaries': 50} for k in per], {k: Job(k, {}) for k in per})
     if name == 'boundary_consensus_retention':
@@ -142,15 +176,18 @@ def measure(name, ds, **kw):
         return Result(name, [], {'reference': Job('reference', {})})
     if name == 'boundary_insulation_change':
         v = {'c1': 1.0, 'c2': 1.1, 't1': 0.9, 't2': 0.95}
-        return Result(name, [{**per[k], 'median_depth': v[k], 'held_out_median_depth': v[k] - 0.1,
-                              'median_depth_equal_depth': v[k] - 0.2, 'held_out_median_depth_equal_depth': v[k] - 0.3}
-                             for k in per], {'group': Job('group', {})})
+        return Result(name, [{**per[k], 'median_depth': v[k], 'held_out_median_depth': v[k] - 0.1} for k in per],
+                      {'group': Job('group', {'recovery': RECOVERY})})
     if name == 'boundary_per_boundary_change':
         return Result(name, PB, {'group': Job('group', {'boundaries': root / 'pb.tsv'})})
     if name == 'insulation_variance':
         return Result(name, [{**per[k], 'variance': 0.2, 'variance_equal_depth': 0.18} for k in per], {})
     if name == 'boundary_count_change':
-        return Result(name, [{**per[k], 'n_boundaries': 1000, 'n_boundaries_equal_depth': 900} for k in per], {})
+        rows = [{**per[k], 'n_boundaries': 1000, 'n_boundaries_shared_cutoff': COUNT[k],
+                 'n_boundaries_shared_cutoff_equal_depth': COUNT[k] - 20, 'evaluable_mb': 2000, 'window_bp': 500000}
+                for k in per]
+        eq = Result(name, [], {k: Job(k, {'by_cutoff': by_cutoff(k, per[k]['condition'], 20)}) for k in per})
+        return Result(name, rows, {k: Job(k, {'by_cutoff': by_cutoff(k, per[k]['condition'])}) for k in per}, equal=eq)
     if name == 'tadcompare_boundary_classes':
         eq = Result(name, [], {'x': Job('x', {'counts': TAD_EQ})})
         return Result(name, [], {kw.get('label'): Job(kw.get('label'), {'counts': TAD})}, equal=eq)
@@ -164,8 +201,14 @@ class Compared:
         # one metric gets the other sign, so the fixed-position warning must fire
         if metric == 'median_depth':
             e = -e
+        p = 0.03 if metric.startswith('n_boundaries') else 0.5
+        if MODE['test'] == 'confounded':
+            # four units a side, batch and condition fully apart: compare gives a descriptive row only, its p not a test
+            self.rows = [{'contrast': f'{COND} vs {REF}', 'primary': 'False', 'test': 'rank_sum', 'design': 'descriptive',
+                          'n_reference': 4, 'n_condition': 4, 'effect': e, 'p': 0.029, 'p_floor': 0.029}]
+            return
         self.rows = [{'contrast': f'{COND} vs {REF}', 'primary': 'True', 'test': 'sign_flip_pairs', 'n_reference': 2,
-                      'n_condition': 2, 'effect': e, 'p': 0.5, 'p_floor': 0.5}]
+                      'n_condition': 2, 'effect': e, 'p': p, 'p_floor': 0.5}]
 
 
 def compare(values, ds, value=None, **kw):
@@ -173,97 +216,168 @@ def compare(values, ds, value=None, **kw):
 
 
 hic = SimpleNamespace(measure=measure, compare=compare, MeasureError=MeasureError, QueryResult=query_result)
-params = {'reference': REF, 'condition': COND, 'others': 'all', 'samples': 'all', 'resolution': 'auto',
-          'window': 500000, 'chroms': 'autosomes', 'callers': 'insulation+dihmm', 'tadcompare': 'pooled', 'split_at': '1/3,2/3',
-          'equal_depth': 'auto', 'strata': 'auto'}
+params = {'reference': REF, 'condition': COND, 'others': [], 'samples': 'all', 'resolution': 'auto',
+          'window': 500000, 'chroms': 'autosomes', 'callers': 'insulation+dihmm', 'tadcompare': 'pooled',
+          'equal_depth': 'auto', 'strata': 'auto', 'split_at': '1/3,2/3', 'baseline': None}
 folder = root / 'q'
 folder.mkdir()
 out = bc.run(hic, Dataset(), params, folder)
 R, F, G = out.declared['readings'], out.declared['forks'], out.declared['gates']
 by_key = {r['key']: r for r in R}
+by_label = {r['label']: r for r in R}
 said = {r['key']: r['conclusion'] for r in R if r['conclusion']}
-fork_keys = [f['key'] for f in F]
-opened = {f['key'] for f in F if hicpage.opens(f, by_key)}
+fork_by = {f['by']: f for f in F}
+opened = {f['by'] for f in F if hicpage.opens(f, by_key)}
 
-# the layer: nearest 40 kb among 25/50/100 kb is 50 kb
-assert '50 kb' in out.declared['subject'], out.declared['subject']
+# the layer: nearest 40 kb among 25/50/100 kb is 50 kb; the window is the tracks' own (window_bp)
+assert '50 kb' in out.declared['subject'] and 'window 500000' in out.declared['subject'], out.declared['subject']
 assert [s.split(' (')[0] for s in dict.fromkeys(r['section'] for r in R)] == [
-    'sharing', 'change_type', 'insulation_strength', 'per_boundary_change', 'count'], [r['section'] for r in R]
+    'sharing', 'change_type', 'insulation_strength', 'lost_or_recovered', 'count'], [r['section'] for r in R]
 assert G == [], G
-# sharing: the insulation row at equal depth, oriented reference -> condition (the measure wrote condition first)
-assert by_key['sharing:insulation']['value'] == (f'{REF} 85, {COND} 80; shared 60 (70.6% of {REF}, 77.5% of {COND}); '
-                                                 f'{REF}-only 20, {COND}-only 12'), by_key['sharing:insulation']
+
+# sharing: oriented reference -> condition; shared is the reference's matched count (matched_B_in_A here)
+main = by_key['sharing:insulation']
+assert main['value'] == (f'{REF} 85, {COND} 80; shared 60 (70.6% of {REF}, 77.5% of {COND}); {REF}-only 20, '
+                         f'{COND}-only 12'), main
+assert '62.5%' in main['basis'] and f'not evaluable in the other: {REF} 5' in main['basis'], main
 assert by_key['sharing:insulation full']['value'].startswith(f'{REF} 100, {COND} 90; shared 70')
-# the specific boundaries split by the other condition's dip, in the specific count's unit, each side oriented
 lost = by_key['sharing:insulation lost']
 assert lost['value'] == (f"of 20 {REF}-only, {COND}'s dip there under 1/3 of {REF}'s at 10, 1/3 to 2/3 at 6, at least "
                          f"2/3 at 3 (1 not readable); of 12 {COND}-only, {REF}'s dip there under 1/3 of {COND}'s at 3, "
                          f"1/3 to 2/3 at 4, at least 2/3 at 5"), lost
 assert '76.9%' in lost['basis'] and f'{REF}: matched 8.0%' in lost['basis'] and '40.0%' in lost['basis'], lost
-# conclusions: insulation ctrl-only more at both depths (the share flipped to the reference's), DI-HMM treat-only more;
-# the strength and count comparisons (p 0.5) set no direction
+# which class is largest, per caller, with the next one beside it: insulation shared, DI-HMM treat-only
+assert by_key['largest:insulation']['value'] == f'shared 60, then {REF}-only 20 ({COND}-only 12)'
+assert by_key['largest:dihmm_domains']['value'] == f'{COND}-only 40, then {REF}-only 30 (shared 19)'
+assert bc._largest({'shared': 5, 'only_ref': 5, 'only_cond': 1}, REF, COND)[1] == ''       # a tie names none
+# conclusions: specific more where the block interval leaves out one half; strength p 0.5 sets no direction; the
+# count (p 0.03) falls at all three cutoffs
 assert said == {'sharing:insulation': f'{REF}-only more', 'sharing:insulation full': f'{REF}-only more',
-                'sharing:dihmm_domains': f'{COND}-only more', 'sharing:insulation lost': f'{REF}-only more'}, said
-assert '62.5%' in by_key['sharing:insulation']['basis'], by_key['sharing:insulation']
-# the forks declared, and the one the page opens: the callers differ, the depths agree
-BY_CALLER = 'fork:which condition has more specific boundaries, by caller'
-assert fork_keys == ['fork:which condition has more specific boundaries, by depth', BY_CALLER,
-                     'fork:which condition has more specific boundaries, by what counts as specific',
-                     'fork:depth at fixed boundaries, by boundary set and depth', 'fork:insulation variance, by depth',
-                     f'fork:insulation strength, by {bc.FLIP_CHOICE}', 'fork:boundary count, by depth'], fork_keys
-assert opened == {BY_CALLER}, opened
-assert all(f['status'] == 'open' and f['choose_by'] for f in F), F
-assert by_key['sharing:dihmm_domains']['value'].endswith(f'{REF}-only 30, {COND}-only 40')
-# insulation_strength: the held-out comparison as compare gave it; the full-depth pooled-set row (turned in the stub)
-# says the other sign in its basis, the others do not
-held = by_key['strength:held_out_median_depth_equal_depth']
+                'sharing:dihmm_domains': f'{COND}-only more', 'sharing:insulation lost': f'{REF}-only more',
+                'largest:insulation': 'shared largest', 'largest:dihmm_domains': f'{COND}-only largest',
+                'count:main': 'down', 'count:full': 'down'}, said
+# the reading groups the page opens: the callers differ on both questions; depths, what counts as specific and the
+# count's depths agree
+assert opened == {'which condition has more specific boundaries, by caller', 'which class is largest, by caller'}, opened
+assert {'which condition has more specific boundaries, by depth', 'which condition has more specific boundaries, by what '
+        'counts as specific', 'depth at fixed boundaries, by boundary set', 'boundary count, by depth'} <= set(fork_by), F
+
+# change classes: matrix 1 is the reference; without map pairs the classes are uncalibrated and no side is said
+tad_rows = [r for r in R if r['section'].startswith('change_type')]
+assert f'matrix 1 = {REF}' in tad_rows[0]['section'] and by_key['change:direction']['value'] == '60.0% of 20'
+assert by_label['non-differential against two maps of one condition']['value'] == 'not run'
+
+# insulation strength at fixed positions: full depth only (no draws passed); the pooled set says its other sign
+held = by_key['strength:held_out_median_depth']
 assert (held['value'], held['basis']) == ('-0.125', 'p 0.5'), held
 assert 'opposite sign' in by_key['strength:median_depth']['basis']
-assert not any('opposite sign' in by_key[k]['basis'] for k in ('strength:held_out_median_depth',
-                                                               'strength:median_depth_equal_depth'))
-assert {'strength:variance', 'strength:variance full', 'count:main', 'count:full'} <= set(by_key)
-per = {r['label']: r for r in R if r['section'].startswith('per_boundary_change')}
-assert per['median effect over the 500 fixed boundaries']['value'] == '-0.05 at full depth', per
-assert per['single boundaries at q <= 0.05']['value'] == '40 at full depth, 3 at equal depth', per
+assert 'depth_draws' not in kws['boundary_insulation_change'] and 'depth_draws' not in kws['boundary_per_boundary_change']
+assert kws['boundary_count_change']['depth_draws'] == 1 and kws['boundary_count_change']['shared_cutoff'] == 0.2
+
+# lost or recovered: the split (main), the higher flank, whether the condition still calls them, the test per boundary
+lr = [r for r in R if r['section'].startswith('lost_or_recovered')]
+assert len(lr) == 4, lr
+assert lr[0]['value'] == 'under 1/3 35.0% [30.0%-40.0%], 1/3 to 2/3 22.0%, at least 2/3 43.0%', lr[0]
+assert f'one {REF} sample against its others under 1/3: 5.0%' in lr[0]['basis'] and 'should' not in lr[0]['basis']
+assert lr[1]['value'].startswith('under 1/3 15.0%') and 'one rising flank' in lr[1]['label']
+assert lr[2]['value'].startswith('lacks 25.0% with no treat consensus nearby (upper bound), 10.0% with no treat call'), lr[2]
+assert lr[3]['value'] == '40 at q <= 0.05' and 'median effect -0.05' in lr[3]['basis'], lr[3]
+
+# the count: the main reading at the shared cutoff, with half and double beside it and each map's own cutoff named
+cnt = by_key['count:main']
+assert cnt['value'] == '-50' and '0.1: ctrl 680, treat 630' in cnt['basis'], cnt
+assert 'own Li cutoff' in cnt['note'] and 'follows each map' in cnt['note'], cnt
+
 assert set(called) >= {'insulation_track', 'dihmm_domains', 'boundary_consensus_retention', 'reference_boundaries',
                        'boundary_insulation_change', 'boundary_per_boundary_change', 'insulation_variance',
                        'boundary_count_change', 'tadcompare_boundary_classes'}, called
 values = list(csv.DictReader(open(folder / 'values.tsv'), delimiter='\t'))
 assert {r['sample']: float(r['held_out_median_depth']) for r in values}['t1'] == 0.9 - 0.1
-
 # order: TADCompare and the insulation readings before DI-HMM and the consensus; a partial REPORT is left before DI-HMM
-# starts, with the strength readings and no sharing yet
+# starts, with the strength readings, the consensus row still to run and no sharing yet
 order = [n for n in called if n in ('tadcompare_boundary_classes', 'boundary_insulation_change', 'dihmm_domains',
                                     'boundary_consensus_retention')]
 assert order == ['tadcompare_boundary_classes', 'boundary_insulation_change', 'dihmm_domains',
                  'boundary_consensus_retention'], order
 early = partial['report']
-assert '-0.125' in early and '80 boundaries' in early and 'sharing (' not in early, early
+assert '-0.125' in early and '80 boundaries' in early and 'sharing (' not in early and 'still to run' in early, early
 
 
 def run_with(**changed):
     called.clear()
+    kws.clear()
     partial.clear()
-    f = root / ('q-' + '-'.join(f'{k}{v}' for k, v in changed.items()).replace('+', ''))
+    f = root / f'q-{len(list(root.glob("q-*")))}'
     f.mkdir()
     o = bc.run(hic, Dataset(), {**params, **changed}, f)
-    return o.declared['readings'], o.declared['forks']
+    return o.declared['readings'], o.declared['forks'], o.declared['gates']
 
 
-# callers=insulation drops DI-HMM only: TADCompare still runs; no caller reading, no caller fork
-R, F = run_with(callers='insulation')
+def keyed(R):
+    return {r['key']: r for r in R}
+
+
+# p, a test and a direction come from a primary row only: a descriptive row with p 0.029 gives the effect alone
+MODE['test'] = 'confounded'
+R2, F2, G2 = run_with(equal_depth='none')
+h = keyed(R2)['strength:held_out_median_depth']
+assert h['value'] == '-0.125' and '0.029' not in h['basis'] and h['conclusion'] == '', h
+assert keyed(R2)['count:main']['conclusion'] == ''
+MODE['test'] = 'primary'
+
+# the reference given the other way round: the measure's A is now the reference, no flip
+R2, _, _ = run_with(reference=COND, condition=REF, tadcompare='none')
+assert keyed(R2)['sharing:insulation']['value'].startswith(f'{COND} 80, {REF} 85; shared 62'), keyed(R2)['sharing:insulation']
+
+# the count's direction only where the three cutoffs agree: treat has more at double the cutoff
+BYCUT[COND] = (650, 450, 320)
+R2, _, _ = run_with(tadcompare='none')
+c = keyed(R2)['count:main']
+assert c['conclusion'] == '' and 'differs between the three cutoffs' in c['basis'], c
+BYCUT[COND] = (650, 450, 280)
+
+# baseline: its maps join the tracks and the per-boundary split only
+R2, _, _ = run_with(baseline=BASE, tadcompare='none')
+assert kws['boundary_insulation_change']['baseline_condition'] == BASE
+assert 'b1' in [s.name for s in kws['boundary_insulation_change']['samples']]
+assert 'b1' in [s.name for s in kws['insulation_track']['samples']]
+for step in ('boundary_consensus_retention', 'boundary_count_change', 'dihmm_domains', 'boundary_per_boundary_change'):
+    assert 'b1' not in [s.name for s in kws[step]['samples']], step
+for bad, why in (({'baseline': REF}, 'is the reference'), ({'baseline': BASE, 'samples': ['c1', 'c2', 't1', 't2']},
+                                                            'has no map')):
+    try:
+        run_with(**bad, tadcompare='none')
+    except MeasureError as exc:
+        assert why in str(exc), exc
+    else:
+        raise AssertionError(bad)
+assert keyed(run_with(tadcompare='none')[0]) and 'baseline_condition' not in kws['boundary_insulation_change']
+
+# callers=insulation drops DI-HMM only: a row says what was not run; no caller fork
+R2, F2, _ = run_with(callers='insulation')
 assert 'dihmm_domains' not in called and 'tadcompare_boundary_classes' in called, called
-assert 'sharing:dihmm_domains' not in {r['key'] for r in R} and not any(f['by'].endswith('by caller') for f in F)
-assert any(r['section'].startswith('change_type') for r in R)
-# tadcompare=none: no change classes are computed, no change_type section
-R, F = run_with(callers='insulation', tadcompare='none')
-assert 'tadcompare_boundary_classes' not in called and not any(r['section'].startswith('change_type') for r in R)
-assert any(r['section'].startswith('insulation_strength') for r in R) and any(r['section'].startswith('count') for r in R)
+assert any(r['value'] == 'not run' and 'DI-HMM' in r['label'] for r in R2)
+assert not any(f['by'].endswith('by caller') for f in F2)
+# tadcompare=none: no change classes are computed, a row says what they would answer
+R2, F2, _ = run_with(callers='insulation', tadcompare='none')
+assert 'tadcompare_boundary_classes' not in called
+assert [r['value'] for r in R2 if r['section'].startswith('change_type')] == ['not run']
+
+# pooled+units: the registered pairs across, one pair within each condition; pairs across as alike as pairs within
+# fire the gate, and with every registered pair leaning to matrix 1 the side is said
+R2, F2, G2 = run_with(tadcompare='pooled+units')
+assert called.count('tadcompare_boundary_classes') == 5, called
+pairs = bc._unit_pairs([Sample(*s) for s in SAMPLES if s[1] != BASE], REF, COND)
+assert [(k, a.name, b.name) for k, a, b in pairs] == [('pair', 'c1', 't1'), ('pair', 'c2', 't2'), ('within', 'c1', 'c2'),
+                                                       ('within', 't1', 't2')], pairs
+assert len(G2) == 1 and G2[0]['measure'] == 'tadcompare_boundary_classes', G2
+d = keyed(R2)['change:direction']
+assert d['conclusion'] == f'stronger in {REF}' and 'up to 10 points from 50%' in d['basis'], d
 
 # a design with no p for any boundary leaves n_q_at_or_below_alpha empty: the reading says none was tested
 saved = dict(PB[0])
-PB[0].update(n_with_p=0, n_q_at_or_below_alpha='', n_q_at_or_below_alpha_equal_depth='', p_floor=1)
-R, F = run_with(equal_depth='none')
-assert next(r for r in R if r['label'] == 'single boundaries at q <= 0.05')['value'] == 'none tested (0 with a p)'
+PB[0].update(n_with_p=0, n_q_at_or_below_alpha='', p_floor=1)
+R2, _, _ = run_with(equal_depth='none', tadcompare='none')
+assert [r for r in R2 if r['section'].startswith('lost_or_recovered')][-1]['value'] == 'none tested (0 with a p)'
 PB[0].clear(); PB[0].update(saved)
 print('ok')
