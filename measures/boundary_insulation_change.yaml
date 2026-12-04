@@ -68,13 +68,13 @@ parameters:
     type: int
     level: convention
     source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). Tracks given as tables at another window stop the job'
-    alternatives: {200000: 'sub-domain-scale comparisons: the insulation_track default (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
+    alternatives: {200000: 'sub-domain-scale comparisons (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
     decision: 'Which square, and so which boundaries'' insulation. The depth at a boundary and its change follow the square (200 kb reads sub-domain insulation, 500 kb domain-scale insulation; Crane et al. 2015), and the test of a change can cross 0.05 between windows and resolutions. The same readings at window_beside are read beside (by_window.tsv): where the order of conditions holds at both, it does not depend on the scale; where it turns, the answer is the one at the scale the question asks about (TADs: the domain scale), and the other is given with it. Give the window with every depth, and compare values only at one window.'
   window_beside:
     default: 200000
     type: int
     level: convention
-    source: 'library: the insulation_track default square, the sub-domain scale beside the domain scale (cooltools insulation tutorial: small windows resolve local structure); the core makes the tracks at it from the given ones (inputs_at beside), on the same bin grid; 0, or the value of window, skips it; give 500000 when window is 200000'
+    source: 'library: the sub-domain scale beside the domain scale (cooltools insulation tutorial: small windows resolve local structure); the core makes the tracks at it from the given ones (inputs_at beside), on the same bin grid; 0, or the value of window, skips it; give 500000 when window is 200000'
   reference_condition: {default: null, type: str, level: question, source: 'the condition whose samples call the held-out positions (the control); null skips the held-out columns'}
   baseline_condition: {default: null, type: str, level: question, source: 'the condition a recovery is counted from (an earlier time point, a depleted state); null reads the end-point ratio. The gain, or the end-point ratio, under 1/3, 1/2 or 2/3 of the reference''s are the usual calls of a boundary not, partly or fully recovered'}
   flank_windows:
