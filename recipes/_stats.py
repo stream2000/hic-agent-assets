@@ -46,7 +46,8 @@ EXACT_TREND_LIMIT = 500_000           # label arrangements of the Jonckheere-Ter
 EXACT_KENDALL_POINTS = 9              # 9! orderings
 # library choice [A087]
 MC_DRAWS = 9_999
-MIN_N_FOR_TEST = 3                    # n <= 2 on a side, or <= 2 pairs: no p-value (DESIGN §2.2e)
+MIN_N_FOR_TEST = 3                    # rank_sum_positions, the trend and paired-subject tests: n <= 2 has no p (compare's
+                                      # tests stop only at two assignments or fewer: no_test)
 POSITIONS = "positions (mean of the condition's samples)"
 _CHUNK = 20_000
 
@@ -1006,7 +1007,7 @@ def describe_small(reference, condition, *, effect_kind='difference'):
       within_replicate_range   the ranges overlap
       single_sample_side       a side has one sample: its variation is not observed. With one sample on both sides there
                                is no replicate range and neither range flag is given
-      n_too_small_for_test     always (n <= 2 on a side has no p; the design floor is in `floor`)
+      n_too_small_for_test     always (this design gives no p; the design floor is in `floor`)
     `floor` is the two-sided floor 2 / C(n1 + n2, n1) the data could not have gone below (it is a fact about the design,
     not a p)."""
     ref = _finite(reference, 'reference')

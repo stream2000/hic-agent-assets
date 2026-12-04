@@ -370,8 +370,8 @@ def subject_text(ds, params, ref, cond):
 
 
 def design_text(rows, comparisons, ref, cond, keys):
-    """The design in one line: units a side and the test with its smallest p, or values only with n <= 2 (one map a
-    condition: chromosome draws and split halves are within-map evidence)."""
+    """The design in one line: units a side and the test with its smallest p, or values only where compare gives no
+    test (one unit a side; one map a condition: chromosome draws and split halves are within-map evidence)."""
     units = {c: len({r['unit'] for r in rows if r['condition'] == c}) for c in (ref, cond)}
     r0 = next((x for x in (_prim(comparisons.get(k), cond) for k in keys) if x), {})
     head = f'{ref} {units[ref]} and {cond} {units[cond]} units' + (f' ({r0["p_counts"]})' if r0.get('p_counts') else '')

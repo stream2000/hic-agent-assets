@@ -475,7 +475,7 @@ def _design_line(comparisons, rows, ref, cond):
     if r.get('p_counts'):
         text += f' (n counts {r["p_counts"]})'
     if _f(r.get('p')) is None:
-        return text + '; n <= 2 units on a side, so the comparisons give values and no test over units'
+        return text + '; one unit a side (two label assignments or fewer), so the comparisons give values and no test over units'
     return text + f'; {r.get("test")}, smallest p {_fmt(r.get("p_floor"))}; each p is that test over the units'
 
 
