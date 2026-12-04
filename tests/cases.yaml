@@ -442,6 +442,18 @@
     - {label: B, path: '@data/custardpy_ports/B.track.tsv', group: B}
     boundaries: '@data/custardpy_ports/b.bed'
   reference: references/check_custardpy_ports.py
+- id: custardpy_ports/bc-multi
+  measure: boundary_clustering
+  params: {reference_sample: R, n_clusters: 3}
+  inputs:
+    tracks:
+    - {label: R, path: '@data/custardpy_ports/multi-R.track.tsv', group: R}
+    - {label: A, path: '@data/custardpy_ports/multi-A.track.tsv', group: A}
+    - {label: B, path: '@data/custardpy_ports/multi-B.track.tsv', group: B}
+    - {label: C, path: '@data/custardpy_ports/multi-C.track.tsv', group: C}
+    - {label: D, path: '@data/custardpy_ports/multi-D.track.tsv', group: D}
+    boundaries: '@data/custardpy_ports/multi.bed'
+  reference: references/check_custardpy_ports.py
 - id: custardpy_ports/bc1
   measure: boundary_clustering
   params: {reference_sample: R, n_clusters: 2}

@@ -1,0 +1,20 @@
+{
+ "delta": 0.13,
+ "distance_bp": 500000,
+ "majority": 2,
+ "mean_score_min": 0.3,
+ "missing_score": "zero",
+ "n_boundaries_given": 24,
+ "n_boundaries_kept": 22,
+ "n_clusters": 3,
+ "others": [
+  "A",
+  "B",
+  "C",
+  "D"
+ ],
+ "reference_sample": "R",
+ "reference_score_max": 0.8,
+ "seconds": 0.25,
+ "tool": "custardpy 0.9.2 custardpy_clustering_boundary (get_averaged_insulation_score_for_boundaries, annotate_boundary, scipy ward linkage + fcluster maxclust), ported to read multiscale_insulation tracks"
+}
