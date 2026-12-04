@@ -255,8 +255,9 @@ assert (named_pairs.matched_B_in_A, named_pairs.not_evaluable_B_in_A, named_pair
 print('ok')
 
 # --- boundary_count_change: the count at one shared cutoff (and at half and double it) against the track's own calls,
-# and domain number and size (spans between consecutive counted calls on one chromosome). Minima (bins with a strength)
-# at 1 and 58 are not evaluable; the track's own cutoff called 1, 10, 20, 40 and 48
+# and domain number and size (spans between consecutive boundaries on one chromosome, at the shared cutoff when one is
+# given, else at the own calls). Minima (bins with a strength) at 1 and 58 are not evaluable; the track's own cutoff
+# called 1, 10, 20, 40 and 48
 minima = {1: 0.9, 10: 0.45, 20: 0.85, 30: 0.25, 35: 0.1, 40: 1.0, 48: 0.3, 58: 0.5}
 own = {1, 10, 20, 40, 48}
 write(root / 'count.tsv', np.zeros(n), own)
@@ -275,12 +276,34 @@ assert c.n_called_raw == 5 and c.n_called_evaluable == 4 and c.n_boundaries == 5
 by_cut = result_table(cnt, 'by_cutoff')
 assert list(by_cut.shared_cutoff) == [0.2, 0.4, 0.8], by_cut
 assert list(by_cut.n_boundaries_shared_cutoff) == [5, 3, 2] and (by_cut.n_minima_evaluable == 6).all(), by_cut
-assert c.n_domains == 4 and np.isclose(c.median_domain_kb, 9.5 * BIN / 1e3), c       # spans 9, 10, 20 and 8 bins
-assert cnt['facts']['on_these_data'].startswith("the track's own cutoff calls 4 of its 6 evaluable minima"), cnt['facts']
+assert (root / 'count' / 'out' / 'by_cutoff.tsv').read_text().splitlines()[1].startswith('0.2\t5\t'), 'cutoff digits'
+# the domains at the shared cutoff: the evaluable minima at or above 0.4 are 10, 20 and 40 (spans 10 and 20 bins)
+assert c.n_domains == 2 and np.isclose(c.median_domain_kb, 15 * BIN / 1e3) and c.domains_from == 'shared_cutoff 0.4', c
 none = job(root / 'count-none', 'boundary_count.py', {'track': str(root / 'count.tsv')},
            parameters('boundary_count_change', window=W * BIN))
-assert np.isnan(result_table(none, 'counts').iloc[0].n_boundaries_shared_cutoff)
-assert result_table(none, 'by_cutoff').empty
+c = result_table(none, 'counts').iloc[0]
+assert np.isnan(c.n_boundaries_shared_cutoff) and result_table(none, 'by_cutoff').empty
+assert c.n_domains == 4 and np.isclose(c.median_domain_kb, 9.5 * BIN / 1e3), c       # own calls: spans 9, 10, 20, 8 bins
+assert c.domains_from.startswith("the track's own calls"), c
+zero = job(root / 'count-zero', 'boundary_count.py', {'track': str(root / 'count.tsv')},
+           parameters('boundary_count_change', window=W * BIN, shared_cutoff=0))
+z = result_table(zero, 'by_cutoff')
+assert list(z.shared_cutoff) == [0] and list(z.n_boundaries_shared_cutoff) == [6], z     # at 0 the three cutoffs are one
+# a crane_delta track holds strengths only on the bins it called (delta scale): it is not counted at a shared cutoff
+# (0.05, 0.1 and 0.2 all empty, with the reason); its own calls are counted
+crane = pd.read_csv(root / 'count.tsv', sep='\t')
+crane['boundary_strength'] = [0.15 if i in own else np.nan for i in range(n)]
+crane['threshold_rule'] = 'crane_delta'
+crane.to_csv(root / 'crane.tsv', sep='\t', index=False)
+cr = job(root / 'count-crane', 'boundary_count.py', {'track': str(root / 'crane.tsv')},
+         parameters('boundary_count_change', window=W * BIN, shared_cutoff=0.1))
+c, by_cut = result_table(cr, 'counts').iloc[0], result_table(cr, 'by_cutoff')
+assert np.isnan(c.n_boundaries_shared_cutoff) and np.isnan(c.n_minima_evaluable), c
+assert c.n_boundaries_shared_cutoff_why_empty.startswith('the track was called by crane_delta'), c
+assert list(by_cut.shared_cutoff) == [0.05, 0.1, 0.2] and by_cut.n_boundaries_shared_cutoff.isna().all(), by_cut
+assert by_cut.n_boundaries_shared_cutoff_why_empty.str.startswith('the track was called by crane_delta').all(), by_cut
+assert c.n_called_raw == 5 and c.n_called_evaluable == 4 and c.n_domains == 4, c        # own calls, own domains
+print('ok')
 
 # --- the floor sentence: conditions whose local dips differ by less than their floors do are named
 from boundary_depth import close_pairs

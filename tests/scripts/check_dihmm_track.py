@@ -4,9 +4,10 @@
 Two toy maps of nested-free domains (25 bins, one condition each, Poisson counts): the track table has a row per bin
 with chrom start end upstream downstream di, and its sums and DI equal Dixon's Eq. 1 computed here on the dense map
 (each flank cut at the chromosome ends, as DI_from_matrix.pl). The domains table stays the result's first output, so a
-result given whole still gives the domains to the boundary measures. Given the two track tables as the core binds a
-dihmm_domains result to its tracks= (input_tables), site_track_profile keeps both samples, their conditions and the di column: its centre at the domain
-starts is the mean DI there, computed here."""
+result given whole still gives the domains to the boundary measures. Given the two track tables as a list of
+{label, group, path} (the form the core hands a dihmm_domains result given whole as tracks=, by input_tables; the
+binding itself is the core's), site_track_profile keeps both samples, their conditions and the di column: its centre at
+the domain starts is the mean DI there, computed here."""
 import json
 import runpy
 import sys
@@ -23,7 +24,7 @@ RECIPES = SET / 'recipes'
 sys.path.insert(0, str(RECIPES))
 BIN, DOM, D = 1000, 25, 10                     # bin size, domain length and DI window in bins
 SIZES = {'chr1': 300 * BIN, 'chr2': 200 * BIN}
-DIHMM = dict(resolution=BIN, chroms='all', di_window=D * BIN, ends='cut_window', weight='NONE', n_states=3,
+DIHMM = dict(resolution=BIN, chroms='all', di_window=D * BIN, n_states=3,
              max_mixtures=3, hmm_iterations=500, hmm_tolerance=1e-5, relative_aic=0.9, hmm_seed=0, min_run_bins=2,
              min_run_posterior=0.99, terminal_run_bins=3, max_gap_bp=4 * BIN)
 
