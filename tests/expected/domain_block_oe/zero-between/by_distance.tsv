@@ -1,0 +1,7 @@
+band	inside_over_between	inside_oe	between_oe	n_pairs_inside	n_pairs_between	why_empty	halves_why_empty
+0-200kb		2	0	6	5	the mean O/E between the domains is 0, so the ratio has a zero denominator	the mean O/E between the domains is 0, so the ratio has a zero denominator
+200-500kb				0	0	no distance in the band has pixels both inside a domain and between two neighbouring domains	no distance in the band has pixels both inside a domain and between two neighbouring domains
+500kb-1Mb				0	0	no distance in the band has pixels both inside a domain and between two neighbouring domains	no distance in the band has pixels both inside a domain and between two neighbouring domains
+1-2Mb				0	0	no distance in the band has pixels both inside a domain and between two neighbouring domains	no distance in the band has pixels both inside a domain and between two neighbouring domains
+≥2Mb				0	0	no distance in the band has pixels both inside a domain and between two neighbouring domains	no distance in the band has pixels both inside a domain and between two neighbouring domains
+all				6	5	the mean O/E between the domains is 0, so the ratio has a zero denominator	the mean O/E between the domains is 0, so the ratio has a zero denominator

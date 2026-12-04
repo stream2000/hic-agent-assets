@@ -29,7 +29,8 @@ import runpy
 from unittest.mock import patch
 
 from _fixture import RECIPES, job, parameters, toy
-from _domains import CisPixels, bin_span, block_oe, diagonal_expected
+
+from _domains import NESTED, SHARED_BIN, CisPixels, bin_span, block_oe, diagonal_expected
 
 
 
@@ -105,9 +106,8 @@ for ig in (0, 1, 2, 3):
             compared += 1
 
 # ---- the recipe end to end against the dense reading
-NESTED = 'the domains overlap or nest'
 BANDS = [('0-200kb', 0, 2e5), ('200-500kb', 2e5, 5e5), ('500kb-1Mb', 5e5, 1e6), ('1-2Mb', 1e6, 2e6),
-         ('over 2Mb', 2e6, np.inf), ('all', 0, np.inf)]
+         ('≥2Mb', 2e6, np.inf), ('all', 0, np.inf)]
 
 
 def labelled(root, recipe, inputs, params, label):
@@ -173,11 +173,11 @@ def check_bands(path, hand, why_other=False):
         row = got.loc[band]
         assert row.n_pairs_inside == nin and row.n_pairs_between == nbe, (band, row, nin, nbe)
         if np.isnan(ratio):
-            assert np.isnan(row.inside_over_between) and 'no distance in the band' in row.why_empty, (band, row)
+            assert np.isnan(row.inside_over_between) and isinstance(row.why_empty, str) and row.why_empty, (band, row)
             continue
         assert np.isclose(row.inside_over_between, ratio, rtol=1e-10), (band, row.inside_over_between, ratio)
         if band == 'all':
-            assert np.isnan(row.inside_oe) and 'per band' in row.halves_why_empty, row
+            assert np.isnan(row.inside_oe) and np.isnan(row.between_oe) and row.halves_why_empty != row.why_empty, row
         else:
             assert np.isclose(row.inside_oe, inside, rtol=1e-10) and np.isclose(row.between_oe, between, rtol=1e-10), (band, row)
     return got
@@ -210,6 +210,13 @@ summ = pd.read_csv(root / 'strength/out/summary.tsv', sep='\t').iloc[0]
 assert np.isclose(summ.inside_over_between, hand['all'][0], rtol=1e-10) and summ.n_selected_unknown == 6, summ
 assert np.isclose(summ.domain_score, st.domain_score.mean(), rtol=1e-12), summ
 assert r['facts']['choices']['selected_on']['chosen'] == {'unknown': 6}, r['facts']
+# selected_on= holds for every domain: none (chosen on no map read here) is known and not selected, not unknown
+for given, label, want in (('none', 'A1', (0, 0, 0)), ('A1;B1:low', 'A1', (6, 0, 6)), ('A1;B1:low', 'B1', (0, 6, 6))):
+    rg = labelled(root / f'given-{given}-{label}', 'domain_strength.py', inputs,
+                  parameters('domain_strength', selected_on=given, **common), label)
+    sg = pd.read_csv(rg['tables']['summary'], sep='\t').iloc[0]
+    assert (sg.n_selected_high, sg.n_selected_low, sg.n_selected_on_read, sg.n_selected_unknown) == (*want, 0), (given, sg)
+    assert 'choices' not in rg['facts'] and np.isclose(sg.inside_over_between, summ.inside_over_between), rg['facts']
 
 # ---- 50 kb bins: every band; domains with a gap, a masked stretch; selected_on from the table against the map read
 BIG = 50_000
@@ -255,10 +262,65 @@ nest = pd.DataFrame({'chrom': 'chr1', 'start': [0, 10 * BIG, 30 * BIG], 'end': [
 nest.to_csv(root / 'bands_nested.tsv', sep='\t', index=False)
 rn = job(root / 'nested', 'domain_strength.py', {'map': str(root / 'bands.cool'), 'domains': str(root / 'bands_nested.tsv')}, params)
 sn = pd.read_csv(rn['tables']['summary'], sep='\t').iloc[0]
-assert np.isnan(sn.inside_over_between) and NESTED in sn.inside_over_between_why_empty and np.isfinite(sn.domain_score), sn
+assert np.isnan(sn.inside_over_between) and sn.inside_over_between_why_empty == NESTED and np.isfinite(sn.domain_score), sn
+assert rn['facts']['inside_over_between_undefined'] == NESTED and rn['facts']['nested'], rn['facts']
 bn = pd.read_csv(rn['tables']['by_distance'], sep='\t')
-assert bn.inside_over_between.isna().all() and bn.why_empty.str.contains(NESTED).all(), bn
-assert any(NESTED in x for x in rn['notes']), rn['notes']
+assert bn.inside_over_between.isna().all() and (bn.why_empty == NESTED).all(), bn
+
+# ---- reference_boundaries over the maps of two conditions: the boundary count is its reading, each condition's share
+# of the pooled cis contacts beside it (by hand: the raw counts of each map), and the set leans to the larger share
+pix = big.pixels()[:]
+pix['count'] = pix['count'] // 3
+cooler.create_cooler(str(root / 'bands_third.cool'), big.bins()[:], pix[pix['count'] > 0])
+members = [{'label': 'A1', 'path': str(root / 'bands.cool'), 'group': 'A'},
+           {'label': 'B1', 'path': str(root / 'bands_third.cool'), 'group': 'B'}]
+rr = job(root / 'reference-shares', 'reference_boundaries.py', {'maps': members},
+         parameters('reference_boundaries', resolution=BIG, chroms=['chr1'], window=500000))
+counts = {m['group']: int(cooler.Cooler(m['path']).pixels()[:]['count'].sum()) for m in members}
+want = {g: c / sum(counts.values()) for g, c in counts.items()}
+sr = pd.read_csv(rr['tables']['summary'], sep='\t').iloc[0]
+called = pd.read_csv(rr['tables']['boundaries'], sep='\t')
+assert sr.n_called == len(called) > 0 and sr.n_members == 2, sr
+assert np.isclose(sr.contact_share_largest, want['A']) and np.isclose(sr.contact_share_smallest, want['B']), (sr, want)
+got = rr['facts']['contact_share_by_condition']
+assert set(got) == set(want) and all(np.isclose(got[g], want[g], rtol=1e-12) for g in want), (got, want)
+assert rr['facts']['contact_share_leans_toward'] == 'A' and rr['facts']['on_these_data'], rr['facts']
+assert set(called.selected_on) == {'A1;B1'}, called.selected_on
+
+# ---- two neighbours meet inside one bin (all-ones map, 1 kb bins, [0, 3500) and [3500, 7000)): bin 3 would be inside
+# both and between them, so the ratio is empty with the reason and each domain's own value stays (1); meeting on the
+# bin edge ([0, 3000), [3000, 7000)) the ratio of a flat map is 1
+nb1 = 10
+ones = cooler.binnify(pd.Series({'chr1': nb1 * 1000}), 1000).assign(weight=1.0)
+cooler.create_cooler(str(root / 'ones.cool'), ones,
+                     pd.DataFrame([(i, j, 1) for i in range(nb1) for j in range(i, nb1)], columns=['bin1_id', 'bin2_id', 'count']))
+pone = parameters('domain_strength', resolution=1000, chroms=['chr1'], view='chrom')
+for name, cut, want in (('shared-bin', 3500, None), ('bin-edge', 3000, 1.0)):
+    pd.DataFrame({'chrom': 'chr1', 'start': [0, cut], 'end': [cut, 7000]}).to_csv(root / f'ones_{name}.tsv', sep='\t', index=False)
+    ro = job(root / name, 'domain_strength.py', {'map': str(root / 'ones.cool'), 'domains': str(root / f'ones_{name}.tsv')}, pone)
+    so = pd.read_csv(ro['tables']['summary'], sep='\t').iloc[0]
+    do = pd.read_csv(ro['tables']['domains'], sep='\t')
+    assert np.allclose(do.intra_domain_oe, 1.0), do
+    if want is None:
+        assert np.isnan(so.inside_over_between) and ro['facts']['inside_over_between_undefined'] == SHARED_BIN, (so, ro['facts'])
+        assert so.inside_over_between_why_empty == SHARED_BIN, so
+    else:
+        assert np.isclose(so.inside_over_between, want, rtol=1e-12) and ro['facts']['inside_over_between_undefined'] == '', so
+
+# ---- the mean between is 0 (no contact between the two domains): the halves stay, the ratio is empty, and the reason
+# is the zero denominator, not a missing distance
+cooler.create_cooler(str(root / 'apart.cool'), cooler.binnify(pd.Series({'chr1': 8000}), 1000).assign(weight=1.0),
+                     pd.DataFrame([(i, j, 1) for i in range(8) for j in range(i, 8) if i // 4 == j // 4],
+                                  columns=['bin1_id', 'bin2_id', 'count']))
+pd.DataFrame({'chrom': 'chr1', 'start': [0, 4000], 'end': [4000, 8000]}).to_csv(root / 'apart.tsv', sep='\t', index=False)
+ra = job(root / 'apart', 'domain_strength.py', {'map': str(root / 'apart.cool'), 'domains': str(root / 'apart.tsv')}, pone)
+ba = pd.read_csv(ra['tables']['by_distance'], sep='\t').set_index('band')
+near = ba.loc['0-200kb']
+assert np.isnan(near.inside_over_between) and near.between_oe == 0 and near.inside_oe > 0, near
+assert near.n_pairs_between > 0, near
+hand0 = hand_matched(cooler.Cooler(str(root / 'apart.cool')), pd.read_csv(root / 'apart.tsv', sep='\t'), 2, 1000)
+assert hand0['0-200kb'][2] == 0 and np.isclose(near.inside_oe, hand0['0-200kb'][1]), hand0
+assert near.why_empty and near.why_empty != ba.loc['200-500kb'].why_empty, ba     # the band beyond has no distance at all
 
 # ---- object_change reads domain_score from domain_strength's per-domain tables
 toy(root / 'beside.cool', chroms=('chr1', 'chr2'))
@@ -283,5 +345,7 @@ assert np.allclose(ch.reference_mean, w.domain_score) and np.allclose(ch.conditi
 print('PASS the expected from the pixels equals cooltools expected_cis in '
       f'{expected} region x ignore_diags cases; block_oe equals the dense O/E block in {compared} cases; inside against '
       'between at matched distance equals the hand computation per band (1 kb and 50 kb bins, a gap, a masked '
-      'stretch); nested domains leave it empty with the reason; the selection columns and selected_on of domains '
-      'from boundaries; domain_score by hand; object_change reads domain_score from the per-domain tables')
+      'stretch); nested domains and neighbours sharing a bin leave it empty with the reason, a zero mean between keeps '
+      'the halves; selected_on= given for every domain; the selection columns and selected_on of domains '
+      'from boundaries; domain_score by hand; object_change reads domain_score from the per-domain tables; '
+      'reference_boundaries gives each condition\'s share of the pooled raw counts beside its count')

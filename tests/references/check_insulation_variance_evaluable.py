@@ -31,7 +31,7 @@ for chrom, g in track[track.evaluable].groupby('chrom'):
 iqr = lambda x: np.subtract(*np.percentile(x, [75, 25]))
 assert np.isclose(v['iqr'], iqr(inside)), v
 assert np.isnan(v['residual_iqr']) and v['n_residual'] == 0, v          # 200 kb chromosomes, 2 Mb slow window
-assert any('no bin has a slow mean' in n for n in r['notes']), r['notes']
+assert any(f"{int(v['slow_window_bp'])} bp" in n for n in r['notes']), r['notes']   # the note names the window
 
 
 def hand_residual(t, slow_bp, size):

@@ -626,6 +626,29 @@
   params: {resolution: 50000, chroms: [chr1], view: chrom}
   inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_nested.tsv'}
   reference: references/check_domain_block_oe.py
+- id: domain_block_oe/shared-bin
+  measure: domain_strength
+  params: {resolution: 1000, chroms: [chr1], view: chrom}
+  inputs: {map: '@data/domain_block_oe/ones.cool', domains: '@data/domain_block_oe/ones_shared-bin.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/zero-between
+  measure: domain_strength
+  params: {resolution: 1000, chroms: [chr1], view: chrom}
+  inputs: {map: '@data/domain_block_oe/apart.cool', domains: '@data/domain_block_oe/apart.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/given-selection
+  measure: domain_strength
+  params: {resolution: 50000, chroms: [chr1], view: chrom, selected_on: 'A1;B1:low'}
+  inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_domains.tsv'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/reference-shares
+  measure: reference_boundaries
+  params: {resolution: 50000, chroms: [chr1], window: 500000}
+  inputs:
+    maps:
+    - {label: A1, group: A, path: '@data/domain_block_oe/bands.cool'}
+    - {label: B1, group: B, path: '@data/domain_block_oe/bands_third.cool'}
+  reference: references/check_domain_block_oe.py
 - id: domain_block_oe/object-change
   measure: object_change
   params: {value: domain_score, reference_condition: WT}

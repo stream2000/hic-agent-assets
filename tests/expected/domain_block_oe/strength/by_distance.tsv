@@ -3,5 +3,5 @@ band	inside_over_between	inside_oe	between_oe	n_pairs_inside	n_pairs_between	why
 200-500kb				0	0	no distance in the band has pixels both inside a domain and between two neighbouring domains	no distance in the band has pixels both inside a domain and between two neighbouring domains
 500kb-1Mb				0	0	no distance in the band has pixels both inside a domain and between two neighbouring domains	no distance in the band has pixels both inside a domain and between two neighbouring domains
 1-2Mb				0	0	no distance in the band has pixels both inside a domain and between two neighbouring domains	no distance in the band has pixels both inside a domain and between two neighbouring domains
-over 2Mb				0	0	no distance in the band has pixels both inside a domain and between two neighbouring domains	no distance in the band has pixels both inside a domain and between two neighbouring domains
+≥2Mb				0	0	no distance in the band has pixels both inside a domain and between two neighbouring domains	no distance in the band has pixels both inside a domain and between two neighbouring domains
 all	0.8630568758			4260	4106		the two halves move with how the distances are weighted: read them per band

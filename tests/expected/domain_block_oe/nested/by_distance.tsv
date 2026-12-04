@@ -3,5 +3,5 @@ band	inside_over_between	inside_oe	between_oe	n_pairs_inside	n_pairs_between	why
 200-500kb						the domains overlap or nest, so the next domain is not defined	the domains overlap or nest, so the next domain is not defined
 500kb-1Mb						the domains overlap or nest, so the next domain is not defined	the domains overlap or nest, so the next domain is not defined
 1-2Mb						the domains overlap or nest, so the next domain is not defined	the domains overlap or nest, so the next domain is not defined
-over 2Mb						the domains overlap or nest, so the next domain is not defined	the domains overlap or nest, so the next domain is not defined
+≥2Mb						the domains overlap or nest, so the next domain is not defined	the domains overlap or nest, so the next domain is not defined
 all						the domains overlap or nest, so the next domain is not defined	the domains overlap or nest, so the next domain is not defined

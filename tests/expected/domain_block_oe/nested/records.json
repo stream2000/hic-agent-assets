@@ -4,7 +4,7 @@
   {
    "base": "",
    "basis": [
-    ""
+    "n_domains 3; n_selected_on_read 0; n_selected_unknown 3"
    ],
    "differs_by": "",
    "name": "inside_over_between",
@@ -58,7 +58,7 @@
      ""
     ],
     [
-     "job=job,band=over 2Mb",
+     "job=job,band=\u22652Mb",
      ""
     ],
     [
@@ -92,7 +92,7 @@
      ""
     ],
     [
-     "job=job,band=over 2Mb",
+     "job=job,band=\u22652Mb",
      ""
     ],
     [
@@ -126,7 +126,7 @@
      ""
     ],
     [
-     "job=job,band=over 2Mb",
+     "job=job,band=\u22652Mb",
      ""
     ],
     [

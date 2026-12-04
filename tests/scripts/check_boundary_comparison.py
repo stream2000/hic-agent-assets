@@ -155,6 +155,9 @@ def by_cutoff(sample, cond, shift=0):
         for c, n in zip((0.1, 0.2, 0.4), BYCUT[cond])])
 
 
+OWN = {}          # sample -> held_out_n_selected_on_read the depth step gives (0: read at the other maps' calls)
+
+
 def measure(name, ds, **kw):
     called.append(name)
     kws[name] = kw
@@ -176,7 +179,9 @@ def measure(name, ds, **kw):
         return Result(name, [], {'reference': Job('reference', {})})
     if name == 'boundary_insulation_change':
         v = {'c1': 1.0, 'c2': 1.1, 't1': 0.9, 't2': 0.95}
-        return Result(name, [{**per[k], 'median_depth': v[k], 'held_out_median_depth': v[k] - 0.1} for k in per],
+        own = {k: OWN.get(k, 0) for k in per}           # held-out positions selected on the map read
+        return Result(name, [{**per[k], 'median_depth': v[k], 'held_out_median_depth': v[k] - 0.1,
+                              'held_out_n_selected_on_read': own[k]} for k in per],
                       {'group': Job('group', {'recovery': RECOVERY})})
     if name == 'boundary_per_boundary_change':
         return Result(name, PB, {'group': Job('group', {'boundaries': root / 'pb.tsv'})})
@@ -198,7 +203,8 @@ def measure(name, ds, **kw):
 class Compared:
     def __init__(self, metric, values):
         self.folder = root / 'compare' / metric
-        e = sum(values[f't{i}'] - values[f'c{i}'] for i in (1, 2)) / 2
+        mean = lambda side: sum(v for k, v in values.items() if k[0] == side) / sum(k[0] == side for k in values)
+        e = mean('t') - mean('c')                       # (t1 - c1 + t2 - c2) / 2 with both pairs
         # one metric gets the other sign, so the fixed-position warning must fire
         if metric == 'median_depth':
             e = -e
@@ -270,12 +276,25 @@ assert by_label['non-differential against two maps of one condition']['value'] =
 
 # insulation strength at fixed positions: full depth only (no draws passed); the pooled set says its other sign
 held = by_key['strength:held_out_median_depth']
-assert held['value'] == '-0.125' and held['basis'].startswith('p 0.5; positions: the boundaries each ctrl map'), held
+assert held['value'] == '-0.125', held
 assert 'opposite sign' in by_key['strength:median_depth']['basis']
-# beside it the whole-track spread (equal depth, full depth beside); the reading group says the spread chooses no
-# positions; iqr and variance stay in values.tsv only
+# beside it the whole-track spread (equal depth, full depth beside); iqr and variance stay in values.tsv only
 assert {'strength:spread', 'strength:spread full'} <= set(by_key), sorted(by_key)
-assert 'no selection enters it' in fork_by[f'insulation strength, by {bc.FLIP_CHOICE}']['choose_by']
+
+
+def positions_said(R, F, own):
+    """The held-out row and both reading groups say where the positions come from by the one judgement `own`."""
+    h = {r['key']: r for r in R}['strength:held_out_median_depth']
+    forks = {f['by']: f for f in F}
+    assert bc.POSITIONS[own].format(ref=REF) in h['basis'], (own, h)
+    assert forks['depth at fixed boundaries, by boundary set']['choose_by'] == bc.HELD_BY[own].format(ref=REF), own
+    assert bc.STRENGTH_BY[own].format(ref=REF) in forks[f'insulation strength, by {bc.FLIP_CHOICE}']['choose_by'], own
+
+
+# two reference units, each map read at the other's calls (the depth step's count is 0): not self-selected
+values_rows = list(csv.DictReader(open(folder / 'values.tsv'), delimiter='\t'))
+assert bc.read_at_own_calls(values_rows, REF) is False
+positions_said(R, F, False)
 assert 'depth_draws' not in kws['boundary_insulation_change'] and 'depth_draws' not in kws['boundary_per_boundary_change']
 assert kws['boundary_count_change']['depth_draws'] == 1 and kws['boundary_count_change']['shared_cutoff'] == 0.2
 
@@ -392,4 +411,19 @@ PB[0].update(n_with_p=0, n_q_at_or_below_alpha='', p_floor=1)
 R2, _, _ = run_with(equal_depth='none', tadcompare='none')
 assert [r for r in R2 if r['section'].startswith('lost_or_recovered')][-1]['value'] == 'none tested (0 with a p)'
 PB[0].clear(); PB[0].update(saved)
+
+# where the held-out positions come from is the depth step's count, not the number of reference units: one reference
+# map, read at its own calls (self-selected), and two reference maps registered as one unit, each read at the other's
+# calls (not self-selected); with no count from the depth step the page says it is not given
+kept = list(SAMPLES)
+SAMPLES[:] = [x for x in kept if x[0] != 'c2']
+OWN.update(c1=80)
+R2, F2, _ = run_with(tadcompare='none')
+positions_said(R2, F2, True)
+SAMPLES[:] = [('c2', REF, 'u1', '') if x[0] == 'c2' else x for x in kept]
+OWN.clear()
+R2, F2, _ = run_with(tadcompare='none')
+positions_said(R2, F2, False)
+SAMPLES[:] = kept
+assert bc.read_at_own_calls([{'condition': REF, 'held_out_n_selected_on_read': ''}], REF) is None
 print('ok')

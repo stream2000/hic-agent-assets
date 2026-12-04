@@ -15,7 +15,9 @@ map's zeros counted. Each chromosome's stored pixels are read once (_domains.chr
 - inside_over_between (main): at each distance, the mean O/E of the pixels with both bins in one domain and of the
   pixels with one bin in a domain and the other in the next domain of the region (_domains.matched_sums); the two are
   averaged over the distances weighted by the smaller of their pixel pair counts and divided (_domains.matched). Not
-  defined where domains overlap or nest (empty, with the reason).
+  defined where domains overlap or nest, or where two neighbours share a bin once widened to whole bins
+  (_domains.overlapping: empty, with the reason); where the mean between is 0 the two halves stay and the ratio is
+  empty (a zero denominator).
 - by_distance.tsv: the same ratio and its two halves within bands of distance, with the pixel pairs of each kind;
   the row `all` is the main reading (its halves are left empty: they move with how the distances are weighted).
 - domain_score: Krijger's share of a domain's balanced cis contacts that stay inside it (no expected;
@@ -29,11 +31,9 @@ import cooler
 import numpy as np
 import pandas as pd
 
-from _domains import (ALL, BANDS, add_sums, bin_span, chrom_blocks, incident_sums, matched, matched_sums, nested,
-                      prepare, selection)
+from _domains import (ALL, BANDS, NESTED, add_sums, bin_span, chrom_blocks, incident_sums, matched, matched_sums,
+                      overlapping, prepare, selection)
 from _hic import Timer, read_job, write_result
-
-NESTED = 'the domains overlap or nest, so the next domain is not defined'
 
 
 def main():
@@ -42,7 +42,7 @@ def main():
     timer = Timer()
     clr, used, dom, view, facts, notes = prepare(job)
     size, ig = int(clr.binsize), int(p['ignore_diags'])
-    is_nested = nested(dom)
+    undefined = overlapping(dom, size)               # why inside against between is not defined here, or ''
 
     def spans_of(region, r0):
         return [bin_span(a.start, a.end, size, r0) for a in dom[dom.region == region.name].itertuples()]
@@ -51,7 +51,7 @@ def main():
         return [(s, s) for s in spans_of(region, r0)]
 
     def also(region, r0, i, j, v, good, e):
-        return None if is_nested else matched_sums(i, j, v, good, e, sorted(spans_of(region, r0)), ig)
+        return None if undefined else matched_sums(i, j, v, good, e, sorted(spans_of(region, r0)), ig)
 
     rows, score, sums = [], [], None
     for chrom, px, blocks, extra in chrom_blocks(clr, used, view, p['weight'], ig, blocks_of, also):
@@ -73,8 +73,8 @@ def main():
     res.to_csv(out / 'domains.tsv', sep='\t', index=False, float_format='%.17g')
 
     # inside against between at matched distance: each band, then every distance (the main reading)
-    if is_nested:
-        why = NESTED
+    if undefined:
+        why = undefined
     elif sums is None or not len(sums[0]):
         why = 'no region holds a domain'
     else:
@@ -82,8 +82,12 @@ def main():
     bands = []
     for band, low, high in BANDS + ((ALL, 0, np.inf),):
         ratio, inside, between, n_in, n_between = matched(sums, size, low, high) if not why else (np.nan,) * 5
-        empty = why or ('' if np.isfinite(ratio) else 'no distance in the band has pixels both inside a domain and '
-                        'between two neighbouring domains')
+        if why or np.isfinite(ratio):
+            empty = why
+        elif np.isfinite(between) and between == 0:
+            empty = 'the mean O/E between the domains is 0, so the ratio has a zero denominator'
+        else:
+            empty = 'no distance in the band has pixels both inside a domain and between two neighbouring domains'
         if band == ALL:
             inside = between = np.nan                     # the halves are read per band only
         bands.append({'band': band, 'inside_over_between': ratio, 'inside_oe': inside, 'between_oe': between,
@@ -102,17 +106,18 @@ def main():
                'n_eligible': int(res.intra_domain_oe.notna().sum()),
                'median_domain_bp': float((res.end - res.start).median()) if len(res) else np.nan, **chosen}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
-    if is_nested:
-        notes.append(f'{NESTED}: inside_over_between and by_distance.tsv are empty; domain_score and the per-domain '
-                     'values are read on each domain\'s own bins (a contact inside a nested domain counts inside the '
-                     'outer one too)')
+    if undefined:
+        notes.append(f'{undefined}: inside_over_between and by_distance.tsv are empty; domain_score and the per-domain '
+                     'values are read on each domain\'s own bins' + (' (a contact inside a nested domain counts inside '
+                                                                     'the outer one too)' if undefined == NESTED else ''))
     if (res.not_evaluable != '').any():
         notes.append(f'{int((res.not_evaluable != "").sum())} of {len(res)} domains have no value (domains.tsv '
                      'not_evaluable)')
-    gaps = 0 if is_nested else sum(int((g.start.to_numpy()[1:] > g.end.to_numpy()[:-1]).sum())
+    gaps = 0 if undefined else sum(int((g.start.to_numpy()[1:] > g.end.to_numpy()[:-1]).sum())
                                    for _, g in dom.sort_values(['region', 'start']).groupby('region', sort=False))
     facts.update(sel_facts)
-    facts.update({'ignore_diags': ig, 'seconds': timer.seconds(), 'nested': bool(is_nested),
+    facts.update({'ignore_diags': ig, 'seconds': timer.seconds(), 'nested': undefined == NESTED,
+                  'inside_over_between_undefined': undefined,
                   'neighbours': 'consecutive domains in start order within one view region; '
                                 f'{gaps} neighbour pairs with a gap between them',
                   'tool': f'cooler {cooler.__version__} pixels read once per chromosome; cis expected as cooltools '

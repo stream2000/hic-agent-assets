@@ -20,7 +20,7 @@ says: >-
   order (log per domain, then the mean), how zero pixels were left out and the expected it used. The summary counts
   the domains selected on this map (selected_on of the domains).
 readings:
-  main: {column: domain_oe, answers: 'the average contact enrichment inside the domains of the set, rescaled to one size (aggregate domain analysis, Flyamer 2017, Rosencrance 2020): every domain once whatever its length'}
+  main: {column: domain_oe, basis: [n_domains, n_selected_on_read, n_selected_unknown], answers: 'the average contact enrichment inside the domains of the set, rescaled to one size (aggregate domain analysis, Flyamer 2017, Rosencrance 2020): every domain once whatever its length; n_selected_on_read: of the n_domains, how many were selected on this map, n_selected_unknown: how many have no known selection'}
   beside:
     - {column: flank_oe, answers: 'the average enrichment between the domains and their flanks (Bonev 2017 Fig. 3A, S4A): contacts of a domain with its neighbourhood, another question than the inside; the reading to reproduce an aggregate-domain analysis. It differs from domain_strength''s contacts between neighbouring domains (between_oe, per band of distance) in three choices: the flank is one domain length (rescale_flank) whatever the neighbour''s size, so it reaches into part of a longer neighbour or past a shorter one; every domain is rescaled to one grid, so long and short domains weigh the same and the pixels are not matched in distance; and the O/E is averaged as it is, where Bonev 2017 averages log O/E per domain. The two can differ in size and in direction between conditions: say which one each claim uses'}
 methods: [selected_on_the_same_data]
@@ -81,6 +81,7 @@ parameters:
     type: int
     level: convention
     source: '42, for reproducibility only (arbitrary); read only with pileup_expected shifted_controls; the pileup runs with one process so the seed fixes it'
+  selected_on: {default: auto, type: str, level: question, source: 'auto = the domains table''s selected_on column (reference_boundaries writes it: the pooled members), the sample of one sample''s insulation track, unknown otherwise (the Choices line says so). A value here holds for every domain: the labels of the maps the domains were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here'}
 limits:
   - The value depends on the domains; read every sample on the same set. Domains called on one sample favour that sample.
   - Every domain counts once whatever its length; short and long domains are stretched to the same grid, so the matrix is the average shape of the set, not a number per domain (domain_strength).

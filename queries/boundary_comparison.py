@@ -303,7 +303,7 @@ def _values(hic, ds, params, folder, results, samples, ref, cond, others, calls,
     and count steps, so a second pass (after DI-HMM, which adds a column) reuses them."""
     table = {s.name: {'sample': s.name, 'condition': s.condition, 'unit': s.unit, 'pair_with': s.pair_with or ''}
              for s in samples}
-    for key, cols in (('depth', ('median_depth', 'held_out_median_depth', 'n_positions')),
+    for key, cols in (('depth', ('median_depth', 'held_out_median_depth', 'n_positions', 'held_out_n_selected_on_read')),
                       ('variance', ('residual_iqr', 'iqr', 'variance')), ('count', ('n_boundaries_shared_cutoff', 'n_boundaries', 'boundaries_per_mb', 'evaluable_mb'))):
         for row in results[key].values():
             if row.get('sample') in table:
@@ -714,12 +714,12 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
 
     # insulation_strength (fixed positions: full depth)
     sec = f'insulation_strength ({cond} minus {ref})'
-    one_ref = len({r['unit'] for r in rows if r['condition'] == ref}) < 2
+    own = read_at_own_calls(rows, ref)
     labels = {'held_out_median_depth': 'depth at fixed boundaries (centre value, held out, full depth)',
               'median_depth': f'depth at the {ref} pooled set, full depth'}
-    # where the positions come from: the main row reads boundaries the reference maps called
-    where = (f'positions: {ref}\'s own calls, read on that same map for {ref} (self-selected: it favours {ref})'
-             if one_ref else f'positions: the boundaries each {ref} map called, each read on the other maps')
+    # where the positions come from: the main row reads boundaries the reference maps called; the row and the reading
+    # groups below say the same thing from the one judgement (own)
+    where = POSITIONS[own].format(ref=ref)
     base = _sign(_prim(comparisons.get('held_out_median_depth'), cond).get('effect'))
     depth_keys = []
     for k, label in labels.items():
@@ -735,8 +735,7 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
                               key=f'strength:{k}', conclusion=_direction(c, cond)))
     if len(depth_keys) > 1:
         F.append(hicpage.fork('depth at fixed boundaries, by boundary set', depth_keys,
-                              choose_by=f'the held-out set is selection-free, the {ref} pooled set was selected on the '
-                                        f'{ref} maps'))
+                              choose_by=HELD_BY[own].format(ref=ref)))
     c_v = comparisons.get('residual_iqr' + suffix)
     var_keys = []
     if c_v is not None:
@@ -757,8 +756,7 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
                                         'boundaries is left); the spread reads the domain-scale contrast of the whole '
                                         'track (how much of it is left anywhere), with variation slower than 2 Mb '
                                         'taken out: boundaries that move or appear enter the spread and not the '
-                                        f'depth. With one {ref} map the depth is read at that map\'s own calls, which '
-                                        f'favour {ref}; the spread chooses no positions, so no selection enters it'))
+                                        'depth. ' + STRENGTH_BY[own].format(ref=ref)))
 
     # lost_or_recovered: per boundary of the reference's fixed set, how much of the dip the condition keeps (main), the
     # same with one rising flank, whether the condition still calls them (consensus), and the test per boundary
@@ -928,6 +926,37 @@ def _own_cutoff(count, ref, cond):
             f'{mean(cond, 0):.0f} per map: it follows each map\'s depth and noise'
             + (f'; window {_fmt(w)} bp' if w else '')
             + (f', evaluable {mean(ref, 1):.0f} and {mean(cond, 1):.0f} Mb' if any(x[1] for x in by[ref]) else ''))
+
+
+# where the held-out depth's positions come from, by read_at_own_calls: True, False, or None (not given)
+POSITIONS = {
+    True: 'positions: {ref}\'s own calls, read on the {ref} maps that called them (self-selected: it favours {ref})',
+    False: 'positions: the boundaries each {ref} map called, each read on the other maps',
+    None: 'positions: the boundaries the {ref} maps called (whether a {ref} map is read at its own calls is not given)'}
+HELD_BY = {
+    True: 'both sets were selected on the {ref} maps read: the held-out set reads each {ref} map at its own calls (no '
+          'other {ref} map called them), the {ref} pooled set at the calls of their pooled map',
+    False: 'the held-out set reads each {ref} map at the other maps\' calls (selection-free); the {ref} pooled set was '
+           'selected on the {ref} maps',
+    None: 'the {ref} pooled set was selected on the {ref} maps; whether the held-out set reads a {ref} map at its own '
+          'calls is not given'}
+STRENGTH_BY = {
+    True: 'Here the depth reads each {ref} map at its own calls, which favour {ref}; the spread chooses no positions, '
+          'so no selection enters it.',
+    False: 'Here each {ref} map is read at calls of the other maps, so neither reading is selected on the map it reads; '
+           'the spread chooses no positions at all.',
+    None: 'Whether the depth reads a {ref} map at its own calls is not given; the spread chooses no positions, so no '
+          'selection enters it.'}
+
+
+def read_at_own_calls(rows, ref):
+    """Whether the held-out depth reads a reference map at positions that map called: True when a reference sample's
+    held_out_n_selected_on_read (the depth step's count of held-out positions selected on the map read) is above 0,
+    False when every reference sample gives 0, None when the depth step gives no count. The callers are the maps the
+    depth step held out, not the units: two maps of one unit are read at each other's calls."""
+    got = [_f(r.get('held_out_n_selected_on_read')) for r in rows if r.get('condition') == ref]
+    got = [x for x in got if x is not None]
+    return None if not got else any(x > 0 for x in got)
 
 
 def _recovery_rows(depth, cond, ref, cuts):

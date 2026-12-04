@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from _boundary import domains_between
-from _selection import UNKNOWN, said, selection_read, unknown_choice
+from _selection import UNKNOWN, join, said, selection_read, unknown_choice
 
 COORDS = ['chrom', 'start', 'end']
 
@@ -88,11 +88,17 @@ def prepare(job):
         raise ValueError(f'the map has {clr.binsize} bp bins, not resolution={p["resolution"]}')
     chroms = select_chroms(clr, p['chroms'])
     table, kind, source = read_domains(job['inputs']['domains'], chroms)
-    if 'selected_on' not in table:
-        # one sample's insulation track: its own calls chose the domains; any other table without the column: unknown
-        src = (job.get('sources') or {}).get('domains') or {}
-        table['selected_on'] = (src['label'] if 'is_boundary' in table and src.get('measure') == 'insulation_track'
-                                and src.get('label') else UNKNOWN)
+    src = (job.get('sources') or {}).get('domains') or {}
+    if p.get('selected_on') not in (None, 'auto'):
+        # the caller's value holds for every domain ('none': chosen on no map read here)
+        table['selected_on'], how = join(p['selected_on']), 'given (selected_on=)'
+    elif 'selected_on' in table:
+        how = 'the domains table\'s selected_on column'
+    elif 'is_boundary' in table and src.get('measure') == 'insulation_track' and src.get('label'):
+        # one sample's insulation track: its own calls chose the domains
+        table['selected_on'], how = src['label'], f'the calls of {src["label"]}\'s own insulation track'
+    else:
+        table['selected_on'], how = UNKNOWN, 'not known: the domains table has no selected_on column'
     table, renamed = spell(table, clr.chromnames)
     table = table[table.chrom.isin(chroms)]
     used = [c for c in chroms if (table.chrom == c).any()]
@@ -105,7 +111,7 @@ def prepare(job):
     view_kind = 'chrom' if (p.get('view') == 'chrom' or arms is None) else 'arms'
     facts = {'bin_size': int(clr.binsize), 'chroms': used, 'domains_source': source, 'domains_kind': kind,
              'view': view_kind, 'n_regions': int(len(view)), 'n_dropped_crossing': dropped,
-             'chromosome_names': renamed or 'as given', 'weight': p['weight']}
+             'chromosome_names': renamed or 'as given', 'weight': p['weight'], 'selected_on_from': how}
     notes = []
     if dropped:
         notes.append(f'{dropped} given domains cross a view region boundary (a centromere with view arms) and are left out')
@@ -217,6 +223,11 @@ def chrom_blocks(clr, chroms, view, weight, ignore_diags, blocks_of, also=None):
         yield chrom, px, sums, extra
 
 
+NESTED = 'the domains overlap or nest, so the next domain is not defined'
+SHARED_BIN = ('two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and '
+              'between them')
+
+
 def nested(dom):
     """True when two domains of one region overlap (Arrowhead domains nest; a tiling does not)."""
     for _, g in dom.groupby('region', sort=False):
@@ -224,6 +235,20 @@ def nested(dom):
         if (g.start.to_numpy()[1:] < g.end.to_numpy()[:-1]).any():
             return True
     return False
+
+
+def overlapping(dom, size):
+    """Why inside against between is not defined on these domains at `size` bp bins, or '': two domains of one region
+    overlap (NESTED), or two that do not overlap in bp share a bin once each is widened to whole bins (bin_span:
+    SHARED_BIN). The per-domain readings stay defined: each reads its own bins."""
+    if nested(dom):
+        return NESTED
+    for _, g in dom.groupby('region', sort=False):
+        g = g.sort_values(['start', 'end'])
+        lo, hi = g.start.to_numpy() // size, -(-g.end.to_numpy() // size)
+        if (lo[1:] < hi[:-1]).any():
+            return SHARED_BIN
+    return ''
 
 
 # ---------------------------------------------------------------------------------------- inside against between
@@ -284,7 +309,7 @@ def add_sums(total, part):
 
 # bands of distance the two halves are read in (bp, [low, high)); the last row reads every distance
 BANDS = (('0-200kb', 0, 200_000), ('200-500kb', 200_000, 500_000), ('500kb-1Mb', 500_000, 1_000_000),
-         ('1-2Mb', 1_000_000, 2_000_000), ('over 2Mb', 2_000_000, np.inf))
+         ('1-2Mb', 1_000_000, 2_000_000), ('≥2Mb', 2_000_000, np.inf))   # the last band has no upper end
 ALL = 'all'
 
 
@@ -314,9 +339,13 @@ def selection(dom, label):
     marks = dict(enumerate(dom.selected_on)) if 'selected_on' in dom else {k: UNKNOWN for k in range(len(dom))}
     row = selection_read(marks, [label])[label]
     row.pop('selected_on_read_mixed', None)
-    facts = {'selected_on_read': said(row, len(marks), 'domains')}
-    if row['n_selected_unknown']:
-        facts['choices'] = {'selected_on': unknown_choice(row['n_selected_unknown'], len(marks), 'domains')}
+    n, unknown = len(marks), row['n_selected_unknown']
+    # not known (no selected_on) is not the same as known and not selected here ('none of N')
+    text = (f'not known for any of {n:,} domains' if n and unknown == n else
+            said(row, n, 'domains') + (f'; not known for {unknown:,}' if unknown else ''))
+    facts = {'selected_on_read': text}
+    if unknown:
+        facts['choices'] = {'selected_on': unknown_choice(unknown, n, 'domains')}
     return row, facts
 
 

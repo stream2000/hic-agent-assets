@@ -1,0 +1,32 @@
+{
+ "bin_size": 1000,
+ "choices": {
+  "selected_on": {
+   "chosen": {
+    "unknown": 2
+   },
+   "means": "it is not known on which maps these domains were selected (no selected_on column, or unknown in it): give selected_on= (the labels of the maps they were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here)",
+   "of": 2,
+   "unit": "domains",
+   "value": "auto"
+  }
+ },
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1"
+ ],
+ "domains_kind": "intervals",
+ "domains_source": "the given intervals",
+ "ignore_diags": 2,
+ "inside_over_between_undefined": "",
+ "n_dropped_crossing": 0,
+ "n_regions": 1,
+ "neighbours": "consecutive domains in start order within one view region; 0 neighbour pairs with a gap between them",
+ "nested": false,
+ "seconds": 0.14,
+ "selected_on_from": "not known: the domains table has no selected_on column",
+ "selected_on_read": "not known for any of 2 domains",
+ "tool": "cooler 0.9.3 pixels read once per chromosome; cis expected as cooltools expected_cis (chrom view, balanced.avg, smooth off; _domains.diagonal_expected); O/E per distance inside and between (_domains.matched_sums) and per domain (_domains.block_oe); domain_score with scipy.sparse (_domains.incident_sums)",
+ "view": "chrom",
+ "weight": "weight"
+}
