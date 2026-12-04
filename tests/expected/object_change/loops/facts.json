@@ -67,7 +67,7 @@
  ],
  "reference_condition": "WT",
  "resolution": 1000,
- "seconds": 1.56,
+ "seconds": 1.45,
  "stratum_field": "none",
  "test": "edgeR QL"
 }

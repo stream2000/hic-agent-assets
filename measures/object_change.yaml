@@ -38,7 +38,7 @@ image: custardpy-3.6.1
 maps_with: objects
 inputs:
   tables: 'optional: a per-sample measure result with one row per object (domain_score, a per-bin table); every sample on the same objects'
-  objects: 'optional: a BEDPE of loops or region pairs (chrom1 start1 end1 chrom2 start2 end2; a reference_loops result) or a BED of intervals (domains), counted on the samples'' maps'
+  objects: 'optional: a BEDPE of loops or region pairs (chrom1 start1 end1 chrom2 start2 end2; a reference_loops result) or a BED of intervals (domains), counted on the samples'' maps; a selected_on column (reference_loops writes it) goes with each object into decreased.tsv and increased.tsv'
   maps: 'optional, read with objects: the samples'' maps at one resolution, raw counts (the count column)'
 outputs:
   objects:
@@ -75,10 +75,10 @@ outputs:
     columns: {condition: condition, unit: unit, stratum: stratum, lib_size: summed counts over the chosen chromosomes, libraries: 'the libraries summed into this column', block: 'the pairing level'}
   decreased:
     file: decreased.tsv
-    columns: {'<key>': 'the objects decreased at FDR (BEDPE first)', condition: condition, logFC: logFC, FDR: FDR}
+    columns: {'<key>': 'the objects decreased at FDR (BEDPE first)', condition: condition, logFC: logFC, FDR: FDR, selected_on: 'the maps the object was selected on: its own (the objects'' selected_on column) and this call''s choice, high on the reference''s libraries and low on the condition''s (<library>:low); loop_strength sets it against the maps it reads'}
   increased:
     file: increased.tsv
-    columns: {'<key>': 'the objects increased at FDR (BEDPE first)', condition: condition, logFC: logFC, FDR: FDR}
+    columns: {'<key>': 'the objects increased at FDR (BEDPE first)', condition: condition, logFC: logFC, FDR: FDR, selected_on: 'as decreased.tsv, high on the condition''s libraries and low on the reference''s'}
 summary: {table: summary, columns: [condition, stratum, n_with_change, median_change, n_decreased, n_increased, n_increased_share, n_increased_share_block_low, n_increased_share_block_high, n_increased_share_blocks, fraction_decreased, fraction_increased, fraction_decreased_fold, fraction_increased_fold, n_decreased_fdr, n_increased_fdr, aggregate_log2_ratio, objects_signed_rank_p]}
 p_counts:
   objects_signed_rank_p: 'objects (domains, loops) of the same maps, taken as independent; not biological units'

@@ -1,0 +1,2 @@
+chrom1	start1	end1	chrom2	start2	end2	feature_id	length_bp	n_sets	samples	selected_on
+chr2	300000	310000	chr2	800000	810000	e1a2f6af4765a3399034039a	500000	1	KO1	KO1;WT1:low;WT2:low

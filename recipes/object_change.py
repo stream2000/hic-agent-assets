@@ -28,7 +28,10 @@ association on the other), strata.tsv (the change within each stratum),
 summary.tsv (per condition, all and per stratum: objects, mean / median change, how many and what share fell or rose,
 the signed-rank test across objects, labelled as objects within the same maps); with objects, decreased.tsv and
 increased.tsv (the objects called at the FDR, BEDPE first: loops={'weakened': ..., 'strengthened': ...} of
-anchor_overlap) and counts.tsv."""
+anchor_overlap) and counts.tsv. Their selected_on column (_loops: the maps an object was selected on) holds the
+objects' own (a selected_on column of objects=, as reference_loops writes) and this call's choice: an increased object
+was chosen high on the condition's libraries and low on the reference's, a decreased one the other way; a reading of
+these objects on the same maps (loop_strength) sets it against the maps it reads."""
 import json
 import os
 import subprocess
@@ -43,7 +46,7 @@ from _stats import share_columns
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
 BED = ['chrom', 'start', 'end']
-CARRY = ('feature_id', 'name', 'length_bp')
+CARRY = ('feature_id', 'name', 'length_bp', 'selected_on')
 HERE = Path(__file__).resolve().parent
 
 
@@ -269,7 +272,7 @@ def conditions_of(p, conds):
 
 def read_objects(path):
     """A BEDPE (chrom1 start1 end1 chrom2 start2 end2, by header or by position) or a BED (chrom start end); a header
-    line and # lines are skipped. Extra columns feature_id, name and length_bp are carried."""
+    line and # lines are skipped. Extra columns feature_id, name, length_bp and selected_on are carried."""
     raw = pd.read_csv(path, sep='\t', header=None, comment='#', dtype=str)
     if raw.empty:
         raise ValueError(f'objects {path}: no rows')
@@ -372,6 +375,20 @@ def count_map(uri, boxes, chosen, drop_diagonal):
                     m &= bb != aa
                 counts[k] = v[s:e][m].sum()
     return counts, lib
+
+
+def chosen_on(tested, lib_info, ref):
+    """Per tested object, the maps it was selected on (_loops selected_on): its own (the objects' selected_on column;
+    none when objects= has no such column) and this call's choice: increased chosen high on the condition's libraries
+    and low on the reference's, decreased the other way."""
+    from _loops import joined_tokens
+    libs = {c: list(lib_info.loc[lib_info.condition.eq(c), 'library']) for c in lib_info.condition.unique()}
+    own = tested['selected_on'] if 'selected_on' in tested else pd.Series('', index=tested.index)
+    out = []
+    for prior, cond, way in zip(own, tested.condition, tested.direction):
+        high, low = (libs[cond], libs[ref]) if way == 'increased' else (libs[ref], libs[cond])
+        out.append(joined_tokens(prior, *high, *[f'{x}:low' for x in low]))
+    return out
 
 
 def from_maps(job, p, notes, out):
@@ -496,7 +513,8 @@ def from_maps(job, p, notes, out):
     summary = summary_rows(table, strata, ref, 'logFC' if tests is not None else 'log2_ratio', extra)
     extra_tables = {'counts': count_table, 'libraries': grouped.drop(columns='column')}
     if tests is not None:
-        tested = table[table.FDR.notna()]
+        tested = table[table.FDR.notna()].copy()
+        tested['selected_on'] = chosen_on(tested, lib_info, ref)
         extra_tables['decreased'] = tested[tested.direction.eq('decreased')]
         extra_tables['increased'] = tested[tested.direction.eq('increased')]
         notes.append(f"edgeR QL per object: design {fit['design']} (residual df {fit['residual_df']}), normalization "

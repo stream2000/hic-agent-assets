@@ -39,7 +39,8 @@ uris = {('WT', 'u1'): make('wt1', False, 1.0), ('WT', 'u2'): make('wt2', False, 
         ('KO', 'u1'): make('ko1', True, 0.9), ('KO', 'u2'): make('ko2', True, 1.1)}
 bedpe = pd.DataFrame({'chrom1': 'chr1', 'start1': loops.i * BIN, 'end1': loops.i * BIN + BIN,
                       'chrom2': 'chr1', 'start2': loops.j * BIN, 'end2': loops.j * BIN + BIN})
-bedpe.to_csv(root / 'loops.bedpe', sep='\t', index=False)
+# where the loops were selected (as reference_loops writes it: the union of every sample's calls)
+bedpe.assign(selected_on='WT_u1;WT_u2;KO_u1;KO_u2').to_csv(root / 'loops.bedpe', sep='\t', index=False)
 bed = pd.DataFrame({'chrom': ['chr1', 'chr1', 'chr2'], 'start': [3000, 20000, 5000], 'end': [12000, 41000, 30000]})
 bed.to_csv(root / 'domains.bed', sep='\t', index=False, header=False)
 
@@ -77,6 +78,12 @@ assert np.allclose(objs.change_difference, (objs.condition_count / Lc - objs.ref
 summary = pd.read_csv(r['tables']['summary'], sep='\t').iloc[0]
 assert summary.n_decreased_fdr == len(called) and summary.fraction_decreased > 0.5, summary.to_dict()
 assert len(pd.read_csv(r['tables']['decreased'], sep='\t')) == len(called)
+# selected_on: the objects' own value, then this call's choice with its direction (decreased: high on the reference's
+# libraries, low on the condition's; increased the other way)
+for way, want in (('decreased', 'WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low;KO_u2:low'),
+                  ('increased', 'WT_u1;WT_u2;KO_u1;KO_u2;WT_u1:low;WT_u2:low')):
+    t = pd.read_csv(r['tables'][way], sep='\t')
+    assert (t.selected_on == want).all() if len(t) else 'selected_on' in t.columns, (way, t)
 # what counts as fallen, three ways side by side: any fall, a fall of at least min_fold (2) on logFC, the FDR call
 want = np.select([objs.logFC <= -1, objs.logFC >= 1, objs.logFC.notna()], ['decreased', 'increased', 'within'], '')
 assert (objs.fold_call.fillna('').to_numpy() == want).all(), objs[['logFC', 'fold_call']]

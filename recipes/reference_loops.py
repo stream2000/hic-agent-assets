@@ -10,15 +10,17 @@ match_tolerance_bins, loop_domain_max_offset, loop_domain_length_fraction.
 - union: the calls of every given sample;
 - specific: the calls of `conditions` (every non-reference condition by default) that match no call of the reference
   condition (Juicer CompareLists: all four endpoints within 10 kb by default).
-A union keeps each distinct coordinate once and names the samples
-that called it. Outputs: loops.tsv (feature_id, BEDPE, length_bp, n_sets, samples), summary.tsv, and with domains
-domains.tsv (the loop domains) and pairs.tsv (every loop-domain pair with its offsets)."""
+A union keeps each distinct coordinate once and names the samples that called it (samples, the callers loop_strength
+reads each set of) and the maps it was selected on (selected_on, _loops: the callers; with specific, every reference
+sample as well, selected low: a loop is in the set because no reference sample called it). Outputs: loops.tsv
+(feature_id, BEDPE, length_bp, n_sets, samples, selected_on), summary.tsv, and with domains domains.tsv (the loop
+domains) and pairs.tsv (every loop-domain pair with its offsets)."""
 import numpy as np
 import pandas as pd
 
 from _hic import Timer, read_job, write_result
 from _domains import corner_pairs
-from _loops import BEDPE, feature_ids, loop_inputs, loop_length, match_options, matched_mask, read_calls
+from _loops import BEDPE, feature_ids, joined_tokens, loop_inputs, loop_length, match_options, matched_mask, read_calls
 
 
 def read_domain_intervals(path):
@@ -44,15 +46,19 @@ def read_domain_intervals(path):
 
 
 def union(frames):
-    """Distinct coordinates over the given (label, frame) pairs, first appearance order, with the labels calling each."""
-    parts = [f[BEDPE].assign(_label=label) for label, f in frames if len(f)]
+    """Distinct coordinates over the given (label, frame) pairs, first appearance order, with the labels calling each
+    (samples) and the maps each was selected on (selected_on: the callers, and the maps a call's own selected_on column
+    names)."""
+    parts = [f[BEDPE].assign(_label=label, _sel=f['selected_on'].fillna('').astype(str) if 'selected_on' in f else label)
+             for label, f in frames if len(f)]
     if not parts:
-        return pd.DataFrame(columns=BEDPE + ['n_sets', 'samples'])
+        return pd.DataFrame(columns=BEDPE + ['n_sets', 'samples', 'selected_on'])
     allrows = pd.concat(parts, ignore_index=True)
-    grouped = allrows.groupby(BEDPE, sort=False)['_label']
-    out = grouped.agg(lambda s: ','.join(dict.fromkeys(s))).rename('samples').reset_index()
-    out['n_sets'] = grouped.nunique().to_numpy()
-    return out[BEDPE + ['n_sets', 'samples']]
+    grouped = allrows.groupby(BEDPE, sort=False)
+    out = grouped['_label'].agg(lambda s: ','.join(dict.fromkeys(s))).rename('samples').reset_index()
+    out['n_sets'] = grouped['_label'].nunique().to_numpy()
+    out['selected_on'] = grouped['_sel'].agg(lambda s: joined_tokens(*s)).to_numpy()
+    return out[BEDPE + ['n_sets', 'samples', 'selected_on']]
 
 
 def main():
@@ -88,6 +94,9 @@ def main():
         candidates = union([(label, f) for label, group, f in sets if group in wanted])
         hit = matched_mask(candidates, reference_loops, tol_bp, ends)
         loops = candidates.loc[~hit].reset_index(drop=True)
+        # the reference samples took part in the choice: a loop is here because none of them called it (selected low)
+        low = joined_tokens(*[f'{label}:low' for label, _ in reference_frames])
+        loops['selected_on'] = [joined_tokens(x, low) for x in loops.selected_on]
         made = (f'the calls of {", ".join(wanted)} that match no call of {ref} '
                 f'({"all four endpoints" if ends else "both starts"} within {tol_bp:,} bp)')
     else:

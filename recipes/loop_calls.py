@@ -15,7 +15,7 @@ the file's own columns (Juicer merged_loops, cooltools dots, Mustache), else sai
 hiccups: Juicer Tools 1.22.01 HiCCUPS, merged 5/10/25 kb (_hiccups.py), on the GPU when the job has a CUDA device.
 dots: cooltools 0.7.0 dots at the map's resolution on the map's own unsmoothed per-chromosome expected.
 Calls are intrachromosomal; identical BEDPE coordinates count once. Outputs: loops.tsv (one
-row per loop: feature_id, BEDPE, length_bp, resolution_bp, the caller's own columns), summary.tsv (one row: n_loops and
+row per loop: feature_id, BEDPE, length_bp, resolution_bp, the caller's own columns, selected_on: this map), summary.tsv (one row: n_loops and
 the length statistics), resolution.tsv (the resolution mix of the calls)."""
 from pathlib import Path
 
@@ -254,6 +254,7 @@ def main():
     loops.insert(6, 'feature_id', feature_ids(loops))
     loops.insert(7, 'length_bp', loop_length(loops) if len(loops) else [])
     loops.insert(8, 'resolution_bp', (loops.end1 - loops.start1).to_numpy(int) if len(loops) else [])
+    loops['selected_on'] = job.get('label') or 'unknown'     # called on this map (_loops: selected_on)
     loops.to_csv(out / 'loops.tsv', sep='\t', index=False)
     stats = length_stats(loops)
     # the caller column names who called the loops; registered calls say so (a registered list of another caller is

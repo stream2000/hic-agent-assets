@@ -775,6 +775,25 @@
   inputs: {map: '@data/map_halves/src.cool::/'}
   reference: references/check_map_halves.py
 
+# reference_loops: references/check_reference_loops.py
+- id: reference_loops/union
+  measure: reference_loops
+  inputs:
+    calls:
+    - {label: WT1, path: '@data/reference_loops/wt1.bedpe', group: WT}
+    - {label: WT2, path: '@data/reference_loops/wt2.bedpe', group: WT}
+    - {label: KO1, path: '@data/reference_loops/ko1.tsv', group: KO}
+  reference: references/check_reference_loops.py
+- id: reference_loops/specific
+  measure: reference_loops
+  params: {set: specific, reference: WT}
+  inputs:
+    calls:
+    - {label: WT1, path: '@data/reference_loops/wt1.bedpe', group: WT}
+    - {label: WT2, path: '@data/reference_loops/wt2.bedpe', group: WT}
+    - {label: KO1, path: '@data/reference_loops/ko1.tsv', group: KO}
+  reference: references/check_reference_loops.py
+
 # region_distance: references/check_region_distance.py
 - id: region_distance/job
   measure: region_contact_counts

@@ -35,7 +35,7 @@
  ],
  "reference_condition": "WT",
  "resolution": 1000,
- "seconds": 0.19,
+ "seconds": 0.15,
  "stratum_field": "none",
  "test": "none"
 }

@@ -1,0 +1,18 @@
+{
+ "anchor_widths_bp": [
+  10000
+ ],
+ "calls_per_sample": {
+  "KO1": 3,
+  "WT1": 2,
+  "WT2": 2
+ },
+ "made_from": "the union of the calls of every sample (3 samples)",
+ "match": {
+  "endpoints": "starts and ends",
+  "tolerance_bp": 10000
+ },
+ "n_samples": 3,
+ "seconds": 0.07,
+ "set": "union"
+}
