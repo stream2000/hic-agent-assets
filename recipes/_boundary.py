@@ -16,6 +16,8 @@ A boundary is a row with is_boundary true; an evaluable boundary also has evalua
 import numpy as np
 import pandas as pd
 
+from _hic import name_map
+
 TRACK_COLUMNS = ['chrom', 'start', 'end', 'is_bad_bin', 'log2_insulation_score', 'n_valid_pixels', 'boundary_strength',
                  'is_boundary', 'evaluable', 'window_bp']
 COORDS = ['chrom', 'start', 'end']
@@ -338,12 +340,20 @@ def circular_shift(frame, sizes, statistic, B=1000, seed=0):
 
 # ------------------------------------------------------------------------------------------- depth at fixed positions
 
+def on_track_names(chroms, track):
+    """The positions' chromosome names as the track names them ('1' and 'chr1', 'MT' and 'chrM' are one chromosome:
+    _hic.name_map); a name the track does not have is kept, and finds no bin there."""
+    names = name_map(list(dict.fromkeys(chroms)), list(track.chrom.astype(str).unique()))
+    return np.array([names.get(c, c) for c in chroms], dtype=object)
+
+
 def depth_matrix(tracks, positions):
     """(depth, ok): positions x samples arrays of insulation depth (-log2 insulation score) and evaluable, at the
-    positions' bins (matched on chrom and start)."""
-    key = pd.MultiIndex.from_arrays([positions.chrom.astype(str), positions.start.astype(int)])
+    positions' bins (matched on chrom, under the track's own names, and start)."""
+    chroms = positions.chrom.astype(str).to_numpy()
     depth, ok = {}, {}
     for label, t in tracks.items():
+        key = pd.MultiIndex.from_arrays([on_track_names(chroms, t), positions.start.astype(int)])
         idx = t.set_index(['chrom', 'start'])
         depth[label] = -idx.log2_insulation_score.reindex(key).to_numpy(float)
         ok[label] = idx.evaluable.reindex(key).fillna(False).to_numpy(bool)
@@ -358,7 +368,8 @@ def local_depth(track, positions, flank, side='lower'):
     bins on either side (the ΔIS form of Zhang et al. 2021): one rising side is enough."""
     out = np.full(len(positions), np.nan)
     starts = positions.start.to_numpy(np.int64)
-    for chrom, ids in positions.groupby(positions.chrom.astype(str), sort=False).indices.items():
+    named = pd.Series(on_track_names(positions.chrom.astype(str).to_numpy(), track))
+    for chrom, ids in named.groupby(named, sort=False).indices.items():
         t = track[track.chrom.astype(str) == chrom].sort_values('start', kind='stable')
         if not len(t):
             continue

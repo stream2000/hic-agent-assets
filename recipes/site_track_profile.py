@@ -34,7 +34,8 @@ shift null). With pool = [numerator, denominator] (two count columns of the trac
 distal_local_ratio), it also reads the set as one pool of contacts: center_pooled = the numerator summed over the
 set's bodies merged into one set of bases (overlapping intervals count their shared bases once, so each contact end
 counts once) / the denominator summed the same way (bins where both have a value), flank_mean_pooled the same over the
-two outermost windows of every site merged, less the bases of any body of the set, and contrast.tsv adds
+two outermost windows of every site merged, less the bases of any body of the set (summary center_minus_flank_pooled:
+their difference, the per-sample value of vs_flanks_pooled for hic.compare), and contrast.tsv adds
 center_pooled and vs_flanks_pooled (library-pair range; with the spatial reading, a 95 % arm-block interval: the merged
 pieces by the arm of their middle, the same arm draws as the other readings): a ratio of sums, where
 center_bp_weighted is a mean of the bins' ratios.
@@ -426,8 +427,8 @@ def library_pairs(tracks, summ, ref):
 
 
 def contrasts(summ, tracks, ref, others):
-    """Per set and condition the change against the reference condition read three ways: at the centre (genome
-    background: the track's own scale), against the set's own flanks ((centre - flank) change), and against each
+    """Per set and condition the change against the reference condition read three ways: at the centre (no background:
+    the track's own scale, against its genome median only where each library's track is centred on it), against the set's own flanks ((centre - flank) change), and against each
     comparison set ((centre - the comparison set's centre) change); each as the condition-mean value and its range over
     library pairs."""
     pairs, how = library_pairs(tracks, summ, ref)
@@ -923,6 +924,7 @@ def main():
                     (_, _, nc, dc), (_, _, nf, df) = pool_parts[set_name][[x[0] for x in built].index(label)]
                     row['center_pooled'] = pooled_ratio(nc, dc)
                     row['flank_mean_pooled'] = pooled_ratio(nf, df) if k else np.nan
+                    row['center_minus_flank_pooled'] = row['center_pooled'] - row['flank_mean_pooled']
             if p['share_threshold'] is not None:
                 fin = np.isfinite(centre)
                 row['share_above'] = float((centre[fin] > float(p['share_threshold'])).mean()) if fin.any() else np.nan

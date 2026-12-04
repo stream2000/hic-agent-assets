@@ -162,7 +162,20 @@ for table in ('track.tsv', 'group_bins.tsv', 'segments.tsv', 'summary.tsv', 'pai
     assert (root / 'drf_nproc1' / 'out' / table).read_bytes() == (root / 'drf_bare' / 'out' / table).read_bytes(), table
 assert any('S name the chromosomes otherwise than the reference map R' in n for n in res_bare['notes']), res_bare['notes']
 
-# compartment_quartile_classes vs classifyCompartment.py add_compartment (missing PC1 -> Strong B by default)
+# drf treated groups: by default each registered condition of the other maps is its own screen (segments and counts per
+# group, the count beside each map in the summary); treated_samples puts the maps given in one group
+two = [m if m['label'] != 'S2' else {**m, 'group': 't2'} for m in maps]
+for name, extra, want in (('drf_groups', {}, {'S': 't', 'S2': 't2'}),
+                          ('drf_given', {'treated_samples': ['S', 'S2']}, {'S': 'treated', 'S2': 'treated'})):
+    got = job(root / name, 'drf.py', {'maps': two}, {**p, **extra, 'threshold': 0.0})
+    summ = result_table(got, 'summary').set_index('sample')
+    segs = result_table(got, 'segments')
+    assert summ.group.to_dict() == want, summ
+    for label, group in want.items():
+        assert summ.loc[label, 'n_segments'] == int((segs.group == group).sum()), (summ, segs.group.value_counts())
+    assert set(result_table(got, 'group_bins').group) == set(want.values())
+
+# compartment_quartile_classes vs classifyCompartment.py add_compartment (missing PC1 -> Strong B with missing=strong_b)
 script = runpy.run_path('/opt/scripts_juicer/classifyCompartment.py', run_name='classify')
 e1 = rng.normal(size=80)
 e1[[3, 10, 40]] = np.nan

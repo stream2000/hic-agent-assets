@@ -125,6 +125,17 @@ def autosome_names(names):
             if is_autosome(n) or ARM_NAME.fullmatch(b) or (roman and b in ROMAN_NUMERALS and (b != 'X' or tenth))}
 
 
+def chromosome_parts(chroms, *, map_names=None):
+    """Selected autosomes, each sex chromosome (including each phased copy), and other selected contigs."""
+    autosomes = autosome_names(chroms if map_names is None else map_names)
+    parts = {}
+    for chrom in chroms:
+        part = ('autosomes' if chrom in autosomes else
+                chrom if _unphased(chrom).upper() in ('X', 'Y', 'Z', 'W') else 'other contigs')
+        parts.setdefault(part, []).append(chrom)
+    return {part: parts[part] for part in sorted(parts, key=lambda part: part != 'autosomes')}
+
+
 def select_chroms(clr, spec):
     """The chromosomes of `spec` the map has: 'all' (every chromosome of the map), 'autosomes', 'autosomes+X', 'all_nuclear' (no Y, no M), or a list."""
     names = list(clr.chromnames)
@@ -811,7 +822,8 @@ def balance_copy(clr, nproc, store_name='weight', x0=None, **settings):
     return stats
 
 
-def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, initialize_from_members=False, chroms=None):
+def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, initialize_from_members=False, chroms=None,
+              equal_groups=False):
     """(cooler URI, facts, notes): the members' raw counts summed (cooler.merge_coolers, one bin table) and balanced again
     into `weight` with the balancing parameters stored on the first member's `weight` column (mad_max, min_nnz, ignore_diags,
     cis_only, tol ...), so the pool is balanced the way its members were. One member: its own map and weights.
@@ -819,21 +831,73 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
     the same order, so the weights do not depend on nproc. Used by compartment_baseline and reference_boundaries.
     Members whose bin tables differ only in chromosomes (one lacks chrM, another has extra contigs) are pooled over the
     chromosomes all of them have at the same length and bin size, limited to `chroms` (a select_chroms spec) when
-    given; the notes name the chromosomes left out."""
+    given; the notes name the chromosomes left out.
+    equal_groups: when the members belong to two or more groups (their `group`), each group's maps are binomially
+    thinned (_equal_groups) so every group holds the cis contacts of the group with the fewest: summed raw counts lean
+    to the deeper group. The balancing settings are read on the members as given; facts equal_groups."""
     import cooler
+    import shutil
     notes = []
     if len(members) == 1:
         return members[0]['path'], {'pooled': False, 'members': [members[0]['label']],
                                     'note': 'one member: its own map and weights'}, notes
-    inputs = [(m, cooler.Cooler(m['path'])) for m in members]
-    stage = None
+    settings, thinned, stages = None, None, []
     try:
+        inputs = [(m, cooler.Cooler(m['path'])) for m in members]
         inputs, stage = _shared_chromosomes(inputs, chroms, out_path, notes)
-        return _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes)
+        stages.append(stage)
+        if equal_groups and len({m.get('group') for m in members}) > 1:
+            stages.append(Path(tempfile.mkdtemp(prefix='equal-', dir=Path(out_path).parent)))
+            settings = {m['label']: weight_attrs(clr, weight) for m, clr in inputs}
+            inputs, thinned = _equal_groups(inputs, chroms, stages[-1])
+        uri, facts, notes = _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes,
+                                  settings)
+        if thinned:
+            facts['equal_groups'] = thinned
+        return uri, facts, notes
     finally:
-        if stage:
-            import shutil
-            shutil.rmtree(stage, ignore_errors=True)
+        for stage in stages:
+            if stage:
+                shutil.rmtree(stage, ignore_errors=True)
+
+
+EQUAL_SEED = 0
+
+
+def _equal_groups(inputs, chroms, stage):
+    """(inputs, facts): every map of a group with more cis contacts on the chosen shared chromosomes
+    binomially thinned by low / its group's cis contacts (_maps.draw_genome: cooltools sample, exact=False, the whole
+    map; seed EQUAL_SEED + the member's index), so each group holds the same cis contacts in expectation. Thinning keeps
+    integer counts, which the row-block merge and its total check need (counts scaled by a factor would not). facts:
+    each group's cis contacts and share before thinning and its thinning ratio, each member's contacts after."""
+    import cooler
+    from _maps import draw_genome
+    cis = {}
+    for m, clr in inputs:
+        fetch = clr.matrix(balance=False, as_pixels=True, join=False).fetch
+        cis[m['label']] = sum(int(fetch(c)['count'].sum()) for c in select_chroms(clr, chroms))
+    groups = {}
+    for m, _ in inputs:
+        groups.setdefault(str(m.get('group')), []).append(m['label'])
+    total = {g: sum(cis[x] for x in labels) for g, labels in groups.items()}
+    low = min(total.values())
+    ratio = {g: low / v if v else 1.0 for g, v in total.items()}
+    out, after = [], {}
+    for i, (m, clr) in enumerate(inputs):
+        r = ratio[str(m.get('group'))]
+        if r < 1:
+            path = Path(stage) / f'{i}.cool'
+            draw_genome(clr, r * int(clr.info['sum']), EQUAL_SEED + i, path)
+            m, clr = dict(m, path=str(path)), cooler.Cooler(str(path))
+            fetch = clr.matrix(balance=False, as_pixels=True, join=False).fetch
+            after[m['label']] = sum(int(fetch(c)['count'].sum()) for c in select_chroms(clr, chroms))
+        else:
+            after[m['label']] = cis[m['label']]
+        out.append((m, clr))
+    every = sum(total.values())
+    return out, {'groups': {g: {'cis_contacts': total[g], 'share': total[g] / every if every else None,
+                                'thinning': ratio[g]} for g in groups},
+                 'cis_contacts_after': after, 'seed': EQUAL_SEED}
 
 
 def _shared_chromosomes(inputs, chroms, out_path, notes):
@@ -928,9 +992,12 @@ def _chrom_subset(clr, kept, path, rename=None):
     return path
 
 
-def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes):
+def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes, settings=None):
+    """`settings` ({label: weight attrs}): the balancing of thinned members, read on the maps as given (a thinned copy
+    has no weights, so no member weights start the fit)."""
     import cooler
-    members_with_weights = [(m, clr, weight_attrs(clr, weight)) for m, clr in inputs]
+    members_with_weights = [(m, clr, settings[m['label']] if settings else weight_attrs(clr, weight))
+                            for m, clr in inputs]
     attrs = members_with_weights[0][2]
     kw = {k: attrs[k] for k in BALANCE_KEYS if k in attrs and attrs[k] is not None}
     if not attrs:
@@ -951,7 +1018,8 @@ def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_m
                      '(the fit and every reading of the pooled map use cis pixels only).')
     clr = cooler.Cooler(str(out_path))
     kw['max_iters'] = int(max_iters)
-    start, used = _pool_initial_weights(members_with_weights, weight, kw) if initialize_from_members else (None, [])
+    start, used = (_pool_initial_weights(members_with_weights, weight, kw) if initialize_from_members and not settings
+                   else (None, []))
     if used:
         notes.append('Pooled ICE initialized from converged member weights in the same scope: ' + ', '.join(used) + '.')
     scope = 'cis-only' if kw.get('cis_only') else 'trans-only' if kw.get('trans_only') else 'genome-wide'

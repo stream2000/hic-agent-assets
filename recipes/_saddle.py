@@ -8,7 +8,8 @@ import bioframe
 from cooltools.api.saddle import digitize, saddle_strength
 from cooltools.lib.common import align_track_with_cooler
 
-from _hic import regions_with_values, arms_view, select_chroms, weight_ignore_diags
+from _corner import GENOME_SUMS, corner_product
+from _hic import regions_with_values, arms_view, chromosome_parts, select_chroms, weight_ignore_diags
 
 
 # the decade bands of distance read on every call (strength_by_distance.tsv): below 1 Mb, 1-10 Mb, 10 Mb and more
@@ -17,9 +18,6 @@ from _hic import regions_with_values, arms_view, select_chroms, weight_ignore_di
 DECADE_BANDS = [[0, 1000000], [1000000, 10000000], [10000000, -1]]
 DISTANCE_COLUMNS = ['band', 'low_bp', 'high_bp', 'strength', 'AA_mean', 'BB_mean', 'AB_mean', 'strength_product',
                     'AA_count', 'BB_count', 'AB_count', 'not_evaluable']
-# the corner extents read on every call (strength_by_extent.tsv), beside the call's own corner_fraction: a library
-# grid from a tenth to a half of the track a side (no field standard; Schwarzer et al. 2017 take a fifth)
-EXTENTS = [0.1, 0.2, 0.3, 0.4, 0.5]
 
 
 def band_label(lo, hi):
@@ -32,34 +30,10 @@ def band_label(lo, hi):
     return f'{bp(int(lo))}-' + ('' if int(hi) < 0 else bp(int(hi)))
 
 
-def by_extent(S, C, n, ratios, fraction):
-    """Saddle strength at the corner extents of EXTENTS and the call's corner_fraction (k = round(fraction x n) groups a
-    side, as the main reading takes its corners), one row per k whose A and B corners do not overlap (k <= n / 2):
-    corner_fraction (the parameter value that gives the extent; the call's own where two give one k), corner_bins,
-    strength (cooltools saddle_strength at k) and the corner means and product of the same corners."""
-    own = max(1, int(round(float(fraction) * n)))
-    picked = {own: float(fraction)}
-    for f in EXTENTS:
-        picked.setdefault(max(1, int(round(f * n))), f)
-    rows = []
-    for k, f in sorted(picked.items()):
-        if k > n // 2:
-            continue
-        c = corner_stats(S, C, k)
-        rows.append({'corner_fraction': f, 'corner_bins': k, 'strength': ratios[k], 'AA_mean': c['AA_mean'],
-                     'BB_mean': c['BB_mean'], 'AB_mean': c['AB_mean'], 'strength_product': c['strength_product'],
-                     'not_evaluable': why_empty(c) if not np.isfinite(ratios[k]) else ''})
-    return pd.DataFrame(rows, columns=EXTENT_COLUMNS)
-
-
-EXTENT_COLUMNS = ['corner_fraction', 'corner_bins', 'strength', 'AA_mean', 'BB_mean', 'AB_mean', 'strength_product',
-                  'not_evaluable']
-
-
 def why_empty(c):
     """Why a corner saddle has no strength (corner_stats `c`): a corner with no pixel of a finite O/E, or A-B contacts
     that sum to 0; '' when it has one."""
-    if np.isfinite(c['strength']):
+    if np.isfinite(c['strength_product']):
         return ''
     none = [n for n in ('AA', 'BB', 'AB') if not c[f'{n}_count']]
     if none:
@@ -77,13 +51,18 @@ def corner_stats(S, C, k):
         r[f'{name}_sum'], r[f'{name}_count'], r[f'{name}_mean'] = s, c, s / c if c else np.nan
     ab = r['AB_mean']
     has_ab = np.isfinite(ab) and ab != 0
-    r['AA_over_AB'] = r['AA_mean'] / ab if has_ab else np.nan
-    r['BB_over_AB'] = r['BB_mean'] / ab if has_ab else np.nan
-    r['strength_product'] = r['AA_over_AB'] * r['BB_over_AB']
+    r['strength_product'], r['AA_over_AB'], r['BB_over_AB'] = corner_product(
+        [r[f'{c}_{stat}'] for c in blocks for stat in ('sum', 'count')])
     intra = r['AA_sum'] + r['BB_sum']
     intra_c = r['AA_count'] + r['BB_count']
     r['strength'] = (intra / intra_c) / ab if intra_c and has_ab else np.nan
     return r
+
+
+def genome_sums(S, C, k):
+    """A chromosome's six corner sums and counts under the genome groups, suitable for block draws."""
+    c = corner_stats(S, C, k)
+    return dict(zip(GENOME_SUMS, (c[f'{corner}_{stat}'] for corner in ('AA', 'BB', 'AB') for stat in ('sum', 'count'))))
 
 
 def accumulate(matrix, groups, n_codes, min_diag, max_diag):
@@ -140,22 +119,44 @@ def in_regions(frame, regions):
 
 
 def saddle_tables(clr, track, p, arms=None):
-    """The saddle of `clr` grouped by `track` (chrom, start, end and p['track_column']): a dict of the tables
-    (strength: one-row frame, classes, saddle, strength_by_extent, strength_by_distance, by_chrom), facts (without
-    seconds) and notes."""
+    """Read each selected chromosome part with its own class boundaries and expose the primary saddle."""
     chroms = select_chroms(clr, p['chroms'])
+    parts = chromosome_parts(chroms, map_names=clr.chromnames) or {'all selected contigs': chroms}
+    results = {name: _saddle_part(clr, track, p, arms, members) for name, members in parts.items()}
+    tables, facts, _ = next(iter(results.values()))
+    summaries, chrom_rows, notes = [], [], []
+    for name, (part, part_facts, part_notes) in results.items():
+        rr = part['strength'].assign(part=name, chroms=', '.join(parts[name]))
+        rr['regions_without_track'] = ', '.join(part_facts['regions_without_track'])
+        rr['corner_pixels'] = part['by_chrom'].reindex(columns=GENOME_SUMS[1::2]).sum().sum()
+        summaries.append(rr)
+        chrom_rows.append(part['by_chrom'])
+        notes.extend(part_notes)
+    tables['parts'] = pd.concat(summaries, ignore_index=True)
+    tables['by_chrom'] = pd.concat(chrom_rows, ignore_index=True)
+    facts['chroms'] = chroms
+    facts['chromosome_parts'] = parts
+    return tables, facts, notes
+
+
+def _saddle_part(clr, track, p, arms, chroms):
+    """One saddle and its rows, using quantiles of the selected part and each region's own quantiles."""
     view = arms_view(clr, arms, chroms, p['view'])
     col = p['track_column']
     track = track[['chrom', 'start', 'end', col]].copy()
     track['chrom'] = track.chrom.astype(str)
-    bins = clr.bins()[:][['chrom', 'start', 'end']]
+    bins = clr.bins()[:][['chrom', 'start', 'end', p['weight']]]
     bins['chrom'] = bins.chrom.astype(str)
     track = bins.merge(track, on=['chrom', 'start', 'end'], how='left')
     track = track[track.chrom.isin(chroms)].reset_index(drop=True)
     view, no_track = regions_with_values(view, track, col)
+    track[col] = track[col].where(np.isfinite(track.pop(p['weight'])))
+    view, no_weighted_track = regions_with_values(view, track, col, min_bins=1)
+    no_track += no_weighted_track
     ignore_diags = weight_ignore_diags(clr, p['weight'])
     min_diag = ignore_diags if p.get('min_diag') is None else int(p['min_diag'])
-    aligned = align_track_with_cooler(track, clr, view_df=view, clr_weight_name=p['weight'], mask_clr_bad_bins=True)
+    aligned = (align_track_with_cooler(track, clr, view_df=view, clr_weight_name=p['weight'], mask_clr_bad_bins=True)
+               if len(view) else track)
     mode = p['classes']
     value_col = aligned.columns[3]
     # align_track_with_cooler returns every bin of the map whatever the view: bins outside the view are masked first
@@ -163,7 +164,7 @@ def saddle_tables(clr, track, p, arms=None):
     local = {}
     if mode == 'corners':
         n = int(p['n_groups'])
-        dig = digitize(aligned.iloc[:, :4], n, qrange=tuple(p['qrange']), digitized_suffix='.d')[0]
+        dig = digitize(aligned.iloc[:, :4], n, qrange=tuple(p['qrange']), digitized_suffix='.d')[0] if len(view) else None
         k = max(1, int(round(float(p['corner_fraction']) * n)))
         if len(view) > 1:
             # a region's own row groups its bins by quantiles over that region only, so it does not move when other
@@ -190,7 +191,7 @@ def saddle_tables(clr, track, p, arms=None):
     n_codes = n + 2      # the digitized codes 0 .. n + 1: n groups and one out-of-range group on each side
     limits = [(max(min_diag, -(-int(lo) // size)), -1 if int(hi) < 0 else -(-int(hi) // size) - 1) for lo, hi in bands]
     by_band = [[] for _ in bands]
-    totals = [[0, 0] for _ in bands]
+    totals = [(np.zeros((n, n)), np.zeros((n, n), dtype=np.int64)) for _ in bands]
     for _, region in view.iterrows():
         # one region at a time: its observed/expected matrix is read once for every grouping and distance band
         name = region['name']
@@ -206,12 +207,14 @@ def saddle_tables(clr, track, p, arms=None):
             # a decade band nobody asked for gives only its genome row (strength_by_distance): no region's own saddle
             own = one_saddle(alone) if alone is not None and [lo, hi] not in decades else (S, C)
             by_band[i].append({'region': name, 'low_bp': lo, 'high_bp': hi, **corner_stats(*own, k)})
-            totals[i][0], totals[i][1] = totals[i][0] + S, totals[i][1] + C
+            totals[i] = (totals[i][0] + S, totals[i][1] + C)
             if [lo, hi] == [0, -1]:
-                # a chromosome's saddle: the sum of its regions' own saddles (each region grouped by its own quantiles)
+                # a chromosome's saddle: the sum of its regions' own saddles (each region grouped by its own quantiles);
+                # beside it its share of the genome saddle (the genome groups), whose sums add up to the genome row
                 ch = chrom_of[name]
                 prev = per_chrom.get(ch)
-                per_chrom[ch] = (own[0] + prev[0], own[1] + prev[1], prev[2] + 1) if prev else (own[0], own[1], 1)
+                per_chrom[ch] = ((own[0] + prev[0], own[1] + prev[1], prev[2] + 1, S + prev[3], C + prev[4]) if prev
+                                 else (own[0], own[1], 1, S, C))
         del matrix
     by_distance = []
     for (lo, hi), band_rows, (tot_S, tot_C) in zip(bands, by_band, totals):
@@ -225,10 +228,10 @@ def saddle_tables(clr, track, p, arms=None):
         if [lo, hi] == [0, -1]:
             genome_full = (tot_S, tot_C)
     S, C = genome_full
-    by_chrom = pd.DataFrame([{'chrom': ch, 'n_regions': n, **corner_stats(cs, cc, k)}
-                             for ch, (cs, cc, n) in per_chrom.items()])
-    by_chrom = by_chrom[['chrom', 'n_regions', 'strength', 'AA_mean', 'BB_mean', 'AB_mean', 'strength_product',
-                         'AA_count', 'BB_count', 'AB_count']] if len(by_chrom) else by_chrom
+    by_chrom = pd.DataFrame([{'chrom': ch, 'n_regions': n, **corner_stats(cs, cc, k), **genome_sums(gs, gc, k)}
+                             for ch, (cs, cc, n, gs, gc) in per_chrom.items()])
+    by_chrom = by_chrom.reindex(columns=['chrom', 'n_regions', 'strength', 'AA_mean', 'BB_mean', 'AB_mean',
+                                        'strength_product', 'AA_count', 'BB_count', 'AB_count', *GENOME_SUMS])
     classes = pd.DataFrame(rows)
     g = classes[(classes.region == 'genome') & (classes.low_bp == 0) & (classes.high_bp == -1)].iloc[0]
     with np.errstate(invalid='ignore', divide='ignore'):
@@ -244,12 +247,9 @@ def saddle_tables(clr, track, p, arms=None):
               'classes': classes,
               'saddle': pd.DataFrame(saddle, index=[f'g{i + 1}' for i in range(n)],
                                      columns=[f'g{i + 1}' for i in range(n)]),
-              # sign classes take every bin with a sign: no corner extent to vary
-              'strength_by_extent': by_extent(S, C, n, ratios, p['corner_fraction']) if mode == 'corners'
-              else pd.DataFrame(columns=EXTENT_COLUMNS),
               'strength_by_distance': pd.DataFrame(by_distance)[DISTANCE_COLUMNS],
               'by_chrom': by_chrom}
-    facts = {'bin_size': size, 'chroms': chroms, 'n_regions': len(view), 'grouping_track': p.get('grouping'),
+    facts = {'bin_size': size, 'chroms': chroms, 'n_regions': len(view),
              'classes': mode, 'track_bins_with_value': int(track[col].notna().sum()), 'regions_without_track': no_track,
              'ignore_diags': ignore_diags, 'min_diag': min_diag, 'qrange': list(p['qrange']), 'distance_bands': [[0, -1]] + asked,
              'decade_bands': DECADE_BANDS,

@@ -37,39 +37,55 @@ Outputs:
   among bins consistent in both conditions; beside it the switched fraction of the condition-mean sign among the weak
   bins (mixed in either condition) and over every bin (the plain mean-sign reading), and by starting class (bins
   whose reference-condition mean is A that have a B condition mean, and B to A: every bin counts, so this reading
-  does not shrink with the number of samples as the replicate-consistent one does); and the share of mixed bins in
-  each condition, the noise floor of a replicate-consistent switch;
+  does not shrink with the number of samples as the replicate-consistent one does); the large changes beside it (the
+  same switches with |delta E1| over (P85 - P15) / 2 of the reference mean, per chromosome: large_switches); and the
+  share of mixed bins in each condition, the noise floor of a replicate-consistent switch;
   switching_by_strength.tsv: the condition-mean-sign switched fraction by quintile of the reference condition's mean
   |E1| (where switching concentrates). Group values, one row per condition: not sent to compare;
-  label_exchange.tsv (at least EXCHANGE_MIN_UNITS units with samples in both conditions): per other condition, the
+  label_exchange.tsv (two or more units with samples in both conditions): per other condition, the
   condition-mean switched share and direction ((A->B - B->A) / bins, A and B on the reference mean) against the same
   with the condition labels exchanged within units (every sample of a unit changes side; samples of a unit in one
   condition only keep theirs): every labeling up to EXCHANGE_EXACT_UNITS units, else EXCHANGE_DRAWS random ones; the
   null median, the one-sided p of the share (at least the observed) and the two-sided p of the direction, the
-  identity labeling counted. It asks whether the condition means differ more than under exchanged labels; the
+  identity labeling counted, and the smallest p these labelings allow (each the p of the most extreme labeling: when
+  every sample is in an exchanged unit, exchanging all of them swaps the sides and leaves the share, so only half the
+  labelings differ and the smallest p is 2 / 2^k; labelings_distinct). It asks whether the condition means differ more than under exchanged labels; the
   per-sample criterion (by_sample against the reference samples) asks whether each sample exceeds the reference
   samples' own differences: on the same data the two can give different evidence.
 - axis_match.tsv (tracks carrying the leading vectors E<k>_raw beside the axis column, as compartment_eigenvector and
-  compartment_baseline write them): every pair and eigenvector region (an arm of the assembly's arms table, else the
-  chromosome): which leading vector each map's axis is there (the E<k>_raw whose absolute value is the axis column's
-  on most of the region's bins: axis=genes and axis=gc choose per map and region), whether the two are the same, and
-  over the bins valid in both the Pearson r of the two axes and their switched fraction, beside the same on E1_raw of
-  both. A switch or an r between two maps compares two patterns where their axes are different vectors; the r of the
-  two axes says whether two differently named vectors are one pattern (the order of eigenvectors can change between
-  maps). With reference_condition, by_sample.tsv gains per sample the regions where its axis is another vector than
-  that of a compared reference sample, and the r and switched fraction there on the axes and on E1 of both.
+  compartment_baseline write them, with their region column): every pair and eigenvector region (the view region the
+  maps were decomposed in, e1.tsv region: an arm or the whole chromosome; maps decomposed in different regions are
+  refused), the signed Pearson r of each leading vector of one map with each of the other (r_E<i>_E<j>), which leading
+  vector each map's axis is there (the E<k>_raw whose absolute value is the axis column's on most of the region's
+  bins), and over the bins valid in both the Pearson r of the two axes and their switched fraction. Where the two axes' r^2 is under
+  SHARED_R2 while one axis and a differently numbered vector of the other map have an r^2 over it (either way: a's axis
+  against b's other vectors, b's axis against a's), the two maps' axes are different structures there
+  (other_structure, other_structure_by says which way): the order of eigenvectors can change between maps, so the axis
+  of one is another numbered vector of the other. Those bins are left out of every reading of the pair (pairs.tsv
+  bins_left_out, by_chrom, by_window, class_switches, the correlation matrix, by_sample) and, with
+  reference_condition, of the comparison of the two conditions: every sample of the condition is empty there for the
+  consensus, the label exchange, the scoped switching and the split halves (consensus_switches bins_left_out and
+  regions_left_out: the union over the condition's maps and the reference maps); by_sample names them per sample
+  (regions_other_structure), a validity problem.
 - kappa (pairs.tsv, by_sample kappa_to_reference): Cohen's kappa of the two maps' A/B labels, the agreement of their
-  signs beyond what their A shares give by chance (1 the same labels, 0 chance); a sample whose E1 no longer follows the
-  reference samples (kappa at most fair, Landis & Koch 1977) is a validity problem: its switched share reads a loss or
-  change of pattern, not switches of one pattern.
+  signs beyond what their A shares give by chance (1 the same labels, 0 chance). A sample whose genome E1 r with the
+  reference samples is at most R_SHARED (by_sample mean_r_to_reference) shares under 16 % of its variance with them: a
+  validity problem, its bin-by-bin switches against them are not read. With halves, by_sample own_segregation says
+  which state the map is in (own_segregation): no reproducible segregation on its own E1 (the chromosome-block
+  interval of its held-out strength holds 1), a pattern of its own unlike the reference (the r gate holds and the
+  interval does not hold 1), following the reference (no gate), or cannot be judged (a held-out strength with no
+  interval: fewer than three chromosomes). by_sample_parts reads each other part (a sex chromosome, a phased copy) the
+  same way on its own bins and its own held-out strength (compartment_split_half parts.tsv): one gate, one state
+  rule, the part never pooled with the autosomes.
 - by_sample within_unit / r_within_unit: each library's other libraries of the same biological unit, named with their
   E1 r (the spread between libraries of one unit, the ruler a difference between units is read against).
 - split_switching.tsv (halves: compartment_split_half results): per pair across conditions (with reference_condition
   each sample against the reference samples, of its stratum when the samples carry strata), the bins whose sign
   differs on half 1 and on half 2, and those that switch the same way on both halves against the count chance gives two
   halves that switch independently within the reference class (per direction, n x p1 x p2 over the bins of that class
-  on both reference halves: A->B on both nA x pB1 x pB2 among the nA bins A on both, B->A alike); a pair at or below
-  chance is a validity problem (by_sample split_pairs_at_chance).
+  on both reference halves, per chromosome: A->B on both nA x pB1 x pB2 among the nA bins A on both, B->A alike), their
+  ratio with its chromosome-block interval; a pair whose interval reaches 1 is at chance, a validity problem (by_sample
+  split_pairs_at_chance); under three chromosomes there is no interval and no call (split_pairs_no_call).
 - scoped_switching.tsv and by_interval.tsv (regions: a BED of intervals, and/or min_delta: |delta E1| at least it; with
   reference_condition): the condition-mean switching and its direction in the intervals, outside them and over the
   genome, among every bin or the bins whose condition-mean E1 moved by at least min_delta (delta = condition mean minus
@@ -82,24 +98,27 @@ import numpy as np
 import pandas as pd
 from scipy.cluster.hierarchy import dendrogram, linkage
 from scipy.spatial.distance import squareform
-from scipy.stats import norm, spearmanr
+from scipy.stats import spearmanr
 
-from _hic import Timer, _bare, name_map, read_job, write_result
-from _stats import block_interval
+from _corner import interval_holds_one
+from _hic import Timer, _bare, chromosome_parts, read_job, write_result
+from _stats import BLOCK_FEWEST, block_interval
 
 QUINTILES = 5
-EXCHANGE_MIN_UNITS = 5                # 2^5 = 32 labelings: the smallest one-sided p is 1/32
 EXCHANGE_EXACT_UNITS = 12             # up to 4096 labelings enumerated; more units take random labelings
 EXCHANGE_DRAWS = 4095
 EXCHANGE_CHUNK = 128
 NAMED = 6                             # regions named per sample in by_sample (all in axis_match.tsv)
+# two maps' axes in a region are different structures when their r^2 is under one half while one of them and a
+# differently numbered leading vector of the other map have an r^2 over one half: a map's leading vectors are
+# orthogonal, so at most one of them can share more than half its variance with a given track (near enough under
+# Pearson, the vectors not being exactly centred), and no cutoff is tuned on data
+SHARED_R2 = 0.5
 RAW = re.compile(r'^E(\d+)_raw$')     # the leading vectors beside the axis (compartment_eigenvector e1.tsv)
-# Landis & Koch 1977 (Biometrics 33:159): kappa 0.21-0.40 fair, 0.41-0.60 moderate agreement; at most fair, two maps'
-# A/B labels agree little beyond their A shares, so a sign difference there is no switch of one shared pattern
-KAPPA_FAIR = 0.40
-# a split pair is at chance when its same-way count is within the one-sided 5 % sampling spread of the chance count
-# (binomial per reference class, bins taken as independent): the conventional level, not tuned on these data
-CHANCE_ALPHA = 0.05
+# a sample whose genome E1 r with the reference samples is at most this shares under 16 % of its variance with them
+# (r^2 0.16): its bin-by-bin sign differences are not read as switches. Provisional: it sits in the gap between the
+# samples whose pattern is gone (r up to 0.29) and every other sample (from 0.52) of the development maps, read per arm
+R_SHARED = 0.40
 
 
 def consensus(values):
@@ -111,12 +130,56 @@ def consensus(values):
     return np.where(~ok, 'missing', np.where(pos, 'A', np.where(neg, 'B', 'mixed')))
 
 
+def net_direction(ref, switched, eligible, chrom):
+    """Chromosome totals and interval of (A->B - B->A) / eligible bins."""
+    names, block = np.unique(chrom[eligible], return_inverse=True)
+    starts = ref[eligible]
+    flips = switched[eligible]
+    ab = np.bincount(block[flips & (starts > 0)], minlength=len(names))
+    ba = np.bincount(block[flips & (starts < 0)], minlength=len(names))
+    totals = np.bincount(block, minlength=len(names))
+    n_switch_chroms = int(np.count_nonzero(ab + ba))
+    interval = block_interval(np.column_stack((ab - ba, totals)), lambda t: t[:, 0] / t[:, 1]) \
+        if n_switch_chroms >= BLOCK_FEWEST else {}
+    return names, ab, ba, n_switch_chroms, interval
+
+
+def switch_direction(ref, switched, eligible, chrom, prefix):
+    names, ab, ba, n_switch_chroms, ci = net_direction(ref, switched, eligible, chrom)
+    return {f'n_{prefix}_A_to_B': int(ab.sum()), f'n_{prefix}_B_to_A': int(ba.sum()),
+            f'{prefix}_by_chrom': '; '.join(f'{c} {a}:{b}' for c, a, b in zip(names, ab, ba) if a or b),
+            f'{prefix}_direction_low': ci.get('low'), f'{prefix}_direction_high': ci.get('high'),
+            f'{prefix}_switch_chroms': n_switch_chroms, f'{prefix}_eligible_chroms': len(names)}
+
+
+def large_switches(ref, con, ms, flip, chrom):
+    """The large-change reading beside the condition-mean sign (consensus_switches): the switches whose |delta E1| is
+    over t = (P85 - P15) / 2 of the reference mean over the bins compared (Haarhuis et al. 2017's data-relative cut),
+    with t in E1 units and as multiples of the sd of the reference mean and of delta (t is invariant only to a positive
+    scale shared by both tracks, no general unit), and the counts per chromosome."""
+    if ms.sum() < 2:
+        return {'threshold_large': np.nan, **switch_direction(ref, np.zeros_like(flip), np.zeros_like(ms), chrom, 'large')}
+    x, d = ref[ms], (con - ref)[ms]
+    p15, p85 = np.percentile(x, [15, 85])
+    t = (p85 - p15) / 2
+    eligible = ms & (np.abs(con - ref) > t)
+    return {'threshold_large': float(t), 'threshold_large_sd_reference': float(t / x.std()) if x.std() else np.nan,
+            'threshold_large_sd_delta': float(t / d.std()) if d.std() else np.nan,
+            **switch_direction(ref, flip, eligible, chrom, 'large')}
+
+
+def condition_mean(wide, members):
+    tracks = wide[members]
+    return tracks.where(tracks != 0).mean(axis=1, skipna=False).to_numpy(float)
+
+
 def consensus_tables(wide, groups, ref_cond):
     """(bins, switches, by_strength, single) for every condition against ref_cond (see the module docstring)."""
     conds = sorted(set(groups.values()), key=lambda c: (c != ref_cond, c))
+    chrom = wide.index.get_level_values('chrom').to_numpy(str)
     members = {c: [l for l in wide.columns if groups[l] == c] for c in conds}
     cls = {c: consensus(wide[members[c]].to_numpy(float)) for c in conds}
-    mean = {c: wide[members[c]].where(wide[members[c]] != 0).mean(axis=1, skipna=False).to_numpy(float) for c in conds}
+    mean = {c: condition_mean(wide, members[c]) for c in conds}
     bins = wide.index.to_frame(index=False)
     for c in conds:
         bins[f'class_{c}'] = cls[c]
@@ -148,15 +211,18 @@ def consensus_tables(wide, groups, ref_cond):
         for start, other, side in (('A', 'B', mean[ref_cond] > 0), ('B', 'A', mean[ref_cond] < 0)):
             n = int((ms & side).sum())
             go = int((ms & side & flip).sum())
-            row.update({f'n_mean_{start}': n, f'n_mean_{start}_to_{other}': go,
+            row.update({f'n_mean_{start}': n,
                         f'mean_{start}_to_{other}': go / n if n else np.nan})
+        row.update(switch_direction(mean[ref_cond], flip, ms, chrom, 'mean'))
+        row.update(large_switches(mean[ref_cond], mean[c], ms, flip, chrom))
         row.update({'consistent_bins': int(consistent.sum()), 'n_switched_consistent': int(switched.sum()),
                     'switched_consistent': switched.sum() / consistent.sum() if consistent.sum() else np.nan,
                     'weak_bins': int(weak.sum()),
                     'switched_mean_sign_weak': (flip & weak).sum() / weak.sum() if weak.sum() else np.nan,
                     'switched_mean_sign_all': flip.sum() / ms.sum() if ms.sum() else np.nan,
                     'mixed_share_reference': float((r == 'mixed').sum() / (r != 'missing').sum()) if (r != 'missing').any() else np.nan,
-                    'mixed_share_condition': float((k == 'mixed').sum() / (k != 'missing').sum()) if (k != 'missing').any() else np.nan})
+                    'mixed_share_condition': float((k == 'mixed').sum() / np.isin(k, ['A', 'B', 'mixed']).sum())
+                    if np.isin(k, ['A', 'B', 'mixed']).any() else np.nan})
         rows.append(row)
         strength_ref = np.abs(mean[ref_cond])
         usable = ms & np.isfinite(strength_ref)
@@ -187,20 +253,6 @@ def bin_vectors(axis, raw):
     return out
 
 
-def bin_regions(chrom, start, arms_path):
-    """Per bin its eigenvector region: the arm of the assembly's arms table holding the bin's start (named
-    <chrom>_<arm>, as compartment_eigenvector names its view regions), the whole chromosome where the table has none."""
-    names = chrom.astype(object).copy()
-    if arms_path and Path(arms_path).is_file():
-        arms = pd.read_csv(arms_path, sep='\t')
-        mapping = name_map(arms.chrom.astype(str).unique(), list(dict.fromkeys(chrom)))
-        for r in arms.itertuples(index=False):
-            c = mapping.get(str(r.chrom))
-            if c is not None:
-                names[(chrom == c) & (start >= int(r.start)) & (start < int(r.end))] = f'{c}_{str(r.name).split("_")[-1]}'
-    return names.astype(str)
-
-
 def _region_r(x, y, idx, size):
     """(n, Pearson r, bins with another sign) per region index over the given bins (r with 3 bins or more)."""
     n = np.bincount(idx, minlength=size).astype(float)
@@ -214,84 +266,119 @@ def _region_r(x, y, idx, size):
     return n.astype(int), np.clip(r, -1, 1), flips.astype(int)
 
 
-def axis_match(arr, raw, labels, groups, chrom, start, arms_path):
-    """axis_match.tsv rows (see the module docstring), or None when fewer than two tracks carry their leading vectors.
-    A map's vector in a region is the one its axis is on most of the region's bins."""
-    have = [l for l in labels if raw.get(l)]
+def _raw_names(raw):
+    return sorted(raw, key=lambda c: int(RAW.match(c).group(1)))
+
+
+def bin_regions(have, regions_of):
+    """Per bin the view region the maps were decomposed in (e1.tsv region; empty where no map has a value); maps
+    decomposed in different regions (one per arm, one whole) are refused: their vectors are not read on one region."""
+    region = np.full(len(regions_of[have[0]]), None, dtype=object)
+    for l in have:
+        mine = regions_of[l]
+        known = ~pd.isna(mine)
+        clash = known & ~pd.isna(region) & (region != mine)
+        if clash.any():
+            i = int(np.flatnonzero(clash)[0])
+            raise ValueError(f'the tracks were decomposed in different regions ({have[0]} {region[i]}, {l} {mine[i]}): '
+                             'compute every map with one view')
+        region = np.where(known, mine, region)
+    return region
+
+
+def axis_match(arr, raw, labels, groups, chrom, start, regions_of):
+    """Axis comparison rows, pairwise exclusion masks and region label per bin. Returns empty results when fewer
+    than two tracks carry their leading vectors and their regions. A map's
+    vector in a region is the one its axis is on most of the region's bins, and every region gives the signed Pearson r
+    of each leading vector of one map with each of the other (r_E<i>_E<j>: map a's E<i>_raw against map b's E<j>_raw,
+    as written)."""
+    have = [l for l in labels if raw.get(l) and l in regions_of]
     if len(have) < 2:
-        return None
-    region = bin_regions(chrom, start, arms_path)
+        return None, {}, None
+    width = int(np.median(np.diff(np.unique(start)))) if len(np.unique(start)) > 1 else 0
+    vectors = {l: bin_vectors(arr[l], raw[l]) for l in have}
+    region = bin_regions(have, regions_of)
+    region = np.where(pd.isna(region), '', region).astype(str)
     names, idx = np.unique(region, return_inverse=True)
     size = len(names)
     lo = pd.Series(start).groupby(idx).min().reindex(range(size)).to_numpy()
     hi = pd.Series(start).groupby(idx).max().reindex(range(size)).to_numpy()
-    width = int(np.median(np.diff(np.unique(start)))) if len(np.unique(start)) > 1 else 0
     chrom_of = pd.Series(chrom).groupby(idx).first().reindex(range(size)).to_numpy()
-    major = {}
-    for l in have:
-        v = bin_vectors(arr[l], raw[l])
-        kinds = sorted({x for x in v if x is not None})
-        counts = np.array([np.bincount(idx[v == k], minlength=size) for k in kinds]) if kinds else np.zeros((0, size))
-        major[l] = [kinds[int(np.argmax(counts[:, i]))] if len(kinds) and counts[:, i].max() > 0 else ''
-                    for i in range(size)]
-    rows = []
+    rows, rcols, masks = [], [], {}
     for a, b in combinations(have, 2):
-        ok = valid(arr[a], arr[b])
+        major = {}
+        for l in (a, b):
+            v = vectors[l]
+            kinds = sorted({x for x in v if x is not None})
+            counts = np.array([np.bincount(idx[v == k], minlength=size) for k in kinds]) if kinds else np.zeros((0, size))
+            major[l] = [kinds[int(np.argmax(counts[:, i]))] if len(kinds) and counts[:, i].max() > 0 else ''
+                        for i in range(size)]
+        ok = valid(arr[a], arr[b]) & (region != '')
         n, r, flips = _region_r(arr[a][ok], arr[b][ok], idx[ok], size)
-        e1a, e1b = raw[a].get('E1_raw'), raw[b].get('E1_raw')
-        if e1a is not None and e1b is not None:
-            okE = ok & valid(e1a, e1b)
-            nE, rE, flipsE = _region_r(e1a[okE], e1b[okE], idx[okE], size)
-        else:
-            nE, rE, flipsE = np.zeros(size, int), np.full(size, np.nan), np.zeros(size, int)
+        table = {}
+        for ka in _raw_names(raw[a]):
+            for kb in _raw_names(raw[b]):
+                x, y = raw[a][ka], raw[b][kb]
+                okk = valid(x, y)
+                col = f'r_{ka[:-len("_raw")]}_{kb[:-len("_raw")]}'
+                table[col] = _region_r(x[okk], y[okk], idx[okk], size)[1]
+                if col not in rcols:
+                    rcols.append(col)
+        flagged = []
         for i in np.flatnonzero(n):
             va, vb = major[a][i], major[b][i]
+            flag, by = other_structure(va, vb, r[i], {c: v[i] for c, v in table.items()}, a, b)
+            if flag:
+                flagged.append(names[i])
             rows.append({'sample_a': a, 'condition_a': groups[a], 'sample_b': b, 'condition_b': groups[b],
                          'region': names[i], 'chrom': chrom_of[i], 'start': int(lo[i]), 'end': int(hi[i]) + width,
-                         'n': int(n[i]), 'vector_a': va, 'vector_b': vb,
-                         'same_vector': (va == vb) if va and vb else None, 'pearson': r[i],
+                         'n': int(n[i]), 'vector_a': va, 'vector_b': vb, 'pearson': r[i],
                          'n_switched': int(flips[i]), 'frac_switched': flips[i] / n[i],
-                         'n_E1': int(nE[i]), 'pearson_E1': rE[i], 'n_switched_E1': int(flipsE[i]),
-                         'frac_switched_E1': flipsE[i] / nE[i] if nE[i] else np.nan})
+                         **{c: v[i] for c, v in table.items()}, 'other_structure': flag,
+                         'other_structure_by': by})
+        if flagged:
+            masks[(a, b)] = masks[(b, a)] = np.isin(region, flagged)
     return pd.DataFrame(rows, columns=['sample_a', 'condition_a', 'sample_b', 'condition_b', 'region', 'chrom', 'start',
-                                       'end', 'n', 'vector_a', 'vector_b', 'same_vector', 'pearson', 'n_switched',
-                                       'frac_switched', 'n_E1', 'pearson_E1', 'n_switched_E1', 'frac_switched_E1'])
+                                       'end', 'n', 'vector_a', 'vector_b', 'pearson', 'n_switched', 'frac_switched',
+                                       *rcols, 'other_structure', 'other_structure_by']), masks, region
 
 
-def other_vector(match, s, others):
-    """Per sample, over the (compared reference sample, region) cells of axis_match: the regions where its axis is
-    another vector than the compared sample's, and the r and switched fraction there on the axes and on E1 of both;
-    the switched fraction on the cells with one vector beside it."""
+def other_structure(va, vb, r_axes, rtab, a, b):
+    """(flag, how) of one pair and region: whether the two axes are different structures there (their r^2 under
+    SHARED_R2 while one axis and a differently numbered leading vector of the other map have an r^2 over it), read both
+    ways: a's axis against each other vector of b, and b's axis against each other vector of a. None where a map's
+    axis vector or the axes' r is unknown."""
+    if not va or not vb or not np.isfinite(r_axes):
+        return None, ''
+    if r_axes ** 2 >= SHARED_R2:
+        return False, ''
+    said = []
+    for key, value in rtab.items():
+        ka, kb = key.split('_')[1:]
+        if not np.isfinite(value) or value ** 2 <= SHARED_R2:
+            continue
+        if ka == va and kb != vb:
+            said.append(f"{a}'s axis {va} follows {b}'s {kb} (r {value:+.2f})")
+        elif kb == vb and ka != va:
+            said.append(f"{b}'s axis {vb} follows {a}'s {ka} (r {value:+.2f})")
+    if not said:
+        return False, ''
+    return True, f'axes {va} and {vb} r {r_axes:+.2f}; ' + '; '.join(said)
+
+
+def structure_cells(match, s, others):
+    """Per sample, over the (compared reference sample, region) cells of axis_match: the regions compared, those where
+    the two axes are different structures (other_structure), named with how, and the bins left out for them."""
     cells = match[((match.sample_a == s) & match.sample_b.isin(others)) | ((match.sample_b == s) & match.sample_a.isin(others))]
-    known = cells[cells.same_vector.notna()]
-    diff, same = known[known.same_vector == False], known[known.same_vector == True]  # noqa: E712 (object column)
-    pooled = lambda t, k, n: float(t[k].sum() / t[n].sum()) if len(t) and t[n].sum() else np.nan
-    median = lambda x: float(np.nanmedian(x)) if len(x) and np.isfinite(x).any() else np.nan
-    shown = diff.drop_duplicates('region')
-    mine = lambda x, own: x.vector_a if (x.sample_a == s) == own else x.vector_b
-    names = ', '.join(f'{x.region} {mine(x, True)} against {mine(x, False)}' for x in shown.head(NAMED).itertuples())
-    return {'regions_compared': int(known.region.nunique()), 'regions_other_vector': int(diff.region.nunique()),
-            'regions_other_vector_names': (f'{s}: {names}' + (f', +{len(shown) - NAMED} more' if len(shown) > NAMED else '')
-                                           if len(shown) else ''),
-            'r_other_vector': median(diff.pearson.to_numpy(float)),
-            'switched_other_vector': pooled(diff, 'n_switched', 'n'),
-            'r_other_vector_E1': median(diff.pearson_E1.to_numpy(float)),
-            'switched_other_vector_E1': pooled(diff, 'n_switched_E1', 'n_E1'),
-            'switched_same_vector': pooled(same, 'n_switched', 'n')}, diff
-
-
-def _vector_note(s, row, diff, ref_cond):
-    shown = diff.drop_duplicates('region')
-    named = ', '.join(f"{x.region} ({x.vector_a if x.sample_a == s else x.vector_b} against "
-                      f"{x.vector_b if x.sample_a == s else x.vector_a})" for x in shown.head(8).itertuples())
-    rng = diff.pearson.dropna()
-    return (f"{s}: in {row['regions_other_vector']} of {row['regions_compared']} regions its axis is another leading "
-            f"vector than that of a compared {ref_cond} sample ({named}" + (f"; +{len(shown) - 8} more" if len(shown) > 8 else '')
-            + f"): r of the two axes there median {row['r_other_vector']:.3f}"
-            + (f" ({rng.min():.3f} to {rng.max():.3f})" if len(rng) > 1 else '')
-            + f", switched {row['switched_other_vector']:.4f}; the same bins with E1 on both r "
-            f"{row['r_other_vector_E1']:.3f}, switched {row['switched_other_vector_E1']:.4f}; the regions with one vector "
-            f"switched {row['switched_same_vector']:.4f} (axis_match.tsv)")
+    known = cells[cells.other_structure.notna()]
+    flagged = known[known.other_structure == True]  # noqa: E712 (object column)
+    shown = flagged.drop_duplicates('region')
+    other = lambda x: x.sample_b if x.sample_a == s else x.sample_a
+    names = '; '.join(f'{x.region} against {other(x)}: {x.other_structure_by}' for x in shown.head(NAMED).itertuples())
+    return {'regions_compared': int(known.region.nunique()), 'regions_other_structure': int(flagged.region.nunique()),
+            'regions_other_structure_names': (f'{s}: {names}' + (f'; +{len(shown) - NAMED} more' if len(shown) > NAMED
+                                                                    else '') if len(shown) else ''),
+            'bins_other_structure': int(flagged.n.sum())}
 
 
 def valid(a, b):
@@ -334,60 +421,94 @@ def unit_libraries(pairs):
 
 def read_halves(items):
     """{label: DataFrame chrom/start/end/E1_half1/E1_half2 indexed by bin} of compartment_split_half results: each item's
-    table, or the halves.tsv beside it when the item is the split table (the measure's first output)."""
+    bound halves table."""
     if isinstance(items, dict):
         items = [{'label': k, 'path': v} for k, v in items.items()]
     out = {}
     for it in items or []:
-        path = Path(it['path'])
-        head = pd.read_csv(path, sep='\t', nrows=0).columns
-        if 'E1_half1' not in head:
-            path = path.parent / 'halves.tsv'
-            if not path.is_file():
-                raise ValueError(f"halves: {it['label']}: neither the table given nor a halves.tsv beside it holds "
-                                 'E1_half1/E1_half2 (give the compartment_split_half result)')
-        t = pd.read_csv(path, sep='\t', usecols=['chrom', 'start', 'end', 'E1_half1', 'E1_half2'])
+        t = pd.read_csv(it['path'], sep='\t', usecols=['chrom', 'start', 'end', 'E1_half1', 'E1_half2'])
         t['chrom'] = t.chrom.astype(str)
         out[it['label']] = t.set_index(['chrom', 'start', 'end'])
     return out
+
+
+def four_halves(ref, cond):
+    """The four half values of two maps (reference halves first) on the bins where all four are finite and non-zero."""
+    both = ref.join(cond, how='inner', lsuffix='_r', rsuffix='_c')[['E1_half1_r', 'E1_half2_r', 'E1_half1_c', 'E1_half2_c']]
+    v = both.to_numpy(float)
+    return both[np.isfinite(v).all(axis=1) & (v != 0).all(axis=1)]
+
+
+def read_heldout(items):
+    """{sample: {part: (H, low, high)}} from the explicitly bound split parts tables (compartment_split_half
+    parts.tsv: the main part first, then each sex chromosome or phased copy)."""
+    if isinstance(items, dict):
+        items = [{'label': k, 'path': v} for k, v in items.items()]
+    columns = ['part', 'heldout_strength', 'heldout_low', 'heldout_high']
+    return {it['label']: {r[0]: tuple(r[1:]) for r in pd.read_csv(it['path'], sep='\t', usecols=columns)
+                          .itertuples(index=False, name=None)} for it in items or []}
+
+
+def own_segregation(shares_little, held, low, high):
+    """The state of a map or of one part of it (one function for the switching gate and the strength readings): 'no
+    reproducible segregation' when the chromosome-block interval of its held-out strength holds 1; 'cannot be judged'
+    when it has a held-out strength but no interval (fewer than three chromosomes); else 'a pattern of its own' when its
+    E1 shares too little with the reference (gated); 'unlike the reference' when gated with no halves; else 'follows
+    the reference'."""
+    at_one = interval_holds_one(low, high)
+    if at_one:
+        return 'no reproducible segregation'
+    if at_one is None and held is not None and np.isfinite(held):
+        return 'cannot be judged (no interval: fewer than three chromosomes)'
+    if shares_little:
+        return 'a pattern of its own' if at_one is False else 'unlike the reference'
+    return 'follows the reference'
+
+
+def gated(r_to_reference):
+    """Whether E1 shares too little with the reference samples to read sign differences as switches (r <= R_SHARED)."""
+    return bool(np.isfinite(r_to_reference) and r_to_reference <= R_SHARED)
 
 
 def split_pair(ref, cond):
     """Switching between two maps read on their split halves (ref, cond: frames with E1_half1/E1_half2), over the bins
     whose four half values are finite and non-zero: per half the share whose sign differs; the bins switched the same
     way on both halves against the count two condition halves switching independently give within each reference
-    class: a same-way switch needs one class on both reference halves, so per direction n x p1 x p2 over those bins
-    (A->B: the nA bins A on both reference halves, p1 and p2 the shares of them B on each condition half; B->A
-    alike). Marginal shares over every bin would set chance too low by about the class share when the reference is
-    stable (a map of random signs reads twice chance). Each map's own sign disagreement between its halves."""
-    both = ref.join(cond, how='inner', lsuffix='_r', rsuffix='_c')
-    v = both[['E1_half1_r', 'E1_half2_r', 'E1_half1_c', 'E1_half2_c']].to_numpy(float)
-    ok = np.isfinite(v).all(axis=1) & (v != 0).all(axis=1)
-    v = v[ok] > 0
-    n = len(v)
-    if not n:
+    class, per chromosome: a same-way switch needs one class on both reference halves, so per direction n x p1 x p2
+    over those bins of the chromosome (A->B: the nA bins A on both reference halves, p1 and p2 the shares of them B on
+    each condition half; B->A alike). Marginal shares over every bin would set chance too low by about the class share
+    when the reference is stable (a map of random signs reads twice chance). The ratio of the two counts with its
+    chromosome-block interval (bins of one chromosome are not independent): at chance when its low end is at most 1,
+    no call (None) under three chromosomes. Each map's own sign disagreement between its halves."""
+    both = four_halves(ref, cond)
+    if not len(both):
         return None
-    r1, r2, c1, c2 = v.T
+    r1, r2, c1, c2 = (both.to_numpy(float) > 0).T
+    chrom = both.index.get_level_values('chrom').to_numpy(str)
     ab1, ab2, ba1, ba2 = r1 & ~c1, r2 & ~c2, ~r1 & c1, ~r2 & c2
-    s1, s2 = ab1 | ba1, ab2 | ba2
     same = (ab1 & ab2) | (ba1 & ba2)
     in_a, in_b = r1 & r2, ~r1 & ~r2                  # the reference class on both halves
-    n_a, n_b = int(in_a.sum()), int(in_b.sum())
-    exp_ab = (in_a & ~c1).sum() * (in_a & ~c2).sum() / n_a if n_a else 0.
-    exp_ba = (in_b & c1).sum() * (in_b & c2).sum() / n_b if n_b else 0.
+    names = list(dict.fromkeys(chrom))
+    per = []
+    for c in names:
+        m = chrom == c
+        na, nb = (in_a & m).sum(), (in_b & m).sum()
+        per.append([(same & m).sum(), (in_a & m & ~c1).sum() * (in_a & m & ~c2).sum() / na if na else 0.,
+                    (in_b & m & c1).sum() * (in_b & m & c2).sum() / nb if nb else 0.])
+    per = np.array(per, float)
+    exp_ab, exp_ba = per[:, 1].sum(), per[:, 2].sum()
     expected = exp_ab + exp_ba
-    var = sum(k * q * (1 - q) for k, q in ((n_a, exp_ab / n_a if n_a else 0.), (n_b, exp_ba / n_b if n_b else 0.)))
-    z = (same.sum() - expected) / np.sqrt(var) if var > 0 else float('nan')
-    p_chance = float(norm.sf(z)) if np.isfinite(z) else float('nan')
-    return {'bins': n, 'switched_half1': float(s1.mean()), 'switched_half2': float(s2.mean()),
-            'n_reference_A': n_a, 'n_reference_B': n_b,
+    ratio = block_interval(np.column_stack([per[:, 0], per[:, 1] + per[:, 2]]), lambda s: s[:, 0] / s[:, 1],
+                           blocks=names)
+    return {'bins': len(both), 'switched_half1': float((ab1 | ba1).mean()), 'switched_half2': float((ab2 | ba2).mean()),
+            'n_reference_A': int(in_a.sum()), 'n_reference_B': int(in_b.sum()),
             'n_same_way': int(same.sum()), 'expected_same_way': float(expected),
             'same_way_over_chance': float(same.sum() / expected) if expected else float('nan'),
+            'over_chance_low': ratio['low'], 'over_chance_high': ratio['high'], 'n_chroms': ratio['n_blocks'],
             'n_A_to_B_both': int((ab1 & ab2).sum()), 'expected_A_to_B_both': float(exp_ab),
             'n_B_to_A_both': int((ba1 & ba2).sum()), 'expected_B_to_A_both': float(exp_ba),
-            'z_over_chance': float(z), 'p_over_chance': p_chance,
-            # no switch on either half is no noise call
-            'at_chance': bool(expected > 0 and (same.sum() <= expected or p_chance >= CHANCE_ALPHA)),
+            # no switch on either half is no noise call; under three chromosomes no interval, no call
+            'at_chance': (False if not expected else None if ratio['low'] is None else bool(ratio['low'] <= 1)),
             'disagreement_reference': float((r1 != r2).mean()), 'disagreement_condition': float((c1 != c2).mean())}
 
 
@@ -399,12 +520,15 @@ def split_line(row):
             f"independently within the reference class, n x p1 x p2 per direction: A->B {row['expected_A_to_B_both']:,.0f} "
             f"of {row['n_reference_A']:,} bins A on both reference halves, B->A {row['expected_B_to_A_both']:,.0f} of "
             f"{row['n_reference_B']:,}; switched on each half {row['switched_half1']:.1%}, {row['switched_half2']:.1%}), "
-            + (f"{row['same_way_over_chance']:.2f} times chance, within its sampling spread (one-sided p "
-               f"{row['p_over_chance']:.2g}): at the chance level, these switches are the maps' own sign noise"
-               if row['at_chance'] else
-               'no bin switches on both halves' if not row['expected_same_way'] else
-               f"{row['same_way_over_chance']:.2f} times chance (one-sided p {row['p_over_chance']:.2g}; above it is "
-               'needed for a switch, not enough: bins near E1 0 are noisy on both halves together)')
+            + ('no bin switches on both halves' if not row['expected_same_way'] else
+               f"{row['same_way_over_chance']:.2f} times chance on {row['n_chroms']} chromosomes, too few for a "
+               'chromosome-block interval: whether it is above chance cannot be told'
+               if row['at_chance'] is None else
+               f"{row['same_way_over_chance']:.2f} times chance [{row['over_chance_low']:.2f}, "
+               f"{row['over_chance_high']:.2f}] (chromosome blocks), "
+               + ("an interval reaching 1: at the chance level, these switches are the maps' own sign noise"
+                  if row['at_chance'] else 'above chance: needed for a switch, not enough (bins near E1 0 are noisy '
+                                           'on both halves together)'))
             + f"; own sign disagreement between halves {row['sample_reference']} {row['disagreement_reference']:.1%}, "
               f"{row['sample_condition']} {row['disagreement_condition']:.1%}")
 
@@ -457,7 +581,7 @@ def _switch_counts(ref, con, m):
     return int(m.sum()), int(a.sum()), int((a & (con < 0)).sum()), int(b.sum()), int((b & (con > 0)).sum())
 
 
-def scoped_switching(wide, groups, ref_cond, intervals, min_delta):
+def scoped_switching(wide, groups, ref_cond, intervals, min_delta, consensus_switches):
     """(scoped rows, interval rows): the condition-mean switching of every other condition against ref_cond in the
     scopes genome / in regions / outside regions, among every bin and (min_delta) the bins with |delta| >= min_delta;
     per interval its counts and mean delta."""
@@ -465,8 +589,9 @@ def scoped_switching(wide, groups, ref_cond, intervals, min_delta):
     means = {}
     for c in dict.fromkeys(groups.values()):
         cols = [l for l in wide.columns if groups[l] == c]
-        means[c] = wide[cols].where(wide[cols] != 0).mean(axis=1, skipna=False).to_numpy(float)
+        means[c] = condition_mean(wide, cols)
     inside, members = interval_mask(wide.index, intervals) if intervals is not None else (None, [])
+    genome = consensus_switches.set_index('condition')
     rows, per = [], []
     for c in means:
         if c == ref_cond:
@@ -474,6 +599,7 @@ def scoped_switching(wide, groups, ref_cond, intervals, min_delta):
         ref, con = means[ref_cond], means[c]
         ok = np.isfinite(ref) & np.isfinite(con) & (ref != 0) & (con != 0)
         delta = np.where(ok, con - ref, np.nan)
+        flip = ok & ((ref > 0) != (con > 0))
         scopes = [('genome', ok)]
         if inside is not None:
             scopes += [('in_regions', ok & inside), ('outside_regions', ok & ~inside)]
@@ -484,19 +610,21 @@ def scoped_switching(wide, groups, ref_cond, intervals, min_delta):
                 n, na, nab, nb, nba = _switch_counts(ref, con, m)
                 toward_a = int((m & (delta > 0)).sum())
                 toward_b = int((m & (delta < 0)).sum())
-                blocks = sorted(set(chrom[m]))
-                sums = np.array([[((ref > 0) & (con < 0) & m & (chrom == k)).sum(),
-                                  ((ref < 0) & (con > 0) & m & (chrom == k)).sum(), (m & (chrom == k)).sum()]
-                                 for k in blocks], float).reshape(-1, 3)
-                ci = block_interval(sums, lambda t: (t[:, 0] - t[:, 1]) / t[:, 2]) if n else {}
+                if name == 'genome' and cut is None:
+                    main = genome.loc[c]
+                    n_chroms, n_switch_chroms = main.mean_eligible_chroms, main.mean_switch_chroms
+                    lo, hi = main.mean_direction_low, main.mean_direction_high
+                else:
+                    names, _, _, n_switch_chroms, ci = net_direction(ref, flip, m, chrom)
+                    n_chroms, lo, hi = len(names), ci.get('low'), ci.get('high')
                 rows.append({'condition': c, 'reference_condition': ref_cond, 'scope': name,
                              'min_delta': '' if cut is None else cut, 'bins': n, 'n_A': na, 'n_A_to_B': nab,
                              'frac_A_to_B': nab / na if na else np.nan, 'n_B': nb, 'n_B_to_A': nba,
                              'frac_B_to_A': nba / nb if nb else np.nan,
                              'switched_share': (nab + nba) / n if n else np.nan,
                              'direction': (nab - nba) / n if n else np.nan,
-                             'direction_block_low': ci.get('low'), 'direction_block_high': ci.get('high'),
-                             'n_chroms': len(blocks), 'mean_delta': float(np.nanmean(delta[m])) if n else np.nan,
+                             'direction_block_low': lo, 'direction_block_high': hi,
+                             'n_chroms': n_chroms, 'n_switch_chroms': n_switch_chroms, 'mean_delta': float(np.nanmean(delta[m])) if n else np.nan,
                              'n_toward_A': toward_a, 'n_toward_B': toward_b})
         for k, (r, hit) in enumerate(zip(intervals.itertuples(index=False) if intervals is not None else [], members)):
             m = ok & hit
@@ -523,7 +651,7 @@ def scoped_lines(rows, n_intervals):
             cut = '' if r.min_delta == '' else f' with |delta E1| >= {r.min_delta:g}'
             ci = (f' [{r.direction_block_low:+.2%}, {r.direction_block_high:+.2%}]'
                   if r.direction_block_low is not None and np.isfinite(r.direction_block_low) else ' (no interval: '
-                  'fewer than three chromosomes)')
+                  'fewer than three chromosomes with switches)')
             bits.append(f'{where}{cut} ({r.bins:,} bins): A->B {r.n_A_to_B:,} of {r.n_A:,} A, B->A {r.n_B_to_A:,} of '
                         f'{r.n_B:,} B, (A->B - B->A) / bins {r.direction:+.2%}{ci}; mean delta E1 {r.mean_delta:+.3g}, '
                         f'{r.n_toward_A:,} bins toward A and {r.n_toward_B:,} toward B')
@@ -596,15 +724,15 @@ def stratum_lines(pairs):
 
 
 def label_exchange(wide, groups, units, ref_cond, seed=0):
-    """label_exchange.tsv rows (module docstring): per other condition with at least EXCHANGE_MIN_UNITS units that have
-    samples in both conditions. The condition means are those of consensus_tables (bins where every sample of the two
+    """label_exchange.tsv rows (module docstring): per other condition with two or more units that have samples in both
+    conditions (the smallest p the labelings allow is printed beside p, so no unit count is required). The condition means are those of consensus_tables (bins where every sample of the two
     conditions has a finite, non-zero E1); exchanging a unit moves all its samples to the other side."""
     out = []
     ref_m = [l for l in wide.columns if groups[l] == ref_cond]
     for c in sorted({g for g in groups.values() if g != ref_cond}):
         con_m = [l for l in wide.columns if groups[l] == c]
         paired = sorted({units[l] for l in ref_m} & {units[l] for l in con_m}, key=str)
-        if len(paired) < EXCHANGE_MIN_UNITS:
+        if len(paired) < 2:
             continue
         X = wide[ref_m + con_m].to_numpy(float)
         ok = np.isfinite(X).all(axis=1) & (X != 0).all(axis=1)
@@ -646,74 +774,56 @@ def label_exchange(wide, groups, units, ref_cond, seed=0):
                     'p_share': float(np.mean(share >= share[0] - 1e-12)),
                     'direction': way[0], 'null_median_direction': float(np.median(way)),
                     'p_direction': float(np.mean(np.abs(way) >= abs(way[0]) - 1e-12)),
-                    'smallest_p': 1 / len(F)})
+                    'smallest_p_share': float(np.mean(share >= share.max() - 1e-12)) if exact else np.nan,
+                    'smallest_p_direction': float(np.mean(np.abs(way) >= np.abs(way).max() - 1e-12)) if exact else np.nan,
+                    'labelings_distinct': (len(F) // 2 if not n_r and not n_c else len(F)) if exact else np.nan})
     return pd.DataFrame(out)
 
 
 def exchange_line(row, ref_cond):
     """The label exchange of one condition as a fact line (on_these_data)."""
-    n = int(row['units_exchanged'])
-    how = f"all {int(row['labelings']):,} labelings" if row['exact'] else f"{int(row['labelings']) - 1:,} random labelings"
-    return (f"{row['condition']} vs {ref_cond}, exchanging the condition labels within the {n} units with samples in "
-            f"both ({how}; label_exchange.tsv): the condition means differ in sign in {row['switched_share']:.1%} of "
-            f"bins against a median {row['null_median_share']:.1%} under exchanged labels, p {row['p_share']:.3g} "
-            f"(one-sided, smallest {row['smallest_p']:.3g}); direction (A->B - B->A) / bins {row['direction']:+.2%}, "
-            f"p {row['p_direction']:.3g}. This asks whether the condition means differ more than under exchanged "
-            f"labels; the per-sample criterion asks whether each sample exceeds the {ref_cond} samples' own "
-            f"differences, and the two can give different evidence: say which one a claim uses")
-
-
-def mean_direction(row, c, ref_cond):
-    """Which way the condition means switch, as a clause: A->B and B->A bins (of the bins A and B on the {ref_cond}
-    mean) and which is larger, by bins and by share of the starting class; both named when the two disagree. '' when
-    the counts are missing."""
-    try:
-        ab, ba = int(row['n_mean_A_to_B']), int(row['n_mean_B_to_A'])
-        na, nb = int(row['n_mean_A']), int(row['n_mean_B'])
-    except (KeyError, TypeError, ValueError):
-        return ''
-    fa, fb = (ab / na if na else np.nan), (ba / nb if nb else np.nan)
-    by_bins = 'A->B' if ab > ba else 'B->A' if ba > ab else None
-    by_share = 'A->B' if fa > fb else 'B->A' if fb > fa else None
-    head = f" (genome-wide, on the condition means: A->B {ab:,} of {na:,} A, {fa:.1%}; B->A {ba:,} of {nb:,} B, {fb:.1%}"
-    scope = '; a count over chosen regions is another scope and can go the other way)'
-    if by_bins is None and by_share is None:
-        return head + ': as many each way' + scope
-    if by_bins == by_share:
-        return head + f': more {by_bins} on the {c} means, by bins and by share of the starting class' + scope
-    return head + (f': more {by_bins} by bins, more {by_share} by share of the starting class; say which one a claim '
-                   f'about the direction uses' + scope)
+    n, labels = int(row['units_exchanged']), int(row['labelings'])
+    if str(row['exact']).lower() == 'true':
+        how = f"exact, all {labels:,} labelings ({int(row['labelings_distinct']):,} after grouping complements)"
+        floor = f", exact minimum p {float(row['smallest_p_share']):.3g}"
+        direction_floor = f", exact minimum p {float(row['smallest_p_direction']):.3g}"
+    else:
+        how = f"Monte Carlo, {labels - 1:,} random labelings plus the observed labeling"
+        floor = direction_floor = f", Monte Carlo resolution {1 / labels:.3g}"
+    return (f"{row['condition']} vs {ref_cond}, library-weighted condition means, exchanging labels within "
+            f"{n} biological units represented on both sides ({how}; label_exchange.tsv): "
+            f"switched share {float(row['switched_share']):.2%} vs exchanged median "
+            f"{float(row['null_median_share']):.2%}, p {float(row['p_share']):.3g} (one-sided{floor}); "
+            f"net direction (A->B - B->A) / bins {float(row['direction']):+.2%}, "
+            f"p {float(row['p_direction']):.3g} (two-sided{direction_floor})")
 
 
 def switching_criterion(rows, switches, ref_cond):
     """What these data say about the main reading (facts on_these_data): per other condition, the share of bins whose
     condition means differ in sign, beside the per-sample share against the reference samples of other units for that
     condition and for the reference samples among themselves (their own variation), and the same for the direction.
-    The share is switching between the conditions only as far as the condition's samples exceed the reference samples'
-    own spread; compare on by_sample gives the test. Empty where the reference has no two samples of other units."""
+    The shared-reference scores describe sample variation. The inferential result is in label_exchange.tsv."""
     by = pd.DataFrame(rows)
     ref_sw = by.loc[(by.group == ref_cond) & ~by.same_unit_only, 'mean_switched_to_reference'].dropna()
     ref_dir = by.loc[(by.group == ref_cond) & ~by.same_unit_only, 'direction_to_reference'].dropna()
     said = []
-    for row in switches.to_dict('records'):
+    for _, row in switches.iterrows():
         c = row['condition']
         sw = by.loc[by.group == c, 'mean_switched_to_reference'].dropna()
         dr = by.loc[by.group == c, 'direction_to_reference'].dropna()
         if not len(sw):
             continue
-        way = mean_direction(row, c, ref_cond)
         if len(ref_sw) < 2:
             said.append(f"{c} vs {ref_cond}: the condition means differ in sign in {row['switched_mean_sign_all']:.1%} of "
-                        f"bins{way}; fewer than two {ref_cond} samples of other units read the samples' own variation, so "
+                        f"bins; fewer than two {ref_cond} samples of other units read the samples' own variation, so "
                         f"a split-half floor (compartment_split_half) is the only floor for this share")
             continue
         said.append(
-            f"{c} vs {ref_cond}: the condition means differ in sign in {row['switched_mean_sign_all']:.1%} of bins{way}; per "
+            f"{c} vs {ref_cond}: the condition means differ in sign in {row['switched_mean_sign_all']:.1%} of bins; per "
             f"sample against the {ref_cond} samples of other units, another sign in median {sw.median():.1%} of bins for "
             f"{c} ({len(sw)}) and {ref_sw.median():.1%} among the {ref_cond} samples ({len(ref_sw)}, their own variation): "
-            f"the share is switching between the conditions only as far as {c} exceeds that. Which way, (A->B - B->A) / "
-            f"bins: {c} {dr.median():+.2%}, {ref_cond} {ref_dir.median():+.2%}. compare on by_sample "
-            f"mean_switched_to_reference and direction_to_reference tests both")
+            f"net direction (A->B - B->A) / bins: {c} {dr.median():+.2%}, {ref_cond} {ref_dir.median():+.2%}. "
+            f"These ranges describe the shared-reference scores.")
     return said
 
 
@@ -747,16 +857,21 @@ def condition_r(pairs, labels, groups, units, ref_cond=None):
     return table, notes
 
 
-def split_switching(job, groups, units, strata, labels, members, rows, out, tables):
+def split_switching(job, groups, units, strata, labels, members, rows, out, tables, empty=None, index=None, primary_mask=None):
     """split_switching.tsv from the halves input (compartment_split_half results), the by_sample columns of each
     sample's split pairs (rows updated) and the on_these_data sentences. Pairs: every sample outside the reference
-    condition against the reference samples (of its own stratum when it has one there), each with halves."""
+    condition against the reference samples (of its own stratum when it has one there), each with halves. A sample's
+    halves are empty on its condition's bins left out of the comparison (`empty`: {condition: mask over `index`, the
+    tracks' bins}), as in the consensus; bins_left_out counts those of them where all four halves had a value."""
     for row in rows:
-        row.update(split_pairs=np.nan, split_pairs_at_chance=np.nan, split_same_way_share=np.nan,
-                   split_chance_share=np.nan, split_over_chance=np.nan)
+        row.update(split_pairs=np.nan, split_pairs_at_chance=np.nan, split_pairs_no_call=np.nan,
+                   split_same_way_share=np.nan, split_chance_share=np.nan, split_over_chance=np.nan)
     if not job['inputs'].get('halves'):
         return []
     halves = read_halves(job['inputs']['halves'])
+    if primary_mask is not None and not primary_mask.all():
+        keep = index[primary_mask]
+        halves = {sample: half.loc[half.index.isin(keep)] for sample, half in halves.items()}
     refs = [m for m in members if m in halves]
     out_rows = []
     for row in rows:
@@ -766,17 +881,23 @@ def split_switching(job, groups, units, strata, labels, members, rows, out, tabl
         mine = [m for m in refs if units[m] != units[s]] or refs
         if strata and any(strata[m] == strata[s] for m in mine):
             mine = [m for m in mine if strata[m] == strata[s]]
+        mask = (empty or {}).get(groups[s])
+        left = index[mask] if mask is not None else index[:0]
+        mine_halves = halves[s].copy()
+        mine_halves.loc[mine_halves.index.isin(left), ['E1_half1', 'E1_half2']] = np.nan
         got = []
         for m in mine:
-            r = split_pair(halves[m], halves[s])
+            r = split_pair(halves[m], mine_halves)
             if r is not None:
                 got.append({'condition': groups[s], 'reference_condition': groups[m], 'sample_reference': m,
-                            'sample_condition': s, **({'stratum': strata.get(s, '')} if strata else {}), **r})
+                            'sample_condition': s, **({'stratum': strata.get(s, '')} if strata else {}), **r,
+                            'bins_left_out': int(four_halves(halves[m], halves[s]).index.isin(left).sum())})
         if got:
             n = sum(g['bins'] for g in got)
             same = sum(g['n_same_way'] for g in got)
             exp = sum(g['expected_same_way'] for g in got)
-            row.update(split_pairs=len(got), split_pairs_at_chance=sum(g['at_chance'] for g in got),
+            row.update(split_pairs=len(got), split_pairs_at_chance=sum(g['at_chance'] is True for g in got),
+                       split_pairs_no_call=sum(g['at_chance'] is None for g in got),
                        split_same_way_share=same / n, split_chance_share=exp / n,
                        split_over_chance=same / exp if exp else np.nan)
         out_rows += got
@@ -814,38 +935,75 @@ def main():
     if len({v for v in strata.values() if v}) < 2:
         strata = {}
     controls = {it['label']: it.get('pair_with') or '' for it in items}
-    frames, raw_frames = [], {}
+    frames, raw_frames, region_frames = [], {}, {}
     for item in items:
-        # the leading vectors beside the axis, when the track carries them: which vector the axis is per region
-        raw_cols = [c for c in pd.read_csv(item['path'], sep='\t', nrows=0).columns if RAW.match(c)]
-        t = pd.read_csv(item['path'], sep='\t', usecols=list(dict.fromkeys(['chrom', 'start', 'end', col, *raw_cols])))
-        t['chrom'] = t.chrom.astype(str)
+        # the leading vectors beside the axis, when the track carries them: which vector the axis is per region; and
+        # the view region each bin was decomposed in (compartment_eigenvector e1.tsv region)
+        head = pd.read_csv(item['path'], sep='\t', nrows=0).columns
+        raw_cols = [c for c in head if RAW.match(c)]
+        extra = ['region'] if 'region' in head else []
+        t = pd.read_csv(item['path'], sep='\t',
+                        usecols=list(dict.fromkeys(['chrom', 'start', 'end', col, *raw_cols, *extra])),
+                        dtype={'chrom': str, **({'region': str} if extra else {})})
         t = t.set_index(['chrom', 'start', 'end'])
         frames.append(t[col].rename(item['label']))
         raw_frames[item['label']] = t[raw_cols]
+        if extra:
+            region_frames[item['label']] = t['region']
     wide = pd.concat(frames, axis=1)
     labels = list(wide.columns)
     arr = {l: wide[l].to_numpy(float) for l in labels}
     raw = {l: {c: f[c].reindex(wide.index).to_numpy(float) for c in f.columns} for l, f in raw_frames.items()}
+    regions_of = {l: f.reindex(wide.index).to_numpy(object) for l, f in region_frames.items()}
 
     chrom = wide.index.get_level_values('chrom').to_numpy(str)
     chroms = list(dict.fromkeys(chrom))
-    rows, chrom_rows = [], []
+    # which vector each axis is per pair and region, the signed r of every vector pair, and the regions where two maps'
+    # axes are different structures: those bins are left out of every reading of that pair, and of the comparison of
+    # the two conditions (they set one structure against another, not a switch)
+    match, drop, region = axis_match(arr, raw, labels, groups, chrom, wide.index.get_level_values('start').to_numpy(np.int64),
+                             regions_of)
+
+    parts = chromosome_parts(chroms)
+    part_masks = {name: np.isin(chrom, members) for name, members in parts.items()}
+    primary = next(iter(parts))
+    primary_mask = part_masks[primary]
+
+    def cut(a, b, scope=primary_mask):
+        m = drop.get((a, b))
+        x, y = arr[a], arr[b]
+        if m is not None:
+            x, y = np.where(m, np.nan, x), np.where(m, np.nan, y)
+        return x[scope], y[scope]
+
+    rows, chrom_rows, part_pairs = [], [], []
     for a, b in combinations(labels, 2):
-        n, r, sw = pair_values(arr[a], arr[b])
-        per = [x for x in chrom_values(arr[a], arr[b], chrom, chroms) if x['n']]
+        xa, xb = cut(a, b)
+        n, r, sw = pair_values(xa, xb)
+        all_chroms = [x for x in chrom_values(*cut(a, b, slice(None)), chrom, chroms) if x['n']]
+        chrom_rows += [{'sample_a': a, 'sample_b': b, **x} for x in all_chroms]
+        per = [x for x in all_chroms if x['chrom'] in parts[primary]]
+        for name, mask in part_masks.items():
+            if name == primary:
+                count, corr, switched = n, r, sw
+            else:
+                count, corr, switched = pair_values(*cut(a, b, mask))
+            part_pairs.append({'part': name, 'chroms': ', '.join(parts[name]), 'sample_a': a, 'sample_b': b,
+                               'condition_a': groups[a], 'condition_b': groups[b],
+                               'n': count, 'pearson': corr, 'frac_switched': switched})
         rho = [x['spearman'] for x in per if np.isfinite(x['spearman'])]
         cr = [x['pearson'] for x in per if np.isfinite(x['pearson'])]
         rows.append({'sample_a': a, 'condition_a': groups[a], 'sample_b': b, 'condition_b': groups[b],
                      'same_unit': units[a] == units[b],
                      **({'stratum_a': strata[a], 'stratum_b': strata[b],
                          'same_stratum': bool(strata[a]) and strata[a] == strata[b]} if strata else {}),
-                     'n': n, 'pearson': r, 'frac_switched': sw, 'kappa': kappa(arr[a], arr[b]),
-                     'spearman': spearman(arr[a], arr[b]), 'n_chroms': len(cr),
+                     'n': n, 'pearson': r, 'frac_switched': sw, 'kappa': kappa(xa, xb),
+                     'bins_left_out': int((drop[(a, b)] & primary_mask & valid(arr[a], arr[b])).sum()) if (a, b) in drop else 0,
+                     'spearman': spearman(xa, xb), 'n_chroms': len(cr),
                      'median_chrom_pearson': float(np.median(cr)) if cr else np.nan,
                      'median_chrom_spearman': float(np.median(rho)) if rho else np.nan})
-        chrom_rows += [{'sample_a': a, 'sample_b': b, **x} for x in per]
     pairs = pd.DataFrame(rows)
+    pd.DataFrame(part_pairs).to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.10g')
     pairs.to_csv(out / 'pairs.tsv', sep='\t', index=False, float_format='%.10g')
     pd.DataFrame(chrom_rows).to_csv(out / 'by_chrom.tsv', sep='\t', index=False, float_format='%.10g')
     window = p.get('window')
@@ -855,18 +1013,22 @@ def main():
             raise ValueError(f'window is a positive size in bp or null, got {window}')
         start = wide.index.get_level_values('start').to_numpy(np.int64)
         win_rows = [{'sample_a': a, 'condition_a': groups[a], 'sample_b': b, 'condition_b': groups[b], **x}
-                    for a, b in combinations(labels, 2) for x in window_values(arr[a], arr[b], chrom, start, chroms, window)]
+                    for a, b in combinations(labels, 2) for x in window_values(*cut(a, b, slice(None)), chrom, start, chroms, window)]
         pd.DataFrame(win_rows, columns=['sample_a', 'condition_a', 'sample_b', 'condition_b', 'chrom', 'start', 'end', 'n',
                                         'pearson', 'frac_switched']).to_csv(out / 'by_window.tsv', sep='\t', index=False,
                                                                             float_format='%.10g')
     by_condition, condition_lines = condition_r(pairs, labels, groups, units, p.get('reference_condition'))
     by_condition.to_csv(out / 'by_condition.tsv', sep='\t', index=False, float_format='%.10g')
     rows = [{'sample_from': a, 'condition_from': groups[a], 'sample_to': b, 'condition_to': groups[b],
-             **switch_rates(arr[a], arr[b])} for a, b in permutations(labels, 2)]
+             **switch_rates(*cut(a, b))} for a, b in permutations(labels, 2)]
     pd.DataFrame(rows).to_csv(out / 'class_switches.tsv', sep='\t', index=False, float_format='%.10g')
 
-    masked = wide.where(wide != 0)
+    masked = wide.loc[primary_mask].where(wide.loc[primary_mask] != 0)
     corr = masked.corr(method=p['method'], min_periods=100)
+    for a, b in combinations(labels, 2):
+        if (a, b) in drop:          # the pair without the regions of two structures
+            xa, xb = (pd.Series(x).where(pd.Series(x) != 0) for x in cut(a, b))
+            corr.loc[a, b] = corr.loc[b, a] = xa.corr(xb, method=p['method'], min_periods=100)
     corr.to_csv(out / 'correlation.tsv', sep='\t', float_format='%.4f')
     dist = 1 - corr.fillna(0).to_numpy()
     np.fill_diagonal(dist, 0)
@@ -877,12 +1039,12 @@ def main():
         out / 'clustering.tsv', sep='\t', index=False)
     pd.DataFrame(Z, columns=['left', 'right', 'distance', 'size']).to_csv(out / 'linkage.tsv', sep='\t', index=False,
                                                                           float_format='%.5g')
-    tables = {'pairs': out / 'pairs.tsv', 'by_chrom': out / 'by_chrom.tsv', 'by_condition': out / 'by_condition.tsv', 'class_switches': out / 'class_switches.tsv',
+    tables = {'pairs': out / 'pairs.tsv', 'parts': out / 'parts.tsv', 'by_chrom': out / 'by_chrom.tsv', 'by_condition': out / 'by_condition.tsv', 'class_switches': out / 'class_switches.tsv',
               'correlation': out / 'correlation.tsv', 'clustering': out / 'clustering.tsv', 'linkage': out / 'linkage.tsv'}
     if window is not None:
         tables['by_window'] = out / 'by_window.tsv'
-    facts = {'samples': labels, 'bins_any': int(wide.notna().any(axis=1).sum()),
-             'bins_all': int(wide.notna().all(axis=1).sum()), 'method': p['method'], 'linkage': p['linkage'],
+    facts = {'samples': labels, 'bins_any': int(masked.notna().any(axis=1).sum()),
+             'bins_all': int(masked.notna().all(axis=1).sum()), 'method': p['method'], 'linkage': p['linkage'],
              'window': window}
     notes = condition_lines
     unit_pairs, unit_lines = unit_libraries(pairs)
@@ -892,20 +1054,19 @@ def main():
     if strata:
         facts['strata'] = {'field': p.get('stratum_field'), 'by_sample': strata}
         notes += stratum_lines(pairs)
-    match = axis_match(arr, raw, labels, groups, chrom, wide.index.get_level_values('start').to_numpy(np.int64),
-                       (job.get('references') or {}).get('arms'))
     if match is not None:
         match.to_csv(out / 'axis_match.tsv', sep='\t', index=False, float_format='%.6g')
         tables['axis_match'] = out / 'axis_match.tsv'
-        known = match[match.same_vector.notna()]
-        facts['axis_match'] = {'pair_regions': int(len(known)), 'pair_regions_other_vector': int((known.same_vector == False).sum()),  # noqa: E712
-                               'tracks_without_vectors': [l for l in labels if not raw.get(l)]}
-        if not p.get('reference_condition') and (known.same_vector == False).any():  # noqa: E712
-            notes.append(f"{facts['axis_match']['pair_regions_other_vector']} of {len(known)} pair and region cells have "
-                         'axes that are different leading vectors in the two maps (axis_match.tsv: the two vectors, the r '
-                         'of the two axes, the switched fraction on them and on E1 of both)')
+        facts['axis_match'] = {'pair_regions': int(match.other_structure.notna().sum()),
+                               'regions': 'each pair on the view regions its maps were decomposed in (e1.tsv region)',
+                               'tracks_not_read': [l for l in labels if not (raw.get(l) and l in regions_of)]}
+        facts['other_structure'] = {
+            'rule': f'the two axes r^2 < {SHARED_R2} while one axis and a differently numbered vector of the other map '
+                    f'have r^2 > {SHARED_R2} (either way)',
+            'pair_regions': int((match.other_structure == True).sum())}  # noqa: E712
     else:
-        facts['axis_match'] = {'why_not': 'fewer than two tracks carry their leading vectors (E1_raw, E2_raw, ...)'}
+        facts['axis_match'] = {'why_not': 'fewer than two tracks carry their leading vectors (E1_raw, E2_raw, ...) and '
+                                          'their region column'}
 
     ref_cond = p.get('reference_condition')
     if ref_cond:
@@ -914,7 +1075,7 @@ def main():
             raise ValueError(f'reference_condition {ref_cond!r} has no sample among the tracks (conditions: '
                              f'{sorted(set(groups.values()))})')
         rows = []
-        within_unit, vector_notes = [], []
+        within_unit = []
         for s in labels:
             others = [m for m in members if m != s and units[m] != units[s]]
             same = False
@@ -923,19 +1084,19 @@ def main():
                 same = bool(others)
                 if same:
                     within_unit.append(s)
-            vals = [pair_values(arr[s], arr[m]) for m in others]
+            vals = [pair_values(*cut(s, m)) for m in others]
             # a sample with its own registered control in the reference condition (pair_with) is also read against that
             # control alone (mainline A52): leaving out the own unit above leaves the donor difference in the mean
             own = controls.get(s, '')
-            own_vals = pair_values(arr[s], arr[own]) if own in arr and groups.get(own) == ref_cond else None
+            own_vals = pair_values(*cut(s, own)) if own in arr and groups.get(own) == ref_cond else None
             row = {'sample': s, 'group': groups[s], 'n_compared': len(others), 'same_unit_only': same,
                    'n_other_stratum': sum(strata[m] != strata[s] for m in others) if strata else np.nan,
                    'mean_r_to_reference': float(np.mean([v[1] for v in vals])) if vals else float('nan'),
                    'mean_switched_to_reference': float(np.mean([v[2] for v in vals])) if vals else float('nan'),
-                   'direction_to_reference': float(np.mean([direction(arr[m], arr[s]) for m in others])) if others
+                   'direction_to_reference': float(np.mean([direction(*cut(m, s)) for m in others])) if others
                    else float('nan'),
-                   'kappa_to_reference': float(np.nanmean([kappa(arr[m], arr[s]) for m in others]))
-                   if others and np.isfinite([kappa(arr[m], arr[s]) for m in others]).any() else float('nan'),
+                   'kappa_to_reference': float(np.nanmean([kappa(*cut(m, s)) for m in others]))
+                   if others and np.isfinite([kappa(*cut(m, s)) for m in others]).any() else float('nan'),
                    'r_to_reference_min': float(np.nanmin([v[1] for v in vals])) if vals and np.isfinite(
                        [v[1] for v in vals]).any() else float('nan'),
                    'within_unit': '; '.join(f'{s} vs {o}: r {r:.3f} (per chromosome, median {mc:.3f})'
@@ -945,24 +1106,59 @@ def main():
                    'own_control': own if own_vals else '',
                    'r_to_own_control': own_vals[1] if own_vals else float('nan'),
                    'switched_to_own_control': own_vals[2] if own_vals else float('nan'),
-                   'kappa_to_own_control': kappa(arr[own], arr[s]) if own_vals else float('nan'),
-                   'direction_to_own_control': direction(arr[own], arr[s]) if own_vals else float('nan')}
+                   'kappa_to_own_control': kappa(*cut(own, s)) if own_vals else float('nan'),
+                   'direction_to_own_control': direction(*cut(own, s)) if own_vals else float('nan')}
             if match is not None and raw.get(s):
-                vec, diff = other_vector(match, s, others)
-                row.update(vec)
-                if vec['regions_other_vector']:
-                    vector_notes.append(_vector_note(s, vec, diff, ref_cond))
+                row.update(structure_cells(match, s, others))
             rows.append(row)
-        split_said = split_switching(job, groups, units, strata, labels, members, rows, out, tables)
-        collapsed = [r for r in rows if np.isfinite(r['kappa_to_reference']) and r['kappa_to_reference'] <= KAPPA_FAIR]
-        collapse_said = [f"{r['sample']}: its A/B labels agree with the {ref_cond} samples' only {r['kappa_to_reference']:.2f} "
-                         f"beyond chance (Cohen's kappa; E1 r {r['mean_r_to_reference']:.3f}, another sign in "
-                         f"{r['mean_switched_to_reference']:.1%} of bins): at most fair agreement (Landis & Koch 1977), so "
-                         'its E1 no longer follows the reference pattern and its switched share reads that loss, not '
-                         'switches of one pattern' for r in collapsed]
+        # per other condition, the bins left out of its comparison with the reference: those of a region where a map
+        # of it and a reference map have axes of different structures; every sample of the condition is empty there
+        cdrop = {}
+        for (a, b), m in drop.items():
+            if groups[b] == ref_cond and groups[a] != ref_cond:
+                cdrop[groups[a]] = cdrop.get(groups[a], np.zeros(len(chrom), bool)) | m
+        compared = wide.copy()
+        excluded = {}
+        ref_mean = condition_mean(wide, members) if cdrop else None
+        for c, m in cdrop.items():
+            cols = [l for l in labels if groups[l] == c]
+            affected = m & primary_mask & valid(ref_mean, condition_mean(wide, cols))
+            excluded[c] = (int(affected.sum()), '; '.join(sorted(set(region[affected]))))
+            compared.loc[m, cols] = np.nan
+        split_said = split_switching(job, groups, units, strata, labels, members, rows, out, tables, cdrop, wide.index, primary_mask)
+        held = read_heldout(job['inputs'].get('split_summary'))
+        none = (np.nan, np.nan, np.nan)
+        for r in rows:
+            h, lo, hi = next(iter(held[r['sample']].values())) if r['sample'] in held else none
+            r.update(heldout_strength=h, heldout_low=lo, heldout_high=hi,
+                     own_segregation=own_segregation(gated(r['mean_r_to_reference']), h, lo, hi))
+        # every other part (a sex chromosome, a phased copy) through the same gate and state, on its own bins and its
+        # own held-out strength
+        part_rows = []
+        for name, mask in part_masks.items():
+            if name == primary:
+                continue
+            for r in rows:
+                s = r['sample']
+                others = [m for m in members if m != s and units[m] != units[s]] or [m for m in members if m != s]
+                rs = [pair_values(*cut(s, m, mask))[1] for m in others]
+                r_ref = float(np.nanmean(rs)) if np.isfinite(rs).any() else float('nan')
+                h, lo, hi = held.get(s, {}).get(name, none)
+                part_rows.append({'sample': s, 'group': groups[s], 'part': name, 'chroms': ', '.join(parts[name]),
+                                  'mean_r_to_reference': r_ref, 'shares_little': gated(r_ref), 'heldout_strength': h,
+                                  'heldout_low': lo, 'heldout_high': hi,
+                                  'own_segregation': own_segregation(gated(r_ref), h, lo, hi)})
+        if part_rows:
+            pd.DataFrame(part_rows).to_csv(out / 'by_sample_parts.tsv', sep='\t', index=False, float_format='%.10g')
+            tables['by_sample_parts'] = out / 'by_sample_parts.tsv'
+        collapsed = [r for r in rows if gated(r['mean_r_to_reference'])]
+        collapse_said = [f"{r['sample']}: its E1 r with the {ref_cond} samples is {r['mean_r_to_reference']:.3f}, under "
+                         f"16 % of the variance shared, so its sign differences against them ({r['mean_switched_to_reference']:.1%} "
+                         f"of bins) are not read as switches; on its own E1: {r['own_segregation']}"
+                         + (f" (held-out strength {r['heldout_strength']:.2f} [{r['heldout_low']:.2f}, {r['heldout_high']:.2f}])"
+                            if np.isfinite(r['heldout_low']) else '') for r in collapsed]
         pd.DataFrame(rows).to_csv(out / 'by_sample.tsv', sep='\t', index=False, float_format='%.10g')
         tables['by_sample'] = out / 'by_sample.tsv'
-        notes += vector_notes
         facts['reference_condition'] = ref_cond
         facts['reference_samples'] = members
         notes.append(f'by_sample compares each sample with the {len(members)} samples of {ref_cond} one by one, leaving out '
@@ -980,7 +1176,16 @@ def main():
             notes.append(f'{", ".join(within_unit)}: no other biological unit in {ref_cond}, so they are compared with the other '
                          'libraries of their own unit (replicate-library agreement, same_unit_only true)')
         if len(set(groups.values())) > 1:
-            cbins, switches, by_strength, single = consensus_tables(wide, groups, ref_cond)
+            summaries = {name: consensus_tables(compared.loc[mask], groups, ref_cond) for name, mask in part_masks.items()}
+            _, switches, by_strength, single = summaries[primary]
+            cbins = pd.concat([one[0].assign(part=name, primary_part=name == primary)
+                               for name, one in summaries.items()], ignore_index=True)
+            part_switches = pd.concat([one[1].assign(part=name, chroms=', '.join(parts[name]))
+                                       for name, one in summaries.items()], ignore_index=True)
+            part_switches.to_csv(out / 'switching_by_part.tsv', sep='\t', index=False, float_format='%.6g')
+            tables['switching_by_part'] = out / 'switching_by_part.tsv'
+            switches[['bins_left_out', 'regions_left_out']] = [excluded.get(c, (0, '')) for c in switches.condition]
+            said = switching_criterion(rows, switches, ref_cond)
             cbins.to_csv(out / 'consensus_bins.tsv', sep='\t', index=False, float_format='%.6g')
             switches.to_csv(out / 'consensus_switches.tsv', sep='\t', index=False, float_format='%.6g')
             by_strength.to_csv(out / 'switching_by_strength.tsv', sep='\t', index=False, float_format='%.6g')
@@ -1001,15 +1206,14 @@ def main():
             if single:
                 notes.append(f'{", ".join(single)}: one sample, so its consensus class is that sample\'s sign (agreement '
                              'between replicates cannot be checked there)')
-            said = switching_criterion(rows, switches, ref_cond)
-            exchanged = label_exchange(wide, groups, units, ref_cond)
+            exchanged = label_exchange(compared.loc[primary_mask], groups, units, ref_cond)
             if len(exchanged):
                 exchanged.to_csv(out / 'label_exchange.tsv', sep='\t', index=False, float_format='%.6g')
                 tables['label_exchange'] = out / 'label_exchange.tsv'
                 said += [exchange_line(x, ref_cond) for x in exchanged.to_dict('records')]
             if (job['inputs'].get('regions') or p.get('min_delta') is not None):
                 intervals = read_intervals(job['inputs']['regions']) if job['inputs'].get('regions') else None
-                scoped, per_interval = scoped_switching(wide, groups, ref_cond, intervals, p.get('min_delta'))
+                scoped, per_interval = scoped_switching(compared.loc[primary_mask], groups, ref_cond, intervals, p.get('min_delta'), switches)
                 scoped.to_csv(out / 'scoped_switching.tsv', sep='\t', index=False, float_format='%.6g')
                 tables['scoped_switching'] = out / 'scoped_switching.tsv'
                 if intervals is not None:
@@ -1031,8 +1235,8 @@ def main():
         ref = ref.set_index(['chrom', 'start', 'end'])['E1'].reindex(wide.index).to_numpy(float)
         rows = []
         for label in labels:
-            n, r, sw = pair_values(arr[label], ref)
-            rates = switch_rates(ref, arr[label])
+            n, r, sw = pair_values(arr[label][primary_mask], ref[primary_mask])
+            rates = switch_rates(ref[primary_mask], arr[label][primary_mask])
             rows.append({'sample': label, 'group': groups[label], 'bins': n, 'same_sign': 1 - sw if n else float('nan'),
                          'A_to_B': rates['frac_A_to_B'], 'B_to_A': rates['frac_B_to_A'], 'switched': sw,
                          'r_with_reference': r})

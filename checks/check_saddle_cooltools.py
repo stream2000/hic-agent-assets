@@ -67,8 +67,7 @@ for classes, bands in (('corners', []), ('sign', [[0, 5 * BIN]])):
                 assert np.isclose(row[f'{block}_sum'], S[a, b].sum(), rtol=1e-9, atol=0), (classes, name, block)
 print('saddle sums and counts equal cooltools per region')
 
-# strength_by_distance and strength_by_extent: the genome saddle at each band's diagonals and every corner extent,
-# against cooltools saddle (min_diag, max_diag) and saddle_strength directly. The toy map is 24 kb long, so the decade
+# strength_by_distance: the genome saddle at each band's diagonals, against cooltools saddle (min_diag, max_diag) and saddle_strength directly. The toy map is 24 kb long, so the decade
 # bands are scaled down to its size (the recipe reads _saddle.DECADE_BANDS at call time).
 import _saddle
 from cooltools.api.saddle import saddle_strength
@@ -77,7 +76,7 @@ small = [[0, 5 * BIN], [5 * BIN, 12 * BIN], [12 * BIN, -1]]
 _saddle.DECADE_BANDS[:] = small
 p = parameters('compartment_strength', chroms='all', view='chrom', n_groups=6, corner_fraction=0.34)
 result = job(root / 'job-bands', 'saddle.py', {'map': path, 'track': track_path}, p)
-by_distance, by_extent = result_table(result, 'strength_by_distance'), result_table(result, 'strength_by_extent')
+by_distance = result_table(result, 'strength_by_distance')
 classes = result_table(result, 'classes')
 assert sorted(map(tuple, classes[['low_bp', 'high_bp']].drop_duplicates().to_numpy().tolist())) == [(0, -1)], \
     'a decade band nobody asked for stays out of classes.tsv'
@@ -99,12 +98,6 @@ for lo, hi in [[0, -1]] + small:
     assert row['band'] == ('all' if [lo, hi] == [0, -1] else _saddle.band_label(lo, hi)), row
     assert np.isclose(row['strength'], ratios[k], rtol=1e-9), (lo, hi, row['strength'], ratios[k])
     if [lo, hi] == [0, -1]:
-        # n 6: 0.1 and 0.2 give 1 group, 0.34 (the call's), 0.3 and 0.4 give 2, 0.5 gives 3; the call's value names its k
-        assert list(by_extent.corner_bins) == [1, 2, 3], by_extent
-        assert list(by_extent.corner_fraction) == [0.1, 0.34, 0.5], by_extent
-        assert np.allclose(by_extent.strength, ratios[[1, 2, 3]], rtol=1e-9)
         main = result_table(result, 'strength')['strength'].iloc[0]
-        assert np.isclose(by_extent.loc[by_extent.corner_fraction == 0.34, 'strength'].iloc[0], main, rtol=1e-12), \
-            'the extent of corner_fraction is the main reading'
         assert np.isclose(row['strength'], main, rtol=1e-9), 'the all-distance row is the main reading'
-print('strength_by_distance and strength_by_extent equal cooltools saddle and saddle_strength')
+print('strength_by_distance equals cooltools saddle and saddle_strength')

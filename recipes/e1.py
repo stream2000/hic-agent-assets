@@ -1,4 +1,5 @@
-"""compartment_eigenvector: cis eigenvectors of one map, per chromosome arm, phased by GC (cooltools.eigs_cis).
+"""compartment_eigenvector: cis eigenvectors of one map, per chromosome (or arm, view=arms), phased by GC: of the O/E - 1
+of each region (cooltools cis_eig, the eigs_cis routine) or, with matrix=pearson, of the Pearson r between its O/E rows.
 
 Inputs: map (cooler URI at one resolution); genes and peaks optional (orientation gene_density / peaks). References: gc (GC per bin table), arms (assembly arms table; whole
 chromosomes when the assembly has none). Params: chroms, view (arms|chrom), weight (NONE = the stored values; the default also reads them when the map has
@@ -81,7 +82,7 @@ def main():
                  weight_scope=None if stored else weight_scope(clr, p['weight']))
     table.to_csv(out / 'e1.tsv', sep='\t', index=False, float_format='%.10g')
     raw = [f'E{i + 1}' for i in range(int(p['n_eigs']))]
-    axis_table(table, facts['regions'], raw).to_csv(out / 'axes.tsv', sep='\t', index=False, float_format='%.6g')
+    axis_table(facts['regions'], raw).to_csv(out / 'axes.tsv', sep='\t', index=False, float_format='%.6g')
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.6g')
     facts['seconds'] = timer.seconds()
     write_result(job, tables={'e1': out / 'e1.tsv', 'axes': out / 'axes.tsv', 'summary': out / 'summary.tsv'}, facts=facts, notes=weight_notes + notes)

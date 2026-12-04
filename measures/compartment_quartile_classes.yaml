@@ -7,20 +7,20 @@ says: >-
   The four compartment classes of the lab's CustardPy pipeline (classifyCompartment.py, run on every PC1 by
   makeEigen.sh and makeEigen_cool.sh) for one sample's E1 track: per chromosome, bins above the 75th percentile of
   its finite E1 are Strong A, above the median Weak A, above the 25th percentile Weak B, the rest Strong B; A = Strong
-  A + Weak A, B = Weak B + Strong B (a median split, not the sign of E1). Bins without an E1 go to Strong B by default,
-  as the script does; the summary gives how many. Touching bins of a class are merged into intervals (bedtools merge
+  A + Weak A, B = Weak B + Strong B (a median split, not the sign of E1). Bins without an E1 are in no class by
+  default, as the pipeline's 1.x script left them; the summary gives how many. Touching bins of a class are merged into intervals (bedtools merge
   -d 1). With domain sets given, every domain is annotated by the share of its length in each class and the ordered
   rule of the authors' annotateTAD.py (Nakato et al. 2023): Strong A share > 0.7 StrongA, else Strong A + Weak A >
   0.7 WeakA, else Strong B > 0.7 StrongB, else Strong B + Weak B > 0.7 WeakB, else Weak A + Weak B > 0.7
   Perturbated, else ambiguous.
 read_first:
-  - 'Bins without an E1 (masked or unbalanced bins) are classed Strong B by default, as classifyCompartment.py does: n_no_pc1 and share_no_pc1 in the values say how many were put in Strong B. Decide for your analysis whether to rerun with missing=unclassified, which leaves them out of every class and of the domain shares.'
+  - 'Bins without an E1 (masked or unbalanced bins: centromeres, gaps) are in no class and in no domain share (missing=unclassified); share_no_pc1 (m) says how many: m measures the coverage that can be classed, not a class. CustardPy 3.6.1 puts them in Strong B, which raises Strong B to 0.25 (1 - m) + m of the bins and makes two maps masked differently differ in Strong B for that reason alone (up to 4.7 % of the bins in one map only on the development questions, an upper bound of the bins affected); missing=strong_b reproduces its bed files.'
   - 'The classes are quartiles of each chromosome''s own E1, so every chromosome has about a quarter of its bins in each class, and A/B here is the median split, not the sign of E1 (compartment_eigenvector''s A/B); class shares do not compare compartment sizes between samples.'
 readings:
   main: {column: E1, table: classes, answers: 'each bin''s E1 behind its class (class column): a class is firm far from the quartile cutoffs (q25, q50, q75 in cutoffs.tsv) and moves with the track''s noise near them'}
   beside:
-    - {column: n_StrongB, table: summary, answers: 'bins in Strong B, counting the bins without an E1 under missing=strong_b (n_no_pc1)'}
-    - {column: share_no_pc1, table: summary, answers: 'share of bins without an E1: what missing decides'}
+    - {column: n_StrongB, table: summary, answers: 'bins in Strong B (with missing=strong_b, the bins without an E1 too: n_no_pc1)'}
+    - {column: share_no_pc1, table: summary, answers: 'share of bins without an E1, in no class: the part of the map that cannot be classed'}
 per: sample
 recipe: compartment_quartiles.py
 image: custardpy-3.6.1
@@ -54,13 +54,12 @@ cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
   column: {default: E1, type: str, level: convention, source: 'makeEigen_cool.sh classifies the eigs-cis E1 column (eigs.cis.vecs.tsv column 5); makeEigen.sh the h1d PC1'}
   missing:
-    default: strong_b
+    default: unclassified
     type: str
-    choices: [strong_b, unclassified]
+    choices: [unclassified, strong_b]
     level: convention
-    source: 'CustardPy 3.6.1 classifyCompartment.py add_compartment: np.select(..., default="Strong B") puts a bin without a PC1 in Strong B (the script''s behaviour is kept by default, and the facts say how many bins it touched)'
-    alternatives: {unclassified: 'bins without a PC1 belong to no class and count in no domain share; for analyses where masked bins should not count as Strong B'}
-    decision: 'Where bins without an E1 (masked, unbalanced) go. The script puts them in Strong B, so Strong B and the domain shares grow with the masked share of the map (share_no_pc1), and two maps masked differently differ in Strong B for that reason alone. missing=unclassified leaves them out of every class; use it when the masked share differs between the maps compared or when Strong B is the class asked about, and say which rule the shares use.'
+    source: 'A bin without a PC1 is in no class. The CustardPy 1.x classifyCompartment.py the Nakato 2023 analysis ran in (commit a5d914b, lines 10-22) sets every bin to "NaN" and classes only bins with a value, so a missing bin is in no bed file; 3.6.1 rewrote it as np.select(..., default="Strong B"), where a NaN fails every comparison and falls into the default (the old code is kept as a comment beside it). The quartiles of both use only the bins with a value. cworld-dekker, HOMER, HiC-bench and GENOVA leave such bins out of every class too. Which script version the paper ran is inferred.'
+    alternatives: {strong_b: 'reproduces the bed files of CustardPy 3.6.1 (classifyCompartment.py np.select default): a bin without a PC1 in Strong B'}
   quantiles: {default: [0.25, 0.5, 0.75], type: list, level: locked, source: 'classifyCompartment.py: d["Eigen"].quantile([0.25, 0.50, 0.75]) per chromosome file'}
   domain_fraction:
     default: 0.7
@@ -70,9 +69,9 @@ parameters:
 limits:
   - 'Quartiles are per chromosome: a chromosome mostly in B still has a quarter of its bins Strong A.'
   - 'The classes follow the E1 track given (its view, orientation and resolution); a weakly oriented arm gives classes with the wrong sign.'
-  - 'A domain''s annotation reads class shares of its full length; a domain over masked bins counts them as Strong B by default.'
+  - 'A domain''s annotation reads class shares of its full length; masked bins are in unclassified_fraction and in no class (with missing=strong_b, in Strong B), and the 0.7 threshold is still on the full length.'
   - 'No test; compare per-sample class shares or domain annotations with hicrun.compare or across samples.'
 sources:
   - Nakato R. et al. 2023, Nat Commun 14:5647 (Strong/Weak A/B classes and the TAD annotation)
-  - CustardPy 3.6.1 classifyCompartment.py, makeEigen.sh, makeEigen_cool.sh
+  - CustardPy 3.6.1 classifyCompartment.py, makeEigen.sh, makeEigen_cool.sh; CustardPy 1.x classifyCompartment.py (commit a5d914b)
   - Quinlan A.R. and Hall I.M. 2010, Bioinformatics 26:841-842 (bedtools merge, coverage)

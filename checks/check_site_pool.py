@@ -73,6 +73,9 @@ for s, f in frames.items():
     assert not np.isclose(summ.loc[s, 'center_pooled'], summ.loc[s, 'center_bp_weighted'], rtol=1e-6)
 c = pd.read_csv(r['tables']['contrast'], sep='\t').set_index(['set', 'reading'])
 assert np.isclose(c.loc[('R', 'center_pooled'), 'change'], summ.loc['KO1', 'center_pooled'] - summ.loc['WT1', 'center_pooled'])
+# the per-sample value of vs_flanks_pooled, so compare can read it over samples (one sample a condition here)
+flanks = summ.center_minus_flank_pooled
+assert np.isclose(c.loc[('R', 'vs_flanks_pooled'), 'change'], flanks['KO1'] - flanks['WT1'])
 for reading in ('center_pooled', 'vs_flanks_pooled'):
     row = c.loc[('R', reading)]
     assert row.n_blocks == len(CHROMS) and np.isfinite(row.block_low) and row.block_low < row.block_high, row.to_dict()

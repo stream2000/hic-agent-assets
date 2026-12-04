@@ -1,4 +1,5 @@
-"""Members whose chromosome lists differ are pooled over the chromosomes they share (and the chosen ones)."""
+"""Members whose chromosome lists differ are pooled over the chromosomes they share (and the chosen ones). With
+equal_groups, members of two groups of unequal depth are thinned so each group holds the same cis contacts."""
 import sys
 from pathlib import Path
 
@@ -49,3 +50,22 @@ for chrom, own in (('chr1', '1'), ('chr2', '2')):
 assert any('bare name the chromosomes otherwise than a' in note for note in notes), notes
 assert not any('different chromosome lists' in note for note in notes), notes
 assert not list(root.glob('pool-*')), 'the restricted copies are removed'
+
+# Group x has one extra chromosome but the groups have equal cis depth in the common scope.
+# Making y deeper tests thinning on that same scope without adding a second pooling fixture.
+x = toy(root / 'x.cool', ('chr1', 'chrX'), scale=24)
+for scale in (24, 96):
+    y = toy(root / f'y{scale}.cool', ('chr1',), scale=scale)
+    grouped = [{'label': 'x', 'path': x.uri, 'group': 'x'}, {'label': 'y', 'path': y.uri, 'group': 'y'}]
+    uri, facts, _ = pool_maps(grouped, root / f'equal{scale}.cool', max_iters=1, equal_groups=True, chroms='all')
+    pooled = cooler.Cooler(uri)
+    assert list(pooled.chromnames) == ['chr1']
+    eq = facts['equal_groups']
+    expected = scale / 24
+    assert eq['groups']['x']['thinning'] == 1 and eq['groups']['y']['thinning'] == 1 / expected, eq
+    after = eq['cis_contacts_after']
+    assert abs(after['y'] - after['x']) < (4 * np.sqrt(after['x']) if scale > 24 else 1), eq
+    bins = pooled.matrix(balance=False, as_pixels=True).fetch('chr1')
+    assert bins['count'].sum() == sum(after.values()), eq
+    assert not list(root.glob('equal-*')) and not list(root.glob('pool-*'))
+print('ok')

@@ -3,7 +3,8 @@ makeEigen_cool.sh) of one sample's E1 track, their merged intervals, and optiona
 domain sets by the authors' annotateTAD.py rule.
 
 Inputs: track (the sample's compartment_eigenvector track), domains (optional, named files {set: BED or headed table}).
-Params: column, missing (strong_b | unclassified), domain_fraction.
+Params: column, missing (unclassified | strong_b), domain_fraction. A bin without a value is in no class by default,
+as the CustardPy 1.x script left it (a5d914b); 3.6.1's np.select default puts it in Strong B (missing=strong_b).
 
 Outputs: classes.tsv (per bin), intervals.tsv (merged runs per class and per A/B), cutoffs.tsv (per chromosome),
 annotation.tsv (per domain, when domains are given), annotation_counts.tsv, summary.tsv (one row)."""
@@ -21,7 +22,8 @@ ANNOTATIONS = ['StrongA', 'WeakA', 'StrongB', 'WeakB', 'Perturbated', 'ambiguous
 
 def classify(e1, missing):
     """classifyCompartment.add_compartment: q25, q50, q75 of the chromosome's finite values (pandas quantile, linear);
-    > q75 StrongA, > q50 WeakA, > q25 WeakB, else StrongB, which includes a missing value (np.select default)."""
+    > q75 StrongA, > q50 WeakA, > q25 WeakB, else StrongB, which in 3.6.1 includes a missing value (np.select default,
+    missing=strong_b); missing=unclassified leaves it in no class, as the 1.x script did."""
     q25, q50, q75 = pd.Series(e1).quantile([0.25, 0.50, 0.75])
     cls = np.select([e1 > q75, e1 > q50, e1 > q25], ['StrongA', 'WeakA', 'WeakB'], default='StrongB').astype(object)
     if missing == 'unclassified':
@@ -100,7 +102,7 @@ def main():
     timer = Timer()
     missing, column, fraction = str(p['missing']), str(p['column']), float(p['domain_fraction'])
     if missing not in ('strong_b', 'unclassified'):
-        raise ValueError(f"missing is strong_b (classifyCompartment.py) or unclassified, not {missing!r}")
+        raise ValueError(f"missing is unclassified or strong_b (classifyCompartment.py 3.6.1), not {missing!r}")
     track = pd.read_csv(job['inputs']['track'], sep='\t')
     for col in ('chrom', 'start', 'end', column):
         if col not in track.columns:
@@ -130,13 +132,12 @@ def main():
     tables = {'classes': out / 'classes.tsv', 'intervals': out / 'intervals.tsv', 'cutoffs': out / 'cutoffs.tsv'}
     notes = []
     if missing == 'strong_b':
-        notes.append(f'{n_no} of {n} bins ({share:.1%}) have no {column} and are classed StrongB, as '
-                     'classifyCompartment.py does (missing=strong_b, the default); decide for your analysis whether '
-                     'to rerun with missing=unclassified, which leaves them out of every class'
+        notes.append(f'{n_no} of {n} bins ({share:.1%}) have no {column} and are classed StrongB, as CustardPy 3.6.1\'s '
+                     'classifyCompartment.py does (missing=strong_b)'
                      + (' (they are counted in n_StrongB and in the StrongB share of every annotated domain)' if n_no else ''))
     else:
-        notes.append(f'{n_no} of {n} bins ({share:.1%}) have no {column} and are unclassified (missing=unclassified); '
-                     'classifyCompartment.py itself classes them StrongB (missing=strong_b)')
+        notes.append(f'{n_no} of {n} bins ({share:.1%}) have no {column} and are in no class (missing=unclassified, '
+                     'as the 1.x script; CustardPy 3.6.1 would class them StrongB)')
     facts = {'column': column, 'missing': missing, 'n_bins': n, 'n_no_pc1': n_no, 'share_no_pc1': share,
              'quantiles': 'per chromosome, of its finite values (pandas quantile, linear interpolation)',
              'tool': 'CustardPy 3.6.1 classifyCompartment.py (add_compartment, merge_compartmentfiles: bedtools merge '

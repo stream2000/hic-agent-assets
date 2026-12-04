@@ -25,5 +25,6 @@ res = job(root / 'job', 'ab_ratio.py', {'map': str(root / 'map.cool'), 'classes'
 summary = result_table(res, 'summary').iloc[0]
 assert summary.n_bins_one_sided == 1, summary
 assert np.isfinite(summary.segregation) and np.isfinite(summary.A_mean), summary
-assert any('no contact with one class' in n for n in res['notes']), res['notes']
+scores = result_table(res, 'ab_ratio')
+assert scores.one_sided.sum() == 1 and np.isnan(scores.loc[scores.one_sided, 'score']).all(), scores
 print('ok')

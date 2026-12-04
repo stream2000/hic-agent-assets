@@ -21,6 +21,7 @@ outputs:
   blocks: {file: blocks.tsv, columns: {classes_from: class track, block: A-A / B-B / A-B, mean_log2fc: mean log2 fold change over the block's pixels, fraction_up: fraction of pixels with log2FC > 0}}
   per_sample: {file: per_sample.tsv, columns: {A-A_OE: mean O/E of A-A pixels, A-B_OE: A-B, B-B_OE: B-B, segregation_ratio: (AA + BB) / (2 AB)}}
   per_sample_by_chrom: {file: per_sample_by_chrom.tsv}
+  parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', segregation_ratio: per-sample segregation, A-A_n/B-B_n/A-B_n: valid corner pixels}}
 summary: {table: per_sample, columns: [classes_from, A-A_OE, B-B_OE, A-B_OE, segregation_ratio]}
 readings:
   main: {column: mean_log2fc, table: blocks, answers: 'per class track (classes_from) and block, the mean log2 fold change of condition over reference O/E. The classes are a fork the data do not settle: a direction that holds under the reference''s and the condition''s class tracks and on most chromosomes does not rest on the class choice; one that holds under one track only rests on where the two tracks'' classes differ'}

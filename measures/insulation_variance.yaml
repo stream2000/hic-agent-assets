@@ -4,7 +4,8 @@ keywords: [domains_and_boundaries]
 question: 'How much domain-scale contrast each sample''s insulation track has (its variance): a genome-wide reading of domains weakening or sharpening, with no boundary set.'
 not_for: 'Strength at given boundaries (boundary_insulation_change: can order samples differently); which boundaries change: boundary_per_boundary_change.'
 says: >-
-  One number per sample: the variance of its insulation scores (insulation_track, every analysed chromosome pooled);
+  One number per sample: the variance of its insulation scores (insulation_track, every analysed chromosome pooled,
+  the bins of the track's evaluable mask);
   higher means deeper minima and higher maxima, more domain-scale contrast along the track. A map losing domains
   flattens the track and the variance falls. Per chromosome in by_chrom. It reads the whole track, maxima and
   noise included; the depth at a fixed boundary set (boundary_insulation_change) reads the dips only. The two answer
@@ -24,14 +25,14 @@ recipe: insulation_variance.py
 image: custardpy-3.6.1
 inputs: {track: the sample's insulation_track result (window and resolution are the track's)}
 outputs:
-  variance: {file: variance.tsv, columns: {variance: population variance of the finite log2 insulation scores, sd: its square root, mean: mean score, n_finite: bins with a finite score, window_bp: the track's window}}
-  by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, variance: the same per chromosome, sd: its square root, mean: mean score, n_finite: bins with a finite score}}
-summary: {table: variance, columns: [window_bp, variance, n_finite]}
+  variance: {file: variance.tsv, columns: {variance: population variance of the log2 insulation scores of the track's evaluable bins, sd: its square root, mean: mean score, n_evaluable: bins read (the track's evaluable column), window_bp: the track's window}}
+  by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, variance: the same per chromosome, sd: its square root, mean: mean score, n_evaluable: bins read}}
+summary: {table: variance, columns: [window_bp, variance, n_evaluable]}
 cost: {cores: 1, minutes_per_sample_100kb: 0.2}
 parameters:
   ddof: {default: 0, type: int, level: locked, source: 'numpy var, ddof 0 (population variance)'}
 limits:
-  - The variance follows the window, the resolution and which bins are finite.
+  - The variance follows the window, the resolution and which bins are evaluable. Bins outside the track's evaluable mask (chromosome ends, next to masked bins, too few valid pixels) are left out; their scores spread several times wider than the rest and move with the depth.
 sources:
   - Gibcus J.H. et al. 2018, Science 359:eaao6135 (insulation variance falls on mitotic entry, Fig. 2)
   - Yardimci G.G. et al. 2019, Genome Biol 20:57 (match depth before comparing maps)

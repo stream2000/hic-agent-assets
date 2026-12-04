@@ -2,6 +2,8 @@
 import sys
 from pathlib import Path
 
+import numpy as np
+
 from _fixture import BIN, N, compartment, gc_table, result_table, toy
 from _hic import reference_contig
 
@@ -26,5 +28,27 @@ genes.write_text('\n'.join(rows) + '\n')
 result = compartment(root / 'genes', clr, genes=genes, orientation='gene_density', view='chrom')
 track = result_table(result, 'e1')
 assert track.GC.isna().all()
-assert track.orientation_phased.all()
+assert track.oriented.all()
 assert set(track.genes) == {0., 1.}
+
+# Selecting phased X copies alongside autosomes leaves the main saddle and its denominator on the autosomes.
+# Both copies get their own row and are still available for a query that asks for X.
+from _fixture import job, parameters
+
+mixed = toy(root / 'mixed.cool', ('chr1', 'chrXmat', 'chrXpat'))
+classes = mixed.bins()[:][['chrom', 'start', 'end']]
+classes['E1'] = (classes.start // BIN % 6) - 2.5
+path = root / 'classes.tsv'
+classes.loc[classes.chrom == 'chrXpat', 'E1'] = float('nan')
+classes.to_csv(path, sep='\t', index=False)
+inputs = {'map': mixed.uri, 'track': str(path)}
+p = parameters('compartment_strength', classes='sign', chroms='all')
+all_parts = job(root / 'mixed-saddle', 'saddle.py', inputs, p)
+auto = job(root / 'auto-saddle', 'saddle.py', inputs, dict(p, chroms='autosomes'))
+parts = result_table(all_parts, 'parts').set_index('part')
+assert set(parts.index) == {'autosomes', 'chrXmat', 'chrXpat'}
+assert (parts.loc[['autosomes', 'chrXmat'], 'corner_pixels'] > 0).all()
+empty = parts.loc['chrXpat']
+assert empty.corner_pixels == 0 and empty.regions_without_track == 'chrXpat'
+assert np.isnan(empty.strength_product)
+assert parts.loc['autosomes', 'strength_product'] == result_table(auto, 'strength').iloc[0].strength_product

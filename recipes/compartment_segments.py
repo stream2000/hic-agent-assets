@@ -22,7 +22,7 @@ start, end, name; an edge table has two rows per segment, its two ends, named af
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, chromosome_parts, read_job, write_result
 from _tracks import ab_class, read_class_track
 
 
@@ -128,7 +128,8 @@ def main():
     notes.append(f'centre: the middle {"part" if k % 2 else "two parts"} of {k}; edges: the first and the last part '
                  f'(two rows per segment in the edge tables)')
     facts = {'pieces': k, 'min_bins': min_bins, 'require_bounded': bounded,
-             'segments': {r['class']: r['segments'] for r in classes}, 'seconds': timer.seconds()}
+             'segments': {r['class']: r['segments'] for r in classes},
+             'chromosome_parts': chromosome_parts(track.chrom.unique()), 'seconds': timer.seconds()}
     write_result(job, tables=tables, facts=facts, notes=notes)
 
 

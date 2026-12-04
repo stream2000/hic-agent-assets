@@ -19,6 +19,7 @@ deviate:
   - 'A very shallow map sets the depth of every draw; leave it out of the draw, or report the full-depth reading with the depth ratio, and say which.'
   - 'Another target (every map to one fixed count, to match a published analysis) is map_draw with targets=; state it.'
 sources:
+  - 'Compartment depth calibration: on own-E1 in-sample strength, 27 maps drawn at a depth ratio of at least four read 1.6–9.8% higher after thinning (median 3%). A separate held-out check on the colorectal tumor map BRD3378 (GSE133928, Johnstone et al. 2020), read 1.5% and 4.5% lower at one-quarter and one-eighth depth. The compartment query reports the ratio of the two condition medians.'
   - 'Yardimci G.G. et al. 2019, Genome Biol 20:57 (match depth before comparing maps)'
   - 'Yang T. et al. 2017, Genome Res 27:1939-1949 (HiCRep: SCC depends on depth, compare at equal depth)'
   - 'Ursu O. et al. 2018, Bioinformatics 34:2701-2707 (GenomeDISCO; 3DChromatin_ReplicateQC subsamples to the lower depth)'

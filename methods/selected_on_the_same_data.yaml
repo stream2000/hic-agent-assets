@@ -8,7 +8,7 @@ says: >-
   themselves is not affected; reading at the chosen positions is.
 approach:
   - 'Held out: positions chosen on one map are read on another that took no part in the choice, a replicate of the same condition or the other half of a map split at random. The held-out columns of the measures that apply this note are that reading.'
-  - 'A neutral set: positions no single compared condition chose (the union of every condition''s calls, a track pooled over every compared condition, each sample''s own classes), or an independent reference set.'
+  - 'A neutral set: positions no single compared condition chose (the union of every condition''s calls, a track pooled over every compared condition), or an independent reference set.'
   - 'A baseline that contains a sample agrees with it by construction; compare members with outside samples one by one, leaving the sample out.'
 report: >-
   read a change at positions or classes chosen on other data (held out, union, pooled over every compared condition);

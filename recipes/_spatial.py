@@ -31,6 +31,7 @@ import numpy as np
 import pandas as pd
 
 from _hic import name_map
+from _stats import BLOCK_FEWEST, block_weights as sample_blocks
 
 DRAWS = 1000
 TAIL = 0.025
@@ -165,14 +166,10 @@ def arm_blocks(chrom, position, arms_path=None, notes=None):
 def block_weights(block, draws, seed):
     """Per draw the multiplicity of every object: the count of its block among as many blocks drawn with replacement
     as there are blocks holding objects."""
-    present = np.unique(block)
-    rng = np.random.default_rng([int(seed), 1])
-    remap = np.full(int(block.max()) + 1 if len(block) else 0, -1)
-    remap[present] = np.arange(len(present))
-    local = remap[block]
-    for _ in range(int(draws)):
-        counts = np.bincount(rng.integers(0, len(present), size=len(present)), minlength=len(present))
-        yield counts[local].astype(float)
+    present, local = np.unique(block, return_inverse=True)
+    if len(present):
+        for counts in sample_blocks(len(present), int(draws), [int(seed), 1]):
+            yield counts[local].astype(float)
 
 
 def interval(values, tail=TAIL):
@@ -277,11 +274,12 @@ def class_reading(values, track_row, track_class, rotation, block, a, b, *, draw
         out.update(_tails(z, null, 'z'))
     else:
         out.update(_tails(np.nan, np.zeros(0), 'z'))
+    out['perm_p_floor'] = shift_floor(out['perm_draws']) if out['perm_draws'] else np.nan
     if bootstrap and np.isfinite(auc):
         blk = s.sort(np.asarray(block)[ok])
         held = np.unique(blk[in_a | in_b])
         out['n_blocks'] = int(len(held))
-        if len(held) >= 2:
+        if len(held) >= BLOCK_FEWEST:
             keep = np.isin(blk, held)
             mds, aucs = [], []
             for w in block_weights(np.where(keep, blk, held[0]), draws, seed):

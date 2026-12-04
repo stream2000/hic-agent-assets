@@ -3,7 +3,8 @@ reference track more often than chance, and (with a second track) at bins whose 
 
 Inputs: track (a compartment track: an E1 table with a header, chrom/start/end/<track_column>, or a headerless BED of
 classes, chrom start end label); condition_track (optional, the same layout, the compared condition's track);
-objects (named files {name: BED}). Params: near_bp, track_column, null_draws, seed.
+objects (named files {name: BED}). Params: near_bp, track_column, null_draws, seed
+(against is read by the runtime).
 
 Classes: a numeric value is A where > 0 and B where < 0 (0 or missing: no class); a text label is A or B by its last
 letter after trailing digits are removed ('A', 'Strong B', 'A1'); any other label is no class.
@@ -26,9 +27,10 @@ Offsets per chromosome in sorted order, default_rng(seed).integers(0, bins of th
 p = min(1, 2 min(p_above, p_below)), p_above = (1 + draws at or above the observed count) / (1 + draws).
 
 Beside the null: the median distance, and per pair of sets a two-sided Fisher exact test of the at-edge (and
-at-switch) counts (scipy.stats.fisher_exact). No genome-wide share of bins is given as background: a bin has two
-junctions and a point one, so the share of bins at an edge is not the chance level of points or of segments of
-another length; the rotation keeps each object's own shape.
+at-switch) counts (scipy.stats.fisher_exact); a set nested in another (every object of it in the other, by
+coordinates) is tested against the rest of the other (comparison column), as anchor_overlap does. No genome-wide share
+of bins is given as background: a bin has two junctions and a point one, so the share of bins at an edge is not the
+chance level of points or of segments of another length. The rotation keeps each object's own shape.
 
 Outputs: objects.tsv (one row per object), sets.tsv (one row per set: the summary), pairs.tsv (set against set)."""
 import gzip
@@ -237,21 +239,38 @@ def main():
 
     pairs = []
     names = list(objects)
+    keys = {n: set(zip(objects[n].bare, objects[n].start, objects[n].end)) for n in names}
     for i, x in enumerate(names):
         for y in names[i + 1:]:
-            rx, ry = sets.set_index('set').loc[x], sets.set_index('set').loc[y]
-            for reading, n_col, at_col in [('edge', 'objects_read', 'at_edge')] + (
-                    [('switch', 'objects_read_switch', 'at_switch')] if cond else []):
-                ax, nx, ay, ny = int(rx[at_col]), int(rx[n_col]), int(ry[at_col]), int(ry[n_col])
+            # a set nested in another (all its objects in it, by coordinates) is set against the rest of it
+            if keys[x] < keys[y]:
+                first, second = x, y
+            elif keys[y] < keys[x]:
+                first, second = y, x
+            else:
+                first, second = x, None
+            for reading, n_col, at_col in [('edge', 'read', 'at_edge')] + (
+                    [('switch', 'read_switch', 'at_switch')] if cond else []):
+                if second is None:
+                    ta, tb, comparison = table[table.set == x], table[table.set == y], f'{x} vs {y}'
+                    sa, sb = x, y
+                else:
+                    tb = table[table.set == second]
+                    tb = tb[~pd.Series(list(zip(tb.chrom.map(_bare), tb.start, tb.end)), index=tb.index)
+                            .isin(keys[first])]
+                    ta, comparison = table[table.set == first], f'{first} vs the rest of {second}'
+                    sa, sb = first, second
+                ra, rb = ta[ta[n_col].astype(bool)], tb[tb[n_col].astype(bool)]
+                ax, nx, ay, ny = int(ra[at_col].sum()), len(ra), int(rb[at_col].sum()), len(rb)
                 if nx and ny:
                     odds, pv = fisher_exact([[ax, nx - ax], [ay, ny - ay]])
                 else:
                     odds, pv = np.nan, np.nan
-                pairs.append({'reading': reading, 'set_a': x, 'set_b': y, 'at_a': ax, 'read_a': nx, 'at_b': ay,
-                              'read_b': ny, 'share_a': ax / nx if nx else np.nan,
+                pairs.append({'reading': reading, 'set_a': sa, 'set_b': sb, 'comparison': comparison, 'at_a': ax,
+                              'read_a': nx, 'at_b': ay, 'read_b': ny, 'share_a': ax / nx if nx else np.nan,
                               'share_b': ay / ny if ny else np.nan, 'odds_ratio': odds, 'p_fisher': pv})
-    pairs = pd.DataFrame(pairs, columns=['reading', 'set_a', 'set_b', 'at_a', 'read_a', 'at_b', 'read_b', 'share_a',
-                                         'share_b', 'odds_ratio', 'p_fisher'])
+    pairs = pd.DataFrame(pairs, columns=['reading', 'set_a', 'set_b', 'comparison', 'at_a', 'read_a', 'at_b', 'read_b',
+                                         'share_a', 'share_b', 'odds_ratio', 'p_fisher'])
 
     table.to_csv(out / 'objects.tsv', sep='\t', index=False, float_format='%.6g')
     sets.to_csv(out / 'sets.tsv', sep='\t', index=False, float_format='%.6g')

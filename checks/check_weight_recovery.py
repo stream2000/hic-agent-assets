@@ -21,7 +21,7 @@ for case, clr in maps.items():
     before = hashlib.sha256(original.read_bytes()).hexdigest()
     result = compartment(root / case, clr, view='chrom')
     recovery = result['facts']['weight_recovery']
-    assert recovery['used'] and result_table(result, 'e1').E1.notna().any()
+    assert recovery['used'] and result_table(result, 'e1').E1_raw.notna().any()
     assert any('Rebalanced' in note for note in result['notes'])
     assert hashlib.sha256(original.read_bytes()).hexdigest() == before
     if case in ('nan', 'mcool'):

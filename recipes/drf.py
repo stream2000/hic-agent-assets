@@ -12,7 +12,9 @@ distance_min / bin + 1, nb = distance_max / bin); drf = right - left; bins withi
 and missing here. The matrices are read in blocks (rows a-2 .. b+nb+2, columns a-nb-2 .. b+2), which gives the
 whole-matrix median filter exactly (it reads 5 x 5 inputs), masked pixels included.
 
-Group segments (custardpy_differential_DRF): per bin the treated mean and its t interval (getCI, alpha `confidence`,
+Group segments (custardpy_differential_DRF), one screen per treated group: treated_samples when given, else each
+registered condition of the maps other than the reference and the controls (as the script is run once per
+perturbation); per bin the treated mean and its t interval (getCI, alpha `confidence`,
 over the treated maps' values, missing as 0 as the script fills them) and the control's; a bin is kept when the
 intervals are disjoint (or there is no control group) and |treated mean| > threshold; touching kept bins are joined;
 maxval is the signed group mean at the bin of largest |mean| over the segment's label slice (start .. end inclusive,
@@ -123,7 +125,15 @@ def main():
         raise ValueError(f'reference_sample names the map every DRF is relative to (the script\'s first sample); give '
                          f'one of {list(by)}, not {ref_label!r}')
     controls = [str(x) for x in (p.get('control_samples') or [])]
-    treated = [str(x) for x in (p.get('treated_samples') or [])] or [l for l in by if l != ref_label and l not in controls]
+    # the treated groups: the maps given (one group), else each registered condition of the other maps its own group,
+    # as the script is run once per perturbation (several perturbations averaged bin by bin say where none of them is)
+    given = [str(x) for x in (p.get('treated_samples') or [])]
+    groups = {'treated': given} if given else {}
+    if not given:
+        for l in by:
+            if l != ref_label and l not in controls:
+                groups.setdefault(str(by[l].get('group') or 'treated'), []).append(l)
+    treated = [l for members in groups.values() for l in members]
     unknown = sorted(set(controls + treated) - set(by))
     if unknown:
         raise ValueError(f'samples {unknown} are not among the maps ({list(by)})')
@@ -189,45 +199,50 @@ def main():
         edge = (np.arange(n) < nb) | (np.arange(n) >= n - nb)
         mat = pd.DataFrame({l: np.where(edge, 0.0, vals[l]) for l in vals}).T
         mat.columns = starts
-        mt = mat.loc[treated]
-        ci_t = get_ci(mt, alpha)
         if controls:
             mc = mat.loc[controls]
             ci_c = get_ci(mc, alpha)
-            disjoint = ((ci_c[0] - ci_t[1]) > 0) | ((ci_t[0] - ci_c[1]) > 0)
         else:
-            mc, ci_c, disjoint = None, (np.full(n, np.nan), np.full(n, np.nan)), np.full(n, True)
-        tmean = mt.mean().to_numpy()
-        kept = np.asarray(disjoint) & ((tmean > thre) | (tmean < -thre))
-        group_rows.append(pd.DataFrame({'chrom': chrom, 'start': bins.start, 'end': bins.end, 'treated_mean': tmean,
-                                        'treated_ci_low': np.asarray(ci_t[0]), 'treated_ci_high': np.asarray(ci_t[1]),
-                                        'control_mean': mc.mean().to_numpy() if mc is not None else np.nan,
-                                        'control_ci_low': np.asarray(ci_c[0]), 'control_ci_high': np.asarray(ci_c[1]),
-                                        'kept': kept}))
-        idx = np.flatnonzero(kept)
-        if len(idx):
-            runs, s = [], idx[0]
-            for x, y in zip(idx[:-1], idx[1:]):
-                if y != x + 1:
-                    runs.append((s, x))
-                    s = y
-            runs.append((s, idx[-1]))
-            for s, e in runs:
-                start, end = int(starts[s]), int(starts[e] + res)
-                sl = mt.loc[:, start:end].mean()      # the script's label slice (end inclusive)
-                k = int(np.argmax(np.abs(sl.to_numpy())))
-                segments.append({'chrom': chrom, 'start': start, 'end': end, 'n_bins': int(e - s + 1),
-                                 'maxval': float(sl.iloc[k]), 'maxval_abs': float(abs(sl.iloc[k]))})
+            mc, ci_c = None, (np.full(n, np.nan), np.full(n, np.nan))
+        for group, members in groups.items():
+            mt = mat.loc[members]
+            ci_t = get_ci(mt, alpha)
+            disjoint = (((ci_c[0] - ci_t[1]) > 0) | ((ci_t[0] - ci_c[1]) > 0)) if controls else np.full(n, True)
+            tmean = mt.mean().to_numpy()
+            kept = np.asarray(disjoint) & ((tmean > thre) | (tmean < -thre))
+            group_rows.append(pd.DataFrame({'group': group, 'chrom': chrom, 'start': bins.start, 'end': bins.end,
+                                            'treated_mean': tmean, 'treated_ci_low': np.asarray(ci_t[0]),
+                                            'treated_ci_high': np.asarray(ci_t[1]),
+                                            'control_mean': mc.mean().to_numpy() if mc is not None else np.nan,
+                                            'control_ci_low': np.asarray(ci_c[0]), 'control_ci_high': np.asarray(ci_c[1]),
+                                            'kept': kept}))
+            idx = np.flatnonzero(kept)
+            if len(idx):
+                runs, s = [], idx[0]
+                for x, y in zip(idx[:-1], idx[1:]):
+                    if y != x + 1:
+                        runs.append((s, x))
+                        s = y
+                runs.append((s, idx[-1]))
+                for s, e in runs:
+                    start, end = int(starts[s]), int(starts[e] + res)
+                    sl = mt.loc[:, start:end].mean()      # the script's label slice (end inclusive)
+                    k = int(np.argmax(np.abs(sl.to_numpy())))
+                    segments.append({'group': group, 'chrom': chrom, 'start': start, 'end': end, 'n_bins': int(e - s + 1),
+                                     'maxval': float(sl.iloc[k]), 'maxval_abs': float(abs(sl.iloc[k]))})
     track = pd.concat(tracks, ignore_index=True)
     track.to_csv(out / 'track.tsv', sep='\t', index=False, float_format='%.17g')
     pd.concat(group_rows, ignore_index=True).to_csv(out / 'group_bins.tsv', sep='\t', index=False, float_format='%.17g')
-    seg = pd.DataFrame(segments, columns=['chrom', 'start', 'end', 'n_bins', 'maxval', 'maxval_abs'])
+    seg = pd.DataFrame(segments, columns=['group', 'chrom', 'start', 'end', 'n_bins', 'maxval', 'maxval_abs'])
+    n_segments = seg.group.value_counts().reindex(list(groups), fill_value=0).to_dict()
+    group_of = {l: g for g, members in groups.items() for l in members}
     seg.to_csv(out / 'segments.tsv', sep='\t', index=False, float_format='%.17g')
     rows = []
     for l in controls + treated:
         t = track.loc[track['sample'].eq(l)]
         v = t.drf[t.evaluable]
         rows.append({'sample': l, 'condition': by[l].get('group', ''), 'role': 'control' if l in controls else 'treated',
+                     'group': group_of.get(l, ''), 'n_segments': n_segments[group_of[l]] if l in group_of else np.nan,
                      'reference_sample': ref_label, 'n_evaluable_bins': int(len(v)), 'mean_drf': float(v.mean()),
                      'mean_abs_drf': float(v.abs().mean()), 'sd_drf': float(v.std(ddof=1)) if len(v) > 1 else np.nan})
     pd.DataFrame(rows).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
@@ -246,23 +261,25 @@ def main():
                           'spearman': float(stats.spearmanr(both[a], both[b]).statistic) if ok else np.nan})
     pd.DataFrame(pairs, columns=['sample_a', 'sample_b', 'role_a', 'role_b', 'pair', 'n_bins', 'pearson', 'spearman']).to_csv(
         out / 'pairs.tsv', sep='\t', index=False, float_format='%.17g')
-    notes = [f'{len(seg)} segments of the treated group ({", ".join(treated)}) against '
+    notes = ['; '.join(f'{n_segments[g]} segments of {g} ({", ".join(m)})' for g, m in groups.items()) + ' against '
              + (f'the control group ({", ".join(controls)})' if controls else 'no control group (threshold only)')
              + f', each DRF relative to {ref_label}; |treated mean| > {thre} and disjoint {alpha:.0%} intervals per bin '
-             '(custardpy_differential_DRF). The intervals are per-bin screens over maps, with no correction for the '
-             'number of bins.']
+             '(custardpy_differential_DRF, one screen per treated group). The intervals are per-bin screens over maps, '
+             'with no correction for the number of bins.']
     if renamed:
         notes.append(f'{", ".join(renamed)} name the chromosomes otherwise than the reference map {ref_label} (with or '
                      'without chr, equal lengths): each was read under its own names; the tables use the reference\'s')
-    if len(treated) < 2 or (controls and len(controls) < 2):
-        notes.append('a group of one map has no interval (no standard deviation), so no bin can pass the interval '
-                     'test; give two or more maps per group')
-    facts = {'reference_sample': ref_label, 'control_samples': controls, 'treated_samples': treated, 'bin_size': res,
+    single = [g for g, m in groups.items() if len(m) < 2] + (['the control group'] if controls and len(controls) < 2 else [])
+    if single:
+        notes.append(f'{", ".join(single)}: a group of one map has no interval (no standard deviation), so no bin can '
+                     'pass the interval test; give two or more maps per group')
+    facts = {'reference_sample': ref_label, 'control_samples': controls, 'treated_groups': groups,
+             'treated_from': 'treated_samples' if given else 'the registered condition of each other map', 'bin_size': res,
              'distance_min': dmin, 'distance_max': dmax, 'median_size': size, 'threshold': thre, 'confidence': alpha,
              'weight': ('NONE (stored counts, as CustardPy reads a cooler directly)' if weight_arg(weight) is False else
                         'juicer_vc_sqrt_mult (Juicer VC_SQRT: stored counts times sqrt(juicer_vc_mult) of both bins)'
                         if weight == VC_SQRT else weight),
-             'chroms': chroms, 'n_segments': int(len(seg)), 'seconds': timer.seconds(),
+             'chroms': chroms, 'n_segments': n_segments, 'seconds': timer.seconds(),
              'tool': 'custardpy 0.9.2 DirectionalRelativeFreq (make3dmatrixRatio, getDirectionalRelativeFreq) and '
                      'custardpy_differential_DRF (getCI, getDifferentialDRFregions, addmaxval), ported to read coolers '
                      'in row blocks'}

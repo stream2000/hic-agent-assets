@@ -2,20 +2,21 @@ name: subcompartment_states
 title: Subcompartment classes from trans contact profiles (Gaussian HMM, Rao et al. 2014)
 keywords: [compartments]
 question: 'Which subcompartment class each bin falls in, by clustering the bins'' trans contact profiles, each class on the A or B side.'
-not_for: 'Class profiles (subcompartment_profile) or E1 quartile classes (compartment_quartile_classes). Other clusterings of trans profiles (k-means, SLICE, Calder) are not in the library and can draw other classes.'
+not_for: 'Class profiles (subcompartment_profile), E1 quartile classes (compartment_quartile_classes), or subcompartments of a map shallower than Rao 2014''s: the method needs a deep trans map. Other methods are not in the library and can draw other classes: the ENCODE Hi-C pipeline runs SLICE by default, nf-core/hic and CustardPy point to Calder (cis contacts only, usable on shallower maps).'
 says: >-
   Subcompartments: the genome's bins clustered by their balanced trans contact profiles with a Gaussian HMM (odd
   autosomes fitted on their contacts with even autosomes and the reverse, the two fits' classes paired by contacts),
   giving joint classes C1..Ck; each class gets an A or B side from the sample's E1 when given, and a name only from
-  a labelled reference partition. A sweep fits 2-14 states for AIC and BIC. bins.tsv is a class track for
+  a labelled reference partition. It reproduces Rao 2014's method and needs a trans depth like theirs: the classes are
+  those this method draws on these data, not classes any method would draw. bins.tsv is a class track for
   signal_by_class and expression_by_compartment (classes=labels).
 read_first:
-  - 'The number of states is a choice: 5 was chosen by inspection for one deeply sequenced cell line, and AIC/BIC usually keep falling up to 14 on a deep map. Set n_states for the question and read the sweep and mutual_best_pairs with it.'
-  - 'Classes are clusters, not named states; read their marks (signal_by_class, interval_class_overlap) before naming them, and sparse trans rows get no class (retention.tsv).'
+  - 'k = 5 is Rao 2014''s: they ruled out k = 2 by AIC and BIC and took five by the structure of the classes; no paper sets k by a criterion. Read mutual_best_pairs: a k whose odd and even classes pair one to one draws classes both fits agree on (the rule PMC7164681 used to settle k); for another k, call again with n_states.'
+  - 'Classes are clusters, not named states; read their marks (signal_by_class, interval_class_overlap) before naming them. Sparse trans rows get no class, and they are not random: on a map shallower than the paper''s the late-replicating, lamina-associated classes (B2, B3) lose most bins first (fraction_retained_odd/even every call; per chromosome retention.tsv).'
 readings:
   main: {column: bins_classified, table: summary, answers: 'bins that got a class: the classes and every profile of them describe these bins only'}
   beside:
-    - {column: fraction_retained, table: summary, answers: 'share of the chosen bins kept after the missing-contact cutoff (per chromosome in retention.tsv; gene-poor and small chromosomes lose most)'}
+    - {column: fraction_retained, table: summary, answers: 'share of the chosen bins kept after the missing-contact cutoff, fraction_retained_odd and fraction_retained_even per fit beside it (per chromosome in retention.tsv; gene-poor, late-replicating and small chromosomes lose most). Rao 2014''s own input kept about 0.90 under this rule; no line is drawn'}
     - {column: mutual_best_pairs, table: summary, answers: 'odd-even class pairs that are each other''s best match: how stable the joint classes are (matching.tsv)'}
     - {column: classes_on_A, table: summary, answers: 'classes on the A side of the sample''s E1 (classes_on_B the B side; per class in classes.tsv)'}
 per: sample
@@ -26,13 +27,12 @@ outputs:
   bins: {file: bins.tsv, columns: {class: joint class label (C1..Ck; S1..Sk for a single fit), fit: odd / even / focal, hmm_index: the fit's own state index, E1: the sample's E1 when given}}
   classes: {file: classes.tsv, columns: {class: label, n_bins: bins, mean_e1: mean E1 of its bins, e1_correlation: Spearman rho of E1 with membership, side: A / B / blank, side_status: agree / disagree / no_e1, name: reference name of greatest Jaccard overlap (only with reference), jaccard: its score, runner_up: the next name}}
   segments: {file: segments.tsv, columns: {class: label, n_bins: merged adjacent bins of one class}}
-  summary: {file: summary.tsv, columns: {classes_without_mutual_best: 'n_states minus mutual_best_pairs: joint classes whose odd and even classes are not each other''s best match'}}
+  summary: {file: summary.tsv, columns: {classes_without_mutual_best: 'n_states minus mutual_best_pairs: joint classes whose odd and even classes are not each other''s best match', 'fraction_retained_odd/fraction_retained_even': 'bins kept by each fit (fraction_retained_focal for a single_chromosome fit)'}}
   states: {file: states.tsv, columns: {n_bins: bins per class and fit, mean_e1: per fit}}
-  fits: {file: fits.tsv, columns: {log_likelihood: final, aic: AIC, bic: BIC, selected: the restart kept at the requested k, reported: the fit standing for its k, converged: reached tol, n_bins_retained: rows left after the masks}}
+  fits: {file: fits.tsv, columns: {log_likelihood: final, selected: the restart kept, converged: reached tol, n_bins_retained: rows left after the masks}}
   matching: {file: matching.tsv, columns: {mean_zscored_log_contact: mean odd-row z-scored log contact of odd class x even class, assigned: the one-to-one pair, row_max/column_max: the pair is also that side's best, status: agree (mutual best) / disagree}}
-  model_choice: {file: model_choice.tsv, columns: {k_min: k with the lowest criterion over the reported fits, status: interior_minimum / still_falling_at_k_hi / still_falling_at_k_lo / no_sweep}}
   retention: {file: retention.tsv, columns: {fraction_retained: 'per chromosome and fit, the bins kept after the missing-contact cutoff'}}
-summary: {table: summary, columns: [n_states, bins_classified, classes_on_A, classes_on_B, mutual_best_pairs, classes_without_mutual_best, fraction_retained, bic_k_min, bic_status]}
+summary: {table: summary, columns: [n_states, bins_classified, classes_on_A, classes_on_B, mutual_best_pairs, classes_without_mutual_best, fraction_retained, fraction_retained_odd, fraction_retained_even]}
 problems:
   - kind: validity
     when: 'classes_without_mutual_best > 0'
@@ -40,7 +40,7 @@ problems:
     count: classes_without_mutual_best
     facts: [n_states, mutual_best_pairs]
     means: 'the odd-chromosome and even-chromosome fits are separate models, and these joint classes pair an odd class with an even class that are not each other''s best match by contacts (matching.tsv), so their membership and profiles depend on the fit; another k or another way of clustering the same profiles (k-means, SLICE) can draw them differently.'
-    action: 'matching.tsv gives each joint class and whether its odd and even classes are each other''s best match; model_choice.tsv the fit under other n_states; give each class''s marks with that and say which classes are unpaired'
+    action: 'matching.tsv gives each joint class and whether its odd and even classes are each other''s best match; give each class''s marks with that and say which classes are unpaired (another n_states is another call, read by its mutual_best_pairs)'
 cost: {cores: 16, minutes_per_sample_100kb: 15}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'Rao et al. 2014 Extended Experimental Procedures V.a.2 (100 kb)'}
@@ -56,9 +56,9 @@ parameters:
     default: 0.3
     type: float
     level: convention
-    source: 'Rao 2014 V.a.2: rows and columns with more than 30% of their entries zero or undefined are removed'
+    source: 'Rao 2014 V.a.2: rows and columns with more than 30% of their entries zero or undefined are removed. Measured on the weighted columns only (library, by mechanism: a column the balancing masked, a centromere or gap, is no bin without contacts); the paper does not say. On Rao''s own input (GM12878, MAPQ>0) this keeps 0.90 of the bins and 98.0 % of the bins Rao labelled (92.5 % counting unweighted columns as missing): support, not proof'
     alternatives: {'0.5': 'with row_scope single_chromosome (Rao 2014 V.a.4)'}
-    decision: 'Which bins get a class. Rao 2014 drops trans rows with more than 30% of their entries zero or undefined, which on a map shallower than theirs can drop a large share of the genome (fraction_retained; gene-poor and small chromosomes first), and the classes, their sizes and the class contrasts of the profiles are then of the bins kept. A looser cutoff (0.5, the paper''s single-chromosome value) keeps more sparse rows at the cost of noisier profiles; when fraction_retained is low, give the classes at the cutoff used and say how a looser one changes the contrast the question asks for.'
+    decision: 'Which bins get a class. The cutoff is a depth threshold: the share of zero cells in a row follows the trans contacts per cell, so on a map shallower than the paper''s it drops many rows, and not at random: the late-replicating, lamina-associated classes (B2, B3) first, while the classes a question asks about are often those. fraction_retained_odd/even says what was kept; the classes and every profile contrast are of the bins kept. 0.3 reproduces the paper; 0.5 (the paper''s single-chromosome value) keeps more sparse rows; with fewer kept, give the classes at the cutoff used and say which side lost bins. A map from which no row passes is too shallow for this method (the error gives the contacts per cell).'
   weight:
     default: weight
     type: str
@@ -69,16 +69,9 @@ parameters:
     default: 5
     type: int
     level: convention
-    source: 'Rao 2014 V.a.2: five states, chosen after inspecting 2-14 by AIC and BIC'
-    decision: 'How many classes. Five is the paper''s choice by inspection for one deep cell line, not a criterion minimum: AIC and BIC usually keep falling up to 14 (model_choice.tsv, bic_k_min), so another k is as defensible and splits or merges classes. Keep 5 to compare with the paper''s classes; with another k, say which k the classes come from and read the sweep beside it.'
+    source: 'Rao 2014 V.a.2: AIC and BIC ruled out k = 2, five chosen by the structure of the classes'
+    decision: 'How many classes. Rao 2014 used AIC and BIC to rule out two states, then chose five from the class structure. PMC7164681 checks whether the odd and even fits pair one to one. Keep 5 to compare with the paper''s classes; for another k call with n_states and compare the calls by mutual_best_pairs, saying which k the classes come from.'
   seeds: {default: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], type: list, level: convention, source: 'gap-fill reference: ten restarts, the greatest final log likelihood kept (Rao 2014 states no seeds)'}
-  sweep:
-    default: true
-    type: bool
-    level: convention
-    source: 'Rao 2014 V.a.2 compared 2-14 states by AIC and BIC; one restart (lowest seed) per other k, the requested k stays the result'
-    alternatives: {'false': 'only the requested k (about 40% of the time)'}
-  sweep_states: {default: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], type: list, level: locked, source: 'Rao 2014 V.a.2'}
   floor_fraction: {default: 0.5, type: float, level: locked, source: 'gap-fill reference: zeros left after the masks are floored at half the smallest positive value before the log (Rao 2014 does not say)'}
   zscore_ddof: {default: 0, type: int, level: locked, source: 'gap-fill reference: population z-score per row (scipy zscore default)'}
   covariance_type: {default: diag, type: str, level: locked, source: 'Rao 2014 V.a.2 diagonal Gaussian HMM'}
@@ -88,7 +81,7 @@ limits:
   - The classes are clusters of contact profiles; their names (A1, A2, B1 ...) are not given by the fit. Read their marks with signal_by_class and interval_class_overlap, or give a reference partition.
   - The odd and even fits are separate models; a joint class is a pair of their classes matched by contacts, and matching.tsv says whether each pair is mutual best.
   - Bins on sparse trans rows (above missing_cutoff) get no class; retention.tsv gives the share kept per chromosome (gene-poor and small chromosomes lose most).
-  - AIC and BIC usually keep falling up to k=14 on a deep map; they do not choose k by themselves (Rao 2014 chose five by inspection).
+  - 'The method is Rao 2014''s and needs a trans depth like theirs (GM12878, 4.9 billion contacts); no paper calls Rao-style subcompartments on 1-2 Mb bins. Shallower maps have no subcompartment measure in the library (Calder, in the custardpy image, is the candidate).'
 sources:
   - Rao S.S.P. et al. 2014, Cell 159:1665-1680, Extended Experimental Procedures V.a
   - hmmlearn 0.2.2 GaussianHMM

@@ -26,11 +26,10 @@ track = result_table(result, 'e1')
 assert 'genes' in track
 for region in result['facts']['regions']:
     assert region['start'] == 0 and region['end'] == N * BIN
-    assert set(region['gene_rhos']) == {'E1', 'E2', 'E3'}
-    rhos = {k: v for k, v in region['gene_rhos'].items() if v is not None}
-    assert region['best_gene_vector'] == max(rhos, key=lambda k: abs(rhos[k]))
+    rhos = {k: v for k, v in region['track_rhos']['gene'].items() if v is not None}
+    assert region['track_best']['gene'] == max(rhos, key=lambda k: abs(rhos[k]))
     part = track.loc[track.chrom.eq(region['chrom'])]
-    rho = region['gene_rhos']['E1']
+    rho = region['track_rhos']['gene']['E1']
     assert np.isclose(spearmanr(part.genes, part.E1_raw).statistic, rho)
     assert spearmanr(part.genes, np.sign(rho) * part.E1_raw).statistic > 0
 
@@ -39,30 +38,25 @@ regions = {r['region']: r for r in result['facts']['regions']}
 assert set(axes.index) == set(regions)
 for name, region in regions.items():
     row = axes.loc[name]
-    assert row.chosen == region['chosen'] and row.best_gene_vector == region['best_gene_vector']
+    assert row.chosen == region['chosen'] and row.best_gene_vector == region['track_best']['gene']
     for v in ('E1', 'E2', 'E3'):
-        for kind, got, signed in (('gene', region['gene_rhos'][v], True), ('gc', region['rhos'][v], False)):
+        for kind, got, signed in (('gene', region['track_rhos']['gene'][v], True), ('gc', region['rhos'][v], False)):
             want = row[f'{kind}_rho_{v}'] if signed else abs(row[f'gc_rho_{v}'])   # region rhos for GC are |rho|
             assert (got is None and np.isnan(want)) or np.isclose(want, got), (name, kind, v)
-off = [n for n, r in regions.items() if r['chosen'] and r['best_gene_vector'] != r['chosen']]
-assert result_table(result, 'summary').regions_off_gene_axis.iloc[0] == len(off)
-assert ('regions_where_another_vector_follows_genes_better' in result['facts']) and \
-    sorted(result['facts']['regions_where_another_vector_follows_genes_better']) == sorted(off)
 
 facts = result['facts']
 assert facts['orientation_check_track'] == 'genes per bin (TSS)'
 for region in regions.values():
-    assert np.isclose(region['check_rho'], region['gene_rhos'][region['chosen']])
+    assert np.isclose(region['check_rho'], region['track_rhos']['gene'][region['chosen']])
 want = sorted(n for n, r in regions.items() if r['check_rho'] < 0)
 assert want and sorted(facts['regions_opposite_sign_on_check_track']) == want     # genes on the B bins of the toy
 assert result_table(result, 'summary').regions_opposite_on_check_track.iloc[0] == len(want)
 assert any('runs the other way' in n for n in result['notes'])
 
 plain = compartment(root / 'gc-only', clr, {'gc': gc}, view='chrom', axis='E1')
-assert all('gene_rhos' not in r for r in plain['facts']['regions'])
+assert all('gene' not in r['track_rhos'] for r in plain['facts']['regions'])
 assert result_table(plain, 'e1').E1.equals(track.E1)
 assert not any(c.startswith('gene_rho') or c == 'best_gene_vector' for c in result_table(plain, 'axes'))
-assert 'regions_where_another_vector_follows_genes_better' not in plain['facts']
 assert plain['facts']['orientation_check_track'] is None and 'cannot fail' in plain['facts']['orientation_check']
 assert 'regions_opposite_sign_on_check_track' not in plain['facts']
 assert any('cannot fail' in n for n in plain['notes'])

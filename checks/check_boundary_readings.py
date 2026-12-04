@@ -66,6 +66,16 @@ assert np.isclose(summary.loc['A2', 'held_out_median_flank_level'], 0.0)
 assert np.isclose(summary.loc['B1', 'held_out_median_local_depth'],
                   summary.loc['B1', 'held_out_median_depth'] + summary.loc['B1', 'held_out_median_flank_level'])
 assert (summary.background_median_local_depth >= 0).all() and np.isfinite(summary.background_median_depth).all()
+# a fixed set whose table names the chromosome bare ('1') read on tracks that call it chr1: the same positions, the
+# same depths (one chromosome name map, _hic.name_map), never a silent miss
+for name, chrom in (('chr', 'chr1'), ('bare', '1')):
+    path = root / f'fixed-{name}.tsv'
+    pd.DataFrame({'chrom': chrom, 'start': [20 * BIN, 40 * BIN], 'end': [21 * BIN, 41 * BIN]}).to_csv(path, sep='\t', index=False)
+    fixed = job(root / f'depth-fixed-{name}', 'boundary_depth.py', {'tracks': tracks, 'boundaries': str(path)},
+                parameters('boundary_insulation_change', window=W * BIN, reference_condition='A'))
+    got = result_table(fixed, 'summary').set_index('sample')
+    assert np.isclose(got.loc['B1', 'median_depth'], 0.5) and np.isclose(got.loc['A1', 'median_local_depth'], 0.8), got
+    assert np.isclose(got.loc['B1', 'median_local_depth'], 1.0), got
 # a second window (tracks_beside, made by the core at window_beside): B's dips are deeper there
 b2 = np.zeros(n)
 b2[[20, 40]] = -2.0

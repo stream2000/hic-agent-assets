@@ -5,54 +5,54 @@ question: 'How A/B compartments differ between two conditions end to end: which 
 not_for: 'One of the two questions alone (compartment_switching, compartment_segregation: fewer steps), subcompartments (subcompartment_profile), expression and marks by class (expression_by_compartment, signal_by_class), or whether a change sits in segment centres or at their edges (compartment_segment_change).'
 says: >-
   Runs compartment_switching and compartment_segregation on one setup and gives one decision page of both (the
-  switching section, then the segregation section, one A/B axis fork, one parts section), with both parts' steps,
-  problems and per-sample values. The steps both run (E1 on both axes, the reference baseline, the concordance) are one
+  switching section, then the segregation section, one line of the regions whose compared axes are different
+  structures, one parts section), with both parts' steps,
+  problems and per-sample values. The steps both run (E1, the reference baseline, the concordance) are one
   job each. Each part's readings,
   forks and limits are on its own page (hic describe compartment_switching --detail, compartment_segregation --detail).
 read_first:
   - 'This call is the two queries in one: the switching section answers which bins switch; the segregation section how strongly A and B segregate. When the question is one of the two, call that query: fewer steps, and its page holds its readings.'
-  - 'The A/B axis is one fork for both parts (switching and own-class strength on E1 and on the other axis, each branch with its conclusion, with the r of the compared maps where they take different vectors): a validity problem of E1 and open where the other axis compares the more alike vectors in every map; settled on E1 with the reason where E1 does and the conclusion moves; agree where it does not move.'
+  - 'Where the axes of two compared maps are different structures in a region (their r squared under 0.5 while one map''s axis follows another leading vector of the other map with r squared over 0.5; e1_concordance), the region is left out of every count, and the page names it once for both parts with the bins it took out. No second axis is run: whether each map''s own axis is a checkerboard is compartment_eigenvector''s problem (regions whose axis is not a checkerboard).'
 answers:
   - how do A and B compartments differ between two conditions
   - how do cell lines compare with tissue compartments
 methods: [replicates_are_the_unit, selected_on_the_same_data]
 code: compartment_comparison.py
 steps:
-  - the steps both share once (compartment_eigenvector on E1 and the other axis, compartment_baseline, compartment_split_half, e1_concordance on both axes)
-  - compartment_switching's own (compartment_profiles, compare)
+  - the steps both share once (compartment_eigenvector, compartment_baseline, compartment_split_half, e1_concordance)
+  - compartment_switching's own (compartment_profiles, e1_concordance label_exchange)
   - compartment_segregation's own (compartment_baseline, ab_contact_ratio, compartment_strength, class_contact_change, compare)
+  - compartment_split_half at 250 kb for compared samples with a registered coarse layer and a fine H interval that includes 1 or is unavailable
 parameters:
   reference: {default: null, level: question, source: the reference condition (for instance normal tissue); its mean E1 is the baseline}
   condition: {default: null, level: question, source: the condition compared with the reference}
   others: {default: all, level: question, source: 'other conditions, each placed against the reference on its own (all = every other registered condition; [] = none); no order between them'}
   samples: {default: all, level: question, source: 'all = every sample of the conditions with a map; or a list of sample names'}
-  resolution: {default: 100000, level: question, source: 'the common compartment layer (cooltools eigs_cis tutorial and most compartment analyses use 100 kb)', alternatives: {250000: 'when maps are shallow and 100 kb E1 is noisy (many mixed bins between replicates)', 50000: 'when maps are deep and the question is about small compartment domains'}}
+  resolution: {default: 100000, level: question, source: 'as compartment_eigenvector (100 kb)', alternatives: {250000: 'the coarse companion to finer-layer held-out H when its interval includes 1 or is unavailable, on samples with 250 kb registered', 50000: 'when maps are deep and the question is about small compartment domains'}}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
   profile_chrom: {default: first, level: question, source: 'display only: first = the first chosen chromosome; name the one a question asks for'}
   contact_chrom: {default: first, level: question, source: 'display only: the chromosome of the contact-change figure (the numbers cover every chosen chromosome)'}
-  genes: {default: null, level: question, source: 'optional: a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand. With it the other A/B axis is gene density (axis=genes), else GC (axis=gc); E1 and every default reading unchanged'}
+  genes: {default: null, level: question, source: 'optional: a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand. With it compartment_eigenvector reports each leading vector''s Spearman rho with gene density (an anchor fact of the axis); E1 and every reading unchanged unless orientation=gene_density'}
+  orientation: {default: gc, choices: [gc, gene_density], level: convention, source: 'as compartment_eigenvector: the track that signs E1 (A positive) in every step that decomposes a map (compartment_eigenvector, compartment_baseline, compartment_split_half); gene_density needs genes= and suits a map whose GC does not sign it (the e1 problem regions_unoriented, or GC weak on the species)'}
   split_half:
     default: auto
-    choices: [auto, all, none]
+    choices: [auto, none]
     level: convention
-    source: 'auto = split every sample of a compared condition with one unit, whose reproducibility no replicate gives (reads halved at random, the pseudoreplicate of Landt et al. 2012; compartment_split_half); all = every compared sample; none = off. Adds steps only when a condition has one unit'
-    alternatives: {all: 'when replicates exist but each map''s own sign noise is wanted beside them, e.g. to see whether one shallow library drives the switches; also splits maps of conditions with several units (2-3 min per map at 100 kb, up to about 13 when a half''s ICE converges slowly)', none: 'when the call is a quick look or the conditions have one map each and the within-map noise is not needed; the switch counts and strengths then carry no split-half reading'}
+    source: 'as compartment_segregation (auto splits every compared sample: the strength reads own E1)'
+    alternatives: {none: 'when the call is a quick look; the switch counts and strengths then carry no split-half reading'}
   class_set:
     default: both
-    choices: [both, own, pooled]
+    choices: [both, own, pooled, reference]
     level: question
-    source: 'which strength row is the main reading of this call: both = each map''s own E1 classes and the pooled-map classes, one main row each (own first); own or pooled = that row is the main reading and the other follows it as the other question''s row. Every value is computed and printed either way, and the class set and statistic fork gives every class set whatever this says'
-    alternatives: {own: 'the question asks how strongly each map segregates on its own compartment layout (a map''s own A and B, wherever they lie), as when layouts are compared between cell types', pooled: 'the question asks whether the same regions segregate more or less between the conditions, and whether every pair or patient does (one class set fixed for every sample, as a paper that reads every sample on fixed classes)'}
-    decision: 'The class set is set by the question, not by the data: pooled-map classes (one set for every sample, chosen by no condition) answer whether the same regions segregate more or less and whether every pair or patient does; each map''s own E1 answers how strongly each map segregates on its own layout, and mixes a change of the classes into the strength where compartments move (one pair can then read up on its own classes, about level on the pooled-map classes and down on the reference classes). The reference classes favour the reference. Where the question does not say, or the class sets reach other conclusions (the class set fork), give both.'
+    decision: 'The class set is set by the question, not by the data: each map''s own E1 answers how strongly each map segregates on its own layout, and mixes a change of the classes into the strength where compartments move; the reference classes answer how much of the reference layout is left in the compared condition, where a low reading on a layout unlike the reference is the signal (the reference samples'' own selection is a small part of it); pooled-map classes (both conditions drawn to equal cis contacts) answer whether the same regions segregate more or less, as the library''s sensitivity reading (no paper reads strength on a pooled map). One pair can read up on its own classes, about level on the pooled-map classes and down on the reference classes. Where the question does not say, or the class sets reach other conclusions (the class set fork), give each.'
   regions: {default: null, level: question, source: 'optional: a BED (chrom, start, end, name optional) of intervals the question names (a read-through region, a locus set): e1_concordance reads the condition-mean switching and its direction inside them, outside them and over the genome, and per interval (scoped_switching.tsv, by_interval.tsv)'}
   min_delta: {default: null, level: question, source: 'optional: count only the bins whose condition-mean E1 moves by at least this much (e1_concordance min_delta): a switch read beyond the sign noise of bins near 0, inside and outside regions='}
   depth_draws:
-    default: auto
-    choices: [auto, 0, 1]
+    default: 0
+    choices: [0, 1]
     level: convention
-    source: 'auto = 1 when the compared maps differ in cis contacts by 4x or more (_compartments.DEPTH_DRAW_RATIO), else 0: the own-class strength redone on every map drawn to the lowest depth (hicrun depth_draws; its E1 redone on the drawn map). A split half, which the library reads as a usable map, is 2x shallower; at 107x the own-class strength read +32 % at full depth and -4 % at equal depth'
-    alternatives: {1: 'draw at any depth difference', 0: 'never draw (the full-depth row alone)'}
-    decision: 'Saddle strength rises with depth, so maps of very different depth compare depth as well as segregation; from 4x on the call reads both rows, and the full-depth row minus the equal-depth row is what depth alone gives.'
+    source: 'fixed classes use full depth. Own-E1 corners can follow sample noise, especially on shallow maps (methods/depth_dependent_readings).'
+    alternatives: {1: 'draw the compared maps to the lowest cis depth per chromosome and recalculate only their own-E1 strength beside full depth (Abramo et al. 2019).'}
   strata: {default: auto, level: convention, source: 'registry cohort/batch/series when the samples span several; none to pool'}
 limits:
   - The limits of compartment_switching and compartment_segregation (on their pages).

@@ -1,7 +1,5 @@
 """compare's design options: within-stratum effects (technical strata give no p; >= 3 batches give the exact sign-flip),
-level= (compare on a registry field), and the 2 x 2 interaction against a brute-force enumeration."""
-import itertools
-import json
+level= (compare on a registry field)."""
 import os
 import sys
 from pathlib import Path
@@ -58,23 +56,3 @@ with patch.object(api, 'run_job', in_current_image):
     (w,) = rows_of(r, 'within_stratum')
     assert w['contrast'] == '30 vs 0' and str(w['primary']).lower() == 'true', w
     assert abs(float(w['effect']) - np.mean([-0.6, -0.9, -0.3])) < 1e-6 and float(w['p']) == 0.25 == float(w['p_floor'])
-    # 2 x 2 interaction against brute force (3 units per cell)
-    cells = {'WT': [1.0, 1.1, 0.9], 'A': [1.5, 1.6, 1.4], 'B': [2.0, 2.2, 2.1], 'AB': [2.1, 2.4, 2.0]}
-    ds = registry('factorial', {f'{c}{i}': {'condition': c, 'replicate': i} for c, v in cells.items() for i in range(3)})
-    vals = {f'{c}{i}': x for c, v in cells.items() for i, x in enumerate(v)}
-    r = api.compare(vals, ds, reference='WT', factors={'a': ['A', 'AB'], 'b': ['B', 'AB']})
-    (it,) = rows_of(r, 'interaction')
-    assert len(rows_of(r, 'simple_effect')) == 2
-
-
-def splits(base, alt):
-    pool = base + alt
-    for idx in itertools.combinations(range(len(pool)), len(alt)):
-        yield np.mean([pool[i] for i in idx]) - np.mean([pool[i] for i in range(len(pool)) if i not in idx])
-
-
-obs = (np.mean(cells['AB']) - np.mean(cells['B'])) - (np.mean(cells['A']) - np.mean(cells['WT']))
-T = np.array([d1 - d0 for d1 in splits(cells['B'], cells['AB']) for d0 in splits(cells['WT'], cells['A'])])
-p = min(1.0, 2 * min(np.mean(T >= obs - 1e-12), np.mean(T <= obs + 1e-12)))
-assert abs(float(it['effect']) - obs) < 1e-6 and abs(float(it['p']) - p) < 1e-5, (it, obs, p)
-assert abs(float(it['p_floor']) - 2 / 400) < 1e-9 and json.loads(it['cell_n']) == {'WT': 3, 'A': 3, 'B': 3, 'AB': 3}

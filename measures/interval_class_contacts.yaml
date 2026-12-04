@@ -12,7 +12,7 @@ says: >-
   chromosome (runs kept), with an empirical two-sided p. It says whether heterochromatic regions cluster with each
   other, within chromosomes and between them.
 readings:
-  main: {column: enrichment, table: enrichment, answers: 'within-class contacts over contacts with bins in no class (mean O/E), genome-wide: how much more the class contacts itself than it contacts the rest of the genome'}
+  main: {column: enrichment, table: enrichment, answers: 'within-class contacts over contacts with bins in no class (mean O/E), genome-wide: how much more the class contacts itself than it contacts the rest of the genome. For classes fitted on trans contacts (subcompartment_states) trans reads only the chromosome pairs the fit did not read (odd x odd, even x even and X pairs for the odd and even fits; none with the focal chromosome for a single-chromosome fit): on the pairs it read a class contacts itself by construction, a check that cannot fail'}
   beside:
     - {column: within_oe, table: enrichment, answers: 'the numerator: mean O/E between bins of the class, against the expected of their distance (cis) or of their chromosome pair (trans): whether the class contacts itself more than the map''s average contacts there, whatever its contacts with the rest'}
     - {column: with_other_oe, table: enrichment, answers: 'the denominator: mean O/E between bins of the class and bins in no class. Between maps, enrichment can change because this one changes while within_oe does not (the class contacts the rest less, not itself more): when maps are compared, read the change of enrichment with the changes of within_oe and with_other_oe, and say which one a claim of a change uses'}
@@ -33,7 +33,7 @@ read_first:
 per: sample
 recipe: interval_class_contacts.py
 image: custardpy-3.6.1
-inputs: {map: the sample's contact map at resolution, classes: "named files {class name: BED}, the same intervals for every sample", mask: 'optional, by content: the masked_bins.tsv of common_mask over the maps of the comparison, at the same resolution; the class sums are read again with those bins left out too'}
+inputs: {map: the sample's contact map at resolution, classes: "named files {class name: BED}, the same intervals for every sample; or classes fitted on the map (a subcompartment_states result as one named file: its bins table, each bin's class and the fit that chose it), whose trans readings then leave out the chromosome pairs the fit read", mask: 'optional, by content: the masked_bins.tsv of common_mask over the maps of the comparison, at the same resolution; the class sums are read again with those bins left out too'}
 references: [arms]
 outputs:
   enrichment:
@@ -67,8 +67,8 @@ parameters:
   weight: {default: weight, type: str, level: convention, source: stored ICE weights (cooltools saddle clr_weight_name default),
     alternatives: {NONE: 'the stored values as they are: a map normalized upstream, or raw counts'}}
   ignore_diags: {default: null, type: int_or_null, level: convention, source: 'null = the ignore_diags the map was balanced with (2 with weight NONE, cooler balance default); also the saddle min_diag, as compartment_strength'}
-  view: {default: arms, choices: [arms, chrom], level: convention, source: 'cis O/E per arm as the cooltools saddle tutorial; whole chromosomes when the assembly has no arms table',
-    alternatives: {chrom: 'whole chromosomes'}}
+  view: {default: chrom, choices: [chrom, arms], level: convention, source: 'cis O/E per whole chromosome, as FAN-C and compartment_strength',
+    alternatives: {arms: 'per chromosome arm, as in the cooltools saddle tutorial'}}
   ends_bp: {default: null, type: int_or_null, level: question, source: 'no chromosome-end class unless asked; a value adds a class chromosome_end of that many bases at both ends of every chosen chromosome',
     decision: 'Narrow end windows read the ends themselves; wide ones reach into the arms and move bins of other classes into the overlap class. Say which width a claim uses.'}
   away_from: {default: null, type: list, level: question, source: 'classes (by name, e.g. the centromere class) that enrichment_interior keeps away from, with the chromosome ends; null = the ends only'}
