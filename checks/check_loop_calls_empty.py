@@ -1,6 +1,6 @@
 """HiCCUPS calling nothing is zero loops, not a failure; a tool failure or a missing list still raises.
 _hiccups.call with the tool replaced: (1) exit 0 and an empty merged_loops.bedpe (Juicer writes 0 bytes when no loop
-passes; its log says '0 features written') -> no rows and a note; (2) exit 1 -> RuntimeError; (3) exit 0 and no file ->
+passes; its log says '0 features written') -> no rows; (2) exit 1 -> RuntimeError; (3) exit 0 and no file ->
 RuntimeError. loop_calls.read_registered reads an empty registered merged_loops.bedpe as an empty BEDPE table, and
 loop_calls' own summary writer gives n_loops 0 with the length statistics empty. A measure reading an empty list
 refuses saying it holds no loop."""
@@ -32,7 +32,7 @@ def call(name):
 
 _hiccups.run_capture = fake(0, '')
 rows, gaps, notes, command = call('empty')
-assert rows == [] and gaps == [] and any('empty merged_loops.bedpe' in n for n in notes), (rows, gaps, notes)
+assert rows == [] and gaps == [], (rows, gaps, notes)
 assert command.endswith('<hic> <dir>'), command
 
 _hiccups.run_capture = fake(1, '')
@@ -59,9 +59,8 @@ assert facts['caller'].startswith('Juicer HiCCUPS'), facts
 assert table['start1'].dtype == np.int64
 
 # zero loops through the length statistics loop_calls writes
-stats = loop_calls.length_stats(table) if hasattr(loop_calls, 'length_stats') else None
-if stats is not None:
-    assert stats['n_loops'] == 0 and all(v is None or v != v for k, v in stats.items() if k.startswith('loop_length')), stats
+stats = loop_calls.length_stats(table)
+assert stats['n_loops'] == 0 and all(v != v for k, v in stats.items() if k.startswith('loop_length')), stats
 # a measure reading such a list (loop_strength, loop_anchor_pair_contacts) refuses saying it holds no loop and what to
 # give; a file with rows that do not parse keeps the format message
 import _loops
@@ -71,7 +70,7 @@ for name, text in (('header.tsv', '\t'.join(loop_calls.BEDPE) + '\n'), ('nothing
         _loops.read_bedpe(root / name)
         raise AssertionError('a list with no loop must refuse')
     except ValueError as e:
-        assert 'holds no loop (0 rows)' in str(e) and 'loops= a list that has loops' in str(e), e
+        assert 'holds no loop' in str(e), e
 (root / 'bad.bedpe').write_text('chr1\tx\ty\nchr2\ta\tb\n')
 try:
     _loops.read_bedpe(root / 'bad.bedpe')

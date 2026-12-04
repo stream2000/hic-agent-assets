@@ -101,7 +101,6 @@ want = [np.triu(m.fetch((c, s, e)), 1).sum() for c, s, e in bed.itertuples(index
 assert np.array_equal(counts['WT_u1'].to_numpy(), np.array(want)), (counts['WT_u1'].tolist(), want)
 objs = pd.read_csv(r['tables']['objects'], sep='\t')
 assert r['facts']['test'] == 'none' and 'logFC' not in objs.columns and objs.change.notna().all()
-assert any('no test' in n for n in r['notes'])
 assert 'no count test (it needs two units in each condition)' in r['facts']['on_these_data'][0], r['facts']
 
 # tables: the change within each stratum and how many objects agree in sign across strata

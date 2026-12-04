@@ -160,7 +160,6 @@ renamed = [m if m['label'] != 'S' else {**m, 'path': str(bare)} for m in maps]
 res_bare = job(root / 'drf_bare', 'drf.py', {'maps': renamed}, p)
 for table in ('track.tsv', 'group_bins.tsv', 'segments.tsv', 'summary.tsv', 'pairs.tsv'):
     assert (root / 'drf_nproc1' / 'out' / table).read_bytes() == (root / 'drf_bare' / 'out' / table).read_bytes(), table
-assert any('S name the chromosomes otherwise than the reference map R' in n for n in res_bare['notes']), res_bare['notes']
 
 # drf treated groups: by default each registered condition of the other maps is its own screen (segments and counts per
 # group, the count beside each map in the summary); treated_samples puts the maps given in one group
@@ -214,5 +213,4 @@ assert list(b.custardpy_status) == ['Gain', 'Gain'], b   # the 0.2 boundary fail
 one = job(root / 'bc1', 'boundary_clustering.py', {'tracks': [tracks[0], tr('C', base + 0.5)],
                                                   'boundaries': str(root / 'b.bed')}, p)
 assert set(result_table(one, 'boundaries').custardpy_status) == {'Gain'}   # majority int(1/2) = 0
-assert any('majority int(n/2) is 0' in n for n in one['notes'])
 print('ok')

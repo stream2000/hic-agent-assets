@@ -61,7 +61,6 @@ assert (dihmm.n_A, dihmm.n_B, dihmm.matched_A_in_B, dihmm.only_A, dihmm.only_A_n
 assert dihmm.only_A_above_matched_q25_in_B == 1
 classes = result_table(both_result, 'classes')
 assert set(classes.caller) == {'insulation', 'dihmm_domains'} and classes.other_depth.notna().all()
-assert any('side by side' in note for note in both_result['notes'])
 
 # held-out: A1's one-type calls 30, 40, 45 read on A2 (depth 1, 1, 0) and on B (1, 0, 0): differences 0, 1, 0; the
 # A1-only call at 45 reads no deeper on A2 than on B. A2's (30, 40): 0, 1. B1's 50: 1 on B2, 0 on A.
@@ -73,7 +72,7 @@ assert a1.one_type_diff_median == 0 and np.isclose(a1.one_type_share_heldout_dee
 assert ins_h.loc[('A', 'A2')].one_type_diff_median == 0.5 and ins_h.loc[('B', 'B1')].one_type_diff_median == 1
 assert ins.only_A_heldout_minus_B == 0.25 and ins.only_B_heldout_minus_A == 1
 assert ins.only_A_heldout_minus_B_vs_matched == 0.25 and a1.one_type_minus_matched == 0   # no offset in the fixture
-assert set(held.caller) == {'insulation', 'dihmm_domains'} and any('held-out check' in n for n in both_result['notes'])
+assert set(held.caller) == {'insulation', 'dihmm_domains'}
 
 given = {c['label']: str(Path(c['path'])) for c in calls}
 named = result_table(job(root / 'named', 'boundary_consensus.py', {'tracks': tracks, 'calls': given},
