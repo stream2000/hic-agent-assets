@@ -73,21 +73,33 @@ def gene_density(genes, bins):
     return out
 
 
+VERSION = re.compile(r'\.\d+$')
+
+
+def match_ids(given, pool):
+    """For each given gene id, the rows of `pool` (gene ids) it names: the rows holding the full id; for an id with
+    none, the rows whose id is the same without a version suffix (.N, as Ensembl's ENSG00000223972.5), the suffix
+    dropped on both sides. An entry naming one row is matched; none is missing; several are ambiguous."""
+    pool = [str(x) for x in pool]
+    full, stable = {}, {}
+    for i, x in enumerate(pool):
+        full.setdefault(x, []).append(i)
+        stable.setdefault(VERSION.sub('', x), []).append(i)
+    return [full.get(str(x)) or stable.get(VERSION.sub('', str(x)), []) for x in given]
+
+
 def gene_values(genes, values_path=None, value_column='value', id_column='gene_id'):
-    """genes with a numeric 'value': from `values_path` (a table with id_column and value_column, joined on the gene id;
-    a GTF gene_id with a version suffix also matches without it) or from the genes table's own value_column."""
+    """genes with a numeric 'value': from `values_path` (a table with id_column and value_column, each gene's id matched
+    to one row of it by match_ids; a gene naming no row or several has no value) or from the genes table's own
+    value_column."""
     g = genes.copy()
     if values_path:
         v = pd.read_csv(values_path, sep='\t')
         if id_column not in v or value_column not in v:
             raise ValueError(f'{values_path} needs columns {id_column!r} and {value_column!r} (has {list(v.columns)[:12]})')
-        v = v[[id_column, value_column]].rename(columns={id_column: '_id', value_column: 'value'})
-        v['_id'] = v['_id'].astype(str)
-        g['_id'] = g[id_column].astype(str)
-        if not g['_id'].isin(v['_id']).any():
-            g['_id'] = g['_id'].str.replace(r'\.\d+$', '', regex=True)
-            v['_id'] = v['_id'].str.replace(r'\.\d+$', '', regex=True)
-        g = g.merge(v.drop_duplicates('_id'), on='_id', how='left').drop(columns='_id')
+        rows = match_ids(g[id_column], v[id_column])
+        values = v[value_column].to_numpy()
+        g['value'] = [values[r[0]] if len(r) == 1 else np.nan for r in rows]
     else:
         # the genes table's own column, or GTF attributes (for example RPKM1 of an ENCODE gene GTF); several names
         # joined by commas give their mean (two replicate columns)

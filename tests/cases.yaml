@@ -1176,7 +1176,7 @@
   measure: genes_near_boundaries
   params: {seed: 5, n_permutations: 40, max_distance: 60000, step: 20000}
   inputs:
-    boundary_sets: {test: '@data/genes_near_boundaries/test.bed', other: '@data/genes_near_boundaries/other.bed'}
+    boundary_sets: {moved: '@data/genes_near_boundaries/moved.bed', test: '@data/genes_near_boundaries/test.bed', other: '@data/genes_near_boundaries/other.bed'}
     background_boundaries: '@data/genes_near_boundaries/back.bed'
     genes: '@data/genes_near_boundaries/genes.bed'
     test_genes: '@data/genes_near_boundaries/degs.bed'
@@ -1192,6 +1192,18 @@
   params: {seed: 5, n_permutations: 40, max_distance: 60000, step: 20000}
   inputs: {boundaries: '@data/genes_near_boundaries/test.bed', background_boundaries: '@data/genes_near_boundaries/back.bed',
     genes: '@data/genes_near_boundaries/genes.bed', test_genes: '@data/genes_near_boundaries/intervals.bed'}
+  reference: references/check_genes_near_boundaries.py
+- id: genes_near_boundaries/mixed
+  measure: genes_near_boundaries
+  params: {seed: 5, n_permutations: 40, max_distance: 60000, step: 20000}
+  inputs: {boundaries: '@data/genes_near_boundaries/test.bed', background_boundaries: '@data/genes_near_boundaries/back.bed',
+    genes: '@data/genes_near_boundaries/genes.bed', test_genes: '@data/genes_near_boundaries/mixed.bed'}
+  reference: references/check_genes_near_boundaries.py
+- id: genes_near_boundaries/versioned
+  measure: genes_near_boundaries
+  params: {seed: 5, n_permutations: 40, max_distance: 60000, step: 20000}
+  inputs: {boundaries: '@data/genes_near_boundaries/test.bed', background_boundaries: '@data/genes_near_boundaries/back.bed',
+    genes: '@data/genes_near_boundaries/genes_versioned.bed', test_genes: '@data/genes_near_boundaries/ids.txt'}
   reference: references/check_genes_near_boundaries.py
 
 # interval_class_contacts: references/check_interval_class_contacts.py

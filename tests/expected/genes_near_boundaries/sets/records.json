@@ -34,34 +34,12 @@
   },
   {
    "base": "",
-   "basis": [
-    "",
-    "",
-    "",
-    ""
-   ],
+   "basis": [],
    "differs_by": "",
    "name": "rotation_p_greater",
    "other_sign": [],
    "role": "beside",
-   "rows": [
-    [
-     "job=job",
-     1.0
-    ],
-    [
-     "job=job",
-     1.0
-    ],
-    [
-     "job=job",
-     1.0
-    ],
-    [
-     "job=job",
-     1.0
-    ]
-   ]
+   "rows": []
   },
   {
    "base": "",
@@ -77,19 +55,19 @@
    "role": "beside",
    "rows": [
     [
-     "job=job",
+     "",
      0.07589341707937501
     ],
     [
-     "job=job",
+     "",
      0.18808409605674828
     ],
     [
-     "job=job",
+     "",
      0.2978626183948879
     ],
     [
-     "job=job",
+     "",
      0.07233140101395115
     ]
    ]
