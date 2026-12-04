@@ -10,11 +10,13 @@
   source really settles; a choice that depends on the data, or a fork the data cannot settle, is shown to the agent as
   a decision point (`decision:`, `problems:`, `readings:`), not fixed as a default whose change would move another
   query's conclusion.
-- The set's full checks (`checks/run.sh <images> <core checkout> <scratch>`) are an integration test: the maintainers
-  run them before an evaluation run is launched and before a release. After a change, run by name the checks of what
-  you touched (`run.sh <images> <core> <scratch> check_keywords check_yaml_columns`): those of the measures, recipes
-  and code you changed, and check_keywords, check_yaml_columns, check_decision_fields and check_param_guidance when you
-  change definition fields.
+- The set's tests (`scripts/test/integration.sh <images> <core checkout>`; `tests/`, pytest) are the integration
+  test: the maintainers run the whole set before an evaluation run is launched and before a release. After a change,
+  run by name the tests of what you touched: `-k '<group or script>'` for the rows of `tests/cases.yaml` and the
+  scripts of the measures, recipes and code you changed, `--row <id>` for one row, and `-k test_definitions` (the
+  checks check_keywords, check_yaml_columns, check_decision_fields and check_param_guidance) when you change
+  definition fields. A change that moves a gate or a reading of a definition writes its rows again with `--record
+  --row <id>` and says why (AUTHORING.md, Tests).
 - Do not edit the documents in a feature change. Say in the change's description what they must now say: a new or
   changed definition field for `AUTHORING.md`, a change to why measures are built the way they are for
   `MEASURE-DESIGN.md`. The maintainers update the documents and their mirrors together in one reviewed change, before

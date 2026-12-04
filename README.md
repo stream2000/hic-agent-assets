@@ -8,13 +8,13 @@ core repository this repository is the `assets/` submodule; hicrun can also read
 | Path | What it holds |
 |---|---|
 | `measures/<name>.yaml` | A measure: the question it answers and what it is not for, its inputs, parameters (each with a level and a source), readings, problems and decision points, and the reference it was compared with |
-| `queries/<name>.yaml` | A verified query: several measures run together for one analysis, with the forks it reads |
+| `queries/<name>.yaml` | A verified query: several measures run together for one analysis, with the readings it gives and the forks it declares |
 | `recipes/` | The code each measure runs inside its image (`_*.py` are shared helpers) |
 | `methods/<name>.yaml` | Method notes: a decision that applies across measures |
 | `images.yaml`, `images/` | The registered images and how each is built |
 | `keywords.yaml` | The analysis keywords that group the catalog below |
 | `parameters.yaml` | Shared parameter definitions: one name, one meaning, written once (`hic describe` prints this text where a measure leaves it out) |
-| `checks/` | The set's checks (`checks/run.sh <images> <core checkout> <scratch> [check ...]`) |
+| `tests/`, `scripts/test/integration.sh` | The set's tests: recipe rows on small inputs against archived outputs (`tests/cases.yaml`), scripts, and the definition checks (`scripts/test/integration.sh <images> <core checkout> [pytest options]`) |
 
 How a measure, query or recipe is written: [AUTHORING.md](AUTHORING.md). Why the measures are built the way they
 are: [MEASURE-DESIGN.md](MEASURE-DESIGN.md). With hicrun installed, `hic list [keyword]`, `hic describe <names>` and

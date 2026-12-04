@@ -1,7 +1,7 @@
 ---
 title: How the set designs its measures
 status: current
-source: "AUTHORING.md; parameters.yaml; keywords.yaml; methods/; measures/*.yaml; queries/; checks/; hicrun (USAGE.md, api.py, run.py, describe.py, catalog.py)"
+source: "AUTHORING.md; parameters.yaml; keywords.yaml; methods/; measures/*.yaml; queries/; tests/; hicrun (USAGE.md, api.py, page.py, result.py, run.py, describe.py, catalog.py)"
 ---
 
 # How the set designs its measures
@@ -74,10 +74,11 @@ A measure is reused by many questions, so it must not prefer one. `boundary_cons
 insulation consensus, any other caller's row beside it, a circular-shift null and a held-out check. It does not say
 which one is the answer. `boundary_comparison`, the query, does decide. It picks one bin layer for every step
 ("nearest 40 kb among the layers every sample stores, the finer on a tie"). It runs TADCompare by default because
-that is the field's change-class reading. Its result answer block gives, for each section, the main reading and
-the robustness readings that agree, with the qualifiers beside them; the compartment queries give the same as a
-decision page (gates, readings, and forks open, settled or agree). A query may be decisive because it serves one request type, and its
-choices are visible and sourced on its own page.
+that is the field's change-class reading. Its page gives, for each section, the main reading and the readings beside
+it, with the qualifiers beside them, as records (gates, readings, and the forks it declares, open where their
+conclusions differ or settled by the data). A query may be decisive because it serves one request type, and its
+choices are visible and sourced on its own page. The runtime judges nothing: it prints the numbers the recipes
+computed, and a direction, an order or a presence on a page is the asset's.
 
 ## 3. The design rules
 
@@ -107,7 +108,7 @@ comparison takes another caller's calls as an input and prints them as their own
 **Goal served.** Reproducibility and reuse. When a word means one thing, a result labelled with it can be compared
 with another result labelled the same way. The agent learns a name once.
 
-**Enforcement.** `checks/check_param_guidance.py` fails on a name in `parameters.yaml` that no measure uses, on
+**Enforcement.** `tests/definitions/check_param_guidance.py` fails on a name in `parameters.yaml` that no measure uses, on
 unknown fields in a parameter entry, and on unknown fields in a shared entry. "Another algorithm is another measure"
 is a review rule and has no check.
 
@@ -125,7 +126,7 @@ inputs_at: {tracks: {window: {param: window, grid: resolution}}}   # tracks give
 ```
 
 If the agent passes 200 kb tracks, hicrun reruns `insulation_track` at 500 kb, rounded to the bin grid, as ordinary
-jobs of that measure. The jobs are cached and shared, and the run log entry says what was made again. Resolution works
+jobs of that measure. The jobs are cached and shared, and the call result says what was made again. Resolution works
 the same way through `finest`, `coarsest` or `nearest: {target: ...}`, and the card says what the default resolved to.
 Depth is owned through `depth_sensitive` (section 3.8).
 
@@ -170,7 +171,7 @@ agent may change any convention. The card then says "changed from default X", an
 **Goal served.** Correctness: every default can be traced to a source. Reproducibility: a changed parameter is
 recorded, not silent. Less doubt: the agent does not have to guess whether a default is a convention or an accident.
 
-**Enforcement.** `checks/check_param_guidance.py` fails on a parameter with no level and on an accepted value with no
+**Enforcement.** `tests/definitions/check_param_guidance.py` fails on a parameter with no level and on an accepted value with no
 text. It also fails on unknown fields, because an unquoted comma in YAML can cut a source short. Whether a source is
 a real source is checked by review, not by the check.
 
@@ -198,8 +199,10 @@ standard tool.
 
 **Enforcement.** Partly. 50 of the 81 measures name in `reference:` the tool they were compared with. The reference
 runs are kept by the maintainers, outside the set. hicrun does not read `reference:`, and nothing reruns them
-automatically on every change. `checks/run.sh` runs small fixture checks of
-recipe logic in the registered images. Those are not reference comparisons.
+automatically on every change. The set's tests (`scripts/test/integration.sh`) run each recipe on small inputs in its
+registered image and compare its outputs with outputs archived when they were checked against the standard tool or a
+hand computation (`tests/references/`). They guard a recipe against change; they are not reference comparisons on
+real data.
 
 ### 3.5 Several tools for one analysis
 
@@ -222,7 +225,8 @@ measure with a `threshold` option:
 Domain callers are another matter. Insulation and DI-HMM disagree in ways that change conclusions: on real data the
 two callers rank the classes of shared and specific boundaries differently. So `boundary_consensus_retention` takes
 another caller's calls (`calls=`) and gives "one row per caller, side by side". The query runs both callers by default
-(`callers: insulation+dihmm`), and its result answer block warns when they rank the classes differently.
+(`callers: insulation+dihmm`), gives each caller's counts side by side and declares them as ways to read one thing:
+its page opens a fork where the callers' conclusions differ.
 
 **Goal served.** Correctness where the tools agree; honesty where they do not. A count that follows the caller is
 reported with its caller.
@@ -359,11 +363,10 @@ failure.
 ### 3.10 What is said before the call and what is said after it
 
 **The rule.** What can be said before the numbers exist goes on the asset definition page (`hic describe`): a
-one-paragraph `says`, at most two `read_first` cautions, the method-note line and the `robust` line, then parameters,
-limits and sources. What this call found goes into its run log entry (`<work>/RUNLOG.md`): status, changed parameters,
-method-note flags, what its p counts, facts merged across samples. A query's entry adds its result answer block or
-its decision page. The
-measure card is a record for people and names the definition in one line.
+one-paragraph `says`, at most two `read_first` cautions, the method-note line and the readings, then parameters,
+limits and sources. What this call found goes into its call result (`RESULT.md`, one line in `<work>/RUNLOG.md`): the
+status, the gates, the choices, the readings with what each rests on. A query's call result gives its readings per
+section. The measure card is a record for people and names the definition in one line.
 
 **Why.** Agents read the asset definition page before a call, and most of them read nothing a call printed: queries
 ran in the background and most measure calls ran inside the agent's own scripts. In recorded runs the card file was
@@ -375,7 +378,8 @@ a step of a query. The design is in the core repository's `docs/interaction-desi
 **Goal served.** Reproducibility: every run reads the same caution. Less own code: an agent that sees the robust
 reading does not build its own.
 
-**Enforcement.** `hic describe` prints the fields; the runtime writes the run log entry (`hicrun.runlog`).
+**Enforcement.** `hic describe` prints the fields; the runtime writes the call result and the run log line
+(`hicrun.page`, `hicrun.runlog`).
 
 ### 3.11 Content-keyed job cache
 
@@ -416,8 +420,8 @@ REPORT, with the command that adds it.
 **Goal served.** Correctness through completeness. An agent that cannot see the cost of a step guesses, and a guess
 in either direction can drop the standard reading.
 
-**Enforcement.** `cost` is a definition field. `checks/check_boundary_comparison.py` checks the
-query's step order, that `callers=insulation` keeps TADCompare, and the line for a skipped branch.
+**Enforcement.** `cost` is a definition field. `tests/scripts/check_boundary_comparison.py` checks the
+query's step order and that `callers=insulation` keeps TADCompare.
 
 ### 3.13 Method notes for cross-cutting statistics
 
@@ -425,7 +429,7 @@ query's step order, that `callers=insulation` keeps TADCompare, and the line for
 differently each time, settle it once in `methods/<name>.yaml`. The note gives the field's usual reading first, what
 stands beside it, which one to report, and when to deviate. Each measure that applies it declares
 `methods: [<name>]`. Its asset definition page prints one line naming the note and the reading it leads with, and
-its run log entry says what the call found about it.
+its call result says what the call found about it (a validity problem).
 
 **Example.** `genomic_objects_not_independent`:
 
@@ -492,22 +496,32 @@ families' guides were already in the assets' `not_for` lines (the rest moved the
 
 **Goal served.** Correctness through completeness: the agent plans each asked part and says why it leaves one out.
 
-**Enforcement.** `checks/check_keywords.py` requires every query and measure to have one or two keywords of the
+**Enforcement.** `tests/definitions/check_keywords.py` requires every query and measure to have one or two keywords of the
 table, a `question` and a `not_for`, every keyword to have an asset, and a query's `steps:` to name every measure its
 code calls.
 
-### 3.15 Decisions inside a measure: settled, settled by a rule on the data, or read side by side
+### 3.15 Decisions inside a measure: settled by the library, with a reason, by the data, or both given
 
-**The rule.** Every choice inside a measure that can change a conclusion is settled in one of three ways, and the
-agent reads each at a fixed moment. A choice the literature settles is the default with its source; the key ones carry
-a `decision:` sentence, printed before the call with the measure's other key decisions and listed after it with the
-value used. A choice the data settles by a published rule that has been checked is `default: auto` with the rule, its
-source and the inputs it reads; the recipe applies it and records what it chose, and a rule that cannot apply falls
-back to a named value and says so as a validity problem. A choice nobody can settle, or one that depends on the data
-with no checked rule, is not hidden in a default: the measure gives both readings side by side (`readings:`), each
-with the question it answers, or names where the data make the choice matter as a problem of the call (`problems:`,
-kind `depends on choice`, with the counts that let the agent judge it), and the agent decides and says which choice
-each conclusion uses.
+**The rule.** Every choice inside a measure that can change a conclusion is settled in one of four ways, and each way
+has one place where the agent reads it. Settled by the library: the default with its source, on the definition page
+only. Settled by the library with a reason the agent should see: the default carries a `decision:` sentence, printed
+on the definition page and named on every call's Choices line as `(default, a decision)`. Settled by the data: a
+choice the data settles by a published rule that has been checked is `default: auto` with the rule, its source and
+the inputs it reads (the recipe applies it and records what it chose, and a rule that cannot apply falls back to a
+named value and says so as a validity problem); a condition of the call's own data that stops a reading or asks the
+agent to act is a gate (`problems:`, with the counts that let the agent judge it); a choice the library has made by
+the data, whose reading on the page is the one to read, is a fact on the page (`on_these_data`, or a query's settled
+fork). Both given: a choice nobody can settle is not hidden in a default: the measure gives both readings side by side
+(`readings:`), each with the question it answers, and the agent decides and says which reading each conclusion uses.
+One thing is said in one form only.
+
+The runtime judges none of this. It prints the readings with the numbers the recipe computed (an interval, a test, a
+share and its interval: the reading's `basis`), and between two signed readings one fact, the rows of the other sign.
+A fork is opened only where a query declares readings as ways to read one thing and the conclusions it gives them
+differ. A replay of 927 calls of one measure found 711 pairs of readings that differed in sign, of which 11 had both
+intervals clear of zero; the real forks found by reading recorded runs were a presence under one choice and not under
+the other, not a sign. A rule in the runtime that set readings against each other opened mostly false forks; a
+conclusion the asset states from its own columns opens only the real ones.
 
 **Example.** `compartment_eigenvector` `axis`: the default stays E1 (cooltools). With a gene table the call names the
 regions where another leading vector follows genes per bin more closely than E1, with the lead in rho
@@ -532,7 +546,7 @@ it serves, or it would select the result.
 **Goal served.** Correctness and reproducibility together: the same choice every run, the choice the field makes, and
 the alternative visible where it is defensible.
 
-**Enforcement.** `checks/check_decision_fields.py` checks the fields' shape and that they point at declared columns,
+**Enforcement.** `tests/definitions/check_decision_fields.py` checks the fields' shape and that they point at declared columns,
 inputs and values; a rule's `needs` must be inputs or references. A changed default goes through 3.4 like any other:
 a reference computed with the standard tool, and the questions that use the measure compared before and after.
 Whether the agent reads and uses these sections is measured in real runs, not assumed.
@@ -542,10 +556,9 @@ Whether the agent reads and uses these sections is measured in real runs, not as
 **The rule.** Where one choice of a measure (a width, a distance range, a denominator, a scale) can turn a
 change, or which change is largest, the call reads the measure at several values of that choice, not at one value
 fixed in a sentence. Two ways of computing the same thing go side by side (`beside`, 3.15); one reading taken along
-the values of one choice is an `across` reading: one table with a row per value, set against the value the main
-reading uses. The default stays where the literature puts it; the other values are printed with it, and a value that
-turns the reading is a `depends on choice` problem listing every value's numbers. A choice left unset where the
-measure needs it for the question is a decision on that parameter's Choices line, not a fork.
+the values of one choice is an `across` reading: one table with a row per value, the value the main reading uses
+marked. The default stays where the literature puts it; the other values are printed with it, one row each, and
+where the reading is signed a value whose rows have the other sign says so in its row.
 
 **Example.** `object_change` writes each object's change on both scales (`change_difference`, `change_log2_ratio`;
 `change_scale` names the one `change` holds), and `feature_association` reads the other scale beside the main one
@@ -580,8 +593,8 @@ conclusion that holds at every value is said so.
 **Goal served.** Correctness without a hidden default, and reproducibility: every run sees the same set of values.
 
 **Enforcement.** The runtime refuses a malformed `across:` (its table, its `by` column, one of `param:` or `at:`);
-`checks/check_decision_fields.py` checks the fields point at declared columns. compare runs its design at each value
-(up to twelve) and names the values where a contrast turns. Whether the agent uses these lines is measured in real
+`tests/definitions/check_decision_fields.py` checks the fields point at declared columns. compare runs its design at
+each value (up to twelve) and says where a contrast's effect has the other sign than at the main value. Whether the agent uses these lines is measured in real
 runs.
 
 ### 3.17 What each analysis type reads, and why
@@ -594,7 +607,7 @@ the measure's own definition, with its source; this section says why the set rea
 - A fork whose branches are inputs (several site sets, several boundary sets, the loops of several classes) is read in
   one call with each branch named, and the Result asks the answer for every branch: the input-side form of an across
   reading. `site_pair_contacts` with `site_sets_combine: each` reads every site set on its own (`by_site_set` tables,
-  the sets side by side on the first Result line); `genes_near_boundaries` with `boundary_sets` reads several test
+  the sets side by side in the first Result rows); `genes_near_boundaries` with `boundary_sets` reads several test
   sets with the same genes and seed. A measure that tests several sets in one call adjusts them together:
   `genes_near_boundaries` gives each p adjusted across the sets at each distance (Holm), so reading more sets does not
   buy a smaller p.
@@ -639,16 +652,17 @@ the measure's own definition, with its source; this section says why the set rea
   none: the genome-wide trans eigenvector (`trans_anchor`, `axis=trans`: A is the side that contacts A on other
   chromosomes) and a reference track (`reference_track=`, `axis=reference`: every compared map takes the vector most
   like one pooled baseline, so a switch compares one pattern). `axes.tsv` gives every region's vectors against each
-  anchor. In the queries the A/B axis (E1 or the other axis) is a fork: open where the other axis compares the more
-  alike vectors in every map, settled on E1 with the reason where E1 does and the conclusion moves, agree where the
-  conclusion does not move.
+  anchor. The queries read `compartment_eigenvector`'s axis and run no other: `e1_concordance` names the regions where
+  a compared map's axis and a reference map's are different structures (an r^2 under 0.5 between them while one of
+  them passes 0.5 with another leading vector of the other map) and leaves them out of every count, one line on the
+  page.
 - A region whose axis holds fewer than `one_sided_share` (a tenth) of its bins on one side is no checkerboard but an
   arm-wide trend, a copy-number block or a map with no pattern there: a validity problem (`regions_one_sided`), and
   the A/B readings there set one side against a handful of bins.
-- A sample whose A/B labels agree with the reference samples' at most fairly beyond chance (Cohen's kappa at most
-  0.40, Landis and Koch 1977) no longer follows their pattern: its sign changes read a loss of pattern, not switches.
-  The loss is counted only where the kappa gate fires on both axes (one axis alone is the A/B axis fork); where every
-  condition sample lost it, the gate reads the steps' axis problems as moot (`hic.gate(reads=)`) and the strength on
+- A sample whose genome E1 shares under 16 % of its variance with the reference samples' (Pearson r at most 0.4, a
+  provisional cut whose `when_source` says where it comes from) no longer follows their pattern: its sign changes are
+  not read as switches, and Cohen's kappa of its labels is printed beside. Where every condition sample is such, or
+  every one switches at chance on split halves, the query's gate says no switch is read for them and the strength on
   the reference's fixed classes is read instead.
 - With one map a side, `halves=` (compartment_split_half results, `input_tables`) sets the bins that switch the same
   way on both halves against chance within the reference class (n·p1·p2 per direction); a count within the
@@ -663,12 +677,14 @@ the measure's own definition, with its source; this section says why the set rea
   least `min_delta` (`scoped_switching.tsv`): sign changes gather near E1 0, so the direction of every switch and that
   of the large moves can differ.
 - Saddle strength is read on each map's own E1 and on the E1 of one map pooled over both conditions (classes no
-  condition chose); the reference classes favour the reference. Strength rises with depth: `depth_draws=auto` redoes
-  the own-class strength on maps drawn to the lowest cis contacts when the compared maps differ by 4x or more (a
-  split half, which the set reads as a usable map, is 2x shallower). `depth_draws=1` on a measure is the
-  depth-matched null: a track or class input given as a result object is computed again on the drawn maps, one given
-  as a file stays the full-depth classes. Full depth and equal depth are a fork, settled on equal depth where the
-  conclusion moves.
+  condition chose); the reference classes favour the reference. With `class_set=both` the page gives three strength
+  rows (own classes, pooled, the reference's fixed classes), and a row whose direction is the other than the main
+  reading's says so in its third column. Strength rises with depth: the queries do not draw by default, and the page
+  says when the compared maps differ by 4x or more; `depth_draws=1` redoes the own-class strength on maps drawn to
+  the lowest cis contacts, a row beside full depth (`differs by depth`). On a measure it is the depth-matched null: a
+  track or class input given as a result object is computed again on the drawn maps, one given as a file stays the
+  full-depth classes. Own-E1 corners against corners chosen on the other half of the reads is a settled fork where
+  their signs differ: the held-out direction where its own evidence holds, else no difference.
 - Where in a compartment a change sits is read on segments: runs of one class bounded by the other on both sides
   (`compartment_segments`), each cut into equal parts, the middle its centre and the outer ones its edges.
   `compartment_segment_change` draws them on one random half of every sample's reads, pooled, and reads each sample's
@@ -678,10 +694,10 @@ the measure's own definition, with its source; this section says why the set rea
 **Loops and site pairs.**
 
 - Which loop window holds the change (the called pixel, or the window around it) is read from the data: the centre
-  pixel over its ring says whether the aggregate's peak is at the called pixel, printed as `On these data`. Site pairs
+  pixel over its ring says whether the aggregate's peak is at the called pixel, printed as an `on these data` row. Site pairs
   are read in classes of separation, equal on a log scale, nearest first, beside the pooled reading, with the pairs
   inside one domain and across domains beside them: near and far pairs can change differently. These are scales and
-  subsets, not choices (`ranks: false`).
+  subsets, not choices of one reading.
 - What counts as a weakened object has three definitions, and the data do not settle between them: any fall, a fall
   of at least `min_fold`, or a fall the count test calls at the FDR (`object_change`); the three are printed
   together. Recovery of single loops (`loop_recovery`) is likewise counted three ways (back at all, at least half
@@ -884,4 +900,6 @@ Everything here is specified in [AUTHORING.md](AUTHORING.md). This list is the o
    `robust` line), `decision:` on the key parameters, and `methods:` if a note applies.
 8. **Place it** with `keywords`, `question` and `not_for`.
 9. **State `cost`**, and give the source of every default you change.
-10. **Run `checks/run.sh`.** Keep dataset names, question ids, lab paths and published conclusions out of the set.
+10. **Add its test row** to `tests/cases.yaml` with a small input, compared with the standard tool, and run the tests
+    of what you touched (`scripts/test/integration.sh <images> <core> -k ...`). Keep dataset names, question ids, lab
+    paths and published conclusions out of the set (applied in review; no check enforces it).

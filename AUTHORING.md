@@ -37,11 +37,12 @@ write_result(job, tables={'<output name>': out / 'x.tsv'}, files={'plot': out / 
     and says in its parameter text which to pass.
   - a genome input may be a UCSC `.2bit` or a FASTA with its `.fai`; the job reads the file in place.
 - `facts`: what a reader must know to trust the numbers, for example dropped regions, weights, axis choices or
-  tool versions. `notes`: the same facts as short sentences. They appear under "Facts" in the call's run log entry
-  (merged across samples when only numbers and sample names differ) and under "Facts to read" on the measure card.
+  tool versions. `notes`: the same facts as short sentences. They appear under "Facts to read" on the measure card
+  (merged across samples when only numbers and sample names differ); the call result shows only `on_these_data` and
+  what becomes a problem.
 - `facts.on_these_data` (a sentence or a list): a criterion the job computes on its own data about which reading fits
   it or whether two readings agree (the facts that settle a decision point here: a diagnostic, a share, a size). The
-  call result prints it as `On these data: ...` right under the Main line. Write it in the same form in every job, so
+  call result prints it as an `on these data` row right under the main reading. Write it in the same form in every job, so
   the maps' sentences that differ only in their numbers merge into one line with each number as its range.
 - Write tables as TSV with a header. A per-sample summary table has one row, and its columns are listed under
   `summary.columns`. hicrun merges those columns into `values.tsv` (one row per sample) for `compare`.
@@ -66,15 +67,13 @@ says: <what it computes, in one paragraph: the quantity, the unit, the direction
 read_first: [<at most two cautions an analyst must know before using the numbers>]
 robust: <which reading does not move with what>   # older measures; readings replaces it (Decisions below)
 readings:                         # optional: the main reading and the readings beside it (Decisions below)
-  change: true                    # optional: the readings are signed changes; each fork is sign-compared with its base
+  change: true                    # optional: the readings are signed changes (read against 0)
   main: {column: <col>, table: <output>, where: {<col>: <value>}, answers: <what it answers>}
+  also: [{column: <col>, answers: <the other comparison it answers>}]    # the main reading of another comparison the call makes
   beside: [{column: <col>, table: <output>, answers: <what it answers>, differs_by: <the choice it differs by>}]
   across: [{table: <output>, column: <col>, by: <col of the choice's value>, param: <parameter> | at: <value>, answers: <what it answers>}]
-  # optional on any reading (Readings set against each other, below): sense: opposite (a fork), least_difference:
-  # <number or column>, test: {binomial: [<a>, <b>]} | {p: <col>} | {rows: {count: <col>, total: <col>}} (each may add
-  # blocks: {...}), ranks: <col> (an across reading: or false), against: <parameter>, neutral: <value>, found_when: {column: <col>,
-  # at_least: <number or parameter>}, absent: <text>, of: <column> | {column: <col>, where: {...}},
-  # why_empty: <col>, defined_where: {<col>: <value or [values]>}, lower_bound: <col> (Cells empty by definition, below)
+  # optional on any reading (Readings beside each other, below): of: <column> | {column: <col>, where: {...}},
+  # neutral: <value>, basis: [<columns of the row printed beside the value>], absent: <text>, why_empty: <col>
 problems: [{kind: validity, when: <summary-column condition>, object: <regions, samples...>, count: <col>, facts: [<summary cols>], means: <text>, action: <registered value, column or call>}]
 refuse: [{when: <parameter condition>, say: <why, and what to pass>}]   # optional: a combination refused at the call
 keywords: [<main>, <second>]   # one or two keys of keywords.yaml (Keywords below)
@@ -121,7 +120,7 @@ each with its source and the text of every value it accepts. A name that means t
 measure has none of its own, so write your own only where the meaning differs. Declare the values a parameter
 accepts (`choices`, or `alternatives` keys; `{NONE: }` takes the shared text) and give each a sentence saying when to
 use it and what the wrong choice does to the numbers. A lesson learnt from a wrong default belongs in that sentence; a default that was right for one dataset and wrong
-for another is a decision point (Decisions below), not a sentence. `checks/check_param_guidance.py` fails on a parameter without a level and on a
+for another is a decision point (Decisions below), not a sentence. `tests/definitions/check_param_guidance.py` fails on a parameter without a level and on a
 declared value without text.
 
 A new or changed measure is compared with a reference computed directly by the standard tool on the same inputs.
@@ -130,8 +129,8 @@ was compared with. hicrun does not read `reference:`. Write no path to a referen
 
 Runtime conventions (hicrun, not the recipe):
 - `resolution` may default to `finest` (finest shared layer, `finest.min`), `coarsest`, or `nearest` with
-  `nearest: {target: <bp>}` (the shared layer nearest the target); the run log entry states what it resolved to.
-- Every measure that reads maps gets the depth ratio in its run log entry's status and a `Depth` line on its measure
+  `nearest: {target: <bp>}` (the shared layer nearest the target); the call result's Choices state what it resolved to.
+- Every measure that reads maps gets a `Depth` line on its measure
   card (map_depth: total and cis contacts, map resolution, depth ratio) and `cis_contacts` in values.tsv; do not count contacts in the recipe for that.
 - `depth_sensitive` with `draws: 1` makes hicrun redo the measure on maps drawn to the lowest cis contacts
   (map_draw) when the compared depths differ, and add `<column>_equal_depth` beside the summary columns. A recipe
@@ -150,174 +149,157 @@ Runtime conventions (hicrun, not the recipe):
   the samples; `none` = no strata) and records the field it chose.
 - Units: group inputs carry `unit` and `unit_basis` per sample; with no unit registered each library is a unit and
   `unit_basis` says so. A recipe that tests over units writes `p_counts` (what n counts) beside its p.
-- A p or q that counts bins, genes, regions or shifts is declared in `p_counts`; the run log entry prints it. Where
+- A p or q that counts bins, genes, regions or shifts is declared in `p_counts`; the measure card prints it. Where
   such a p is the only one a call can give (one comparison of two conditions, as a per-gene change), list it as a
   beside reading whose `answers` say what it compares and that it is not a test between the conditions; the call
   result then prints it there instead of raising a design problem on every call.
-- Intervals: write a reading's interval as `<column>_low/_high`, `<column>_block_low/_high` or `<column>_ci_low/_high`
-  (or with the column's initials: `md_block_low` for `median_difference`); in a table with one value per row,
-  `block_low/high`, `ci_low/high` or `pair_min/max` (with `n_pairs`). The runtime prints the main reading with it,
-  the block interval first, and counts a fork's sign as a direction only where it excludes 0 (a null range such as
-  `perm_low/high` is not an interval; a range over fewer than three library pairs, or fewer than three values a
-  side, is no spread). Counts a query sets against each other under two choices need a stated test of the same
-  kind (compartment_comparison: a two-sided binomial test of A->B against B->A switches).
-- Readings set against each other: the runtime sets each fork against its base reading on the rows they share, each
-  judged on the call's own evidence (the intervals above, a declared `test`), and reports 'depends on choice' where
-  they read otherwise: opposite directions, a change under one and none under the other, a value found under one and
-  none under the other (the same row with its cell empty: write the cell empty or NaN when nothing is found, and keep
-  the row; a reading with no value on any row was not made in this call and is not set against), or rows in the
-  other order. The main reading on maps drawn to equal depth (`depth_sensitive`) is set against the main reading the
-  same way, as a fork by depth; it needs no beside reading of its own. Fields a reading may declare:
-  - `sense: opposite` (a fork): its change measures the same thing as its base's with the sign read the other way (a
-    flatter near-range slope and a lower far/near ratio). Signs are aligned before they are compared, in the
-    measure's rows and in compare; the order of rows is turned too.
-  - `least_difference: <number or column>`: a difference no larger than this (a bin: `bin_size`) is no direction, as
-    an interval that holds 0 (values on a bin grid differ by whole bins, so one bin is the smallest step); also
-    between two rows, and for compare's effect when it is a difference (the compared reading's own field).
-  - `test`: how the call's own counts set a value apart, at the conventional two-sided 5 % level:
-    `{binomial: [<count a>, <count b>]}` (the value is the difference of two counts on its row, or one of them, as
-    calls up against calls down: exact binomial at equal odds; the reading's direction is then which count is
-    larger), `{p: <column>}` (the row's own p of the value against 0), or `{rows: {count: <col>}}` /
-    `{rows: {count: <col>, total: <col>}}` (two rows set against each other: exact binomial of the counts at equal
-    odds, or Fisher's exact test of the shares count/total). The counts must be comparable opportunities (two
-    classes of one map, two site sets on one loop set); say so in `answers`.
-  - `ranks: <key column>`: the question is which rows are larger (two classes, two site sets, the stages). Rows that
-    differ only in this column (and in the columns that only follow it, as the one sample of each condition) are
-    set against each other: apart when their intervals do not overlap or the `test` of rows sets them apart. The main
-    reading's Result line states the order this call settles and the pairs it does not; a fork in the other order
-    is 'depends on choice' when both orders are apart, and an order under one choice and none under the other when
-    only one is. A value that occurs twice in a group (replicates) is not ranked here: compare those. A fork that
-    declares `ranks` prints its own order line, and the pairs past the first three are counted as apart and not
-    apart. A fork's line names the reading it is set against (the main reading, or its `of:` reading), and the
-    definition page lists the readings set against each other by direction.
-  - `test: {..., blocks: {table, block, ...}}`: the evidence over chromosome draws of an item table, where the items
-    of one chromosome are not independent (neighbouring sites share anchors). `block` names the table's column of
-    blocks (`chrom`), and one of `a:`/`b:` (the items of each count, with `binomial`), `count:` (with `rows: {count,
-    total}`; `total:` the items of the total, every item of the row when left out) or `value:` (one value per block,
-    with `ranks`). Two rows are then apart only where the interval of their difference over the draws leaves out 0;
-    the declared exact test is printed as a description. `nested: rest` sets a set nested in another against the rest
-    of it.
-  - `against: <parameter>` (with `ranks`): every row is set against the one that parameter names (a negative control,
-    the background the question names) first, each with its evidence, apart or not, before the other pairs.
-  - `neutral: <value>`: the value the reading's interval is set apart from. An observed/expected ratio declares
-    `neutral: 1`: its Result line counts rows `apart from 1`, and a fork between two such readings is read by the
-    side of 1 each lies on. A reading that declares none is read against 0. It changes nothing on a reading with no
-    interval.
-  - `found_when: {column, at_least}`: a value counts as found only where its evidence column reaches the threshold (a
-    number, or a parameter at this call's value), so a value under it is not a value found under one reading only.
+- Intervals and the basis of a value: the recipe computes them, the runtime prints them; the runtime judges nothing.
+  Write a reading's interval as `<column>_low/_high`, `<column>_block_low/_high` or `<column>_ci_low/_high` (or with
+  the column's initials: `md_block_low` for `median_difference`); in a table with one value per row, `block_low/high`,
+  `ci_low/high` or `pair_min/max` (with `n_pairs`; a range over fewer than three library pairs is not printed). The
+  runtime prints the first a row gives, the block interval first, in the row's third column. Every other number a
+  value rests on is a column of the row the reading names in `basis: [<columns>]` (a share and its block interval, a
+  permutation p and its BH q, the counts behind a share), each printed with its own interval. A test, a share, a q
+  over a family, a block interval over chromosomes: compute it in the recipe (`_blocks.py`, `_stats.py`), write it as a
+  column, and name it in `basis`. Say in the reading's `answers` what the interval is over when it is not the obvious
+  one (`within one map`: the chromosomes of one map, not replicates).
+- Readings beside each other: a beside reading with `differs_by` is another way to read its base (the main reading,
+  or the one its `of:` names); one with no `differs_by` measures something else. On the page the first is named
+  `<column> (differs by <choice>)`. Where both a reading and its base are signed (`change: true` for the measure's
+  readings, or each declares its `neutral` value), the runtime writes one fact in the row's third column, `opposite
+  sign to <base>` (one row), or `opposite sign to <base> in k of N rows: <rows> (sign_differs.tsv)`. A row missing
+  from either reading, with no value or exactly at its neutral value, has no sign. That is the only thing the runtime
+  says between two readings: no direction, no order, no fork (a fork is a query's declaration, Decisions below). The
+  main reading on maps drawn to equal depth (`depth_sensitive`) stands beside the main reading the same way, `differs
+  by depth`; it needs no beside reading of its own. Fields a reading may declare:
+  - `neutral: <value>`: the value its sign is read against: `1` for an observed/expected ratio, `0.5` for a share of
+    two. With `change: true` every reading is read against 0 unless it declares its own. A reading with neither has
+    a level on its own scale and no sign fact.
+  - `basis: [<columns>]`: the columns of the reading's row printed beside its value (above).
   - `absent: <text>`: a reading made only under some calls (a parameter given, two samples of a condition) says when
-    it is made and what to give. With no value, the Result prints this text instead of its answer.
-  - `of: {column, where}` names a reading with `where:` as a fork's base (`of: <column>` names one without).
+    it is made and what to give. With no value, the Result prints this text instead.
+  - `why_empty: <column>`: the recipe's reason, in words, for a cell left empty (empty where the cell has a value).
+    A `why_empty` column of a reading read from the summary table is listed in `summary.columns` as well: readings
+    are read from values.tsv, which holds the summary columns only. Keep the row and leave the cell empty or NaN
+    when nothing is found.
+  - `of: {column, where}` names a reading with `where:` as a beside reading's base (`of: <column>` names one without).
   - A beside reading that is the same quantity under an estimate the data settle (one known to be biased here) carries
-    no `differs_by`: it is printed for reference, not set against the main reading, and the job's `on_these_data` says
-    why the main line is the one to read. Two estimates that bound one quantity (an upper and a lower bound) are no
-    fork either: print one as the reading and give the bounds and what places the value between them in
-    `on_these_data`.
+    no `differs_by`: it is printed for reference, and the job's `on_these_data` says why the main line is the one to
+    read. Two estimates that bound one quantity (an upper and a lower bound) are not two readings: print one as the
+    reading and give the bounds and what places the value between them in `on_these_data`.
   - Two readings the data cannot settle between (each map's own pixels, or the pixels every map has) are both
-    beside, each saying in its `answers` to report a change under both; they are not an across reading.
+    beside, each saying in its `answers` the question it answers; they are not an across reading.
 - A reading along the values of one choice (`readings.across`): when the same reading can be taken at several values
   of one choice (a tail width, a flank width, a distance band, a threshold), the recipe writes one table with a row
   per value (times the usual rows) and the measure declares it under `across`: `{table, column, by, param | at,
-  answers}`, with `of`, `where`, `differs_by`, `ranks`, `why_empty`, `defined_where` and `lower_bound` as for a beside
-  reading. `by` is the column that holds the value, in the parameter's own units. The table holds a row at the value
-  the main reading uses: `param:` names the parameter whose value in the call it is, `at:` names the value when the
-  choice is not a parameter value (a word in `by`). Keep that row identical to the main reading (the same rows, the
-  same resampling seed, so the same interval). Write the values worth reading, the default among them: the call's
-  value and a few around it (a width and its halvings, in whole bins), or the decade bands of distance. compare runs
-  its design once per value, and skips an across reading with more than twelve values (saying so). Two methods (a
-  statistic, a background, a weighting) stay `beside`; a different question is `also`.
+  answers}`, with `of`, `where`, `differs_by`, `neutral`, `basis` and `why_empty` as for a beside reading. `by` is the
+  column that holds the value, in the parameter's own units. The table holds a row at the value the main reading
+  uses: `param:` names the parameter whose value in the call it is, `at:` names the value when the choice is not a
+  parameter value (a word in `by`). Keep that row identical to the main reading (the same rows, the same resampling
+  seed, so the same interval). Write the values worth reading, the default among them: the call's value and a few
+  around it (a width and its halvings, in whole bins), or the decade bands of distance. The page gives the reading a
+  section of its own, one row per value; compare runs its design once per value, and skips an across reading with
+  more than twelve values (saying so). Two methods (a statistic, a background, a weighting) stay `beside`; a different
+  question is `also`.
 
   The rows at two values pair on every text column except `by` and the reading's `where` columns: write a flag that
   differs between values (True/False, a per-value label) as a number (0/1), or the rows of one sample at two values
-  do not pair. Where the rows are counts or changes whose sign is compared (`change: true`), write a
-  `<column>_block_low/_high` interval per row; without one the runtime compares bare signs, and a difference near
-  zero reads as a flip. A level per sample with no direction (an O/E per class) is set against along the choice by
-  the order of its conditions within each group of rows. Declare `ranks: false` when the values are other scales or
-  subsets (distance ranges, bands, the pairs inside and across domains), not choices of one reading: an order that
-  turns along them is what the reading shows, so none is set against, and compare reads the effect at each value
-  against the main one.
+  do not pair. Where the reading is signed, the rows at a value of the other sign than at the main value get the
+  sign fact; write a `<column>_block_low/_high` interval per row, so the third column shows how far each value is
+  from neutral (the fact itself compares bare signs).
 
   When the main reading's value is the call's own choice but that choice is a list (several fit ranges), name its row
   with a word (`fit: range_1`) and use `at:`; leave out a fixed row that would repeat it.
-- Cells empty by definition: a reading defined on some rows only says so with `defined_where: {<column>: <value or
-  [values]>}`; a recipe that knows why a cell is empty writes the reason in words in a `why_empty` column of the
-  reading (or a `not_evaluable` column of the row), empty where the cell has a value; a value that lies beyond the
-  window read is said by a `lower_bound` column. None of these is reported as a value found under one reading only.
-  A `why_empty` column of a reading read from the summary table is listed in `summary.columns` as well: readings are
-  read from values.tsv, which holds the summary columns only.
 - `pools: <summary column>`: a measure that averages many windows a row (a pile-up over loops or sites) names the
   column that counts them. The resolution problem then says how many windows each value pools, so a value averaged
   over many sparse windows is not read as one noisy window.
-- A query that judges forks of its own (its steps' results set against each other) calls `hicrun.result.admit(rule,
-  ...)`, the rule the runtime uses for the measures' readings and compare's forks: `sign` (one row's value under two
-  or more choices), `empty` (whether an empty cell is a value not found), `order` (whether two rows are ordered:
-  not across registered batches) and `declared` (whether a declared problem is a fork).
 
 ## Decisions
 
-Some choices inside a measure change the conclusion. Write them by how they are settled
-([MEASURE-DESIGN.md](MEASURE-DESIGN.md) 3.15 says why):
+Some choices inside a measure change the conclusion. Each is settled in one of four ways, and each way has one place
+on the call's page ([MEASURE-DESIGN.md](MEASURE-DESIGN.md) 3.15 says why):
 
-- **Settled by the literature**: the default with its `source`, as for every parameter. Add `decision:` (one or two
-  sentences: why this value, what the other value does to the numbers, when to change it) only to a parameter whose
-  wrong value has changed a conclusion in a recorded analysis. `hic describe` prints these together as the measure's
-  key decisions; the call result lists their values.
-- **Settled by the data with a published rule**: `default: auto` with an `auto:` block: the `rule`, its `source`, the
-  inputs it reads (`needs`: data inputs or references of the measure, never a comparison result or a condition), the
-  `fallback` value when a need is missing and what that means (`fallback_means`), and the `scope` (per region, per
-  sample). The recipe applies the rule and writes what it chose as a fact: `facts.choices.<parameter> = {value: auto,
-  rule, chosen: {<value>: <count>}, of: <number of objects>, unit: <what they are>, fallback: true|false, reason: <why it
-  fell back, one text for every map>, table: <file listing every object>}`. The runtime renders it and turns a
-  fallback into a validity problem.
-- **Not settled**: two readings that are both defensible and can differ in sign go side by side, from the same job
-  when the recipe can write both. `readings:` names the main one (the field's usual reading, with a source) and the
-  others, each with the question it answers. A beside reading that is another way to read the same thing is a fork:
-  it says the choice it differs by (`differs_by`), and, when it is a fork of a beside reading rather than of the main
-  one, that reading's column (`of: <column>`; for example the near and far bands of a pooled outside count). A beside
-  reading with no `differs_by` measures something else and is never sign-compared. A reading can be a column of some
-  rows of a table (`where: {reading: vs_flanks}`, `'vs *'` matches a prefix); the runtime compares the sign of a fork
-  with its base when both are the same column and table under another `where`, or when `change: true`, and `compare`
-  runs the same design on the compared reading's forks. It replaces the `robust` line. A query declares
-  them per section of its result answer block (`readings_by_section: {<section>: {main, beside}}`, the section's
-  `**<section>**` label in the answer block; each reading with `step:` naming the result that holds the table, `values` = its per-sample table, and `also:` for a paired column); its answer block
-  writes the main reading first and the beside ones after it. `readings:` itself is the measure form the runtime
-  prints and checks.
-- **A condition on this call's own counts**: `problems:` with `when` on summary columns, the `object`, what it
-  `means` and the `action`, which names only a registered parameter value, a column or a call. Besides summary
+- **Settled by the library**: the default with its `source`, as for every parameter. Not on the page; the definition
+  page (`hic describe <name> --detail`) gives the source.
+- **Settled by the library, with a reason the agent should see**: add `decision:` (one or two sentences: why this
+  value, what the other value does to the numbers, when to change it) only to a parameter whose wrong value has
+  changed a conclusion in a recorded analysis. The page lists it in Choices as `<param>=<value> (default, a
+  decision)`; the reason is on the definition page only, not printed on every call.
+- **Settled by the data**: write the rule that tells the cases apart in the definition, and give one form for one
+  thing:
+  - with a published rule: `default: auto` with an `auto:` block: the `rule`, its `source`, the inputs it reads
+    (`needs`: data inputs or references of the measure, never a comparison result or a condition), the `fallback`
+    value when a need is missing and what that means (`fallback_means`), and the `scope` (per region, per sample).
+    The recipe applies the rule and writes what it chose as a fact: `facts.choices.<parameter> = {value: auto, rule,
+    chosen: {<value>: <count>}, of: <number of objects>, unit: <what they are>, fallback: true|false, reason: <why it
+    fell back, one text for every map>, table: <file listing every object>}`. The runtime renders it in Choices and
+    turns a fallback into a validity problem;
+  - where a reading on the page cannot be read as it is, or the agent is to do something: a gate, `problems:` (below);
+  - where the library has already chosen by the data and the reading on the page is the one to read: an `on these
+    data` fact (`facts.on_these_data`), or, in a query, a settled fork.
+- **Both given**: two readings that are both defensible go side by side, from the same job when the recipe can write
+  both. `readings:` names the main one (the field's usual reading, with a source) and the others, each with the
+  question it answers; a beside reading that is another way to read the same thing says the choice it differs by
+  (`differs_by`), and, when it reads a beside reading rather than the main one, that reading's column (`of:
+  <column>`; for example the near and far bands of a pooled outside count). A reading can be a column of some rows of
+  a table (`where: {reading: vs_flanks}`, `'vs *'` matches a prefix). `compare` runs the same design on the compared
+  reading's other ways to read it. `readings:` replaces the `robust` line.
+- **A condition on this call's own counts** (a gate): `problems:` with `when` on summary columns, the `object`, what
+  it `means` and the `action`, which names only a registered parameter value, a column or a call. Besides summary
   columns, `when` can read `units_per_condition` (the units of the row's condition in this call) and compare a
-  parameter with a value it accepts (`grouping == own and units_per_condition <= 1`). A threshold in `when`
-  needs a source; without one, give the count (`> 0`) or no condition, and say it in the reading's `answers`. The
-  `kind` is `validity`, `left out`, `design` or `depends on choice`; the last names where the data make a choice with
-  no settled rule matter (the measure keeps its literature default), with the counts that let the agent judge it,
-  and its `action` the other values. A declared `depends on choice` sets two readings' numbers against each other: a
-  `when` that rests only on a parameter's value (`band == None`) is a decision not set, and the runtime writes it on
-  that parameter's Choices line, not under Problems; declare the fork as a `beside` or `across` reading. The facts to judge a problem by (how large a lead, how many left out) go in its
-  `facts: [<summary columns>]`, printed with the problem and this call's values on the rows where it holds; they are
-  not readings, so they do not go under `readings:`, where they would read as an answer and as a fork.
-- **A query's own problem**: what only the query sees (its steps' results set against each other, as two halves of
-  one map) is `hic.problem(kind, object, text, means, action, n=, of=, unit=, items=, measure=)` in
-  `hic.QueryResult(..., problems=[...])`, not a sentence in the answer; it is printed under Problems with its steps'
-  ones, before the answer.
-- **A query given as records** (the decision page): instead of an answer block, the query returns
-  `hic.QueryResult(..., gates=[...], readings=[...], forks=[...], design=, subject=, columns=, more=, detail=,
-  compared=(reference, condition))`, and the runtime writes RESULT.md, REPORT.md and steps.tsv from them
-  (`docs/interaction-design.md` in the core repository). `hic.gate(kind, object, text, means, action, facts=, table=,
-  reads=)` is a problem of a hard kind; `reads=[(kind, object, measure)]` names the step `depends on choice` problems
-  it makes moot (an axis choice where every condition sample lost the pattern), which then open no fork.
-  `hic.reading(label, value, against=, section=, key=, note=, table=)` is one row of a section's table. `hic.fork(by,
-  changes, branches, facts=, choose_by=, status=, section=, key=, reads=, chosen=, why=)` is a reading read two or more
-  ways: each branch `(name, value, conclusion)`, the conclusion a direction, a sign or an order; `status='open'` when
-  the branches reach other conclusions, `'settled'` when they do but this call's data choose one (`chosen` a branch
-  name, `why` the reason with its numbers), `'agree'` when every branch reaches the same (an agree fork whose
-  branches name different conclusions is refused). A fork's `reads` takes the step problems it reads both ways out of
-  Problems. `compared` names the two conditions the question compares: a step's order that turns along a choice with
-  no spread opens a fork only between them and beyond a tie (a difference under 2 % of the value); the other turns are facts of
-  the report. A text names another fork as `{F:<key>}`. The section names of the page are `SECTIONS = (...)` and the
-  query's compared per-sample columns `METRICS = (...)`, in the query code or a shared `queries/_<family>.py` it loads
-  (`check_decision_fields.py` reads both for `readings_by_section`).
+  parameter with a value it accepts (`grouping == own and units_per_condition <= 1`). A threshold in `when` needs a
+  source (`when_source:` says where its numbers come from, or that none does); without one, give the count (`> 0`)
+  or no condition, and say it in the reading's `answers`. The `kind` is `validity`, `left out` or `design`. The facts
+  to judge a problem by (how large a lead, how many left out) go in its `facts: [<summary columns>]`, printed with the
+  problem and this call's values on the rows where it holds; they are not readings.
+- **A query gives records.** A query's run returns `hic.QueryResult(name, folder, results, gates=[...],
+  readings=[...], forks=[...], design=, subject=, columns=, more=, detail=)`, and the runtime writes the page
+  (RESULT.md), REPORT.md and steps.tsv from them (`docs/interaction-design.md` in the core repository). It writes no
+  text of its own beside them. Three kinds of record:
+  - `hic.gate(kind, object, text, means, action, n=, of=, unit=, items=, facts=, table=)`: a problem of a hard kind
+    that only the query sees (its steps' results set against each other, as two halves of one map); the steps' own
+    gates are added by the runtime;
+  - `hic.reading(label, value, basis, section=, key=, note=, table=, conclusion=)`: one row of a section's table; its
+    `conclusion` is what the row says (a direction, presence, an order), taken from the recipe's columns (an interval
+    that leaves out the neutral value, a test the recipe made), empty where the evidence does not settle it;
+  - `hic.fork(by, readings=[<keys>], choose_by=, status=, chosen=, why=)`: readings declared as ways to read one
+    thing. Open (the default), the page writes it as F<k> only when every reading it names has a conclusion and they
+    differ; otherwise the readings stand side by side. Settled (`status='settled'`, `chosen`, `why` with its numbers)
+    where this call's data choose one way. Leave the key at its default (`fork:<by>`) and give each fork of a call its
+    own `by`.
 
-`checks/check_decision_fields.py` checks that these fields point at declared columns, inputs and values. Write no
-dataset names, question ids or published conclusions in them.
+  A measure declares the same in YAML (readings, `problems:`); a query in records; both land on the same page. The
+  form has one boundary: two readings of one thing from two measures can stand side by side only on a query's page,
+  since a measure's page holds its own readings. A query names its readings per section of its page
+  (`readings_by_section: {<section>: {main, beside, also}}`, each reading with `step:` naming the result that holds
+  the table, `values` = its per-sample table, and `also:` for a paired column); `hic describe` prints them. The
+  section names of the page are `SECTIONS = (...)` and the query's compared per-sample columns `METRICS = (...)`, in
+  the query code or a shared `queries/_<family>.py` it loads (`tests/definitions/check_decision_fields.py` reads both
+  for `readings_by_section`).
+
+`tests/definitions/check_decision_fields.py` checks that these fields point at declared columns, inputs and values,
+and that a problem's action forwarded into a query's page names the measure call for a `name=` the query does not
+take. Write no dataset names, question ids or published conclusions in them.
+
+## Tests
+
+A measure is tested by rows of `tests/cases.yaml`: one row per recipe call on a small input under `tests/data/<group>/`,
+with its outputs archived under `tests/expected/<id>/`. A measure's row also archives `records.json`: the gates and
+readings its definition hands over on those outputs (kind, object, items; per reading its role, columns, `differs_by`,
+base, `basis` and the sign fact). To add or change a measure:
+
+1. add its small input under `tests/data/<group>/` and a row (`measure`, the parameters that differ from the
+   defaults, the inputs; `raises: <Exception>` for a refusal);
+2. compare the recipe's outputs with the standard tool (or a hand computation), keeping the script under
+   `tests/references/` and a line in `tests/references/RECORD.tsv`;
+3. write the outputs with `scripts/test/integration.sh <images> <core> --record --row '<id>'`.
+
+A change to a definition that moves a gate or a reading changes `records.json`: write the row again with `--record
+--row <id>` and say why in the commit message. Run what a change touched by name: `-k '<group or script>'` selects
+groups of rows and the scripts of `tests/scripts/` (checks that cannot be rows: queries on stubbed steps, helpers),
+`--row <id>` one row. The definition checks (`tests/definitions/`) run on the host. The whole set
+(`scripts/test/integration.sh <images> <core>`) is the integration test, run before an evaluation run is launched
+and before a release.
 
 ## Method notes
 
@@ -370,5 +352,5 @@ not_for: <one sentence>             # what it does not answer, and which asset d
   tool in a registered image (`other loop callers (Mustache, Chromosight) are not in the library: custardpy.3.6.1.sif`).
   Write only what you know the image holds.
 - The brief entry of a query adds the measures it runs, taken from the measure names its `steps:` list writes; name
-  each step by its measure (`checks/check_keywords.py` checks that every measure the query code calls is named).
-- Every query and measure has `keywords`, `question` and `not_for` (`checks/check_keywords.py`).
+  each step by its measure (`tests/definitions/check_keywords.py` checks that every measure the query code calls is named).
+- Every query and measure has `keywords`, `question` and `not_for` (`tests/definitions/check_keywords.py`).
