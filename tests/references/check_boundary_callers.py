@@ -2,7 +2,8 @@
 become boundaries by the gap rule (ends for nested domains), the insulation rows do not change when a caller is added,
 every consensus boundary carries both conditions' local dips and the maps it was selected on, the specific boundaries are
 split by the other condition's dip against the own (lost, weakened, kept), and the held-out check reads one replicate's
-one-type calls on the other replicate (a call only one replicate makes has no dip there to read)."""
+one-type calls on the other replicate (a call only one replicate makes has no dip there to read). A call table that
+names the chromosomes otherwise than the tracks ('1' and 'chr1') is read under the tracks' names."""
 import sys
 from pathlib import Path
 
@@ -90,6 +91,18 @@ given = {c['label']: str(Path(c['path'])) for c in calls}
 named = result_table(job(root / 'named', 'boundary_consensus.py', {'tracks': tracks, 'calls': given},
                          {**p, 'caller_name': 'mine'}), 'pairs')
 assert list(named.caller) == ['insulation', 'mine']
+# a call table naming the chromosome '1' against tracks naming it 'chr1' (as one DI-HMM run against another's tracks):
+# the calls take the tracks' name before they are placed on the grid, so the counts are those of the 'chr1' tables
+(root / 'alias-calls').mkdir()
+alias = {}
+for c in calls:
+    frame = pd.read_csv(c['path'], sep='\t', dtype={'chrom': str}).assign(chrom='1')
+    alias[c['label']] = str(root / 'alias-calls' / f'{c["label"]}.tsv')
+    frame.to_csv(alias[c['label']], sep='\t', index=False)
+aliased = result_table(job(root / 'alias', 'boundary_consensus.py', {'tracks': tracks, 'calls': alias},
+                           {**p, 'caller_name': 'mine'}), 'pairs').set_index('caller').loc['mine']
+for col in ('n_A', 'n_B', 'matched_A_in_B', 'only_A', 'only_A_none', 'only_A_lost_in_B', 'only_A_kept_in_B'):
+    assert aliased[col] == dihmm[col], (col, aliased[col], dihmm[col])
 
 ret = result_table(job(root / 'ret', 'boundary_retention.py', {'tracks': tracks, 'calls': calls},
                        parameters('boundary_retention', null_draws=10, window=3 * BIN)), 'pairs')

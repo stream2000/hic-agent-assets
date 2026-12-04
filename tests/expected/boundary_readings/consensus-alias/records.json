@@ -61,7 +61,7 @@
   {
    "base": "only_A_minus_only_B rows caller=insulation",
    "basis": [
-    "only_A_lost_in_B 0; only_A_weakened_in_B 0; only_A_kept_in_B 0; only_A_unreadable_in_B 0; only_B_lost_in_A 0; only_B_weakened_in_A 0; only_B_kept_in_A 0; only_B_unreadable_in_A 0; matched_A_lost_in_B_share 0; only_A_lost_in_B_held_out 1"
+    "only_A_lost_in_B 0; only_A_weakened_in_B 0; only_A_kept_in_B 0; only_A_unreadable_in_B 0; only_B_lost_in_A 0; only_B_weakened_in_A 0; only_B_kept_in_A 0; only_B_unreadable_in_A 0; same_A_lost_share 1 (interval 1 to 1); matched_A_lost_in_B_share 0; only_A_lost_in_B_held_out 1"
    ],
    "differs_by": "what counts as specific (no consensus boundary of the other condition nearby, or the other condition's dip under the low cut)",
    "name": "only_lost_A_minus_only_lost_B rows caller=insulation",

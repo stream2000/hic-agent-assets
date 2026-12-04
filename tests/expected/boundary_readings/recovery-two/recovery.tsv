@@ -1,0 +1,3 @@
+condition	against	baseline	rule	flank_rule	role	n_callers	n_positions	reference_floor_on	share_not_recovered	share_partly_recovered	share_recovered	share_under_half	share_not_recovered_replicate	share_partly_recovered_replicate	share_recovered_replicate	share_under_half_replicate	share_not_recovered_reference_replicate	share_partly_recovered_reference_replicate	share_recovered_reference_replicate	share_under_half_reference_replicate	share_not_recovered_block_low	share_not_recovered_block_high	share_recovered_block_low	share_recovered_block_high	window_bp
+B	R		ratio	lower	main	2	4.5	selecting	0	0.45	0.55	0.225	0	0.45	0.55	0.225	0.1	0	0.9	0.1					3000
+B	R		ratio	higher	flank	2	4.5	selecting	0	0.225	0.775	0	0	0.225	0.775	0	0.1	0	0.9	0.1					3000
