@@ -212,23 +212,6 @@ def shared_scope(names_per_map, spec, nuclear=None):
     return chosen, list(dict.fromkeys(_bare(n) for n in absent))
 
 
-if __name__ == '__main__':
-    job = json.loads(Path(sys.argv[1]).read_text())
-    spec = job['params'].get('chroms', 'all_nuclear')
-    names = json.loads(subprocess.run(['Rscript', '--vanilla', '-', sys.argv[1]], input=_NAMES, text=True, check=True,
-                                      capture_output=True).stdout)
-    chosen, absent = shared_scope(names, spec, job.get('nuclear_chromosomes'))
-    if not chosen:
-        sys.exit(f'chroms {spec!r} selects no chromosome every selected map has (the first has {names[0][:12]})')
-    job['params']['chroms'] = chosen
-    job.update(scope_spec=spec if isinstance(spec, str) else 'list', scope_absent=absent)
-    scoped = Path(job.get('tmp') or job['out_dir']) / 'job.scoped.json'
-    scoped.parent.mkdir(parents=True, exist_ok=True)
-    scoped.write_text(json.dumps(job))
-    subprocess.run(['Rscript', '--vanilla', '-', str(scoped)], input=_TADCOMPARE, text=True, check=True)
-    parts_table(job, split_parts(chosen))
-
-
 def parts_table(job, parts):
     """type_counts.tsv per chromosome part (the autosomes and X apart; parts.tsv), from boundaries.tsv, where the scored
     chromosomes fall in more than one part. Each part's shares have its own rows as the denominator."""
@@ -256,3 +239,20 @@ def parts_table(job, parts):
         writer.writerows(out)
     result['tables']['parts'] = str(path)
     Path(job['result']).write_text(json.dumps(result))
+
+
+if __name__ == '__main__':
+    job = json.loads(Path(sys.argv[1]).read_text())
+    spec = job['params'].get('chroms', 'all_nuclear')
+    names = json.loads(subprocess.run(['Rscript', '--vanilla', '-', sys.argv[1]], input=_NAMES, text=True, check=True,
+                                      capture_output=True).stdout)
+    chosen, absent = shared_scope(names, spec, job.get('nuclear_chromosomes'))
+    if not chosen:
+        sys.exit(f'chroms {spec!r} selects no chromosome every selected map has (the first has {names[0][:12]})')
+    job['params']['chroms'] = chosen
+    job.update(scope_spec=spec if isinstance(spec, str) else 'list', scope_absent=absent)
+    scoped = Path(job.get('tmp') or job['out_dir']) / 'job.scoped.json'
+    scoped.parent.mkdir(parents=True, exist_ok=True)
+    scoped.write_text(json.dumps(job))
+    subprocess.run(['Rscript', '--vanilla', '-', str(scoped)], input=_TADCOMPARE, text=True, check=True)
+    parts_table(job, split_parts(chosen))

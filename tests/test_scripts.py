@@ -6,7 +6,7 @@ dihmm_track (the DI track DI-HMM hands over, read by site_track_profile) in the 
 read a row. The others check a helper that replaces a standard routine with a faster one (_split's
 in-memory ICE, the insulation range-sum kernel) or that has no recipe call of its own (block intervals, chromosome
 scopes, gene formats, pooling, the .hic conversion's failures, empty loop calls, stripe bands, subcompartment
-retention)."""
+retention, the TADCompare wrapper's scope and parts with R stubbed)."""
 import re
 from pathlib import Path
 
