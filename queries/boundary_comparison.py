@@ -571,7 +571,8 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
                      basis, key=f'sharing:{caller}', conclusion=said)
             F.append(hicpage.fork('which condition has more specific boundaries, by caller', [k_main, k2],
                                   choose_by='two callers read boundaries differently (insulation minima, or DI-HMM '
-                                            'domain starts): give the counts with the caller', key=f'sharing:{caller}'))
+                                            'domain starts): give the counts with the caller',
+                                  key=f'sharing:caller {caller}'))
         held = [(ref, main.get('heldout_ref')), (cond, main.get('heldout_cond'))]
         if any(v is not None for _, v in held):
             weak = [side for side, v in held if v is not None and v <= 0]

@@ -91,7 +91,8 @@ def _cutoff(params):
 
 
 def _section(sample):
-    return f'{sample.name}: classes of trans contacts'
+    # one section per sample, named after readings_by_section's section (subclasses) so the definition points at it
+    return f'subclasses, {sample.name} (classes of trans contacts)'
 
 
 def _readings(params, results, samples, local):
