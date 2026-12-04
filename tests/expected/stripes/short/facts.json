@@ -6,7 +6,7 @@
  "near_window_bins": 21,
  "reach_level": 1.0,
  "reach_window_bins": 5,
- "seconds": 0.42,
+ "seconds": 0.32,
  "site_sets": {
   "sites": {
    "chromosome_names": "as given",

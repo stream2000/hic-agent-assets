@@ -7,7 +7,7 @@
    "chosen": {
     "120,000 bp": 1
    },
-   "means": "100,000 bp rounded up to a multiple of the 30,000 bp bin: 4 bin(s) each side of the loop pixel; give flank=<bp> (a multiple of the bin) for another window",
+   "means": "100,000 bp rounded up to a multiple of the 30,000 bp bin: 4 bin(s) each side of the centre pixel; give flank=<bp> (a multiple of the bin) for another window",
    "of": 1,
    "unit": "call",
    "value": "auto"
@@ -30,7 +30,7 @@
  "common_support": "a loop counts where its centre is finite in every map",
  "distance_range": "no lower limit to no upper limit",
  "donut": {
-  "center_over_donut": "empty: no HiCCUPS donut at 30,000 bp bins (cooltools recommends one for 4-28 kb bins)"
+  "center_over_donut": "empty: no donut at 30,000 bp bins (cooltools recommends one up to 28 kb bins); give donut_size=[w, p]"
  },
  "flank": 120000,
  "lowest_anchor_coverage": {
@@ -54,7 +54,7 @@
  "removed_not_analysed_chromosome": 0,
  "removed_shorter_than_min": 0,
  "removed_trans": 0,
- "seconds": 1.33,
+ "seconds": 0.96,
  "selected_on_from": "unknown",
  "selected_on_read": {
   "A": "none of 5 loops",

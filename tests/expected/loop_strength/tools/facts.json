@@ -3,6 +3,15 @@
  "bin_size": 10000,
  "center_window": 3,
  "choices": {
+  "flank": {
+   "chosen": {
+    "100,000 bp": 1
+   },
+   "means": "100,000 bp rounded up to a multiple of the 10,000 bp bin: 10 bin(s) each side of the centre pixel; give flank=<bp> (a multiple of the bin) for another window",
+   "of": 1,
+   "unit": "call",
+   "value": "auto"
+  },
   "selected_on": {
    "chosen": {
     "unknown": 11
@@ -21,10 +30,14 @@
  "common_support": "a loop counts where its centre is finite in every map",
  "distance_range": "no lower limit to no upper limit",
  "donut": {
-  "center_over_donut": "center_oe over the summed O / summed E of the HiCCUPS donut (cooltools get_kernel) at the same loops",
+  "center_over_donut": "center_oe over the summed O / summed E of the donut (cooltools get_kernel) at the same loops; the ratio grows with the ring's width, so it is compared on one ring only",
+  "from": "cooltools recommend_kernels for this bin size (the HiCCUPS donut)",
+  "inner_kb": 20.0,
+  "outer_kb": 50.0,
   "p": 2,
   "w": 5
  },
+ "flank": 100000,
  "lowest_anchor_coverage": {
   "chrom": "chr1",
   "end": 910000,
@@ -46,7 +59,7 @@
  "removed_not_analysed_chromosome": 0,
  "removed_shorter_than_min": 0,
  "removed_trans": 0,
- "seconds": 2.04,
+ "seconds": 1.73,
  "selected_on_from": "unknown",
  "selected_on_read": {
   "A": "none of 11 loops",

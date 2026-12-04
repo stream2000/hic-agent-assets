@@ -9,7 +9,7 @@
  ],
  "common_support": "a loop counts where its centre is finite in every map",
  "donut": {
-  "center_over_donut": "empty: no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)"
+  "center_over_donut": "empty: the window (flank 3,000 bp) is narrower than the donut (7 bins a side)"
  },
  "lowest_anchor_coverage": {
   "chrom": "chr1",
@@ -42,7 +42,7 @@
  "pileup_removed_shorter_than_min": 0,
  "pileup_removed_trans": 0,
  "scaled_total": 100000000,
- "seconds": 0.86,
+ "seconds": 0.68,
  "selected_on_from": "table",
  "selected_on_read": {
   "A": "high on 2 of 3 pairs",
