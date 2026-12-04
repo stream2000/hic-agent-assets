@@ -21,6 +21,7 @@ readings:
   beside:
     - {column: share_difference, table: tests, answers: 'per pair of sets in tests.tsv (comparison says which pair, and whether a nested set is read against the rest of the larger one): share_a minus share_b, with its interval over chromosome draws of the items (share_difference_block_low/high): items of one chromosome are not independent units'}
     - {column: odds_ratio, table: tests, answers: 'the sample odds ratio of each 2x2 table of tests.tsv (set a against set b, or against the rest of b), with its Fisher p and BH q: how much more often a overlaps than b, the items taken as independent'}
+methods: [depth_dependent_readings]
 per: group
 recipe: anchor_overlap.py
 image: custardpy-3.6.1
@@ -47,6 +48,7 @@ summary: {table: shares, columns: [site_set, loop_set, counted_set, share, n_cou
 p_counts:
   p: 'sites (or loops) of the 2x2 table, taken as independent; neighbouring sites share anchors, so not biological units'
   q: 'the same, Benjamini-Hochberg over the table'
+depth_sensitive: {draws: 1, source: 'calls follow depth (Rao et al. 2014, Forcato et al. 2017): loop_calls results of maps that differ in depth are called again on maps drawn to the lowest cis contacts (one draw, seed 0) and the shares read on them as the main reading, full depth beside (as loop_calls and loop_retention); a fixed set (reference_loops, a BEDPE) is read at the depth it was called at'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
   direction: {default: sites_at_anchors, level: question, source: 'which side is counted: sites at anchors, or loops at intervals',
