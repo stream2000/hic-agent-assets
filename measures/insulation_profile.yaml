@@ -19,7 +19,7 @@ readings:
   main: {column: center, table: summary, answers: 'mean insulation score at the positions (offset 0), on the positions finite in every sample: lower = deeper dip; compare it over samples, one set at a time; it does not move with flank'}
   beside:
     - {column: center_own, table: summary, answers: 'the same on each sample''s own finite positions (deepTools plotProfile): a sample is not cut to the others'' positions, so samples of different depth can be read on different positions'}
-    - {column: center_minus_flank, table: summary, answers: 'another question: the dip against the two ends of the profile (follows flank); a description, not a test'}
+    - {column: center_minus_flank, table: summary, answers: 'another question: the dip against the two ends of the profile, the mean of the scores at -flank and +flank (it follows flank); a description, not a test'}
 methods: [selected_on_the_same_data]
 per: group
 recipe: site_track_profile.py
@@ -53,7 +53,7 @@ parameters:
     default: 500000
     type: int
     level: convention
-    source: 'convention, no authoritative source: neither the insulation method (Crane et al. 2015, which reads the track along the chromosome, its pile-ups are 2D) nor cooltools 0.7.0 (no 1D profile around positions) fixes this extent. 500 kb is the old library default, the median extent of 7 old study rows (+-20 kb to +-1.5 Mb), kept as a convention; a multiple of the bin size'
+    source: 'GENOVA tornado_insulation default region_width 1 Mb (+-500 kb around each position); the lab''s RPE profile script reads +-50 kb (drompa+ --widthfromcenter 50000); otherwise the extent of a profile plot, a convention for the view (neither Crane et al. 2015 nor cooltools 0.7.0 fixes a 1D profile around positions). center does not move with it; center_minus_flank reads its two ends, the scores at -flank and +flank; a multiple of the bin size'
     alternatives: {1000000: 'a wider view of the profile'}
   column: {default: log2_insulation_score, type: str, level: locked, source: 'the insulation_track score column (cooltools log2 insulation score)'}
   mode: {default: reference_point, level: locked, source: 'positions, not intervals with a body (site_track_profile scale_regions reads bodies)'}
@@ -66,7 +66,7 @@ parameters:
   share_threshold: {default: null, type: float_or_null, level: question, source: 'null = no share; a score: share_above is the share of positions whose centre score is above it'}
   reference_condition: {default: null, type: str_or_null, level: question, source: 'the control the condition-mean profiles are compared with; null = no difference table'}
 limits:
-  - The window and resolution are the tracks' (insulation_track default 200 kb at the layer nearest 25 kb, which also resolves sub-domain boundaries; the boundary comparison measures read 500 kb); the dip depends on them, so give tracks at the window the question asks about and say it.
+  - The window and resolution are the tracks' (insulation_track default 500 kb taken onto the bin grid, 520 kb at 40 kb, at the layer nearest 40 kb: the domain scale; 200 kb, which also resolves sub-domain boundaries, and a scale the question names are its alternatives); the dip depends on them, so give tracks at the window the question asks about and say it.
   - Positions called on one sample favour that sample (its boundaries are its minima); use positions independent of the samples or a reference_boundaries set.
   - A position counts at an offset only where every sample has a finite score; adding a sample can change the others' profiles. site_track_profile with support own gives each sample alone.
   - Depth not matched; shallower maps give noisier scores and more masked bins.
