@@ -11,8 +11,8 @@
    "field": null,
    "higher": 20,
    "interval": [
-    0.006204023447551492,
-    0.030061930810109765,
+    0.006204023459024016,
+    0.03006193079863724,
     7
    ],
    "interval_kind": "delete-one-chromosome jackknife",
@@ -29,7 +29,7 @@
   }
  },
  "reference": "wt",
- "seconds": 0.02,
+ "seconds": 0.04,
  "units": {
   "ko": 1,
   "wt": 1

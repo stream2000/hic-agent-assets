@@ -9,7 +9,11 @@
 - pair_by on a table with one row per sample and chromosome: each sample's value the mean over its chromosomes, the
   change paired by chromosome inside each batch and averaged, its median and signs, an interval holding it; one row
   per chromosome pair weighted by pixels: the pixel-weighted mean and the delete-one-chromosome jackknife, by hand;
-  chromosomes spelled with and without chr paired."""
+  chromosomes spelled with and without chr paired;
+- batches read on the rows: one shared batch (the comparison inside it primary, every unit beside it, batch not
+  controlled), several (van Elteren), none (no primary row, a design problem; none with no batch registered, and none
+  with pairs split across the batches), a unit across batches (its other batch's library left out of the shared one),
+  and the rows in another order (the same table)."""
 import csv
 import itertools
 import json
@@ -175,6 +179,66 @@ with patch.object(api, 'run_job', in_current_image):
         x = api.compare(table('alias', rows), batches, value='score', reference='wt',
                         pair_by=cols[0] if len(cols) == 1 else cols).paired['ko vs wt']
         assert x['n'] == 1 and close(x['change'], 1.0), x
+
+    # batches, read on the rows before repeats are merged (a synthetic design; p by hand)
+    def design(name, units, order=1):
+        """units {sample: (condition, unit, batch or None)}, written in the given order"""
+        items = list(units.items())[::order]
+        return registry(name, {s: {'condition': c, 'unit': u, **({'batch': b} if b else {})} for s, (c, u, b) in items})
+
+    def rows_by(result):
+        return {(r['scope'], r['design']): r for r in result.rows}
+    wt = {'w1': ('WT', 'w1', 'B1'), 'w2': ('WT', 'w2', 'B1'), 'w3': ('WT', 'w3', 'B2'), 'w4': ('WT', 'w4', 'B2'),
+          'w5': ('WT', 'w5', 'B2')}
+    vals = {'w1': 3.1, 'w2': 3.3, 'w3': 3.0, 'w4': 3.2, 'w5': 3.49, 'k1': 3.51, 'k2': 3.52}
+    # one shared batch: the rank-sum inside B2 (3 vs 2) primary, every unit (5 vs 2) beside it, the batch not controlled
+    r = api.compare(vals, design('one', {**wt, 'k1': ('KO', 'k1', 'B2'), 'k2': ('KO', 'k2', 'B2')}), reference='WT')
+    row = primary(r)
+    assert row['scope'] == 'stratum B2' and (row['n_reference'], row['n_condition']) == ('3', '2'), row
+    assert close(row['p_greater'], 1 / 10) and close(row['p_floor_one_sided'], 1 / 10) and close(row['p_floor'], 2 / 10), row
+    (beside,) = rows_of(r, 'all_units')
+    assert str(beside['primary']).lower() == 'false' and beside.get('q_bh') in ('', None), beside
+    assert close(beside['p_floor_one_sided'], 1 / 21) and close(beside['p_greater'], 1 / 21), beside
+    assert beside['differs_by'] == 'reference units (batch B2 only, or every batch)', beside
+    assert r.design['batches']['KO vs WT']['rule'] == 'one shared', r.design
+    page = r.text
+    assert 'KO vs WT: KO in batch B2 only, WT in B1, B2' in page, page
+    assert 'KO vs WT, all units (5 vs 2), batch not controlled' in page and 'differs by reference units' in page, page
+    # rows in another order: the same table
+    again = api.compare(dict(reversed(list(vals.items()))),
+                        design('one_reversed', {**wt, 'k1': ('KO', 'k1', 'B2'), 'k2': ('KO', 'k2', 'B2')}, -1),
+                        reference='WT')
+    assert again.path.read_text() == r.path.read_text()
+    # a unit across batches: its B1 library stays out of the B2 comparison, whatever the order of the rows
+    span = {**wt, 'w3b': ('WT', 'w3', 'B1'), 'k1': ('KO', 'k1', 'B2'), 'k2': ('KO', 'k2', 'B2')}
+    for order in (1, -1):
+        r = api.compare({**vals, 'w3b': 9.0}, design(f'span{order}', span, order), reference='WT')
+        assert json.loads(primary(r)['values'])['reference'] == [3.0, 3.2, 3.49], primary(r)
+        (beside,) = rows_of(r, 'all_units')
+        assert sorted(json.loads(beside['values'])['reference']) == [3.1, 3.2, 3.3, 3.49, 6.0], beside
+    # several shared batches: van Elteren over them, no batch fact
+    r = api.compare({**vals, 'k3': 3.4}, design('two', {**wt, 'k1': ('KO', 'k1', 'B2'), 'k2': ('KO', 'k2', 'B2'),
+                                                         'k3': ('KO', 'k3', 'B1')}), reference='WT')
+    assert primary(r)['design'] == 'strata' and not rows_of(r, 'all_units') and not r.design['batches'], r.rows
+    # no shared batch: no row is primary, the rows describe, a design problem; with no batch registered, none
+    sep = {'w1': ('WT', 'w1', 'B1'), 'w2': ('WT', 'w2', 'B1'), 'w3': ('WT', 'w3', 'B1'),
+           'k1': ('KO', 'k1', 'B2'), 'k2': ('KO', 'k2', 'B2'), 'k3': ('KO', 'k3', 'B2')}
+    v = {'w1': 1.0, 'w2': 1.1, 'w3': 1.2, 'k1': 2.0, 'k2': 2.1, 'k3': 2.2}
+    r = api.compare(v, design('zero', sep), reference='WT')
+    assert not [x for x in r.rows if str(x.get('primary')).lower() == 'true'], r.rows
+    assert all('descriptive' in x['test'] for x in r.rows) and r.design['batches']['KO vs WT']['rule'] == 'separated'
+    (gate,) = [x for x in r.problems if x['object'] == 'batch and condition']
+    assert gate['kind'] == 'design' and 'KO vs WT (KO in batch B2, WT in B1)' in gate['text'], gate
+    r = api.compare(v, design('none', {s: (c, u, None) for s, (c, u, b) in sep.items()}), reference='WT')
+    assert close(primary(r)['p_greater'], 1 / 20) and not r.design['batches'], r.rows
+    assert not [x for x in r.problems if x['object'] == 'batch and condition'], r.problems
+    # registered pairs, each pair split across the two batches: still no shared batch
+    paired = registry('pairs_split', {**{f'w{i}': {'condition': 'WT', 'unit': f'd{i}', 'batch': 'B1'} for i in (1, 2, 3)},
+                                      **{f'k{i}': {'condition': 'KO', 'unit': f'd{i}k', 'batch': 'B2',
+                                                   'paired_control': f'w{i}'} for i in (1, 2, 3)}})
+    r = api.compare(v, paired, reference='WT')
+    assert not [x for x in r.rows if str(x.get('primary')).lower() == 'true'], r.rows
+    assert [x for x in r.problems if x['object'] == 'batch and condition'], r.problems
 
 # from draws: Monte Carlo, the floors those of the draws
 r = st.rank_sum_samples([1, 2, 3, 4], [5, 6, 7, 8], exact_limit=10, B=99)
