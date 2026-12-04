@@ -27,7 +27,7 @@ inputs:
   calls: "loop_calls of the samples (each sample's own calls), or {name: BEDPE} of loop lists"
   domains: 'optional: a domain BED (chrom start end) or a Juicer Arrowhead *_blocks.bedpe; the set is cut to the loops at a domain corner'
 outputs:
-  loops: {file: loops.tsv, columns: {chrom1..end2: 'the loop', feature_id: 'sha256 of the six coordinates (24 hex)', length_bp: 'anchor-midpoint distance', n_sets: 'samples that called these exact coordinates', samples: 'their names', selected_on: 'the maps the loop was selected on, ;-joined (the callers, or what a call''s own selected_on column names); with set specific every reference sample too, selected low (<sample>:low)', n_domains/domain_start/domain_end: 'with domains: the domains the loop is a corner of, and the nearest'}}
+  loops: {file: loops.tsv, columns: {chrom1..end2: 'the loop', feature_id: 'sha256 of the six coordinates (24 hex)', length_bp: 'anchor-midpoint distance', n_sets: 'samples that called these exact coordinates', samples: 'their names', selected_on: 'the maps the loop was selected on, ;-joined: the labels of its callers as given here (not a column of the call tables); with set specific every reference sample too, selected low (<sample>:low)', n_domains/domain_start/domain_end: 'with domains: the domains the loop is a corner of, and the nearest'}}
   summary: {file: summary.tsv, columns: {set: 'how the set was made', reference: 'the reference condition', n_loops: 'loops in the set', loop_length_median_bp: 'their median length', n_loop_domains: 'with domains: the domains with a corner loop'}}
   domains: {file: domains.tsv, columns: {chrom/start/end: a loop domain, n_loops: its corner loops}}
   pairs: {file: pairs.tsv, columns: {domain/loop: 'row numbers', offset1_bp/offset2_bp: 'corner to anchor bin', tolerance_bp: 'min(max offset, fraction x length)'}}
@@ -59,6 +59,7 @@ limits:
   - 'The union favours no condition but leans to deeper samples, which call more. Say which set was used.'
   - 'A specific set is defined by the absence of a call, and an absent call is not an absent contact: a loop below the threshold in the reference is still enriched there (read loop_strength on the set in every sample).'
   - 'One sample per condition: the reference set is that sample''s calls, the same as calls on its pooled map. Several samples: the union of their calls, not calls on a pooled map (more loops, each called at the depth of one sample).'
+  - 'selected_on names the maps by the labels the calls are given under. A call on a pooled map is recorded under the pooled map''s label: the registry does not list the maps pooled into it, so a reading on its component maps does not see that they selected the loop (give loop_strength selected_on= with their labels).'
   - 'The corner rule measures from the corner coordinate to the anchor bin (0 inside it); the papers state it on the peak pixel without saying which edge. Loop domains depend on the domain caller and its resolution (give the domains used).'
 sources:
   - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (loop domains, corner rule)

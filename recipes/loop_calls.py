@@ -254,7 +254,6 @@ def main():
     loops.insert(6, 'feature_id', feature_ids(loops))
     loops.insert(7, 'length_bp', loop_length(loops) if len(loops) else [])
     loops.insert(8, 'resolution_bp', (loops.end1 - loops.start1).to_numpy(int) if len(loops) else [])
-    loops['selected_on'] = job.get('label') or 'unknown'     # called on this map (_loops: selected_on)
     loops.to_csv(out / 'loops.tsv', sep='\t', index=False)
     stats = length_stats(loops)
     # the caller column names who called the loops; registered calls say so (a registered list of another caller is

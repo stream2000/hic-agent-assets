@@ -1,8 +1,9 @@
 """reference_loops writes where each loop was selected (selected_on): with the union (the default set) the samples that
-called it, in the order they are given, and with a loop table that already names its own selected_on (as loop_calls
-writes it) that value; with set specific the condition's callers and every reference sample selected low (the loop is
-in the set because no reference sample called it). Three samples: WT1 and WT2 (the reference condition, plain BEDPE)
-and KO1 (a loop_calls table with its selected_on column); one KO1 loop is 5 kb from a WT1 call (Juicer CompareLists:
+called it, by the labels they are given under, in that order, whatever a call table's own selected_on column says (an
+older loop_calls table carries one from its cached call, possibly of another label); with set specific the condition's
+callers and every reference sample selected low (the loop is in the set because no reference sample called it). Three
+samples: WT1 and WT2 (the reference condition, plain BEDPE) and KO1 (a table with a stale selected_on column); one KO1
+loop is 5 kb from a WT1 call (Juicer CompareLists:
 the same loop within 10 kb), one is KO1's alone, one is called by all three."""
 import sys
 from pathlib import Path
@@ -17,7 +18,7 @@ wt1 = pd.DataFrame([shared, ('chr1', 500_000, 510_000, 'chr1', 900_000, 910_000)
 wt2 = pd.DataFrame([shared, ('chr2', 200_000, 210_000, 'chr2', 600_000, 610_000)], columns=cols)
 ko1 = pd.DataFrame([shared, ('chr1', 505_000, 515_000, 'chr1', 905_000, 915_000),       # WT1's second loop, 5 kb off
                     ('chr2', 300_000, 310_000, 'chr2', 800_000, 810_000)], columns=cols)  # KO1's alone
-ko1['selected_on'] = 'KO1'                                                               # as loop_calls writes it
+ko1['selected_on'] = 'OTHER'                                    # an older cached loop_calls table: not this label
 wt1.to_csv(root / 'wt1.bedpe', sep='\t', index=False, header=False)
 wt2.to_csv(root / 'wt2.bedpe', sep='\t', index=False, header=False)
 ko1.to_csv(root / 'ko1.tsv', sep='\t', index=False)
