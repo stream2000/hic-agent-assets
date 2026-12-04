@@ -1,0 +1,11 @@
+caller	condition	against	selected_on	read	read_on	n_one_type	n_read	n_lost	n_weakened	n_kept	share_lost
+insulation	A	B	A1;B1:low;B2:low	selected	A1	3	3	3	0	0	1
+insulation	A	B	A1;B1:low;B2:low	held_out	A2;A3	3	3	3	0	0	1
+insulation	A	B	A2;B1:low;B2:low	selected	A2	3	3	3	0	0	1
+insulation	A	B	A2;B1:low;B2:low	held_out	A1;A3	3	3	3	0	0	1
+insulation	A	B	A3;B1:low;B2:low	selected	A3	0	0	0	0	0	
+insulation	A	B	A3;B1:low;B2:low	held_out	A1;A2	0	0	0	0	0	
+insulation	B	A	B1;A1:low;A2:low;A3:low	selected	B1	0	0	0	0	0	
+insulation	B	A	B1;A1:low;A2:low;A3:low	held_out	B2	0	0	0	0	0	
+insulation	B	A	B2;A1:low;A2:low;A3:low	selected	B2	0	0	0	0	0	
+insulation	B	A	B2;A1:low;A2:low;A3:low	held_out	B1	0	0	0	0	0	

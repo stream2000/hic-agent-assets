@@ -59,50 +59,18 @@
    ]
   },
   {
-   "base": "",
+   "base": "only_A_minus_only_B rows caller=insulation",
    "basis": [
-    ""
+    "only_A_lost_share 0; only_A_lost_in_B 0; only_A_weakened_in_B 0; only_A_kept_in_B 0; only_A_unreadable_in_B 0; only_B_lost_in_A 1; only_B_weakened_in_A 0; only_B_kept_in_A 0; only_B_unreadable_in_A 0; matched_A_lost_in_B_share 0; only_A_lost_in_B_held_out 1"
    ],
-   "differs_by": "",
-   "name": "only_A_heldout_minus_B_vs_matched",
+   "differs_by": "what counts as specific (no consensus boundary of the other condition nearby, or the other condition's dip under the low cut)",
+   "name": "only_lost_A_minus_only_lost_B rows caller=insulation",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
-     "caller=insulation,condition_a=A,condition_b=B",
-     0.5
-    ]
-   ]
-  },
-  {
-   "base": "",
-   "basis": [
-    ""
-   ],
-   "differs_by": "",
-   "name": "only_B_heldout_minus_A_vs_matched",
-   "other_sign": [],
-   "role": "beside",
-   "rows": [
-    [
-     "caller=insulation,condition_a=A,condition_b=B",
-     1.0
-    ]
-   ]
-  },
-  {
-   "base": "",
-   "basis": [
-    ""
-   ],
-   "differs_by": "",
-   "name": "only_A_above_matched_q25_in_B",
-   "other_sign": [],
-   "role": "beside",
-   "rows": [
-    [
-     "caller=insulation,condition_a=A,condition_b=B",
-     ""
+     "job=job,condition_a=A,condition_b=B",
+     -1.0
     ]
    ]
   },

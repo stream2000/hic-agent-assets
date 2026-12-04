@@ -171,7 +171,7 @@ def run(hic, ds, params, folder):
         label='reference')))
     results['depth'] = _check(hic, 'boundary_insulation_change', timed('boundary_insulation_change', lambda: hic.measure(
         'boundary_insulation_change', ds, samples=samples, tracks=tracks, boundaries=results['reference_set'],
-        reference_condition=ref, depth_draws=draws, **common)))
+        reference_condition=ref, depth_draws=draws, split_at=params['split_at'], **common)))
     results['per_boundary'] = _check(hic, 'boundary_per_boundary_change', timed('boundary_per_boundary_change', lambda: hic.measure(
         'boundary_per_boundary_change', ds, samples=samples, tracks=tracks, boundaries=results['reference_set'],
         reference_condition=ref, depth_draws=draws, **common)))
@@ -197,8 +197,8 @@ def run(hic, ds, params, folder):
     cons_given = {'calls': calls} if calls is not None else {}
     say('consensus of shared and specific boundaries...')
     results['consensus'] = _check(hic, 'boundary_consensus_retention', timed('boundary_consensus_retention', lambda: hic.measure(
-        'boundary_consensus_retention', ds, tracks=tracks, reference_condition=ref, depth_draws=draws, **common,
-        **cons_given)))
+        'boundary_consensus_retention', ds, tracks=tracks, reference_condition=ref, depth_draws=draws,
+        split_at=params['split_at'], **common, **cons_given)))
     if params['tadcompare'] == 'pooled+units':
         for kind, a, b in _unit_pairs(samples, ref, [cond] + list(others)):
             tad[(kind, f'{b.name} vs {a.name}')] = _check(hic, f'tadcompare_boundary_classes ({b.name})', timed(
@@ -381,6 +381,12 @@ def _sign(x):
     return None if v is None or v == 0 else (1 if v > 0 else -1)
 
 
+def _split_text(params):
+    """The split_at cuts as written ('1/3', '2/3')."""
+    low, _, high = str(params.get('split_at') or '1/3,2/3').partition(',')
+    return low.strip(), high.strip()
+
+
 def _cons_rows(results):
     return results['consensus'].values() if 'consensus' in results else []
 
@@ -395,20 +401,23 @@ def _cons_pick(rows, caller, a, b):
 
 
 def _cons_line(r, flip, ref, cond, suffix=''):
-    """(n_ref, n_cond, shared(ref matched), only_ref, only_cond, the shares, the held-out checks and the dip shares) of
-    one consensus row, oriented ref -> cond."""
+    """One consensus row oriented ref -> cond (the recipe's A and B are its condition_a and condition_b; flip when
+    condition_a is cond): the counts, shared (the reference's boundaries matched in the condition), the not-evaluable
+    counts, the split of each side's specific boundaries by the other side's dip (lost, weakened, kept, not readable)
+    and its replicate floors."""
     if r is None:
         return None
     g = lambda k: _f(r.get(k + suffix))
-    if not flip:
-        return {'n_ref': g('n_A'), 'n_cond': g('n_B'), 'shared': g('matched_A_in_B'), 'only_ref': g('only_A'),
-                'only_cond': g('only_B'), 'share_ref': g('share_A_in_B'), 'share_cond': g('share_B_in_A'),
-                'heldout_ref': g('only_A_heldout_minus_B_vs_matched'), 'heldout_cond': g('only_B_heldout_minus_A_vs_matched'),
-                'dip_ref': g('only_A_above_matched_q25_in_B'), 'dip_cond': g('only_B_above_matched_q25_in_A')}
-    return {'n_ref': g('n_B'), 'n_cond': g('n_A'), 'shared': g('matched_A_in_B'), 'only_ref': g('only_B'),
-            'only_cond': g('only_A'), 'share_ref': g('share_B_in_A'), 'share_cond': g('share_A_in_B'),
-            'heldout_ref': g('only_B_heldout_minus_A_vs_matched'), 'heldout_cond': g('only_A_heldout_minus_B_vs_matched'),
-            'dip_ref': g('only_B_above_matched_q25_in_A'), 'dip_cond': g('only_A_above_matched_q25_in_B')}
+    x, y = ('B', 'A') if flip else ('A', 'B')
+    out = {'n_ref': g(f'n_{x}'), 'n_cond': g(f'n_{y}'), 'shared': g(f'matched_{x}_in_{y}'), 'only_ref': g(f'only_{x}'),
+           'only_cond': g(f'only_{y}'), 'share_ref': g(f'share_{x}_in_{y}'), 'share_cond': g(f'share_{y}_in_{x}'),
+           'ne_ref': g(f'not_evaluable_{x}_in_{y}'), 'ne_cond': g(f'not_evaluable_{y}_in_{x}')}
+    for side, s, t in (('ref', x, y), ('cond', y, x)):
+        for k in ('lost', 'weakened', 'kept', 'unreadable'):
+            out[f'{k}_{side}'] = g(f'only_{s}_{k}_in_{t}')
+        out[f'floor_matched_{side}'] = g(f'matched_{s}_lost_in_{t}_share')
+        out[f'floor_held_{side}'] = g(f'only_{s}_lost_in_{t}_held_out')
+    return out
 
 
 def _tad_counts(result):
@@ -479,23 +488,49 @@ def _design_line(comparisons, rows, ref, cond):
     return text + f'; {r.get("test")}, smallest p {_fmt(r.get("p_floor"))}; each p is that test over the units'
 
 
-def _share_basis(r, flip, ref, cond, suffix=''):
+def _share_basis(r, flip, ref, cond, suffix='', name='only_A_share', what='specific'):
     """(basis text, conclusion) of the specific counts of one consensus row: the share of the specific boundaries that
-    are the reference's, with its chromosome-block interval (the recipe's only_A_share columns), and which condition
-    has more specific boundaries where that interval leaves out one half ('' where it holds it, or without one)."""
+    are the reference's, with its chromosome-block interval (the recipe's only_A_share columns; name: only_A_lost_share
+    for those lost in the other condition), and which condition has more where that interval leaves out one half ('' where
+    it holds it, or without one)."""
     if r is None:
         return '', ''
-    g = lambda k: _f(r.get(f'only_A_share{k}{suffix}'))
+    g = lambda k: _f(r.get(f'{name}{k}{suffix}'))
     share, lo, hi, n = g(''), g('_block_low'), g('_block_high'), g('_blocks')
     if share is None:
         return '', ''
     if flip:      # only_A is the condition's: the reference's share is one minus it
         share, lo, hi = 1 - share, (1 - hi if hi is not None else None), (1 - lo if lo is not None else None)
     if lo is None or hi is None:
-        return f'{ref}-only share of the specific {_pct(share)} (no block interval: fewer than 3 chromosomes)', ''
+        return f'{ref}-only share of the {what} {_pct(share)} (no block interval: fewer than 3 chromosomes)', ''
     said = f'{ref}-only more' if lo > 0.5 else f'{cond}-only more' if hi < 0.5 else ''
-    return (f'{ref}-only share of the specific {_pct(share)} (chromosome blocks {_pct(lo)} to {_pct(hi)}, '
+    return (f'{ref}-only share of the {what} {_pct(share)} (chromosome blocks {_pct(lo)} to {_pct(hi)}, '
             f'{_fmt(n)} chromosomes, within one call of each condition)'), said
+
+
+def _lost_value(x, ref, cond, cuts):
+    """The specific counts split by the other condition's dip, in the specific count's unit: three counts that add up
+    to it (with the not readable apart)."""
+    low, high = cuts
+    def side(own, other, k):
+        return (f'of {_fmt(x["only_" + k])} {own}-only, {other}\'s dip there under {low} of {own}\'s at '
+                f'{_fmt(x["lost_" + k])}, {low} to {high} at {_fmt(x["weakened_" + k])}, at least {high} at '
+                f'{_fmt(x["kept_" + k])}' + (f' ({_fmt(x["unreadable_" + k])} not readable)'
+                                              if x['unreadable_' + k] else ''))
+    return f'{side(ref, cond, "ref")}; {side(cond, ref, "cond")}'
+
+
+def _lost_floor(x, ref, cond):
+    """The replicate floor of the lost counts: the matched boundaries' share under the low cut and one replicate's
+    one-type calls read on the same condition's other replicates."""
+    parts = []
+    for side, own in (('ref', ref), ('cond', cond)):
+        m, h = x.get('floor_matched_' + side), x.get('floor_held_' + side)
+        if m is not None or h is not None:
+            parts.append(f'{own}: matched {_pct(m)}' + (f', one replicate\'s one-type calls on its other replicates '
+                                                        f'{_pct(h)}' if h is not None else ''))
+    return ('floor under the low cut where nothing was lost (' + '; '.join(parts) + '); the one-type positions were '
+            'selected by both conditions\' calls') if parts else ''
 
 
 def _counts_value(x, ref, cond):
@@ -574,20 +609,16 @@ def _records(results, comparisons, rows, ref, cond, tad, params):
             F.append(hicpage.fork('which condition has more specific boundaries, by caller', by_caller,
                                   choose_by='callers read boundaries differently (insulation minima, or DI-HMM '
                                             'domain starts): give the counts with the caller'))
-        held = [(ref, main.get('heldout_ref')), (cond, main.get('heldout_cond'))]
-        if any(v is not None for _, v in held):
-            weak = [side for side, v in held if v is not None and v <= 0]
-            add(sec, 'held-out check of "specific"', ', '.join(f'{side}-only {_signed(v)}' for side, v in held
-                                                                  if v is not None),
-                'insulation depth of one-type calls on the replicates that did not call them, against matched calls; '
-                'above 0 a deeper dip there' + (f'; {", ".join(weak)}-only: no deeper dip, calls below the other\'s '
-                                                'cutoff rather than specific boundaries' if weak else ''))
-        dips = [(side, other, v) for side, other, v in ((ref, cond, main.get('dip_ref')),
-                                                        (cond, ref, main.get('dip_cond'))) if v is not None]
-        if dips:
-            add(sec, 'dip in the other type', '; '.join(f'{side}-only {_pct(v)}' for side, _, v in dips),
-                'share of one-type calls where the other condition\'s insulation dips at least to the lower quartile '
-                'of matched boundaries: a boundary the other did not call, not one it lacks')
+        if main.get('lost_ref') is not None:
+            basis, said = _share_basis(ins, flip, ref, cond, suffix, 'only_A_lost_share', 'lost')
+            k_lost = add(sec, f'specific and lost in the other, insulation{tag}',
+                         _lost_value(main, ref, cond, _split_text(params)),
+                         '; '.join(t for t in (basis, _lost_floor(main, ref, cond)) if t), key='sharing:insulation lost',
+                         conclusion=said)
+            F.append(hicpage.fork('which condition has more specific boundaries, by what counts as specific',
+                                  [k_main, k_lost],
+                                  choose_by='a boundary the other condition does not call can still dip there: '
+                                            'specific by calls, or lost where the other\'s dip is under the low cut'))
 
     # change_type
     if params['tadcompare'] != 'none':
@@ -772,8 +803,8 @@ def _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, 
     cols = ['caller', 'condition_a', 'condition_b', 'n_A', 'n_B', 'matched_A_in_B', 'share_A_in_B', 'share_B_in_A',
             'only_A', 'only_B', 'only_A_none', 'only_B_none', 'share_A_lacking_consensus_in_B',
             'share_A_lacking_any_call_in_B', 'share_A_lacking_in_B_per_replicate', 'share_B_lacking_consensus_in_A',
-            'share_B_lacking_any_call_in_A', 'share_B_lacking_in_A_per_replicate', 'only_A_heldout_minus_B_vs_matched',
-            'only_B_heldout_minus_A_vs_matched']
+            'share_B_lacking_any_call_in_A', 'share_B_lacking_in_A_per_replicate', 'only_A_lost_in_B',
+            'only_A_weakened_in_B', 'only_A_kept_in_B', 'only_B_lost_in_A', 'only_B_weakened_in_A', 'only_B_kept_in_A']
     cons = _cons_rows(results)
     have = [c for c in cols if c in (cons[0] if cons else {})]
     eqc = [c + EQUAL for c in ('n_A', 'n_B', 'matched_A_in_B', 'only_A', 'only_B') if cons and c + EQUAL in cons[0]]

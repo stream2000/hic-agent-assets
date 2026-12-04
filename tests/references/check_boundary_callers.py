@@ -1,7 +1,8 @@
 """Boundary comparisons take another caller's calls beside the insulation calls (one row per caller), domain tables
 become boundaries by the gap rule (ends for nested domains), the insulation rows do not change when a caller is added,
-every consensus boundary carries the other condition's insulation depth, and the held-out check reads one replicate's
-one-type calls on the other replicate (a call only one replicate makes reads no deeper there)."""
+every consensus boundary carries both conditions' local dips and the maps it was selected on, the specific boundaries are
+split by the other condition's dip against the own (lost, weakened, kept), and the held-out check reads one replicate's
+one-type calls on the other replicate (a call only one replicate makes has no dip there to read)."""
 import sys
 from pathlib import Path
 
@@ -52,26 +53,37 @@ ins = both.loc['insulation']
 for col in ('n_A', 'n_B', 'matched_A_in_B', 'only_A', 'only_B', 'only_A_partial', 'only_A_none'):
     assert ins[col] == alone.iloc[0][col], col
 assert (ins.n_A, ins.n_B, ins.matched_A_in_B, ins.only_A) == (4, 3, 2, 2)
-# A-only at bins 30 (B dips as deep as at the shared boundaries) and 40 (no dip in B)
-assert ins.matched_A_depth_in_B_q25 == 1 and ins.only_A_depth_in_B_median == 0.5
-assert ins.only_A_above_matched_q25_in_B == 0.5 and ins.depth_B_background_median == 0
+# A-only at bins 30 (B dips as deep as A there: kept) and 40 (no dip in B: lost); B-only at 50 (no dip in A: lost);
+# the matched 10 and 20 dip alike in both
+split = ('only_A_lost_in_B', 'only_A_weakened_in_B', 'only_A_kept_in_B', 'only_A_unreadable_in_B')
+assert tuple(ins[c] for c in split) == (1, 0, 1, 0), ins[list(split)]
+assert (ins.only_B_lost_in_A, ins.only_B_kept_in_A, ins.only_lost_A_minus_only_lost_B) == (1, 0, 0)
+assert ins.matched_A_lost_in_B_share == 0 and ins.only_A_lost_share == 0.5
+assert np.isnan(ins.only_A_lost_share_block_low)                    # one chromosome: no interval
 dihmm = both.loc['dihmm_domains']
 # gap midpoints: A at 10 and 20 kb, B at 10 kb (Dixon's rule), on the tracks' grid
 assert (dihmm.n_A, dihmm.n_B, dihmm.matched_A_in_B, dihmm.only_A, dihmm.only_A_none) == (2, 1, 1, 1, 1)
-assert dihmm.only_A_above_matched_q25_in_B == 1
+assert (dihmm.only_A_lost_in_B, dihmm.only_A_kept_in_B) == (0, 1)     # B dips at 20 without a DI-HMM gap there
 classes = result_table(both_result, 'classes')
-assert set(classes.caller) == {'insulation', 'dihmm_domains'} and classes.other_depth.notna().all()
+assert set(classes.caller) == {'insulation', 'dihmm_domains'} and classes.other_dip.notna().all()
+ins_c = classes[classes.caller.eq('insulation')].set_index(['condition', 'start'])
+assert ins_c.loc[('A', 10 * BIN)].selected_on == 'A1;A2;B1;B2'                 # matched: both conditions' maps
+assert ins_c.loc[('A', 40 * BIN)].selected_on == 'A1;A2;B1:low;B2:low'         # A-only: chosen low on B's maps
+assert (ins_c.loc[('A', 40 * BIN)].ratio, ins_c.loc[('A', 30 * BIN)].ratio) == (0, 1)
 
-# held-out: A1's one-type calls 30, 40, 45 read on A2 (depth 1, 1, 0) and on B (1, 0, 0): differences 0, 1, 0; the
-# A1-only call at 45 reads no deeper on A2 than on B. A2's (30, 40): 0, 1. B1's 50: 1 on B2, 0 on A.
+# held-out: A1's one-type calls 30, 40, 45; B's dip there 1, 0, 0. On A1 (selected) the own dip is 1, 1, 1: lost 2 of
+# 3. On A2 (held out) 1, 1, 0: 45, the A1-only call, has no dip to read, lost 1 of 2. A2's (30, 40) lose 1 of 2 on
+# either. B1's 50: no dip in A, lost on B1 and on B2.
 held = result_table(both_result, 'heldout')
-ins_h = held[held.caller.eq('insulation')].set_index(['condition', 'selected_on'])
-a1 = ins_h.loc[('A', 'A1')]
-assert (a1.read_on, a1.n_one_type, a1.n_matched) == ('A2', 3, 2), a1
-assert a1.one_type_diff_median == 0 and np.isclose(a1.one_type_share_heldout_deeper, 1 / 3) and a1.matched_diff_median == 0
-assert ins_h.loc[('A', 'A2')].one_type_diff_median == 0.5 and ins_h.loc[('B', 'B1')].one_type_diff_median == 1
-assert ins.only_A_heldout_minus_B == 0.25 and ins.only_B_heldout_minus_A == 1
-assert ins.only_A_heldout_minus_B_vs_matched == 0.25 and a1.one_type_minus_matched == 0   # no offset in the fixture
+ins_h = held[held.caller.eq('insulation')].set_index(['condition', 'selected_on', 'read'])
+a1 = ins_h.loc[('A', 'A1;B1:low;B2:low', 'held_out')]
+assert (a1.read_on, a1.n_one_type, a1.n_read, a1.n_lost, a1.n_kept) == ('A2', 3, 2, 1, 1), a1
+a1s = ins_h.loc[('A', 'A1;B1:low;B2:low', 'selected')]
+assert (a1s.read_on, a1s.n_read, a1s.n_lost) == ('A1', 3, 2) and np.isclose(a1s.share_lost, 2 / 3)
+assert ins_h.loc[('A', 'A2;B1:low;B2:low', 'held_out')].share_lost == 0.5
+assert ins_h.loc[('B', 'B1;A1:low;A2:low', 'held_out')].share_lost == 1
+assert np.isclose(ins.only_A_lost_in_B_selected, 7 / 12) and ins.only_A_lost_in_B_held_out == 0.5
+assert ins.only_B_lost_in_A_held_out == 1
 assert set(held.caller) == {'insulation', 'dihmm_domains'}
 
 given = {c['label']: str(Path(c['path'])) for c in calls}

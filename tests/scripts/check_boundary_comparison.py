@@ -88,12 +88,18 @@ class Result:
 
 CALLS = []
 TRACK = write(root / 'track.tsv', [{'chrom': 'chr1', 'start': 0}, {'chrom': 'chr2', 'start': 0}])
-# the measure wrote the pair condition-first: the query must flip it
-CONS = [dict(caller='insulation', condition_a=COND, condition_b=REF, n_A=90, n_B=100, matched_A_in_B=70, share_A_in_B=0.778,
-             share_B_in_A=0.70, only_A=15, only_B=25, only_A_heldout_minus_B_vs_matched=0.2,
-             only_B_heldout_minus_A_vs_matched=-0.1, n_A_equal_depth=80, n_B_equal_depth=85, matched_A_in_B_equal_depth=60,
-             only_A_equal_depth=12, only_B_equal_depth=20, share_A_in_B_equal_depth=0.75, share_B_in_A_equal_depth=0.706,
-             only_A_heldout_minus_B_vs_matched_equal_depth=0.15, only_B_heldout_minus_A_vs_matched_equal_depth=-0.05,
+# the measure wrote the pair condition-first: the query must flip it (shared: the reference's matched, matched_B_in_A)
+CONS = [dict(caller='insulation', condition_a=COND, condition_b=REF, n_A=90, n_B=100, matched_A_in_B=72, share_A_in_B=0.8,
+             matched_B_in_A=70, share_B_in_A=0.70, only_A=15, only_B=25, n_A_equal_depth=80, n_B_equal_depth=85,
+             matched_A_in_B_equal_depth=62, matched_B_in_A_equal_depth=60, not_evaluable_B_in_A_equal_depth=5,
+             only_A_equal_depth=12, only_B_equal_depth=20, share_A_in_B_equal_depth=0.775, share_B_in_A_equal_depth=0.706,
+             only_A_lost_in_B_equal_depth=3, only_A_weakened_in_B_equal_depth=4, only_A_kept_in_B_equal_depth=5,
+             only_A_unreadable_in_B_equal_depth=0, only_B_lost_in_A_equal_depth=10, only_B_weakened_in_A_equal_depth=6,
+             only_B_kept_in_A_equal_depth=3, only_B_unreadable_in_A_equal_depth=1,
+             matched_A_lost_in_B_share_equal_depth=0.05, matched_B_lost_in_A_share_equal_depth=0.08,
+             only_B_lost_in_A_held_out_equal_depth=0.4, only_A_lost_share_equal_depth=0.231,
+             only_A_lost_share_block_low_equal_depth=0.15, only_A_lost_share_block_high_equal_depth=0.3,
+             only_A_lost_share_blocks_equal_depth=20,
              only_A_share=0.375, only_A_share_block_low=0.3, only_A_share_block_high=0.45, only_A_share_blocks=20,
              only_A_share_equal_depth=0.375, only_A_share_block_low_equal_depth=0.3,
              only_A_share_block_high_equal_depth=0.45, only_A_share_blocks_equal_depth=20),
@@ -167,7 +173,7 @@ def compare(values, ds, value=None, **kw):
 
 hic = SimpleNamespace(measure=measure, compare=compare, MeasureError=MeasureError, QueryResult=query_result)
 params = {'reference': REF, 'condition': COND, 'others': 'all', 'samples': 'all', 'resolution': 'auto',
-          'window': 500000, 'chroms': 'autosomes', 'callers': 'insulation+dihmm', 'tadcompare': 'pooled',
+          'window': 500000, 'chroms': 'autosomes', 'callers': 'insulation+dihmm', 'tadcompare': 'pooled', 'split_at': '1/3,2/3',
           'equal_depth': 'auto', 'strata': 'auto'}
 folder = root / 'q'
 folder.mkdir()
@@ -184,17 +190,24 @@ assert [s.split(' (')[0] for s in dict.fromkeys(r['section'] for r in R)] == [
     'sharing', 'change_type', 'insulation_strength', 'per_boundary_change', 'count'], [r['section'] for r in R]
 assert G == [], G
 # sharing: the insulation row at equal depth, oriented reference -> condition (the measure wrote condition first)
-assert by_key['sharing:insulation']['value'] == (f'{REF} 85, {COND} 80; shared 60 (70.6% of {REF}, 75.0% of {COND}); '
+assert by_key['sharing:insulation']['value'] == (f'{REF} 85, {COND} 80; shared 60 (70.6% of {REF}, 77.5% of {COND}); '
                                                  f'{REF}-only 20, {COND}-only 12'), by_key['sharing:insulation']
 assert by_key['sharing:insulation full']['value'].startswith(f'{REF} 100, {COND} 90; shared 70')
+# the specific boundaries split by the other condition's dip, in the specific count's unit, each side oriented
+lost = by_key['sharing:insulation lost']
+assert lost['value'] == (f"of 20 {REF}-only, {COND}'s dip there under 1/3 of {REF}'s at 10, 1/3 to 2/3 at 6, at least "
+                         f"2/3 at 3 (1 not readable); of 12 {COND}-only, {REF}'s dip there under 1/3 of {COND}'s at 3, "
+                         f"1/3 to 2/3 at 4, at least 2/3 at 5"), lost
+assert '76.9%' in lost['basis'] and f'{REF}: matched 8.0%' in lost['basis'] and '40.0%' in lost['basis'], lost
 # conclusions: insulation ctrl-only more at both depths (the share flipped to the reference's), DI-HMM treat-only more;
 # the strength and count comparisons (p 0.5) set no direction
 assert said == {'sharing:insulation': f'{REF}-only more', 'sharing:insulation full': f'{REF}-only more',
-                'sharing:dihmm_domains': f'{COND}-only more'}, said
+                'sharing:dihmm_domains': f'{COND}-only more', 'sharing:insulation lost': f'{REF}-only more'}, said
 assert '62.5%' in by_key['sharing:insulation']['basis'], by_key['sharing:insulation']
 # the forks declared, and the one the page opens: the callers differ, the depths agree
 BY_CALLER = 'fork:which condition has more specific boundaries, by caller'
 assert fork_keys == ['fork:which condition has more specific boundaries, by depth', BY_CALLER,
+                     'fork:which condition has more specific boundaries, by what counts as specific',
                      'fork:depth at fixed boundaries, by boundary set and depth', 'fork:insulation variance, by depth',
                      f'fork:insulation strength, by {bc.FLIP_CHOICE}', 'fork:boundary count, by depth'], fork_keys
 assert opened == {BY_CALLER}, opened

@@ -1785,6 +1785,17 @@
     - {label: B1, group: B, path: '@data/boundary_readings/cB1.tsv'}
     - {label: B2, group: B, path: '@data/boundary_readings/cB2.tsv'}
   reference: references/check_boundary_readings.py
+- id: boundary_readings/consensus-alias
+  measure: boundary_consensus_retention
+  params: {null_draws: 10, window: 3000}
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_readings/aA1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_readings/aA2.tsv'}
+    - {label: A3, group: A, path: '@data/boundary_readings/aA3.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_readings/a1B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_readings/a1B2.tsv'}
+  reference: references/check_boundary_readings.py
 
 # concordance_gates: references/check_concordance_gates.py
 - id: concordance_gates/alone

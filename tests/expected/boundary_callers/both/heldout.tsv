@@ -1,9 +1,17 @@
-caller	condition	against	selected_on	read_on	tolerance_bins	n_one_type	n_one_type_read	one_type_heldout_median	one_type_other_median	one_type_diff_median	one_type_share_heldout_deeper	chroms_heldout_deeper	chroms_read	n_matched	n_matched_read	matched_heldout_median	matched_other_median	matched_diff_median	matched_share_heldout_deeper	one_type_minus_matched
-insulation	A	B	A1	A2	2	3	3	1	0	0	0.333333	0	1	2	2	1	1	0	0	0
-insulation	A	B	A2	A1	2	2	2	1	0.5	0.5	0.5	1	1	2	2	1	1	0	0	0.5
-insulation	B	A	B1	B2	2	1	1	1	0	1	1	1	1	2	2	1	1	0	0	1
-insulation	B	A	B2	B1	2	1	1	1	0	1	1	1	1	2	2	1	1	0	0	1
-dihmm_domains	A	B	A1	A2	2	1	1	1	1	0	0	0	1	1	1	1	1	0	0	0
-dihmm_domains	A	B	A2	A1	2	1	1	1	1	0	0	0	1	1	1	1	1	0	0	0
-dihmm_domains	B	A	B1	B2	2	0	0					0	0	1	1	1	1	0	0	
-dihmm_domains	B	A	B2	B1	2	0	0					0	0	1	1	1	1	0	0	
+caller	condition	against	selected_on	read	read_on	n_one_type	n_read	n_lost	n_weakened	n_kept	share_lost
+insulation	A	B	A1;B1:low;B2:low	selected	A1	3	3	2	0	1	0.666667
+insulation	A	B	A1;B1:low;B2:low	held_out	A2	3	2	1	0	1	0.5
+insulation	A	B	A2;B1:low;B2:low	selected	A2	2	2	1	0	1	0.5
+insulation	A	B	A2;B1:low;B2:low	held_out	A1	2	2	1	0	1	0.5
+insulation	B	A	B1;A1:low;A2:low	selected	B1	1	1	1	0	0	1
+insulation	B	A	B1;A1:low;A2:low	held_out	B2	1	1	1	0	0	1
+insulation	B	A	B2;A1:low;A2:low	selected	B2	1	1	1	0	0	1
+insulation	B	A	B2;A1:low;A2:low	held_out	B1	1	1	1	0	0	1
+dihmm_domains	A	B	A1;B1:low;B2:low	selected	A1	1	1	0	0	1	0
+dihmm_domains	A	B	A1;B1:low;B2:low	held_out	A2	1	1	0	0	1	0
+dihmm_domains	A	B	A2;B1:low;B2:low	selected	A2	1	1	0	0	1	0
+dihmm_domains	A	B	A2;B1:low;B2:low	held_out	A1	1	1	0	0	1	0
+dihmm_domains	B	A	B1;A1:low;A2:low	selected	B1	0	0	0	0	0	
+dihmm_domains	B	A	B1;A1:low;A2:low	held_out	B2	0	0	0	0	0	
+dihmm_domains	B	A	B2;A1:low;A2:low	selected	B2	0	0	0	0	0	
+dihmm_domains	B	A	B2;A1:low;A2:low	held_out	B1	0	0	0	0	0	

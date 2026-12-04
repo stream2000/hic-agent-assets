@@ -207,6 +207,8 @@ assert (pairs.replicate_miss_B_own, pairs.replicate_miss_B_in_A, pairs.share_B_l
 assert (pairs.share_A_lacking_consensus_in_B, pairs.share_A_lacking_any_call_in_B) == (0, 0)
 assert np.isclose(pairs.replicate_miss_A_own, 0.25) and np.isclose(pairs.replicate_miss_A_in_B, 0.25)
 assert np.isclose(pairs.share_A_lacking_in_B_per_replicate, 0)
+# the B-only 44: A has no dip there (lost in A); the matched 10 dips alike
+assert (pairs.only_B_lost_in_A, pairs.only_B_kept_in_A, pairs.matched_B_lost_in_A_share) == (1, 0, 0)
 reps = result_table(cres, 'replicates')
 assert len(reps[(reps.condition == 'A') & (reps.held_out == 'A3') & (reps.read_condition == 'A')]) == 1
 assert rule.loc['majority', 'share_A_lacking_consensus_in_B'] == 0.75          # A {10, 20, 26, 32}: three lack in B
@@ -229,6 +231,26 @@ assert 'per replicate' in said[0] and said[-1].startswith('at the second window'
 two = [t for t in ctracks if t['label'] != 'A3']
 rule2 = result_table(job(root / 'two', 'boundary_consensus.py', {'tracks': two}, p), 'by_replicates')
 assert list(rule2.min_replicates.astype(str)) == ['all', '1'], list(rule2.min_replicates)
+# chromosome names: B's tracks name the chromosome '1', A's 'chr1' (a pooled map against single maps); A cannot evaluate
+# 44, so B's 44 is truly not evaluable in A. The counts are those of the same tracks under one name: B's 10 matched,
+# 44 not evaluable, never both not evaluable for the name alone
+alias, same = [], []
+for t in ctracks:
+    frame = pd.read_csv(t['path'], sep='\t', dtype={'chrom': str})
+    if t['group'] == 'A':
+        frame.loc[frame.start.eq(44 * BIN), 'evaluable'] = False
+    frame.to_csv(root / f'a{t["label"]}.tsv', sep='\t', index=False)
+    same.append({**t, 'path': str(root / f'a{t["label"]}.tsv')})
+    if t['group'] == 'B':
+        frame = frame.assign(chrom='1')
+        frame.to_csv(root / f'a1{t["label"]}.tsv', sep='\t', index=False)
+    alias.append({**t, 'path': str(root / (f'a1{t["label"]}.tsv' if t['group'] == 'B' else f'a{t["label"]}.tsv'))})
+named_pairs = result_table(job(root / 'consensus-alias', 'boundary_consensus.py', {'tracks': alias}, p), 'pairs').iloc[0]
+same_pairs = result_table(job(root / 'consensus-same', 'boundary_consensus.py', {'tracks': same}, p), 'pairs').iloc[0]
+for col in ('n_A', 'n_B', 'matched_A_in_B', 'matched_B_in_A', 'only_B', 'not_evaluable_A_in_B', 'not_evaluable_B_in_A',
+            'evaluable_B_in_A', 'share_B_lacking_consensus_in_A'):
+    assert named_pairs[col] == same_pairs[col], (col, named_pairs[col], same_pairs[col])
+assert (named_pairs.matched_B_in_A, named_pairs.not_evaluable_B_in_A, named_pairs.evaluable_B_in_A) == (1, 1, 1)
 print('ok')
 
 # --- boundary_count_change: domain number and size (spans between consecutive counted calls on one chromosome)
