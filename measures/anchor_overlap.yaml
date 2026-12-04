@@ -2,7 +2,7 @@ name: anchor_overlap
 title: Sites at loop anchors, or loops with an anchor on intervals, with Fisher's exact test between sets
 keywords: [loops]
 question: 'Which share of a set of sites lies at loop anchors, or of loops has an anchor on a set of intervals, with a test between sets.'
-not_for: 'The CTCF motif orientation at the anchors (anchor_motif_orientation) or features between the anchors (loop_span_features). Which loops changed between conditions: object_change objects= on the loops writes decreased.tsv and increased.tsv, one loop each line; pass them here as loops={decreased: ..., increased: ...} with loops_at_sites to ask whether the loops that weakened touch the intervals more often than those that strengthened.'
+not_for: 'The CTCF motif orientation at the anchors (anchor_motif_orientation). Which loops changed between conditions: object_change objects= on the loops writes decreased.tsv and increased.tsv, one loop each line; pass them here as loops={decreased: ..., increased: ...} with loops_at_sites to ask whether the loops that weakened touch the intervals more often than those that strengthened.'
 says: >-
   Counts overlaps between 1D sets and loop sets, by bedtools' rule of at least one base in common. sites_at_anchors:
   for every site set (peaks, classes of sites and their background) and every loop set (Hi-C loop calls, ChIA-PET
@@ -52,7 +52,7 @@ parameters:
   direction: {default: sites_at_anchors, level: question, source: 'which side is counted: sites at anchors, or loops at intervals',
     alternatives: {loops_at_sites: 'the share of each loop set with an anchor on the intervals (bedtools pairtobed)'}}
   against: {default: null, type: str_or_null, level: question, source: 'library: null = every pair of sets in the order the sets were given; a set name (the background the question names, as all sites of a factor, or a negative-control set): its pairs with every other set are the first rows of tests.tsv (a set nested in it against its rest)'}
-  anchor_flank_bp: {default: 0, type: int, level: convention, source: 'anchors as called (bedtools intersect on the anchor intervals); anchor_motif_orientation widens by one bin when it looks for peaks, a choice for the question', decision: 'The shares follow the anchor width: 0 reads the anchors as the caller gives them (a 5-25 kb bin of a Hi-C call, a peak-sized ChIA-PET anchor); anchor_motif_orientation widens each anchor by its own width, as a call is good to about one bin. Set sets against each other at one width on one loop set; to read sites as anchor_motif_orientation finds peaks, give the anchor width here (anchor_flank_bp = the bin size).'}
+  anchor_flank_bp: {default: 0, type: int, level: convention, source: 'anchors as called: papers intersect the caller''s anchor bin (15 kb anchors, PMC6130916; 5 kb bins, PMC11666725), bedtools intersect/pairtobed default; widen for a question about a peak''s position (anchor_motif_orientation widens each anchor by its own width when it looks for peaks, as a call is good to about one bin)'}
   loop_rule: {default: either, level: convention, source: 'bedtools pairtobed -type either (default): a loop counts when one of its anchors overlaps',
     alternatives: {both: 'bedtools pairtobed -type both: both anchors overlap'}}
 limits:
