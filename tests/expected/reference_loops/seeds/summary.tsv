@@ -1,2 +1,2 @@
-set	reference	n_loops	loop_length_median_bp	n_loop_domains
-union		4	550000	
+set	reference	n_loops	loop_length_median_bp	n_loop_domains	chroms_left_out
+union		4	550000		
