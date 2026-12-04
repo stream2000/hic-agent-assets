@@ -39,6 +39,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import fisher_exact
 
+from _blocks import count_blocks, difference_columns
 from _hic import Timer, _bare, read_job, write_result
 from _tracks import ab_class, read_class_track
 
@@ -105,6 +106,58 @@ def tails(observed, null):
     above = (1 + int((null >= observed).sum())) / (1 + null.size)
     below = (1 + int((null <= observed).sum())) / (1 + null.size)
     return min(1.0, 2 * min(above, below))
+
+
+def set_pairs(table, keys, cond):
+    """pairs.tsv: every two sets against each other (a set nested in another against the rest of it, two sets that
+    share some objects each on the objects it holds alone), per reading: counts, shares, Fisher and the block interval
+    of the share difference. `table` the per-object table (objects.tsv), `keys` {set: {(bare chrom, start, end)}}."""
+    pairs = []
+    names = list(keys)
+    key_of = lambda t: pd.Series(list(zip(t.chrom.map(_bare), t.start, t.end)), index=t.index)
+    # every chromosome of the read objects, drawn once for every pair (_blocks), per reading
+    universe = {at_col: sorted({str(c) for c in table.loc[table[n_col].astype(bool), 'chrom']})
+                for n_col, at_col in (('read', 'at_edge'), ('read_switch', 'at_switch')) if n_col in table.columns}
+    for i, x in enumerate(names):
+        for y in names[i + 1:]:
+            # a set nested in another (all its objects in it, by coordinates) is set against the rest of it; two sets
+            # that share some objects, each with objects of its own, are set against each other on the objects each
+            # holds alone (the two sides of the table do not hold the same objects)
+            if keys[x] < keys[y]:
+                first, second, alone = x, y, False
+            elif keys[y] < keys[x]:
+                first, second, alone = y, x, False
+            else:
+                first, second, alone = x, None, bool(keys[x] & keys[y]) and keys[x] != keys[y]
+            for reading, n_col, at_col in [('edge', 'read', 'at_edge')] + (
+                    [('switch', 'read_switch', 'at_switch')] if cond else []):
+                if second is None:
+                    ta, tb, comparison = table[table.set == x], table[table.set == y], f'{x} vs {y}'
+                    sa, sb = x, y
+                    if alone:
+                        ta, tb = ta[~key_of(ta).isin(keys[y])], tb[~key_of(tb).isin(keys[x])]
+                        comparison += f', each on the objects it holds alone ({len(keys[x] & keys[y])} shared left out)'
+                else:
+                    tb = table[table.set == second]
+                    tb = tb[~key_of(tb).isin(keys[first])]
+                    ta, comparison = table[table.set == first], f'{first} vs the rest of {second}'
+                    sa, sb = first, second
+                ra, rb = ta[ta[n_col].astype(bool)], tb[tb[n_col].astype(bool)]
+                ax, nx, ay, ny = int(ra[at_col].sum()), len(ra), int(rb[at_col].sum()), len(rb)
+                if nx and ny:
+                    odds, pv = fisher_exact([[ax, nx - ax], [ay, ny - ay]])
+                else:
+                    odds, pv = np.nan, np.nan
+                spread = difference_columns(count_blocks(list(ra.chrom.astype(str)), ra[at_col].to_numpy() == 1),
+                                            count_blocks(list(rb.chrom.astype(str)), rb[at_col].to_numpy() == 1),
+                                            universe.get(at_col))
+                pairs.append({'reading': reading, 'set_a': sa, 'set_b': sb, 'comparison': comparison, 'at_a': ax,
+                              'read_a': nx, 'at_b': ay, 'read_b': ny, 'share_a': ax / nx if nx else np.nan,
+                              'share_b': ay / ny if ny else np.nan, 'odds_ratio': odds, 'p_fisher': pv, **spread})
+    return pd.DataFrame(pairs, columns=['reading', 'set_a', 'set_b', 'comparison', 'at_a', 'read_a', 'at_b', 'read_b',
+                                         'share_a', 'share_b', 'odds_ratio', 'p_fisher', 'share_difference',
+                                         'share_difference_block_low', 'share_difference_block_high',
+                                         'share_difference_blocks'])
 
 
 def main():
@@ -237,40 +290,7 @@ def main():
         set_rows.append(row)
     sets = pd.DataFrame(set_rows)
 
-    pairs = []
-    names = list(objects)
-    keys = {n: set(zip(objects[n].bare, objects[n].start, objects[n].end)) for n in names}
-    for i, x in enumerate(names):
-        for y in names[i + 1:]:
-            # a set nested in another (all its objects in it, by coordinates) is set against the rest of it
-            if keys[x] < keys[y]:
-                first, second = x, y
-            elif keys[y] < keys[x]:
-                first, second = y, x
-            else:
-                first, second = x, None
-            for reading, n_col, at_col in [('edge', 'read', 'at_edge')] + (
-                    [('switch', 'read_switch', 'at_switch')] if cond else []):
-                if second is None:
-                    ta, tb, comparison = table[table.set == x], table[table.set == y], f'{x} vs {y}'
-                    sa, sb = x, y
-                else:
-                    tb = table[table.set == second]
-                    tb = tb[~pd.Series(list(zip(tb.chrom.map(_bare), tb.start, tb.end)), index=tb.index)
-                            .isin(keys[first])]
-                    ta, comparison = table[table.set == first], f'{first} vs the rest of {second}'
-                    sa, sb = first, second
-                ra, rb = ta[ta[n_col].astype(bool)], tb[tb[n_col].astype(bool)]
-                ax, nx, ay, ny = int(ra[at_col].sum()), len(ra), int(rb[at_col].sum()), len(rb)
-                if nx and ny:
-                    odds, pv = fisher_exact([[ax, nx - ax], [ay, ny - ay]])
-                else:
-                    odds, pv = np.nan, np.nan
-                pairs.append({'reading': reading, 'set_a': sa, 'set_b': sb, 'comparison': comparison, 'at_a': ax,
-                              'read_a': nx, 'at_b': ay, 'read_b': ny, 'share_a': ax / nx if nx else np.nan,
-                              'share_b': ay / ny if ny else np.nan, 'odds_ratio': odds, 'p_fisher': pv})
-    pairs = pd.DataFrame(pairs, columns=['reading', 'set_a', 'set_b', 'comparison', 'at_a', 'read_a', 'at_b', 'read_b',
-                                         'share_a', 'share_b', 'odds_ratio', 'p_fisher'])
+    pairs = set_pairs(table, {n: set(zip(objects[n].bare, objects[n].start, objects[n].end)) for n in objects}, cond)
 
     table.to_csv(out / 'objects.tsv', sep='\t', index=False, float_format='%.6g')
     sets.to_csv(out / 'sets.tsv', sep='\t', index=False, float_format='%.6g')

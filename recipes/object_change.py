@@ -38,6 +38,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from _blocks import count_blocks, share_columns
 from _hic import Timer, read_job, select_chroms, write_result
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
@@ -524,6 +525,24 @@ def from_maps(job, p, notes, out):
     return table, strata, summary, extra_tables, facts, ref, others, key
 
 
+def fell_by_blocks(table, summary):
+    """On each stratum=all row of summary.tsv: n_decreased_share, the objects that fall over those that fall or rise,
+    with its interval over chromosome draws (n_decreased_share_block_low/_high, n_decreased_share_blocks): objects of
+    one chromosome are not independent units, so the chromosomes are drawn (_blocks), as many as there are."""
+    block = next((c for c in ('chrom', 'chrom1') if c in table.columns), None)
+    if block is None:
+        return summary
+    for at in summary.index[summary.stratum.eq('all')]:
+        part = table[table.condition.eq(summary.at[at, 'condition'])]
+        sign = part.change_sign.to_numpy()
+        blocks = count_blocks(list(part[block].astype(str)), sign == 'decreased', sign == 'increased')
+        got = share_columns('n_decreased_share', sum(v[0] for v in blocks.values()), sum(v[1] for v in blocks.values()),
+                            blocks)
+        for k, v in got.items():
+            summary.loc[at, k] = v
+    return summary
+
+
 def fell_by_definition(table, summary, ref, p, mode):
     """What counts as an object that fell (or rose), three ways side by side: any change of that sign (fraction_decreased),
     a change of at least min_fold (fraction_decreased_fold, on the log2 ratio), and a change the count test calls at the
@@ -598,6 +617,7 @@ def main():
     # (readings: fraction_decreased, test.blocks over objects.tsv)
     change = pd.to_numeric(table['change'], errors='coerce')
     table['change_sign'] = np.select([change < 0, change > 0, change == 0], ['decreased', 'increased', 'none'], '')
+    summary = fell_by_blocks(table, summary)
     summary, said = fell_by_definition(table, summary, ref, p, mode)
     if said:
         facts['on_these_data'] = said

@@ -48,6 +48,7 @@ outputs:
       n_diagonal: removed on the diagonal, n_tested: tested, n_increased: increased at FDR, n_decreased: decreased at FDR, n_increased_trans: increased trans,
       n_decreased_trans: decreased trans, n_tested_cis/n_tested_trans: tested cis and trans, n_increased_cis/n_decreased_cis: called cis,
       offsets: the offsets of the fit, other_offsets: the other choice, n_increased_other_offsets/n_decreased_other_offsets: 'calls of the same test with the other offsets (same bin pairs, design and FDR)',
+      n_increased_share: 'n_increased / (n_increased + n_decreased), with n_increased_share_block_low/_high, its 95 % interval over chromosome draws (chrom1) of bin_pairs.tsv (n_increased_share_blocks chromosomes; empty under three): bin pairs of one chromosome are not independent units', n_increased_other_offsets_share: the same with the other offsets,
       common_bcv: square root of the common dispersion, df_prior_median: median prior degrees of freedom of the QL fit,
       bcv_abundance_pooled: 'cis: common BCV of the top logCPM quartile minus the bottom quartile, quartiles over every cis bin pair', bcv_abundance_pooled_block_low/_block_high: 'leave-one-chromosome-out jackknife 95% interval (t on n - 1 chromosomes)',
       bcv_abundance_fixed_distance: 'the same with the quartiles ranked within each bin distance', bcv_abundance_fixed_distance_block_low/_block_high: its jackknife interval, '<reading>_n_chromosomes': chromosomes of the jackknife,
@@ -60,7 +61,7 @@ outputs:
       trended_bcv: mean trended BCV (the whole fit), median_tagwise_bcv: median tagwise BCV (the whole fit)}
   samples: {file: samples.tsv, columns: {sample: map label, condition: condition, unit: registered unit, library_size: summed counts over the chosen chromosomes}}
 summary: {table: summary, columns: [condition, reference_condition, n_tested, n_tested_cis, n_tested_trans, n_increased, n_decreased, n_increased_cis, n_decreased_cis,
-  n_increased_trans, n_decreased_trans, other_offsets, n_increased_other_offsets, n_decreased_other_offsets, common_bcv,
+  n_increased_trans, n_decreased_trans, other_offsets, n_increased_other_offsets, n_decreased_other_offsets, n_increased_share, n_increased_share_block_low, n_increased_share_block_high, n_increased_share_blocks, n_increased_other_offsets_share, n_increased_other_offsets_share_block_low, n_increased_other_offsets_share_block_high, n_increased_other_offsets_share_blocks, common_bcv,
   bcv_abundance_pooled, bcv_abundance_pooled_block_low, bcv_abundance_pooled_block_high,
   bcv_abundance_fixed_distance, bcv_abundance_fixed_distance_block_low, bcv_abundance_fixed_distance_block_high]}
 cost: {cores: 1, minutes_per_sample_100kb: 4}

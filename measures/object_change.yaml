@@ -53,7 +53,7 @@ outputs:
       n_strata: strata with a change, n_strata_same_sign: 'strata whose change has the sign of the overall change'}
   summary:
     file: summary.tsv
-    columns: {condition: compared condition, stratum: 'all, or one stratum''s rows', within_stratum: '1 on a row of one stratum''s objects, empty on the stratum=all row', n_objects: objects, n_with_change: objects with a change, mean_change: mean over them, median_change: median,
+    columns: {n_decreased_share: 'stratum=all: n_decreased / (n_decreased + n_increased), with n_decreased_share_block_low/_high, its 95 % interval over chromosome draws of objects.tsv (n_decreased_share_blocks chromosomes; empty under three): objects of one chromosome are not independent units', condition: compared condition, stratum: 'all, or one stratum''s rows', within_stratum: '1 on a row of one stratum''s objects, empty on the stratum=all row', n_objects: objects, n_with_change: objects with a change, mean_change: mean over them, median_change: median,
       n_increased: change above 0, n_decreased: change below 0, fraction_increased: n_increased / n_with_change, fraction_decreased: n_decreased / n_with_change,
       objects_signed_rank_p: 'Wilcoxon signed-rank of the changes against 0, objects as independent', aggregate_log2_ratio: 'objects: log2 change of the summed counts of all objects per library size',
       n_tested: 'objects: tested by edgeR', n_increased_fdr: 'increased at FDR', n_decreased_fdr: 'decreased at FDR', common_bcv: 'edgeR common BCV', design: 'the edgeR design',
@@ -79,7 +79,7 @@ outputs:
   increased:
     file: increased.tsv
     columns: {'<key>': 'the objects increased at FDR (BEDPE first)', condition: condition, logFC: logFC, FDR: FDR}
-summary: {table: summary, columns: [condition, stratum, n_with_change, median_change, n_decreased, n_increased, fraction_decreased, fraction_increased, fraction_decreased_fold, fraction_increased_fold, n_decreased_fdr, n_increased_fdr, aggregate_log2_ratio, objects_signed_rank_p]}
+summary: {table: summary, columns: [condition, stratum, n_with_change, median_change, n_decreased, n_increased, n_decreased_share, n_decreased_share_block_low, n_decreased_share_block_high, n_decreased_share_blocks, fraction_decreased, fraction_increased, fraction_decreased_fold, fraction_increased_fold, n_decreased_fdr, n_increased_fdr, aggregate_log2_ratio, objects_signed_rank_p]}
 p_counts:
   objects_signed_rank_p: 'objects (domains, loops) of the same maps, taken as independent; not biological units'
   PValue: 'objects: libraries (biological units, paired by the registry when it pairs them) of each condition, edgeR QL'

@@ -43,7 +43,8 @@ windows (one row per pair and window, as by_radius.tsv).
 
 Outputs: boundaries.tsv (caller condition chrom start end n_replicates_called), pairs.tsv (one row per caller and pair
 of conditions: n_A n_B matched_A_in_B share_A_in_B matched_B_in_A share_B_in_A only_A only_B only_A_minus_only_B not_evaluable_*
-only_*_partial only_*_none and the insulation depth readings), null.tsv (each caller and direction: the share against
+only_*_partial only_*_none, only_A_share and only_A_none_share with their chromosome-block intervals, and the
+insulation depth readings), null.tsv (each caller and direction: the share against
 the circular-shift null), classes.tsv (each consensus boundary with its class in the other condition and both
 conditions' insulation depth there), heldout.tsv (one row per caller, direction and selecting replicate),
 by_replicates.tsv and by_radius.tsv (the counts and shares of every caller and pair under each registered min_replicates
@@ -58,6 +59,7 @@ import pandas as pd
 from _boundary import (COORDS, calls, chrom_sizes, circular_shift, classify, consensus, match_counts, read_tracks,
                        start_within)
 from _boundary_calls import caller_of, check_window, entries, on_grid, read_calls
+from _blocks import count_blocks, share_columns
 from _hic import Timer, read_job, write_result
 
 INSULATION = 'insulation'
@@ -130,6 +132,22 @@ def setting_row(caller, a, b, sets, support, any_call, tol, draws=1000, seed=0):
             row[f'{col}_block_low'], row[f'{col}_block_high'] = np.percentile(boot[:, k], [2.5, 97.5])
         row['n_chroms'] = len(diffs)
     return row
+
+
+SPECIFIC = {'only_A_share': ('only_partial', 'only_none'), 'only_A_none_share': ('only_none',)}
+
+
+def specific_shares(a, b):
+    """The share of A among the specific boundaries of a pair (only_A over only_A + only_B; only_A_none_share: those
+    with no call of the other condition nearby) with its chromosome-block interval: the boundaries of one chromosome
+    are not independent units, so chromosomes are drawn (_blocks). `a`, `b`: (chromosome, class) of each consensus
+    boundary of A matched in B, and of B in A."""
+    out = {}
+    for name, kinds in SPECIFIC.items():
+        blocks = count_blocks(a[0] + b[0], [k in kinds for k in a[1]] + [False] * len(b[1]),
+                              [False] * len(a[1]) + [k in kinds for k in b[1]])
+        out.update(share_columns(name, sum(v[0] for v in blocks.values()), sum(v[1] for v in blocks.values()), blocks))
+    return out
 
 
 def near_depth(tracks, members, need, size, tol_bins):
@@ -393,12 +411,14 @@ def main():
                 reps += rr
                 (row[f'replicate_miss_{x}_own'], row[f'replicate_miss_{x}_in_{y}'],
                  row[f'share_{x}_lacking_in_{y}_per_replicate']) = lacking(rr, src, dst)
+            cls_of = {}
             for src, dst, x, y in ((a, b, 'A', 'B'), (b, a, 'B', 'A')):
                 S, T = sets[src], sets[dst]
                 m = match_counts(S, T, tol) > 0
                 can = match_counts(S, support[dst], 0) > 0
                 part = match_counts(S, any_call[dst], tol) > 0
                 cls = np.where(m, 'matched', np.where(can, np.where(part, 'only_partial', 'only_none'), 'not_evaluable'))
+                cls_of[src] = (list(S.chrom.astype(str)), list(cls))
                 other, own = at(near[dst], S), at(near[src], S)
                 classes.append(S.assign(caller=caller, condition=src, against=dst, cls=cls, own_depth=own,
                                         other_depth=other).rename(columns={'cls': 'class'}))
@@ -422,6 +442,7 @@ def main():
                                       null_low=r['null_low'], null_high=r['null_high'], fold=r['fold'],
                                       p_above=r['p_above'], p_below=r['p_below'], p=r['p'], p_floor=r['p_floor'],
                                       B=r['B'], seed=r['seed']))
+            row.update(specific_shares(cls_of[a], cls_of[b]))
             pairs.append(row)
             for x, y, src, dst in (('A', 'B', a, b), ('B', 'A', b, a)):
                 q, share = row[f'matched_{x}_depth_in_{y}_q25'], row[f'only_{x}_above_matched_q25_in_{y}']

@@ -36,8 +36,8 @@ outputs:
   tests:
     file: tests.tsv
     columns: {loop_set/site_set: 'the target set the overlaps are with', set_a: first set, set_b: second set (or the larger set whose rest is used),
-      comparison: 'a vs b, or a vs the rest of b', a_overlapping/a_not/b_overlapping/b_not: the 2x2 table, share_a: share in a, share_b: share in b,
-      odds_ratio: '(a_overlapping x b_not) / (a_not x b_overlapping), scipy sample odds ratio', p: Fisher exact two-sided, q: Benjamini-Hochberg over the table}
+      comparison: 'a vs b, a vs the rest of b, or a vs b on the items each holds alone (sets that share some items)', a_overlapping/a_not/b_overlapping/b_not: the 2x2 table, share_a: share in a, share_b: share in b,
+      odds_ratio: '(a_overlapping x b_not) / (a_not x b_overlapping), scipy sample odds ratio', p: Fisher exact two-sided, q: Benjamini-Hochberg over the table, share_difference: 'share_a - share_b, with share_difference_block_low/_high, its 95 % interval over chromosome draws of the items (share_difference_blocks chromosomes; empty under three): items of one chromosome are not independent units'}
   per_item:
     file: per_item.tsv
     columns: {site_set/loop_set: sets, chrom/start/end/name: 'the site (sites_at_anchors)', at_anchor: 'touches an anchor',

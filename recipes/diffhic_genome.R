@@ -118,6 +118,34 @@ if (!(p$offsets %in% c("loess", "library"))) stop("offsets is 'loess' or 'librar
 data_lib <- data
 data <- normOffsets(data, se.out = TRUE)
 
+# The share of the increased calls among the increased and decreased ones (name), with its 95 % interval over chromosome
+# draws (block = chrom1): bin pairs of one chromosome are not independent units, so the chromosomes holding a call are
+# drawn with replacement 1000 times (seeded) and the share recomputed (percentile interval); none under three chromosomes.
+block_share <- function(name, chrom, a, b, draws = 1000L) {
+  a <- a %in% TRUE; b <- b %in% TRUE; keep <- a | b
+  ca <- tapply(as.numeric(a[keep]), as.character(chrom[keep]), sum)
+  cb <- tapply(as.numeric(b[keep]), as.character(chrom[keep]), sum)
+  blocks <- sort(names(ca))
+  out <- list()
+  out[[name]] <- if (sum(a) + sum(b) > 0) sum(a) / (sum(a) + sum(b)) else NA_real_
+  out[[paste0(name, "_block_low")]] <- NA_real_
+  out[[paste0(name, "_block_high")]] <- NA_real_
+  out[[paste0(name, "_blocks")]] <- length(blocks)
+  if (length(blocks) >= 3) {
+    xa <- as.numeric(ca[blocks]); xt <- xa + as.numeric(cb[blocks]); n <- length(blocks)
+    set.seed(0)
+    stats <- vapply(seq_len(draws), function(i) {
+      w <- tabulate(sample.int(n, n, replace = TRUE), n)
+      tot <- sum(w * xt)
+      if (tot > 0) sum(w * xa) / tot else NA_real_
+    }, numeric(1))
+    q <- quantile(stats, c(0.025, 0.975), na.rm = TRUE, names = FALSE, type = 7)
+    out[[paste0(name, "_block_low")]] <- q[1]
+    out[[paste0(name, "_block_high")]] <- q[2]
+  }
+  as.data.frame(out)
+}
+
 # design: condition; with block = registry, the registry's pairing (pair_with, else the unit) as a blocking factor
 # when some pairing level holds libraries of more than one condition (guide 6.1, a paired design)
 cond <- factor(groups, levels = c(ref, others))
@@ -168,6 +196,10 @@ for (cn in others) {
                            fdr = fdr, filter = p$filter, filter_threshold = threshold,
                            common_bcv = sqrt(y$common.dispersion), df_prior_median = median(fit$df.prior),
                            blocked_by_unit = use_block)
+  summ[[cn]] <- cbind(summ[[cn]],
+                      block_share("n_increased_share", f$chrom1, f$direction == "increased", f$direction == "decreased"),
+                      block_share("n_increased_other_offsets_share", f$chrom1, f$direction_other_offsets == "increased",
+                                  f$direction_other_offsets == "decreased"))
 }
 frame <- do.call(rbind, frames)
 # the trended BCV along abundance: 20 equal-count groups of logCPM

@@ -34,6 +34,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from _blocks import bh_q
 from _hic import Timer, read_job, write_result
 from _spatial import arm_blocks, block_weights, headline, interval, spearman_reading
 
@@ -342,6 +343,24 @@ def share_reading(part, k, spatial, tail, hint=''):
     return row
 
 
+def with_q(frame, pairs):
+    """<p>_q for each (value column, p column) of `pairs` the frame has: the Benjamini-Hochberg q over the rows with a
+    value (the rows of one reading, one family), empty unless every such row has its p."""
+    frame = frame.copy()
+    for col, pc in pairs:
+        if col not in frame.columns or pc not in frame.columns:
+            continue
+        v = pd.to_numeric(frame[col], errors='coerce').to_numpy(float)
+        pv = pd.to_numeric(frame[pc], errors='coerce').to_numpy(float)
+        idx = [i for i in range(len(frame)) if np.isfinite(v[i])]
+        q = [np.nan] * len(frame)
+        if idx and all(np.isfinite(pv[i]) for i in idx):
+            for i, x in zip(idx, bh_q([float(pv[i]) for i in idx])):
+                q[i] = x
+        frame[f'{pc}_q'] = q
+    return frame
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -489,6 +508,8 @@ def main():
         scale_lines = associate(frame.assign(_x=frame._x_other), by, names, None, None, None, reps, bseed, tail,
                                 spatial).assign(scope='other_scale', stratum=scale)
         table = pd.concat([table, scale_lines], ignore_index=True)
+    table = pd.concat([with_q(part, (('spearman', 'p_perm'), ('pearson', 'p_perm_pearson')))
+                       for _, part in table.groupby('scope', sort=False)]).loc[table.index]
     table.to_csv(out / 'associations.tsv', sep='\t', index=False)
     summary = table[table.scope.eq('all')].copy()
     summary.insert(len(by), 'by_value', ['; '.join(f'{b}={v}' for b, v in zip(by, vals))
@@ -539,6 +560,9 @@ def main():
         extra_rows.append(add)
     if extra_rows and any(extra_rows):
         summary = pd.concat([summary.reset_index(drop=True), pd.DataFrame(extra_rows)], axis=1)
+    summary = with_q(summary, (('spearman_given_baseline', 'p_perm_given_baseline'),
+                               ('spearman_other_scale', 'p_perm_other_scale'),
+                               ('spearman_given_span', 'p_perm_given_span')))
     summary.to_csv(out / 'summary.tsv', sep='\t', index=False)
     tables = {'summary': out / 'summary.tsv', 'associations': out / 'associations.tsv'}
     q = p.get('quantile_contrast_cut')

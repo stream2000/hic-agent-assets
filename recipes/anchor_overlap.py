@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import fisher_exact
 
+from _blocks import count_blocks, difference_columns
 from _hic import Timer, _bare, read_job, write_result
 from _loops import loop_inputs, read_calls
 
@@ -77,24 +78,36 @@ def key_of(frame, cols):
     return frame[cols].astype(str).agg('\t'.join, axis=1)
 
 
-def tests(shares, items, set_order, target_col):
+def tests(shares, items, blocks, set_order, target_col):
     """Fisher's exact test for every two item sets, per target set; a set nested in another (all its coordinates in
-    the other) is compared with the rest of the larger set."""
+    the other) is compared with the rest of the larger set, and two sets that share some items but each hold items of
+    their own are compared on the items each holds alone (the shared ones in neither, so the two sides of the table do
+    not hold the same items). Each row has the share difference with its interval over chromosome draws (`blocks`:
+    each item's chromosome; every chromosome of the items drawn once for every pair)."""
     rows = []
+    universe = sorted({str(b) for v in blocks.values() for b in v.to_numpy()})
     for target in shares[target_col].unique():
         hit = {s: items[(s, target)] for s in set_order}
+        where = {s: blocks[(s, target)] for s in set_order}
         for i, a in enumerate(set_order):
             for b in set_order[i + 1:]:
                 ka, kb = hit[a].index, hit[b].index
                 if ka.isin(kb).all() and len(ka) < len(kb):
-                    first, second, va, vb = a, b, hit[a], hit[b].loc[~kb.isin(ka)]
+                    first, second, keep_a, keep_b = a, b, ka.isin(ka), ~kb.isin(ka)
                     comparison = f'{a} vs the rest of {b}'
                 elif kb.isin(ka).all() and len(kb) < len(ka):
-                    first, second, va, vb = b, a, hit[b], hit[a].loc[~ka.isin(kb)]
+                    first, second, keep_a, keep_b = b, a, kb.isin(kb), ~ka.isin(kb)
                     comparison = f'{b} vs the rest of {a}'
+                elif ka.isin(kb).any() and not ka.isin(kb).all():
+                    first, second, keep_a, keep_b = a, b, ~ka.isin(kb), ~kb.isin(ka)
+                    comparison = f'{a} vs {b}, each on the items it holds alone ({int(ka.isin(kb).sum())} shared left out)'
                 else:
-                    first, second, va, vb = a, b, hit[a], hit[b]
+                    first, second, keep_a, keep_b = a, b, ka.isin(ka), kb.isin(kb)
                     comparison = f'{a} vs {b}'
+                va, vb = hit[first].loc[keep_a], hit[second].loc[keep_b]
+                ba, bb = where[first].loc[keep_a], where[second].loc[keep_b]
+                spread = difference_columns(count_blocks(list(ba.astype(str)), va.to_numpy()),
+                                            count_blocks(list(bb.astype(str)), vb.to_numpy()), universe)
                 a_in, a_out = int(va.sum()), int((~va).sum())
                 b_in, b_out = int(vb.sum()), int((~vb).sum())
                 if min(a_in + a_out, b_in + b_out) == 0:
@@ -105,7 +118,7 @@ def tests(shares, items, set_order, target_col):
                              'a_overlapping': a_in, 'a_not': a_out, 'b_overlapping': b_in, 'b_not': b_out,
                              'share_a': a_in / (a_in + a_out) if a_in + a_out else np.nan,
                              'share_b': b_in / (b_in + b_out) if b_in + b_out else np.nan,
-                             'odds_ratio': float(odds), 'p': float(pv)})
+                             'odds_ratio': float(odds), 'p': float(pv), **spread})
     frame = pd.DataFrame(rows)
     if len(frame):
         p = frame.p.to_numpy(float)
@@ -137,7 +150,7 @@ def main():
     for label, _, path in loop_inputs(job['inputs']['loops']):
         loops[label] = read_calls(path).reset_index(drop=True)
     direction = p['direction']
-    share_rows, per_item, items = [], [], {}
+    share_rows, per_item, items, blocks = [], [], {}, {}
     notes = []
     if direction == 'sites_at_anchors':
         unions = {}
@@ -149,12 +162,13 @@ def main():
             for lname, union in unions.items():
                 hit = union.hits(sframe.chrom.to_numpy(str), sframe.start.to_numpy(), sframe.end.to_numpy())
                 items[(sname, lname)] = pd.Series(hit, index=key.to_numpy())
+                blocks[(sname, lname)] = pd.Series(sframe.chrom.to_numpy(str), index=key.to_numpy())
                 share_rows.append(dict(site_set=sname, loop_set=lname, n_sites=len(sframe), n_at_anchor=int(hit.sum()),
                                        share=float(hit.mean()) if len(hit) else np.nan, n_loops=len(loops[lname]),
                                        counted_set=sname, n_counted=int(hit.sum()), n_items=len(sframe)))
                 per_item.append(sframe.assign(site_set=sname, loop_set=lname, at_anchor=hit))
         shares = pd.DataFrame(share_rows)
-        test = tests(shares, items, list(sites), 'loop_set')
+        test = tests(shares, items, blocks, list(sites), 'loop_set')
         per = pd.concat(per_item, ignore_index=True)[['site_set', 'loop_set', 'chrom', 'start', 'end', 'name', 'at_anchor']]
     elif direction == 'loops_at_sites':
         rule = p['loop_rule']
@@ -168,6 +182,7 @@ def main():
                 hit = (h1 | h2) if rule == 'either' else (h1 & h2)
                 key = key_of(lframe, ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2'])
                 items[(lname, sname)] = pd.Series(hit, index=key.to_numpy())
+                blocks[(lname, sname)] = pd.Series(lframe.chrom1.to_numpy(str), index=key.to_numpy())
                 share_rows.append(dict(loop_set=lname, site_set=sname, n_loops=len(lframe), n_overlapping=int(hit.sum()),
                                        n_either=int((h1 | h2).sum()), n_both=int((h1 & h2).sum()),
                                        share=float(hit.mean()) if len(hit) else np.nan, loop_rule=rule,
@@ -175,7 +190,7 @@ def main():
                 per_item.append(lframe[['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']].assign(
                     loop_set=lname, site_set=sname, anchor1_overlaps=h1, anchor2_overlaps=h2, overlapping=hit))
         shares = pd.DataFrame(share_rows)
-        test = tests(shares, items, list(loops), 'site_set')
+        test = tests(shares, items, blocks, list(loops), 'site_set')
         per = pd.concat(per_item, ignore_index=True)
     else:
         raise ValueError(f"direction is 'sites_at_anchors' or 'loops_at_sites', got {direction!r}")
