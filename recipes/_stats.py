@@ -109,11 +109,6 @@ def sign_flip_floor(n_pairs):
     return min(1.0, 2.0 ** (1 - int(n_pairs)))
 
 
-def monte_carlo_floor(B):
-    """The floor of a p from B random draws: 1 / (B + 1) one-sided, twice that two-sided."""
-    return 1.0 / (int(B) + 1)
-
-
 def _finite(values, what):
     a = np.asarray(values, dtype=float).ravel()
     a = a[np.isfinite(a)]
@@ -629,14 +624,6 @@ def _cross_stratum_swaps(transitions):
             for indices, observed in (zip(*group) for group in groups.values())]
 
 
-def sign_flip_floor_for_strata(transitions):
-    """Exact floor with the observed orientation count fixed in each stratum-transition group."""
-    groups = _cross_stratum_swaps(transitions)
-    free = len(transitions) - sum(len(indices) for indices, _, _ in groups)
-    assignments = 2 ** free * math.prod(math.comb(len(indices), count) for indices, _, count in groups)
-    return min(1.0, 2 / assignments)
-
-
 def sign_flip(treated=None, control=None, *, differences=None, transitions=None, effect_kind='difference',
               alpha=0.05, B=MC_DRAWS, seed=0):
     """The paired test: per-pair differences d_i (treated minus its own control, or the log2 ratio), and an exact
@@ -914,83 +901,6 @@ def bh(p, *, alpha=0.05, floors=None):
         known = fl[finite & np.isfinite(fl)]
         res['family_cannot_pass'] = bool(m and known.size == m and (known > alpha / m).all())
     return res
-
-
-# ------------------------------------------------------------------- the replicate-derived null (per position)
-
-
-def abundance_strata(values, n_strata=10):
-    """Labels 0..n_strata-1 that cut `values` (one per position: the mean level) at its quantiles: the abundance groups of
-    the replicate-null (Tanizawa/Kakui 2017). Equal values stay together."""
-    v = np.asarray(values, dtype=float)
-    cuts = np.unique(np.quantile(v[np.isfinite(v)], np.linspace(0, 1, n_strata + 1)[1:-1]))
-    return np.searchsorted(cuts, v, side='right').astype(int)
-
-
-def replicate_null_positions(reference, condition, *, effect_kind='difference', strata=None, alpha=0.05,
-                             scale_to_mean_difference=False):
-    """The replicate-derived empirical null for each position, then BH over the positions (Tanizawa/Kakui 2017: replicate
-    log2 ratios per abundance group, an empirical p, BH; Dixon 2012: an empirical FDR from the replicates; survey sites 5
-    and 12, the named option closest to today's `replicate_noise`).
-
-    `reference` and `condition` are (positions, replicates) matrices, one column per independent sample. The null is the
-    distribution of |difference| (or |log2 ratio|) between two replicates of the *same* condition, over every position and
-    every replicate pair of either condition, pooled within a stratum (`strata`: one label per position, for example from
-    abundance_strata; default one stratum). Each position's observed change is the difference (or log2 ratio) of the two
-    condition means. p = (1 + #{null >= |observed|}) / (1 + N_null) in its stratum, so it is never 0 and its floor is
-    1 / (1 + N_null). The family for BH is every position of the call: the family choice is the caller's.
-
-    By default the null is the replicate-pair differences as they are, as the sources compare them (no rescaling). The
-    option `scale_to_mean_difference` rescales it by sqrt((1/n_ref + 1/n_cond) / 2), because a replicate pair differs by
-    twice the variance of a single value and a difference of means by 1/n_ref + 1/n_cond of it. That option is a library
-    choice with no source, and it is less conservative. The unit is positions; each
-    position's null comes from the replicate pairs, so at least one condition needs two replicates. Positions with a
-    non-finite value are left out (p NaN) and are not in the family."""
-    ref = np.asarray(reference, dtype=float)
-    cond = np.asarray(condition, dtype=float)
-    if ref.ndim != 2 or cond.ndim != 2 or ref.shape[0] != cond.shape[0]:
-        raise ValueError('reference and condition must be (positions, replicates) matrices over the same positions')
-    nr, nc = ref.shape[1], cond.shape[1]
-    if max(nr, nc) < 2:
-        raise ValueError('a replicate-derived null needs at least two replicates in one condition; use an effect cutoff')
-    if effect_kind not in ('difference', 'log2_ratio'):
-        raise ValueError("effect_kind must be 'difference' or 'log2_ratio'")
-    n_pos = ref.shape[0]
-    strata = np.zeros(n_pos, dtype=int) if strata is None else np.asarray(strata)
-    if strata.shape != (n_pos,):
-        raise ValueError('strata needs one label per position')
-    ok = np.isfinite(ref).all(axis=1) & np.isfinite(cond).all(axis=1)
-    if effect_kind == 'log2_ratio':
-        ok &= (ref > 0).all(axis=1) & (cond > 0).all(axis=1)
-
-    def delta(a, b):
-        return a - b if effect_kind == 'difference' else np.log2(a / b)
-
-    pair_null = []
-    for mat in (ref, cond):
-        for i, j in itertools.combinations(range(mat.shape[1]), 2):
-            pair_null.append(np.abs(delta(mat[:, i], mat[:, j])))
-    scale = math.sqrt((1.0 / nr + 1.0 / nc) / 2.0) if scale_to_mean_difference else 1.0
-    pair_null = np.vstack(pair_null) * scale                               # (pairs, positions)
-    with np.errstate(invalid='ignore', divide='ignore'):
-        effect = delta(cond.mean(axis=1), ref.mean(axis=1))
-    p = np.full(n_pos, np.nan)
-    n_null = {}
-    for s in np.unique(strata[ok]):
-        members = ok & (strata == s)
-        null = np.sort(pair_null[:, members].ravel())
-        n_null[str(s)] = int(null.size)
-        absn = np.abs(effect[members])
-        ge = null.size - np.searchsorted(null, absn, side='left')           # null values >= |observed|
-        p[members] = (1.0 + ge) / (1.0 + null.size)
-    res = bh(p, alpha=alpha)
-    return {'method': 'replicate_null_bh', 'statistic': [None if not np.isfinite(x) else float(x) for x in effect],
-            'statistic_name': 'difference of condition means' if effect_kind == 'difference' else 'log2 ratio of condition means',
-            'effect': [None if not np.isfinite(x) else float(x) for x in effect], 'effect_kind': effect_kind,
-            'p': [None if np.isnan(x) else float(x) for x in p], 'p_floor': {s: 1.0 / (1 + n) for s, n in n_null.items()},
-            'q': res['q'], 'reject': res['reject'], 'alpha': float(alpha), 'family_size': res['m'],
-            'n_null': n_null, 'null_scale': scale, 'unit': 'positions',
-            'n': {'reference': int(nr), 'condition': int(nc), 'positions': int(ok.sum())}}
 
 
 # ------------------------------------------------------------------------------------------------- n <= 2

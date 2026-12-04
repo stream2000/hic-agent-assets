@@ -13,7 +13,6 @@ import pandas as pd
 from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.spatial.distance import squareform
 
-DEFAULT_EDGES = [20_000, 100_000, 1_000_000, 10_000_000]
 FLOAT_PIXELS = ('the count column holds non-integer values (author-corrected or normalised signal, not ligation counts): '
                 'the contacts are float sums of the stored values')
 

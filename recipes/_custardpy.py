@@ -130,10 +130,6 @@ def drf_arrays(mat, resolution, startdistance, distance):
     return plus, minus
 
 
-def bins_frame(clr, chrom):
-    return clr.bins().fetch(chrom)[['chrom', 'start', 'end']].reset_index(drop=True)
-
-
 def finite_or_nan(score, mask):
     out = np.asarray(score, dtype=float).copy()
     out[~mask] = np.nan

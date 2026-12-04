@@ -201,11 +201,6 @@ def submit_fit(di, params, pool=None):
     return collect
 
 
-def fit_states(di, params):
-    """Fit the Dixon reference's chromosome HMM and select a mixture count by relative AIC."""
-    return submit_fit(di, params)()
-
-
 UPSTREAM, NEUTRAL, DOWNSTREAM = 1, 2, 3
 COORDS = ["chrom", "start", "end"]
 

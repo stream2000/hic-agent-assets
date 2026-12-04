@@ -43,7 +43,6 @@ from _hic import Timer, name_map, read_job, select_chroms, weight_ignore_diags, 
 
 NARROWPEAK = ['chrom', 'start', 'end', 'name', 'score', 'strand', 'signalValue', 'pValue', 'qValue', 'peak']
 COORDS = ['chrom', 'start', 'end']
-REACH_FLAGS = ('reached', 'censored', 'not_above_level', 'no_finite_profile')
 
 
 def read_sites(path):
