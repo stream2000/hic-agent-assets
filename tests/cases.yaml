@@ -1524,6 +1524,24 @@
     - {label: KO_E1, path: '@data/object_change/KO_E1.tsv', group: KO, unit: KO_line, pair_with: '', stratum: E1}
     - {label: KO_E2, path: '@data/object_change/KO_E2.tsv', group: KO, unit: KO_line, pair_with: '', stratum: E2}
   reference: references/check_object_change.py
+- id: object_change/classes_fold
+  measure: object_change
+  params: {reference_condition: WT, resolution: 1000, chroms: all, stratum_field: none}
+  inputs:
+    objects: '@data/object_change/loops.bedpe'
+    maps:
+    - {label: WT_u1, path: '@data/object_change/wt1.cool', group: WT, unit: u1, pair_with: ''}
+    - {label: KO_u1, path: '@data/object_change/ko1.cool', group: KO, unit: u1, pair_with: ''}
+  reference: references/check_object_change.py
+- id: object_change/gate
+  measure: object_change
+  params: {reference_condition: WT, resolution: 1000, chroms: all, stratum_field: none}
+  inputs:
+    objects: '@data/object_change/gate_one_side.bedpe'
+    maps:
+    - {label: WT_u1, path: '@data/object_change/wt1.cool', group: WT, unit: u1, pair_with: ''}
+    - {label: KO_u1, path: '@data/object_change/ko1.cool', group: KO, unit: u1, pair_with: ''}
+  reference: references/check_object_change.py
 - id: object_change/unpaired
   measure: object_change
   params: {reference_condition: WT, resolution: 1000, chroms: all, stratum_field: none}
@@ -1535,6 +1553,17 @@
     - {label: KO_u1, path: '@data/object_change/ko1.cool', group: KO, unit: KO_u1, pair_with: ''}
     - {label: KO_u2, path: '@data/object_change/ko2.cool', group: KO, unit: KO_u2, pair_with: ''}
   reference: references/check_object_change.py
+
+# object_change_counting: references/check_object_change_counting.py
+- id: object_change_counting/unequal_libraries
+  measure: object_change
+  params: {reference_condition: WT, resolution: 1000, chroms: all, stratum_field: none}
+  inputs:
+    objects: '@data/object_change_counting/loops.bedpe'
+    maps:
+    - {label: WT_u1, path: '@data/object_change_counting/wt.cool', group: WT, unit: u1, pair_with: ''}
+    - {label: KO_u1, path: '@data/object_change_counting/ko.cool', group: KO, unit: u1, pair_with: ''}
+  reference: references/check_object_change_counting.py
 
 # pair_bootstrap: references/check_pair_bootstrap.py
 - id: pair_bootstrap/group

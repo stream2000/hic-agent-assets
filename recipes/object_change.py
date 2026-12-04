@@ -42,8 +42,8 @@ import pandas as pd
 from scipy import stats
 
 from _hic import Timer, read_job, select_chroms, write_result
-from _selection import UNKNOWN, join
-from _stats import share_columns
+from _selection import UNKNOWN, describe, join, parse, same_map, selection_read
+from _stats import block_interval
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
 BED = ['chrom', 'start', 'end']
@@ -379,13 +379,14 @@ def count_map(uri, boxes, chosen, drop_diagonal):
 
 
 def chosen_on(tested, lib_info, ref):
-    """Per tested object, the maps it was selected on (_selection): its own (the objects' selected_on column; unknown
-    when objects= has no such column) and this call's choice: increased chosen high on the condition's libraries and
-    low on the reference's, decreased the other way."""
+    """Per called object, the maps it was selected on (_selection): its own (the objects' selected_on, as the call
+    read it) and this call's choice: increased chosen high on the condition's libraries and low on the reference's,
+    decreased the other way. The call is the test's direction, else the fold call (no test)."""
     libs = {c: list(lib_info.loc[lib_info.condition.eq(c), 'library']) for c in lib_info.condition.unique()}
     own = tested['selected_on'] if 'selected_on' in tested else pd.Series(UNKNOWN, index=tested.index)
+    ways = tested['direction'] if 'direction' in tested else tested['fold_call']
     out = []
-    for prior, cond, way in zip(own, tested.condition, tested.direction):
+    for prior, cond, way in zip(own, tested.condition, ways):
         high, low = (libs[cond], libs[ref]) if way == 'increased' else (libs[ref], libs[cond])
         out.append(join(prior, *high, *[f'{x}:low' for x in low]))
     return out
@@ -513,10 +514,6 @@ def from_maps(job, p, notes, out):
     summary = summary_rows(table, strata, ref, 'logFC' if tests is not None else 'log2_ratio', extra)
     extra_tables = {'counts': count_table, 'libraries': grouped.drop(columns='column')}
     if tests is not None:
-        tested = table[table.FDR.notna()].copy()
-        tested['selected_on'] = chosen_on(tested, lib_info, ref)
-        extra_tables['decreased'] = tested[tested.direction.eq('decreased')]
-        extra_tables['increased'] = tested[tested.direction.eq('increased')]
         notes.append(f"edgeR QL per object: design {fit['design']} (residual df {fit['residual_df']}), normalization "
                      f"{p['normalization']}, common BCV {fit['common_bcv']:.4f}; {fit['n_filtered']} objects below a mean "
                      f"count of {p['min_mean_count']} not tested; BH over the tested objects of each contrast.")
@@ -526,12 +523,6 @@ def from_maps(job, p, notes, out):
             notes.append(f'{cond} vs {ref}: {int((part.direction == "decreased").sum())} decreased and '
                          f'{int((part.direction == "increased").sum())} increased at FDR <= {fdr} of {n_t} tested; '
                          f'{(part.logFC < 0).sum()} of {n_t} have logFC < 0.')
-        notes.append("Share of called objects with an anchor in a region set: anchor_overlap(loops={'decreased': "
-                     "<this>.table('decreased'), 'increased': <this>.table('increased')}, sites={name: BED}, direction='loops_at_sites')"
-                     + (f"; decreased.tsv and increased.tsv hold all {len(others)} contrasts (condition column): call "
-                        "with conditions=[one] for one contrast's sets." if len(others) > 1 else '.')
-                     + ' A per-object feature: feature_association(x=<this>.table(), x_column=\'logFC\', y=<table>, '
-                       'keys=[chrom1, start1, end1, chrom2, start2, end2]).')
     else:
         for cond in others:
             notes.append(f'{cond} vs {ref}: {n_units[cond]} unit(s) against {n_units[ref]}: no test (edgeR needs two units '
@@ -543,67 +534,166 @@ def from_maps(job, p, notes, out):
     return table, strata, summary, extra_tables, facts, ref, others, key
 
 
-def fell_by_blocks(table, summary):
-    """On each stratum=all row of summary.tsv: n_increased_share, the objects that rise over those that fall or rise
-    (0.5: as many each way; it moves the way the median change does), with its interval over chromosome draws
-    (n_increased_share_block_low/_high, n_increased_share_blocks): objects of one chromosome are not independent units,
-    so the chromosomes are drawn (_stats.share_columns), as many as there are."""
-    block = next((c for c in ('chrom', 'chrom1') if c in table.columns), None)
-    if block is None:
-        return summary
-    for at in summary.index[summary.stratum.eq('all')]:
-        part = table[table.condition.eq(summary.at[at, 'condition'])]
-        sign = part.change_sign.to_numpy()
-        got = share_columns('n_increased_share', part[block].astype(str), sign == 'increased', sign == 'decreased')
-        for k, v in got.items():
-            summary.loc[at, k] = v
-    return summary
+def counting_noise(c, r, Lc, Lr, cut):
+    """The shares counting alone gives at these depths: per object its total n = c + r split binomially between the
+    sides in proportion to the library sizes (Lc, Lr), the log2 ratio taken as the reading takes it (0.5 added to each
+    side), averaged over the objects: (any fall: ratio < 0, a fall of at least the fold: <= -cut, a rise of at least
+    the fold: >= cut). Exact; objects of one total share their sum. Unequal libraries put the objects of equal counts
+    on one side, so the share of any fall is not 1/2."""
+    n = np.asarray(c, float) + np.asarray(r, float)
+    n = n[np.isfinite(n)].astype(np.int64)
+    if not len(n):
+        return np.nan, np.nan, np.nan
+    q = Lc / (Lc + Lr)
+    totals, times = np.unique(n, return_counts=True)
+    got = np.zeros(3)
+    for m, w in zip(totals, times):
+        k = np.arange(m + 1)
+        pmf = stats.binom.pmf(k, m, q)
+        l2 = np.log2(((k + 0.5) / Lc) / ((m - k + 0.5) / Lr))
+        got += w * np.array([pmf[l2 < 0].sum(), pmf[l2 <= -cut].sum(), pmf[l2 >= cut].sum()])
+    return tuple(float(x) for x in got / len(n))
 
 
-def fell_by_definition(table, summary, ref, p, mode):
-    """What counts as an object that fell (or rose), three ways side by side: any change of that sign (fraction_decreased),
-    a change of at least min_fold (fraction_decreased_fold, on the log2 ratio), and a change the count test calls at the
-    FDR (n_decreased_fdr, objects= with two units a side). objects.tsv gets fold_call; the stratum=all rows of
-    summary.tsv get the fold counts and shares; one sentence per condition (facts on_these_data) puts the three
-    shares together, since the data cannot say which one a question's "weakened" means."""
+def selection_gate(table, lib_info, ref, others, p, facts, notes):
+    """The objects' selection against the maps this call reads (_selection): their marks (selected_on=, else the
+    objects' selected_on column, else unknown) on objects.tsv, the facts and notes of the libraries read, and per
+    condition {n_selected_on_read, selected_on_read_mixed} over that contrast's libraries (reference and condition).
+    Mixed: the libraries of the contrast were not selected alike, so the shares mix the selection with the change."""
+    given = p.get('selected_on')
+    if given not in (None, 'auto'):
+        table['selected_on'], how = join(given), 'given'
+    elif 'selected_on' in table:
+        table['selected_on'], how = [join(v) for v in table.selected_on], 'table'
+    else:
+        table['selected_on'], how = UNKNOWN, 'unknown'
+    first = table[table.condition.eq(others[0])]
+    marks = dict(enumerate(first.selected_on))
+    labels = list(lib_info.library)
+    read = selection_read(marks, labels)
+    seen = {label for v in marks.values() for label, _ in parse(v)[0]}
+    describe(read, len(marks), facts, notes, 'objects', sorted(t for t in seen if not any(same_map(t, m) for m in labels)))
+    facts['selected_on_from'] = how
+    out = {}
+    for cond in others:
+        maps = list(lib_info.library[lib_info.condition.isin([ref, cond])])
+        here = selection_read(marks, maps)
+        on = sum(any(same_map(t, m) for t, _ in parse(v)[0] for m in maps) for v in marks.values())
+        out[cond] = {'n_selected_on_read': int(on),
+                     'selected_on_read_mixed': int(any(r['selected_on_read_mixed'] for r in here.values())),
+                     'maps': [m for m, r in here.items() if r['n_selected_on_read']]}
+    return out
+
+
+DEFINITIONS = ('fraction_decreased', 'fraction_decreased_fold', 'fraction_increased_fold')
+
+
+def fell_by_definition(table, summary, ref, p, mode, counts, gate):
+    """What counts as an object that fell (or rose), three ways side by side, each with the reference it is read
+    against: any fall (fraction_decreased), a fall or a rise of at least min_fold (fraction_decreased_fold,
+    fraction_increased_fold, on the log2 ratio) and a fall the count test calls at the FDR (n_decreased_fdr: the test's
+    design and the objects it tested). On each stratum=all row: the shares with their interval over chromosome draws
+    (_stats.block_interval: objects of one chromosome are not independent) and, where the change is the raw count
+    ratio (objects=, no test) and the objects were not selected on the maps read (gate), the share counting alone
+    gives at these depths (counting_noise) and the share minus it with the share's interval moved by it (numbers
+    only: whether 0 lies in that interval is the reader's). objects.tsv gets fold_call. One fact line per condition
+    (on_these_data): the count test, what the counting value leaves out, and the objects' summed change.
+    counts: {condition: (library size of the condition, of the reference)} on the raw count ratio, else None."""
     fold = p.get('min_fold')
-    if not fold:
-        return summary, []
-    fold = float(fold)
-    if fold <= 1:
+    fold = float(fold) if fold else None
+    if fold is not None and fold <= 1:
         raise ValueError(f'min_fold is a fold change above 1 (2 = halved or doubled), got {fold}')
-    cut = np.log2(fold)
+    cut = np.log2(fold) if fold else np.inf
     l2 = pd.to_numeric(table['change_log2_ratio'], errors='coerce')
-    table['fold_call'] = np.select([l2 <= -cut, l2 >= cut, np.isfinite(l2)], ['decreased', 'increased', 'within'], '')
+    if fold:
+        table['fold_call'] = np.select([l2 <= -cut, l2 >= cut, np.isfinite(l2)], ['decreased', 'increased', 'within'], '')
+    change = pd.to_numeric(table['change'], errors='coerce')
+    block = next((c for c in ('chrom', 'chrom1') if c in table.columns), None)
+    tested = 'n_tested' in summary.columns
     said = []
     for cond in summary.loc[summary.stratum.eq('all'), 'condition']:
-        part = table[table.condition.eq(cond)]
-        n = int((part.fold_call != '').sum())
-        dec, inc = int((part.fold_call == 'decreased').sum()), int((part.fold_call == 'increased').sum())
         at = summary.index[summary.condition.eq(cond) & summary.stratum.eq('all')]
-        summary.loc[at, ['min_fold', 'n_with_log2_ratio', 'n_decreased_fold', 'n_increased_fold']] = [fold, n, dec, inc]
-        summary.loc[at, 'fraction_decreased_fold'] = dec / n if n else np.nan
-        summary.loc[at, 'fraction_increased_fold'] = inc / n if n else np.nan
+        on = table.condition.eq(cond).to_numpy()
+        part = table[on]
+        hits = {'fraction_decreased': ((change[on] < 0).to_numpy(), np.isfinite(change[on]).to_numpy())}
+        if fold:
+            n = int((part.fold_call != '').sum())
+            dec, inc = int((part.fold_call == 'decreased').sum()), int((part.fold_call == 'increased').sum())
+            summary.loc[at, ['min_fold', 'n_with_log2_ratio', 'n_decreased_fold', 'n_increased_fold']] = [fold, n, dec, inc]
+            summary.loc[at, 'fraction_decreased_fold'] = dec / n if n else np.nan
+            summary.loc[at, 'fraction_increased_fold'] = inc / n if n else np.nan
+            valid = (part.fold_call != '').to_numpy()
+            hits['fraction_decreased_fold'] = ((part.fold_call == 'decreased').to_numpy(), valid)
+            hits['fraction_increased_fold'] = ((part.fold_call == 'increased').to_numpy(), valid)
+        mixed = gate.get(cond, {}).get('selected_on_read_mixed', 0)
+        noise = counting_noise(part.condition_count, part.reference_count, *counts[cond], cut) \
+            if counts and not mixed else (np.nan,) * 3
+        if cond in gate:
+            summary.loc[at, ['n_selected_on_read', 'selected_on_read_mixed']] = [gate[cond]['n_selected_on_read'], mixed]
+        for column, value in zip(DEFINITIONS, noise):
+            if column not in hits:
+                continue
+            hit, valid = hits[column]
+            iv = {'low': None, 'high': None}
+            if block is not None:
+                chrom = part[block].astype(str).to_numpy()
+                names = list(dict.fromkeys(chrom))
+                sums = np.array([[hit[chrom == b].sum(), valid[chrom == b].sum()] for b in names], float)
+                iv = block_interval(sums, lambda T: T[:, 0] / T[:, 1], blocks=names)
+            # the counting value and the share minus it, with the share's interval moved by it: whether 0 lies in it
+            minus = [x - value if x is not None and np.isfinite(value) else None for x in (iv['low'], iv['high'])]
+            share = summary.loc[at[0], column]
+            summary.loc[at, [f'{column}_block_low', f'{column}_block_high', f'{column}_counting',
+                             f'{column}_minus_counting', f'{column}_minus_counting_block_low',
+                             f'{column}_minus_counting_block_high']] = \
+                [iv['low'], iv['high'], value, share - value, *minus]
         row = summary.loc[at[0]]
-        nw = int(row.n_with_change)
-        g = f'{fold:g}'
-        if 'n_decreased_fdr' in summary.columns and pd.notna(row.get('n_decreased_fdr')):
+        if tested:
             nt = int(row.n_tested)
-            test = (f"called at FDR {float(row.fdr):g} by the count test: {int(row.n_decreased_fdr)} of {nt} tested "
-                    f"({row.n_decreased_fdr / nt:.1%}) fell, {int(row.n_increased_fdr)} ({row.n_increased_fdr / nt:.1%}) "
-                    "rose" if nt else 'no object passed the count filter for the test')
-        elif mode == 'objects':
-            test = 'no count test (it needs two units in each condition)'
+            test = (f'the count test at FDR {float(row.fdr):g} ({row.design}): {int(row.n_decreased_fdr)} fell and '
+                    f'{int(row.n_increased_fdr)} rose of {nt} tested, {int(row.n_objects)} objects' if nt else
+                    'no object passed the count filter for the test')
+            summary.loc[at, 'n_decreased_fdr_why_empty'] = '' if nt else 'no object passed the count filter'
+            ref_text = ('counting noise not given: the change is edgeR\'s fitted logFC over units, and the FDR row is '
+                        'the replicate-calibrated reading')
         else:
-            test = 'no count test from tables= (objects= on raw-count maps with two units a side tests each object)'
-        said.append(
-            f'{cond} against {ref}, what counts as an object that fell (rose): any fall {row.n_decreased:.0f} of {nw} '
-            f'({row.fraction_decreased:.1%}; any rise {row.fraction_increased:.1%}); a fall of at least {g}-fold '
-            f'{dec} of {n} ({dec / n if n else np.nan:.1%}; a rise of at least {g}-fold {inc / n if n else np.nan:.1%}); '
-            f'{test}. The three are three definitions of a weakened (strengthened) object and can stand on either side '
-            'of a half: in the answer give the share of the definition the question names (a fold, a test), or the '
-            'three with the definition named beside each.')
+            why = ('no count test (it needs two units in each condition)' if mode == 'objects' else
+                   'no count test from tables= (objects= on raw-count maps with two units a side tests each object)')
+            summary.loc[at, 'n_decreased_fdr'] = np.nan
+            summary.loc[at, 'n_decreased_fdr_why_empty'] = why
+            test = why
+            ref_text = ('counting noise not given: tables= holds no counts' if mode == 'tables' else
+                        'counting noise not given: the objects were selected on ' + ', '.join(gate[cond]['maps'])
+                        + ', maps read' if mixed else
+                        f'counting noise only, {int(row.n_condition_units)} unit(s) against '
+                        f'{int(row.n_reference_units)}: variation between units is not measured')
+        agg = row.get('aggregate_log2_ratio')
+        whole = (f"; the objects' summed counts, condition over reference, against the libraries: "
+                 f"{2 ** float(agg) - 1:+.1%}" if agg is not None and np.isfinite(agg) else '')
+        said.append(f'{cond} against {ref}: {test}; {ref_text}{whole}.')
     return summary, said
+
+
+def class_files(table, lib_info, ref, others, notes):
+    """decreased.tsv and increased.tsv: the objects the test calls at the FDR (called_by fdr), or with no test those
+    of a fall or rise of at least min_fold (called_by fold), with the maps each was selected on (chosen_on)."""
+    if 'direction' in table:
+        called, way, by = table[table.FDR.notna()].copy(), 'direction', 'fdr'
+    elif 'fold_call' in table:
+        called, way, by = table[table.fold_call.isin(['decreased', 'increased'])].copy(), 'fold_call', 'fold'
+    else:
+        return {}
+    called = called[called[way].isin(['decreased', 'increased'])]
+    called['called_by'] = by
+    called['selected_on'] = chosen_on(called, lib_info, ref)
+    notes.append("Share of called objects with an anchor in a region set: anchor_overlap(loops={'decreased': "
+                 "<this>.table('decreased'), 'increased': <this>.table('increased')}, sites={name: BED}, "
+                 "direction='loops_at_sites')"
+                 + (f"; decreased.tsv and increased.tsv hold all {len(others)} contrasts (condition column): call "
+                    "with conditions=[one] for one contrast's sets." if len(others) > 1 else '.')
+                 + ' A per-object feature: feature_association(x=<this>.table(), x_column=\'logFC\', y=<table>, '
+                   'keys=[chrom1, start1, end1, chrom2, start2, end2]).')
+    return {'decreased': called[called[way].eq('decreased')], 'increased': called[called[way].eq('increased')]}
 
 
 def main():
@@ -630,14 +720,21 @@ def main():
                          + '; '.join(f'{r.stratum} median change {r.median_change:.4g}, {r.fraction_decreased:.1%} fell'
                                      for r in per.itertuples())
                          + f'; {agree} of {n} objects change in the same direction in every stratum.')
-    # the sign of each object's change, the items whose counts the share of objects that fall reads by chromosome
-    # (readings: fraction_decreased, test.blocks over objects.tsv)
+    # the sign of each object's change
     change = pd.to_numeric(table['change'], errors='coerce')
     table['change_sign'] = np.select([change < 0, change > 0, change == 0], ['decreased', 'increased', 'none'], '')
-    summary = fell_by_blocks(table, summary)
-    summary, said = fell_by_definition(table, summary, ref, p, mode)
+    gate, counts = {}, None
+    if mode == 'objects':
+        lib_info = pd.DataFrame(facts['libraries'])
+        gate = selection_gate(table, lib_info, ref, others, p, facts, notes)
+        if facts['test'] == 'none':
+            size = lib_info.groupby('condition').lib_size.sum()
+            counts = {c: (float(size[c]), float(size[ref])) for c in others}
+    summary, said = fell_by_definition(table, summary, ref, p, mode, counts, gate)
     if said:
         facts['on_these_data'] = said
+    if mode == 'objects':
+        extra.update(class_files(table, lib_info, ref, others, notes))
     tables = {}
     for name, frame in [('objects', table), ('summary', summary)] + ([('strata', strata)] if strata is not None else []) \
             + list(extra.items()):
