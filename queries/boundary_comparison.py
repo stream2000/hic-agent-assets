@@ -414,10 +414,12 @@ def _unit_pairs(samples, ref, cond):
     if pairs:
         out = [('pair', a, b) for a, b in pairs]
     else:
-        same = [(a, b) for b in mine for a in refs if a.unit == b.unit]
+        # the same maps whichever condition is the reference: pairs ordered by their two names, not by side
+        sym = lambda ps: sorted(ps, key=lambda p: sorted((p[0].name, p[1].name)))
+        same = sym([(a, b) for b in mine for a in refs if a.unit == b.unit])
         rest = [(a, b) for a, b in zip(refs, mine)]
         out = ([('unit', a, b) for a, b in _spread(same, PAIRS)] if same
-               else [('order', a, b) for a, b in _spread(rest + [(a, b) for b in mine for a in refs if (a, b) not in rest],
+               else [('order', a, b) for a, b in _spread(rest + sym([(a, b) for b in mine for a in refs if (a, b) not in rest]),
                                                           PAIRS)])
     for c in (ref, cond):
         maps = [s for s in samples if s.condition == c]
@@ -974,7 +976,7 @@ def _change_type(add, G, tad, ref, cond, shared_share, params, partial=False):
                 facts.append('on both sides')
         unreg = [x for x in cross if x[0] not in {r[0] for r in reg}]
         if unreg:
-            facts.append('unregistered pairs across (calibration only): ' + each(unreg))
+            facts.append('unregistered pairs across (a side only beyond every pair within): ' + each(unreg))
         if inside:
             dev = max(abs(v - 0.5) for _, v, _ in inside)
             facts.append('two maps of one condition (which is matrix 1 is arbitrary there): ' + each(inside)
@@ -988,7 +990,7 @@ def _change_type(add, G, tad, ref, cond, shared_share, params, partial=False):
         pair_sides = {side(v) for _, v, _ in cross} - {0}
         if len(pair_sides) == 1 and side(share) not in (0, *pair_sides):
             facts.append('the pooled maps lean the other way from the single pairs')
-    add(sec, f'Strength Change boundaries stronger in {ref} (matrix 1)', pooled, '; '.join(facts),
+    add(sec, f'Strength Change boundaries stronger in {ref} (matrix 1)' + (', equal depth' if eq_t is not None else ''), pooled, '; '.join(facts),
         key='change:direction', conclusion='' if not said else f'stronger in {ref}' if said > 0 else f'stronger in {cond}')
 
 

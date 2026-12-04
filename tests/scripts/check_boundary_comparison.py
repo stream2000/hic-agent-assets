@@ -520,6 +520,11 @@ pairs = bc._unit_pairs([Sample(*s) for s in free], REF, COND)
 assert [(k, a.name, b.name) for k, a, b in pairs][:2] == [('unit', 'c1', 't1'), ('unit', 'c2', 't2')], pairs
 d, nd, _ = units(free)
 assert d['conclusion'] == f'stronger in {REF}' and 'registered pairs (' not in d['basis'], d
+# without a unit in common, the pairs across are the same maps whichever condition is the reference
+apart = [Sample('c1', REF, 'a', ''), Sample('c2', REF, 'b', ''), Sample('t1', COND, 'c', ''), Sample('t2', COND, 'd', '')]
+fwd = {frozenset((a.name, b.name)) for k, a, b in bc._unit_pairs(apart, REF, COND) if k == 'order'}
+rev = {frozenset((a.name, b.name)) for k, a, b in bc._unit_pairs(apart, COND, REF) if k == 'order'}
+assert fwd == rev and len(fwd) == 3, (fwd, rev)
 SAMPLES[:] = TWO_DONORS
 
 # the window the page reports is the one the tracks were made at (their window_bp on the bin grid), not the asked one
