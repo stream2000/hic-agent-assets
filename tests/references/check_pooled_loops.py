@@ -134,7 +134,7 @@ spec = {n: yaml.safe_load((SET / 'measures' / f'{n}.yaml').read_text()) for n in
 for s in spec.values():
     assert s['parameters']['caller']['default'] == 'dots' and s['parameters']['resolution']['finest'] == {'min': 10_000}
 assert all(w['caller'] == 'hiccups' for w in spec['loop_calls']['cost']['gpu']['when']), spec['loop_calls']['cost']
-assert spec['loop_calls']['pools'] == 'pool' and spec['loop_calls']['parameters']['pool']['default'] == 'none'
+assert spec['loop_calls']['pooled_by'] == 'pool' and spec['loop_calls']['parameters']['pool']['default'] == 'none'
 assert spec['loop_calls']['inputs_when'] == {'hic': {'caller': 'hiccups'}}
 made = spec['reference_loops']['made_by']['calls']
 assert made == {'measure': 'loop_calls', 'params': ['pool', 'caller', 'resolution', 'dots_resolutions']}, made

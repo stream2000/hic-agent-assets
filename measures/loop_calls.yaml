@@ -33,7 +33,7 @@ problems:
     action: 'on a map whose loops are shorter than the caller''s shortest distance, give caller=hiccups with hiccups_resolutions at the map''s fine layers and resolution= the finest of them; on a shallow map the full depth or a pool (pool=full_depth) calls more; read loops at fixed positions with loop_strength (a registered or another map''s list); report the count as a count of calls'
 methods: [depth_dependent_readings]
 per: sample
-pools: pool
+pooled_by: pool
 inputs_when: {hic: {caller: hiccups}}
 made_by: {layers: {measure: loop_calls, when: {caller: dots}, each: {resolution: dots_resolutions}, params: all}}
 recipe: loop_calls.py
@@ -63,7 +63,7 @@ parameters:
     choices: [dots, hiccups]
     level: convention
     source: 'cooltools 0.7.0 dots at each of dots_resolutions (a HiCCUPS re-implementation at one resolution: donut and lower-left kernels, FDR per lambda chunk; Open2C 2024), the layers united by the seed rule; about 3-4 minutes per layer and map on the CPU; the same caller at both depths. Its kernels are made for 4-28 kb bins only (recommend_kernels): a coarser or finer layer is refused before anything is computed. On the pooled maps tried, 10 and 25 kb united found 66-75 % of merged HiCCUPS''s calls (81 % of those with anchors at least 120 kb apart) and 65-78 % of their calls were HiCCUPS calls; 10 kb alone found 17-57 %, 77-86 % of its calls HiCCUPS calls'
-    alternatives: {hiccups: 'Juicer HiCCUPS merged 5/10/25 kb, the lab pipeline''s caller (Rao et al. 2014; juicer_tools 1.22.01, CustardPy 3.6.1 call_HiCCUPS.sh), on the sample''s .hic when the registry has it, else on the cooler with resolution=5000 (its 5 kb raw counts are read). Its cost: a cooler is first turned back into a .hic by Juicer pre, on one thread and in time linear in the cis contacts (over two hours for a pooled map of 1.5e9), then called at three resolutions: about an hour of GPU per map (HICRUN_GPU), about three times that on the CPU (59 against 163 minutes on one map), which searches within 8 Mb of the diagonal'}
+    alternatives: {hiccups: 'Juicer HiCCUPS merged 5/10/25 kb, the lab pipeline''s caller (Rao et al. 2014; juicer_tools 1.22.01, CustardPy 3.6.1 call_HiCCUPS.sh), on the sample''s .hic when the registry has it, else on the cooler with resolution=5000: its 5 kb raw counts through Juicer pre with SCALE (a pooled map always goes this way; the route calibrated against the lab''s own .hic calls: 3,840 shared of 3,843 and 3,850 on one library). Its cost: Juicer pre runs on one thread in time linear in the cis contacts (about 7 minutes per 1e8 cis contacts on a fast idle host, 10-12 on a slower or loaded one: 6 at 0.8e8, 22-38 at 3e8, over two hours at 1.5e9), then the call at three resolutions takes 14-60 minutes of GPU per map (HICRUN_GPU; 70 % of it at 5 kb), about three times that on the CPU (59 against 163 minutes on one map), which searches within 8 Mb of the diagonal: in all about 25 minutes per pooled condition at 0.8e8 cis and 50-60 at 2e8-3e8 on the GPU, against 7-9 with dots'}
   resolution:
     default: finest
     finest: {min: 10000}
