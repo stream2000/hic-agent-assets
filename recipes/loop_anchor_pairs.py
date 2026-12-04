@@ -110,6 +110,8 @@ def main():
     notes = []
     attach(rows, {f: of_pair[f] for f in kept.feature_id if f in eligible}, [m['label'] for m in maps], facts, notes,
            unit='pairs', how=how)
+    if 'lowest_anchor_coverage' in facts:            # a fact of the call (CARD.md), no threshold
+        notes.append(facts['lowest_anchor_coverage']['line'])
     summary = pd.DataFrame(rows).rename(columns={'n_loops': 'n_pairs'})
     summary.insert(3, 'n_links', int(len(links)))
     k = int(p.get('distance_classes') or 0)

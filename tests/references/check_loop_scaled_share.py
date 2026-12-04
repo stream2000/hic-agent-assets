@@ -332,6 +332,7 @@ print('lowest anchor coverage', round(fact['value'], 4), fact['map'], fact['chro
       here_only, '; decay expected_scaled A, C', s_dec.expected_scaled.round(4).to_dict())
 assert (fact['map'], fact['chrom'], fact['start']) == ('D', 'chr1', low * BIN) and fact['value'] < 0.3, fact
 assert 'lowest anchor coverage' in fact['line'] and 'chr1:22,000-23,000' in fact['line'], fact['line']
+assert fact['line'] in cov['notes'], cov['notes']                    # printed among the call's facts (CARD.md)
 # only E cannot read the loops through bin 35: given alone, the reading is empty and says where E has no weight
 pairs[through.to_numpy()].to_csv(root / 'through.bedpe', sep='\t', index=False)
 alone, s_alone = strength('through', {'A': a, 'E': e_map}, 'through.bedpe')

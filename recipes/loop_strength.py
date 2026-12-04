@@ -135,6 +135,8 @@ def main():
     kept['selected_on'] = kept.feature_id.map(marks)
     eligible = set(values.loc[values.center_oe.notna(), 'feature_id'])
     attach(rows, {f: marks[f] for f in kept.feature_id if f in eligible}, labels, facts, notes, how=how)
+    if 'lowest_anchor_coverage' in facts:            # a fact of the call (CARD.md), no threshold
+        notes.append(facts['lowest_anchor_coverage']['line'])
     callers = callers_of(job['inputs']['loops'], kept, mapping)
     tables = {}
     names = sorted({c for v in (callers or {}).values() for c in v})
