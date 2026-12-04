@@ -3,8 +3,17 @@
   unpaired and paired apart; two units a side is a test (each value beside it), one unit a side is none; with no
   biological unit registered each library counts as one unit;
 - design options: within-stratum effects (technical strata give no p; >= 3 batches give the exact sign-flip), level=
-  (compare on a registry field)."""
+  (compare on a registry field);
+- one map a condition in each batch: the difference between the batches at the reference (the yardstick) and the change
+  in each batch; replicates inside a batch give none;
+- pair_by on a table with one row per sample and chromosome: each sample's value the mean over its chromosomes, the
+  change paired by chromosome inside each batch and averaged, its median and signs, an interval holding it; one row
+  per chromosome pair weighted by pixels: the pixel-weighted mean and the delete-one-chromosome jackknife, by hand;
+  chromosomes spelled with and without chr paired."""
+import csv
+import itertools
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -91,6 +100,81 @@ with patch.object(api, 'run_job', in_current_image):
     (w,) = rows_of(r, 'within_stratum')
     assert w['contrast'] == '30 vs 0' and str(w['primary']).lower() == 'true', w
     assert abs(float(w['effect']) - np.mean([-0.6, -0.9, -0.3])) < 1e-6 and float(w['p']) == 0.25 == float(w['p_floor'])
+
+    # one map a condition in each batch: the yardstick (the batches at the reference) beside the change in each
+    batches = registry('batches', {f'{c}_{e}': {'condition': c, 'unit': f'{c}_line', 'batch': e}
+                                   for c in ('wt', 'ko') for e in ('E1', 'E2')})
+    r = api.compare({'wt_E1': 0.149, 'wt_E2': 0.167, 'ko_E1': 0.180, 'ko_E2': 0.199}, batches, value='share', reference='wt')
+    y = r.yardstick['ko vs wt']
+    assert close(y['spread'], 0.018) and (y['larger'], y['of']) == (2, 2), y
+    assert close(y['effects']['E1'], 0.031) and close(y['effects']['E2'], 0.032), y
+    assert (r.rows[0]['strata_difference_at_reference'], r.rows[0]['strata_larger']) == ('0.018', '2 of 2'), r.rows[0]
+    y = api.compare({'wt_E1': 0.10, 'wt_E2': 0.20, 'ko_E1': 0.15, 'ko_E2': 0.21}, batches, value='v',
+                    reference='wt').yardstick['ko vs wt']
+    assert close(y['spread'], 0.1) and (y['larger'], y['of']) == (0, 2), y
+    reps = registry('reps', {f'{c}{i}_{e}': {'condition': c, 'unit': f'{c}{i}', 'batch': e}
+                             for c in ('wt', 'ko') for i in (1, 2) for e in ('E1', 'E2')})
+    r = api.compare({s.name: 1.0 + i for i, s in enumerate(reps.samples())}, reps, value='v', reference='wt')
+    assert not r.yardstick and 'strata_larger' not in r.rows[0], r.rows[0]
+
+    def table(name, rows):
+        path = root / f'{name}.tsv'
+        with open(path, 'w', newline='') as h:
+            w = csv.DictWriter(h, fieldnames=list(rows[0]), delimiter='\t')
+            w.writeheader()
+            w.writerows(rows)
+        return str(path)
+
+    # pair_by chrom: the change at each chromosome inside each batch, then averaged over the batches
+    share = {(s, i): 0.10 + 0.01 * i + (0.02 if s.endswith('E2') else 0) + (0.03 if s.startswith('ko') and i != 6 else
+                                                                              -0.01 if s.startswith('ko') else 0)
+             for s in ('wt_E1', 'wt_E2', 'ko_E1', 'ko_E2') for i in range(1, 7)}
+    rows = [{'sample': s, 'chrom': f'chr{i}', 'share': v} for (s, i), v in share.items()]
+    r = api.compare(table('chroms', rows), batches, value='share', reference='wt', pair_by='chrom')
+    x = r.paired['ko vs wt']
+    by_chrom = [np.mean([share[(f'ko_{e}', i)] - share[(f'wt_{e}', i)] for e in ('E1', 'E2')]) for i in range(1, 7)]
+    assert (x['n'], x['higher'], x['lower']) == (6, 5, 1) and close(x['median'], float(np.median(by_chrom))), x
+    assert close(x['change'], float(np.mean(by_chrom))) and set(x['strata']) == {'E1', 'E2'}, x
+    assert x['interval'][0] <= x['change'] <= x['interval'][1] and x['interval'][0] > 0, x
+    each = {u: float(v) for u, v in ((row['unit'], row['value']) for row in
+                                     csv.DictReader(open(r.folder / 'units.tsv'), delimiter='\t'))}
+    assert close(each['wt_line'], np.mean([share[(s, i)] for s in ('wt_E1', 'wt_E2') for i in range(1, 7)])), each
+    head = (r.folder / 'paired_chrom.tsv').read_text().splitlines()[:2]
+    assert head[0] == 'contrast\tchrom\tchange\tstratum_changes' and head[1].startswith('ko vs wt\tchr1\t0.03'), head
+    assert (r.rows[0]['paired_by'], r.rows[0]['paired_n'], r.rows[0]['paired_interval']) == ('chrom', '6', 'chrom draws')
+
+    # one row per chromosome pair weighted by pixels: the pixel-weighted mean; the jackknife leaves each chromosome
+    # and every pair it is in out of both maps
+    chroms = [f'chr{i}' for i in range(1, 8)]
+    rows = []
+    for k, (a, b) in enumerate(itertools.combinations(chroms, 2)):
+        for s, f in (('wt_E1', 1.0), ('ko_E1', 1.10 + 0.03 * math.sin(k))):
+            rows.append({'sample': s, 'chrom1': a, 'chrom2': b, 'oe': 0.8 + 0.01 * k * f, 'n_pixels': 100 + 7 * k})
+    r = api.compare(table('pairs', rows), batches, value='oe', reference='wt', samples=['wt_E1', 'ko_E1'],
+                    pair_by=('chrom1', 'chrom2'), weight='n_pixels', effect_kind='log2_ratio')
+    x = r.paired['ko vs wt']
+
+    def pooled(sample, leave=None):
+        keep = [q for q in rows if q['sample'] == sample and leave not in (q['chrom1'], q['chrom2'])]
+        return sum(q['oe'] * q['n_pixels'] for q in keep) / sum(q['n_pixels'] for q in keep)
+    full = math.log2(pooled('ko_E1') / pooled('wt_E1'))
+    left = [math.log2(pooled('ko_E1', c) / pooled('wt_E1', c)) for c in chroms]
+    n, m = len(left), sum(left) / len(left)
+    half = 2.446912 * math.sqrt((n - 1) / n * sum((v - m) ** 2 for v in left))     # t(0.975, 6)
+    assert (x['n'], x['chromosomes']) == (21, 7) and close(x['change'], full), x
+    assert abs(x['interval'][0] - (full - half)) < 1e-6 and abs(x['interval'][1] - (full + half)) < 1e-6, (x, full, half)
+    assert close(x['left_out'][0], min(left)) and close(x['left_out'][1], max(left)), x
+    assert x['interval_kind'] == 'delete-one-chromosome jackknife' and r.rows[0]['paired_by'] == 'chrom1, chrom2'
+    each = {q['unit']: float(q['value']) for q in csv.DictReader(open(r.folder / 'units.tsv'), delimiter='\t')}
+    assert close(each['wt_line'], pooled('wt_E1')), each
+
+    # chromosomes spelled with and without chr in different samples are one chromosome
+    for cols in (('chrom',), ('chrom1', 'chrom2')):
+        rows = [{'sample': s, **{c: f'{prefix}{i}' for i, c in enumerate(cols, 1)}, 'score': v}
+                for s, prefix, v in (('wt_E1', 'chr', 1.0), ('ko_E1', '', 2.0))]
+        x = api.compare(table('alias', rows), batches, value='score', reference='wt',
+                        pair_by=cols[0] if len(cols) == 1 else cols).paired['ko vs wt']
+        assert x['n'] == 1 and close(x['change'], 1.0), x
 
 # from draws: Monte Carlo, the floors those of the draws
 r = st.rank_sum_samples([1, 2, 3, 4], [5, 6, 7, 8], exact_limit=10, B=99)

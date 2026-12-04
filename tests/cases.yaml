@@ -200,6 +200,145 @@
     - {sample: b3_0, value: 1.5, condition: '0', unit: b3_0, unit_basis: library (no unit registered), stratum: b3, pair_with: ''}
     - {sample: b3_30, value: 1.2, condition: '30', unit: b3_30, unit_basis: library (no unit registered), stratum: b3, pair_with: ''}
   reference: references/check_compare.py
+- id: compare/compare-job-5
+  recipe: compare.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params:
+    reference: wt
+    conditions: [ko]
+    effect_kind: difference
+    value_name: share
+    seed: 0
+    strata_field: batch
+  inputs:
+    rows:
+    - {sample: wt_E1, value: 0.149, condition: wt, unit: wt_line, unit_basis: registered unit, stratum: E1, pair_with: ''}
+    - {sample: wt_E2, value: 0.167, condition: wt, unit: wt_line, unit_basis: registered unit, stratum: E2, pair_with: ''}
+    - {sample: ko_E1, value: 0.18, condition: ko, unit: ko_line, unit_basis: registered unit, stratum: E1, pair_with: ''}
+    - {sample: ko_E2, value: 0.199, condition: ko, unit: ko_line, unit_basis: registered unit, stratum: E2, pair_with: ''}
+  reference: references/check_compare.py
+- id: compare/compare-job-6
+  recipe: compare.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params:
+    reference: wt
+    conditions: [ko]
+    effect_kind: difference
+    value_name: v
+    seed: 0
+    strata_field: batch
+  inputs:
+    rows:
+    - {sample: wt_E1, value: 0.1, condition: wt, unit: wt_line, unit_basis: registered unit, stratum: E1, pair_with: ''}
+    - {sample: wt_E2, value: 0.2, condition: wt, unit: wt_line, unit_basis: registered unit, stratum: E2, pair_with: ''}
+    - {sample: ko_E1, value: 0.15, condition: ko, unit: ko_line, unit_basis: registered unit, stratum: E1, pair_with: ''}
+    - {sample: ko_E2, value: 0.21, condition: ko, unit: ko_line, unit_basis: registered unit, stratum: E2, pair_with: ''}
+  reference: references/check_compare.py
+- id: compare/compare-job-8
+  recipe: compare.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params:
+    reference: wt
+    conditions: [ko]
+    effect_kind: difference
+    value_name: share
+    seed: 0
+    strata_field: batch
+    pair_by: [chrom]
+  inputs:
+    rows:
+    - {sample: wt_E1, value: null, condition: wt, unit: wt_line, unit_basis: registered unit, stratum: E1, pair_with: ''}
+    - {sample: wt_E2, value: null, condition: wt, unit: wt_line, unit_basis: registered unit, stratum: E2, pair_with: ''}
+    - {sample: ko_E1, value: null, condition: ko, unit: ko_line, unit_basis: registered unit, stratum: E1, pair_with: ''}
+    - {sample: ko_E2, value: null, condition: ko, unit: ko_line, unit_basis: registered unit, stratum: E2, pair_with: ''}
+    pairs:
+    - {sample: wt_E1, key: [chr1], value: 0.11, weight: 1.0}
+    - {sample: wt_E1, key: [chr2], value: 0.12000000000000001, weight: 1.0}
+    - {sample: wt_E1, key: [chr3], value: 0.13, weight: 1.0}
+    - {sample: wt_E1, key: [chr4], value: 0.14, weight: 1.0}
+    - {sample: wt_E1, key: [chr5], value: 0.15000000000000002, weight: 1.0}
+    - {sample: wt_E1, key: [chr6], value: 0.16, weight: 1.0}
+    - {sample: wt_E2, key: [chr1], value: 0.13, weight: 1.0}
+    - {sample: wt_E2, key: [chr2], value: 0.14, weight: 1.0}
+    - {sample: wt_E2, key: [chr3], value: 0.15, weight: 1.0}
+    - {sample: wt_E2, key: [chr4], value: 0.16, weight: 1.0}
+    - {sample: wt_E2, key: [chr5], value: 0.17, weight: 1.0}
+    - {sample: wt_E2, key: [chr6], value: 0.18, weight: 1.0}
+    - {sample: ko_E1, key: [chr1], value: 0.14, weight: 1.0}
+    - {sample: ko_E1, key: [chr2], value: 0.15000000000000002, weight: 1.0}
+    - {sample: ko_E1, key: [chr3], value: 0.16, weight: 1.0}
+    - {sample: ko_E1, key: [chr4], value: 0.17, weight: 1.0}
+    - {sample: ko_E1, key: [chr5], value: 0.18000000000000002, weight: 1.0}
+    - {sample: ko_E1, key: [chr6], value: 0.15, weight: 1.0}
+    - {sample: ko_E2, key: [chr1], value: 0.16, weight: 1.0}
+    - {sample: ko_E2, key: [chr2], value: 0.17, weight: 1.0}
+    - {sample: ko_E2, key: [chr3], value: 0.18, weight: 1.0}
+    - {sample: ko_E2, key: [chr4], value: 0.19, weight: 1.0}
+    - {sample: ko_E2, key: [chr5], value: 0.2, weight: 1.0}
+    - {sample: ko_E2, key: [chr6], value: 0.16999999999999998, weight: 1.0}
+  reference: references/check_compare.py
+- id: compare/compare-job-9
+  recipe: compare.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params:
+    reference: wt
+    conditions: [ko]
+    effect_kind: log2_ratio
+    value_name: oe
+    seed: 0
+    pair_by: [chrom1, chrom2]
+  inputs:
+    rows:
+    - {sample: wt_E1, value: null, condition: wt, unit: wt_line, unit_basis: registered unit, stratum: '', pair_with: ''}
+    - {sample: ko_E1, value: null, condition: ko, unit: ko_line, unit_basis: registered unit, stratum: '', pair_with: ''}
+    pairs:
+    - {sample: wt_E1, key: [chr1, chr2], value: 0.8, weight: 100.0}
+    - {sample: ko_E1, key: [chr1, chr2], value: 0.8, weight: 100.0}
+    - {sample: wt_E1, key: [chr1, chr3], value: 0.81, weight: 107.0}
+    - {sample: ko_E1, key: [chr1, chr3], value: 0.8112524412954424, weight: 107.0}
+    - {sample: wt_E1, key: [chr1, chr4], value: 0.8200000000000001, weight: 114.0}
+    - {sample: ko_E1, key: [chr1, chr4], value: 0.8225455784560954, weight: 114.0}
+    - {sample: wt_E1, key: [chr1, chr5], value: 0.8300000000000001, weight: 121.0}
+    - {sample: ko_E1, key: [chr1, chr5], value: 0.8331270080072539, weight: 121.0}
+    - {sample: wt_E1, key: [chr1, chr6], value: 0.8400000000000001, weight: 128.0}
+    - {sample: ko_E1, key: [chr1, chr6], value: 0.8430918370056305, weight: 128.0}
+    - {sample: wt_E1, key: [chr1, chr7], value: 0.8500000000000001, weight: 135.0}
+    - {sample: ko_E1, key: [chr1, chr7], value: 0.8535616135880053, weight: 135.0}
+    - {sample: wt_E1, key: [chr2, chr3], value: 0.8600000000000001, weight: 142.0}
+    - {sample: ko_E1, key: [chr2, chr3], value: 0.865497052103242, weight: 142.0}
+    - {sample: wt_E1, key: [chr2, chr4], value: 0.8700000000000001, weight: 149.0}
+    - {sample: ko_E1, key: [chr2, chr4], value: 0.8783796718573095, weight: 149.0}
+    - {sample: wt_E1, key: [chr2, chr5], value: 0.88, weight: 156.0}
+    - {sample: ko_E1, key: [chr2, chr5], value: 0.8903744597918962, weight: 156.0}
+    - {sample: wt_E1, key: [chr2, chr6], value: 0.89, weight: 163.0}
+    - {sample: ko_E1, key: [chr2, chr6], value: 0.9001127199101528, weight: 163.0}
+    - {sample: wt_E1, key: [chr2, chr7], value: 0.9, weight: 170.0}
+    - {sample: ko_E1, key: [chr2, chr7], value: 0.908367936667332, weight: 170.0}
+    - {sample: wt_E1, key: [chr3, chr4], value: 0.91, weight: 177.0}
+    - {sample: ko_E1, key: [chr3, chr4], value: 0.9177000323183827, weight: 177.0}
+    - {sample: wt_E1, key: [chr3, chr5], value: 0.92, weight: 184.0}
+    - {sample: ko_E1, key: [chr3, chr5], value: 0.9300683374951985, weight: 184.0}
+    - {sample: wt_E1, key: [chr3, chr6], value: 0.93, weight: 191.0}
+    - {sample: ko_E1, key: [chr3, chr6], value: 0.944638651443624, weight: 191.0}
+    - {sample: wt_E1, key: [chr3, chr7], value: 0.9400000000000001, weight: 198.0}
+    - {sample: ko_E1, key: [chr3, chr7], value: 0.9581605508939186, weight: 198.0}
+    - {sample: wt_E1, key: [chr4, chr5], value: 0.9500000000000001, weight: 205.0}
+    - {sample: ko_E1, key: [chr4, chr5], value: 0.9679262952807071, weight: 205.0}
+    - {sample: wt_E1, key: [chr4, chr6], value: 0.9600000000000001, weight: 212.0}
+    - {sample: ko_E1, key: [chr4, chr6], value: 0.9746180640800077, weight: 212.0}
+    - {sample: wt_E1, key: [chr4, chr7], value: 0.9700000000000001, weight: 219.0}
+    - {sample: ko_E1, key: [chr4, chr7], value: 0.9820968727914143, weight: 219.0}
+    - {sample: wt_E1, key: [chr5, chr6], value: 0.98, weight: 226.0}
+    - {sample: ko_E1, key: [chr5, chr6], value: 0.993944668867433, weight: 226.0}
+    - {sample: wt_E1, key: [chr5, chr7], value: 0.99, weight: 233.0}
+    - {sample: ko_E1, key: [chr5, chr7], value: 1.0098543000950788, weight: 233.0}
+    - {sample: wt_E1, key: [chr6, chr7], value: 1.0, weight: 240.0}
+    - {sample: ko_E1, key: [chr6, chr7], value: 1.0254776715043659, weight: 240.0}
+  reference: references/check_compare.py
 
 # compartment_edges: references/check_compartment_edges.py
 - id: compartment_edges/e1

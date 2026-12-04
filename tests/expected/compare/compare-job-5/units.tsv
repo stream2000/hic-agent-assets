@@ -1,0 +1,3 @@
+condition	unit	value	stratum	samples	unit_basis
+ko	ko_line	0.1895	E1	ko_E1+ko_E2	registered unit
+wt	wt_line	0.158	E1	wt_E1+wt_E2	registered unit

@@ -34,8 +34,14 @@ What is tested, per contrast (condition vs reference), and why:
   stratum gives no p. With `within` the combined row is the primary row.
 - `design` names each row's kind: unpaired, strata, stratum, pairs, pairs_blocks, within_stratum, stratum_effect.
 No verdict words: the table gives the numbers, the reader judges."""
+import csv
+import io
 import json
+import math
+import random
+import re
 from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -212,11 +218,343 @@ def within_strata(contrast, data, ref_name, cond, kind, field, explicit):
     return rows
 
 
+# ------------------------------------------------------------------------------------------------- yardstick, pair_by
+# The difference between strata at the reference as the yardstick of the change, and a table read with pair_by=
+# (one row per sample and chromosome, or chromosome pair): each sample's value is the (weighted) mean of its rows, and
+# the change is paired by key, with an interval over the keys. Their summaries reach the comparison.tsv columns
+# strata_* and paired_*, the table paired_<pair_by>.tsv and the facts (yardstick, paired) the runtime prints.
+
+def _g(x, digits=3):
+    """x with three significant digits (as the runtime prints numbers), or as it is when it is not a number."""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return str(x)
+    return str(x) if v != v else f'{v:.{digits}g}'
+
+
+def _write_rows(path, rows):
+    """rows as one TSV: the columns in the order they first appear, a value a row lacks empty."""
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=list(dict.fromkeys(k for r in rows for k in r)), delimiter='\t',
+                            lineterminator='\n', restval='')
+    writer.writeheader()
+    writer.writerows(rows)
+    Path(path).write_text(buf.getvalue())
+
+
+def change_of(c, r, kind):
+    """condition minus reference, or log2(condition / reference) for a log2 ratio; None where it is not defined."""
+    if c is None or r is None or c != c or r != r:
+        return None
+    if kind == 'log2_ratio':
+        return math.log2(c / r) if c > 0 and r > 0 else None
+    return c - r
+
+
+def mean_of(xs):
+    xs = [x for x in xs if x is not None and x == x]
+    return sum(xs) / len(xs) if xs else None
+
+
+def weighted_mean(values, weights, leave=None):
+    """The mean of {key: value} weighted by {key: weight} over the keys with a value and a positive weight; with
+    `leave` (a chromosome), over the keys that do not hold it. nan when none."""
+    num = den = 0.0
+    for k, v in values.items():
+        w = weights.get(k, 1.0)
+        if v != v or w != w or w <= 0 or (leave is not None and leave in (k if isinstance(k, tuple) else (k,))):
+            continue
+        num += w * v
+        den += w
+    return num / den if den else float('nan')
+
+
+def key_order(k):
+    """chr2 before chr10: the number in a key, then the key."""
+    m = re.search(r'(\d+)', str(k))
+    return (int(m.group(1)) if m else float('inf'), str(k))
+
+
+def yardsticks(rows, reference, conditions, kind, field_name):
+    """{contrast: the reference value in each stratum, the difference between strata there, the change in each
+    stratum, and in how many the change is larger than that difference} where every stratum holds one unit a side
+    (one map a condition in each batch): the batch difference as the yardstick of the change. {} otherwise."""
+    if not field_name:
+        return {}
+    out = {}
+    for cond in conditions:
+        cells = {}
+        for r in rows:
+            if r['condition'] in (reference, cond) and r['stratum']:
+                cell = cells.setdefault(r['stratum'], {reference: {}, cond: {}})
+                cell[r['condition']].setdefault(r['unit'], []).append(r['value'])
+        both = {s: c for s, c in cells.items() if c[reference] and c[cond]}
+        if len(both) < 2 or any(len(c[reference]) != 1 or len(c[cond]) != 1 for c in both.values()):
+            continue
+        ref = {s: mean_of(next(iter(c[reference].values()))) for s, c in sorted(both.items())}
+        eff = {s: change_of(mean_of(next(iter(c[cond].values()))), ref[s], kind) for s, c in sorted(both.items())}
+        vals = [v for v in ref.values() if v is not None]
+        if len(vals) < 2 or None in eff.values():
+            continue
+        spread = change_of(max(vals), min(vals), kind)
+        if spread is None:
+            continue
+        out[f'{cond} vs {reference}'] = {'field': field_name, 'reference': ref, 'effects': eff, 'spread': spread,
+                                         'larger': sum(abs(e) > spread for e in eff.values()), 'of': len(eff)}
+    return out
+
+
+def paired_keys(rows, keyed, reference, conditions, kind, field_name, pair_by):
+    """{contrast: the change at each key of pair_by (chrom) between the condition and the reference: inside each
+    stratum first (the samples of a side averaged), then averaged over the strata; its median, mean, signs and the
+    interval of the mean over key draws (mean_interval); and per stratum}. Keys held by every compared sample."""
+    out = {}
+    for cond in conditions:
+        part = [r for r in rows if r['condition'] in (reference, cond)]
+        strata = sorted({r['stratum'] for r in part})
+        per_stratum = {}
+        for s in strata:
+            ref_s = [r['sample'] for r in part if r['stratum'] == s and r['condition'] == reference]
+            cond_s = [r['sample'] for r in part if r['stratum'] == s and r['condition'] == cond]
+            if not ref_s or not cond_s:
+                continue
+            keys = set.intersection(*[set(keyed.get(x, {})) for x in ref_s + cond_s])
+            per_stratum[s] = {k: change_of(mean_of([keyed[x][k] for x in cond_s]), mean_of([keyed[x][k] for x in ref_s]), kind)
+                              for k in keys}
+        if not per_stratum:
+            continue
+        keys = sorted(set.intersection(*[set(k for k, v in d.items() if v is not None) for d in per_stratum.values()]),
+                      key=key_order)
+        change = {k: mean_of([d[k] for d in per_stratum.values()]) for k in keys}
+
+        def summary(d):
+            v = sorted(x for x in d.values() if x is not None)
+            med = (v[len(v) // 2] if len(v) % 2 else (v[len(v) // 2 - 1] + v[len(v) // 2]) / 2) if v else None
+            return {'n': len(v), 'median': med, 'mean': mean_of(v), 'higher': sum(x > 0 for x in v),
+                    'lower': sum(x < 0 for x in v)}
+        out[f'{cond} vs {reference}'] = {
+            **summary(change), 'change': mean_of(list(change.values())), 'interval': mean_interval(change),
+            'interval_kind': f'{pair_by} draws', 'pair_by': pair_by, 'field': field_name,
+            'keys': change, 'strata': {s: {**summary({k: d.get(k) for k in keys}), 'keys': d}
+                                       for s, d in per_stratum.items()} if len(per_stratum) > 1 else {}}
+    return out
+
+
+def paired_pairs(rows, keyed, weighed, reference, conditions, kind, field_name, cols):
+    """{contrast: for a table with one row per chromosome pair (cols = chrom1, chrom2): the change of the sample values
+    (the weighted mean over the pairs both sides hold; inside each stratum first, then averaged over the strata), the
+    change at each pair, and the delete-one-chromosome jackknife of the change: each chromosome and every pair it is in
+    left out of both maps in turn (a chromosome's pairs share it, so the pairs are not drawn one by one); its 95 %
+    interval (jackknife_interval) and the range of the change with one chromosome left out}."""
+    out = {}
+    for cond in conditions:
+        part = [r for r in rows if r['condition'] in (reference, cond)]
+        sides = {}
+        for s in sorted({r['stratum'] for r in part}):
+            ref_s = [r['sample'] for r in part if r['stratum'] == s and r['condition'] == reference]
+            cond_s = [r['sample'] for r in part if r['stratum'] == s and r['condition'] == cond]
+            if ref_s and cond_s:
+                sides[s] = (ref_s, cond_s)
+        if not sides:
+            continue
+        samples = [x for a, b in sides.values() for x in a + b]
+        pairs = sorted(set.intersection(*[{k for k, v in keyed.get(x, {}).items() if v == v} for x in samples]),
+                       key=lambda k: (key_order(k[0]), key_order(k[1])))
+        if not pairs:
+            continue
+        chroms = sorted({c for k in pairs for c in k}, key=key_order)
+
+        def effect(leave=None):
+            per = []
+            for ref_s, cond_s in sides.values():
+                m = lambda xs: mean_of([weighted_mean({k: keyed[x][k] for k in pairs}, weighed[x], leave) for x in xs])
+                per.append(change_of(m(cond_s), m(ref_s), kind))
+            return None if None in per else mean_of(per)
+
+        full = effect()
+        left = {c: effect(c) for c in chroms}
+        change = {k: mean_of([change_of(mean_of([keyed[x][k] for x in b]), mean_of([keyed[x][k] for x in a]), kind)
+                            for a, b in sides.values()]) for k in pairs}
+        v = sorted(x for x in change.values() if x is not None)
+        med = (v[len(v) // 2] if len(v) % 2 else (v[len(v) // 2 - 1] + v[len(v) // 2]) / 2) if v else None
+        kept = [x for x in left.values() if x is not None]
+        out[f'{cond} vs {reference}'] = {
+            'n': len(pairs), 'chromosomes': len(chroms), 'change': full, 'median': med, 'mean': mean_of(v),
+            'higher': sum(x > 0 for x in v), 'lower': sum(x < 0 for x in v),
+            'interval': jackknife_interval(full, left), 'interval_kind': 'delete-one-chromosome jackknife',
+            'left_out': (min(kept), max(kept)) if kept else None, 'left': left,
+            'pair_by': ', '.join(cols), 'field': field_name, 'keys': change,
+            'strata': {} if len(sides) == 1 else {s: {} for s in sides}}
+    return out
+
+
+def with_columns(table, yardstick, paired):
+    """The rows of comparison.tsv with the yardstick and the paired summary of their contrast as columns (the same on
+    every row of a contrast; empty on a contrast without them), so a script that reads the table has them."""
+    out = []
+    for r in table:
+        r = dict(r)
+        y, x = yardstick.get(r.get('contrast')), paired.get(r.get('contrast'))
+        if yardstick:
+            r['strata_difference_at_reference'] = _g(y['spread']) if y else ''
+            r['strata_larger'] = f'{y["larger"]} of {y["of"]}' if y else ''
+        if paired:
+            iv = (x or {}).get('interval')
+            r.update({'paired_by': x['pair_by'] if x else '', 'paired_n': x['n'] if x else '',
+                      'paired_change': _g(x['change']) if x else '',
+                      'paired_median': _g(x['median']) if x else '',
+                      'paired_low': _g(iv[0]) if iv else '', 'paired_high': _g(iv[1]) if iv else '',
+                      'paired_interval': x['interval_kind'] if x else '',
+                      'paired_higher': x['higher'] if x else '', 'paired_lower': x['lower'] if x else ''})
+        out.append(r)
+    return out
+
+
+def write_paired(path, paired, cols):
+    lines = ['\t'.join(['contrast', *cols, 'change', 'stratum_changes'])]
+    for contrast, x in paired.items():
+        for k, v in x['keys'].items():
+            per = {s: d['keys'].get(k) for s, d in x['strata'].items() if 'keys' in d}
+            lines.append('\t'.join([contrast, *(k if isinstance(k, tuple) else (str(k),)), _g(v),
+                                    json.dumps(per) if per else '']))
+    Path(path).write_text('\n'.join(lines) + '\n')
+
+
+# Block intervals of the paired change: the mean of one value per block over block draws, and the delete-one-block
+# jackknife (chromosome pairs). Values of one chromosome are not independent units, so the interval comes from the
+# blocks (the cluster bootstrap of Davison & Hinkley 1997 §3.8): in each of BLOCK_DRAWS draws as many blocks as there
+# are are drawn with replacement, each drawn block entering with its multiplicity, and the percentile 95 % interval is
+# read. Fewer than BLOCK_FEWEST blocks give no interval. Seeded, so the same values give the same interval.
+
+BLOCK_DRAWS = 1000
+BLOCK_SEED = 0
+BLOCK_TAIL = 0.025
+BLOCK_FEWEST = 3
+
+_BLOCK_WEIGHTS = {}
+
+
+def _draw_weights(n):
+    """BLOCK_DRAWS lists of n multiplicities: n blocks drawn with replacement from n, seeded, the same for every call."""
+    if n not in _BLOCK_WEIGHTS:
+        rng = random.Random(BLOCK_SEED)
+        out = []
+        for _ in range(BLOCK_DRAWS):
+            w = [0] * n
+            for _ in range(n):
+                w[rng.randrange(n)] += 1
+            out.append(w)
+        _BLOCK_WEIGHTS[n] = out
+    return _BLOCK_WEIGHTS[n]
+
+
+def _quantile(values, q):
+    """The q quantile of values, linear between order statistics (numpy's default)."""
+    v = sorted(values)
+    if not v:
+        return None
+    pos = q * (len(v) - 1)
+    lo = int(pos)
+    hi = min(lo + 1, len(v) - 1)
+    return v[lo] + (v[hi] - v[lo]) * (pos - lo)
+
+
+def _interval(stats):
+    stats = [s for s in stats if s is not None]
+    if not stats:
+        return None
+    return _quantile(stats, BLOCK_TAIL), _quantile(stats, 1 - BLOCK_TAIL)
+
+
+def mean_interval(values):
+    """(low, high, n blocks) of the mean of one value per block ({block: value}) over the block draws: the blocks
+    drawn with replacement as many as there are, each drawn block entering with its multiplicity. None with fewer
+    than BLOCK_FEWEST blocks. For values paired within one map (a chromosome's change between two maps), the interval is how
+    the change varies along the genome, not between samples."""
+    names = sorted(b for b, v in values.items() if v is not None)
+    if len(names) < BLOCK_FEWEST:
+        return None
+    v = [values[b] for b in names]
+    n = len(names)
+    lo, hi = _interval([sum(wi * x for wi, x in zip(w, v)) / n for w in _draw_weights(n)])
+    return lo, hi, n
+
+
+def jackknife_interval(full, left):
+    """(low, high, n blocks) of a statistic by the delete-one-block jackknife (Efron & Tibshirani 1993 §11): `full` is
+    the statistic on every block, `left` = {block: the statistic with that block left out}; the standard error is
+    sqrt((n - 1) / n * sum((left_i - mean)^2)) and the interval full +- t(0.975, n - 1) * se. For items that share
+    blocks two at a time (a chromosome pair holds two chromosomes), leaving a block out drops every item it is in.
+    None with fewer than BLOCK_FEWEST blocks or no full statistic."""
+    vals = [v for v in left.values() if v is not None]
+    if full is None or len(vals) < BLOCK_FEWEST:
+        return None
+    n = len(vals)
+    m = sum(vals) / n
+    se = ((n - 1) / n * sum((v - m) ** 2 for v in vals)) ** 0.5
+    half = t_quantile(1 - BLOCK_TAIL, n - 1) * se
+    return full - half, full + half, n
+
+
+def t_quantile(p, df):
+    """The p quantile of Student's t with df degrees of freedom (p > 0.5), by bisection on its distribution function
+    (the regularized incomplete beta, continued fraction of Numerical Recipes §6.4)."""
+    lo, hi = 0.0, 1e3
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if 1 - 0.5 * _betainc(df / 2, 0.5, df / (df + mid * mid)) < p:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def _betainc(a, b, x):
+    if x <= 0:
+        return 0.0
+    if x >= 1:
+        return 1.0
+    front = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1 - x))
+    if x < (a + 1) / (a + b + 2):
+        return front * _betacf(a, b, x) / a
+    return 1 - front * _betacf(b, a, 1 - x) / b
+
+
+def _betacf(a, b, x):
+    tiny = 1e-300
+    c, d = 1.0, 1 - (a + b) * x / (a + 1)
+    d = 1 / (d if abs(d) > tiny else tiny)
+    h = d
+    for m in range(1, 300):
+        for num in (m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m)),
+                    -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1))):
+            d = 1 + num * d
+            d = 1 / (d if abs(d) > tiny else tiny)
+            c = 1 + num / c
+            c = c if abs(c) > tiny else tiny
+            h *= d * c
+        if abs(d * c - 1) < 1e-15:
+            break
+    return h
+
+
 def main():
     job, out = read_job()
     p = job['params']
     timer = Timer()
-    data = pd.DataFrame(job['inputs']['rows'])
+    given = job['inputs']['rows']
+    cols = p.get('pair_by') or []
+    keyed = weighed = None
+    if cols:
+        # a table read with pair_by: each sample's value is the mean of its rows, weighted by the weight column
+        keyed, weighed = {}, {}
+        for r in job['inputs']['pairs']:
+            key = r['key'][0] if len(cols) == 1 else tuple(r['key'])
+            keyed.setdefault(r['sample'], {})[key] = r['value']
+            weighed.setdefault(r['sample'], {})[key] = r['weight']
+        given = [{**r, 'value': weighted_mean(keyed[r['sample']], weighed[r['sample']])} for r in given]
+    data = pd.DataFrame(given)
     data['stratum'] = data['stratum'].fillna('').astype(str)
     data['pair_with'] = data['pair_with'].fillna('').astype(str)
     if 'unit_basis' not in data:
@@ -348,11 +686,28 @@ def main():
     table.insert(0, 'value', p.get('value_name', 'value'))
     table.to_csv(out / 'comparison.tsv', sep='\t', index=False, float_format='%.6g')
     units.to_csv(out / 'units.tsv', sep='\t', index=False, float_format='%.6g')
+    tables = {'comparison': out / 'comparison.tsv', 'units': out / 'units.tsv'}
+    field_name = p.get('strata_field')
+    yardstick = yardsticks(given, ref_name, p['conditions'], kind, field_name)
+    paired = {}
+    if cols:
+        paired = (paired_keys(given, keyed, ref_name, p['conditions'], kind, field_name, cols[0]) if len(cols) == 1 else
+                  paired_pairs(given, keyed, weighed, ref_name, p['conditions'], kind, field_name, cols))
+        tables['paired'] = out / f'paired_{"_".join(cols)}.tsv'
+        write_paired(tables['paired'], paired, cols)
+    if yardstick or paired:
+        with open(out / 'comparison.tsv') as handle:
+            _write_rows(out / 'comparison.tsv', with_columns(list(csv.DictReader(handle, delimiter='\t')), yardstick, paired))
     facts = {'reference': ref_name, 'conditions': p['conditions'], 'effect_kind': kind,
              'within': p.get('strata_field') if p.get('within') else None,
              'units': {c: int((units.condition == c).sum()) for c in units.condition.unique()},
-             'family': 'the primary tests of this call (BH)', 'seconds': timer.seconds()}
-    write_result(job, tables={'comparison': out / 'comparison.tsv', 'units': out / 'units.tsv'}, facts=facts)
+             'family': 'the primary tests of this call (BH)', 'seconds': timer.seconds(),
+             # the summaries the runtime prints (the per-key changes are in the paired table)
+             **({'yardstick': yardstick} if yardstick else {}),
+             **({'paired': {c: {**{k: v for k, v in x.items() if k not in ('keys', 'left')},
+                                'strata': {s: {k: v for k, v in d.items() if k != 'keys'} for s, d in x['strata'].items()}}
+                            for c, x in paired.items()}} if paired else {})}
+    write_result(job, tables=tables, facts=facts)
 
 
 if __name__ == '__main__':
