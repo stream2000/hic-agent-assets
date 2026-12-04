@@ -74,8 +74,9 @@ def insulation_frame(clr, window, chroms, weight, ignore_diags, support_fraction
     frame['is_boundary'] = frame.is_boundary.fillna(False).astype(bool)
     frame['is_bad_bin'] = frame.is_bad_bin.astype(bool)
     frame['window_bp'] = window
+    frame['threshold_rule'] = str(threshold)
     frame['chrom'] = frame.chrom.astype(str)
-    return frame[TRACK_COLUMNS].reset_index(drop=True), facts
+    return frame[TRACK_COLUMNS + ['threshold_rule']].reset_index(drop=True), facts
 
 
 def range_sum_diamond(pixel_query, bins, window=10, ignore_diags=2, norm_by_median=True, clr_weight_name='weight'):

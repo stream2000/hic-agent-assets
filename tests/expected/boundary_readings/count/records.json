@@ -12,7 +12,7 @@
    "role": "main",
    "rows": [
     [
-     "counted=all",
+     "counted=all,domains_from=shared_cutoff 0.4",
      3.0
     ]
    ]
@@ -20,7 +20,23 @@
   {
    "base": "",
    "basis": [
-    ""
+    "n_minima_evaluable 6; window_bp 3e+03; evaluable_mb 0.054"
+   ],
+   "differs_by": "",
+   "name": "n_called_evaluable",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "counted=all,domains_from=shared_cutoff 0.4",
+     4.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "n_domains 2"
    ],
    "differs_by": "",
    "name": "median_domain_kb",
@@ -28,8 +44,8 @@
    "role": "beside",
    "rows": [
     [
-     "counted=all",
-     9.5
+     "counted=all,domains_from=shared_cutoff 0.4",
+     15.0
     ]
    ]
   },
