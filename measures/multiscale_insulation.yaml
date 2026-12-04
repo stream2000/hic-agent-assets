@@ -2,7 +2,7 @@ name: multiscale_insulation
 title: CustardPy insulation score at 100 kb to 1 Mb, its boundaries and domains (lab pipeline)
 keywords: [domains_and_boundaries]
 question: 'The lab pipeline''s own insulation score at 100 kb to 1 Mb squares, with its boundaries and domains, to reproduce that pipeline.'
-not_for: 'The field''s standard score, which every boundary comparison reads: insulation_track (values and thresholds do not carry over).'
+not_for: 'The field''s standard score, which every boundary comparison reads: insulation_track (values and thresholds do not carry over). Its boundaries are not a caller to set beside insulation_track and dihmm_domains; its score is the input of boundary_clustering, whose 0.13 Gain and Loss cutoff holds on this scale only.'
 says: >-
   The insulation score of the lab's CustardPy pipeline (custardpy 0.9.2 InsulationScore, run by
   custardpy_process_hic and used by custardpy_clustering_boundary) for one map, at every square size from 100 kb to
