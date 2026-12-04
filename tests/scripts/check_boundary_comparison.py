@@ -143,14 +143,16 @@ CONS = [dict(caller='insulation', condition_a=REF, condition_b=COND, n_A=100, n_
              evaluable_A_in_B_equal_depth=80, share_A_lacking_consensus_in_B_equal_depth=0.25,
              share_A_lacking_any_call_in_B_equal_depth=0.1, share_A_lacking_in_B_per_replicate_equal_depth=0.12,
              only_A_share_equal_depth=0.625, only_A_share_block_low_equal_depth=0.55,
-             only_A_share_block_high_equal_depth=0.7, only_A_share_blocks_equal_depth=20),
+             only_A_share_block_high_equal_depth=0.7, only_A_share_blocks_equal_depth=20,
+             replicate_miss_A_own_equal_depth=0.08, replicate_miss_B_own_equal_depth=0.11),
         # DI-HMM: the condition's specific boundaries lead by 10, a gap whose block interval holds 0
         dict(caller='dihmm_domains', condition_a=REF, condition_b=COND, n_A=70, n_B=60, matched_A_in_B=20,
              share_A_in_B=0.29, share_B_in_A=0.33, only_A=45, only_B=35, n_A_equal_depth=60, n_B_equal_depth=55,
              matched_A_in_B_equal_depth=19, matched_B_in_A_equal_depth=18, only_A_equal_depth=30, only_B_equal_depth=40,
              only_A_share_equal_depth=0.429, only_A_share_block_low_equal_depth=0.38,
              only_A_share_block_high_equal_depth=0.47, only_A_share_blocks_equal_depth=20,
-             only_A_minus_only_B_block_low_equal_depth=-18, only_A_minus_only_B_block_high_equal_depth=3)]
+             only_A_minus_only_B_block_low_equal_depth=-18, only_A_minus_only_B_block_high_equal_depth=3,
+             replicate_miss_A_own_equal_depth=0.35, replicate_miss_B_own_equal_depth=0.42)]
 CLS = ('Non-Differential', 'Shifted', 'Merge', 'Split', 'Complex', 'Strength Change')
 # TADCompare classes per call label: the Strength Change row's two counts (stronger in matrix 1, in matrix 2) and the
 # non-differential share. Merge and Split lean one side by definition (all matrix 2, all matrix 1) and are not read.
@@ -323,7 +325,13 @@ assert sharing[:4] == ['sharing:insulation', 'sharing:insulation lost', 'sharing
 main = by_key['sharing:insulation']
 assert nums(main['value'], f'{REF} 85', f'{COND} 80', 'shared 60', '70.6%', '77.5%', f'{REF}-only 20',
             f'{COND}-only 12'), main
-assert nums(main['basis'], '62.5%', '55.0%', '70.0%', f'{REF} 5'), main
+assert nums(main['basis'], '62.5%', '55.0%', '70.0%', f'{REF} 5', f'{REF} 8.0%', f'{COND} 11.0%'), main
+# DI-HMM's shared count carries the same reading where nothing changed (a replicate's miss of the other replicates'
+# consensus, by its own calls) and its counts over the insulation ones (60/85, 55/80)
+dh = by_key['sharing:dihmm_domains']['basis']
+assert nums(dh, f'{REF} 35.0%', f'{COND} 42.0%', f'{REF} 70.6%', f'{COND} 68.8%'), dh
+assert 'where nothing changed' in dh and 'over the insulation ones' in dh, dh
+assert bc._recall_floor({'miss_own_ref': None, 'miss_own_cond': None}, REF, COND) == ''      # one replicate a side
 assert nums(by_key['sharing:insulation full']['value'], f'{REF} 100', f'{COND} 90', 'shared 70')
 lost = by_key['sharing:insulation lost']
 assert nums(lost['value'], 'at 10', 'at 6', 'at 3', '(1 not readable)', 'at 4', 'at 5'), lost

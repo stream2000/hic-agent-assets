@@ -496,7 +496,8 @@ def _cons_line(r, suffix=''):
     """One consensus row, the reference on side A (_cons_pick): the counts, shared (the reference's boundaries matched
     in the condition, and the condition's matched in the reference), the not-evaluable counts, the split of each side's
     specific boundaries by the other side's dip (lost, weakened, kept, not readable), its same-type floor (two maps of
-    one condition) and the readings beside it (the matched boundaries, the held-out replicates)."""
+    one condition) and the readings beside it (the matched boundaries, the held-out replicates), and the shared count's
+    same-condition reading (a held-out replicate's miss of the other replicates' consensus)."""
     if r is None:
         return None
     g = lambda k: _f(r.get(k + suffix))
@@ -509,6 +510,7 @@ def _cons_line(r, suffix=''):
         for k in ('', '_low', '_high'):
             out[f'floor{k}_{side}'] = g(f'same_{s}_lost_share{k}')
         out[f'matched_lost_{side}'] = g(f'matched_{s}_lost_in_{t}_share')
+        out[f'miss_own_{side}'] = g(f'replicate_miss_{s}_own')
         out[f'held_{side}'] = g(f'only_{s}_lost_in_{t}_held_out')
     for k in ('matched_A_minus_only_A', 'matched_A_minus_only_B', 'only_A_minus_only_B'):
         out[k] = (g(k + '_block_low'), g(k + '_block_high'))
@@ -602,6 +604,16 @@ def _share_basis(r, ref, cond, suffix='', name='only_A_share', what='specific'):
     said = f'{ref}-only more' if lo > 0.5 else f'{cond}-only more' if hi < 0.5 else ''
     return (f'{ref}-only share of the {what} {_pct(share)} (chromosome blocks {_pct(lo)} to {_pct(hi)}, '
             f'{_fmt(n)} chromosomes, within one call of each condition)'), said
+
+
+def _recall_floor(x, ref, cond):
+    """The shared count read where nothing changed: two maps of one condition, the share of the other replicates'
+    consensus a held-out replicate does not call within the tolerance (the recipe's replicate_miss_*_own, matched by
+    the same rule as shared, a domain caller's gap regions included); '' where neither condition has two maps."""
+    m = [f'{own} {_pct(x.get("miss_own_" + side))}' for side, own in (('ref', ref), ('cond', cond))
+         if x.get('miss_own_' + side) is not None]
+    return ('where nothing changed (two maps of one condition), the share of the other replicates\' consensus '
+            'boundaries a replicate does not call: ' + ', '.join(m)) if m else ''
 
 
 def _lost_value(x, ref, cond, cuts):
@@ -756,7 +768,8 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
         ne = ', '.join(f'{c} {_fmt(main[k])}' for c, k in ((ref, 'ne_ref'), (cond, 'ne_cond')) if main.get(k) is not None)
         ne = f'; not evaluable in the other: {ne}' if main.get('ne_ref') or main.get('ne_cond') else ''
         basis, said = _share_basis(ins, ref, cond, suffix)
-        k_main = add(sec, f'shared and specific, insulation{tag}', _counts_value(main, ref, cond), basis + ne,
+        k_main = add(sec, f'shared and specific, insulation{tag}', _counts_value(main, ref, cond),
+                     '; '.join(t for t in (basis + ne, _recall_floor(main, ref, cond)) if t),
                      key='sharing:insulation', conclusion=said, table='pairs.tsv of boundary_consensus_retention')
         k_lost = None
         if main.get('lost_ref') is not None:
@@ -788,7 +801,13 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
                 continue
             name = caller_name.get(caller, caller)
             basis, said = _share_basis(r2, ref, cond, suffix)
-            by_caller.append(add(sec, f'shared and specific, {name}{tag}', _counts_value(x, ref, cond), basis,
+            # the second caller's counts against the insulation calls': a caller that calls far fewer boundaries reads
+            # its shared share on few positions
+            few = [f'{own} {_pct(x[k] / main[k])}' for own, k in ((ref, 'n_ref'), (cond, 'n_cond'))
+                   if x.get(k) is not None and main.get(k)]
+            few = f'{name} consensus boundaries over the insulation ones: ' + ', '.join(few) if few else ''
+            by_caller.append(add(sec, f'shared and specific, {name}{tag}', _counts_value(x, ref, cond),
+                                 '; '.join(t for t in (basis, _recall_floor(x, ref, cond), few) if t),
                                  key=f'sharing:{caller}', conclusion=said))
             value, basis, said = _largest(x, ref, cond)
             largest.append(add(sec, f'largest class, {name}{tag}', value, basis, key=f'largest:{caller}',
