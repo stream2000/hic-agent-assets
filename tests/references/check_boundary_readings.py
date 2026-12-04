@@ -127,12 +127,24 @@ rec = recovery_all[recovery_all.flank_rule == 'lower'].set_index(['condition', '
 main = rec.loc[('B', 'gain')]
 high = recovery_all[recovery_all.flank_rule == 'higher'].set_index(['condition', 'rule']).loc[('B', 'gain')]
 assert high.role == 'flank' and np.isclose(high.share_not_recovered, 0.4 / 3) and (recovery_all.window_bp == W * BIN).all()
-assert np.isclose(high.share_under_two_thirds, 1.05 / 3), high
+assert np.isclose(high.share_not_recovered + high.share_partly_recovered, 1.05 / 3), high
 assert main.role == 'main' and main.baseline == 'C' and main.n_callers == 3 and np.isclose(main.n_positions, 14 / 3), main
 assert np.isclose(main.share_not_recovered, 0.35) and np.isclose(main.share_partly_recovered, 1.7 / 3 - 0.35), main
 assert np.isclose(main.share_recovered, 1 - 1.7 / 3) and np.isclose(main.share_under_half, 1.7 / 3), main
-assert np.isclose(main.share_under_third_replicate, 0.35), main
-assert np.isclose(main.share_under_third_reference_replicate, 0.2 / 3), main
+assert np.isclose(main.share_not_recovered_replicate, 0.35), main
+assert np.isclose(main.share_not_recovered_reference_replicate, 0.2 / 3) and main.reference_floor_on == 'held_out', main
+# two reference samples: the floor is the other against the calling one. Ra calls the five (dip 0.8); Rb dips 0.1 at 50
+# and calls the first four. Ra's caller reads Rb against Ra: 0.1 / 0.8 under 1/3 at one of five; Rb's caller reads Ra
+# against Rb: 1 at its four. Mean 0.1 (the end point, no baseline)
+rb = r_.copy()
+rb[50] = -0.1
+pair_ref = [{'label': 'Ra', 'group': 'R', 'path': write(root / 'Ra.tsv', r_, set(sites))},
+            {'label': 'Rb', 'group': 'R', 'path': write(root / 'Rb.tsv', rb, set(sites[:4]))}] + rtracks[-2:]
+two_ref = result_table(job(root / 'recovery-two', 'boundary_depth.py', {'tracks': pair_ref},
+                           parameters('boundary_insulation_change', window=W * BIN, reference_condition='R')), 'recovery')
+two_main = two_ref[two_ref.role == 'main'].iloc[0]
+assert two_main.reference_floor_on == 'selecting' and np.isclose(two_main.share_not_recovered_reference_replicate, 0.1), \
+    two_main
 ratio = rec.loc[('B', 'ratio')]          # end point: 0.375 and 0.5625 partly, 0.25 at 50 (R mean 0.4) not recovered
 assert ratio.role == 'beside' and np.isclose(ratio.share_not_recovered, 0.4 / 3) and ('C', 'gain') not in rec.index
 said = rres['facts']['on_these_data']
@@ -210,6 +222,22 @@ assert np.isclose(pairs.replicate_miss_A_own, 0.25) and np.isclose(pairs.replica
 assert np.isclose(pairs.share_A_lacking_in_B_per_replicate, 0)
 # the B-only 44: A has no dip there (lost in A); the matched 10 dips alike
 assert (pairs.only_B_lost_in_A, pairs.only_B_kept_in_A, pairs.matched_B_lost_in_A_share) == (1, 0, 0)
+# the same-type floor: A1's and A2's 20, 26, 32, which A3 does not call, have no dip on A3 (lost: 3 of 3 for those two
+# ordered pairs; the other four have no such calls); B's replicates call alike, so B has none
+assert (pairs.same_A_lost_share, pairs.same_A_lost_share_low, pairs.same_A_pairs) == (1, 1, 2), pairs
+assert np.isnan(pairs.same_B_lost_share) and pairs.same_B_pairs == 0, pairs
+floor = result_table(cres, 'floor')
+assert len(floor) == 8 and floor[(floor.called_on == 'A1') & (floor.read_on == 'A3')].n_lost.iloc[0] == 3, floor
+# one chromosome: no block interval of the gaps between the classes
+assert np.isnan(pairs.matched_A_minus_only_A_block_low) and np.isnan(pairs.only_A_minus_only_B_block_high)
+# four chromosomes, each with five matched and one specific boundary a side: matched leads only_A over the blocks,
+# only_A and only_B do not part (every chromosome gives 0)
+from boundary_consensus import class_gaps
+four = [f'c{k}' for k in range(4) for _ in range(6)]
+gaps = class_gaps((four, (['matched'] * 5 + ['only_none']) * 4, [False] * 24),
+                  ([f'c{k}' for k in range(4)], ['only_partial'] * 4, [False] * 4))
+assert gaps['matched_A_minus_only_A_block_low'] > 0 and gaps['only_A_minus_only_B_block_low'] == 0 == \
+    gaps['only_A_minus_only_B_block_high'], gaps
 reps = result_table(cres, 'replicates')
 assert len(reps[(reps.condition == 'A') & (reps.held_out == 'A3') & (reps.read_condition == 'A')]) == 1
 assert rule.loc['majority', 'share_A_lacking_consensus_in_B'] == 0.75          # A {10, 20, 26, 32}: three lack in B

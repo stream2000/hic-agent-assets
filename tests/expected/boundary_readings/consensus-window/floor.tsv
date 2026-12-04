@@ -1,0 +1,9 @@
+caller	condition	called_on	read_on	n_one_replicate	n_read	n_lost	n_weakened	n_kept	n_unreadable	share_lost
+insulation	A	A1	A2	0	0	0	0	0	0	
+insulation	A	A1	A3	3	3	3	0	0	0	1
+insulation	A	A2	A1	0	0	0	0	0	0	
+insulation	A	A2	A3	3	3	3	0	0	0	1
+insulation	A	A3	A1	0	0	0	0	0	0	
+insulation	A	A3	A2	0	0	0	0	0	0	
+insulation	B	B1	B2	0	0	0	0	0	0	
+insulation	B	B2	B1	0	0	0	0	0	0	

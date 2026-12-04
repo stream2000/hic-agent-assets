@@ -69,3 +69,4 @@ sources:
   - Nakato R. et al. 2023, Nat Commun 14:5647 (the boundary classes and their clustering, CustardPy)
   - CustardPy 3.6.1 (custardpy 0.9.2) custardpy_clustering_boundary
   - Ward J.H. 1963, J Am Stat Assoc 58:236-244 (Ward linkage; scipy.cluster.hierarchy)
+reference: 'compared with a direct run of custardpy_clustering_boundary (CustardPy 3.6.1, custardpy 0.9.2; image custardpy-3.6.1) read from bedGraph tracks: a reference and four other samples on two chromosomes give the same kept boundaries, mean scores, labels and Ward clusters (tests/references/check_custardpy_ports.py)'

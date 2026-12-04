@@ -1,0 +1,5 @@
+sample	chrom	held_out_median_depth	held_out_median_local_depth
+Rb	chr1	0.8	0.8
+B1	chr1	0.5375	0.5375
+B2	chr1	0.5375	0.5375
+Ra	chr1	0.8	0.8

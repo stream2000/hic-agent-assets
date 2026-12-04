@@ -24,11 +24,16 @@ where A's dip is above 0; the A-only boundaries are split at the cuts of split_a
 1/3 of A's, 1/3 to 2/3, at least 2/3; the same rule as boundary_insulation_change's per-boundary split), with the
 boundaries not readable counted apart and the matched boundaries' share under the low cut beside it (the rule at
 boundaries B also calls). It reads the same for every caller.
+Same-type floor (conditions with two or more replicates): for each ordered pair of one condition's replicates, the
+calls of the first with no call of the second within the tolerance (at bins the second can evaluate), split the same way
+by the second's dip against the first's: the low-cut share between two maps of one type, where nothing changed
+(floor.tsv; same_A_lost_share, with the lowest and highest pair).
 Held-out check of one-type calls (conditions with two or more replicates): the calls of one replicate with no consensus
 boundary of the other condition within the tolerance (and evaluable there), selected high on that replicate and low on
 the other condition's maps, split the same way twice: with the selecting replicate's own dip as the denominator, and
 with the mean of the same condition's other replicates (which did not select them). The second reads the one-type calls
-free of the noise that selected them on their own condition's side.
+free of the noise that selected them on their own condition's side. It reads the cross-type split again, on other
+maps: a sensitivity of that split to the selecting map, not a floor.
 
 Lacking shares: of A's consensus boundaries B can evaluate, the share with no B consensus boundary within the tolerance
 (only_A over matched + only_A: an upper bound on the share B lacks, as one missed replicate call loses a boundary), the
@@ -46,7 +51,8 @@ of conditions: n_A n_B matched_A_in_B share_A_in_B matched_B_in_A share_B_in_A o
 only_*_partial only_*_none, only_A_share and only_A_none_share with their chromosome-block intervals, and the
 split of the A-only boundaries by B's dip), null.tsv (each caller and direction: the share against the circular-shift
 null), classes.tsv (each consensus boundary with its class in the other condition, both conditions' dips there, their
-ratio and the maps it was selected on), heldout.tsv (one row per caller, direction, selecting replicate and read),
+ratio and the maps it was selected on), floor.tsv (one row per caller and ordered pair of one condition's replicates),
+heldout.tsv (one row per caller, direction, selecting replicate and read),
 by_replicates.tsv and by_radius.tsv (the counts and shares of every caller and pair under each registered min_replicates
 value that gives another requirement, and at tolerance_bins half, as given and double; one choice changed at a time,
 the other at the call's value; the row at the call's own values is the pairs.tsv row; each difference with a 95 %
@@ -62,7 +68,7 @@ from _boundary import (COORDS, calls, chrom_sizes, circular_shift, classify, con
 from _boundary_calls import caller_of, check_window, entries, on_grid, read_calls
 from _hic import Timer, read_job, write_result
 from _selection import LOW, join
-from _stats import block_interval, share_columns
+from _stats import block_interval, block_sums, share_columns
 
 INSULATION = 'insulation'
 
@@ -170,6 +176,55 @@ def dip_ratio(own, other):
     readable)."""
     with np.errstate(invalid='ignore', divide='ignore'):
         return np.where(np.isfinite(own) & np.isfinite(other) & (own > 0), other / own, np.nan)
+
+
+def same_floor(caller, cond, members, by_sample, tracks, size, tol, flank, cuts):
+    """Rows of floor.tsv for one condition (>= 2 replicates): for each ordered pair (a, b) of its replicates, a's calls
+    (on the tracks' bins) with no call of b within the tolerance, at bins b can evaluate, split by b's dip against a's
+    (dip_ratio, split_counts): the low-cut share where nothing changed between two maps of one type, the floor of a
+    one-type boundary's other dip."""
+    rows = []
+    for a, b in itertools.permutations(members[cond], 2):
+        ca = by_sample[a].assign(start=lambda x: x.start.astype('int64') // size * size)
+        ca = ca.drop_duplicates(['chrom', 'start']).reset_index(drop=True)
+        tb = tracks[b]
+        pick = ca[(match_counts(ca, by_sample[b], tol) == 0) & (match_counts(ca, tb.loc[tb.evaluable, COORDS], 0) > 0)]
+        pick = pick.reset_index(drop=True)
+        lost, weak, kept, unread = split_counts(dip_ratio(dip_of(tracks, [a], pick, flank),
+                                                          dip_of(tracks, [b], pick, flank)), cuts)
+        n = lost + weak + kept
+        rows.append(dict(caller=caller, condition=cond, called_on=a, read_on=b, n_one_replicate=len(pick), n_read=n,
+                         n_lost=lost, n_weakened=weak, n_kept=kept, n_unreadable=unread,
+                         share_lost=lost / n if n else np.nan))
+    return rows
+
+
+def floor_columns(rows, x):
+    """same_<x>_lost_share (mean over the ordered replicate pairs) and its lowest and highest pair."""
+    v = [e['share_lost'] for e in rows if np.isfinite(e['share_lost'])]
+    nan = float('nan')
+    return {f'same_{x}_lost_share': float(np.mean(v)) if v else nan, f'same_{x}_lost_share_low': min(v) if v else nan,
+            f'same_{x}_lost_share_high': max(v) if v else nan, f'same_{x}_pairs': len(v)}
+
+
+def class_gaps(a, b):
+    """Chromosome-block intervals of the differences between the three classes of a pair (matched_A_in_B, only_A,
+    only_B), so which is largest is said only where the gap holds over the chromosomes. `a`, `b`: (chromosome, class,
+    lost) of A's consensus boundaries in B and B's in A."""
+    only = lambda cls: [k in ('only_partial', 'only_none') for k in cls]
+    blocks = a[0] + b[0]
+    m = [k == 'matched' for k in a[1]] + [False] * len(b[1])
+    oa = only(a[1]) + [False] * len(b[1])
+    ob = [False] * len(a[1]) + only(b[1])
+    _, S = block_sums(blocks, m, oa, ob)
+    out = {}
+    for name, f in (('matched_A_minus_only_A', lambda t: t[:, 0] - t[:, 1]),
+                    ('matched_A_minus_only_B', lambda t: t[:, 0] - t[:, 2]),
+                    ('only_A_minus_only_B', lambda t: t[:, 1] - t[:, 2])):
+        ci = block_interval(S, f)
+        out[f'{name}_block_low'] = np.nan if ci['low'] is None else ci['low']
+        out[f'{name}_block_high'] = np.nan if ci['high'] is None else ci['high']
+    return out
 
 
 def heldout(caller, src, dst, members, by_sample, target, support_dst, tracks, size, tol, flank, cuts):
@@ -328,6 +383,7 @@ def main():
         callers[name], hows, drops = {}, set(), {}
         for s in tracks:
             pos, how = read_calls(paths[s], p['calls_rule'], p['max_gap_bp'])
+            pos = pos.assign(chrom=on_track_names(pos.chrom.astype(str).to_numpy(), next(iter(tracks.values()))))
             callers[name][s], dropped = on_grid(pos, size, track_chroms, snap=False)
             hows.add(how)
             if dropped:
@@ -349,9 +405,11 @@ def main():
             rules.append((rule, alt, supported(tracks, {c: members[c] for c in conds}, alt)))
     by_rule, by_radius = [], []
     sizes = chrom_sizes(tracks)
-    pairs, nulls, classes, sets_all, held, reps = [], [], [], [], [], []
+    pairs, nulls, classes, sets_all, held, reps, floors = [], [], [], [], [], [], []
     for caller, by_sample in callers.items():
         placed = caller != INSULATION
+        floor = {c: same_floor(caller, c, members, by_sample, tracks, size, tol, flank, cuts) for c in conds}
+        floors += [e for c in conds for e in floor[c]]
         sets = consensus_sets(by_sample, members, need, size, tol, conds, placed)
         any_call = {c: pd.concat([by_sample[s] for s in members[c]], ignore_index=True).drop_duplicates()
                     for c in conds}
@@ -413,7 +471,8 @@ def main():
                 n_m = m_lost + m_weak + m_kept
                 row.update({f'only_{x}_lost_in_{y}': lost, f'only_{x}_weakened_in_{y}': weak,
                             f'only_{x}_kept_in_{y}': kept, f'only_{x}_unreadable_in_{y}': unread,
-                            f'matched_{x}_lost_in_{y}_share': m_lost / n_m if n_m else np.nan})
+                            f'matched_{x}_lost_in_{y}_share': m_lost / n_m if n_m else np.nan,
+                            **floor_columns(floor[src], x)})
                 h = heldout(caller, src, dst, members, by_sample, T, support[dst], tracks, size, tol, flank, cuts)
                 held += h
                 for read in ('selected', 'held_out'):
@@ -428,6 +487,7 @@ def main():
                                       B=r['B'], seed=r['seed']))
             row['only_lost_A_minus_only_lost_B'] = row['only_A_lost_in_B'] - row['only_B_lost_in_A']
             row.update(specific_shares(cls_of[a], cls_of[b]))
+            row.update(class_gaps(cls_of[a], cls_of[b]))
             pairs.append(row)
             for x, y, src, dst in (('A', 'B', a, b), ('B', 'A', b, a)):
                 if row[f'only_{x}']:
@@ -437,6 +497,9 @@ def main():
                                  f'{g("only_{x}_weakened_in_{y}")}, at least {cuts[1]:.3g} at {g("only_{x}_kept_in_{y}")} '
                                  f'({g("only_{x}_unreadable_in_{y}")} not readable: no dip of {src} there); at the matched '
                                  f'{src} boundaries under {cuts[0]:.3g} at a share of {g("matched_{x}_lost_in_{y}_share"):.3g}'
+                                 + (f'; between two {src} replicates (one calls, the other does not) under '
+                                    f'{cuts[0]:.3g} at a share of {g("same_{x}_lost_share"):.3g}'
+                                    if np.isfinite(g('same_{x}_lost_share')) else '')
                                  + (f'; one replicate\'s one-type calls under {cuts[0]:.3g} at a share of '
                                     f'{g("only_{x}_lost_in_{y}_held_out"):.3g} read on the other {src} replicates, '
                                     f'{g("only_{x}_lost_in_{y}_selected"):.3g} on the selecting one'
@@ -472,6 +535,9 @@ def main():
     pd.DataFrame(nulls).to_csv(out / 'null.tsv', sep='\t', index=False, float_format='%.17g')
     pd.concat(classes, ignore_index=True).to_csv(out / 'classes.tsv', sep='\t', index=False, float_format='%.6g')
     pd.DataFrame(held).to_csv(out / 'heldout.tsv', sep='\t', index=False, float_format='%.6g')
+    pd.DataFrame(floors, columns=['caller', 'condition', 'called_on', 'read_on', 'n_one_replicate', 'n_read', 'n_lost',
+                                  'n_weakened', 'n_kept', 'n_unreadable', 'share_lost']).to_csv(
+        out / 'floor.tsv', sep='\t', index=False, float_format='%.6g')
     pd.DataFrame(reps, columns=['caller', 'condition', 'against', 'held_out', 'selected_on', 'read_on', 'read_condition',
                                 'n_sites', 'missed', 'miss_share']).to_csv(out / 'replicates.tsv', sep='\t', index=False,
                                                                            float_format='%.6g')
@@ -492,6 +558,8 @@ def main():
              'dip': f'local dip (the lower of the highest log2 insulation scores within {flank} bins on each side, minus '
                     'the score at the bin), mean over a condition\'s replicates; ratio = the other condition\'s dip over '
                     f'the own, where the own is above 0; split at {cuts[0]:.4g} and {cuts[1]:.4g} (split_at)',
+             'floor': 'calls of one replicate with no call of another replicate of the same condition within the '
+                      'tolerance (evaluable on it), split by the second\'s dip against the first\'s: where nothing changed',
              'heldout': 'calls of one replicate with no consensus boundary of the other condition within the tolerance '
                         '(evaluable there), split by the other condition\'s dip against the own, the own read on the '
                         'selecting replicate (selected) and on the same condition\'s other replicates (held_out)',
@@ -503,7 +571,7 @@ def main():
              'null': 'circular shift of the source consensus set along each chromosome (regioneR), share matched in '
                      'the target; p = two-sided, (1 + b) / (1 + B)'}
     write_result(job, tables={'pairs': out / 'pairs.tsv', 'boundaries': out / 'boundaries.tsv', 'null': out / 'null.tsv',
-                              'classes': out / 'classes.tsv', 'heldout': out / 'heldout.tsv',
+                              'classes': out / 'classes.tsv', 'heldout': out / 'heldout.tsv', 'floor': out / 'floor.tsv',
                               'replicates': out / 'replicates.tsv',
                               'by_replicates': out / 'by_replicates.tsv', 'by_radius': out / 'by_radius.tsv', **tables},
                  facts={**facts, **({'on_these_data': said} if said else {})}, notes=notes)

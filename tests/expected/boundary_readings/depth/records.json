@@ -35,7 +35,7 @@
   {
    "base": "",
    "basis": [
-    "share_partly_recovered 0; share_recovered 1"
+    "share_partly_recovered 0; share_recovered 1; share_not_recovered_reference_replicate 0"
    ],
    "differs_by": "",
    "name": "share_not_recovered rows role=main",
@@ -43,7 +43,7 @@
    "role": "main",
    "rows": [
     [
-     "job=job,against=A,condition=B,flank_rule=lower,rule=ratio",
+     "job=job,against=A,condition=B,flank_rule=lower,reference_floor_on=selecting,rule=ratio",
      0.0
     ]
    ]
@@ -51,7 +51,7 @@
   {
    "base": "share_not_recovered rows role=main",
    "basis": [
-    "share_partly_recovered 0; share_recovered 1"
+    "share_partly_recovered 0; share_recovered 1; share_not_recovered_reference_replicate 0"
    ],
    "differs_by": "flank rule (both flanks rise, or one is enough)",
    "name": "share_not_recovered rows role=flank",
@@ -59,7 +59,7 @@
    "role": "beside",
    "rows": [
     [
-     "job=job,against=A,condition=B,flank_rule=higher,rule=ratio",
+     "job=job,against=A,condition=B,flank_rule=higher,reference_floor_on=selecting,rule=ratio",
      0.0
     ]
    ]

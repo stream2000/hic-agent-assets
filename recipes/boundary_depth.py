@@ -108,7 +108,7 @@ def at_window(tracks, groups, spec, size, reference, held, flank):
 
 
 NEAR_FLOOR = 2          # a sample whose local dip is within this many times its floor at ordinary bins is named
-CUTS = ('third', 'half', 'two_thirds')    # the shares under the low cut, 1/2 and the high cut (split_at; 1/3, 2/3)
+SPLIT = ('not_recovered', 'partly_recovered', 'recovered')    # under the low cut, between the cuts, at least the high cut
 
 
 def recovery(tracks, groups, reference, baseline, flank, floor, cuts, side='lower'):
@@ -118,8 +118,10 @@ def recovery(tracks, groups, reference, baseline, flank, floor, cuts, side='lowe
     reference's gain, (B - C) / (A - C); without one, or beside it: the end-point ratio B / A. Positions: the reference
     dip above its floor (and, for the gain, above the baseline's). Calibration: each single sample of the condition, and
     each single other reference sample against the remaining ones, on the positions where those remaining ones pass the
-    same rule (what the rule gives where nothing changed). Shares under the low cut, 1/2 and the high cut (`cuts`,
-    _boundary.split_cuts), averaged over the callers. None when the reference has fewer than two samples. side: the
+    same rule (what the rule gives where nothing changed). With two reference samples that floor is the other sample
+    against the calling one (reference_floor_on selecting: the calling sample's dip at its own calls runs deep by
+    selection, so the ratio runs low and the floor leans high). The three-way split (`cuts`, _boundary.split_cuts) and
+    the share under 1/2, averaged over the callers. None when the reference has fewer than two samples. side: the
     dip's flank rule (local_depth: lower, both flanks rise above the bin; higher, one is enough); main is the lower
     rule's gain (with a baseline) or ratio."""
     callers = [s for s in tracks if groups[s] == reference]
@@ -129,10 +131,11 @@ def recovery(tracks, groups, reference, baseline, flank, floor, cuts, side='lowe
     acc = {}
 
     def under(r):
-        """Shares of the readable positions under the low cut, under 1/2 and under the high cut (split_counts)."""
+        """Shares of the readable positions under the low cut, between the cuts and at least the high cut
+        (split_counts), and under 1/2."""
         low, mid, high, _ = split_counts(r, cuts)
         n = low + mid + high
-        return [low / n, float(np.mean(r[np.isfinite(r)] < 0.5)), (low + mid) / n] if n else [np.nan] * 3
+        return [low / n, mid / n, high / n, float(np.mean(r[np.isfinite(r)] < 0.5))] if n else [np.nan] * 4
     for a in callers:
         pos = calls(tracks[a])
         measured = [s for s in tracks if s != a]
@@ -147,14 +150,16 @@ def recovery(tracks, groups, reference, baseline, flank, floor, cuts, side='lowe
         C = mean([s for s in measured if groups[s] == baseline]) if baseline else None
         rules = [('gain', C), ('ratio', None)] if C is not None else [('ratio', None)]
 
-        def eligible(ref_samples, base):
-            """The positions a reference mean over ref_samples is read on: its dip above their floor (and the
-            baseline's)."""
-            A = mean(ref_samples)
-            keep = np.isfinite(A) & (A > np.mean([floor[s] for s in ref_samples]))
+        def eligible_on(A, low, base):
+            """The positions a reference dip A is read on: above its floor (and the baseline's)."""
+            keep = np.isfinite(A) & (A > low)
             if base is not None:
                 keep &= np.isfinite(base) & (A > base)
             return A, keep
+
+        def eligible(ref_samples, base):
+            """eligible_on for the mean over ref_samples, against their mean floor."""
+            return eligible_on(mean(ref_samples), np.mean([floor[s] for s in ref_samples]), base)
 
         for rule, base in rules:
             A, keep = eligible(others, base)
@@ -164,6 +169,9 @@ def recovery(tracks, groups, reference, baseline, flank, floor, cuts, side='lowe
             for j in (others if len(others) > 1 else []):
                 Aj, kj = eligible([o for o in others if o != j], base)
                 self_rep.append(under(frac(dip[j], Aj, kj)))
+            if len(others) == 1:        # two reference samples: the other against the calling one
+                Aa, ka = eligible_on(local_depth(tracks[a], pos, flank, side)[joint], floor[a], base)
+                self_rep.append(under(frac(dip[others[0]], Aa, ka)))
             for c in conds:
                 bs = [s for s in measured if groups[s] == c]
                 row = acc.setdefault((c, rule), {'n': [], 'cond': [], 'rep': [], 'self': [], 'blocks': []})
@@ -182,14 +190,13 @@ def recovery(tracks, groups, reference, baseline, flank, floor, cuts, side='lowe
              'flank_rule': side,
              'role': ('beside' if rule != ('gain' if baseline else 'ratio') else 'main' if side == 'lower' else 'flank'),
              'n_callers': len(v['n']),
-             'n_positions': float(np.mean(v['n']))}
+             'n_positions': float(np.mean(v['n'])),
+             'reference_floor_on': 'held_out' if len(callers) > 2 else 'selecting'}
         for key, name in (('cond', ''), ('rep', '_replicate'), ('self', '_reference_replicate')):
-            m = np.nanmean(v[key], axis=0) if v[key] else [np.nan] * 3
-            for cut, x in zip(CUTS, m):
-                r[f'share_under_{cut}{name}'] = float(x)
-        r['share_not_recovered'] = r['share_under_third']
-        r['share_partly_recovered'] = r['share_under_two_thirds'] - r['share_under_third']
-        r['share_recovered'] = 1 - r['share_under_two_thirds']
+            m = np.nanmean(v[key], axis=0) if v[key] else [np.nan] * 4
+            for part, x in zip(SPLIT, m):
+                r[f'share_{part}{name}'] = float(x)
+            r[f'share_under_half{name}'] = float(m[3])
         for name, ci in split_intervals(v['blocks']).items():
             r[f'{name}_block_low'], r[f'{name}_block_high'] = (np.nan if x is None else x for x in (ci['low'], ci['high']))
         out.append(r)

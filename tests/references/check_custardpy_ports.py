@@ -2,7 +2,8 @@
 custardpy.InsulationScore (calceach, MultiInsulationScore), drf in small row blocks with masked bins against
 custardpy.DirectionalRelativeFreq on the whole matrix (stored counts, balanced, and Juicer VC_SQRT from the carried
 VC column; on one and on two processes), compartment_quartile_classes against classifyCompartment.py,
-and boundary_clustering's script majority and labels."""
+and boundary_clustering's script majority and labels, and the script itself run from bedGraph tracks on several
+samples."""
 import runpy
 import sys
 from pathlib import Path
@@ -217,4 +218,50 @@ one = job(root / 'bc1', 'boundary_clustering.py', {'tracks': [tracks[0], tr('C',
 ob = result_table(one, 'boundaries')
 assert ob.custardpy_status.isna().all() and ob.ward_cluster.notna().all(), ob
 assert np.isnan(result_table(one, 'summary').n_Gain.iloc[0])
+
+# boundary_clustering against the script itself (custardpy_clustering_boundary), read from bedGraph tracks, on a
+# reference and four other samples over two chromosomes: the boundaries the mean filter keeps, each sample's mean score,
+# the labels and the Ward clusters
+import subprocess
+NB, SAMPLES = 400, ['R', 'A', 'B', 'C', 'D']
+g = np.random.default_rng(11)
+base = {c: 1.2 * g.random(NB) for c in ('chr1', 'chr2')}
+shift = {s: {c: g.normal(0, 0.12, NB) + (0 if s == 'R' else g.choice([-0.3, 0, 0.3], NB)) for c in base}
+         for s in SAMPLES}
+script_in, ours_in = [], []
+for s in SAMPLES:
+    folder = root / 'script' / s / 'InsulationScore' / 'SCALE' / str(BIN)
+    folder.mkdir(parents=True)
+    rows = []
+    for c in base:
+        score = base[c] + shift[s][c]
+        st = np.arange(NB) * BIN
+        pd.DataFrame({'c': c, 's': st, 'e': st + BIN, 'v': score}).to_csv(
+            folder / f'Insulationscore.{c}.500k.{BIN}.bedGraph', sep='\t', header=False, index=False)
+        rows.append(pd.DataFrame({'chrom': c, 'start': st, 'end': st + BIN, 'insulation_score': score,
+                                  'distance_bp': 500_000}))
+    pd.concat(rows).to_csv(root / f'multi-{s}.track.tsv', sep='\t', index=False)
+    script_in.append(f'{root / "script" / s}:{s}')
+    ours_in.append({'label': s, 'path': str(root / f'multi-{s}.track.tsv'), 'group': s})
+bed = pd.DataFrame([(c, k * 30 * BIN, k * 30 * BIN + 2 * BIN) for c in base for k in range(1, 13)])
+bed.to_csv(root / 'multi.bed', sep='\t', header=False, index=False)
+pd.DataFrame([('chr1', NB * BIN), ('chr2', NB * BIN)]).to_csv(root / 'genome.txt', sep='\t', header=False, index=False)
+subprocess.run(['custardpy_clustering_boundary', *script_in, '--boundary', str(root / 'multi.bed'), '--gt',
+                str(root / 'genome.txt'), '-r', str(BIN), '--ncluster', '3', '--odir', str(root / 'script-out')],
+               check=True, capture_output=True, env={**__import__('os').environ, 'MPLCONFIGDIR': str(root / 'mpl')})
+script = pd.read_csv(root / 'script-out' / 'Annotated_boundaries.tsv', sep='\t').set_index(['chromosome', 'start'])
+mres = job(root / 'bc-multi', 'boundary_clustering.py', {'tracks': ours_in, 'boundaries': str(root / 'multi.bed')},
+           parameters('boundary_clustering', reference_sample='R', n_clusters=3))
+ours = result_table(mres, 'boundaries').set_index(['chrom', 'start'])
+assert sorted(ours.index) == sorted(script.index) and len(ours) < len(bed), (len(ours), len(script), len(bed))
+assert (ours.custardpy_status == script.status.reindex(ours.index)).all(), pd.concat([ours.custardpy_status, script.status], axis=1)
+assert ours.custardpy_status.nunique() >= 3, ours.custardpy_status.value_counts()        # the labels are exercised
+sc = result_table(mres, 'scores').assign(start=lambda x: x.boundary.str.split(':').str[1].str.split('-').str[0].astype(int),
+                                         chrom=lambda x: x.boundary.str.split(':').str[0])
+for s in SAMPLES:
+    mine = sc[sc['sample'].eq(s)].set_index(['chrom', 'start']).score.reindex(ours.index)
+    np.testing.assert_allclose(mine.to_numpy(), script[s].reindex(ours.index).to_numpy(), rtol=1e-12)
+# the same partition into Ward clusters (cluster numbers may be named otherwise)
+pairs = pd.concat([ours.ward_cluster, script.cluster_labels.reindex(ours.index)], axis=1).drop_duplicates()
+assert len(pairs) == ours.ward_cluster.nunique() == pairs.cluster_labels.nunique(), pairs
 print('ok')

@@ -63,6 +63,18 @@
     calls: {A1: '@data/boundary_callers/work/jobs/dihmm_domains/A1-0000/out/domains.tsv', A2: '@data/boundary_callers/work/jobs/dihmm_domains/A2-0000/out/domains.tsv',
       B1: '@data/boundary_callers/work/jobs/dihmm_domains/B1-0000/out/domains.tsv', B2: '@data/boundary_callers/work/jobs/dihmm_domains/B2-0000/out/domains.tsv'}
   reference: references/check_boundary_callers.py
+- id: boundary_callers/alias
+  measure: boundary_consensus_retention
+  params: {window: 3000, null_draws: 20, caller_name: mine}
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_callers/A1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/A2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/B2.tsv'}
+    calls: {A1: '@data/boundary_callers/alias-calls/A1.tsv', A2: '@data/boundary_callers/alias-calls/A2.tsv',
+      B1: '@data/boundary_callers/alias-calls/B1.tsv', B2: '@data/boundary_callers/alias-calls/B2.tsv'}
+  reference: references/check_boundary_callers.py
 - id: boundary_callers/ret
   measure: boundary_retention
   params: {null_draws: 10, window: 3000}
@@ -429,6 +441,18 @@
     - {label: A, path: '@data/custardpy_ports/A.track.tsv', group: A}
     - {label: B, path: '@data/custardpy_ports/B.track.tsv', group: B}
     boundaries: '@data/custardpy_ports/b.bed'
+  reference: references/check_custardpy_ports.py
+- id: custardpy_ports/bc-multi
+  measure: boundary_clustering
+  params: {reference_sample: R, n_clusters: 3}
+  inputs:
+    tracks:
+    - {label: R, path: '@data/custardpy_ports/multi-R.track.tsv', group: R}
+    - {label: A, path: '@data/custardpy_ports/multi-A.track.tsv', group: A}
+    - {label: B, path: '@data/custardpy_ports/multi-B.track.tsv', group: B}
+    - {label: C, path: '@data/custardpy_ports/multi-C.track.tsv', group: C}
+    - {label: D, path: '@data/custardpy_ports/multi-D.track.tsv', group: D}
+    boundaries: '@data/custardpy_ports/multi.bed'
   reference: references/check_custardpy_ports.py
 - id: custardpy_ports/bc1
   measure: boundary_clustering
@@ -1961,6 +1985,16 @@
     - {label: R1, group: R, path: '@data/boundary_readings/R1.tsv'}
     - {label: C1, group: C, path: '@data/boundary_readings/C1.tsv'}
     - {label: C2, group: C, path: '@data/boundary_readings/C2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_readings/RB1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_readings/RB2.tsv'}
+  reference: references/check_boundary_readings.py
+- id: boundary_readings/recovery-two
+  measure: boundary_insulation_change
+  params: {window: 3000, reference_condition: R}
+  inputs:
+    tracks:
+    - {label: Ra, group: R, path: '@data/boundary_readings/Ra.tsv'}
+    - {label: Rb, group: R, path: '@data/boundary_readings/Rb.tsv'}
     - {label: B1, group: B, path: '@data/boundary_readings/RB1.tsv'}
     - {label: B2, group: B, path: '@data/boundary_readings/RB2.tsv'}
   reference: references/check_boundary_readings.py
