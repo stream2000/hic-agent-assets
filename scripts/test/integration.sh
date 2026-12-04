@@ -3,13 +3,15 @@
 #
 #   scripts/test/integration.sh <images> <core checkout> [pytest options]
 #
-#   tests/test_cases.py    one test per row of tests/cases.yaml: a recipe on a small input against its archived outputs
+#   tests/test_cases.py    the rows of tests/cases.yaml (a recipe on a small input against its archived outputs), one
+#                          container per group of rows, each row judged on its own
 #   tests/test_scripts.py  the scripts of tests/scripts/ (checks not yet rows), one container each
 #   tests/test_definitions.py  the definition files (keywords, parameter guidance, decision fields, columns), on the host
 #
-# A change runs the tests of what it touched, by name: -k 'decay or e1_inputs'. The whole set is the integration test,
-# run before a real evaluation run is launched and before a release. --record -k <row id> writes a row's outputs as its
-# expected files (after comparing them with the standard tool; tests/cases.yaml says how to add a row).
+# A change runs the tests of what it touched, by name: -k 'decay or e1_inputs' (groups and scripts), --row <id> (rows).
+# The whole set is the integration test, run before a real evaluation run is launched and before a release.
+# --record --row <id> writes a row's outputs as its expected files (after comparing them with the standard tool;
+# tests/cases.yaml says how to add a row).
 # Needs the HiCAgent Conda environment (pytest, pytest-xdist, PyYAML) and apptainer. The tests run side by side: up to
 # half the host's threads (TESTS_JOBS sets the number). Scratch: pytest's --basetemp under $TMPDIR (labrun sets it).
 set -euo pipefail
