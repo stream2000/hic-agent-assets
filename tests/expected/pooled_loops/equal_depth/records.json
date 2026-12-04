@@ -1,5 +1,15 @@
 {
- "gates": [],
+ "gates": [
+  {
+   "items": [
+    ""
+   ],
+   "kind": "validity",
+   "n": 1,
+   "object": "samples",
+   "of": 1
+  }
+ ],
  "readings": [
   {
    "base": "",

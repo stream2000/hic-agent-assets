@@ -17,7 +17,10 @@ dots shared with WT and one its own). References:
 - equal_depth: the WT members drawn by the share KO cis / WT cis (the target), KO1 not drawn (its job is its
   full_depth job); the drawn contacts within five binomial standard deviations of the target; the WT pooled map holds
   exactly the drawn contacts, balanced as above; its calls cooltools dots on it; selected_on '<member>~<share>';
-- a 25 kb map: cooltools dots with clustering_radius 25 kb (one bin)."""
+- a 25 kb map: cooltools dots with clustering_radius 25 kb (one bin);
+- two layers (hicrun hands loop_calls each layer's calls as layers): the 10 kb calls of WT1 and the 25 kb calls of
+  the 25 kb map united by hand: every 10 kb call is kept; a 25 kb call is kept unless both ends of both its anchors lie
+  within 35 kb (10 + 25 kb, the sum of the anchor widths) of a 10 kb call's, which then names both layers."""
 import sys
 from pathlib import Path
 
@@ -134,7 +137,11 @@ assert all(w['caller'] == 'hiccups' for w in spec['loop_calls']['cost']['gpu']['
 assert spec['loop_calls']['pools'] == 'pool' and spec['loop_calls']['parameters']['pool']['default'] == 'none'
 assert spec['loop_calls']['inputs_when'] == {'hic': {'caller': 'hiccups'}}
 made = spec['reference_loops']['made_by']['calls']
-assert made == {'measure': 'loop_calls', 'params': ['pool', 'caller', 'resolution']}, made
+assert made == {'measure': 'loop_calls', 'params': ['pool', 'caller', 'resolution', 'dots_resolutions']}, made
+layers = spec['loop_calls']['made_by']['layers']      # dots at 10 and 25 kb, each layer its own loop_calls call
+assert layers == {'measure': 'loop_calls', 'when': {'caller': 'dots'}, 'each': {'resolution': 'dots_resolutions'},
+                  'params': 'all'}, layers
+assert spec['loop_calls']['parameters']['dots_resolutions']['default'] == [10_000, 25_000]
 assert set(spec['reference_loops']['inputs']) == {'calls', 'domains'} and 'gpu' not in spec['reference_loops']['cost']
 assert spec['reference_loops']['parameters']['pool']['choices'] == ['full_depth', 'equal_depth']
 for k in made['params']:     # the parameters handed on take loop_calls' values
@@ -205,3 +212,18 @@ assert res['facts']['dots_parameters']['clustering_radius'] == 25_000, res['fact
 got = coords(pd.read_csv(res['tables']['loops'], sep='\t'))
 assert got == dots(wide, 25_000), (got, dots(wide, 25_000))
 print('25 kb: clustering radius 25 kb,', len(got), 'calls as cooltools dots with it')
+
+# two layers: the 10 kb calls kept, a 25 kb call joined to a 10 kb call matching it at all four ends within 35 kb
+ten = job(root / 'ten', 'loop_calls.py', {'map': wt1}, P)
+ten_calls, wide_calls = (pd.read_csv(r['tables']['loops'], sep='\t') for r in (ten, res))
+res2 = job(root / 'layers', 'loop_calls.py', {'map': wt1, 'layers': {'10000': ten['tables']['loops'],
+                                                                     '25000': res['tables']['loops']}}, P)
+got = pd.read_csv(res2['tables']['loops'], sep='\t')
+near = lambda a, b: all(abs(a[k] - b[k]) <= 35_000 for k in ('start1', 'end1', 'start2', 'end2'))
+joined = {i for i, w in wide_calls.iterrows() if any(near(w, t) for _, t in ten_calls.iterrows())}
+want = coords(ten_calls) | coords(wide_calls.drop(index=list(joined)))
+assert coords(got) == want, (coords(got), want)
+both = got.loc[got.layers.astype(str).eq('10000,25000')]
+assert (len(both) > 0) == bool(joined) and len(both) <= len(joined), (both, joined)
+assert {int(k): v for k, v in res2['facts']['layers'].items()} == {10_000: len(ten_calls), 25_000: len(wide_calls)}
+print('two layers:', len(ten_calls), 'at 10 kb,', len(wide_calls), 'at 25 kb,', len(joined), 'joined,', len(got), 'loops')

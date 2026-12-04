@@ -45,6 +45,7 @@ warnings.filterwarnings('ignore', category=FutureWarning)
 import _hic
 import _hiccups
 from _hic import balanced_total, name_map, select_chroms, weight_factors
+from _selection import join
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
 LINEAGE = ['primary_loop_id', 'primary_start2', 'primary_end2', 'distance_bp', 'target_rank']
@@ -951,6 +952,28 @@ def seed_clusters(loops, support, tolerance_bp=None):
     return seed
 
 
+def union(lists, tolerance_bp=None):
+    """One loop per seed over the given (caller, calls) pairs (seed_clusters): the seed's coordinates, the callers of
+    its members (samples, first appearance order; n_sets their number) and the maps they were selected on
+    (selected_on); the rows in the order of their seeds' first appearance. reference_loops unites its lists with it,
+    loop_calls the dots layers of one map."""
+    parts = [f[BEDPE + ['selected_on']].assign(_caller=caller) for caller, f in lists if len(f)]
+    if not parts:
+        return pd.DataFrame(columns=BEDPE + ['n_sets', 'samples', 'selected_on'])
+    rows = pd.concat(parts, ignore_index=True)
+    distinct = rows.groupby(BEDPE, sort=False)
+    coords = distinct['_caller'].agg(list).rename('callers').reset_index()
+    coords['selected'] = distinct['selected_on'].agg(list).to_numpy()
+    coords['seed'] = seed_clusters(coords, coords.callers.map(lambda c: len(set(c))).to_numpy(), tolerance_bp)
+    grouped = coords.groupby('seed', sort=False)
+    callers = grouped.callers.agg(lambda s: list(dict.fromkeys(c for x in s for c in x)))
+    out = coords.loc[callers.index, BEDPE].reset_index(drop=True)
+    out['n_sets'] = [len(c) for c in callers]
+    out['samples'] = [','.join(c) for c in callers]
+    out['selected_on'] = [join(*(v for x in s for v in x)) for s in grouped.selected.agg(list).loc[callers.index]]
+    return out
+
+
 def matched_mask(reference, query, tolerance_bp=None):
     """Per loop of reference: some loop of query matches it (loop_pairs)."""
     if not len(reference) or not len(query):
@@ -976,6 +999,11 @@ def read_calls(path):
 
 # cooltools 0.7.0 dots builds its default kernels for 4-28 kb bins only (api.dotfinder.recommend_kernels)
 DOTS_BINS = (4_000, 28_000)
+# the way out when dots cannot see a map's loops (the layer refusal, and loop_calls' few-calls problem)
+SHORT_LOOPS = ('dots calls no loop whose anchors are closer than (2w+2) bins, w the kernel half-width cooltools picks '
+               'for the bin size (120 kb at 10 kb, 200 kb at 25 kb): on a map whose loops are shorter than that (loops '
+               'of a few kb, as in yeast Micro-C) it calls almost none; give caller=hiccups with hiccups_resolutions '
+               'at the map\'s fine layers and resolution= the finest of them.')
 
 DOTS_COLUMNS = ['count', 'la_exp.donut.value', 'la_exp.vertical.value', 'la_exp.horizontal.value',
                 'la_exp.lowleft.value', 'la_exp.donut.qval', 'la_exp.vertical.qval', 'la_exp.horizontal.qval',
@@ -1061,9 +1089,9 @@ def check_layer(p, binsize, hic=None):
             "published list)")
     if p['caller'] == 'dots' and not DOTS_BINS[0] <= int(binsize) <= DOTS_BINS[1]:
         raise ValueError(f'caller dots calls maps of {DOTS_BINS[0] // 1000}-{DOTS_BINS[1] // 1000} kb bins (cooltools '
-                         f'0.7.0 builds its kernels for those only); the map is at {binsize} bp. Give resolution= a '
-                         f'layer of {DOTS_BINS[0] // 1000}-{DOTS_BINS[1] // 1000} kb when the samples have one, '
-                         'caller=hiccups with resolution=5000 when they have 5 kb, or ' + ways)
+                         f'0.7.0 builds its kernels for those only); the map is at {binsize} bp. Give dots_resolutions= '
+                         f'layers of {DOTS_BINS[0] // 1000}-{DOTS_BINS[1] // 1000} kb when the samples have them; '
+                         f'{SHORT_LOOPS} Or ' + ways)
     if p['caller'] == 'hiccups' and not hic and int(binsize) != min(int(r) for r in p['hiccups_resolutions']):
         res = min(int(r) for r in p['hiccups_resolutions'])
         raise ValueError(f'caller hiccups on a cooler reads the raw counts of the {res} bp layer (the finest of '

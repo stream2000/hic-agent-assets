@@ -3,8 +3,10 @@
 Inputs: map (a cooler URI; for caller dots (default) the calling layer, for caller hiccups the finest layer whose raw counts
 Juicer pre reads); hic (optional, caller hiccups only: the sample's own .hic, bound by hicrun from the registry also
 beside a cooler, or given as {sample: .hic}: HiCCUPS then reads it and its stored vector); maps (pool full_depth or
-equal_depth: one condition's maps, [{label, path, group}], bound by hicrun in place of map, one job per condition).
-Params: pool, caller, resolution, hiccups_resolutions, normalization, chroms, weight, view, lambda_bin_fdr,
+equal_depth: one condition's maps, [{label, path, group}], bound by hicrun in place of map, one job per condition);
+layers (caller dots with two or more dots_resolutions: {resolution: loops.tsv}, this sample's or condition's calls at
+each layer, made by hicrun as loop_calls at that layer alone).
+Params: pool, caller, resolution, dots_resolutions, hiccups_resolutions, normalization, chroms, weight, view, lambda_bin_fdr,
 max_loci_separation, clustering_radius, n_lambda_bins, max_nans_tolerated; draw_cis (set by hicrun with pool
 equal_depth on a condition deeper than the shallowest: the cis contacts its members are drawn to together).
 
@@ -13,7 +15,9 @@ unsmoothed per-chromosome expected; hiccups: Juicer Tools 1.22.01 HiCCUPS, merge
 when the job has a CUDA device. A layer the caller cannot call is refused before anything is computed (_loops
 check_layer). With maps, the members are summed into one map (_hic.pool_maps, balanced again as they were), first drawn
 binomially to draw_cis when set, and that map is called; the loops' selected_on is then the members (<label>~<share>
-when drawn). A registered loop list is not read here: it goes to the measure that reads loops (reference_loops calls=,
+when drawn). With layers, nothing is called here: the layers' calls are united by the seed rule (_loops.union: the
+finest first, near calls within the sum of the anchor widths; HiCCUPS merges its layers the same way), each loop
+written with its seed's columns and the layers that called it (layers). A registered loop list is not read here: it goes to the measure that reads loops (reference_loops calls=,
 loop_strength loops=). Calls are intrachromosomal; identical BEDPE coordinates count once. Outputs: loops.tsv (one row
 per loop: feature_id, BEDPE, length_bp, resolution_bp, the caller's own columns; selected_on with maps, else written by
 hicrun where the table is handed on: label_column), summary.tsv (one row: n_loops and the length statistics),
@@ -21,7 +25,8 @@ resolution.tsv (the resolution mix of the calls)."""
 from pathlib import Path
 
 from _hic import Timer, balanced_total, pool_maps, read_job, select_chroms, write_result
-from _loops import call_map, check_layer, chroms_of, feature_ids, length_stats, loop_length, resolution_mix
+from _loops import (BEDPE, call_map, check_layer, chroms_of, feature_ids, length_stats, loop_length, read_calls,
+                    resolution_mix, union)
 from _selection import join
 
 import cooler
@@ -60,16 +65,38 @@ def pooled_map(job, p, members, out):
     return uri, pool, notes
 
 
+def united(layers):
+    """(loops, facts, notes) of the layers' calls united by the seed rule, each loop with its seed's columns."""
+    calls = {int(r): read_calls(path) for r, path in sorted(layers.items(), key=lambda x: int(x[0]))}
+    kept = {r: t.assign(selected_on=t.get('selected_on', '')) for r, t in calls.items()}
+    seeds = union([(str(r), t) for r, t in kept.items()])
+    rows = pd.concat([t.drop(columns=['feature_id', 'length_bp', 'resolution_bp'], errors='ignore')
+                      for t in calls.values()], ignore_index=True).drop_duplicates(BEDPE)
+    loops = seeds[BEDPE].merge(rows, on=BEDPE, how='left')
+    loops['layers'] = seeds.samples.to_numpy()
+    n = {r: int(len(t)) for r, t in calls.items()}
+    facts = {'caller': 'cooltools dots', 'layers': n, 'united': 'seed rule (_loops.union): the finest call first takes '
+             'the calls of the other layers within the sum of the anchor widths'}
+    note = (', '.join(f'{r // 1000:g} kb {k:,}' for r, k in n.items()) + f' calls united into {len(loops):,} loops ('
+            + ', '.join(f'{(loops.layers == str(r)).sum():,} at {r // 1000:g} kb alone' for r in n) + ')')
+    return loops, facts, [note]
+
+
 def main():
     job, out = read_job()
     p = dict(job['params'])
     timer = Timer()
-    members = job['inputs'].get('maps')
-    uri, pool, notes = pooled_map(job, p, members, out) if members else (job['inputs']['map'], None, [])
-    chroms = chroms_of(cooler.Cooler(uri), p['chroms'])
-    with open(out / 'tool.log', 'w') as log:
-        loops, facts, more = call_map(job, p, uri, chroms, Path(job['tmp']), log, hic=job['inputs'].get('hic') or None)
-    notes += more
+    members, layers, pool = job['inputs'].get('maps'), job['inputs'].get('layers'), None
+    if layers:
+        loops, facts, notes = united(layers)
+        chroms = sorted(set(loops.chrom1.astype(str)))
+        open(out / 'tool.log', 'w').close()
+    else:
+        uri, pool, notes = pooled_map(job, p, members, out) if members else (job['inputs']['map'], None, [])
+        chroms = chroms_of(cooler.Cooler(uri), p['chroms'])
+        with open(out / 'tool.log', 'w') as log:
+            loops, facts, more = call_map(job, p, uri, chroms, Path(job['tmp']), log, hic=job['inputs'].get('hic') or None)
+        notes += more
     loops.insert(6, 'feature_id', feature_ids(loops))
     loops.insert(7, 'length_bp', loop_length(loops) if len(loops) else [])
     loops.insert(8, 'resolution_bp', (loops.end1 - loops.start1).to_numpy(int) if len(loops) else [])

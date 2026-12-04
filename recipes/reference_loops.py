@@ -29,7 +29,7 @@ import pandas as pd
 from _hic import Timer, read_job, write_result
 from _domains import corner_pairs
 from _loops import (BEDPE, feature_ids, loop_inputs, loop_length, match_choice, match_options, match_text,
-                    matched_mask, read_calls, seed_clusters)
+                    matched_mask, read_calls, union)
 from _selection import DRAW, LOW, UNKNOWN, join, parse
 
 
@@ -73,27 +73,6 @@ def read_lists(spec):
         high = [x for x, way in parse(one)[0] if way == 'high']
         lists.append((label + (' (pooled)' if len(high) > 1 else ' (drawn)' if DRAW in one else ''), group, f))
     return lists
-
-
-def union(lists, tolerance_bp=None):
-    """One loop per seed over the given (caller, calls) pairs (seed_clusters): the seed's coordinates, the callers of
-    its members (samples, first appearance order; n_sets their number) and the maps they were selected on
-    (selected_on); the rows in the order of their seeds' first appearance."""
-    parts = [f[BEDPE + ['selected_on']].assign(_caller=caller) for caller, f in lists if len(f)]
-    if not parts:
-        return pd.DataFrame(columns=BEDPE + ['n_sets', 'samples', 'selected_on'])
-    rows = pd.concat(parts, ignore_index=True)
-    distinct = rows.groupby(BEDPE, sort=False)
-    coords = distinct['_caller'].agg(list).rename('callers').reset_index()
-    coords['selected'] = distinct['selected_on'].agg(list).to_numpy()
-    coords['seed'] = seed_clusters(coords, coords.callers.map(lambda c: len(set(c))).to_numpy(), tolerance_bp)
-    grouped = coords.groupby('seed', sort=False)
-    callers = grouped.callers.agg(lambda s: list(dict.fromkeys(c for x in s for c in x)))
-    out = coords.loc[callers.index, BEDPE].reset_index(drop=True)
-    out['n_sets'] = [len(c) for c in callers]
-    out['samples'] = [','.join(c) for c in callers]
-    out['selected_on'] = [join(*(v for x in s for v in x)) for s in grouped.selected.agg(list).loc[callers.index]]
-    return out
 
 
 def main():

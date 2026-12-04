@@ -28,7 +28,7 @@
   "selected_on": "WT1;WT2"
  },
  "resolution": 10000,
- "seconds": 4.26,
+ "seconds": 2.7,
  "tool": "cooltools 0.7.0 dots",
  "view": "chrom",
  "weight": "weight"
