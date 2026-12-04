@@ -36,6 +36,19 @@ assert np.isclose(ba.median_difference, 0.25 - 1.0) and np.isclose(ba.median_dif
 assert ba.between_stable == 1 and ab.between_stable == 0, t[['between_stable']]
 assert r['facts']['stable_medians'] == {'A-to-A': {'median': -0.5, 'genes': 3}, 'B-to-B': {'median': 1.0, 'genes': 3}}
 assert any('B-to-A' in n and 'not established' in n for n in r['notes']), r['notes']
+assert r['facts']['genes_naming_several_value_rows'] == r['facts']['genes_naming_no_value_row'] == 0
+assert not any('rows of the values table' in n for n in r['notes']), r['notes']
+# A values table with g1 on two rows and without g9: g1 names several rows, g9 none; neither has a value, and the two
+# are counted apart (g0 keeps its value).
+values = pd.read_csv(root / 'values.tsv', sep='\t')
+pd.concat([values[values.gene_id != 'g9'], values[values.gene_id == 'g1']]).to_csv(root / 'values_repeated.tsv',
+                                                                                   sep='\t', index=False)
+r = job(root / 'switch_repeated', 'gene_classes.py', {'tracks': tracks, 'genes': str(root / 'genes.bed'),
+                                                      'values': str(root / 'values_repeated.tsv')}, p)
+assert (r['facts']['genes_naming_several_value_rows'], r['facts']['genes_naming_no_value_row']) == (1, 1), r['facts']
+assert r['facts']['genes_with_value'] == 8, r['facts']
+per_gene = pd.read_csv(r['tables']['gene_classes'], sep='\t').set_index('gene_id').value
+assert per_gene[['g1', 'g9']].isna().all() and per_gene['g0'] == -0.5, per_gene
 # One RNA library gives separate gene and bin spatial readings. Gene-free bins contribute zero to the fixed bin sums.
 layout = pd.DataFrame([(f'chr{c}', i * W, (i + 1) * W, 1 if i < 5 else -1)
                        for c in range(1, 4) for i in range(10)], columns=['chrom', 'start', 'end', 'E1'])

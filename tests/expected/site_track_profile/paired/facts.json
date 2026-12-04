@@ -3,6 +3,7 @@
  "bootstrap_blocks": "chromosomes",
  "column": "value",
  "flank": 5000,
+ "flank_bp": 5000,
  "grid": "the track bin holding the reference point and whole bins beside it",
  "missing": "skip",
  "mode": "reference_point",
@@ -11,7 +12,7 @@
  },
  "permutation": "circular shift of every site set along each chromosome (bp, wrapping)",
  "permutations": 1000,
- "seconds": 1.87,
+ "seconds": 1.68,
  "seed": 0,
  "sets": [
   "A",

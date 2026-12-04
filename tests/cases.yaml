@@ -900,6 +900,17 @@
     - {label: KO2, group: KO, path: '@data/site_track_profile/KO2.tsv', pair_with: WT2}
     sites: {A: '@data/site_track_profile/A.bed', B: '@data/site_track_profile/B.bed'}
   reference: references/check_site_track_profile.py
+- id: site_track_profile/flank-off-grid
+  measure: site_track_profile
+  params: {flank: 4500, grid: track_bins, reference_condition: WT, compare_to: B, column: value}
+  inputs:
+    tracks:
+    - {label: WT1, group: WT, path: '@data/site_track_profile/WT1.tsv', pair_with: ''}
+    - {label: WT2, group: WT, path: '@data/site_track_profile/WT2.tsv', pair_with: ''}
+    - {label: KO1, group: KO, path: '@data/site_track_profile/KO1.tsv', pair_with: WT1}
+    - {label: KO2, group: KO, path: '@data/site_track_profile/KO2.tsv', pair_with: WT2}
+    sites: {A: '@data/site_track_profile/A.bed', B: '@data/site_track_profile/B.bed'}
+  reference: references/check_site_track_profile.py
 - id: site_track_profile/pool-bad
   recipe: site_track_profile.py
   image: custardpy-3.6.1
@@ -1205,22 +1216,34 @@
   measure: genes_near_boundaries
   params: {seed: 5, n_permutations: 40, max_distance: 60000, step: 20000}
   inputs:
-    boundary_sets: {test: '@data/genes_near_boundaries/test.bed', other: '@data/genes_near_boundaries/other.bed'}
+    boundary_sets: {moved: '@data/genes_near_boundaries/moved.bed', test: '@data/genes_near_boundaries/test.bed', other: '@data/genes_near_boundaries/other.bed'}
     background_boundaries: '@data/genes_near_boundaries/back.bed'
     genes: '@data/genes_near_boundaries/genes.bed'
     test_genes: '@data/genes_near_boundaries/degs.bed'
   reference: references/check_genes_near_boundaries.py
-- id: genes_near_boundaries/tss-bed
+- id: genes_near_boundaries/ids-left
   measure: genes_near_boundaries
-  params: {max_distance: 60000, step: 20000, n_permutations: 40, seed: 5, gene_point: tss}
+  params: {seed: 5, n_permutations: 40, max_distance: 60000, step: 20000}
   inputs: {boundaries: '@data/genes_near_boundaries/test.bed', background_boundaries: '@data/genes_near_boundaries/back.bed',
-    genes: '@data/genes_near_boundaries/genes.bed', test_genes: '@data/genes_near_boundaries/degs.bed'}
+    genes: '@data/genes_near_boundaries/genes.bed', test_genes: '@data/genes_near_boundaries/ids_left.txt'}
   reference: references/check_genes_near_boundaries.py
-- id: genes_near_boundaries/tss-ids
+- id: genes_near_boundaries/intervals
   measure: genes_near_boundaries
-  params: {max_distance: 60000, step: 20000, n_permutations: 40, seed: 5, gene_point: tss}
+  params: {seed: 5, n_permutations: 40, max_distance: 60000, step: 20000}
   inputs: {boundaries: '@data/genes_near_boundaries/test.bed', background_boundaries: '@data/genes_near_boundaries/back.bed',
-    genes: '@data/genes_near_boundaries/genes.bed', test_genes: '@data/genes_near_boundaries/ids.txt'}
+    genes: '@data/genes_near_boundaries/genes.bed', test_genes: '@data/genes_near_boundaries/intervals.bed'}
+  reference: references/check_genes_near_boundaries.py
+- id: genes_near_boundaries/mixed
+  measure: genes_near_boundaries
+  params: {seed: 5, n_permutations: 40, max_distance: 60000, step: 20000}
+  inputs: {boundaries: '@data/genes_near_boundaries/test.bed', background_boundaries: '@data/genes_near_boundaries/back.bed',
+    genes: '@data/genes_near_boundaries/genes.bed', test_genes: '@data/genes_near_boundaries/mixed.bed'}
+  reference: references/check_genes_near_boundaries.py
+- id: genes_near_boundaries/versioned
+  measure: genes_near_boundaries
+  params: {seed: 5, n_permutations: 40, max_distance: 60000, step: 20000}
+  inputs: {boundaries: '@data/genes_near_boundaries/test.bed', background_boundaries: '@data/genes_near_boundaries/back.bed',
+    genes: '@data/genes_near_boundaries/genes_versioned.bed', test_genes: '@data/genes_near_boundaries/ids.txt'}
   reference: references/check_genes_near_boundaries.py
 
 # interval_class_contacts: references/check_interval_class_contacts.py
