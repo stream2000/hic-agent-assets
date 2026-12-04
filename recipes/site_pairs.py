@@ -44,7 +44,8 @@ Steps (the pileup primitives are the loop family's, _loops.py):
    across domains (by_relation); with neighbour_ranks k, the same per neighbour rank 1..k and past k (by_rank); each
    with chromosome-block intervals of center_oe, of its over-control ratio and of center_over_donut
    (_stats.block_interval).
-Site sets (site_sets): sets_and_shared reads every set on its own pairs and the shared sites (present in every set) beside
+Site sets (site_sets): auto (the default) reads the shared set only without main_set (the Choices line gives every
+set's pairs), and with main_set as sets_and_shared over the two. sets_and_shared reads every set on its own pairs and the shared sites (present in every set) beside
 them; with main_set (a set's name, the caller's) only that set and the shared one, the named set the call's tables.
 Without main_set no set is the main one: the shared set holds the call's tables (the one set that does not hang on the
 order of the names), every set beside it. each: every set, no shared one (the cutoffs or sources of one condition's
@@ -86,7 +87,7 @@ MOTIFS = Path(__file__).resolve().parent / 'motifs'     # JASPAR matrices of the
 BUDGET = 2 * 1024 ** 3
 STORE = 4 * 1024 ** 3
 SCALED_TOTAL = 1e8      # scaled_contacts: every map scaled to 100 million balanced cis contacts (as loop_anchor_pair_contacts)
-COMBINE = ('sets_and_shared', 'each', 'shared', 'any')
+COMBINE = ('auto', 'sets_and_shared', 'each', 'shared', 'any')
 SHARED = 'shared'        # the name of the shared set read beside the sets
 
 
@@ -454,6 +455,19 @@ def sets_reading(by, names, controls, lead):
             f'{held} of the bins. ' + SETS_ASK.format(what='reading'))
 
 
+def set_pairs_choice(site_sets, clr, chroms, p, min_d, max_d):
+    """facts.choices.site_sets_combine when auto read the shared sites only: each set's pairs at min..max distance
+    (every orientation, before the motif class) beside the shared set's, and how to read the sets."""
+    pairs = {str(name): len(pairs_of(load_sites(path, clr, chroms, p, f'site set {name}')[0], min_d, max_d))
+             for name, path in site_sets.items()}
+    said = ', '.join(f'{k} {v:,}' for k, v in pairs.items())
+    return {'value': 'auto', 'chosen': {SHARED: 1}, 'of': 1, 'unit': 'call', 'pairs': pairs,
+            'means': f'no main_set: only the sites present in every set are read; each set\'s own pairs at '
+                     f'{min_d:,}-{max_d:,} bp, every orientation: {said}. site_sets_combine=sets_and_shared reads '
+                     'every set beside the shared one, each every set alone, main_set=<set> that set as the main row '
+                     'with the shared one beside it'}
+
+
 def one_set(ctx, sites, n_input, renamed, d, notes, facts):
     """Read one site set on every map (steps 2-8), writing its tables to d: (tables, facts, notes, said)."""
     job, p, maps, size, clr, chroms = (ctx[k] for k in ('job', 'p', 'maps', 'size', 'clr', 'chroms'))
@@ -776,11 +790,14 @@ def main():
     if bool(site_sets) == bool(sites_path):
         raise ValueError('give sites (one site table) or site_sets (named site tables combined by site_sets_combine), '
                          'one of them')
-    how = p.get('site_sets_combine') or 'sets_and_shared'
+    how = p.get('site_sets_combine') or 'auto'
     if how not in COMBINE:
         raise ValueError(f'site_sets_combine is one of {COMBINE}, got {how!r}')
     main_set = p.get('main_set')
     main_set = None if main_set in (None, '') else str(main_set)
+    auto = how == 'auto'
+    if auto:                # the shared sites only (cost); a main set with the shared sites beside it
+        how = 'sets_and_shared' if main_set is not None else 'shared'
     if how == 'sets_and_shared' and isinstance(site_sets, dict) and len(site_sets) == 1 and main_set is None:
         how = 'shared'          # one set: the shared sites are its own (merged), as shared reads it
     if main_set is not None and not (site_sets and how in ('sets_and_shared', 'each')):
@@ -868,6 +885,8 @@ def main():
         notes, facts = [], {}
         if site_sets:
             facts['site_sets'] = combined
+            if auto and isinstance(site_sets, dict) and len(site_sets) > 1:
+                facts['choices'] = {'site_sets_combine': set_pairs_choice(site_sets, clr, chroms, p, min_d, max_d)}
             notes.append(f'site_sets: {", ".join(f"{k} {v:,}" for k, v in combined["sets"].items())} sites; '
                          f'{combined["combine"]}: {combined["n_sites"]:,} sites'
                          + (' present in every set (half of either site overlapped in each other set)'

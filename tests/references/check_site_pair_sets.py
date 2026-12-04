@@ -320,7 +320,8 @@ for m in maps:
 # sets_and_shared without main_set: every set and the shared sites (set half: every site of it is in set one); the
 # shared set holds the tables, each set's are a call on it alone
 two_sets = {'one': str(root / 'one.bed'), 'half': str(root / 'half.bed')}
-nm = job(root / 'no-main', 'site_pairs.py', {'maps': maps, 'site_sets': two_sets}, parameters('site_pair_contacts', **base))
+nm = job(root / 'no-main', 'site_pairs.py', {'maps': maps, 'site_sets': two_sets},
+         parameters('site_pair_contacts', **base, site_sets_combine='sets_and_shared'))
 for k in ('summary', 'values', 'pairs'):     # the shared sites are set half's: the same pairs and readings
     assert same(nm['tables'][k], alone['half']['tables'][k]), k
 nm_sum = pd.read_csv(nm['tables']['summary'], sep='\t')
@@ -339,7 +340,16 @@ assert same(Path(nm['tables']['summary']).parent / 'sets' / 'one' / 'summary.tsv
 line = nm['facts']['on_these_data'][0]
 assert line.startswith('center_oe_over_shifted_control by site set (one / half / shared; the call\'s tables are of shared)'), line
 assert 'no main set' in nm['notes'][0], nm['notes']
-# with main_set: the named set holds the tables, only the shared one beside it, in either order of the sets
+# the default (auto) without main_set reads the shared sites only, as shared does, and gives each set's own pairs
+au = job(root / 'auto', 'site_pairs.py', {'maps': maps, 'site_sets': two_sets}, parameters('site_pair_contacts', **base))
+for k in ('summary', 'values', 'pairs'):
+    assert same(au['tables'][k], alone['half']['tables'][k]), k
+assert 'by_site_set' not in au['tables'] and au['facts']['site_sets']['combine'] == 'shared', au['facts']['site_sets']
+choice = au['facts']['choices']['site_sets_combine']
+want = {n: len(pd.read_csv(alone[n]['tables']['pairs'], sep='\t')) for n in ('one', 'half')}
+assert choice['chosen'] == {'shared': 1} and choice['pairs'] == want, (choice, want)
+assert all(f'{n} {v:,}' in choice['means'] for n, v in want.items()) and 'sets_and_shared' in choice['means'], choice
+# with main_set (the default auto reads it as sets_and_shared): the named set holds the tables, only the shared one beside it, in either order of the sets
 ms = [job(root / f'main-{i}', 'site_pairs.py', {'maps': maps, 'site_sets': sets},
           parameters('site_pair_contacts', **base, main_set='one'))
       for i, sets in enumerate((two_sets, dict(reversed(list(two_sets.items())))))]
