@@ -27,11 +27,11 @@
    "rows": []
   },
   {
-   "base": "",
+   "base": "change rows reading=vs_flanks",
    "basis": [
     "block interval 0.0233 to 0.0354"
    ],
-   "differs_by": "",
+   "differs_by": "background (none: the change at the sites themselves, or against the own flanks)",
    "name": "change rows reading=center",
    "other_sign": [],
    "role": "beside",

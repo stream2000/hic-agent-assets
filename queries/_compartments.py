@@ -123,11 +123,8 @@ def conditions(hic, ds, params, query):
     registration, the other conditions (all = every other registered one), and the samples of each with a map at the
     resolution (samples= keeps the named ones)."""
     ref, cond = params['reference'], params['condition']
-    for name, value in (('reference', ref), ('condition', cond)):
-        if value not in ds.conditions:
-            raise hic.MeasureError(f'{query}: {name}={value!r} is not a condition of {ds.name}; '
-                                   f'conditions: {ds.conditions}')
     others = params.get('others', 'all')
+    ds.check_conditions(query, reference=ref, condition=cond, others=None if others in ('all', None) else others)
     if others in ('all', None):
         others = [c for c in ds.conditions if c not in (ref, cond)]
     elif isinstance(others, str):
