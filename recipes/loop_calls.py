@@ -40,8 +40,10 @@ def pooled_map(job, p, members, out):
     """(cooler URI, facts, notes) of one condition's members summed into one map, drawn to draw_cis first when set."""
     check_layer(p, cooler.Cooler(members[0]['path']).binsize)
     target = p.get('draw_cis')
+    # HiCCUPS reads the pooled raw counts through Juicer pre and normalizes them itself (SCALE): no ICE for it
     uri, facts, notes = pool_maps(members, out / 'pooled.cool', p['weight'], nproc=int(job.get('nproc', 1)),
-                                  initialize_from_members=True, draw_to=None if target is None else int(target))
+                                  initialize_from_members=True, draw_to=None if target is None else int(target),
+                                  balance=p['caller'] != 'hiccups')
     labels = [m['label'] for m in members]
     thin = facts.pop('equal_groups', None)
     if thin:

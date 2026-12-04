@@ -1009,7 +1009,7 @@ def balance_copy(clr, nproc, store_name='weight', x0=None, **settings):
 
 
 def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, initialize_from_members=False, chroms=None,
-              equal_groups=False, draw_to=None):
+              equal_groups=False, draw_to=None, balance=True):
     """(cooler URI, facts, notes): the members' raw counts summed (cooler.merge_coolers, one bin table) and balanced again
     into `weight` with the balancing parameters stored on the first member's `weight` column (mad_max, min_nnz, ignore_diags,
     cis_only, tol ...), so the pool is balanced the way its members were. One member: its own map and weights.
@@ -1023,7 +1023,8 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
     thinned (_equal_groups) so every group holds the cis contacts of the group with the fewest: summed raw counts lean
     to the deeper group. draw_to: every member thinned so the members together hold that many cis contacts (in
     expectation; loop_calls pool equal_depth: the shallowest condition's), none when they hold no more. The balancing
-    settings are read on the members as given; facts equal_groups."""
+    settings are read on the members as given; facts equal_groups. balance=False: the raw counts summed, no ICE (loop_calls
+    caller hiccups only: Juicer pre reads the raw counts and HiCCUPS its own SCALE, so the weights would go unread)."""
     import cooler
     import shutil
     notes = []
@@ -1042,7 +1043,7 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
                 inputs = [(dict(m, group='members'), clr) for m, clr in inputs]
             inputs, thinned = _equal_groups(inputs, chroms, stages[-1], draw_to)
         uri, facts, notes = _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes,
-                                  settings)
+                                  settings, balance)
         if thinned:
             facts['equal_groups'] = thinned
         return uri, facts, notes
@@ -1169,7 +1170,8 @@ def _chrom_subset(clr, kept, path):
     return path
 
 
-def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes, settings=None):
+def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes, settings=None,
+          balance=True):
     """`settings` ({label: weight attrs}): the balancing of thinned members, read on the maps as given (a thinned copy
     has no weights, so no member weights start the fit)."""
     import cooler
@@ -1194,6 +1196,11 @@ def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_m
         notes.append('The pool is balanced per chromosome (cis-only), so only its cis pixels were summed and stored '
                      '(the fit and every reading of the pooled map use cis pixels only).')
     clr = cooler.Cooler(str(out_path))
+    if not balance:
+        notes.append('The pooled map is not balanced: its raw counts are read (the caller normalizes them itself).')
+        return str(out_path), {'pooled': True, 'members': [m['label'] for m in members], 'balanced': False,
+                               'merge_tool': merge_tool, 'merge_seconds': merge_seconds,
+                               'pooled_pixels': 'cis only' if 'cis pixels only' in merge_tool else 'all'}, notes
     kw['max_iters'] = int(max_iters)
     start, used = (_pool_initial_weights(members_with_weights, weight, kw) if initialize_from_members and not settings
                    else (None, []))
