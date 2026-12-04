@@ -576,8 +576,11 @@ where the reading is signed a value whose rows have the other sign says so in it
 
 **Example.** `object_change` writes each object's change on both scales (`change_difference`, `change_log2_ratio`;
 `change_scale` names the one `change` holds), and `feature_association` reads the other scale beside the main one
-(`spearman_other_scale`): a ratio ranks objects that started low higher than a difference does. `site_track_profile`
-reads its change against the own flanks at the flank given and at a half, a quarter and an eighth of it
+(`spearman_other_scale`): a ratio ranks objects that started low higher than a difference does. Its grouped contrast
+(the top against the bottom groups of the change) gives the odds ratio beside the same ratio within five strata of the
+starting value (Mantel-Haenszel) and on the other scale, with how many strata hold both groups: groups cut on a
+difference can fall in different starting strata, and a stratum with one group alone carries no comparison.
+`site_track_profile` reads its change against the own flanks at the flank given and at a half, a quarter and an eighth of it
 (`contrast_by_flank.tsv`, across `flank`), since a change that spreads from the sites moves near flanks too.
 `site_stripe_profile` reads the stripe's amplitude per decade band of distance (`bands.tsv`, across `band`), with the
 farthest band over the nearest (`far_near_*`) in the summary. `compartment_strength` and `compartment_split_half` read
@@ -656,6 +659,12 @@ the measure's own definition, with its source; this section says why the set rea
   scope of `map_weights` is a decision: compared maps are read on one balancing, and a trans reading needs
   genome-wide weights. A measure that reads balanced trans contacts declares the calls that do (`balanced_trans`);
   only those get the balance gate where genome-wide ICE did not converge.
+- The chromosomes read are the autosomes and X (`all_nuclear`, no Y, M or unplaced contigs), as the pipelines' insulation
+  step and the loop measures read them. X's share of a map moves with sex, cell type and an inactive X, so a reading
+  that sums several chromosomes into one number gives the autosomes and X a row each (`parts.tsv`,
+  `chromosome_parts`) with each map's X dosage (X over autosome cis contacts) as a fact; no threshold on the dosage
+  makes a verdict, and the autosome row is the reading without X. A measure that joins objects of two calls reads the
+  chromosomes both read (`joined_inputs`) and names those left out.
 
 **Compartments.**
 
