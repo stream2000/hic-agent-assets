@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from cooltools.api.saddle import digitize
 
-from _fixture import BIN, N, job, parameters, result_table, toy
+from _fixture import BIN, N, job, parameters, poisson_map, result_table, toy
 
 root = Path(sys.argv[1])
 
@@ -78,16 +78,12 @@ assert parts.loc['autosomes', 'strength_product'] == result_table(auto, 'strengt
 
 # ---- against cooltools
 rng = np.random.default_rng(3)
-bins = cooler.binnify(pd.Series({'chr1': N * BIN, 'chr2': N * BIN}), BIN)
-weight = rng.uniform(0.5, 1.5, len(bins))
+weight = rng.uniform(0.5, 1.5, 2 * N)
 weight[5] = np.nan
-bins['weight'] = weight
-pixels = [(i, j, int(rng.poisson(40 / (1 + j - i)) + 1)) for c in range(2) for i in range(c * N, (c + 1) * N)
-          for j in range(i, (c + 1) * N)]
-pixels = pd.DataFrame(pixels, columns=['bin1_id', 'bin2_id', 'count'])
 path = root / 'cooltools.cool'
-cooler.create_cooler(str(path), bins, pixels)
-clr = cooler.Cooler(str(path))
+clr = poisson_map(path, {'chr1': N * BIN, 'chr2': N * BIN}, lambda i, j, same: 40 / (1 + j - i), rng, weight=weight,
+                  cis_only=True, add=1)
+bins = clr.bins()[:]
 track = bins[['chrom', 'start', 'end']].assign(E1=np.sin(np.arange(len(bins)) / 2.0))
 track_path = root / 'cooltools_track.tsv'
 track.to_csv(track_path, sep='\t', index=False)

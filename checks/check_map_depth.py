@@ -4,7 +4,6 @@ import sys
 from pathlib import Path
 
 import cooler
-import numpy as np
 import pandas as pd
 
 from _fixture import job, parameters

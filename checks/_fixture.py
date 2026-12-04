@@ -33,6 +33,24 @@ def toy(path, chroms=('chr1',), weight=1., *, scale=1, sparse_chrom=None):
     return cooler.Cooler(str(path))
 
 
+def poisson_map(path, sizes, rate, rng, *, weight=None, cis_only=False, add=0, binsize=BIN):
+    """A cooler of Poisson counts on the upper triangle: rate(i, j, same) of the bin ids (numpy arrays; same: the two bins
+    on one chromosome), plus `add`; zero counts are left out. sizes: {chrom: length}; weight: a value or an array."""
+    bins = cooler.binnify(pd.Series(sizes), binsize)
+    if weight is not None:
+        bins['weight'] = weight
+    i, j = np.triu_indices(len(bins))
+    chrom = pd.factorize(bins.chrom)[0]
+    same = chrom[i] == chrom[j]
+    if cis_only:
+        i, j, same = i[same], j[same], same[same]
+    counts = rng.poisson(rate(i, j, same)) + add
+    keep = counts > 0
+    pixels = pd.DataFrame({'bin1_id': i[keep], 'bin2_id': j[keep], 'count': counts[keep]})
+    cooler.create_cooler(str(path), bins, pixels)
+    return cooler.Cooler(str(path))
+
+
 def set_attrs(clr, **attrs):
     with h5py.File(clr.filename, 'r+') as h5:
         for key, value in attrs.items():

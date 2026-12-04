@@ -14,11 +14,10 @@ import importlib
 import sys
 from pathlib import Path
 
-import cooler
 import numpy as np
 import pandas as pd
 
-from _fixture import BIN, N, job, parameters, toy
+from _fixture import BIN, N, job, parameters, poisson_map, toy
 import _decay as D
 
 root = Path(sys.argv[1])
@@ -59,13 +58,9 @@ else:
     raise AssertionError('overlapping bands must stop the job')
 
 # ---- decay_slope: slope by range, on a 400 kb map with a power-law decay (the toy map is too short for log bins)
-n, rng = 400, np.random.default_rng(3)
-long_bins = cooler.binnify(pd.Series({'chr1': n * BIN, 'chr2': n * BIN}), BIN).assign(weight=1.0)
-pix = pd.DataFrame([(i, j, int(rng.poisson(2e4 * (1 + j - i) ** -1.1)) + 1) for c in range(2)
-                    for i in range(c * n, (c + 1) * n) for j in range(i, (c + 1) * n)],
-                   columns=['bin1_id', 'bin2_id', 'count'])
-cooler.create_cooler(str(root / 'long.cool'), long_bins, pix)
-long_uri = str(root / 'long.cool')
+n = 400
+long_uri = poisson_map(root / 'long.cool', {'chr1': n * BIN, 'chr2': n * BIN}, lambda i, j, same: 2e4 * (1.0 + j - i) ** -1.1,
+                       np.random.default_rng(3), weight=1.0, cis_only=True, add=1).uri
 p = dict(p, slope_ranges=[[20000, 200000]], near_band=[20000, 60000], far_band=[100000, 200000])
 result = job(root / 'long', 'decay_slope.py', {'map': long_uri}, p)
 summary = pd.read_csv(result['tables']['summary'], sep='\t').iloc[0]

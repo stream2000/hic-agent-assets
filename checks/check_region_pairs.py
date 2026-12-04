@@ -4,27 +4,20 @@ per_million over the whole map and the flank strength A / ((B + C) / 4), each co
 import sys
 from pathlib import Path
 
-import cooler
 import numpy as np
 import pandas as pd
-from _fixture import job, parameters
+from _fixture import job, parameters, poisson_map
 
 root = Path(sys.argv[1])
 BIN, N, MIN = 1_000, 30, 2
 rng = np.random.default_rng(3)
-bins = cooler.binnify(pd.Series({'chr1': N * BIN, 'chr2': N * BIN}), BIN)
-bins['weight'] = 1.0
-px = [(i, j, int(rng.poisson(200 / (1 + abs(i - j)) if (i < N) == (j < N) else 4)))
-      for i in range(2 * N) for j in range(i, 2 * N)]
-px = pd.DataFrame(px, columns=['bin1_id', 'bin2_id', 'count'])
-px = px[px['count'] > 0]
-uri = str(root / 'map.cool')
-cooler.create_cooler(uri, bins, px)
-clr = cooler.Cooler(uri)
+clr = poisson_map(root / 'map.cool', {'chr1': N * BIN, 'chr2': N * BIN},
+                  lambda i, j, same: np.where(same, 200 / (1 + j - i), 4), rng, weight=1.0)
+uri = clr.uri
 M = {c: clr.matrix(balance=False).fetch(c).astype(float) for c in ('chr1', 'chr2')}
 exp = {c: np.array([np.diagonal(m, d).mean() for d in range(N)]) for c, m in M.items()}
 pooled = np.array([(np.diagonal(M['chr1'], d).sum() + np.diagonal(M['chr2'], d).sum()) / (2 * (N - d)) for d in range(N)])
-total = float(px['count'].sum())
+total = float(clr.pixels()[:]['count'].sum())
 trans = clr.matrix(balance=False).fetch('chr1', 'chr2').astype(float)
 
 

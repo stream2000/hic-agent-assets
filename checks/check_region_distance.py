@@ -5,22 +5,17 @@ dense raw matrix: the expected of a pixel at separation d is the chromosome's ra
 import sys
 from pathlib import Path
 
-import cooler
 import numpy as np
 import pandas as pd
-from _fixture import job, parameters
+from _fixture import job, parameters, poisson_map
 
 root = Path(sys.argv[1])
 BIN, N = 1_000, 40
 rng = np.random.default_rng(5)
-bins = cooler.binnify(pd.Series({'chr1': N * BIN, 'chr2': N * BIN}), BIN)
-px = [(i, j, int(rng.poisson(300 / (1 + abs(i - j)) if (i < N) == (j < N) else 3)))
-      for i in range(2 * N) for j in range(i, 2 * N)]
-px = pd.DataFrame(px, columns=['bin1_id', 'bin2_id', 'count'])
-px = px[px['count'] > 0]
-uri = str(root / 'map.cool')
-cooler.create_cooler(uri, bins, px)
-clr = cooler.Cooler(uri)
+clr = poisson_map(root / 'map.cool', {'chr1': N * BIN, 'chr2': N * BIN},
+                  lambda i, j, same: np.where(same, 300 / (1 + j - i), 3), rng)
+uri = clr.uri
+px = clr.pixels()[:]
 M = clr.matrix(balance=False).fetch('chr1').astype(float)
 E = np.array([np.diagonal(M, d).sum() / (N - d) for d in range(N)])
 cis_total = float(px.loc[(px.bin1_id < N) == (px.bin2_id < N), 'count'].sum())
