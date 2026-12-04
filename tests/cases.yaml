@@ -9,7 +9,7 @@
 # The expected outputs were checked against a standard tool or a hand computation once, by the script `reference`
 # names (tests/references/; they are kept, not run). To add a measure: add its small input under tests/data/<group>/,
 # add a row, compare the recipe's outputs with the standard tool, then write them with
-#   scripts/test/integration.sh <images> <core> --record -k '<id>'
+#   scripts/test/integration.sh <images> <core> --record --row '<id>'
 # and note the reference in tests/references/RECORD.tsv.
 
 # ab_ratio: references/check_ab_ratio.py
@@ -668,6 +668,11 @@
     corner_fraction: 0.34
     distance_bands: []
   inputs: {map: '@data/saddle/cooltools.cool', track: '@data/saddle/cooltools_track.tsv'}
+  reference: references/check_saddle.py
+- id: saddle/job-decades
+  measure: compartment_strength
+  params: {chroms: all, view: chrom, n_groups: 6, corner_fraction: 0.34}
+  inputs: {map: '@data/saddle/decades.cool', track: '@data/saddle/decades_track.tsv'}
   reference: references/check_saddle.py
 - id: saddle/job-sign
   measure: compartment_strength

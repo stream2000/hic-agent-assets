@@ -1,11 +1,12 @@
-"""Run one row of cases.yaml in this image and compare its outputs with the archived ones (tests/expected/<id>/).
+"""Run rows of cases.yaml in this image and compare their outputs with the archived ones (tests/expected/<id>/).
 
-    python replay.py <tests dir> <row id> <work dir> [--record]
+    python replay.py <tests dir> <work dir> [--record] <row id> ...
 
-The row's data files are copied into the work dir first (a recipe may write beside its input). --record writes the
+The rows run one after another in one container (results.json in the work dir: per row passed, message, seconds,
+log). A row's data files are copied into its work dir first (a recipe may write beside its input). --record writes the
 outputs as the row's expected files instead of comparing: run it once when a row is added or a recipe's numbers change
-on purpose, after the outputs were compared with the standard tool (references/). Exit 0 when they match; otherwise the
-differences are printed and the exit code is 1.
+on purpose, after the outputs were compared with the standard tool (references/). A row that does not match gives the
+differences as its message.
 
 Comparison: every expected table column must be there (new columns are allowed), with the same rows in the same order;
 numbers within rtol/atol (row `tol`, default rtol 1e-6, atol 1e-9; NaN equals NaN); a text value with a space in it is
@@ -221,36 +222,73 @@ def compare(got, expected, tol):
     return diffs
 
 
-def main():
-    tests, row_id, work = Path(sys.argv[1]).resolve(), sys.argv[2], Path(sys.argv[3]).resolve()
-    record = '--record' in sys.argv[4:]
+def one(tests, row_id, work, record):
+    """(passed, message) of one row."""
     assets = tests.parent
     row = load_row(tests, row_id)
     result, error = run(tests, assets, row, work)
     expected = tests / 'expected' / row_id
     if record:
         if error is not None:
-            print(f'{row_id}: the recipe raised {type(error).__name__}: {error}; give the row raises: '
-                  f'{type(error).__name__} instead of expected files')
-            sys.exit(1)
+            return False, (f'{row_id}: the recipe raised {type(error).__name__}: {error}; give the row raises: '
+                           f'{type(error).__name__} instead of expected files')
         write(outputs(result, work), expected)
-        print(f'{row_id}: recorded {expected}')
-        return
+        return True, f'{row_id}: recorded {expected}'
     if 'raises' in row:
         if error is None or type(error).__name__ != row['raises']:
-            print(f'{row_id}: expected the recipe to raise {row["raises"]}, got '
-                  + (f'{type(error).__name__}: {error}' if error else 'a result'))
-            sys.exit(1)
-        print(f'{row_id}: raised {row["raises"]} as expected')
-        return
+            return False, (f'{row_id}: expected the recipe to raise {row["raises"]}, got '
+                           + (f'{type(error).__name__}: {error}' if error else 'a result'))
+        return True, f'{row_id}: raised {row["raises"]} as expected'
     if error is not None:
-        raise error
+        import traceback
+        return False, ''.join(traceback.format_exception(type(error), error, error.__traceback__))
     diffs = compare(outputs(result, work), expected, {**TOL, **(row.get('tol') or {})})
     if diffs:
-        print(f'{row_id}: {len(diffs)} differences from {expected}')
-        print('\n'.join(diffs[:40]))
-        sys.exit(1)
-    print(f'{row_id}: matches {expected}')
+        return False, f'{row_id}: {len(diffs)} differences from {expected}\n' + '\n'.join(diffs[:40])
+    return True, f'{row_id}: matches {expected}'
+
+
+def main():
+    """The rows one after another in this one container, each in a forked child (its own module state, its own
+    log), after the libraries every recipe reads are imported once."""
+    import importlib
+    import os
+    import time
+    args = [a for a in sys.argv[1:] if a != '--record']
+    record = len(args) < len(sys.argv) - 1
+    tests, work, ids = Path(args[0]).resolve(), Path(args[1]).resolve(), args[2:]
+    for name in ('numpy', 'pandas', 'scipy.stats', 'h5py', 'cooler', 'cooltools'):
+        try:
+            importlib.import_module(name)
+        except ImportError:
+            pass
+    sys.path.insert(0, str(tests.parent / 'recipes'))
+    results = {}
+    for row_id in ids:
+        folder = work / row_id.replace('/', '__')
+        folder.mkdir(parents=True)
+        start = time.time()
+        pid = os.fork()
+        if pid == 0:
+            log = os.open(folder / 'log.txt', os.O_WRONLY | os.O_CREAT)
+            os.dup2(log, 1)
+            os.dup2(log, 2)
+            try:
+                passed, message = one(tests, row_id, folder / 'work', record)
+            except BaseException:
+                import traceback
+                passed, message = False, traceback.format_exc()
+            (folder / 'status.json').write_text(json.dumps({'passed': passed, 'message': message}))
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(0)
+        os.waitpid(pid, 0)
+        status = folder / 'status.json'
+        results[row_id] = (json.loads(status.read_text()) if status.is_file() else
+                           {'passed': False, 'message': f'{row_id}: the row stopped without a status'})
+        results[row_id].update(seconds=round(time.time() - start, 2), log=str(folder / 'log.txt'))
+        print(('PASS ' if results[row_id]['passed'] else 'FAIL ') + row_id, flush=True)
+    (work / 'results.json').write_text(json.dumps(results, indent=1))
 
 
 if __name__ == '__main__':

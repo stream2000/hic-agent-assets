@@ -9,7 +9,7 @@ are kept as the record of how the reference was made, not run with the tests.
 To make a reference again (after a recipe's numbers change on purpose), run the script in its image the way
 `tests/test_scripts.py` runs a script (a writable folder as its one argument; `_fixture.py` is the one in
 `tests/scripts/`), then write the rows' new outputs with `scripts/test/integration.sh <images> <core> --record -k
-'<group>/'` and update the group's line here.
+<group>` (or `--row <id>` for one row) and update the group's line here.
 
 Two references still run with every test run, because they check a helper that replaces a standard routine with a
 faster one over a grid of settings: `tests/scripts/check_ice_in_memory.py` (cooler's ICE passes held in memory) and

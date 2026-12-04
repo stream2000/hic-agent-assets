@@ -4,8 +4,8 @@
 - phased X copies selected beside the autosomes each get their own row (a copy with no track has no corner pixels and no
   strength), and the main saddle and its denominator stay on the autosomes;
 - the one-read saddle equals cooltools 0.7.0 expected_cis + saddle per region (corners and sign classes, a distance
-  band, a masked bin), and strength_by_distance equals cooltools saddle and saddle_strength per band (last: it scales
-  _saddle.DECADE_BANDS down to the toy map)."""
+  band, a masked bin), and strength_by_distance equals cooltools saddle and saddle_strength in each decade band, on a
+  map of 100 kb bins where every band holds pixels."""
 import sys
 from pathlib import Path
 
@@ -128,37 +128,51 @@ for classes, bands in (('corners', []), ('sign', [[0, 5 * BIN]])):
                 assert np.isclose(row[f'{block}_sum'], S[a, b].sum(), rtol=1e-9, atol=0), (classes, name, block)
 print('saddle sums and counts equal cooltools per region')
 
-# strength_by_distance: the genome saddle at each band's diagonals, against cooltools saddle (min_diag, max_diag) and saddle_strength directly. The toy map is 24 kb long, so the decade
-# bands are scaled down to its size (the recipe reads _saddle.DECADE_BANDS at call time).
-import _saddle
+# strength_by_distance: the genome saddle at each decade band's diagonals (below 1 Mb, 1-10 Mb, 10 Mb and more), against
+# cooltools saddle (min_diag, max_diag) and saddle_strength directly, on a map whose bins are large enough that every
+# band holds pixels: 100 kb bins, two chromosomes of 12 Mb (diagonals 2-9, 10-99 and 100-119)
 from cooltools.api.saddle import saddle_strength
+import _saddle
 
-small = [[0, 5 * BIN], [5 * BIN, 12 * BIN], [12 * BIN, -1]]
-_saddle.DECADE_BANDS[:] = small
+BIG, M = 100_000, 120
+rng = np.random.default_rng(5)
+weight = rng.uniform(0.5, 1.5, 2 * M)
+weight[7] = np.nan
+path = root / 'decades.cool'
+clr = poisson_map(path, {'chr1': M * BIG, 'chr2': M * BIG}, lambda i, j, same: 40 / (1 + j - i), rng, weight=weight,
+                  cis_only=True, add=1, binsize=BIG)
+bins = clr.bins()[:]
+track = bins[['chrom', 'start', 'end']].assign(E1=np.sin(np.arange(len(bins)) / 3.0))
+track_path = root / 'decades_track.tsv'
+track.to_csv(track_path, sep='\t', index=False)
+view = pd.DataFrame({'chrom': ['chr1', 'chr2'], 'start': [0, 0], 'end': [M * BIG] * 2, 'name': ['chr1', 'chr2']})
 p = parameters('compartment_strength', chroms='all', view='chrom', n_groups=6, corner_fraction=0.34)
-result = job(root / 'job-bands', 'saddle.py', {'map': path, 'track': track_path}, p)
+result = job(root / 'job-decades', 'saddle.py', {'map': path, 'track': track_path}, p)
 by_distance = result_table(result, 'strength_by_distance')
 classes = result_table(result, 'classes')
 assert sorted(map(tuple, classes[['low_bp', 'high_bp']].drop_duplicates().to_numpy().tolist())) == [(0, -1)], \
     'a decade band nobody asked for stays out of classes.tsv'
-assert [list(r) for r in by_distance[['low_bp', 'high_bp']].to_numpy()] == [[0, -1]] + small
+assert [list(r) for r in by_distance[['low_bp', 'high_bp']].to_numpy()] == [[0, -1]] + _saddle.DECADE_BANDS
+expected = cooltools.expected_cis(clr, view_df=view, clr_weight_name='weight', ignore_diags=2, smooth=False)
+aligned = align_track_with_cooler(track, clr, view_df=view, clr_weight_name='weight', mask_clr_bad_bins=True)
 n, k = 6, 2
 dig = digitize(aligned.iloc[:, :4], n, qrange=(0, 1), digitized_suffix='.d')[0]
-for lo, hi in [[0, -1]] + small:
-    lo_d = max(2, -(-lo // BIN))
-    hi_d = -1 if hi < 0 else -(-hi // BIN) - 1
+for lo, hi in [[0, -1]] + _saddle.DECADE_BANDS:
+    lo_d = max(2, -(-lo // BIG))
+    hi_d = -1 if hi < 0 else -(-hi // BIG) - 1
     S = C = 0
     for name in ('chr1', 'chr2'):
         v1 = view[view.name == name].reset_index(drop=True)
         s, c = cooltools.saddle(clr, expected[expected.region1 == name].reset_index(drop=True), dig, 'cis', None,
                                 view_df=v1, min_diag=lo_d, max_diag=hi_d, clr_weight_name='weight')
         S, C = S + s[1:-1, 1:-1], C + c[1:-1, 1:-1]
+    assert C.sum() > 0, (lo, hi, 'every decade band holds pixels on this map')
     with np.errstate(invalid='ignore', divide='ignore'):
         ratios = saddle_strength(S, C)
     row = by_distance[(by_distance.low_bp == lo) & (by_distance.high_bp == hi)].iloc[0]
     assert row['band'] == ('all' if [lo, hi] == [0, -1] else _saddle.band_label(lo, hi)), row
-    assert np.isclose(row['strength'], ratios[k], rtol=1e-9), (lo, hi, row['strength'], ratios[k])
+    assert np.isfinite(row['strength']) and np.isclose(row['strength'], ratios[k], rtol=1e-9), (lo, hi, row['strength'], ratios[k])
     if [lo, hi] == [0, -1]:
         main = result_table(result, 'strength')['strength'].iloc[0]
         assert np.isclose(row['strength'], main, rtol=1e-9), 'the all-distance row is the main reading'
-print('strength_by_distance equals cooltools saddle and saddle_strength')
+print('strength_by_distance equals cooltools saddle and saddle_strength in every decade band')

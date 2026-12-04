@@ -19,6 +19,7 @@ def pytest_addoption(parser):
     parser.addoption('--core', default=os.environ.get('LABRUN_CODE'), help='a hicagent checkout (its src/ is on PYTHONPATH)')
     parser.addoption('--record', action='store_true',
                      help='write the outputs of the selected rows as their expected files instead of comparing')
+    parser.addoption('--row', action='append', default=[], help='run only this row of cases.yaml (repeatable)')
 
 
 @pytest.fixture(scope='session')
@@ -42,19 +43,22 @@ def core(pytestconfig):
 
 @pytest.fixture
 def in_image(images, core, tmp_path):
-    """in_image(image name, argv) -> CompletedProcess: argv run in the image with the asset set and the core's src
-    read-only and tmp_path as the writable working directory."""
-    def run(name, argv):
+    """in_image(image name, argv, folder=tmp_path) -> CompletedProcess: argv run in the image with the asset set and
+    the core's src read-only, `folder` as the writable working directory and the `writable` folders writable too."""
+    def run(name, argv, folder=None, writable=()):
+        tmp = folder or tmp_path
         sif, python = images[name]
         env = ','.join([f'PYTHONPATH={core}/src', 'PYTHONDONTWRITEBYTECODE=1', 'OPENBLAS_NUM_THREADS=1',
-                        'OMP_NUM_THREADS=1', f'MPLCONFIGDIR={tmp_path}/mpl', 'NUMBA_DISABLE_JIT=1'])
-        command = ['apptainer', '-q', 'exec', '--containall', '--no-home', '--pwd', str(tmp_path),
-                   '-B', f'{ASSETS}:{ASSETS}:ro', '-B', f'{core}/src:{core}/src:ro', '-B', f'{tmp_path}:{tmp_path}',
+                        'OMP_NUM_THREADS=1', f'MPLCONFIGDIR={tmp}/mpl', 'NUMBA_DISABLE_JIT=1'])
+        command = ['apptainer', '-q', 'exec', '--containall', '--no-home', '--pwd', str(tmp),
+                   '-B', f'{ASSETS}:{ASSETS}:ro', '-B', f'{core}/src:{core}/src:ro', '-B', f'{tmp}:{tmp}', *[a for w in writable for a in ('-B', f'{w}:{w}')],
                    '--env', env, str(sif), python or 'python', *argv]
         return subprocess.run(command, capture_output=True, text=True)
     return run
 
 
 def pytest_collection_modifyitems(items):
-    """The scripts first: several take tens of seconds, the rows a few each, so the workers end together."""
-    items.sort(key=lambda item: 0 if 'test_scripts' in item.nodeid or 'replicate_reproducibility' in item.nodeid else 1)
+    """The longest first (the replicate QC row, then the scripts), so the workers end together."""
+    order = {'replicate_reproducibility': 0, 'ice_in_memory': 1, 'anchor_partners': 1, 'site_pair_sets': 1}
+    items.sort(key=lambda item: order.get(item.nodeid.split('[')[-1].rstrip(']'), 2 if 'test_scripts' in item.nodeid
+                                          else 3))
