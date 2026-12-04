@@ -33,6 +33,8 @@ import cooltools
 import numpy as np
 import pandas as pd
 
+_DIST = 'dist'      # cooltools 0.7.0 api.expected._DIST (the diagonal column of the chunk sums)
+
 # cooltools pileup logs 'fallback to serial implementation' and pandas FutureWarnings once per chromosome and map
 # (about 900 lines per call), which hid the job's own lines in log.txt; the pileup itself is unchanged
 logging.getLogger().setLevel(logging.WARNING)
@@ -182,10 +184,53 @@ def weight_mask(clr, weight, explicit=None):
     return int(value), f'bins/{weight}.ignore_diags={int(value)}'
 
 
+def _diagsum_symm(clr, fields, transforms, clr_weight_name, regions, span):
+    """cooltools 0.7.0 api.expected._diagsum_symm on arrays: the same chunk of pixels, the same cis pixels, regions
+    (assign_supports: the last region of the bin's chromosome that the bin overlaps), weights, transforms and pandas
+    groupby sums in the same row order, without cooler.annotate's merge and a scan of every region per chunk (a
+    quarter of the time on a 25 kb map; the tables equal bit for bit, tests/references/check_cis_expected.py)."""
+    lo, hi = span
+    bins = clr.bins()[:]
+    chrom = bins['chrom'].astype(str).to_numpy()
+    start, end = bins['start'].to_numpy(), bins['end'].to_numpy()
+    region = np.full(len(bins), np.nan)
+    for i, r in enumerate(regions):
+        sel = (chrom == r[0]) & (end > r[1])
+        if r[2] is not None:
+            sel &= start < r[2]
+        region[sel] = i
+    code = pd.factorize(chrom)[0]
+    pixels = clr.pixels()[lo:hi]
+    b1, b2 = pixels['bin1_id'].to_numpy(), pixels['bin2_id'].to_numpy()
+    cis = code[b1] == code[b2]
+    pixels, b1, b2 = pixels.loc[cis].copy(), b1[cis], b2[cis]
+    pixels['r1'], pixels['r2'] = region[b1], region[b2]
+    keep = ~(np.isnan(region[b1]) | np.isnan(region[b2]))
+    if clr_weight_name is not None:
+        w = bins[clr_weight_name].to_numpy()
+        pixels[clr_weight_name + '1'], pixels[clr_weight_name + '2'] = w[b1], w[b2]
+        keep &= ~(np.isnan(w[b1]) | np.isnan(w[b2]))
+    pixels = pixels.loc[keep]
+    pixels = pixels[pixels['r1'] == pixels['r2']]
+    pixels[_DIST] = pixels['bin2_id'] - pixels['bin1_id']
+    for field, t in transforms.items():
+        pixels[field] = t(pixels)
+    return {int(i): block.groupby(_DIST)[fields].sum() for i, block in pixels.groupby('r1')}
+
+
 def cis_expected(clr, view, weight, nproc=1):
-    """cooltools expected_cis (unsmoothed balanced.avg), the values below the weight's ignore_diags set missing."""
-    table = cooltools.expected_cis(clr, view_df=view, clr_weight_name=weight, ignore_diags=0, smooth=False,
-                                   aggregate_smoothed=False, intra_only=True, chunksize=10_000_000, nproc=nproc)
+    """cooltools expected_cis (unsmoothed balanced.avg), the values below the weight's ignore_diags set missing; the
+    chunk sums by _diagsum_symm above (cooltools 0.7.0 only; another version runs its own)."""
+    import cooltools.api.expected as cx
+    own = cooltools.__version__ == '0.7.0'
+    if own:
+        tool, cx._diagsum_symm = cx._diagsum_symm, _diagsum_symm
+    try:
+        table = cooltools.expected_cis(clr, view_df=view, clr_weight_name=weight, ignore_diags=0, smooth=False,
+                                       aggregate_smoothed=False, intra_only=True, chunksize=10_000_000, nproc=nproc)
+    finally:
+        if own:
+            cx._diagsum_symm = tool
     mask = weight_mask(clr, weight)[0]
     table.loc[table.dist < mask, ['balanced.sum', 'balanced.avg']] = np.nan
     return table

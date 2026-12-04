@@ -11,9 +11,12 @@ by hand: the pairs' and their shifted copies' centre 3 x 3 balanced observed and
 cooltools expected_cis) summed over those complete in every map, O/E of the pairs over O/E of the copies (the copies'
 positions are coolpup.py 1.1.0's draws, _loops.shifted_controls); coolpup.py 1.1.0's own enrichment over the same
 shifted controls (the reading the call printed before, pooled pixel by pixel) is printed beside it, not asserted.
-sets_and_shared (the default): without main_set every set and the shared sites (here set half, held in set one) are
-read, the shared set holds the tables and each set's are a call on it alone; with main_set the named set holds the
-tables and only the shared one is read beside it, whatever order the sets are given in."""
+sets_and_shared: without main_set every set and the shared sites (here set half, held in set one) are read, the shared
+set holds the tables and each set's are a call on it alone; with main_set the named set holds the tables and only the
+shared one is read beside it, whatever order the sets are given in; the default (auto) without main_set reads the
+shared sites alone and its Choices line gives each set's pairs. The cis expected of the calls (_loops.cis_expected:
+cooltools 0.7.0 expected_cis with its chunk sums done on arrays, _loops._diagsum_symm) equals cooltools' own chunk sums
+bit for bit, chunk by chunk, on arm regions, a region on part of a chromosome, bins without a weight and no weight."""
 import struct
 import sys
 from pathlib import Path
@@ -366,4 +369,35 @@ for bad, said in ((dict(main_set='three'), 'none of the site sets'), (dict(site_
         raise AssertionError(f'{bad} ran')
     except ValueError as e:
         assert said in str(e), e
+
+# _loops._diagsum_symm against cooltools 0.7.0's own, chunk by chunk (spans of 997 pixels), exactly
+import cooltools.api.expected as cx                                  # noqa: E402
+from _loops import _diagsum_symm, cis_expected                       # noqa: E402
+
+src = cooler.Cooler(maps[0]['path'])
+bins = src.bins()[:]
+bins.loc[bins.index % 9 == 4, 'weight'] = np.nan                     # bins without a weight
+cooler.create_cooler(str(root / 'gaps.cool'), bins, src.pixels()[:])
+clr = cooler.Cooler(str(root / 'gaps.cool'))
+regions = pd.DataFrame([('chr1', 0, 37_000, 'chr1_p'), ('chr1', 37_000, N * BIN, 'chr1_q'), ('chr2', 0, N * BIN, 'chr2'),
+                        ('chr3', 20_000, 61_500, 'chr3_mid')], columns=['chrom', 'start', 'end', 'name'])
+spans = [(lo, min(lo + 997, len(clr.pixels()))) for lo in range(0, len(clr.pixels()), 997)]
+fields, mine = ['count', 'balanced'], 0
+for weight in ('weight', None):
+    transforms = {'balanced': lambda p: p['count'] * p['weight1'] * p['weight2']} if weight else {}
+    fs = fields if weight else ['count']
+    for span in spans:
+        a = cx._diagsum_symm(clr, fs, transforms, weight, regions.to_numpy(), span)
+        b = _diagsum_symm(clr, fs, transforms, weight, regions.to_numpy(), span)
+        assert a.keys() == b.keys(), (span, a.keys(), b.keys())
+        for k in a:
+            pd.testing.assert_frame_equal(a[k], b[k], check_exact=True)
+            mine += len(b[k])
+assert mine > 500 and len(spans) > 5, (mine, len(spans))
+plain = cooltools.expected_cis(clr, view_df=regions, clr_weight_name='weight', ignore_diags=0, smooth=False,
+                               aggregate_smoothed=False, intra_only=True, chunksize=10_000_000)
+got = cis_expected(clr, regions, 'weight')
+assert cx._diagsum_symm.__module__ == 'cooltools.api.expected'      # cooltools' own put back after the call
+keep = got['balanced.avg'].notna()
+pd.testing.assert_frame_equal(got[keep], plain[keep], check_exact=True)
 print('ok')
