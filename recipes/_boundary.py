@@ -85,7 +85,7 @@ def range_sum_diamond(pixel_query, bins, window=10, ignore_diags=2, norm_by_medi
     ignore_diags, by one bincount per (a, b): window^2 passes over the pixels, minutes per map at 10 kb and 500 kb. The
     centres a pixel reaches are the run max(i, j - window + 1) .. min(i + window - 1, j), and only when ignore_diags <=
     j - i <= 2 (window - 1); here each pixel adds its value to that run through a difference array. The sums are the
-    same up to the order of additions (checks/check_insulation_kernel.py compares the two on fixtures and a real map)."""
+    same up to the order of additions (tests/scripts/check_insulation_kernel.py compares the two on fixtures and a real map)."""
     import cooler
     from cooltools.api.insulation import get_n_pixels
     lo = bins.index.min()

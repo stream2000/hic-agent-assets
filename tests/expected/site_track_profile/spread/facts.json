@@ -1,0 +1,29 @@
+{
+ "bin_size": 1000,
+ "bootstrap_blocks": "chromosomes",
+ "column": "value",
+ "flank": 5000,
+ "grid": "the track bin holding the reference point and whole bins beside it",
+ "missing": "skip",
+ "mode": "reference_point",
+ "not_read": {
+  "use_strand": "no site has a strand (+ or -) in every set: read in genome order"
+ },
+ "permutation": "circular shift of every site set along each chromosome (bp, wrapping)",
+ "permutations": 1000,
+ "seconds": 1.67,
+ "seed": 0,
+ "sets": [
+  "A",
+  "B"
+ ],
+ "sites_read": {
+  "A": "every row",
+  "B": "every row"
+ },
+ "support": "each sample's own sites with a value",
+ "tool": "deepTools computeMatrix window definition (3.5.5 heatmapper: base-weighted mean of covered bases; profile = nan-mean over sites), numpy",
+ "track_bin_sizes": [
+  1000
+ ]
+}

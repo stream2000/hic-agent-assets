@@ -1,0 +1,22 @@
+{
+ "aggregation": "chromosome-length-weighted mean",
+ "bin_size": 1000,
+ "chroms": [
+  "chr1"
+ ],
+ "equal_depth": false,
+ "equal_depth_skipped_fractional": [
+  "a",
+  "b"
+ ],
+ "h": 0,
+ "h_rule": "given",
+ "max_dist": 6000,
+ "missing_weight_policy": "non-finite balanced pixels set to 0 before smoothing",
+ "samples": [
+  "a",
+  "b"
+ ],
+ "seconds": 0.06,
+ "weight": "weight"
+}

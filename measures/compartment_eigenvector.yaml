@@ -78,19 +78,20 @@ parameters:
     choices: [gc, gene_density, peaks]
     level: convention
     source: 'three things: the label (A positive: every paper that states a sign; Lieberman-Aiden et al. 2009), the track (GC per bin: CustardPy''s cooler branch and cooltools'' tutorial; CustardPy''s .hic branch and many papers sign by gene density instead) and the statistic (Spearman rho per region, the cooltools phasing rule; some papers use Pearson). GC and gene density can give one vector opposite signs where it follows both weakly; the signed GC rho of the axis is in axes.tsv'
-  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (Imakaev et al. 2012); a map without the column is rebalanced (balance_scope), unless its registration says the stored values are already normalized (map_normalization NONE), when they are read as they are. Pipelines read .hic maps with SCALE and .cool maps with ICE; on one map the E1 of ICE and of KR or SCALE agree with median abs r 0.995 or more (lowest 0.96). To reproduce Juicer give weight=juicer_kr_mult or juicer_scale_mult and record the weight, the expected and the bins both read',
+  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (Imakaev et al. 2012); a map without the column is balanced once by hicrun (map_weights), unless its registration says the stored values are already normalized (map_normalization NONE), when they are read as they are. Pipelines read .hic maps with SCALE and .cool maps with ICE; on one map the E1 of ICE and of KR or SCALE agree with median abs r 0.995 or more (lowest 0.96). To reproduce Juicer give weight=juicer_kr_mult or juicer_scale_mult and record the weight, the expected and the bins both read',
     alternatives: {NONE: 'the stored pixel values as they are (an author-corrected matrix, or raw counts): cooltools cis_eig per view region, the per-region routine of eigs_cis, which refuses an absent weight'}}
   balance_scope:
     default: stored
     choices: [stored, cis-only]
     level: convention
     source: >-
-      stored: the map's stored ICE weights (cooler balance; Imakaev et al. 2012). Unusable or unconverged weights are
-      rebalanced in the work folder: with the recorded settings; then genome-wide with the contigs outside the nuclear
-      chromosomes masked (chrY, chrM, unplaced; cooler balance --blacklist: a sparse chrY can keep a genome-wide fit
-      from converging, and their bins then get no weight) and up to 1000 iterations (cooler balance --max-iters, default 200; ICE stops at its
-      tolerance, so the cap only bounds a fit that has not converged); then per chromosome (cooler balance --cis-only).
-      The facts say which (weight_scope, weight_recovery)
+      stored: the map's stored ICE weights (cooler balance; Imakaev et al. 2012), recovered once per map by hicrun
+      (map_weights) when unusable or unconverged: with the recorded settings; then genome-wide with the contigs outside
+      the nuclear chromosomes masked (chrY, chrM, unplaced; cooler balance --blacklist: a sparse chrY can keep a
+      genome-wide fit from converging, and their bins then get no weight) and up to 1000 iterations (cooler balance
+      --max-iters, default 200; ICE stops at its tolerance, so the cap only bounds a fit that has not converged); then
+      per chromosome (cooler balance --cis-only). The facts give the scope read (weight_scope); the map_weights job
+      gives the recovery
     alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only). hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; the run log entry says so'}
   n_eigs: {default: 3, type: int, level: convention, source: cooltools eigs_cis default}
   axis:

@@ -7,7 +7,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from _hic import _bare, arms_view, chromosome_parts, gc_track, select_chroms, weight_facts, weight_ignore_diags
+from _hic import (_bare, arms_view, chromosome_parts, excluding_nonconverged, gc_track, select_chroms, weight_facts,
+                  weight_ignore_diags)
 
 SEED = 42    # scipy's iterative eigensolver uses the numpy RNG
 # one-sided axes: a region whose axis holds fewer than this share of its bins on one side is no checkerboard (one of
@@ -631,12 +632,13 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
                 f"{r['region']} ({r['chosen']}, r {_fmt(r.get('anchor_r'))}; E1 {_fmt(r['track_rhos'][axis].get('E1'))})"
                 for r in not_e1[:12]) + (f' and {len(not_e1) - 12} more' if len(not_e1) > 12 else '')
                 + '; axes.tsv gives every vector\'s correlation with each anchor.')
+    summary.update(excluding_nonconverged(table, bad_chroms, lambda t: _summary(
+        t, [r for r in regions if r['chrom'] not in bad_chroms])))
     if bad_chroms:
-        clean = _summary(table[~table.ice_nonconverged], [r for r in regions if r['chrom'] not in bad_chroms])
-        summary.update({f'{k}_excluding_nonconverged': v for k, v in clean.items()})
         notes.append(f'E1 bins including / excluding chromosomes with failed ICE: '
-                     f'{summary["bins_with_E1"]:,} / {clean["bins_with_E1"]:,}. '
-                     f'Positive fractions: {summary["A_fraction"]:.4g} / {clean["A_fraction"]:.4g}.')
+                     f'{summary["bins_with_E1"]:,} / {summary["bins_with_E1_excluding_nonconverged"]:,}. '
+                     f'Positive fractions: {summary["A_fraction"]:.4g} / '
+                     f'{summary["A_fraction_excluding_nonconverged"]:.4g}.')
     facts = {'bin_size': clr.binsize, 'chroms': chroms, 'n_regions': len(view),
              'view': view_used, 'whole_chromosomes': whole, 'orientation': orientation, 'gc_sources': sources,
              'rho_is_spearman_with': orientation_track,

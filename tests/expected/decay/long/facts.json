@@ -1,0 +1,37 @@
+{
+ "bin_size": 1000,
+ "bins_per_decade": 10,
+ "choices": {},
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "counts": "balanced",
+ "far_band": [
+  100000.0,
+  200000.0
+ ],
+ "ignore_diags": 2,
+ "near_band": [
+  20000.0,
+  60000.0
+ ],
+ "seconds": 0.46,
+ "slope_ranges": [
+  [
+   20000.0,
+   200000.0
+  ]
+ ],
+ "tail_start_bp": 200000.0,
+ "tool": "cooltools 0.7.0 expected_cis (view chrom, smooth off, ignore_diags 2), logbin_expected(balanced.sum, 10 per decade), combine_binned_expected; numpy polyfit of log10 P on log10 s",
+ "weight": "weight",
+ "weights": {
+  "cis_only": null,
+  "converged": null,
+  "finite_fraction_by_chrom": {
+   "chr1": 1.0,
+   "chr2": 1.0
+  }
+ }
+}

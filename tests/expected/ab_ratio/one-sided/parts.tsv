@@ -1,0 +1,2 @@
+part	chroms	score_min	score_max	A_mean	A_median	A_mean_abs	A_bins	B_mean	B_median	B_mean_abs	B_bins	segregation	n_bins_one_sided	A_to_A	A_to_B	B_to_A	B_to_B
+autosomes	chr1	-0.624789	0.466651	0.32992	0.388697	0.32992	7	-0.449495	-0.469827	0.449495	8	0.779414	1	0.223063	-0.106856	-0.210637	0.238858

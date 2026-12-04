@@ -1,0 +1,2 @@
+reading	set_a	set_b	comparison	at_a	read_a	at_b	read_b	share_a	share_b	odds_ratio	p_fisher
+edge	a	b	a vs b	2	4	0	2	0.5	0	inf	0.466667

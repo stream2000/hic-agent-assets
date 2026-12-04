@@ -1,0 +1,6 @@
+chrom	start	end	padj	Event
+1	100	200	0.01	Up
+chr1	900	1100	0.02	Down
+chr1	1500	1600	0.2	Up
+chr1	2990	3500	0.001	Up
+chr2	100	200	0.04	Down

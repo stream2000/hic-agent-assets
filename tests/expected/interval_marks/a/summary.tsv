@@ -1,0 +1,2 @@
+n_intervals	median_length_bp	n_events	intervals_with_events	mean_events_per_mb	mean_signal_change	mean_abs_signal_change	events_signal_spearman
+3	1000	4	3	1666.666667	0.06666666667	0.2666666667	-0.8660254038

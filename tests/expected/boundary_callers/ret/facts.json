@@ -1,0 +1,13 @@
+{
+ "bin_size": 1000,
+ "definition": "n_retained_in_b: evaluable calls of A with an evaluable call of B whose start lies within 2000 bp (inclusive); denominator: A's evaluable calls. Null: A's calls moved along each chromosome by one random offset (circular shift, regioneR), the same share counted; p_above_null = (1 + draws >= observed) / (1 + draws)",
+ "samples": [
+  "A1",
+  "A2",
+  "B1",
+  "B2"
+ ],
+ "seconds": 0.23,
+ "tolerance_bp": 2000,
+ "window_bp": 3000
+}

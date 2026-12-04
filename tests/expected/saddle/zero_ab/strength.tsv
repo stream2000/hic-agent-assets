@@ -1,0 +1,2 @@
+strength	AA	BB	AB	BA	strength_product	AA_over_AB	BB_over_AB	classes	corner_bins	n_groups
+2	1	1	0.5	0.5	4	2	2	sign	1	2

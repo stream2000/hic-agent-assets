@@ -71,4 +71,4 @@ limits:
 sources:
   - Crane E. et al. 2015, Nature 523:240-244 (insulation square, boundary calling)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation, find_boundaries)
-reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (images custardpy-3.6.1, hicagent-assets); the diamond sums come from a range-sum kernel (one pass over the pixels instead of window^2), equal to cooltools' insul_diamond on fixtures (checks/check_insulation_kernel.py) and on 10 kb maps at 500 kb (score within 1e-10, the same calls)
+reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (images custardpy-3.6.1, hicagent-assets); the diamond sums come from a range-sum kernel (one pass over the pixels instead of window^2), equal to cooltools' insul_diamond on fixtures (tests/scripts/check_insulation_kernel.py) and on 10 kb maps at 500 kb (score within 1e-10, the same calls)

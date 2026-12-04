@@ -1,0 +1,23 @@
+{
+ "bin_size": 1000,
+ "cis_share_of_map": 0.9446163870337189,
+ "distance_bands": [
+  [
+   0,
+   5000
+  ],
+  [
+   5000,
+   -1
+  ]
+ ],
+ "membership": "midpoint",
+ "n_regions": 1,
+ "off_diagonal_from_bins": 1,
+ "region_windows": [
+  "midpoint"
+ ],
+ "regions_without_bins": [],
+ "seconds": 0.03,
+ "summary_region": "chr1:10000-22000"
+}

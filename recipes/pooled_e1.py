@@ -22,7 +22,7 @@ import cooler
 import pandas as pd
 
 from _compartment import _summary, axis_table, eigenvector
-from _hic import Timer, chromosome_parts, pool_maps, prepare_weights, read_job, select_chroms, write_result
+from _hic import Timer, chromosome_parts, pool_maps, read_job, read_weights, select_chroms, write_result
 
 
 def main():
@@ -41,10 +41,9 @@ def main():
         p['weight'] = 'weight'
     clr = cooler.Cooler(uri)
     chroms = select_chroms(clr, p['chroms'])
-    clr, p['weight'], bad, recovery, weight_notes = prepare_weights(
-        clr, p['weight'], chroms, job.get('tmp', out), job.get('nproc', 1), recover=not balance['pooled'])
+    bad, weight_notes = read_weights(clr, p['weight'], chroms)
     table, facts, e_notes, _ = eigenvector(clr, p, job['references'], job['inputs'].get('genes'), bad_chroms=bad)
-    facts.update(weight_used=p['weight'], weight_recovery=recovery)
+    facts['weight_used'] = p['weight']
     # the conditions pooled, on the track itself: a job reading it is bound this file alone (compartment_strength
     # names its grouping from it)
     table['pooled_conditions'] = ' | '.join(sorted({str(m.get('group') or '') for m in members} - {''}))

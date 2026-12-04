@@ -1,0 +1,16 @@
+{
+ "bin_size": 1000,
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "domains_source": "the given intervals",
+ "ignore_diags": 2,
+ "n_dropped_crossing": 0,
+ "n_regions": 2,
+ "seconds": 0.06,
+ "tool": "cooler 0.9.3 pixels read once per chromosome; cis expected as cooltools expected_cis (chrom view, balanced.avg, smooth off; _domains.diagonal_expected); O/E block sums (_domains.block_oe); domain_score with scipy.sparse (_domains.incident_sums)",
+ "view": "chrom",
+ "weight": "weight"
+}

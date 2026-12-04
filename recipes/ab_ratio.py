@@ -13,7 +13,8 @@ import cooler
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, chromosome_parts, prepare_weights, read_job, select_chroms, weight_scope, write_result
+from _hic import (Timer, chromosome_parts, excluding_nonconverged, read_job, read_weights, select_chroms, weight_scope,
+                  write_result)
 
 
 def diagonal_oe(M, ignore):
@@ -55,8 +56,8 @@ def main():
     timer = Timer()
     clr = cooler.Cooler(job['inputs']['map'])
     chroms = select_chroms(clr, p['chroms'])
-    clr, weight, bad, recovery, notes = prepare_weights(
-        clr, p['weight'], chroms, job.get('tmp', out), job.get('nproc', 1), scope=p.get('balance_scope'))
+    weight = p['weight']
+    bad, notes = read_weights(clr, weight, chroms, scope=p.get('balance_scope'))
     classes = pd.read_csv(job['inputs']['classes'], sep='\t')
     classes['chrom'] = classes.chrom.astype(str)
     col = p['class_column']
@@ -94,10 +95,7 @@ def main():
     summaries = []
     for name, members in parts.items():
         one = table[table.chrom.isin(members)]
-        summary = summarize(one)
-        if bad:
-            clean = summarize(one[~one.ice_nonconverged])
-            summary.update({f'{k}_excluding_nonconverged': v for k, v in clean.items()})
+        summary = {**summarize(one), **excluding_nonconverged(one, bad, summarize)}
         scores = one.score.dropna()
         summaries.append({'part': name, 'chroms': ', '.join(members),
                           'score_min': scores.min(), 'score_max': scores.max(), **summary})
@@ -109,7 +107,7 @@ def main():
     pd.DataFrame(summaries[:1]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.6g')
     pd.DataFrame(summaries).to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.6g')
     facts = {'bin_size': int(clr.binsize), 'chroms': chroms, 'class_track': p.get('class_label'),
-             'seconds': timer.seconds(), 'weight_used': weight, 'weight_recovery': recovery, 'weight_scope': weight_scope(clr, weight),
+             'seconds': timer.seconds(), 'weight_used': weight, 'weight_scope': weight_scope(clr, weight),
              'ice_nonconverged_chromosomes': bad,
              'definition': 'score = log2(mean O/E to A bins) - log2(mean O/E to B bins), same chromosome, O/E per diagonal '
                            f'of the {weight}-balanced map, diagonals < {p["ignore_diags"]} left out'}

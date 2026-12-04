@@ -133,7 +133,8 @@ def diagonal_expected(i, j, v, good, ignore_diags, own=None):
     of the balanced values on the diagonal (NaN skipped) over n_valid, the positions whose two bins both have a weight
     (cooltools: n_total minus count_bad_pixels_per_diag); NaN below ignore_diags. `own`: the region's bins whose pixels
     enter the sum; cooltools gives a bin that straddles two view regions to the later one (assign_supports) while
-    counting it in both regions' n_valid. check_domain_block_oe holds it equal to cooltools.expected_cis."""
+    counting it in both regions' n_valid. tests/references/check_domain_block_oe.py held it equal to
+    cooltools.expected_cis (the rows domain_block_oe/* of tests/cases.yaml keep those outputs)."""
     n = len(good)
     d = j - i
     finite = np.isfinite(v) if own is None else np.isfinite(v) & own[i] & own[j]

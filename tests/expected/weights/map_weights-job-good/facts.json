@@ -1,0 +1,14 @@
+{
+ "checked": true,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "nonconverged_chromosomes": [],
+ "recovered": false,
+ "recovery": null,
+ "resolution": 1000,
+ "seconds": 0.02,
+ "weight": "weight",
+ "weight_scope": "genome-wide"
+}

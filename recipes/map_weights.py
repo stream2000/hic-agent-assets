@@ -5,7 +5,8 @@ Inputs: map (a cooler URI at the reading measure's resolution).
 Params: resolution, weight (the ICE weight column the reading measure asks for), chroms (the chromosomes whose weights
 must be usable: the reading measure's chroms), scope (stored | cis-only).
 
-The check and the retries are _hic.prepare_weights, the recovery compartment_eigenvector used alone before:
+The check is _hic.prepare_weights and the retries _hic.fit_weights (the one retry plan of the set; hic_to_cool balances a
+converted map with it too). The measures only read the weights (_hic.read_weights):
 1. stored weights with a positive finite value in `chroms` and every convergence flag true are used as they are (no
    copy, no file);
 2. otherwise a copy of the layer is ICE-balanced: with the recorded settings (cooler defaults for the others); then
