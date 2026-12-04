@@ -34,7 +34,7 @@ from scipy.stats import binom, binomtest
 
 from _hic import Timer, name_map, read_job, write_result
 from _loops import BEDPE, loop_inputs, loop_length, read_calls
-from _motifs import COORDS, Fimo, read_meme, read_peaks, reproducible, scan_regions
+from _motifs import COORDS, orientation, read_peaks, reproducible, scan_peaks, sites_in, widened
 
 MOTIFS = Path(__file__).resolve().parent / 'motifs'
 CLASSES = {('+', '-'): 'convergent', ('-', '+'): 'divergent', ('+', '+'): 'tandem_forward', ('-', '-'): 'tandem_reverse'}
@@ -77,35 +77,11 @@ def respell(frame, names, column='chrom'):
     return frame.assign(**{column: frame[column].astype(str).map(lambda c: mapping.get(c, c))})
 
 
-def scan(peaks, genome, motif_path, threshold, loop_names, tmp):
+def scan(peaks, genome, motif_path, threshold, loop_names):
     """FIMO sites (0-based half-open, in the loops' chromosome spelling) in the pooled peaks (the peak table of every
-    definition)."""
-    from _motifs import open_genome
-    name, alt, P, nsites = read_meme(motif_path)
-    fimo = Fimo(P, nsites)
-    fa = open_genome(genome)          # a .2bit, or a FASTA with its .fai
-    lengths = {k: len(fa[k]) for k in fa.keys()}
-    pooled = respell(peaks[COORDS].drop_duplicates(), list(lengths))
-    missing = sorted(set(pooled.chrom) - set(lengths))
-    pooled = pooled.loc[pooled.chrom.isin(lengths)]
-    regions = scan_regions(pooled, fimo.width, lengths)
-    rows = []
-    for chrom, start, end in regions[COORDS].itertuples(index=False):
-        seq = fa[chrom][int(start):int(end)]
-        for s, e, strand, score, p, matched in fimo.scan(seq, threshold):
-            rows.append((chrom, int(start) + s, int(start) + e, strand, score, p, matched))
-    sites = pd.DataFrame(rows, columns=COORDS + ['strand', 'score', 'p_value', 'matched_sequence'])
-    sites = sites.sort_values(COORDS + ['strand']).drop_duplicates(COORDS + ['strand']).reset_index(drop=True)
-    sites = respell(sites, loop_names)
-    facts = {'motif': name, 'motif_alt': alt, 'motif_file': Path(motif_path).name, 'motif_width': fimo.width,
-             'p_threshold': threshold, 'scale': fimo.scale, 'offset': fimo.offset,
-             'tool': ('FIMO 5.5.1 scoring (numpy port, _motifs.Fimo): built-in DNA background made strand-symmetric, '
-                      'pseudocount 0.1, PSSM range 1000, exact p-values, p < threshold, both strands'),
-             'n_regions': int(len(regions)), 'scanned_bp': int((regions.end - regions.start).sum()),
-             'n_sites': int(len(sites))}
-    if missing:
-        facts['peak_chroms_not_in_genome'] = missing
-    return sites, facts
+    definition): _motifs.scan_peaks, a peak chromosome the genome lacks left out and named in the facts."""
+    sites, facts, _ = scan_peaks(peaks, genome, motif_path, threshold)
+    return respell(sites, loop_names), facts
 
 
 def read_sites(path, loop_names):
@@ -115,19 +91,6 @@ def read_sites(path, loop_names):
         raise ValueError(f'motif_sites needs columns {sorted(need)} (it has {list(t.columns)})')
     t = t[sorted(need, key=['chrom', 'start', 'end', 'strand', 'score'].index)].copy()
     return respell(t, loop_names).reset_index(drop=True)
-
-
-def orientation(found, rule, strand, score):
-    if not found:
-        return 'none'
-    found = sorted(found)
-    if rule == 'single':
-        return strand[found[0]] if len(found) == 1 else 'several'
-    if rule == 'best_score':
-        s = score[found]
-        found = [m for m, x in zip(found, s) if x == s.max()]
-    kinds = set(strand[found])
-    return kinds.pop() if len(kinds) == 1 else 'both'
 
 
 def anchor_orientation(anchors, peaks, sites_of_peak, rule, sites, peak_rule):
@@ -223,13 +186,9 @@ def main():
         if not motif_path.is_file():
             raise ValueError(f'motif {p["motif"]!r} has no matrix in the asset set; there are: '
                              f'{sorted(x.stem for x in MOTIFS.glob("*.meme"))}')
-        sites, facts['sites'] = scan(peaks, genome, motif_path, float(p['p_threshold']), loop_names, job['tmp'])
-    inside = (bioframe.overlap(peaks, sites[COORDS], how='inner', return_index=True, return_input=False)
-              if len(peaks) and len(sites) else pd.DataFrame(columns=['index', 'index_']))
-    sites_of_peak = {}
-    for a, m in zip(inside['index'], inside['index_']):
-        sites_of_peak.setdefault(a, set()).add(m)
-    in_peaks = sites.loc[sorted(set(inside['index_']))] if len(inside) else sites.iloc[:0]
+        sites, facts['sites'] = scan(peaks, genome, motif_path, float(p['p_threshold']), loop_names)
+    sites_of_peak = sites_in(peaks, sites)
+    in_peaks = sites.loc[sorted(set().union(*sites_of_peak.values()))] if sites_of_peak else sites.iloc[:0]
     in_peaks.to_csv(out / 'sites.tsv', sep='\t', index=False)
     facts['n_sites_in_peaks'] = int(len(in_peaks))
     rng = np.random.default_rng(int(p['random_seed']))
@@ -240,8 +199,7 @@ def main():
         side, ok = {}, {}
         for s in ('1', '2'):
             anchors = loops[[f'chrom{s}', f'start{s}', f'end{s}']].set_axis(COORDS, axis=1)
-            pad = (anchors.end - anchors.start) * int(p['flank_bins'])
-            anchors = anchors.assign(start=(anchors.start - pad).clip(lower=0), end=anchors.end + pad)
+            anchors = widened(anchors, p['flank_bins'])
             if len(anchors):
                 side[s], ok[s] = anchor_orientation(anchors, peaks, sites_of_peak, rule, sites, peak_rule)
             else:

@@ -59,18 +59,18 @@
    ]
   },
   {
-   "base": "median_change rows stratum=all",
+   "base": "",
    "basis": [
     ""
    ],
-   "differs_by": "the median change, or the share of objects that rise",
-   "name": "n_increased_share rows stratum=all",
+   "differs_by": "",
+   "name": "fraction_decreased rows stratum=all",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
      "job=job,change=difference,condition=KO,reference_condition=WT",
-     0.0
+     1.0
     ]
    ]
   },
@@ -85,12 +85,19 @@
   },
   {
    "base": "",
-   "basis": [],
+   "basis": [
+    "n_objects 3"
+   ],
    "differs_by": "",
    "name": "n_decreased_fdr rows stratum=all",
    "other_sign": [],
    "role": "beside",
-   "rows": []
+   "rows": [
+    [
+     "job=job,change=difference,condition=KO,reference_condition=WT",
+     ""
+    ]
+   ]
   },
   {
    "base": "",
@@ -99,6 +106,22 @@
    ],
    "differs_by": "",
    "name": "fraction_decreased_fold rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=difference,condition=KO,reference_condition=WT",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "fraction_increased_fold rows stratum=all",
    "other_sign": [],
    "role": "beside",
    "rows": [

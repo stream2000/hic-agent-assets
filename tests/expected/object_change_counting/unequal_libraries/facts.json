@@ -1,0 +1,51 @@
+{
+ "chromosomes": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4"
+ ],
+ "conditions": [
+  "KO"
+ ],
+ "key": [
+  "chrom1",
+  "start1",
+  "end1",
+  "chrom2",
+  "start2",
+  "end2"
+ ],
+ "libraries": [
+  {
+   "condition": "WT",
+   "lib_size": 1882.0,
+   "library": "WT_u1",
+   "stratum": "",
+   "unit": "u1"
+  },
+  {
+   "condition": "KO",
+   "lib_size": 3118.0,
+   "library": "KO_u1",
+   "stratum": "",
+   "unit": "u1"
+  }
+ ],
+ "mode": "objects",
+ "n_objects": 28,
+ "objects": "<root>/data/object_change_counting/loops.bedpe",
+ "on_these_data": [
+  "KO against WT: no count test (it needs two units in each condition); counting noise only, 1 unit(s) against 1: variation between units is not measured; the objects' summed counts, condition over reference, against the libraries: -31.9%."
+ ],
+ "reference_condition": "WT",
+ "resolution": 1000,
+ "seconds": 0.22,
+ "selected_on_from": "table",
+ "selected_on_read": {
+  "KO_u1": "none of 28 objects",
+  "WT_u1": "none of 28 objects"
+ },
+ "stratum_field": "none",
+ "test": "none"
+}

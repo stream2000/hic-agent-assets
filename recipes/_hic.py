@@ -3,7 +3,9 @@ cooltools 0.7.0, pandas 2.2.1, scipy 1.11.4). Plain functions.
 
 Chromosome names: reference tables (GC, arms) of an assembly may name chromosomes '1' while a map names them 'chr1'
 (or the reverse; 'MT' vs 'chrM'). `name_map` matches them once, and every recipe reads reference tables through it, so
-a name mismatch is resolved in one place and written into the recipe's facts."""
+a name mismatch is resolved in one place and written into the recipe's facts. The maps of one job are read under the
+first map's names: read_job gives a map that spells them otherwise a linked copy under those names (respell_maps), so a
+recipe fetches every map by the same name."""
 import json
 import os
 import re
@@ -24,6 +26,7 @@ HICTK = '/opt/micromamba/envs/hictk/bin/hictk'
 # chromosome scope that selects nothing on a map whose chromosomes are not numbered (LGI..LGVII); said in the notes
 _NUCLEAR = None
 _SCOPE_NOTES = []
+_RESPELLED = {}         # {map label: how read_job respelled it} (facts maps_respelled, one note)
 
 
 def read_job():
@@ -34,13 +37,98 @@ def read_job():
     os.environ.setdefault('MPLCONFIGDIR', str(Path(job.get('tmp', out)) / 'mpl'))
     global _NUCLEAR
     _NUCLEAR = job.get('nuclear_chromosomes')
+    _RESPELLED.clear()
+    respell_maps(job)
     return job, out
+
+
+def _spelling(names):
+    """How a map names its chromosomes, for a message: its first names and whether they carry chr."""
+    names = [str(n) for n in names]
+    with_chr = sum(n.lower().startswith('chr') for n in names)
+    how = 'with chr' if with_chr == len(names) else 'without chr' if not with_chr else f'{with_chr} of {len(names)} with chr'
+    return f"{', '.join(names[:4])}{', ...' if len(names) > 4 else ''} ({how})"
+
+
+def respell_maps(job):
+    """The maps of a job (inputs.maps, two or more single coolers) read under the first map's chromosome names: a map
+    whose names differ only in spelling ('1' ~ 'chr1', 'MT' ~ 'chrM'; name_map) is replaced in the job by a linked
+    copy under the first map's names (linked_respelled: its chroms and bins written again, its pixels and indexes
+    read from the map's own file); a map that shares no chromosome name with the first is refused, saying how each
+    names its chromosomes. The map's own path is kept as read_from and in the facts (maps_respelled)."""
+    maps = (job.get('inputs') or {}).get('maps')
+    if not isinstance(maps, list) or len(maps) < 2 or not all(isinstance(m, dict) and m.get('path') for m in maps):
+        return
+    import cooler
+    if not all(cooler.fileops.is_cooler(str(m['path'])) for m in maps):
+        return
+    first = list(cooler.Cooler(str(maps[0]['path'])).chromnames)
+    for k, m in enumerate(maps[1:], 1):
+        names = list(cooler.Cooler(str(m['path'])).chromnames)
+        if names == first:
+            continue
+        mapping = name_map(names, first)
+        label, first_label = m.get('label', f'map {k + 1}'), maps[0].get('label', 'the first map')
+        if not mapping:
+            raise ValueError(f'map {label} names its chromosomes {_spelling(names)} and map {first_label} names them '
+                             f"{_spelling(first)}: no chromosome of the one is one of the other ('1' is read as 'chr1' and "
+                             "'MT' as 'chrM'); give maps of one assembly")
+        renamed = {a: b for a, b in mapping.items() if a != b}
+        if not renamed:
+            continue
+        clash = sorted(set(renamed.values()) & (set(names) - set(renamed)))
+        if clash:
+            raise ValueError(f'map {label} has both {", ".join(clash)} and another spelling of them; it cannot be read '
+                             f'under the names of map {first_label}')
+        tmp = Path(job.get('tmp') or job['out_dir']) / 'respelled'
+        tmp.mkdir(parents=True, exist_ok=True)
+        own = str(m['path'])
+        m['read_from'], m['path'] = own, linked_respelled(own, renamed, tmp / f'{k}.cool')
+        _RESPELLED[str(label)] = {'read_from': own, 'names': _spelling(names), 'read_as': _spelling(first),
+                                  'renamed': len(renamed), 'as_map': str(first_label)}
+
+
+def linked_respelled(uri, renamed, path):
+    """A cooler at `path` that reads the cooler at `uri` (file or file::group) under other chromosome names ({old: new}):
+    its attributes, chroms and bins (weights and their attributes) written with the names changed, its pixels and
+    indexes HDF5 external links to the map's own; the map itself is only read."""
+    import h5py
+    file, _, group = str(uri).partition('::')
+    group = group or '/'
+    file = os.path.abspath(file)
+    with h5py.File(file, 'r') as src, h5py.File(path, 'w') as dst:
+        g = src[group]
+        dst.attrs.update(dict(g.attrs))
+        names = [n.decode() if isinstance(n, bytes) else str(n) for n in g['chroms/name'][:]]
+        new = [renamed.get(n, n) for n in names]
+        chroms = dst.create_group('chroms')
+        chroms.create_dataset('name', data=np.array(new, dtype=f'S{max(map(len, new))}'))
+        for key in g['chroms']:
+            if key != 'name':
+                chroms.create_dataset(key, data=g['chroms'][key][:])
+        bins = dst.create_group('bins')
+        for key in g['bins']:
+            ds = g['bins'][key]
+            enum = h5py.check_enum_dtype(ds.dtype)
+            base = np.dtype(ds.dtype.str)       # the base type without the old names (a dtype's metadata)
+            dtype = h5py.enum_dtype({renamed.get(n, n): v for n, v in enum.items()}, basetype=base) if enum else ds.dtype
+            out = bins.create_dataset(key, shape=ds.shape, dtype=dtype, compression='gzip', compression_opts=6)
+            out[...] = ds[:]                    # an enum's values written under the new names' dtype
+            out.attrs.update(dict(ds.attrs))
+        for key in ('pixels', 'indexes'):
+            dst[key] = h5py.ExternalLink(file, f"{group.rstrip('/')}/{key}")
+    return str(path)
 
 
 def write_result(job, tables=None, facts=None, notes=None, files=None):
     notes = list(notes or [])
     notes += [n for n in _SCOPE_NOTES if n not in notes]
     facts = dict(facts or {}, **({'chroms_scope_fallback': list(_SCOPE_NOTES)} if _SCOPE_NOTES else {}))
+    if _RESPELLED:
+        facts['maps_respelled'] = dict(_RESPELLED)
+        notes.append('read under the chromosome names of the first map: ' + '; '.join(
+            f"{label} (it names them {r['names']}; read as {r['read_as']}, from its own file {r['read_from']})"
+            for label, r in _RESPELLED.items()))
     result = {'tables': {k: str(v) for k, v in (tables or {}).items()},
               'files': {k: str(v) for k, v in (files or {}).items()},
               'facts': facts, 'notes': notes}
@@ -96,6 +184,72 @@ def part_counts(parts, **counts):
     of = {col: np.asarray(part_of([str(x) for x in c], parts), dtype=object) for col, c in counts.items()}
     return pd.DataFrame([{'part': name, 'chroms': ', '.join(members), **{col: int((o == name).sum()) for col, o in of.items()}}
                          for name, members in parts.items()])
+
+
+def joined_scope(job):
+    """(the chromosomes every input the measure joins covers, as _bare names, or None when no input says; [(input,
+    {chroms, read})]): a table a call made covers the chromosomes that call read (job input_chroms, set by hicrun for
+    the measure's joined_inputs: the call's chroms and the list its job read, per job), a given file every chromosome.
+    Names are compared as the overlaps compare them (_bare: chr1 and 1 are one chromosome)."""
+    scopes = [(key + (f' {entry}' if entry else ''), scope) for key, entries in (job.get('input_chroms') or {}).items()
+              for entry, scope in entries.items()]
+    return (set.intersection(*({_bare(c) for c in s['read']} for _, s in scopes)) if scopes else None), scopes
+
+
+def _short_of(left_out, scopes):
+    """The inputs whose call did not read the chromosomes `left_out` (bare names), each with its chroms (or the
+    chromosomes it read when its call has no chroms)."""
+    return '; '.join(name + (f"'s chroms is {scope['chroms']}" if scope.get('chroms') is not None
+                             else f" read {', '.join(scope['read'])}")
+                     for name, scope in scopes if not set(left_out) <= {_bare(c) for c in scope['read']})
+
+
+def joined_said(left_out, scopes):
+    """facts joined_chroms: the chromosomes left out (as spelled) and the chroms of each input that did not read them."""
+    return (f'read on the chromosomes every joined input covers: {", ".join(left_out)} left out ('
+            + _short_of([_bare(c) for c in left_out], scopes) + ')')
+
+
+def joined_chroms(job, objects):
+    """The objects of the inputs a measure joins (joined_inputs), read on the chromosomes every one of them covers
+    (joined_scope): an object on a chromosome one input did not read would find nothing of that input there; it is
+    left out, not counted as apart. objects: {name: chromosome of each object, or a tuple of such arrays (both anchors
+    of a pair)}. Returns ({name: mask of the objects kept}, facts): joined_chroms (joined_said: the chromosomes one
+    input read and another did not, said even when no object sits on them) and objects_left_out ({name: n}) when any
+    object is left out; else {}."""
+    common, scopes = joined_scope(job)
+    columns = {n: [np.asarray(x, dtype=str) for x in (c if isinstance(c, tuple) else (c,))] for n, c in objects.items()}
+    if common is None:
+        return {n: np.ones(len(c[0]), bool) for n, c in columns.items()}, {}
+    bare = {n: [np.array([_bare(x) for x in col], dtype=str) for col in c] for n, c in columns.items()}
+    masks = {n: np.logical_and.reduce([np.isin(b, list(common)) for b in c]) for n, c in bare.items()}
+    left = {n: int((~m).sum()) for n, m in masks.items() if (~m).any()}
+    names = [x for _, scope in scopes for x in scope['read']] + [x for c in columns.values() for col in c for x in col]
+    out = list(dict.fromkeys(x for x in names if _bare(x) not in common))
+    out = [x for k, x in enumerate(out) if _bare(x) not in {_bare(y) for y in out[:k]}]
+    facts = ({'joined_chroms': joined_said(out, scopes)} if out else {}) | ({'objects_left_out': left} if left else {})
+    return masks, facts
+
+
+def joined_left_out(chroms, kept, unit, job):
+    """A row's chroms_left_out: the objects of one set left out by joined_chroms (`chroms` of each, `kept` its mask),
+    per chromosome, with the input whose call did not read them; '' when none is."""
+    gone = pd.Series(np.asarray(chroms, dtype=str)[~np.asarray(kept, bool)])
+    if gone.empty:
+        return ''
+    counts = gone.value_counts(sort=False)
+    return (', '.join(f'{c} {n:,}' for c, n in counts.items()) + f' {unit} left out ('
+            + _short_of([_bare(c) for c in counts.index], joined_scope(job)[1]) + ')')
+
+
+def joined_chroms_of(job, chroms):
+    """(the measure's chromosomes `chroms` that every joined input covers, facts joined_chroms when any is left out):
+    for a measure that reads every input on its own chromosome list."""
+    common, scopes = joined_scope(job)
+    if common is None:
+        return list(chroms), {}
+    out = [c for c in chroms if _bare(c) not in common]
+    return [c for c in chroms if _bare(c) in common], ({'joined_chroms': joined_said(out, scopes)} if out else {})
 
 
 def arms_view(clr, arms_path, chroms, view='arms', *, notes=None):
@@ -230,6 +384,67 @@ def require_genome_balance(clr, weight, what):
 def weight_scope(clr, weight):
     """'cis-only' when `weight` was balanced per chromosome, else 'genome-wide' (also for a missing column)."""
     return 'cis-only' if weight_attrs(clr, weight).get('cis_only') else 'genome-wide'
+
+
+TOTAL_ROWS = 20_000_000     # pixels read per step for a map total (memory only)
+
+
+def scope_of(clr, weight):
+    """The contacts a balanced total of this map can hold: 'cis' when the weight balances cis only (cooler balance
+    --cis-only: the cis_only attribute; a Juicer per-chromosome vector carried from a .hic: KR, VC, SCALE), else
+    'cis_trans' (a genome-wide weight, or none: the stored values). A cis-only fit still gives finite products on trans
+    pixels, so the attribute decides, not whether trans has values."""
+    if not weight:
+        return 'cis_trans'
+    attrs = weight_attrs(clr, weight)
+    source = str(attrs.get('derived_from', ''))
+    juicer_per_chrom = source.startswith('Juicer') and not source.startswith('Juicer GW_')
+    return 'cis' if attrs.get('cis_only') or juicer_per_chrom else 'cis_trans'
+
+
+def weight_factors(clr, weight):
+    """The weight column as the factors a balanced pixel is count x f1 x f2 of, by cooler's own rule for
+    matrix(balance=weight): the columns it reads as divisive (KR, VC, VC_SQRT: the 4DN and hic2cool form) inverted,
+    any other column (ICE) as it is."""
+    import cooler.api
+    w = clr.bins()[weight][:].to_numpy(dtype=float)
+    divisive = getattr(cooler.api, '_4DN_DIVISIVE_WEIGHTS', ('KR', 'VC', 'VC_SQRT'))
+    return 1.0 / w if weight in divisive else w
+
+
+def balanced_total(clr, chroms, weight, scope):
+    """The map's balanced contacts over the chosen chromosomes (count x weight1 x weight2 as cooler balances them, the
+    finite pixels; the stored values with no weight): scope 'cis' the cis block of each chromosome (upper triangle with
+    the diagonal), its pixel rows read in steps; 'cis_trans' every pixel with both bins on the chosen chromosomes, read
+    in steps of the stored order. The denominator of per-million and equal-total readings (scope_of says which a weight
+    can give). The weights are applied as the pixel readers apply them (weight_factors: cooler's matrix(balance=))."""
+    w = weight_factors(clr, weight) if weight else None
+
+    def summed(px, on):
+        b1, b2 = px['bin1_id'].to_numpy()[on], px['bin2_id'].to_numpy()[on]
+        if w is None:
+            return float(px['count'][on].sum())
+        value = px['count'].to_numpy(dtype=float)[on] * w[b1] * w[b2]
+        return float(value[np.isfinite(value)].sum())
+    total = 0.0
+    if scope == 'cis':
+        with clr.open('r') as handle:
+            offsets = handle['indexes/bin1_offset'][:]
+        for chrom in chroms:
+            lo, hi = clr.extent(chrom)
+            start, stop = int(offsets[lo]), int(offsets[hi])
+            for a in range(start, stop, TOTAL_ROWS):
+                px = clr.pixels()[a:min(stop, a + TOTAL_ROWS)]
+                total += summed(px, px['bin2_id'].to_numpy() < hi)
+        return total
+    if scope != 'cis_trans':
+        raise ValueError(f"scope is 'cis' or 'cis_trans', got {scope!r}")
+    ok = clr.bins()[['chrom']][:].chrom.astype(str).isin(chroms).to_numpy()
+    n = int(clr.info['nnz'])
+    for lo in range(0, n, TOTAL_ROWS):
+        px = clr.pixels()[lo:min(n, lo + TOTAL_ROWS)]
+        total += summed(px, ok[px.bin1_id.to_numpy()] & ok[px.bin2_id.to_numpy()])
+    return total
 
 
 def weight_ignore_diags(clr, weight='weight', fallback=2):
@@ -790,22 +1005,26 @@ def balance_copy(clr, nproc, store_name='weight', x0=None, **settings):
 
 
 def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, initialize_from_members=False, chroms=None,
-              equal_groups=False):
+              equal_groups=False, draw_to=None, balance=True):
     """(cooler URI, facts, notes): the members' raw counts summed (cooler.merge_coolers, one bin table) and balanced again
     into `weight` with the balancing parameters stored on the first member's `weight` column (mad_max, min_nnz, ignore_diags,
     cis_only, tol ...), so the pool is balanced the way its members were. One member: its own map and weights.
     nproc > 1 sends the balancing passes to a process pool (cooler.balance_cooler map=); the chunk sums are reduced in
-    the same order, so the weights do not depend on nproc. Used by compartment_baseline and reference_boundaries.
+    the same order, so the weights do not depend on nproc. Used by compartment_baseline, reference_boundaries and
+    loop_calls pool full_depth / equal_depth.
     Members whose bin tables differ only in chromosomes (one lacks chrM, another has extra contigs) are pooled over the
     chromosomes all of them have at the same length and bin size, limited to `chroms` (a select_chroms spec) when
     given; the notes name the chromosomes left out.
     equal_groups: when the members belong to two or more groups (their `group`), each group's maps are binomially
     thinned (_equal_groups) so every group holds the cis contacts of the group with the fewest: summed raw counts lean
-    to the deeper group. The balancing settings are read on the members as given; facts equal_groups."""
+    to the deeper group. draw_to: every member thinned so the members together hold that many cis contacts (in
+    expectation; loop_calls pool equal_depth: the shallowest condition's), none when they hold no more. The balancing
+    settings are read on the members as given; facts equal_groups. balance=False: the raw counts summed, no ICE (loop_calls
+    caller hiccups only: Juicer pre reads the raw counts and HiCCUPS its own SCALE, so the weights would go unread)."""
     import cooler
     import shutil
     notes = []
-    if len(members) == 1:
+    if len(members) == 1 and draw_to is None:
         return members[0]['path'], {'pooled': False, 'members': [members[0]['label']],
                                     'note': 'one member: its own map and weights'}, notes
     settings, thinned, stages = None, None, []
@@ -813,12 +1032,14 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
         inputs = [(m, cooler.Cooler(m['path'])) for m in members]
         inputs, stage = _shared_chromosomes(inputs, chroms, out_path, notes)
         stages.append(stage)
-        if equal_groups and len({m.get('group') for m in members}) > 1:
+        if draw_to is not None or (equal_groups and len({m.get('group') for m in members}) > 1):
             stages.append(Path(tempfile.mkdtemp(prefix='equal-', dir=Path(out_path).parent)))
             settings = {m['label']: weight_attrs(clr, weight) for m, clr in inputs}
-            inputs, thinned = _equal_groups(inputs, chroms, stages[-1])
+            if draw_to is not None:
+                inputs = [(dict(m, group='members'), clr) for m, clr in inputs]
+            inputs, thinned = _equal_groups(inputs, chroms, stages[-1], draw_to)
         uri, facts, notes = _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes,
-                                  settings)
+                                  settings, balance)
         if thinned:
             facts['equal_groups'] = thinned
         return uri, facts, notes
@@ -831,9 +1052,9 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
 EQUAL_SEED = 0
 
 
-def _equal_groups(inputs, chroms, stage):
-    """(inputs, facts): every map of a group with more cis contacts on the chosen shared chromosomes
-    binomially thinned by low / its group's cis contacts (_maps.draw_genome: cooltools sample, exact=False, the whole
+def _equal_groups(inputs, chroms, stage, low=None):
+    """(inputs, facts): every map of a group with more cis contacts on the chosen shared chromosomes than `low` (default:
+    the fewest of any group) binomially thinned by low / its group's cis contacts (_maps.draw_genome: cooltools sample, exact=False, the whole
     map; seed EQUAL_SEED + the member's index), so each group holds the same cis contacts in expectation. Thinning keeps
     integer counts, which the row-block merge and its total check need (counts scaled by a factor would not). facts:
     each group's cis contacts and share before thinning and its thinning ratio, each member's contacts after."""
@@ -847,8 +1068,8 @@ def _equal_groups(inputs, chroms, stage):
     for m, _ in inputs:
         groups.setdefault(str(m.get('group')), []).append(m['label'])
     total = {g: sum(cis[x] for x in labels) for g, labels in groups.items()}
-    low = min(total.values())
-    ratio = {g: low / v if v else 1.0 for g, v in total.items()}
+    low = min(total.values()) if low is None else low
+    ratio = {g: min(1.0, low / v) if v else 1.0 for g, v in total.items()}
     out, after = [], {}
     for i, (m, clr) in enumerate(inputs):
         r = ratio[str(m.get('group'))]
@@ -869,7 +1090,8 @@ def _equal_groups(inputs, chroms, stage):
 
 def _shared_chromosomes(inputs, chroms, out_path, notes):
     """(inputs, staging folder or None): the members as given when they have one bin table; otherwise copies of them
-    restricted to the chromosomes every member has at the same length, in the first member's order (and to `chroms`)."""
+    restricted to the chromosomes every member has at the same length, in the first member's order (and to `chroms`).
+    The members come from inputs.maps, which read_job has read under the first map's chromosome names."""
     first = inputs[0][1]
     for m, other in inputs[1:]:
         if other.binsize != first.binsize:
@@ -877,11 +1099,8 @@ def _shared_chromosomes(inputs, chroms, out_path, notes):
                              f'{first.binsize} bp; the members of a pooled map need one bin size')
     if all(list(c.chromnames) == list(first.chromnames) and c.chromsizes.equals(first.chromsizes) for _, c in inputs[1:]):
         return inputs, None
-    # a member may name the chromosomes with or without chr ('1' beside 'chr1'): matched by name_map, its copy
-    # takes the first member's names
-    own = [name_map(first.chromnames, c.chromnames) for _, c in inputs]
     sizes = [c.chromsizes for _, c in inputs]
-    shared = [n for n in first.chromnames if all(n in o and int(s[o[n]]) == int(sizes[0][n]) for o, s in zip(own[1:], sizes[1:]))]
+    shared = [n for n in first.chromnames if all(n in s.index and int(s[n]) == int(sizes[0][n]) for s in sizes[1:])]
     wanted = select_chroms(first, chroms) if chroms not in (None, 'all') else list(first.chromnames)
     missing = [n for n in wanted if n not in shared]
     if chroms not in (None, 'all') and missing:
@@ -890,13 +1109,10 @@ def _shared_chromosomes(inputs, chroms, out_path, notes):
     kept = [n for n in wanted if n in shared]
     if not kept:
         raise ValueError('the members of a pooled map share no chromosome at the same length')
-    for (m, c), o in zip(inputs, own):
-        back = {o[n]: n for n in kept}
-        order = [back[n] for n in c.chromnames if n in back]
-        if order != kept:
+    for m, c in inputs:
+        if [n for n in c.chromnames if n in kept] != kept:
             raise ValueError(f'{m["label"]} lists the shared chromosomes in another order than {inputs[0][0]["label"]}')
-    renamed = [m['label'] for (m, c), o in zip(inputs, own) if any(o[n] != n for n in kept)]
-    differ = sorted({n for (_, c), o in zip(inputs, own) for n in c.chromnames} - {o[n] for o in own for n in shared})
+    differ = sorted({n for _, c in inputs for n in c.chromnames} - set(shared))
     shown = ', '.join(differ[:12]) + (f' and {len(differ) - 12} more' if len(differ) > 12 else '')
     said = []
     if differ:
@@ -904,24 +1120,17 @@ def _shared_chromosomes(inputs, chroms, out_path, notes):
                     f'the pooled map holds only the {len(kept)} ' + ('chosen ' if chroms not in (None, 'all') else '')
                     + ('chromosome' if len(kept) == 1 else 'chromosomes')
                     + ('' if chroms not in (None, 'all') else ' every member has') + '.')
-    if renamed:
-        said.append(f'{", ".join(renamed)} name the chromosomes otherwise than {inputs[0][0]["label"]} (with or without '
-                    'chr, equal lengths): each was read under its own names; the pooled map uses '
-                    f'{inputs[0][0]["label"]}\'s.')
     notes += said
     print(*said, sep='\n', flush=True)
     stage = Path(tempfile.mkdtemp(prefix='pool-', dir=Path(out_path).parent))
     import cooler
-    subset = [(m, cooler.Cooler(str(_chrom_subset(c, [o[n] for n in kept], stage / f'{i}.cool',
-                                                  {o[n]: n for n in kept}))))
-              for i, ((m, c), o) in enumerate(zip(inputs, own))]
+    subset = [(m, cooler.Cooler(str(_chrom_subset(c, kept, stage / f'{i}.cool')))) for i, (m, c) in enumerate(inputs)]
     return subset, stage
 
 
-def _chrom_subset(clr, kept, path, rename=None):
+def _chrom_subset(clr, kept, path):
     """A copy of `clr` with only the chromosomes `kept` (the map's own order): bins with every column and its attrs
-    (per-chromosome attrs such as converged and scale cut to the kept chromosomes), and the pixels among them; with
-    `rename` ({own name: new name}) the copy names them so."""
+    (per-chromosome attrs such as converged and scale cut to the kept chromosomes), and the pixels among them."""
     import cooler
     import h5py
     names = list(clr.chromnames)
@@ -945,9 +1154,7 @@ def _chrom_subset(clr, kept, path, rename=None):
                     yield pd.DataFrame({'bin1_id': b1[ok], 'bin2_id': b2[ok], 'count': f['pixels/count'][a:b][ok]})
 
     table = bins.loc[keep_bin].reset_index(drop=True)
-    rename = rename or {}
-    table['chrom'] = pd.Categorical(table.chrom.astype(str).map(lambda n: rename.get(n, n)),
-                                    categories=[rename.get(n, n) for n in kept], ordered=True)
+    table['chrom'] = pd.Categorical(table.chrom.astype(str), categories=kept, ordered=True)
     cooler.create_cooler(str(path), table, pixels(), ordered=True, symmetric_upper=clr.storage_mode == 'symmetric-upper',
                          dtypes={'count': clr.pixels()[:1]['count'].dtype}, h5opts={}, assembly=clr.info.get('genome-assembly'))
     with clr.open('r') as source, h5py.File(path, 'r+') as dest:
@@ -959,7 +1166,8 @@ def _chrom_subset(clr, kept, path, rename=None):
     return path
 
 
-def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes, settings=None):
+def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes, settings=None,
+          balance=True):
     """`settings` ({label: weight attrs}): the balancing of thinned members, read on the maps as given (a thinned copy
     has no weights, so no member weights start the fit)."""
     import cooler
@@ -984,6 +1192,11 @@ def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_m
         notes.append('The pool is balanced per chromosome (cis-only), so only its cis pixels were summed and stored '
                      '(the fit and every reading of the pooled map use cis pixels only).')
     clr = cooler.Cooler(str(out_path))
+    if not balance:
+        notes.append('The pooled map is not balanced: its raw counts are read (the caller normalizes them itself).')
+        return str(out_path), {'pooled': True, 'members': [m['label'] for m in members], 'balanced': False,
+                               'merge_tool': merge_tool, 'merge_seconds': merge_seconds,
+                               'pooled_pixels': 'cis only' if 'cis pixels only' in merge_tool else 'all'}, notes
     kw['max_iters'] = int(max_iters)
     start, used = (_pool_initial_weights(members_with_weights, weight, kw) if initialize_from_members and not settings
                    else (None, []))

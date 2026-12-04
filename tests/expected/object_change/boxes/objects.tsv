@@ -1,4 +1,4 @@
-chrom	start	end	condition	reference_count	condition_count	n_reference_units	n_condition_units	ratio_log2	change	change_difference	change_log2_ratio	change_scale	rank_change	rank_abs_change	change_sign	fold_call
-chr1	3000	12000	KO	2793	2492	1	1	-0.004630100606	-0.004630100606	-34.66889286	-0.004630100606	log2_ratio	1	2	decreased	within
-chr1	20000	41000	KO	16400	14697	1	1	0.001681194181	0.001681194181	73.36007636	0.001681194181	log2_ratio	2	3	increased	within
-chr2	5000	30000	KO	23709	21677	1	1	0.03058336099	0.03058336099	1954.488878	0.03058336099	log2_ratio	3	1	increased	within
+chrom	start	end	condition	reference_count	condition_count	n_reference_units	n_condition_units	ratio_log2	change	change_difference	change_log2_ratio	change_scale	rank_change	rank_abs_change	change_sign	selected_on	fold_call
+chr1	3000	12000	KO	2793	2492	1	1	-0.004630100606	-0.004630100606	-34.66889286	-0.004630100606	log2_ratio	1	2	decreased	unknown	within
+chr1	20000	41000	KO	16400	14697	1	1	0.001681194181	0.001681194181	73.36007636	0.001681194181	log2_ratio	2	3	increased	unknown	within
+chr2	5000	30000	KO	23709	21677	1	1	0.03058336099	0.03058336099	1954.488878	0.03058336099	log2_ratio	3	1	increased	unknown	within

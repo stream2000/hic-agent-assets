@@ -1,5 +1,5 @@
 {
- "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map",
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map; center_oe_over_shifted_control = center_oe / that",
  "bin_size": 1000,
  "center_window": 3,
  "chromosome_names": "as given",
@@ -9,7 +9,7 @@
   "chr3",
   "chr4"
  ],
- "common_support": "center_oe: a pair counts where its centre is finite in every map; pooled headline and aggregate window: each map's finite pixels",
+ "common_support": "a pair counts where its centre is finite in every map (a copy likewise); the aggregate window and the donut: each map's finite pixels",
  "distance_classes": {
   "classes": "equal on a log scale from min_distance to max_distance, left-closed (the last closed); all = the whole range (the summary)",
   "edges_bp": [
@@ -20,10 +20,11 @@
   "k": 2
  },
  "domain_relation": "any",
+ "donut": null,
  "group_interval": "chromosome-block percentile interval (_stats.block_interval: 1000 draws, seed 0, 95 %, none under 3 chromosomes) of center_oe and of its over-control ratio, the chromosomes holding pairs drawn with replacement",
  "motif_class": "all",
+ "motif_class_rule": "given",
  "motif_scan": {
-  "flank_bins": 1,
   "motif": "MA0139.1",
   "motif_alt": "CTCF",
   "motif_file": "MA0139.1.meme",
@@ -43,6 +44,7 @@
   "ignore_diags not recorded on bins/weight; cooltools default 2"
  ],
  "on_these_data": [
+  "center_oe_over_shifted_control lies below 1 on 1 of 2 maps (B); the sites hold 11.2% of the analysed bins at 1,000 bp (36 of 320).",
   "the conditions' mean center_oe is in the same order in every distance class as over all pairs."
  ],
  "pairing": {
@@ -58,7 +60,7 @@
   "tandem_reverse": 24
  },
  "second_set": false,
- "seconds": 2.71,
+ "seconds": 1.81,
  "shifted_controls": {
   "max_shift": 20000,
   "min_shift": 10000,
@@ -69,6 +71,10 @@
  "site_sets": {
   "combine": "shared",
   "n_sites": 36,
+  "pairs_by_set": {
+   "one": 140,
+   "two": 125
+  },
   "sets": {
    "one": 40,
    "two": 37
@@ -78,6 +84,10 @@
   "bins": 36,
   "of": 320,
   "share": 0.1125
+ },
+ "sites_oriented": {
+  "n": 34,
+  "of": 36
  },
  "window_bins": 7
 }

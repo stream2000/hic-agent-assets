@@ -1,7 +1,7 @@
-class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	per_million	flank_strength_median	oe_why_empty	oe_pooled_why_empty	flank_strength_why_empty
-blk:core	cis	1	2	0	1.163598106	1.163598106	1.156903766	0.04155707522	3835.04454				
-blk:left_flank	cis	1	42	0	0.9653987261	0.9653987261	0.9609907336	0.1711476672	46603.07289				
-blk:right_flank	cis	1	42	0	0.9573537367	0.9573537367	0.9529824775	0.1683275908	46214.71395				
-blk:across_flanks	cis	1	64	0	0.9992737775	0.9992737775	1.002570662	0.2644650524	28423.01998	1.224895397			
-blk:core_to_left_flank	cis	1	23	0	1.042561893	1.042561893	1.039824819	0.112498497	19903.39571				
-blk:core_to_right_flank	cis	1	23	0	0.9522912898	0.9522912898	0.9497912065	0.1033203936	18180.05291				
+class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	oe_over_corners	n_corner_pixels	n_corner_across_diagonal	per_million	flank_strength_median	oe_why_empty	per_million_why_empty	oe_over_corners_why_empty	oe_pooled_why_empty	flank_strength_why_empty
+blk:core	cis	1	2	0	1.163598106	1.163598106	1.156903766	0.04155707522	1.105016892	11	15	3835.04454						
+blk:left_flank	cis	1	42	0	0.9653987261	0.9653987261	0.9609907336	0.1711476672	1.003220752	56	66	46603.07289						
+blk:right_flank	cis	1	42	0	0.9573537367	0.9573537367	0.9529824775	0.1683275908	0.9124069911	92	105	46214.71395						
+blk:across_flanks	cis	1	64	0	0.9992737775	0.9992737775	1.002570662	0.2644650524	0.9677924499	117	58	28423.01998	1.224895397					
+blk:core_to_left_flank	cis	1	23	0	1.042561893	1.042561893	1.039824819	0.112498497	1.0953221	33	33	19903.39571						
+blk:core_to_right_flank	cis	1	23	0	0.9522912898	0.9522912898	0.9497912065	0.1033203936	0.9083467432	51	33	18180.05291						

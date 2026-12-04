@@ -59,18 +59,18 @@
    ]
   },
   {
-   "base": "median_change rows stratum=all",
+   "base": "",
    "basis": [
-    ""
+    "fraction_decreased_counting 0.501; fraction_decreased_minus_counting -0.167"
    ],
-   "differs_by": "the median change, or the share of objects that rise",
-   "name": "n_increased_share rows stratum=all",
+   "differs_by": "",
+   "name": "fraction_decreased rows stratum=all",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
      "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
-     0.6666666667
+     0.3333333333
     ]
    ]
   },
@@ -92,20 +92,43 @@
   },
   {
    "base": "",
-   "basis": [],
+   "basis": [
+    "n_objects 3"
+   ],
    "differs_by": "",
    "name": "n_decreased_fdr rows stratum=all",
    "other_sign": [],
    "role": "beside",
-   "rows": []
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     ""
+    ]
+   ]
   },
   {
    "base": "",
    "basis": [
-    ""
+    "fraction_decreased_fold_counting 1.36e-129; fraction_decreased_fold_minus_counting -1.36e-129"
    ],
    "differs_by": "",
    "name": "fraction_decreased_fold rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "fraction_increased_fold_counting 4.93e-136; fraction_increased_fold_minus_counting -4.93e-136"
+   ],
+   "differs_by": "",
+   "name": "fraction_increased_fold rows stratum=all",
    "other_sign": [],
    "role": "beside",
    "rows": [

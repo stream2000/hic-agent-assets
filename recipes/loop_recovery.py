@@ -19,17 +19,21 @@ set's mean did (B - D of the sign of the condition means' B - D: a loss when the
 it strengthened it). The loops above the (1 - tail) quantile and below the tail quantile of the score are the upper and
 lower tails (scores.tsv, recovery.tsv, groups.tsv).
 
-Per loop, how many came back (shares.tsv): at each recovery time, of the loops that moved the set's way, those with
-recovery > 0 (back toward B at all), >= 0.5 (at least half way) and >= 1 (all the way or past), over two denominators:
-the loops that moved, and every loop of the set with B, D and V finite (a loop that did not move counts as not back).
-Each share has a chromosome-block interval. With B the map before a gain and D after it, recovery > 0 at V is a loop
-that lost some of its gain at V.
+Per loop, how many came back (shares.tsv): at each recovery time, of every loop of the set with B, D and V finite
+(share_of_loops: the denominator, the loops given, selected where their selected_on says), those that moved from B to
+D the way the set did and came back toward B at V: recovery > 0 (at all), >= 0.5 (at least half way) or >= 1 (all the
+way or past), each with a chromosome-block interval. The three readings B, D, V stay three: a 10 -> 4 -> 7 loop came
+back half way though V is only 1.75 times D. With nothing changing (B, D and V of each loop alike in distribution)
+the share is 1/3 at all, 1/4 at least half way, 1/6 all the way, since D enters both the loss and the recovery. With B
+the map before a gain and D after it, recovery > 0 at V is a loop that lost some of its gain at V.
 
-Every reading at once, from a per-loop table with the sums: by_reading.tsv gives the fraction of the condition means
-for each reading the table can give (center_oe over the 3 x 3 window, center_oe_pixel at the single centre pixel,
-center_over_donut against the loop's donut), each over its own common loops, with a chromosome-block interval
-(_stats.block_interval: chromosomes drawn with replacement, every loop of a drawn chromosome entering its sums; 1000
-draws, seed 0, 95 % percentile). range.tsv carries the same interval for the value read (value=)."""
+From a per-loop table with the sums (center_obs, center_exp), range.tsv gives the fraction of the condition means of
+center_oe with a chromosome-block interval (_stats.block_interval: chromosomes drawn with replacement, every loop of a
+drawn chromosome entering its sums; 1000 draws, seed 0, 95 % percentile).
+
+The loops' selection is set against the maps read as loop_strength does (_selection): a per-loop table's selected_on
+column (loop_strength's values; with loop_set=, the class's selected_on_<class>), unknown without one; a per-sample
+table's count columns (loop_strength's summary), judged again over the samples read."""
 from itertools import combinations, product
 
 import numpy as np
@@ -37,55 +41,41 @@ import pandas as pd
 
 from _hic import Timer, read_job, write_result
 from _loops import BEDPE
+from _selection import UNKNOWN, attach, describe, from_summary, join, said_rows, selection_read, unknown_choice
 from _stats import block_interval
 
 # a per-loop ratio and the summed observed / expected it is read from (loop_strength values.tsv)
-SUMS = {'center_oe': ('center_obs', 'center_exp'), 'center_oe_pixel': ('pixel_obs', 'pixel_exp'),
-        'donut_oe': ('donut_obs', 'donut_exp')}
-# the readings by_reading.tsv gives, each as (numerator sums, denominator sums): a ratio of two aggregates, or of a
-# centre aggregate over the donut aggregate (centre over donut, as loop_strength center_over_donut)
-READINGS = {'center_oe': (('center_obs', 'center_exp'), None),
-            'center_oe_pixel': (('pixel_obs', 'pixel_exp'), None),
-            'center_over_donut': (('center_obs', 'center_exp'), ('donut_obs', 'donut_exp'))}
+SUMS = {'center_oe': ('center_obs', 'center_exp')}
 
 
 def reading_sums(values, name, samples):
-    """(per-chromosome sums, column layout) of one reading over the loops it can be read at in every sample: a frame
-    indexed by chromosome with, per sample, the summed numerator pair (and the donut pair for a ratio over the
-    donut). None when the table lacks the columns."""
-    centre, donut = READINGS[name]
-    cols = list(centre) + (list(donut) if donut else [])
-    if not set(cols) <= set(values.columns) or 'chrom1' not in values.columns:
+    """(per-chromosome sums, sample order, loops) of a reading with its two sums over the loops it can be read at in
+    every sample: a frame indexed by chromosome with, per sample, the summed observed and expected. None when the
+    table lacks the columns."""
+    cols = list(SUMS.get(name) or ())
+    if not cols or not set(cols) <= set(values.columns) or 'chrom1' not in values.columns:
         return None
     v = values[['feature_id', 'chrom1', 'sample', *cols]].copy()
     for c in cols:
         v[c] = pd.to_numeric(v[c], errors='coerce')
-    ok = v[cols].notna().all(axis=1) & (v[centre[1]] > 0)
-    if donut:
-        ok &= v[donut[1]] > 0
+    ok = v[cols].notna().all(axis=1) & (v[cols[1]] > 0)
     good = v[ok].groupby('feature_id')['sample'].nunique()
     common = good.index[good == len(samples)]
     if not len(common):
         return None
     v = v[v.feature_id.isin(common)]
     table = v.groupby(['chrom1', 'sample'])[cols].sum().unstack('sample').fillna(0.0)
-    layout = [(smp, [(c, smp) for c in cols]) for smp in samples]
-    return table, layout, int(len(common))
+    return np.column_stack([table[(c, smp)].to_numpy(float) for smp in samples for c in cols]), list(table.index), \
+        int(len(common))
 
 
-def reading_fraction(totals, layout, name, cond_of, ref, treated, v_cond):
-    """(draws,) fractions (V - D) / (B - D) of the condition means of the per-sample reading, from (draws, k) totals
-    whose columns follow `layout` (one sample after another, the reading's sums in READINGS order)."""
-    donut = READINGS[name][1] is not None
-    vals, k = {}, 0
-    for smp, cols in layout:
-        o, e = totals[:, k], totals[:, k + 1]
+def reading_fraction(totals, samples, cond_of, ref, treated, v_cond):
+    """(draws,) fractions (V - D) / (B - D) of the condition means of the per-sample reading, from (draws, 2 x samples)
+    totals: each sample's summed observed, then expected."""
+    vals = {}
+    for k, smp in enumerate(samples):
         with np.errstate(divide='ignore', invalid='ignore'):
-            x = o / e
-            if donut:
-                x = x / (totals[:, k + 2] / totals[:, k + 3])
-        vals[smp] = x
-        k += len(cols)
+            vals[smp] = totals[:, 2 * k] / totals[:, 2 * k + 1]
     mean = lambda c: np.mean([vals[s] for s in vals if cond_of[s] == c], axis=0)
     b, d, v = mean(ref), mean(treated), mean(v_cond)
     with np.errstate(divide='ignore', invalid='ignore'):
@@ -99,7 +89,7 @@ def fraction(v, d, b):
 
 def per_loop(values, col, ref, treated, recovery, rank, tail, out, sign=1.0):
     """The per-loop recovery score on a long per-loop table; writes scores, recovery, groups and shares; returns (facts,
-    notes, the On these data sentence). sign: of the condition means' B - D (the way the set moved)."""
+    notes). sign: of the condition means' B - D (the way the set moved)."""
     wide = values.groupby(['feature_id', 'condition'], sort=False)[col].mean().unstack('condition')
     base, dep = wide[ref], wide[treated]
     loss = base - dep
@@ -147,7 +137,7 @@ def per_loop(values, col, ref, treated, recovery, rank, tail, out, sign=1.0):
                            median_score=med(score), **{f'median_recovery_{t}': med(times[t]) for t in recovery}))
     pd.DataFrame(groups).to_csv(out / 'groups.tsv', sep='\t', index=False)
     n_no_loss = int((finite & ~moved).sum())
-    shares, said = back_shares(wide, coords, times, moved, ref, treated, recovery, sign, out)
+    back_shares(wide, coords, times, moved, ref, treated, recovery, out)
     facts = {'n_loops': int(len(wide)), 'n_ranked': n_ranked, 'n_no_loss': n_no_loss, 'n_missing': int((~finite).sum()),
              'median_recovery': medians, 'tail_cuts': [cut_low, cut_high], 'set_moved': 'fell' if sign >= 0 else 'rose',
              'score': ('sum over ' + ', '.join(map(str, rank)) + ' of (recovery - median recovery of the ranked loops)')}
@@ -155,56 +145,88 @@ def per_loop(values, col, ref, treated, recovery, rank, tail, out, sign=1.0):
         if n_no_loss else []
     if tail is not None and n_ranked < 3:
         notes.append(f'only {n_ranked} loops are ranked: no tails formed')
-    return facts, notes, said
+    return facts, notes
 
 
 CUTS = (('at all', 0.0, False), ('at least half way', 0.5, True), ('all the way', 1.0, True))
 
 
-def back_shares(wide, coords, times, moved, ref, treated, recovery, sign, out):
-    """shares.tsv: per recovery time and cut, the loops back toward B (recovery > 0, >= 0.5, >= 1) over the loops that
-    moved and over every loop with B, D and V finite, each with a chromosome-block interval; and the On these data
-    sentence (None without loops that moved)."""
+def back_shares(wide, coords, times, moved, ref, treated, recovery, out):
+    """shares.tsv: per recovery time and cut, of every loop with B, D and V finite (n_loops), those that moved the set's
+    way and came back toward B (recovery > 0, >= 0.5, >= 1; n_back), share_of_loops with its chromosome-block
+    interval."""
     chrom = coords['chrom1'].reindex(wide.index) if 'chrom1' in coords.columns else pd.Series('all', index=wide.index)
     base, dep = wide[ref], wide[treated]
-    rows, parts = [], []
+    rows = []
     for t in recovery:
         valid = np.isfinite(base) & np.isfinite(dep) & np.isfinite(wide[t])
-        mv = valid & moved
         r = times[t]
-        cols = {'set': valid, 'moved': mv}
+        cols = {'loops': valid}
         for name, cut, closed in CUTS:
-            cols[name] = mv & ((r >= cut) if closed else (r > cut))
+            cols[name] = valid & moved & ((r >= cut) if closed else (r > cut))
         per = pd.DataFrame({k: v.astype(float) for k, v in cols.items()}).groupby(chrom.to_numpy()).sum()
         keys = list(cols)
         S = per[keys].to_numpy(float)
-        counts = {}
-        for name, _, _ in CUTS:
+        for name, cut, _ in CUTS:
             k = keys.index(name)
-            ivm = block_interval(S, lambda T, k=k: T[:, k] / T[:, 1], blocks=list(per.index))
-            ivs = block_interval(S, lambda T, k=k: T[:, k] / T[:, 0], blocks=list(per.index))
-            n = int(cols[name].sum())
-            counts[name] = (n, ivm['estimate'], ivs['estimate'])
-            rows.append(dict(recovery_condition=t, back=name, recovery_at_least=cut, n_back=n, n_moved=int(mv.sum()),
-                             share_of_moved=ivm['estimate'], share_of_moved_block_low=ivm['low'],
-                             share_of_moved_block_high=ivm['high'], n_set=int(valid.sum()), share_of_set=ivs['estimate'],
-                             share_of_set_block_low=ivs['low'], share_of_set_block_high=ivs['high'],
-                             n_blocks=ivm['n_blocks']))
-        if mv.sum():
-            way = 'fell' if sign >= 0 else 'rose'
-            parts.append(f'at {t}, ' + '; '.join(
-                f'{n:,} back toward {ref} {name} ({m:.0%} of those that {way}; {a:.0%} of every loop)'
-                for name, (n, m, a) in counts.items()) + f' (of {int(mv.sum()):,} that {way}, {int(valid.sum()):,} in all)')
+            iv = block_interval(S, lambda T, k=k: T[:, k] / T[:, 0], blocks=list(per.index))
+            rows.append(dict(recovery_condition=t, back=name, recovery_at_least=cut, n_back=int(cols[name].sum()),
+                             n_loops=int(valid.sum()), share_of_loops=iv['estimate'],
+                             share_of_loops_block_low=iv['low'], share_of_loops_block_high=iv['high'],
+                             n_blocks=iv['n_blocks']))
     pd.DataFrame(rows).to_csv(out / 'shares.tsv', sep='\t', index=False)
-    if not parts:
-        return rows, None
-    way = 'fell' if sign >= 0 else 'rose'
-    said = (f'loop by loop, the loops whose strength {way} from {ref} to {treated} as the set\'s did, and how many of them '
-            f'came back toward {ref}: ' + '. '.join(parts[:4]) + '. These are three definitions of a loop that came back '
-            '(at all counts a move of any size, noise included) over two denominators (the loops that moved, every loop); '
-            'they can stand on either side of a half. Give the share in the answer with its definition and its '
-            'denominator named, and where two definitions stand on either side of a half, give both.')
-    return rows, said
+    return rows
+
+
+def selection(summary, values, loops, p, facts, notes):
+    """The summary with the gate of the loops read (_selection): per loop, the table's selected_on (with loop_set=, its
+    class's selected_on_<class>, which carries the class's own selection), unknown without one; per sample, the
+    count columns of loop_strength's summary judged again over the samples read, or unknown with what is missing."""
+    rows, samples, given = summary.to_dict('records'), list(summary['sample']), p.get('selected_on')
+    if loops is not None:
+        column = next((c for c in (f'selected_on_{p.get("loop_set")}', 'selected_on') if c in values), None)
+        if given not in (None, 'auto'):
+            marks, how = {f: join(given) for f in loops}, 'given'
+        elif column:
+            mark = values.drop_duplicates('feature_id').set_index('feature_id')[column]
+            marks, how = {f: mark.get(f) for f in loops}, 'table'
+        else:
+            marks, how = {f: UNKNOWN for f in loops}, 'unknown'
+        attach(rows, marks, samples, facts, notes, how=how)
+        return pd.DataFrame(rows)
+    of = int(values['n_eligible'].max()) if 'n_eligible' in values else None
+    read = selection_read({i: join(given) for i in range(of or 1)}, samples) if given not in (None, 'auto') else \
+        from_summary(values, samples)
+    if read is None:
+        facts['choices'] = {'selected_on': dict(unknown_choice(len(samples), len(samples), 'samples'), means=(
+            'the per-sample table does not carry where its loops were selected (loop_strength\'s summary writes '
+            'n_selected_high, n_selected_low, n_selected_on_read and n_selected_unknown): give loop_strength\'s values '
+            '(per loop, with selected_on), or selected_on='))}
+        return summary
+    texts = said_rows(read, of)
+    for r in rows:
+        r.update(read[r['sample']], selected_on_said=texts[r['sample']])
+    describe(read, of, facts, notes)
+    return pd.DataFrame(rows)
+
+
+ON_SELECTING = ('the loops were selected on maps read here (the problem above): the fraction mixes the selection with '
+                'the change; recovered_fraction_on_selecting_maps gives it beside')
+
+
+def on_selecting_maps(summary, ranges):
+    """When the gate holds on the set read (a sample mixed): the fraction moves from recovered_fraction (the main
+    reading, left empty with why) to recovered_fraction_on_selecting_maps, and each range row says so (its block
+    interval is over the chromosomes of these maps: it holds the selection too)."""
+    mixed = 'selected_on_read_mixed' in summary and bool(pd.to_numeric(summary.selected_on_read_mixed,
+                                                                         errors='coerce').fillna(0).gt(0).any())
+    for r in ranges:
+        r['selected_on_read_mixed'] = int(mixed)
+    if mixed:
+        summary['recovered_fraction_on_selecting_maps'] = summary.recovered_fraction
+        summary['recovered_fraction'] = np.nan
+        summary['recovered_fraction_why_empty'] = ON_SELECTING
+    return summary
 
 
 def main():
@@ -215,7 +237,7 @@ def main():
     values = pd.read_csv(job['inputs']['values'], sep='\t')
     if col not in values.columns and col in SUMS and set(SUMS[col]) <= set(values.columns):
         o, e = (pd.to_numeric(values[c], errors='coerce') for c in SUMS[col])
-        values[col] = (o / e).where(e > 0)          # the loop's own ratio (center_oe_pixel at its single centre pixel)
+        values[col] = (o / e).where(e > 0)          # the loop's own ratio from its sums
     need = {'sample', 'condition', col}
     if not need <= set(values.columns):
         raise ValueError(f'the values table needs columns {sorted(need)} (it has {list(values.columns)}); give '
@@ -299,55 +321,37 @@ def main():
                            recovered_fraction_of_means=fraction(float(by_cond[v_cond].mean()), mean_d, mean_b),
                            denominator=mean_b - mean_d, reference_pair_max=max(ruler) if ruler else np.nan,
                            n_reference_pairs=len(ruler)))
-    tables_extra = {}
-    if looped and (p.get('per_sample') or 'aggregate') == 'aggregate':
+    got = reading_sums(values, col, list(sample_value.index)) if looped and \
+        (p.get('per_sample') or 'aggregate') == 'aggregate' else None
+    if got is not None:
+        # the main reading's chromosome-block interval (center_oe from its sums)
+        S, blocks, _ = got
         samples = list(sample_value.index)
-        rows = []
-        for name in READINGS:
-            got = reading_sums(values, name, samples)
-            if got is None:
-                continue
-            table, layout, n_common = got
-            S = np.column_stack([table[c].to_numpy(float) for _, cols in layout for c in cols])
-            for v_cond in recovery:
-                stat = (lambda T, name=name, v_cond=v_cond:
-                        reading_fraction(T, layout, name, cond_of, ref, treated, v_cond))
-                iv = block_interval(S, stat, blocks=list(table.index))
-                rows.append(dict(reading=name, recovery_condition=v_cond, recovered_fraction_of_means=iv['estimate'],
-                                 recovered_fraction_of_means_block_low=iv['low'], recovered_fraction_of_means_block_high=iv['high'], n_loops=n_common,
-                                 n_blocks=iv['n_blocks']))
-        if rows:
-            by_reading = pd.DataFrame(rows)
-            by_reading.to_csv(out / 'by_reading.tsv', sep='\t', index=False)
-            tables_extra['by_reading'] = out / 'by_reading.tsv'
-            facts['interval'] = ('chromosome-block bootstrap: chromosomes drawn with replacement, every loop of a drawn '
-                                 'chromosome entering its sums, 1000 draws, seed 0, 95 % percentile; none with fewer '
-                                 'than 3 chromosomes')
-            mine = by_reading[by_reading.reading == col].set_index('recovery_condition')
-            for r in ranges:
-                if r['recovery_condition'] in mine.index:
-                    r['recovered_fraction_of_means_block_low'] = mine.loc[r['recovery_condition'], 'recovered_fraction_of_means_block_low']
-                    r['recovered_fraction_of_means_block_high'] = mine.loc[r['recovery_condition'], 'recovered_fraction_of_means_block_high']
-                    r['n_blocks'] = int(mine.loc[r['recovery_condition'], 'n_blocks'])
-    pd.DataFrame(combos).to_csv(out / 'combinations.tsv', sep='\t', index=False)
-    pd.DataFrame(ranges).to_csv(out / 'range.tsv', sep='\t', index=False)
+        for r in ranges:
+            iv = block_interval(S, lambda T, v=r['recovery_condition']: reading_fraction(T, samples, cond_of, ref,
+                                                                                          treated, v), blocks=blocks)
+            r.update(recovered_fraction_of_means_block_low=iv['low'], recovered_fraction_of_means_block_high=iv['high'],
+                     n_blocks=int(iv['n_blocks']))
+        facts['interval'] = ('chromosome-block bootstrap: chromosomes drawn with replacement, every loop of a drawn '
+                             'chromosome entering its sums, 1000 draws, seed 0, 95 % percentile; none with fewer '
+                             'than 3 chromosomes')
     summary = pd.DataFrame([dict(sample=s, condition=cond_of[s], value=float(sample_value[s]),
                                  recovered_fraction=fraction(float(sample_value[s]), mean_d, mean_b))
                             for s in sample_value.index if cond_of[s] in asked])
+    summary = on_selecting_maps(selection(summary, values, common.index if looped else None, p, facts, notes), ranges)
+    pd.DataFrame(combos).to_csv(out / 'combinations.tsv', sep='\t', index=False)
+    pd.DataFrame(ranges).to_csv(out / 'range.tsv', sep='\t', index=False)
     summary.to_csv(out / 'summary.tsv', sep='\t', index=False)
-    tables = {'summary': out / 'summary.tsv', 'range': out / 'range.tsv', 'combinations': out / 'combinations.tsv',
-              **tables_extra}
+    tables = {'summary': out / 'summary.tsv', 'range': out / 'range.tsv', 'combinations': out / 'combinations.tsv'}
     if ranges and ruler and abs(mean_b - mean_d) <= max(ruler):
         notes.append(f'the loss {mean_b - mean_d:.4g} is not larger than the largest difference between two {ref} samples '
                      f'({max(ruler):.4g}); the fraction divides by a number of that size')
     if not ruler:
         notes.append(f'{ref} has one sample: no difference between reference samples to set the loss against')
     if looped:
-        f2, n2, said = per_loop(values, col, ref, treated, recovery, rank, tail, out,
+        f2, n2 = per_loop(values, col, ref, treated, recovery, rank, tail, out,
                                 sign=1.0 if not np.isfinite(mean_b - mean_d) or mean_b >= mean_d else -1.0)
         facts.update(per_loop=f2, rank_conditions=rank, tail_fraction=tail)
-        if said:
-            facts['on_these_data'] = [said]
         notes += n2
         tables.update(scores=out / 'scores.tsv', recovery=out / 'recovery.tsv', groups=out / 'groups.tsv',
                       shares=out / 'shares.tsv')

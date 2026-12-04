@@ -1,4 +1,4 @@
-sample	condition	value	recovered_fraction
-kd	kd	1.5	0.4285714286
-stim	stim	1.9	1
-veh	vehicle	1.2	0
+sample	condition	value	recovered_fraction	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown	selected_on_read_mixed	selected_on_said
+kd	kd	1.5	0.4285714286	0	0	0	120	0	kd: none of 120 loops
+stim	stim	1.9	1	0	0	0	120	0	stim: none of 120 loops
+veh	vehicle	1.2	0	0	0	0	120	0	veh: none of 120 loops

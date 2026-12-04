@@ -2,7 +2,7 @@ name: anchor_overlap
 title: Sites at loop anchors, or loops with an anchor on intervals, with Fisher's exact test between sets
 keywords: [loops]
 question: 'Which share of a set of sites lies at loop anchors, or of loops has an anchor on a set of intervals, with a test between sets.'
-not_for: 'The CTCF motif orientation at the anchors (anchor_motif_orientation) or features between the anchors (loop_span_features). Which loops changed between conditions: object_change objects= on the loops writes decreased.tsv and increased.tsv, one loop each line; pass them here as loops={decreased: ..., increased: ...} with loops_at_sites to ask whether the loops that weakened touch the intervals more often than those that strengthened.'
+not_for: 'The CTCF motif orientation at the anchors (anchor_motif_orientation). Which loops changed between conditions: object_change objects= on the loops writes decreased.tsv and increased.tsv, one loop each line; pass them here as loops={decreased: ..., increased: ...} with loops_at_sites to ask whether the loops that weakened touch the intervals more often than those that strengthened.'
 says: >-
   Counts overlaps between 1D sets and loop sets, by bedtools' rule of at least one base in common. sites_at_anchors:
   for every site set (peaks, classes of sites and their background) and every loop set (Hi-C loop calls, ChIA-PET
@@ -13,16 +13,18 @@ says: >-
   of sites sits at loop anchors more often than another, or whether one class of loops touches a set of regions more.
 read_first:
   - 'p counts sites (or loops) as independent; neighbouring sites share anchors, so p is a description of the table, not of biological replicates.'
-  - 'The share depends on the anchor width (loop callers report bins of 5-25 kb, ChIA-PET anchors are peak-sized) and on anchor_flank_bp; compare sets against the same loop set only.'
+  - 'The share depends on the anchor width (loop callers report bins of 5-25 kb, ChIA-PET anchors are peak-sized) and on anchor_flank_bp; compare sets against the same loop set only. The caller and its layers set how many loops, and so how much anchor, there is: a set of one dots layer holds fewer loops, fewer sites of every class reach an anchor and a test between classes has less power, while the order of the classes held on the pooled maps tried; name the caller and its layers with the share.'
   - 'A class tested against a background that contains it is tested against the rest of the background (comparison column says so).'
   - 'Three comparisons answer three questions: a class against all sites of its factor (against=<that set>; a class inside it is read against the rest of it) asks whether the class sits at anchors more or less than the factor''s sites as a whole; against a negative-control set (against=<it>: the same selection run where no effect is expected), whether more than that selection gives by itself; against other classes chosen by the same rule (the rows of tests.tsv), whether sitting at anchors is particular to one class. A class can differ from all sites and be level with another class.'
 readings:
-  main: {column: share, answers: 'the share of each set''s sites at the anchors (or of its loops with an anchor on the intervals), per target set: which set sits at the anchors more often. Neighbouring sites share anchors (sites a few kb apart fall in one bin and at one anchor, and hits come in clusters along the genome), so two sets are set against each other by share_difference in tests.tsv with its interval over chromosome draws of per_item.tsv; Fisher''s exact test there takes the items as independent. A set nested in another is set against the rest of it; two sets that share some items are set against each other on the items each holds alone (the shared ones left out of both, their number said); a share resting on a few items can change order with the loop set or the anchor width. With against=<set>, every set is set against that one first (the background the question names, all sites of a factor, or a negative control).'}
+  main: {column: share, answers: 'the share of each set''s sites at the anchors (or of its loops with an anchor on the intervals), per target set: which set sits at the anchors more often. Neighbouring sites share anchors (sites a few kb apart fall in one bin and at one anchor, and hits come in clusters along the genome), so two sets are set against each other by share_difference in tests.tsv with its interval over chromosome draws of per_item.tsv; Fisher''s exact test there takes the items as independent. A set nested in another is set against the rest of it; two sets that share some items are set against each other on the items each holds alone (the shared ones left out of both, their number said); a share resting on a few items can change order with the loop set or the anchor width. With against=<set>, every set is set against that one first (the background the question names, all sites of a factor, or a negative control).', basis: [chroms_left_out]}
   beside:
     - {column: share_difference, table: tests, answers: 'per pair of sets in tests.tsv (comparison says which pair, and whether a nested set is read against the rest of the larger one): share_a minus share_b, with its interval over chromosome draws of the items (share_difference_block_low/high): items of one chromosome are not independent units'}
     - {column: odds_ratio, table: tests, answers: 'the sample odds ratio of each 2x2 table of tests.tsv (set a against set b, or against the rest of b), with its Fisher p and BH q: how much more often a overlaps than b, the items taken as independent'}
+methods: [depth_dependent_readings]
 per: group
 recipe: anchor_overlap.py
+joined_inputs: [loops, sites]
 image: custardpy-3.6.1
 inputs:
   sites: "named files {set name: BED}: site sets or interval sets"
@@ -30,10 +32,12 @@ inputs:
 outputs:
   shares:
     file: shares.tsv
+    id_columns: [site_set, loop_set, counted_set]
     columns: {site_set: site set, loop_set: loop set, n_sites: sites in the set, n_at_anchor: 'sites touching an anchor (sites_at_anchors)',
       n_loops: loops in the set, n_overlapping: 'loops counted by loop_rule (loops_at_sites)', n_either: loops with an anchor on the intervals,
       n_both: loops with both anchors on them, share: 'n_at_anchor / n_sites, or n_overlapping / n_loops', loop_rule: either or both,
-      counted_set: 'the set whose items are counted (site_set, or loop_set with loops_at_sites)', n_counted: 'n_at_anchor, or n_overlapping', n_items: 'n_sites, or n_loops'}
+      counted_set: 'the set whose items are counted (site_set, or loop_set with loops_at_sites)', n_counted: 'n_at_anchor, or n_overlapping', n_items: 'n_sites, or n_loops',
+      chroms_left_out: 'the counted set''s items left out per chromosome, because a joined input''s call did not read that chromosome, with that input''s chroms (empty: none left out; facts joined_chroms)'}
   tests:
     file: tests.tsv
     columns: {loop_set/site_set: 'the target set the overlaps are with', set_a: first set, set_b: second set (or the larger set whose rest is used),
@@ -43,21 +47,22 @@ outputs:
     file: per_item.tsv
     columns: {site_set/loop_set: sets, chrom/start/end/name: 'the site (sites_at_anchors)', at_anchor: 'touches an anchor',
       chrom1..end2: 'the loop (loops_at_sites)', anchor1_overlaps: first anchor on the intervals, anchor2_overlaps: second anchor, overlapping: counted by loop_rule}
-summary: {table: shares, columns: [site_set, loop_set, counted_set, share, n_counted, n_items]}
+summary: {table: shares, columns: [site_set, loop_set, counted_set, share, n_counted, n_items, chroms_left_out]}
 p_counts:
   p: 'sites (or loops) of the 2x2 table, taken as independent; neighbouring sites share anchors, so not biological units'
   q: 'the same, Benjamini-Hochberg over the table'
+depth_sensitive: {draws: 1, source: 'calls follow depth (Rao et al. 2014, Forcato et al. 2017): loop_calls results of maps that differ in depth are called again on maps drawn to the lowest cis contacts (one draw, seed 0) and the shares read on them as the main reading, full depth beside (as loop_calls and loop_retention); a fixed set (reference_loops, a BEDPE) is read at the depth it was called at'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
   direction: {default: sites_at_anchors, level: question, source: 'which side is counted: sites at anchors, or loops at intervals',
     alternatives: {loops_at_sites: 'the share of each loop set with an anchor on the intervals (bedtools pairtobed)'}}
-  against: {default: null, type: str_or_null, level: question, source: 'library: null = every pair of sets in the order the sets were given; a set name (the background the question names, as all sites of a factor, or a negative-control set): its pairs with every other set are the first rows of tests.tsv (a set nested in it against its rest)'}
-  anchor_flank_bp: {default: 0, type: int, level: convention, source: 'anchors as called (bedtools intersect on the anchor intervals); anchor_motif_orientation widens by one bin when it looks for peaks, a choice for the question', decision: 'The shares follow the anchor width: 0 reads the anchors as the caller gives them (a 5-25 kb bin of a Hi-C call, a peak-sized ChIA-PET anchor); anchor_motif_orientation widens each anchor by its own width, as a call is good to about one bin. Set sets against each other at one width on one loop set; to read sites as anchor_motif_orientation finds peaks, give the anchor width here (anchor_flank_bp = the bin size).'}
+  against: {default: null, type: str_or_null, level: question, source: 'null = every pair of sets in the order the sets were given; a set name (the background the question names, as all sites of a factor, or a negative-control set): its pairs with every other set are the first rows of tests.tsv (a set nested in it against its rest)'}
+  anchor_flank_bp: {default: 0, type: int, level: convention, source: 'anchors as called: papers intersect the caller''s anchor bin (15 kb anchors, PMC6130916; 5 kb bins, PMC11666725), bedtools intersect/pairtobed default; widen for a question about a peak''s position (anchor_motif_orientation widens each anchor by its own width when it looks for peaks, as a call is good to about one bin)'}
   loop_rule: {default: either, level: convention, source: 'bedtools pairtobed -type either (default): a loop counts when one of its anchors overlaps',
     alternatives: {both: 'bedtools pairtobed -type both: both anchors overlap'}}
 limits:
   - Overlap is one base or more; no minimum fraction (bedtools intersect -f default).
-  - Sites on chromosomes the loop set does not have count as not overlapping (they are in n_sites).
+  - 'Sites and loops are read on the chromosomes both sets were read on (a set a call made covers the chromosomes that call read, a given file every chromosome); the ones left out and the chroms of the set that did not read them are in the facts (joined_chroms). Within those, a site on a chromosome where the loop set has no loop counts as not overlapping (it is in n_sites).'
   - Sets are identified by coordinates for the nesting rule; a background that holds the class under other coordinates (another peak caller) is not detected as nested.
 reference: 'bedtools 2 intersect -u (sites at anchors) and pairtobed -type either / both (loops at intervals); Fisher exact test as R stats::fisher.test p (two-sided). The reference run calls both tools.'
 sources:

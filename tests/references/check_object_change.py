@@ -1,8 +1,9 @@
 """object_change: objects= counts each box's raw contacts as cooler's own matrix fetch does (BEDPE rectangles; BED
 boxes as the upper triangle without the diagonal), the library size is the summed counts of the chosen chromosomes,
 edgeR's QL test runs with two units per condition and blocks on a shared unit, one unit per side gives no test; the
-share that fell is given three ways (any fall, a fall of at least min_fold, the FDR call) in one On these data line;
-and tables= gives the per-stratum change with the agreement count."""
+share that fell is given three ways (any fall, a fall of at least min_fold, the FDR call), with the FDR call's test in
+the On these data line and with no test the fold calls as the class files; the selection gate reads the objects'
+selected_on against the maps read (a table of states); and tables= gives the per-stratum change with the agreement count."""
 import sys
 from pathlib import Path
 
@@ -39,7 +40,8 @@ uris = {('WT', 'u1'): make('wt1', False, 1.0), ('WT', 'u2'): make('wt2', False, 
         ('KO', 'u1'): make('ko1', True, 0.9), ('KO', 'u2'): make('ko2', True, 1.1)}
 bedpe = pd.DataFrame({'chrom1': 'chr1', 'start1': loops.i * BIN, 'end1': loops.i * BIN + BIN,
                       'chrom2': 'chr1', 'start2': loops.j * BIN, 'end2': loops.j * BIN + BIN})
-bedpe.to_csv(root / 'loops.bedpe', sep='\t', index=False)
+# where the loops were selected (as reference_loops writes it: the union of every sample's calls)
+bedpe.assign(selected_on='WT_u1;WT_u2;KO_u1;KO_u2').to_csv(root / 'loops.bedpe', sep='\t', index=False)
 bed = pd.DataFrame({'chrom': ['chr1', 'chr1', 'chr2'], 'start': [3000, 20000, 5000], 'end': [12000, 41000, 30000]})
 bed.to_csv(root / 'domains.bed', sep='\t', index=False, header=False)
 
@@ -77,6 +79,18 @@ assert np.allclose(objs.change_difference, (objs.condition_count / Lc - objs.ref
 summary = pd.read_csv(r['tables']['summary'], sep='\t').iloc[0]
 assert summary.n_decreased_fdr == len(called) and summary.fraction_decreased > 0.5, summary.to_dict()
 assert len(pd.read_csv(r['tables']['decreased'], sep='\t')) == len(called)
+# selected_on: the objects' own value, then this call's choice with its direction (decreased: high on the reference's
+# libraries, low on the condition's; increased the other way)
+for way, want in (('decreased', 'WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low;KO_u2:low'),
+                  ('increased', 'WT_u1;WT_u2;KO_u1;KO_u2;WT_u1:low;WT_u2:low')):
+    t = pd.read_csv(r['tables'][way], sep='\t')
+    assert (t.selected_on == want).all() if len(t) else 'selected_on' in t.columns, (way, t)
+# objects with no selected_on column, or unknown in it: unknown is kept beside this call's choice
+from object_change import chosen_on
+libs = pd.DataFrame({'condition': ['WT', 'KO'], 'library': ['WT_u1', 'KO_u1']})
+one = pd.DataFrame({'condition': ['KO'], 'direction': ['increased']})
+assert chosen_on(one, libs, 'WT') == ['unknown;KO_u1;WT_u1:low'], chosen_on(one, libs, 'WT')
+assert chosen_on(one.assign(selected_on='unknown;stim'), libs, 'WT') == ['unknown;stim;KO_u1;WT_u1:low']
 # what counts as fallen, three ways side by side: any fall, a fall of at least min_fold (2) on logFC, the FDR call
 want = np.select([objs.logFC <= -1, objs.logFC >= 1, objs.logFC.notna()], ['decreased', 'increased', 'within'], '')
 assert (objs.fold_call.fillna('').to_numpy() == want).all(), objs[['logFC', 'fold_call']]
@@ -86,8 +100,11 @@ assert summary.n_decreased_fold == int((objs.logFC <= -1).sum()) > 0, summary.to
 assert np.isclose(summary.fraction_decreased_fold, summary.n_decreased_fold / n_l2)
 assert summary.n_decreased_fold < summary.n_decreased, summary.to_dict()      # the fold is the stricter definition
 line, = r['facts']['on_these_data']
-assert line.startswith('KO against WT, what counts as an object that fell') and 'at least 2-fold' in line, line
-assert f"called at FDR 0.05 by the count test: {len(called)} of" in line and 'name' in line.split('. ')[-1], line
+assert line.startswith(f'KO against WT: the count test at FDR 0.05 (~ block + condition): {len(called)} fell'), line
+assert 'counting noise not given' in line and summary.n_tested > 0, line      # with a test: the fitted logFC
+assert all(pd.isna(summary[f'{c}_counting']) for c in ('fraction_decreased', 'fraction_decreased_fold',
+                                                         'fraction_increased_fold')), summary.to_dict()
+assert (pd.read_csv(r['tables']['decreased'], sep='\t').called_by == 'fdr').all()
 
 # units not shared across conditions: no pairing term
 r = job(root / 'unpaired', 'object_change.py', {'objects': str(root / 'loops.bedpe'), 'maps': maps(shared_unit=False)}, p)
@@ -102,6 +119,50 @@ assert np.array_equal(counts['WT_u1'].to_numpy(), np.array(want)), (counts['WT_u
 objs = pd.read_csv(r['tables']['objects'], sep='\t')
 assert r['facts']['test'] == 'none' and 'logFC' not in objs.columns and objs.change.notna().all()
 assert 'no count test (it needs two units in each condition)' in r['facts']['on_these_data'][0], r['facts']
+
+# with no test the class files are the fold calls (called_by fold), each with its own selection and this call's choice
+assert not len(pd.read_csv(r['tables']['decreased'], sep='\t').dropna(how='all'))  # no domain falls 2-fold
+r = job(root / 'classes_fold', 'object_change.py', {'objects': str(root / 'loops.bedpe'), 'maps': maps(units_per_side=1)}, p)
+objs = pd.read_csv(r['tables']['objects'], sep='\t')
+dec = pd.read_csv(r['tables']['decreased'], sep='\t')
+assert len(dec) == int((objs.fold_call == 'decreased').sum()) > 0 and (dec.called_by == 'fold').all(), dec
+assert (dec.selected_on == 'WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low').all(), dec.selected_on
+inc = pd.read_csv(r['tables']['increased'], sep='\t')
+assert (inc.fold_call == 'increased').all() and (inc.selected_on == 'WT_u1;WT_u2;KO_u1;KO_u2;WT_u1:low').all(), inc
+
+# the selection gate, one table of states: the objects' selected_on against the maps read (one unit a side); mixed:
+# the maps read were not selected alike, and then no counting value is given. A class file of an earlier call
+# carries its selection (inherited); a half of a named split read against the other half of that split is another map
+loops1 = pd.read_csv(root / 'loops.bedpe', sep='\t').drop(columns='selected_on')
+first = job(root / 'gate_parent', 'object_change.py', {'objects': str(root / 'loops.bedpe'), 'maps': maps(units_per_side=1)},
+            dict(p, selected_on='none'))
+parent = first['tables']['decreased']
+halves = [dict(m, label=m['label'] + ':half2@ab12') for m in maps(units_per_side=1)]
+states = [  # name, selected_on of the objects (None: the parent's class file), maps, mixed, how
+    ('independent', '', None, 0, 'table'),
+    ('alike', 'WT_u1;KO_u1', None, 0, 'table'),
+    ('one side', 'KO_u1', None, 1, 'table'),
+    ('unknown', 'unknown', None, 0, 'table'),
+    ('inherited', None, None, 1, 'table'),
+    ('other half of the split', 'KO_u1:half1@ab12', halves, 0, 'table'),
+    ('half of another split', 'KO_u1:half1@cd34', halves, 1, 'table'),
+    ('no column', 'drop', None, 0, 'unknown')]
+for name, mark, ms, mixed, how in states:
+    src = root / f'gate_{name.replace(" ", "_")}.bedpe'
+    if mark is None:
+        src = Path(parent)
+    elif mark == 'drop':
+        loops1.to_csv(src, sep='\t', index=False)
+    else:
+        loops1.assign(selected_on=mark).to_csv(src, sep='\t', index=False)
+    g = job(root / f'gate_{name.replace(" ", "_")}', 'object_change.py', {'objects': str(src), 'maps': ms or maps(units_per_side=1)}, p)
+    row = pd.read_csv(g['tables']['summary'], sep='\t').iloc[0]
+    assert row.selected_on_read_mixed == mixed and g['facts']['selected_on_from'] == how, (name, row.to_dict())
+    assert pd.isna(row.fraction_decreased_counting) == bool(mixed), (name, row.fraction_decreased_counting)
+    line, = g['facts']['on_these_data']
+    assert ('counting noise not given: the objects were selected on' in line) == bool(mixed), (name, line)
+    unknown = (g['facts'].get('choices') or {}).get('selected_on')
+    assert bool(unknown) == (name in ('unknown', 'no column')), (name, unknown)
 
 # tables: the change within each stratum and how many objects agree in sign across strata
 items = []

@@ -1,0 +1,7 @@
+feature_id	chrom1	start1	end1	chrom2	start2	end2	sample	condition	center_oe	n_valid	center_obs	center_exp	donut_obs	donut_exp	selected_on
+dcf2f50bce1a63d381a99624	chr1	10000	11000	chr1	35000	36000	A	a		0					unknown
+a1a002f67495b52d2972cef1	chr1	22000	23000	chr1	35000	36000	A	a		0					unknown
+7eac4539149ed6df4426a6fd	chr1	35000	36000	chr1	47000	48000	A	a		0					unknown
+dcf2f50bce1a63d381a99624	chr1	10000	11000	chr1	35000	36000	E	e		0					unknown
+a1a002f67495b52d2972cef1	chr1	22000	23000	chr1	35000	36000	E	e		0					unknown
+7eac4539149ed6df4426a6fd	chr1	35000	36000	chr1	47000	48000	E	e		0					unknown

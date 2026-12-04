@@ -1,6 +1,13 @@
 """region_pair_contacts: on a small two-chromosome map, cis O/E against the chromosome's own diagonal means and against
 the means pooled over chromosomes, trans O/E against the chromosome pair's mean, the box's share of its own expected,
-per_million over the whole map and the flank strength A / ((B + C) / 4), each computed by hand from the matrix."""
+per_million over the whole map's balanced contacts (weight 1 here: the balanced values are the counts) and the flank
+strength A / ((B + C) / 4), each computed by hand from the matrix. The corner blocks (oe_over_corners): each box widened
+by its side within its chromosomes, without the rows and columns it takes, the pixels under ignore_diags and across the
+diagonal left out, by hand for a box far from the diagonal, a trans box, a square on the diagonal and two boxes
+within twice their side of it (n_corner_across_diagonal); a box left with no corner pixel by the diagonal is empty with
+its reason (the reason function on such a row: off the chromosome ends the upper-right corner always stays). A weight marked
+cis_only (cooler balance --cis-only) on uneven weights: per_million is each cis box's balanced values over the map's
+balanced cis contacts, and the trans boxes have neither per_million nor oe, with the reason."""
 import sys
 from pathlib import Path
 
@@ -53,6 +60,57 @@ for k, v in want.items():
     close(t.loc['cis_pair', k], v, ('cis_pair', k))
 sub = trans[2:6, 10:14]
 close(t.loc['trans_pair', 'oe'], sub.sum() / (trans.mean() * sub.size), 'trans oe')
+
+
+def corner_hand(c1, w1, c2, w2, mat, exp_at):
+    """(O, E, pixels, across) of the corner blocks of a box (bins [a0, a1) x [b0, b1)) by hand."""
+    a0, a1, b0, b1 = w1[0] // BIN, w1[1] // BIN, w2[0] // BIN, w2[1] // BIN
+    o = e = 0.0
+    n = across = 0
+    for i in range(max(0, a0 - (a1 - a0)), min(N, a1 + (a1 - a0))):
+        for j in range(max(0, b0 - (b1 - b0)), min(N, b1 + (b1 - b0))):
+            if a0 <= i < a1 or b0 <= j < b1:
+                continue
+            if c1 == c2 and i > j:
+                across += 1
+                continue
+            if c1 == c2 and abs(i - j) < MIN:
+                continue
+            o += mat[i, j]
+            e += exp_at(i, j)
+            n += 1
+    return o, e, n, across
+
+
+cis_at = lambda c: (lambda i, j: exp[c][abs(i - j)])
+o, e, n, across = corner_hand('chr1', (0, 4000), 'chr1', (15000, 20000), M['chr1'], cis_at('chr1'))
+assert across == 0 and t.loc['cis_pair', 'n_corner_pixels'] == n
+close(t.loc['cis_pair', 'oe_over_corners'], t.loc['cis_pair', 'oe'] / (o / e), 'cis oe over corners')
+o, e, n, across = corner_hand('chr1', (2000, 6000), 'chr2', (10000, 14000), trans, lambda i, j: trans.mean())
+close(t.loc['trans_pair', 'oe_over_corners'], t.loc['trans_pair', 'oe'] / (o / e), 'trans oe over corners')
+o, e, n, across = corner_hand('chr1', (12000, 15000), 'chr1', (12000, 15000), M['chr1'], cis_at('chr1'))
+assert across > 0 and t.loc['blk:core', 'n_corner_across_diagonal'] == across, (across, t.loc['blk:core'])
+close(t.loc['blk:core', 'oe_over_corners'], t.loc['blk:core', 'oe'] / (o / e), 'diagonal box oe over corners')
+# near the diagonal: a box 3 bins wide 1 bin off the diagonal and one 2 bins wide touching it lose the lower-left
+# corner across the diagonal and keep the others
+pd.DataFrame({'chrom1': ['chr1', 'chr1'], 'start1': [5000, 20000], 'end1': [8000, 22000], 'chrom2': ['chr1', 'chr1'],
+              'start2': [9000, 22000], 'end2': [12000, 24000], 'name': ['near', 'touching'], 'class': ['near', 'touching']}
+             ).to_csv(root / 'near.bedpe', sep='\t', index=False)
+rn = job(root / 'corners', 'region_pairs.py', {'map': uri, 'pairs': str(root / 'near.bedpe')},
+         parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN))
+tn = pd.read_csv(rn['tables']['pairs'], sep='\t', keep_default_na=False).set_index('class')
+o, e, n, across = corner_hand('chr1', (5000, 8000), 'chr1', (9000, 12000), M['chr1'], cis_at('chr1'))
+assert across > 0 and n > 0 and tn.loc['near', 'n_corner_across_diagonal'] == across and tn.loc['near', 'n_corner_pixels'] == n
+close(float(tn.loc['near', 'oe_over_corners']), float(tn.loc['near', 'oe']) / (o / e), 'near-diagonal oe over corners')
+o, e, n, across = corner_hand('chr1', (20000, 22000), 'chr1', (22000, 24000), M['chr1'], cis_at('chr1'))
+assert n > 0 and across > 0 and tn.loc['touching', 'n_corner_across_diagonal'] == across, tn.loc['touching']
+close(float(tn.loc['touching', 'oe_over_corners']), float(tn.loc['touching', 'oe']) / (o / e), 'touching oe over corners')
+from region_pairs import why_empty                                   # noqa: E402
+gone = why_empty(pd.DataFrame({'n_pixels': [4, 4], 'contact': ['cis', 'cis'], 'n_corner_pixels': [0, 0],
+                               'n_corner_across_diagonal': [3, 0]}))
+assert list(gone.oe_over_corners_why_empty) == ['the box lies within twice its side of the diagonal',
+                                                "no finite pixel in the corner blocks (masked bins, the chromosome's end)"]
+assert any(x.startswith('corner blocks across the diagonal') and 'near ' in x for x in rn['facts']['on_these_data'])
 close(t.loc['trans_pair', 'expected_self_share'], sub.sum() / trans.sum(), 'trans self share')
 close(t.loc['trans_pair', 'per_million'], sub.sum() / total * 1e6, 'trans per_million')
 ends = t[t.index == 'chromosome_ends'].set_index('name')
@@ -162,4 +220,66 @@ try:
     raise AssertionError('a mask on another bin grid was read')
 except ValueError as exc:
     assert 'common_mask at resolution=1000' in str(exc), exc
+# a cis-only weight on uneven weights: per_million over the balanced cis total; the trans boxes empty with the reason
+from _fixture import set_attrs                                       # noqa: E402
+wts = rng.uniform(0.6, 1.4, 2 * N)
+cc = poisson_map(root / 'cisonly.cool', {'chr1': N * BIN, 'chr2': N * BIN},
+                 lambda i, j, same: np.where(same, 200 / (1 + j - i), 4), rng, weight=wts)
+set_attrs(cc, cis_only=True)
+rc = job(root / 'cis-only-weight', 'region_pairs.py', {'map': cc.uri, 'pairs': str(root / 'pairs.bedpe')},
+         parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN))
+tc = pd.read_csv(rc['tables']['pairs'], sep='\t', keep_default_na=False).set_index('class')
+B = cc.matrix(balance=True)
+cis_total = sum(np.nansum(np.triu(B.fetch(c))) for c in ('chr1', 'chr2'))
+i, j = np.arange(0, 4), np.arange(15, 20)
+box = B.fetch('chr1')[np.ix_(i, j)]
+close(float(tc.loc['cis_pair', 'per_million']), np.nansum(box[np.abs(i[:, None] - j[None, :]) >= MIN]) / cis_total * 1e6,
+      'cis per_million over the balanced cis total')
+assert rc['facts']['per_million_scope'] == 'cis' and np.isclose(rc['facts']['per_million_total'], cis_total, rtol=1e-9)
+for col in ('per_million', 'oe', 'oe_over_corners'):
+    assert tc.loc['trans_pair', col] == '', (col, tc.loc['trans_pair'])
+    assert tc.loc['trans_pair', f'{col}_why_empty'].startswith('the weight balances cis only'), col
+assert any(x.startswith('per_million reads each box') for x in rc['facts']['on_these_data']), rc['facts']['on_these_data']
+assert r['facts']['per_million_scope'] == 'cis_trans' and np.isclose(r['facts']['per_million_total'], total)
+assert r['facts']['per_million_scope_why'].startswith("the weight 'weight' was fitted genome-wide"), r['facts']
+assert rc['facts']['per_million_scope_why'].startswith("the weight 'weight' was fitted per chromosome"), rc['facts']
+
+# balance_scope=cis-only (hicrun sets it for every map of a call when one map has only cis-only weights, and hands each
+# map with per-chromosome weights): the cis-only map reads as before, every per_million over its cis total, with why; a
+# map handed with genome-wide weights is refused, so a call never mixes a cis total with a cis + trans one
+forced = job(root / 'scope-forced', 'region_pairs.py', {'map': cc.uri, 'pairs': str(root / 'pairs.bedpe')},
+             parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, balance_scope='cis-only'))
+tf = pd.read_csv(forced['tables']['pairs'], sep='\t', keep_default_na=False).set_index('class')
+assert tf.equals(tc), (tf, tc)
+assert forced['facts']['per_million_scope'] == 'cis' and forced['facts']['per_million_total'] == rc['facts']['per_million_total']
+assert forced['facts']['per_million_scope_why'].startswith('balance_scope=cis-only'), forced['facts']
+try:
+    job(root / 'scope-refused', 'region_pairs.py', {'map': uri, 'pairs': str(root / 'pairs.bedpe')},
+        parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, balance_scope='cis-only'))
+    raise AssertionError('balance_scope=cis-only on genome-wide weights must refuse')
+except ValueError as e:
+    assert 'balance_scope=cis-only reads per-chromosome weights' in str(e), e
+
+# a divisive weight column (KR, VC, VC_SQRT: cooler's matrix(balance=) divides by it): the balanced total reads it as
+# the pixels are read (count / (KR_i KR_j)), not multiplied (with KR = 2 everywhere, 1/16 of the multiplied total);
+# cooltools reads multiplicative weights only, so a call with weight=KR is refused before any reading
+import cooler                                                        # noqa: E402
+import h5py                                                          # noqa: E402
+from _hic import balanced_total                                      # noqa: E402
+kr = poisson_map(root / 'kr.cool', {'chr1': N * BIN, 'chr2': N * BIN},
+                 lambda i, j, same: np.where(same, 200 / (1 + j - i), 4), rng, weight=1.0)
+with h5py.File(kr.filename, 'r+') as h5:
+    h5[kr.root]['bins'].create_dataset('KR', data=np.full(2 * N, 2.0))
+kr = cooler.Cooler(kr.uri)
+counted = float(kr.pixels()[:]['count'].sum())
+read = np.nansum(np.triu(kr.matrix(balance='KR')[:]))
+assert np.isclose(read, counted / 4) and np.isclose(balanced_total(kr, ['chr1', 'chr2'], 'KR', 'cis_trans'), read), \
+    (read, counted)
+assert np.isclose(balanced_total(kr, ['chr1', 'chr2'], 'weight', 'cis_trans'), counted)
+try:
+    job(root / 'kr', 'region_pairs.py', {'map': kr.uri, 'pairs': str(root / 'pairs.bedpe')},
+        parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, weight='KR'))
+    raise AssertionError('weight=KR must refuse (cooltools reads multiplicative weights only)')
+except KeyError as e:
+    assert 'divisive' in str(e), e
 print('region_pair_contacts checks pass')

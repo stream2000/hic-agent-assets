@@ -1,66 +1,99 @@
 name: reference_loops
-title: Fixed loop set from the samples' calls (reference, union, condition-specific, loop domains)
+title: Fixed loop set from each condition's pooled calls or given calls (reference, union, condition-specific, loop domains)
 keywords: [loops]
 question: 'One fixed set of loop positions to read every sample on: the reference condition''s calls, the union, condition-specific loops or loop domains.'
-not_for: 'Each sample''s own calls: loop_calls.'
+not_for: 'Each sample''s own calls, their number and lengths: loop_calls.'
 says: >-
   Builds the one set of loop positions that is then measured in every sample (loop_strength, loop_retention,
-  loop_recovery, anchor_motif_orientation). From the samples' own calls (loop_calls): set reference = the calls of the
-  reference condition (its samples' union when it has several); union = the calls of every sample; specific = the calls
-  of the named conditions that match no call of the reference condition (Juicer's matching: all four endpoints within
-  10 kb). Each distinct coordinate is one loop, with the samples that called it. Given a domain set (BED, or Juicer
+  loop_recovery, anchor_motif_orientation). By default each condition's replicates are summed into one map, rebalanced
+  and called by loop_calls (pool full_depth: cooltools dots at 10 and 25 kb united, or caller=hiccups, HiCCUPS merged
+  5/10/25 kb), one cached loop_calls job per condition and layer; given calls= (loop_calls of the samples, or {name: BEDPE}: a registered or
+  published list) are read as they are instead. Set union = the calls of every condition (or list); reference = the
+  calls of the reference condition; specific = the calls of the named conditions that match no call of the reference
+  condition, each call matched as called. Near calls are one loop: the finest call is the seed and takes the calls
+  within the sum of the anchor widths of it (seed rule), written at the seed's coordinates with the callers of every
+  call it took (samples; a pooled map is its condition, "WT (pooled)") and the maps it was selected on (selected_on: a
+  pooled map's member samples, which loop_strength sets against the maps it reads; unknown for a list that does not
+  say). Given a domain set (BED, or Juicer
   Arrowhead blocks), only the loops at a domain corner are kept (loop domains: the loop's anchor bins within the smaller
   of 50 kb and 0.2 of the domain length of the domain's start and end, Rao 2014). The output is a loop table (BEDPE
   first) and its size; it measures nothing on a map.
 read_first:
-  - 'set reference is chosen where the reference condition is high: measuring the other conditions on it favours a drop. Measure set union beside it; loop_strength reads held-out values from the samples column this table carries.'
+  - 'A loop is selected on the maps that called it (selected_on): on the reference set only the reference samples selected it, so reading the other conditions on it favours a drop; on the union every condition selected its own calls the same way. loop_strength reads every caller''s loops beside the whole set from the samples column (by_set.tsv) and says which maps the loops were selected on.'
+  - 'Calling a pooled map takes about 7-9 minutes per condition with dots at 10 kb and about 4 more for its 25 kb layer (8 cores; six .hic of 1.5e9 contacts in all took 36.6 minutes, most of it converting the .hic); with caller=hiccups the cost on the loop_calls page (Juicer pre of each pooled map, then the GPU call). Each condition''s call at each layer is its own loop_calls job, cached by its member maps, caller, resolution and (pool equal_depth) the depth drawn to: another set, reference or match setting reads the same calls again.'
+  - 'With dots at 10 kb a shallow map calls few loops: shallow replicates of one cell line called from a couple of thousand loops down to single digits on their own maps, so a condition of one shallow map, or a shallow pool, can give a set of almost nothing. The facts give each list''s calls (an empty set stops with its ways out).'
 readings:
-  main: {column: n_loops, answers: 'how many loop positions the set has (the set every sample is then read on)'}
+  main: {column: n_loops, answers: 'how many loop positions the set has (the set every sample is then read on)', basis: [chroms_left_out]}
   beside:
     - {column: loop_length_median_bp, answers: 'their median length'}
 methods: [selected_on_the_same_data]
 per: group
 recipe: reference_loops.py
 image: custardpy-3.6.1
+equal_depth_branch: as_given
+made_by: {calls: {measure: loop_calls, params: [pool, caller, resolution, dots_resolutions, chroms]}}
+joined_inputs: [calls, domains]
 inputs:
-  calls: "loop_calls of the samples (each sample's own calls), or {name: BEDPE} of loop lists"
+  calls: "the loop lists the set is made of: when not given, made by loop_calls with pool, caller, resolution and dots_resolutions on samples= (each condition's maps pooled and called, one cached job per condition); given: loop_calls of the samples (each sample's own calls; a per-sample result in a dict gives one sample's), or {name: BEDPE} of loop lists (a registered list: hic samples names its path), read as they are (pool, caller, resolution and dots_resolutions are then not read)"
   domains: 'optional: a domain BED (chrom start end) or a Juicer Arrowhead *_blocks.bedpe; the set is cut to the loops at a domain corner'
 outputs:
-  loops: {file: loops.tsv, columns: {chrom1..end2: 'the loop', feature_id: 'sha256 of the six coordinates (24 hex)', length_bp: 'anchor-midpoint distance', n_sets: 'samples that called these exact coordinates', samples: 'their names', n_domains/domain_start/domain_end: 'with domains: the domains the loop is a corner of, and the nearest'}}
-  summary: {file: summary.tsv, columns: {set: 'how the set was made', reference: 'the reference condition', n_loops: 'loops in the set', loop_length_median_bp: 'their median length', n_loop_domains: 'with domains: the domains with a corner loop'}}
+  loops: {file: loops.tsv, columns: {chrom1..end2: 'the loop (the seed''s coordinates)', feature_id: 'sha256 of the six coordinates (24 hex)', length_bp: 'anchor-midpoint distance', n_sets: 'the callers of the seed and the calls it took (the lists: one per condition with pooled calls)', samples: 'their names: a condition''s pooled map <condition> (pooled) (<condition> (drawn) for one map drawn), a condition of one map, a sample''s calls or a given list its name', selected_on: 'the maps the loop was selected on, ;-joined: a pooled map''s members (<sample>~<share> after an equal_depth draw), a sample''s calls that sample, a list without the column unknown; with set specific every reference token too, selected low (<sample>:low, <sample>~<share>:low)', n_domains/domain_start/domain_end: 'with domains: the domains the loop is a corner of, and the nearest'}}
+  summary: {file: summary.tsv, id_columns: [set, reference], columns: {set: 'how the set was made', reference: 'the reference condition', n_loops: 'loops in the set', loop_length_median_bp: 'their median length', n_loop_domains: 'with domains: the domains with a corner loop', chroms_left_out: 'the calls left out per chromosome, because one list''s call or the domains did not read that chromosome, with that input''s chroms: the set is made, matched and cut on the chromosomes every input read (empty: none left out; facts joined_chroms)'}}
   domains: {file: domains.tsv, columns: {chrom/start/end: a loop domain, n_loops: its corner loops}}
   pairs: {file: pairs.tsv, columns: {domain/loop: 'row numbers', offset1_bp/offset2_bp: 'corner to anchor bin', tolerance_bp: 'min(max offset, fraction x length)'}}
-summary: {table: summary, columns: [n_loops, loop_length_median_bp]}
-cost: {cores: 1, minutes_per_sample_100kb: 0.1}
+summary: {table: summary, columns: [n_loops, loop_length_median_bp, chroms_left_out]}
+cost: {cores: 1, minutes_per_group: 1}
 parameters:
   set:
-    default: reference
+    default: union
     choices: [reference, union, specific]
     level: question
-    source: 'reference = loops called in the untreated condition, measured in every sample (Rao et al. 2017 STAR Methods: HiCCUPS calls of the untreated map as fixed positions)'
-    alternatives: {union: 'the union of every sample''s calls (favours no condition, leans to deeper samples)', specific: 'loops of the named conditions absent from the reference (Wutz et al. 2017 Fig. 9D-F reads WAPL-specific loops beside the control loops)'}
-    decision: 'reference is the field''s fixed set (Rao et al. 2017), but it is chosen where the reference condition is high, so measuring the other conditions on it favours a drop (selection, not only a loss). Make set union beside it and read loop_strength on both, with its held_out_* columns; a drop on the reference set that vanishes on the union is selection. specific reads gained loops only.'
-  reference: {default: null, type: str, level: question, source: 'the caller names the reference condition (never guessed from condition names); needed by set reference and specific'}
+    source: 'union = the union of every condition''s calls: every condition selects its own calls the same way, so no condition is selected over another'
+    alternatives: {reference: 'loops called in the untreated condition, measured in every sample (Rao et al. 2017 STAR Methods: HiCCUPS calls of the untreated map as fixed positions): selected on the reference samples only, so the other conditions read lower on it', specific: 'loops of the named conditions absent from the reference (Wutz et al. 2017 Fig. 9D-F reads WAPL-specific loops beside the control loops): selected high on those conditions and low on the reference'}
+    decision: 'The field''s fixed set is the reference condition''s calls (Rao et al. 2017), but it is selected where the reference is high, so reading the other conditions on it favours a drop. The union is selected alike on every condition; loop_strength on it gives every caller''s own set beside the whole set (by_set.tsv), the reference condition''s calls among them, in one call. Give set=reference for the field''s set, read beside the union.'
+  pool:
+    default: full_depth
+    choices: [full_depth, equal_depth]
+    level: question
+    source: 'full_depth = each condition''s replicates summed into one map (_hic.pool_maps, rebalanced as the members were) and called (loop_calls pool full_depth): the sets the ENCODE and 4DN pipelines make (replicates merged, then called), and Heinz et al. 2018 call the merged replicates "to maximize sensitivity". With HiCCUPS merged 5/10/25 kb on five shallow replicates of one cell line (1.6e7-1.7e8 cis): the pooled map called 5,389 loops, the seed union of the replicates'' own calls 4,019, and 874 of the 891 called by two or more replicates; on six deep replicates of another (2.2e8-3.1e8 cis): 14,027 against 14,148, 87.7 % of those called by two or more. With dots at 10 kb on the five shallow replicates: 2,713 against 1,799'
+    alternatives: {equal_depth: 'every condition first drawn binomially to the cis contacts of the shallowest (loop_calls pool equal_depth), then pooled and called: which loops each condition calls at one depth'}
+    decision: 'full_depth: each condition''s replicates are summed into one map and called; every call is read on reads that took part in selecting it, and a deeper condition adds more loops to the set. equal_depth: every condition is first drawn to the cis contacts of the shallowest; the shallowest is then read on the very reads it was selected on while a deeper one''s reads mostly were not, which tilts strength toward the shallowest, and the set shrinks with the depth gap; it answers which loops each condition calls at one depth (calls compared, set specific). Each sample''s own calls instead: give calls= (loop_calls of the samples), united here; with HiCCUPS, shallow replicates united call far fewer loops than a pooled map, deep replicates united a set of similar size, each holding loops the other lacks (a deep pooled map calls finer HiCCUPS layers).'
+  caller:
+    default: dots
+    choices: [dots, hiccups]
+    level: convention
+    source: 'as loop_calls (the caller''s source, its agreement with merged HiCCUPS and its cost are on that page), on each condition''s pooled map: the pooled cooler is read directly at each layer; pooling and rebalancing take about 1 minute per 1e8 cis contacts. Not read when calls= is given'
+    alternatives: {hiccups: 'as loop_calls caller hiccups, on each condition''s pooled cooler with resolution=5000 (Juicer pre makes a .hic of it first; the cost is on the loop_calls page)'}
+  resolution:
+    default: finest
+    finest: {min: 10000}
+    type: int
+    level: question
+    source: 'finest = the finest layer every sample has, at least 10 kb (as loop_calls): the depth line''s layer, and dots''s layer with one dots_resolutions (4-28 kb layers only); caller hiccups pools the 5 kb layer (Juicer pre makes the 10 and 25 kb layers from it): give resolution=5000; not read when calls= is given. Other caller settings: loop_calls with them (pool=full_depth for pooled calls), given as calls='
+  chroms: {default: all_nuclear, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'handed to loop_calls when the set is called here (its source there); a given calls= is read as it is, and a measure that reads the set narrows it with its own chroms. A measure that joins the set with other objects (anchor_overlap, site_pair_contacts with domains) reads both on the chromosomes both were read on, and says which it left out'}
+  dots_resolutions: {default: [10000, 25000], type: list, level: convention, source: 'as loop_calls: dots calls each layer of each condition''s pooled map and unites them by the seed rule; [10000] = one layer (faster, few of the weak 25 kb-scale loops); not read when calls= is given'}
+  reference: {default: null, type: str, level: question, source: 'the caller names the reference condition (never guessed from condition names); needed by set reference and specific, not by union'}
   conditions: {default: null, type: list, level: question, source: 'set specific: the conditions whose calls are read; null = every condition other than the reference'}
   match_tolerance_bp:
-    default: null
-    type: int_or_null
+    default: auto
+    type: int_or_auto
     level: convention
-    source: 'null = Juicer Tools 1.22.01 CompareLists / Feature2D.equals: same chromosomes and all four endpoints within 10,000 bp; a number = that bp tolerance at all four endpoints'
-  match_tolerance_bins:
-    default: null
-    type: int_or_null
-    level: convention
-    source: 'null = off; a number = both starts within that many bins of the finest call width (at 25 kb one bin matches starts 25 kb apart)'
+    source: 'auto = the sum of the anchor widths, each anchor on its own: same chromosomes, both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths. 5 kb against 5 kb is 10 kb, Juicer Tools 1.22.01 CompareLists'' default (Feature2D.equals); 10 kb against 10 kb is 20 kb and 25 kb against 25 kb 50 kb, the radii HiCCUPS merges its 5/10 kb and 25 kb calls within. Near calls are united by the seed rule (the finest first, as HiCCUPS keeps the finer call when it merges layers; Heinz et al. 2018 merge loops with both anchors within 15 kb into one). A number = that tolerance in bp at all four ends'
+    decision: 'Which calls are the same loop, for set specific and for uniting near calls. 5 kb against 5 kb the rule is Juicer''s 10 kb; on 25 kb calls a fixed 10 kb asks for the same start, so a shallow map, whose calls sit at 25 kb, reads as unlike the others. Give match_tolerance_bp= when the paper states a fixed tolerance, and say the rule.'
   loop_domain_max_offset: {default: 50000, type: int, level: convention, source: 'Rao et al. 2014 Extended Experimental Procedures and Rao et al. 2017 STAR Methods: the peak within the smaller of 50 kb or 0.2 of the domain length of the domain corner (read only with domains)'}
   loop_domain_length_fraction: {default: 0.2, type: float, level: convention, source: 'Rao et al. 2014 / 2017, as loop_domain_max_offset (read only with domains)'}
 limits:
-  - 'The union favours no condition but leans to deeper samples, which call more. Say which set was used.'
   - 'A specific set is defined by the absence of a call, and an absent call is not an absent contact: a loop below the threshold in the reference is still enriched there (read loop_strength on the set in every sample).'
-  - 'One sample per condition: the reference set is that sample''s calls, the same as calls on its pooled map. Several samples: the union of their calls, not calls on a pooled map (more loops, each called at the depth of one sample).'
+  - 'With the default settings dots does not call a loop whose anchors are closer than (2w+2) bins: cooltools keeps a pixel only when its kernel holds fewer masked pixels than max_nans_tolerated (1: none at all), and the expected has no value on the first two diagonals; w is the kernel half-width it picks for the bin size, so 120 kb at 10 kb and 200 kb at 25 kb. It is a distance dots itself does not call at these settings, not a limit of the loops: HiCCUPS calls 13-20 % of its loops below 120 kb on the pooled maps tried, some of which a dots call nearby matches. On a map whose loops are shorter than that (loops of a few kb, as in yeast Micro-C) dots calls almost none: give caller=hiccups with hiccups_resolutions at the map''s fine layers.'
+  - 'A set made another way (another caller, other layers) holds other loops: strength read on it is not comparable in absolute value with strength read on this one; the change between conditions on each set is.'
+  - 'Each condition is called on its pooled map, then the conditions are united, near calls merged by the seed rule. A condition of one map is that map''s calls. Conditions are not pooled into one map across conditions.'
+  - 'Whether a pooled map or the union of the replicates'' own calls is the better set with deep replicates is not settled: with HiCCUPS on six deep replicates the pooled map missed 12.3 % of the loops two or more replicates called, partly because it calls them at 5 kb where the replicates called 25 kb; the HiCCUPS cooler route was calibrated on one 1.7e8 cis library only.'
+  - 'The pool equal_depth draw is binomial per contact: the drawn cis contacts equal the target only in expectation (loop_calls facts give target and actual).'
+  - 'The seed rule unites 0.6-1.1 % of the loops one replicate''s own HiCCUPS list keeps apart; uniting by connected neighbours instead chains loops (3.2 % of clusters on six replicates).'
   - 'The corner rule measures from the corner coordinate to the anchor bin (0 inside it); the papers state it on the peak pixel without saying which edge. Loop domains depend on the domain caller and its resolution (give the domains used).'
 sources:
   - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (loop domains, corner rule)
   - Rao S.S.P. et al. 2017, Cell 171:305-320 (fixed untreated loop positions; loop domains)
   - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer CompareLists matching)
   - Wutz G. et al. 2017, EMBO J 36:3573-3599 (condition-specific loop sets)
+  - Heinz S. et al. 2018, Cell 174:1522-1536 (loops called on merged replicates; near loops merged)

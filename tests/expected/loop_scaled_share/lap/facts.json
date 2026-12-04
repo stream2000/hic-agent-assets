@@ -1,5 +1,5 @@
 {
- "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA and coolpup.py --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E; center_oe_pixel (center_window > 1) = the same aggregate at the single centre pixel",
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA, coolpup.py 0.9.5 --expected and 1.1.0 --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E",
  "bin_size": 1000,
  "center_window": 3,
  "chromosome_names": "as given",
@@ -8,7 +8,18 @@
   "chr2"
  ],
  "common_support": "a loop counts where its centre is finite in every map",
- "donut_kernel": null,
+ "donut": {
+  "center_over_donut": "empty: the window (flank 3,000 bp) is narrower than the donut (7 bins a side)"
+ },
+ "lowest_anchor_coverage": {
+  "chrom": "chr1",
+  "end": 23000,
+  "estimated_from": "balancing weights (a weight is about 1 / coverage): per anchor bin read with a weight on every map, the median weight over the maps over this map's, over the median of that ratio on this map's anchor bins",
+  "line": "lowest anchor coverage: 0.72 of the other maps (B, chr1:22,000-23,000; estimated from the balancing weights; a finite weight says only that the bin took part in balancing)",
+  "map": "B",
+  "start": 22000,
+  "value": 0.7202163846233219
+ },
  "n_distinct_pairs": 3,
  "n_links": 3,
  "n_primary_loops": 3,
@@ -31,7 +42,11 @@
  "pileup_removed_shorter_than_min": 0,
  "pileup_removed_trans": 0,
  "scaled_total": 100000000,
- "seconds": 0.99,
- "shifted_controls": null,
+ "seconds": 0.68,
+ "selected_on_from": "table",
+ "selected_on_read": {
+  "A": "high on 2 of 3 pairs",
+  "B": "none of 3 pairs"
+ },
  "window_bins": 7
 }

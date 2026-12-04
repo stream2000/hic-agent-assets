@@ -1,5 +1,5 @@
-mask	class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	per_million	flank_strength_median	oe_why_empty	oe_pooled_why_empty	flank_strength_why_empty
-each	cis_pair	cis	1	20	0	1.013401207	1.013401207	1.013453113	0.2043255741	6019.563582				
-each	trans_pair	trans	1	16	0	1.112775146	1.112775146		0.01978266927	1723.3428			trans: the pooled expected is a cis distance expected	
-common	cis_pair	cis	1	12	0.4	1.047730186	1.047730186	1.044356904	0.1553230376	6019.563582				
-common	trans_pair	trans	1	9	0.4375	1.281694065	1.281694065		0.01281694065	1723.3428			trans: the pooled expected is a cis distance expected	
+mask	class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	oe_over_corners	n_corner_pixels	n_corner_across_diagonal	per_million	flank_strength_median	oe_why_empty	per_million_why_empty	oe_over_corners_why_empty	oe_pooled_why_empty	flank_strength_why_empty
+each	cis_pair	cis	1	20	0	1.013401207	1.013401207	1.013453113	0.2043255741	1.071713187	40	0	6019.563582						
+each	trans_pair	trans	1	16	0	1.112775146	1.112775146		0.01978266927	1.059701493	48	0	1723.3428					trans: the pooled expected is a cis distance expected	
+common	cis_pair	cis	1	12	0.4	1.047730186	1.047730186	1.044356904	0.1553230376	1.108017485	40	0	6019.563582						
+common	trans_pair	trans	1	9	0.4375	1.281694065	1.281694065		0.01281694065	1.220563847	48	0	1723.3428					trans: the pooled expected is a cis distance expected	

@@ -1,0 +1,126 @@
+{
+ "gates": [
+  {
+   "items": [
+    "A",
+    "B"
+   ],
+   "kind": "validity",
+   "n": 2,
+   "object": "loop classes selected on the read maps",
+   "of": 2
+  }
+ ],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "center_oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     2.606574830959616
+    ],
+    [
+     "condition=b,sample=B",
+     1.548525443912469
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "window, background and loop set (Juicer APA: 1 pixel, lower-left, loops 30 bins apart)",
+   "name": "apa_p2ll",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     2.3558018952261754
+    ],
+    [
+     "condition=b,sample=B",
+     1.3197350016157654
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "normalization (each map's own distance expected, or one total for every map); on one map, scaled_contacts = center_oe x expected_scaled (the map's mean expected at these pixels, scaled the same way); between conditions the two need not decompose",
+   "name": "scaled_contacts",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     5689.156921604626
+    ],
+    [
+     "condition=b,sample=B",
+     3352.5788078395267
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "loop set (Juicer APA -n 30: loops at least 30 bins apart)",
+   "name": "center_oe_ge30bins",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     2.6265073527110503
+    ],
+    [
+     "condition=b,sample=B",
+     1.46875437956503
+    ]
+   ]
+  },
+  {
+   "at": "all",
+   "base": "center_oe",
+   "differs_by": "loop set (one caller's loops, one class, or the whole set)",
+   "name": "center_oe across loop_set",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,condition=a,loop_set=all,sample=A",
+     2.606574830959616
+    ],
+    [
+     "job=job,condition=b,loop_set=all,sample=B",
+     1.548525443912469
+    ],
+    [
+     "job=job,condition=a,loop_set=changed,sample=A",
+     2.597525548583579
+    ],
+    [
+     "job=job,condition=b,loop_set=changed,sample=B",
+     1.5844498878544113
+    ]
+   ]
+  }
+ ]
+}

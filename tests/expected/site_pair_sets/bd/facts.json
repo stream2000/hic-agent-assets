@@ -1,7 +1,18 @@
 {
- "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map",
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map; center_oe_over_shifted_control = center_oe / that",
  "bin_size": 1000,
  "center_window": 3,
+ "choices": {
+  "motif_class": {
+   "chosen": {
+    "all": 1
+   },
+   "means": "no motif strands (no genome=, no strand_column=): every pair; CTCF sites: give genome= to read the convergent pairs. motif_class=all reads every pair whatever the strands; to ask whether a contact is particular to convergent sites, read divergent or tandem in its own call at the same distances",
+   "of": 1,
+   "unit": "call",
+   "value": "auto"
+  }
+ },
  "chromosome_names": "as given",
  "chroms": [
   "chr1",
@@ -9,7 +20,7 @@
   "chr3",
   "chr4"
  ],
- "common_support": "center_oe: a pair counts where its centre is finite in every map; pooled headline and aggregate window: each map's finite pixels",
+ "common_support": "a pair counts where its centre is finite in every map (a copy likewise); the aggregate window and the donut: each map's finite pixels",
  "domain_relation": "any",
  "domains": {
   "file": "<root>/data/site_pair_sets/boundaries.tsv",
@@ -17,14 +28,19 @@
   "n_domains": 8,
   "source": "between adjacent boundaries of an insulation track, each domain from one boundary bin through the next (both included)"
  },
+ "donut": null,
  "group_interval": "chromosome-block percentile interval (_stats.block_interval: 1000 draws, seed 0, 95 %, none under 3 chromosomes) of center_oe and of its over-control ratio, the chromosomes holding pairs drawn with replacement",
  "motif_class": "all",
+ "motif_class_rule": "no strands",
  "n_pairs": 140,
  "n_pairs_in_range": 140,
  "n_sites": 40,
  "n_sites_input": 40,
  "near_diagonal_mask": [
   "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "on_these_data": [
+  "center_oe_over_shifted_control lies below 1 on none of the 2 maps; the sites hold 12.5% of the analysed bins at 1,000 bp (40 of 320)."
  ],
  "pairing": {
   "distance": "site midpoints, closed interval (coolpup.py pairwise mode)",
@@ -37,7 +53,7 @@
   "within": 48
  },
  "second_set": false,
- "seconds": 2.16,
+ "seconds": 1.93,
  "shifted_controls": {
   "max_shift": 20000,
   "min_shift": 10000,

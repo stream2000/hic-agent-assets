@@ -2,15 +2,19 @@
 
 An object table's selected_on column (reference_loops, loop_calls' sample table and object_change write it) holds per
 object the labels of the maps it was selected on (called, classed or ranked by a change; replicate level), ;-joined:
-a label selected low (the side a class was chosen below) carries :low; a half of a map is <label>:half1 or :half2;
+a label selected low (the side a class was chosen below) carries :low; a half of a map is <label>:half1 or :half2,
+with the split it is a half of after @ (map_halves: <label>:half1@<split>); a map binomially drawn before the
+selection carries the share drawn after ~ (<label>~0.136897: loop_calls pool equal_depth);
 unknown is a token like the others (a selection not declared upstream), kept beside the known ones
 (unknown;stim;vehicle:low). An empty value: selected on none of these maps (an independent set). An object table with
 no selected_on column, or an object missing from the tables, is unknown. A reading on maps the objects were selected on
 keeps the noise that selected them; only the known tokens count against the maps read.
 
-parse / join: one value; same_map: a token against a map read; selected_on_of: each object's value from the tables
+parse / join: one value; drawn: the draw shares of a set's labels; same_map: a token against a map read; selected_on_of: each object's value from the tables
 that included it; selection_read: per map read, the objects selected high and low on it, and mixed where the maps read
-were not selected alike; attach: a reading's gate columns, facts, Choices line and notes; from_summary: the same from a
+were not selected alike; clean_maps / clean_said: the maps a set was not selected on, between which its change reads
+without the selection; said_rows: the gate's text per map (the problem's facts: the selected counts first, a side with
+none left out); attach: a reading's gate columns, facts, Choices line and notes; from_summary: the same from a
 summary that carries the columns (a per-sample table read again on a subset of its maps)."""
 import re
 
@@ -19,7 +23,8 @@ import pandas as pd
 
 UNKNOWN = 'unknown'
 LOW = ':low'
-_HALF = re.compile(r'^(.*):half([12])$')
+DRAW = '~'
+_HALF = re.compile(r'^(.*):half([12])(?:@(\w+))?$')
 # per map read: objects selected high, low, either way (each once), objects with an unknown token, and the gate
 COLUMNS = ['n_selected_high', 'n_selected_low', 'n_selected_on_read', 'n_selected_unknown', 'selected_on_read_mixed']
 
@@ -31,9 +36,22 @@ def _tokens(value):
 
 
 def parse(value):
-    """([(label, 'high' | 'low')], has_unknown) of one selected_on value (empty or missing: no token)."""
+    """([(label, 'high' | 'low')], has_unknown) of one selected_on value (empty or missing: no token); a draw share
+    (~) is not part of the label."""
     tokens = _tokens(value)
-    return [(t[:-len(LOW)], 'low') if t.endswith(LOW) else (t, 'high') for t in tokens if t != UNKNOWN], UNKNOWN in tokens
+    return ([(t[:-len(LOW)].split(DRAW)[0], 'low') if t.endswith(LOW) else (t.split(DRAW)[0], 'high')
+             for t in tokens if t != UNKNOWN], UNKNOWN in tokens)
+
+
+def drawn(values):
+    """{label: the draw shares its tokens carry, sorted} over selected_on values (only labels with a share)."""
+    out = {}
+    for value in values:
+        for t in _tokens(value):
+            label, _, share = t.removesuffix(LOW).partition(DRAW)
+            if share:
+                out.setdefault(label, set()).add(share)
+    return {k: sorted(v) for k, v in out.items()}
 
 
 def join(*values):
@@ -42,12 +60,15 @@ def join(*values):
 
 
 def same_map(token, label):
-    """A token names the map read: the same label, or a whole map and one of its halves (the halves' reads are the
-    whole map's); the two halves of one split are two maps."""
+    """A token names the map read: the same label; a whole map and one of its halves (the halves' reads are the
+    whole map's); two halves of one map unless they are the two halves of one named split (<label>:half1@<split> and
+    <label>:half2@<split>, disjoint reads): halves of different splits, or of a split not named, share reads."""
     if token == label:
         return True
     t, m = _HALF.match(token), _HALF.match(label)
-    return bool((t and not m and t.group(1) == label) or (m and not t and m.group(1) == token))
+    if t and m:
+        return t.group(1) == m.group(1) and not (t.group(3) and t.group(3) == m.group(3) and t.group(2) != m.group(2))
+    return bool((t and t.group(1) == label) or (m and m.group(1) == token))
 
 
 def _keys(frame, columns):
@@ -121,6 +142,34 @@ def said(row, of, unit='loops'):
     return (', '.join(parts) or 'none') + (f' of {of:,} {unit}' if of else f' {unit}')
 
 
+def clean_maps(read):
+    """The maps read that a set was not selected on (no object selected on them either way, none unknown), when it
+    was selected on some other map read and two or more are left: a change between two of them reads the set without
+    that selection. [] otherwise."""
+    if any(r['n_selected_unknown'] for r in read.values()):
+        return []
+    clean = [m for m, r in read.items() if not r['n_selected_on_read']]
+    return clean if 2 <= len(clean) < len(read) else []
+
+
+def clean_said(clean, name='it'):
+    """The sentence of clean_maps: the set was not selected on these maps, so its change between them is read
+    without that selection."""
+    if not clean:
+        return ''
+    maps = ', '.join(clean[:-1]) + f' or {clean[-1]}'
+    return (f'{name} was not selected on {maps}: its change between '
+            + ('them' if len(clean) == 2 else 'any two of them') + ' is read without that selection')
+
+
+def said_rows(read, of, unit='loops'):
+    """{map: the gate's text on it}: where the set was selected (high on n, low on m of N; a side with none is not
+    said), and on a map selected on, the maps a change between which reads the set without that selection."""
+    clean = clean_said(clean_maps(read), 'the set')
+    return {m: f'{m}: {said(r, of, unit)}' + (f'; {clean}' if clean and r['n_selected_on_read'] else '')
+            for m, r in read.items()}
+
+
 def unknown_choice(n_unknown, of, unit='loops'):
     """facts.choices.selected_on when objects carry an unknown token (the call's Choices line)."""
     return {'value': 'auto', 'chosen': {UNKNOWN: int(n_unknown)}, 'of': int(of or n_unknown), 'unit': unit,
@@ -129,12 +178,17 @@ def unknown_choice(n_unknown, of, unit='loops'):
                      'chosen low, the component maps of a pooled map; none for a set chosen on no map read here)'}
 
 
-def describe(read, of, facts, notes, unit='loops', not_read=()):
+def describe(read, of, facts, notes, unit='loops', not_read=(), draws=None):
     """The facts and notes of a reading's gate: the text per map, the Choices line of the unknown tokens, the labels
     selected on that are no map read (one line: a pooled map counts only through its component maps' labels), and the
     note when every map read selected the objects the same way (no problem: the selection then moves every map alike
-    as far as each selected as many)."""
-    facts['selected_on_read'] = {m: said(r, of, unit) for m, r in read.items()}
+    as far as each selected as many). `draws` ({label: shares}): a map the objects were selected on after a binomial
+    draw says the share (most of its reads took no part in the selection)."""
+    draws = draws or {}
+    facts['selected_on_read'] = {
+        m: said(r, of, unit) + ''.join(f', selected on a {" / ".join(v)} draw of it' for k, v in draws.items()
+                                       if same_map(k, m))
+        for m, r in read.items()}
     n_unknown = max([r['n_selected_unknown'] for r in read.values()], default=0)
     if n_unknown:
         facts.setdefault('choices', {})['selected_on'] = unknown_choice(n_unknown, of, unit)
@@ -145,7 +199,7 @@ def describe(read, of, facts, notes, unit='loops', not_read=()):
     state = {(r['n_selected_high'] > 0, r['n_selected_low'] > 0) for r in read.values()}
     if len(state) == 1 and any(next(iter(state))):
         notes.append(f'every read map selected these {unit} the same way (' + '; '.join(
-            f'{m} {t}' for m, t in facts['selected_on_read'].items()) + '): each map is favoured on its own calls, '
+            f'{m} {t}' for m, t in facts['selected_on_read'].items()) + '): each map is favoured on its own selection, '
             'and the maps compare free of that only as far as each selected as many')
 
 
@@ -153,10 +207,12 @@ def attach(rows, marks, labels, facts, notes, unit='loops', how=None):
     """A reading's gate: selection_read's columns on each summary row (dicts with 'sample'), describe's facts and
     notes, and how the values were found. Returns {map: columns}."""
     read = selection_read(marks, labels)
+    texts = said_rows(read, len(marks), unit)
     for r in rows:
-        r.update(read[r['sample']])
+        r.update(read[r['sample']], selected_on_said=texts[r['sample']])
     seen = {label for v in marks.values() for label, _ in parse(v)[0]}
-    describe(read, len(marks), facts, notes, unit, sorted(t for t in seen if not any(same_map(t, m) for m in labels)))
+    describe(read, len(marks), facts, notes, unit, sorted(t for t in seen if not any(same_map(t, m) for m in labels)),
+             drawn(marks.values()))
     if how:
         facts['selected_on_from'] = how
     return read

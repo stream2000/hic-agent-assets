@@ -1,0 +1,18 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "min_diag": 2,
+ "n_pairs": 2,
+ "on_these_data": [
+  "corner blocks across the diagonal (mirrors of the box's own side, left out of oe_over_corners): near 8 pixels left out, 27 read; touching 4 pixels left out, 10 read"
+ ],
+ "per_million_scope": "cis_trans",
+ "per_million_scope_why": "the weight 'weight' was fitted genome-wide: the balanced total holds cis and trans contacts",
+ "per_million_total": 41199.0,
+ "seconds": 0.35,
+ "tool": "cooltools 0.7.0 expected_cis (view chromosomes, unsmoothed) / expected_trans, cooler matrix fetch",
+ "weight": "weight"
+}

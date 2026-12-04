@@ -35,51 +35,24 @@
   },
   {
    "base": "center_oe",
-   "basis": [],
-   "differs_by": "background (the loop's donut)",
-   "name": "center_over_donut",
-   "other_sign": [],
-   "role": "beside",
-   "rows": []
-  },
-  {
-   "base": "center_oe",
-   "basis": [],
-   "differs_by": "background (the APA lower-left corner)",
-   "name": "apa_p2ll",
-   "other_sign": [],
-   "role": "beside",
-   "rows": []
-  },
-  {
-   "base": "center_oe",
    "basis": [
     "",
     ""
    ],
-   "differs_by": "window (the single centre pixel, or center_window x center_window pixels)",
-   "name": "center_oe_pixel",
+   "differs_by": "window, background and loop set (Juicer APA: 1 pixel, lower-left, loops 30 bins apart)",
+   "name": "apa_p2ll",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
      "condition=a,sample=A",
-     4.9640332306701715
+     ""
     ],
     [
      "condition=b,sample=B",
-     2.0797622399054037
+     ""
     ]
    ]
-  },
-  {
-   "base": "center_oe",
-   "basis": [],
-   "differs_by": "loop set (loops other samples called)",
-   "name": "held_out_center_oe",
-   "other_sign": [],
-   "role": "beside",
-   "rows": []
   },
   {
    "base": "center_oe",
@@ -87,7 +60,7 @@
     "",
     ""
    ],
-   "differs_by": "normalization (each map's own distance expected, or one total for every map)",
+   "differs_by": "normalization (each map's own distance expected, or one total for every map); on one map, scaled_contacts = center_oe x expected_scaled (the map's mean expected at these pixels, scaled the same way); between conditions the two need not decompose",
    "name": "scaled_contacts",
    "other_sign": [],
    "role": "beside",
@@ -101,6 +74,15 @@
      21030.825372558833
     ]
    ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [],
+   "differs_by": "loop set (Juicer APA -n 30: loops at least 30 bins apart)",
+   "name": "center_oe_ge30bins",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
   },
   {
    "at": "",

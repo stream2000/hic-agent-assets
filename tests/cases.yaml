@@ -877,6 +877,78 @@
   inputs: {map: '@data/map_depth/zoom.mcool::/resolutions/20000'}
   reference: references/check_map_depth.py
 
+# map_halves: references/check_map_halves.py
+- id: map_halves/split
+  measure: map_halves
+  params: {chroms: all, resolution: 1000}
+  inputs: {map: '@data/map_halves/src.cool::/'}
+  reference: references/check_map_halves.py
+
+# reference_loops: references/check_reference_loops.py
+- id: reference_loops/union
+  measure: reference_loops
+  inputs:
+    calls:
+    - {label: WT1, path: '@data/reference_loops/wt1.bedpe', group: WT}
+    - {label: WT2, path: '@data/reference_loops/wt2.bedpe', group: WT}
+    - {label: KO1, path: '@data/reference_loops/ko1.tsv', group: KO}
+  reference: references/check_reference_loops.py
+- id: reference_loops/specific
+  measure: reference_loops
+  params: {set: specific, reference: WT}
+  inputs:
+    calls:
+    - {label: WT1, path: '@data/reference_loops/wt1.bedpe', group: WT}
+    - {label: WT2, path: '@data/reference_loops/wt2.bedpe', group: WT}
+    - {label: KO1, path: '@data/reference_loops/ko1.tsv', group: KO}
+  reference: references/check_reference_loops.py
+- id: reference_loops/seeds
+  measure: reference_loops
+  inputs:
+    calls:
+    - {label: S1, path: '@data/reference_loops/s1.bedpe', group: S1}
+    - {label: S2, path: '@data/reference_loops/s2.bedpe', group: S2}
+    - {label: S3, path: '@data/reference_loops/s3.bedpe', group: S3}
+  reference: references/check_reference_loops.py
+- id: reference_loops/registered
+  measure: reference_loops
+  inputs:
+    calls: {HiCCUPS list: '@data/reference_loops/wt1.bedpe'}
+  reference: references/check_reference_loops.py
+
+# pooled_loops: references/check_pooled_loops.py
+- id: pooled_loops/full_depth
+  measure: loop_calls
+  params: {resolution: 10000}
+  inputs:
+    maps:
+    - {label: WT1, path: '@data/pooled_loops/wt1.cool', group: WT}
+    - {label: WT2, path: '@data/pooled_loops/wt2.cool', group: WT}
+  reference: references/check_pooled_loops.py
+- id: pooled_loops/equal_depth
+  measure: loop_calls
+  params: {resolution: 10000, draw_cis: 235186}
+  inputs:
+    maps:
+    - {label: WT1, path: '@data/pooled_loops/wt1.cool', group: WT}
+    - {label: WT2, path: '@data/pooled_loops/wt2.cool', group: WT}
+  reference: references/check_pooled_loops.py
+
+# loop_match: references/check_loop_match.py
+- id: loop_match/sum
+  measure: loop_retention
+  inputs:
+    calls: {B: '@data/loop_match/b.bedpe'}
+    loops: '@data/loop_match/a.bedpe'
+  reference: references/check_loop_match.py
+- id: loop_match/fixed
+  measure: loop_retention
+  params: {match_tolerance_bp: 10000}
+  inputs:
+    calls: {B: '@data/loop_match/b.bedpe'}
+    loops: '@data/loop_match/a.bedpe'
+  reference: references/check_loop_match.py
+
 # region_distance: references/check_region_distance.py
 - id: region_distance/job
   measure: region_contact_counts
@@ -1405,6 +1477,100 @@
     tail_fraction: null
   inputs: {values: '@data/loop_recovery_shares/values.tsv'}
   reference: references/check_loop_recovery_shares.py
+- id: loop_recovery_shares/class
+  measure: loop_recovery
+  params:
+    reference: vehicle
+    treated: stim
+    recovery: [kd]
+    tail_fraction: null
+    loop_set: wide
+  inputs: {values: '@data/loop_recovery_shares/classed.tsv'}
+  reference: references/check_loop_recovery_shares.py
+
+# loop_strength: references/check_loop_strength.py
+- id: loop_strength/tools
+  measure: loop_strength
+  params:
+    resolution: 10000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength/b.cool', group: b}
+    loops: '@data/loop_strength/loops.bedpe'
+  reference: references/check_loop_strength.py
+- id: loop_strength/ge30
+  measure: loop_strength
+  params:
+    resolution: 10000
+    min_distance: 295000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength/b.cool', group: b}
+    loops: '@data/loop_strength/loops.bedpe'
+  reference: references/check_loop_strength.py
+- id: loop_strength/by_difference
+  measure: loop_strength
+  params:
+    resolution: 10000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength/b.cool', group: b}
+    loops: '@data/loop_strength/by_difference.tsv'
+  reference: references/check_loop_strength.py
+- id: loop_strength/classes
+  measure: loop_strength
+  params:
+    resolution: 10000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength/b.cool', group: b}
+    loops: '@data/loop_strength/classed.tsv'
+    classes: {changed: '@data/loop_strength/changed.tsv'}
+  reference: references/check_loop_strength.py
+
+# loop_strength_inputs: references/check_loop_strength_inputs.py
+- id: loop_strength_inputs/spelled
+  measure: loop_strength
+  params: {resolution: 1000, chroms: [chr1, chr2], flank: 3000, min_distance: 10000, max_distance: 40000}
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength_inputs/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength_inputs/b.cool', group: b}
+    loops: '@data/loop_strength_inputs/loops.bedpe'
+  reference: references/check_loop_strength_inputs.py
+- id: loop_strength_inputs/other_names
+  measure: loop_strength
+  params: {resolution: 1000, chroms: [chr1, chr2], flank: 3000, min_distance: 10000, max_distance: 40000}
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength_inputs/a.cool', group: a}
+    - {label: B, path: '@data/loop_strength_inputs/other.cool', group: b}
+    loops: '@data/loop_strength_inputs/loops.bedpe'
+  raises: ValueError
+  reference: references/check_loop_strength_inputs.py
+- id: loop_strength_inputs/auto_flank
+  measure: loop_strength
+  params: {resolution: 30000, chroms: [chr1, chr2]}
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength_inputs/c30.cool', group: a}
+    - {label: B, path: '@data/loop_strength_inputs/d30.cool', group: b}
+    loops: '@data/loop_strength_inputs/loops30.bedpe'
+  reference: references/check_loop_strength_inputs.py
+- id: loop_strength_inputs/flank_not_multiple
+  measure: loop_strength
+  params: {resolution: 30000, chroms: [chr1, chr2], flank: 100000}
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_strength_inputs/c30.cool', group: a}
+    - {label: B, path: '@data/loop_strength_inputs/d30.cool', group: b}
+    loops: '@data/loop_strength_inputs/loops30.bedpe'
+  raises: ValueError
+  reference: references/check_loop_strength_inputs.py
 
 # loop_scaled_share: references/check_loop_scaled_share.py
 - id: loop_scaled_share/lap
@@ -1416,7 +1582,6 @@
     min_distance: 10000
     max_distance: 40000
     direction: downstream
-    shift_controls: 0
     distance_classes: 0
   inputs:
     maps:
@@ -1432,25 +1597,6 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
-  inputs:
-    maps:
-    - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
-    - {label: B, path: '@data/loop_scaled_share/b.cool', group: b}
-    loops: '@data/loop_scaled_share/loops.bedpe'
-  reference: references/check_loop_scaled_share.py
-- id: loop_scaled_share/ls1
-  measure: loop_strength
-  params:
-    resolution: 1000
-    chroms: [chr1, chr2]
-    flank: 3000
-    min_distance: 10000
-    max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
-    center_window: 1
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
@@ -1465,8 +1611,6 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
@@ -1481,8 +1625,6 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
@@ -1497,8 +1639,6 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
@@ -1513,8 +1653,6 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
@@ -1529,14 +1667,69 @@
     flank: 3000
     min_distance: 10000
     max_distance: 40000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
     - {label: B, path: '@data/loop_scaled_share/b.cool', group: b}
     loops: '@data/loop_scaled_share/loops.bedpe'
     classes: {near: '@data/loop_scaled_share/near.bedpe', far: '@data/loop_scaled_share/far.bedpe'}
+  reference: references/check_loop_scaled_share.py
+- id: loop_scaled_share/decay
+  measure: loop_strength
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    flank: 3000
+    min_distance: 10000
+    max_distance: 40000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
+    - {label: C, path: '@data/loop_scaled_share/c.cool', group: c}
+    loops: '@data/loop_scaled_share/loops.bedpe'
+  reference: references/check_loop_scaled_share.py
+- id: loop_scaled_share/coverage
+  measure: loop_strength
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    flank: 3000
+    min_distance: 10000
+    max_distance: 40000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
+    - {label: D, path: '@data/loop_scaled_share/d.cool', group: d}
+    - {label: E, path: '@data/loop_scaled_share/e.cool', group: e}
+    loops: '@data/loop_scaled_share/loops.bedpe'
+  reference: references/check_loop_scaled_share.py
+- id: loop_scaled_share/through
+  measure: loop_strength
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    flank: 3000
+    min_distance: 10000
+    max_distance: 40000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
+    - {label: E, path: '@data/loop_scaled_share/e.cool', group: e}
+    loops: '@data/loop_scaled_share/through.bedpe'
+  reference: references/check_loop_scaled_share.py
+- id: loop_scaled_share/diagonal
+  measure: loop_strength
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    flank: 3000
+    min_distance: 0
+    max_distance: 40000
+  inputs:
+    maps:
+    - {label: A, path: '@data/loop_scaled_share/a.cool', group: a}
+    - {label: E, path: '@data/loop_scaled_share/e.cool', group: e}
+    loops: '@data/loop_scaled_share/diagonal.bedpe'
   reference: references/check_loop_scaled_share.py
 - id: loop_scaled_share/sp
   measure: site_pair_contacts
@@ -1611,6 +1804,24 @@
     - {label: KO_E1, path: '@data/object_change/KO_E1.tsv', group: KO, unit: KO_line, pair_with: '', stratum: E1}
     - {label: KO_E2, path: '@data/object_change/KO_E2.tsv', group: KO, unit: KO_line, pair_with: '', stratum: E2}
   reference: references/check_object_change.py
+- id: object_change/classes_fold
+  measure: object_change
+  params: {reference_condition: WT, resolution: 1000, chroms: all, stratum_field: none}
+  inputs:
+    objects: '@data/object_change/loops.bedpe'
+    maps:
+    - {label: WT_u1, path: '@data/object_change/wt1.cool', group: WT, unit: u1, pair_with: ''}
+    - {label: KO_u1, path: '@data/object_change/ko1.cool', group: KO, unit: u1, pair_with: ''}
+  reference: references/check_object_change.py
+- id: object_change/gate
+  measure: object_change
+  params: {reference_condition: WT, resolution: 1000, chroms: all, stratum_field: none}
+  inputs:
+    objects: '@data/object_change/gate_one_side.bedpe'
+    maps:
+    - {label: WT_u1, path: '@data/object_change/wt1.cool', group: WT, unit: u1, pair_with: ''}
+    - {label: KO_u1, path: '@data/object_change/ko1.cool', group: KO, unit: u1, pair_with: ''}
+  reference: references/check_object_change.py
 - id: object_change/unpaired
   measure: object_change
   params: {reference_condition: WT, resolution: 1000, chroms: all, stratum_field: none}
@@ -1622,6 +1833,17 @@
     - {label: KO_u1, path: '@data/object_change/ko1.cool', group: KO, unit: KO_u1, pair_with: ''}
     - {label: KO_u2, path: '@data/object_change/ko2.cool', group: KO, unit: KO_u2, pair_with: ''}
   reference: references/check_object_change.py
+
+# object_change_counting: references/check_object_change_counting.py
+- id: object_change_counting/unequal_libraries
+  measure: object_change
+  params: {reference_condition: WT, resolution: 1000, chroms: all, stratum_field: none}
+  inputs:
+    objects: '@data/object_change_counting/loops.bedpe'
+    maps:
+    - {label: WT_u1, path: '@data/object_change_counting/wt.cool', group: WT, unit: u1, pair_with: ''}
+    - {label: KO_u1, path: '@data/object_change_counting/ko.cool', group: KO, unit: u1, pair_with: ''}
+  reference: references/check_object_change_counting.py
 
 # pair_bootstrap: references/check_pair_bootstrap.py
 - id: pair_bootstrap/group
@@ -1658,6 +1880,27 @@
   measure: region_pair_contacts
   params: {resolution: 1000, chroms: all, ignore_diags: 2}
   inputs: {map: '@data/region_pairs/map.cool::/', pairs: '@data/region_pairs/pairs.bedpe', mask: '@data/region_pairs/mask2.tsv'}
+  raises: ValueError
+  reference: references/check_region_pairs.py
+- id: region_pairs/corners
+  measure: region_pair_contacts
+  params: {resolution: 1000, chroms: all, ignore_diags: 2}
+  inputs: {map: '@data/region_pairs/map.cool::/', pairs: '@data/region_pairs/near.bedpe'}
+  reference: references/check_region_pairs.py
+- id: region_pairs/cis-only-weight
+  measure: region_pair_contacts
+  params: {resolution: 1000, chroms: all, ignore_diags: 2}
+  inputs: {map: '@data/region_pairs/cisonly.cool::/', pairs: '@data/region_pairs/pairs.bedpe'}
+  reference: references/check_region_pairs.py
+- id: region_pairs/scope-forced
+  measure: region_pair_contacts
+  params: {resolution: 1000, chroms: all, ignore_diags: 2, balance_scope: cis-only}
+  inputs: {map: '@data/region_pairs/cisonly.cool::/', pairs: '@data/region_pairs/pairs.bedpe'}
+  reference: references/check_region_pairs.py
+- id: region_pairs/scope-refused
+  measure: region_pair_contacts
+  params: {resolution: 1000, chroms: all, ignore_diags: 2, balance_scope: cis-only}
+  inputs: {map: '@data/region_pairs/map.cool::/', pairs: '@data/region_pairs/pairs.bedpe'}
   raises: ValueError
   reference: references/check_region_pairs.py
 - id: region_pairs/wide
@@ -1704,6 +1947,16 @@
     - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
     site_sets: {one: '@data/site_pair_sets/one.bed', two: '@data/site_pair_sets/two.bed'}
   reference: references/check_site_pair_sets.py
+- id: site_pair_sets/default
+  measure: site_pair_contacts
+  params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
+    distance_classes: 0}
+  inputs:
+    maps:
+    - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
+    - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
+    site_sets: {one: '@data/site_pair_sets/one.bed', half: '@data/site_pair_sets/half.bed'}
+  reference: references/check_site_pair_sets.py
 - id: site_pair_sets/bd
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
@@ -1734,7 +1987,6 @@
     - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
     - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
     site_sets: {one: '@data/site_pair_sets/one.bed'}
-  raises: ValueError
   reference: references/check_site_pair_sets.py
 - id: site_pair_sets/each-r
   measure: site_pair_contacts
@@ -1749,7 +2001,7 @@
 - id: site_pair_sets/fa
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
-    distance_classes: 0, site_sets_combine: shared, neighbour_ranks: 3}
+    distance_classes: 0, site_sets_combine: shared, neighbour_ranks: 3, motif_class: all}
   inputs:
     maps:
     - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
@@ -1761,7 +2013,7 @@
 - id: site_pair_sets/fd
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
-    distance_classes: 2, site_sets_combine: shared}
+    distance_classes: 2, site_sets_combine: shared, motif_class: all}
   inputs:
     maps:
     - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
@@ -1772,13 +2024,54 @@
 - id: site_pair_sets/fr
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
-    distance_classes: 2, site_sets_combine: shared, neighbour_ranks: 3}
+    distance_classes: 2, site_sets_combine: shared, neighbour_ranks: 3, motif_class: all}
   inputs:
     maps:
     - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
     - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
     site_sets: {one: '@data/site_pair_sets/one.bed', two: '@data/site_pair_sets/two.bed'}
     genome: '@data/site_pair_sets/genome.2bit'
+  reference: references/check_site_pair_sets.py
+- id: site_pair_sets/main-set
+  measure: site_pair_contacts
+  params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
+    distance_classes: 0, main_set: one}
+  inputs:
+    maps:
+    - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
+    - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
+    site_sets: {half: '@data/site_pair_sets/half.bed', one: '@data/site_pair_sets/one.bed'}
+  reference: references/check_site_pair_sets.py
+- id: site_pair_sets/orient-auto
+  measure: site_pair_contacts
+  params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
+    distance_classes: 0}
+  inputs:
+    maps:
+    - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
+    - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
+    sites: '@data/site_pair_sets/narrow.bed'
+    genome: '@data/site_pair_sets/genome.2bit'
+  reference: references/check_site_pair_sets.py
+- id: site_pair_sets/orient-empty
+  measure: site_pair_contacts
+  params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
+    distance_classes: 0, strand_column: strand}
+  inputs:
+    maps:
+    - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
+    - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
+    sites: '@data/site_pair_sets/plus.tsv'
+  reference: references/check_site_pair_sets.py
+- id: site_pair_sets/orient-none
+  measure: site_pair_contacts
+  params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
+    distance_classes: 0}
+  inputs:
+    maps:
+    - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
+    - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
+    sites: '@data/site_pair_sets/two.bed'
   reference: references/check_site_pair_sets.py
 - id: site_pair_sets/refused
   measure: site_pair_contacts
@@ -1795,7 +2088,7 @@
 - id: site_pair_sets/tb
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
-    distance_classes: 0, site_sets_combine: shared, neighbour_ranks: 3}
+    distance_classes: 0, site_sets_combine: shared, neighbour_ranks: 3, motif_class: all}
   inputs:
     maps:
     - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
@@ -2574,8 +2867,6 @@
     flank: 3000
     min_distance: 5000
     max_distance: 30000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_classes/a.cool', group: a}
@@ -2591,54 +2882,12 @@
     flank: 3000
     min_distance: 5000
     max_distance: 30000
-    shift_controls: 0
-    backgrounds: []
   inputs:
     maps:
     - {label: A, path: '@data/loop_classes/a.cool', group: a}
     - {label: B, path: '@data/loop_classes/b.cool', group: b}
     loops: '@data/loop_classes/loops.tsv'
   reference: references/check_loop_classes.py
-
-# loop_recovery_readings: references/check_loop_recovery_readings.py
-- id: loop_recovery_readings/rec
-  measure: loop_recovery
-  params:
-    reference: stim
-    treated: vehicle
-    recovery: [kd]
-    tail_fraction: null
-  inputs: {values: '@data/loop_recovery_readings/values.tsv'}
-  reference: references/check_loop_recovery_readings.py
-- id: loop_recovery_readings/rec2
-  measure: loop_recovery
-  params:
-    reference: stim
-    treated: vehicle
-    recovery: [kd]
-    tail_fraction: null
-    value: center_oe_pixel
-  inputs: {values: '@data/loop_recovery_readings/values.tsv'}
-  reference: references/check_loop_recovery_readings.py
-- id: loop_recovery_readings/rec3
-  measure: loop_recovery
-  params:
-    reference: stim
-    treated: vehicle
-    recovery: [kd]
-    tail_fraction: null
-    loop_set: wide
-  inputs: {values: '@data/loop_recovery_readings/classed.tsv'}
-  reference: references/check_loop_recovery_readings.py
-- id: loop_recovery_readings/rec4
-  measure: loop_recovery
-  params:
-    reference: stim
-    treated: vehicle
-    recovery: [kd]
-    tail_fraction: null
-  inputs: {values: '@data/loop_recovery_readings/right.tsv'}
-  reference: references/check_loop_recovery_readings.py
 
 # strength_depth_null: references/check_strength_depth_null.py
 - id: strength_depth_null/draw
@@ -2718,3 +2967,25 @@
     - {label: B1, group: B, path: '@data/track_correlation/B1-auto.tsv'}
     - {label: B2, group: B, path: '@data/track_correlation/B2-auto.tsv'}
   reference: references/check_track_correlation.py
+# stripes: references/check_stripes.py
+- id: stripes/two-windows
+  measure: site_stripe_profile
+  params: {resolution: 10000, flank: 1000000, near_flank: 100000}
+  inputs: {map: '@data/stripes/map.cool::/', sites: '@data/stripes/anchors.bed'}
+  nproc: 2
+  reference: references/check_stripes.py
+- id: stripes/short
+  measure: site_stripe_profile
+  params: {resolution: 10000, flank: 1000000, near_flank: 100000, chroms: [chr2]}
+  inputs: {map: '@data/stripes/map.cool::/', sites: '@data/stripes/anchors.bed'}
+  reference: references/check_stripes.py
+
+# anchor_motif_orientation: references/check_anchor_motif_orientation.py
+- id: anchor_motif_orientation/planted
+  measure: anchor_motif_orientation
+  params: {random_draws: 50}
+  inputs:
+    loops: '@data/anchor_motif_orientation/loops.bedpe'
+    peaks: {CTCF: '@data/anchor_motif_orientation/CTCF.bed'}
+    genome: '@data/anchor_motif_orientation/genome.fa'
+  reference: references/check_anchor_motif_orientation.py

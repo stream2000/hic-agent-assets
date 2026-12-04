@@ -1,8 +1,18 @@
 {
- "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA and coolpup.py --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E; center_oe_pixel (center_window > 1) = the same aggregate at the single centre pixel",
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA, coolpup.py 0.9.5 --expected and 1.1.0 --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E",
  "bin_size": 1000,
- "called_by": "not named in the loops table (no samples column)",
  "center_window": 3,
+ "choices": {
+  "selected_on": {
+   "chosen": {
+    "unknown": 3
+   },
+   "means": "it is not known on which maps these loops were selected (no selected_on column, or unknown in it): give selected_on= (the labels of the maps they were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here)",
+   "of": 3,
+   "unit": "loops",
+   "value": "auto"
+  }
+ },
  "chromosome_names": "as given",
  "chroms": [
   "chr1",
@@ -10,7 +20,19 @@
  ],
  "common_support": "a loop counts where its centre is finite in every map",
  "distance_range": "10,000 bp to 40,000 bp",
- "donut_kernel": null,
+ "donut": {
+  "center_over_donut": "empty: the window (flank 3,000 bp) is narrower than the donut (7 bins a side)"
+ },
+ "flank": 3000,
+ "lowest_anchor_coverage": {
+  "chrom": "chr1",
+  "end": 23000,
+  "estimated_from": "balancing weights (a weight is about 1 / coverage): per anchor bin read with a weight on every map, the median weight over the maps over this map's, over the median of that ratio on this map's anchor bins",
+  "line": "lowest anchor coverage: 0.795 of the other maps (B, chr1:22,000-23,000; estimated from the balancing weights; a finite weight says only that the bin took part in balancing)",
+  "map": "B",
+  "start": 22000,
+  "value": 0.7953308314422656
+ },
  "n_duplicate_coordinates": 0,
  "n_given": 4,
  "n_measured": 4,
@@ -19,15 +41,16 @@
  "near_diagonal_mask": [
   "ignore_diags not recorded on bins/weight; cooltools default 2"
  ],
- "on_these_data": [
-  "the centre pixel is the aggregate's peak in every map (1.99 to 5.36): center_oe_pixel and center_oe (3 x 3) read one dot; name the window with each number."
- ],
  "removed_longer_than_max": 0,
  "removed_not_analysed_chromosome": 0,
  "removed_shorter_than_min": 0,
  "removed_trans": 0,
- "seconds": 1.48,
- "shifted_controls": null,
+ "seconds": 0.88,
+ "selected_on_from": "unknown",
+ "selected_on_read": {
+  "A": "none of 3 loops",
+  "B": "none of 3 loops"
+ },
  "view": "chrom",
  "window_bins": 7
 }

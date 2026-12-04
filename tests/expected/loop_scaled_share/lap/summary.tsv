@@ -1,3 +1,3 @@
-sample	condition	n_pairs	n_links	n_eligible	center_oe	center_oe_median	center_oe_pixel	center_pixel_over_ring	scaled_contacts	balanced_cis_total	n_scaled_pixels
-A	a	3	3	3	1.352601578	1.28592123	4.811134203	5.994539382	10961.28965	146318.5666	27
-B	b	3	3	3	0.9175026495	0.945064626	1.623215964	1.969929398	7499.310593	132943.749	27
+sample	condition	n_pairs	n_links	n_eligible	n_unreadable_here_only	center_oe	center_oe_why_empty	center_oe_median	center_over_donut	center_oe_pixel	scaled_contacts	expected_scaled	balanced_cis_total	n_scaled_pixels	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown	selected_on_read_mixed	selected_on_said
+A	a	3	3	3	0	1.352601578		1.28592123		4.811134203	10961.28965	8103.856914	146318.5666	27	2	0	2	0	1	A: high on 2 of 3 pairs
+B	b	3	3	3	0	0.9175026495		0.945064626		1.623215964	7499.310593	8173.611921	132943.749	27	0	0	0	0	0	B: none of 3 pairs

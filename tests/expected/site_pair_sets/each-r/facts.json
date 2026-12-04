@@ -1,7 +1,18 @@
 {
- "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map",
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map; center_oe_over_shifted_control = center_oe / that",
  "bin_size": 1000,
  "center_window": 3,
+ "choices": {
+  "motif_class": {
+   "chosen": {
+    "all": 3
+   },
+   "means": "one: no motif strands (no genome=, no strand_column=): every pair; CTCF sites: give genome= to read the convergent pairs; half: no motif strands (no genome=, no strand_column=): every pair; CTCF sites: give genome= to read the convergent pairs; shared: no motif strands (no genome=, no strand_column=): every pair; CTCF sites: give genome= to read the convergent pairs. motif_class=all reads every pair whatever the strands; to ask whether a contact is particular to convergent sites, read divergent or tandem in its own call at the same distances",
+   "of": 3,
+   "unit": "site set",
+   "value": "auto"
+  }
+ },
  "chromosome_names": "as given",
  "chroms": [
   "chr1",
@@ -9,18 +20,21 @@
   "chr3",
   "chr4"
  ],
- "common_support": "center_oe: a pair counts where its centre is finite in every map; pooled headline and aggregate window: each map's finite pixels",
+ "common_support": "a pair counts where its centre is finite in every map (a copy likewise); the aggregate window and the donut: each map's finite pixels",
  "domain_relation": "any",
+ "donut": null,
  "motif_class": "all",
- "n_pairs": 140,
- "n_pairs_in_range": 140,
- "n_sites": 40,
- "n_sites_input": 40,
+ "motif_class_rule": "no strands",
+ "n_pairs": 28,
+ "n_pairs_in_range": 28,
+ "n_sites": 20,
+ "n_sites_input": 20,
  "near_diagonal_mask": [
   "ignore_diags not recorded on bins/weight; cooltools default 2"
  ],
  "on_these_data": [
-  "pooled_observed_over_shifted_control by site set (one / half; the call's tables are of one): A 1.057 / 1.015; B 0.984 / 0.905; the maps stand in one order at every set. Give the reading at every set in the answer, each set named, not the first set's alone: which sites is a choice the data do not settle (a peak cutoff, a source), and a reading that moves between the sets is part of the answer."
+  "center_oe_over_shifted_control by site set (one / half / shared; the call's tables are of shared): A 1.095 / 1.041 / 1.041; B 1.014 / 0.929 / 0.929; the maps stand in one order at every set; the sets hold one 12.5%, half 6.2%, shared 6.2% of the bins. Which sites is a choice the data do not settle (one condition's sites, those bound in every set, a peak cutoff, a source).",
+  "center_oe_over_shifted_control lies below 1 on 1 of 2 maps (B); the sites hold 6.2% of the analysed bins at 1,000 bp (20 of 320)."
  ],
  "pairing": {
   "distance": "site midpoints, closed interval (coolpup.py pairwise mode)",
@@ -28,31 +42,49 @@
   "min_distance": 5000
  },
  "second_set": false,
- "seconds": 3.97,
+ "seconds": 4.95,
  "shifted_controls": {
   "max_shift": 20000,
   "min_shift": 10000,
-  "n_control_windows": 280,
+  "n_control_windows": 56,
   "n_shifts": 2,
   "seed": 0
  },
  "site_sets": {
-  "combine": "each",
-  "files": "the first set (one) in the tables of the call; every other set's tables in sets/<name>/; every set's summary in by_site_set.tsv",
-  "main": "one",
-  "pairs": {
-   "half": 28,
-   "one": 140
+  "by_set": {
+   "half": {
+    "motif_class": "all",
+    "n_pairs": 28,
+    "n_pairs_in_range": 28,
+    "n_sites": 20
+   },
+   "one": {
+    "motif_class": "all",
+    "n_pairs": 140,
+    "n_pairs_in_range": 140,
+    "n_sites": 40
+   },
+   "shared": {
+    "motif_class": "all",
+    "n_pairs": 28,
+    "n_pairs_in_range": 28,
+    "n_sites": 20
+   }
   },
-  "sets": {
-   "half": 20,
-   "one": 40
+  "combine": "each",
+  "files": "the tables of the call are of shared; every other set's tables in sets/<name>/; every set's summary in by_site_set.tsv",
+  "main": "shared",
+  "main_set": null,
+  "roles": {
+   "half": "set",
+   "one": "set",
+   "shared": "shared"
   }
  },
  "sites_bins_held": {
-  "bins": 40,
+  "bins": 20,
   "of": 320,
-  "share": 0.125
+  "share": 0.0625
  },
  "window_bins": 7
 }

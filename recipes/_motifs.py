@@ -14,7 +14,14 @@ sequences for seven motifs, and the genome-wide chr21-22 CTCF scan, same sites, 
 - a site is reported when p < threshold (strict), on both strands (the reverse strand with the complemented, reversed
   matrix); a window with any letter other than A, C, G, T (either case) is not scored (FIMO skips it);
 - coordinates 0-based half-open here (FIMO prints 1-based inclusive); the matched sequence is read on the site's
-  strand (on '-' reverse-complemented and upper-case, as FIMO prints it)."""
+  strand (on '-' reverse-complemented and upper-case, as FIMO prints it).
+
+One scan and one orientation for the two callers (anchor_motif_orientation on loop anchors, _sites.motif_strands on
+site sets): scan_peaks (the motif sites in a set of peaks), sites_in (the sites each peak holds), widened (an interval
+widened by flank_bins of its own width) and orientation (a strand from the sites found, by a rule); each caller keeps
+its own rule, peak rule and handling of a chromosome the genome lacks."""
+from pathlib import Path
+
 import bioframe
 import numpy as np
 import pandas as pd
@@ -233,3 +240,74 @@ def scan_regions(peaks, width, lengths):
     frame = peaks.assign(start=(peaks.start - pad).clip(lower=0),
                          end=[min(e + pad, lengths[c]) for c, e in zip(peaks.chrom, peaks.end)])
     return merge_intervals(frame[COORDS])
+
+
+FIMO_TOOL = ('FIMO 5.5.1 scoring (numpy port, _motifs.Fimo): built-in DNA background made strand-symmetric, '
+             'pseudocount 0.1, PSSM range 1000, exact p-values, p < threshold, both strands')
+
+
+def scan_peaks(peaks, genome, motif_path, threshold, missing='skip', what='peaks'):
+    """The motif's sites in the peaks: (sites, facts, mapping). FIMO on the pooled peaks (chrom, start, end in any
+    spelling, mapped to the genome's names) widened by the motif width - 1, clipped and merged, p < threshold, both
+    strands; the sites (chrom, start, end, strand, score, p_value, matched_sequence) in the genome's spelling, sorted,
+    once per position and strand. A peak chromosome the genome has no sequence for: missing='skip' leaves it out
+    (facts peak_chroms_not_in_genome), 'raise' refuses. mapping: the peaks' chromosome names -> the genome's."""
+    from _hic import name_map
+    name, alt, P, nsites = read_meme(motif_path)
+    fimo = Fimo(P, nsites)
+    fa = open_genome(genome)          # a .2bit, or a FASTA with its .fai
+    lengths = {k: len(fa[k]) for k in fa.keys()}
+    mapping = name_map(peaks.chrom.astype(str).unique(), list(lengths))
+    pooled = peaks[COORDS].drop_duplicates()
+    pooled = pooled.assign(chrom=pooled.chrom.astype(str).map(lambda c: mapping.get(c, c)))
+    absent = sorted(set(pooled.chrom) - set(lengths))
+    if absent and missing == 'raise':
+        raise ValueError(f'the genome FASTA has no sequence for chromosomes {absent[:10]} of the {what}')
+    regions = scan_regions(pooled.loc[pooled.chrom.isin(lengths)], fimo.width, lengths)
+    rows = []
+    for chrom, start, end in regions[COORDS].itertuples(index=False):
+        seq = fa[chrom][int(start):int(end)]
+        for s, e, strand, score, p, matched in fimo.scan(seq, threshold):
+            rows.append((chrom, int(start) + s, int(start) + e, strand, score, p, matched))
+    sites = pd.DataFrame(rows, columns=COORDS + ['strand', 'score', 'p_value', 'matched_sequence'])
+    sites = sites.sort_values(COORDS + ['strand']).drop_duplicates(COORDS + ['strand']).reset_index(drop=True)
+    facts = {'motif': name, 'motif_alt': alt, 'motif_file': Path(motif_path).name, 'motif_width': fimo.width,
+             'p_threshold': threshold, 'scale': fimo.scale, 'offset': fimo.offset, 'tool': FIMO_TOOL,
+             'n_regions': int(len(regions)), 'scanned_bp': int((regions.end - regions.start).sum()),
+             'n_sites': int(len(sites))}
+    if absent:
+        facts['peak_chroms_not_in_genome'] = absent
+    return sites, facts, mapping
+
+
+def sites_in(peaks, sites):
+    """{peak row: the site rows overlapping it by one base or more} (a site belongs to every peak it overlaps)."""
+    if not len(peaks) or not len(sites):
+        return {}
+    hits = bioframe.overlap(peaks[COORDS], sites[COORDS], how='inner', return_index=True, return_input=False)
+    out = {}
+    for a, m in zip(hits['index'], hits['index_']):
+        out.setdefault(int(a), set()).add(int(m))
+    return out
+
+
+def widened(frame, flank_bins):
+    """Each interval widened by flank_bins times its own width on both sides (start clipped at 0)."""
+    pad = (frame.end - frame.start) * int(flank_bins)
+    return frame.assign(start=(frame.start - pad).clip(lower=0), end=frame.end + pad)
+
+
+def orientation(found, rule, strand, score):
+    """The strand of a set of sites (row numbers into strand / score): 'none' without one; unanimous: '+' or '-' when
+    all agree, else 'both'; best_score: the same over the highest-scoring sites; single: the one site's strand, more
+    than one 'several'."""
+    if not found:
+        return 'none'
+    found = sorted(found)
+    if rule == 'single':
+        return strand[found[0]] if len(found) == 1 else 'several'
+    if rule == 'best_score':
+        s = score[found]
+        found = [m for m, x in zip(found, s) if x == s.max()]
+    kinds = set(strand[found])
+    return kinds.pop() if len(kinds) == 1 else 'both'

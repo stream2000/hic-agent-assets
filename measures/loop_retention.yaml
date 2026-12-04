@@ -5,8 +5,9 @@ question: 'What share of a fixed loop set each sample calls again, and what shar
 not_for: 'Whether the loops weaken where they are still called: loop_strength.'
 says: >-
   For one fixed loop set (reference_loops, or a given BEDPE) and each sample's own calls (loop_calls): frac_retained =
-  the share of the fixed loops the sample calls (one of its calls has the same chromosomes and all four endpoints within
-  10 kb, Juicer's matching), and frac_new = the share of the sample's calls that match no fixed loop. Both 0-1; higher
+  the share of the fixed loops the sample calls (one of its calls has the same chromosomes and both ends of each anchor
+  within the sum of the two widths of that anchor: 10 kb for two 5 kb calls, Juicer's matching, 50 kb for two 25 kb
+  calls), and frac_new = the share of the sample's calls that match no fixed loop. Both 0-1; higher
   frac_retained = more of the set called again; higher frac_new = more calls outside the set. Beside frac_retained the
   other direction, frac_calls_in_fixed = the share of the sample's calls found in the set. The same by length class:
   the fixed loops cut into four equal-count classes at their length quartiles, the calls put in the same classes. One
@@ -14,7 +15,7 @@ says: >-
 read_first:
   - 'frac_retained is the share of the fixed set the sample calls again; frac_calls_in_fixed the share of the sample''s own calls found in the set: two denominators, so two questions, each read on its own.'
 readings:
-  main: {column: frac_retained, answers: 'the share of the fixed set the sample calls (Juicer matching): with a class of loops as the set (loops that gained after a change) and a baseline sample''s calls, the share of the class already called before the change, against new; a share of calls, which moves with depth and calling threshold; the strength at the same positions in each map is loop_strength (classes: the class against other loops in the baseline map)'}
+  main: {column: frac_retained, answers: 'the share of the fixed set the sample calls (the sum of the anchor widths): with a class of loops as the set (loops that gained after a change) and a baseline sample''s calls, the share of the class already called before the change, against new; a share of calls, which moves with depth and calling threshold; the strength at the same positions in each map is loop_strength (classes: the class against other loops in the baseline map)'}
   also:
     - {column: frac_calls_in_fixed, answers: 'the other direction: the share of the sample''s own calls found in the set (the sample''s calls as denominator, not the set''s)'}
   beside:
@@ -34,16 +35,19 @@ summary: {table: summary, columns: [frac_retained, frac_calls_in_fixed, n_retain
 depth_sensitive: {draws: 1, source: 'it counts calls (Rao et al. 2014 and Forcato et al. 2017: calls grow with depth); one draw, seed 0, when the compared depths differ, the set''s rule for counts and retention of called features (as loop_calls and boundary_retention)'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.1}
 parameters:
-  match_tolerance_bp: {default: null, type: int_or_null, level: convention, source: 'null = Juicer Tools 1.22.01 CompareLists / Feature2D.equals: same chromosomes and all four endpoints within 10,000 bp; a number = that tolerance at all four endpoints'}
-  match_tolerance_bins: {default: null, type: int_or_null, level: convention, source: 'null = off; a number = both starts within that many bins of the finest call width'}
+  match_tolerance_bp:
+    default: auto
+    type: int_or_auto
+    level: convention
+    source: 'auto = the sum of the anchor widths, each anchor on its own: same chromosomes, both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths. 5 kb against 5 kb is 10 kb, Juicer Tools 1.22.01 CompareLists'' default (Feature2D.equals); 10 kb against 10 kb is 20 kb, the radius HiCCUPS merges 5 and 10 kb calls within; 25 kb against 25 kb is 50 kb, its 25 kb merge radius and the hiccupsdiff upper bound. A number = that tolerance in bp at all four ends, for a paper that states one'
+    decision: 'Which calls count as the same loop. 5 kb against 5 kb the rule is Juicer''s 10 kb; on 25 kb calls a fixed 10 kb asks for the same start and reads a shallow map, whose calls sit at 25 kb, as unlike the others (frac_calls_in_fixed can turn round between maps). Give match_tolerance_bp= when the paper states a fixed tolerance, and say the rule with the shares.'
   length_classes: {default: 4, type: int, level: convention, source: 'four equal-count classes at the quartiles of the fixed set''s length'}
 limits:
   - 'The *_equal_depth columns come when the calls are given as a loop_calls result. The strength at the same positions (loop_strength) does not need a call.'
   - 'When the fixed set is made from a sample''s own calls, that sample retains all of them by construction (frac_retained 1); its row is not a measurement. With replicates, build the set from one replicate or the union and read the others.'
   - 'An absent call is not an absent loop: a loop below the threshold can still be enriched (loop_strength).'
-  - 'With merged 5/10/25 kb calls the 10 kb tolerance is identical starts at 25 kb and up to 2 bins at 5 kb; the matching reads differently at each resolution (anchor widths in the facts).'
-  - 'There is no random baseline: a loop must match at both ends, so the chance hit rate is very low.'
+  - 'There is no random baseline in the call. Against the same list shifted by 1 Mb, chance matches under the sum of the anchor widths were 1.6-2.6 % (median over replicate pairs; at most 4.7 %); the shift does not catch nested loops packed close together, where 50 kb at 25 kb matches more.'
 sources:
-  - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer CompareLists)
+  - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer CompareLists; HiCCUPS merge radii)
   - Rao S.S.P. et al. 2014, Cell 159:1665-1680
   - Forcato M. et al. 2017, Nat Methods 14:679-685

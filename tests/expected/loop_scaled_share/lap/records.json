@@ -1,5 +1,15 @@
 {
- "gates": [],
+ "gates": [
+  {
+   "items": [
+    "A"
+   ],
+   "kind": "validity",
+   "n": 1,
+   "object": "pairs whose primary loops were selected on the read maps",
+   "of": 2
+  }
+ ],
  "readings": [
   {
    "base": "",
@@ -64,7 +74,7 @@
     "",
     ""
    ],
-   "differs_by": "normalization (each map's own distance expected, or one total for every map)",
+   "differs_by": "normalization (each map's own distance expected, or one total for every map); on one map, scaled_contacts = center_oe x expected_scaled (the map's mean expected at these pixels, scaled the same way); between conditions the two need not decompose",
    "name": "center_oe",
    "other_sign": [],
    "role": "beside",

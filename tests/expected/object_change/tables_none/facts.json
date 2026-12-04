@@ -9,14 +9,14 @@
  ],
  "mode": "tables",
  "on_these_data": [
-  "KO against WT, what counts as an object that fell (rose): any fall 3 of 3 (100.0%; any rise 0.0%); a fall of at least 2-fold 0 of 3 (0.0%; a rise of at least 2-fold 0.0%); no count test from tables= (objects= on raw-count maps with two units a side tests each object). The three are three definitions of a weakened (strengthened) object and can stand on either side of a half: in the answer give the share of the definition the question names (a fold, a test), or the three with the definition named beside each."
+  "KO against WT: no count test from tables= (objects= on raw-count maps with two units a side tests each object); counting noise not given: tables= holds no counts."
  ],
  "reference_condition": "WT",
  "samples": [
   "WT_E1",
   "KO_E1"
  ],
- "seconds": 0.12,
+ "seconds": 0.07,
  "stratum_field": "batch",
  "table": "the result's first table",
  "units": {

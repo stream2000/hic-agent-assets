@@ -28,6 +28,27 @@
     "",
     ""
    ],
+   "differs_by": "background (the corner blocks around the box, or the distance expected)",
+   "name": "oe_over_corners",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class=cis_pair,contact=cis",
+     1.071713187
+    ],
+    [
+     "class=trans_pair,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     1.059701493
+    ]
+   ]
+  },
+  {
+   "base": "oe",
+   "basis": [
+    "",
+    ""
+   ],
    "differs_by": "normalization (own distance expected or whole map)",
    "name": "per_million",
    "other_sign": [],
