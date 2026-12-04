@@ -4,8 +4,8 @@
 Two toy maps of nested-free domains (25 bins, one condition each, Poisson counts): the track table has a row per bin
 with chrom start end upstream downstream di, and its sums and DI equal Dixon's Eq. 1 computed here on the dense map
 (each flank cut at the chromosome ends, as DI_from_matrix.pl). The domains table stays the result's first output, so a
-result given whole still gives the domains to the boundary measures. Given as a list [{label, group, path}] of the two
-track tables, site_track_profile keeps both samples, their conditions and the di column: its centre at the domain
+result given whole still gives the domains to the boundary measures. Given the two track tables as the core binds a
+dihmm_domains result to its tracks= (input_tables), site_track_profile keeps both samples, their conditions and the di column: its centre at the domain
 starts is the mean DI there, computed here."""
 import json
 import runpy
