@@ -21,7 +21,8 @@ pooled condition drawn to 0.25: selected_on WT1~0.25;WT2~0.25), KO at 30 and 120
 the rule, though 20 kb from WT's seed 10: set specific keeps only KO 120, selected low on each WT token with its share.
 On set reference the one WT loop is matched by WT's calls alone. Two lists calling one loop: neither alone. A list
 naming the chromosome 1 for chr1, or with its anchors swapped, calls the same loop: nothing specific. An empty set
-stops with its ways out."""
+stops with its ways out. A reference list with no rows and no selected_on column (a header only) keeps both KO calls,
+selected on KO1 and unknown: it names no map it was selected on."""
 import sys
 from pathlib import Path
 
@@ -148,4 +149,7 @@ for name, other in (('alias', calls_at('alias.tsv', [10_000], chrom='1')), ('swa
         raise AssertionError(f'{name}: the same loop was read as specific')
     except ValueError as e:
         assert 'the loop set is empty' in str(e) and 'Ways out' in str(e) and 'KO 1' in str(e), e
+empty = calls_at('empty.tsv', [])
+res = job(root / 'empty3', 'reference_loops.py', {'calls': {'WT': empty, 'KO': ko}}, dict(p, set='specific', reference='WT'))
+assert sorted(loops_of(res).values()) == [('KO', 'KO1;unknown', 1)] * 2, loops_of(res)
 print(f'reference_loops ok: seed rule {len(want)} loops, connected components {n_components}; calls matched as called')

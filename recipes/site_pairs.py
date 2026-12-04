@@ -418,22 +418,35 @@ def _order_same(per, n_sets):
     return all(ties(j) == ties(0) for j in range(n_sets))
 
 
+def _set_order(per, names, of=''):
+    """(text, empty sets) of whether the maps keep one order{of} at every set; per {map: [value or None per set]}. A set
+    with no reading on some map (None) cannot be ordered: it is named and no order is given."""
+    empty = [n for j, n in enumerate(names) if any(vs[j] is None for vs in per.values())]
+    if empty:
+        return (f'; the maps\' order{of} cannot be compared across the sets ({", ".join(empty)} without a reading on '
+                f'every map)'), empty
+    same = _order_same(per, len(names))
+    return ('' if same is None else f'; the maps stand in one order{of} at every set' if same
+            else f'; the maps\' order{of} is not the same at every set'), empty
+
+
 def sets_reach(by, names, k, controls, lead):
     """The Result's first line with site_sets_combine each and neighbour_ranks: each map's reach (rank_reach) at every
     set side by side, whether the maps keep one order of reach at every set, and the answer's requirement."""
     col = 'center_oe_over_shifted_control' if controls else 'center_oe'
     by = by[by.neighbour_rank.astype(str) != 'all']
-    per = {s: [reach_of(rows[rows.site_set.astype(str) == n], k, col) for n in names]
-           for s, rows in by.groupby('sample', sort=False)}
-    parts = '; '.join(f'{s} ' + ' / '.join(reach_text(r) for r in rs) for s, rs in per.items())
-    move = max(max(rs) - min(rs) for rs in per.values())
-    same = _order_same(per, len(names))
-    order = ('' if same is None else '; the maps stand in one order of reach at every set' if same
-             else '; the maps\' order of reach is not the same at every set')
+    # a set with no finite reading at any rank on a map (no pair there) has no reach to order
+    read = lambda rows: rows[col].notna().any()
+    per = {s: [reach_of(rows[rows.site_set.astype(str) == n], k, col) if read(rows[rows.site_set.astype(str) == n])
+               else None for n in names] for s, rows in by.groupby('sample', sort=False)}
+    parts = '; '.join(f'{s} ' + ' / '.join('no reading' if r is None else reach_text(r) for r in rs)
+                      for s, rs in per.items())
+    order, empty = _set_order(per, names, ' of reach')
+    move = 0 if empty else max(max(rs) - min(rs) for rs in per.values())
     return (f'reach by site set: {col} lies above 1 by its chromosome-block interval at neighbour ranks, set by set '
             f'({" / ".join(names)}; the call\'s tables are of {lead}): {parts}{order}'
-            + (f'; a reach moves by up to {move} rank{"s" if move > 1 else ""} between the sets' if move else
-               '; every map\'s reach is the same at every set')
+            + ('' if empty else f'; a reach moves by up to {move} rank{"s" if move > 1 else ""} between the sets'
+               if move else '; every map\'s reach is the same at every set')
             + '. ' + SETS_ASK.format(what='reach'))
 
 
@@ -444,11 +457,7 @@ def sets_reading(by, names, controls, lead):
     per = {s: [float(rows.loc[rows.site_set.astype(str) == n, col].iloc[0]) if (rows.site_set.astype(str) == n).any()
                else np.nan for n in names] for s, rows in by.groupby('sample', sort=False)}
     parts = '; '.join(f'{s} ' + ' / '.join(f'{v:.3f}' for v in vs) for s, vs in per.items())
-    empty = [n for j, n in enumerate(names) if any(np.isnan(vs[j]) for vs in per.values())]
-    same = None if empty else _order_same({s: [round(v, 3) for v in vs] for s, vs in per.items()}, len(names))
-    order = (f'; the maps\' order cannot be compared across the sets ({", ".join(empty)} without a reading on every map)'
-             if empty else '' if same is None else '; the maps stand in one order at every set' if same
-             else '; the maps\' order is not the same at every set')
+    order, _ = _set_order({m: [None if np.isnan(v) else round(v, 3) for v in vs] for m, vs in per.items()}, names)
     share = by.drop_duplicates('site_set').set_index('site_set').site_bin_share
     held = ', '.join(f'{n} {share[n]:.1%}' for n in names if n in share.index)
     return (f'{col} by site set ({" / ".join(names)}; the call\'s tables are of {lead}): {parts}{order}; the sets hold '

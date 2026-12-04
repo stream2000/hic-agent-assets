@@ -19,10 +19,10 @@ called, each seed taking the loops within the matching rule of itself not yet ta
 coordinates with the callers of every member (samples, n_sets = distinct callers: a list whose loops share one
 selected_on of several maps is <list> (pooled), of one drawn map <list> (drawn)) and the maps it was selected on
 (selected_on, _selection: the list's own column, unknown for a list without one; with specific every reference token
-as well, selected low). Matching: the sum of the two anchor widths per anchor (_loops.loop_pairs), or
-match_tolerance_bp at all four ends. Per list: its calls and the set's loops only its calls match. Outputs: loops.tsv
-(feature_id, BEDPE, length_bp, n_sets, samples, selected_on), summary.tsv, and with domains domains.tsv (the loop
-domains) and pairs.tsv (every loop-domain pair with its offsets)."""
+as well, selected low; a reference list with no rows: unknown). Matching: the sum of the two anchor widths per
+anchor (_loops.loop_pairs), or match_tolerance_bp at all four ends. Per list: its calls and the set's loops only its
+calls match. Outputs: loops.tsv (feature_id, BEDPE, length_bp, n_sets, samples, selected_on), summary.tsv, and with
+domains domains.tsv (the loop domains) and pairs.tsv (every loop-domain pair with its offsets)."""
 import numpy as np
 import pandas as pd
 
@@ -128,8 +128,9 @@ def main():
         calls = pd.concat([f for _, f in reference], ignore_index=True)
         loops = union([(c, f.loc[~matched_mask(f, calls, tol)]) for c, f in of(lambda g: g in wanted)], tol)
         # the reference maps took part in the choice: a loop is here because none of them called it (selected low)
+        # (a reference list with no rows names no map it was selected on: unknown)
         low = join(*[t if t == UNKNOWN or t.endswith(LOW) else t + LOW
-                     for t in join(*calls.selected_on).split(';') if t])
+                     for _, f in reference for t in (join(*f.selected_on) if len(f) else UNKNOWN).split(';') if t])
         loops['selected_on'] = [join(x, low) for x in loops.selected_on]
         made = f'the calls of {", ".join(wanted)} that match no call of {ref}'
     else:

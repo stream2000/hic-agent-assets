@@ -361,7 +361,7 @@ assert au['facts']['site_sets']['pairs_by_set'] == want, (au['facts']['site_sets
 assert 'site_sets_combine' not in au['facts'].get('choices', {}), au['facts']['choices']
 # a set's own pairs are counted on its sites clustered as a read clusters them (min_sites_per_bin): two bins of two
 # sites 20 kb apart are one pair, not the four pairs of their sites; with partners the cross pairs are not counted
-from site_pairs import set_pairs, sets_reading                       # noqa: E402
+from site_pairs import set_pairs, sets_reach, sets_reading           # noqa: E402
 (root / 'four.bed').write_text('chr1\t100\t120\nchr1\t200\t220\nchr1\t20100\t20120\nchr1\t20200\t20220\n')
 q = parameters('site_pair_contacts', **dict(base, min_sites_per_bin=2))
 src = cooler.Cooler(maps[0]['path'])
@@ -376,6 +376,12 @@ rows = pd.DataFrame([dict(site_set=k, sample=x, site_bin_share=.2, center_oe=v)
 line = sets_reading(rows, ['A', 'B'], False, 'B')
 assert 'order cannot be compared across the sets (B without a reading on every map)' in line, line
 assert 'one order' not in line and 'not the same' not in line, line
+# the same with neighbour ranks: a set with no pair on the maps (its O/E missing at every rank) has no reach to order
+rows = pd.DataFrame([dict(site_set=k, sample=x, neighbour_rank=r, center_oe=v, center_oe_block_low=v)
+                     for k, v in (('A', 1.5), ('B', np.nan)) for x in 'XY' for r in ('1', 'all')])
+line = sets_reach(rows, ['A', 'B'], 1, False, 'B')
+assert 'order of reach cannot be compared across the sets (B without a reading on every map)' in line, line
+assert 'X 1 / no reading' in line and 'moves by' not in line and 'one order' not in line, line
 # with main_set: the named set holds the tables, only the shared one beside it, in either order of the sets
 ms = [job(root / f'main-{i}', 'site_pairs.py', {'maps': maps, 'site_sets': sets},
           parameters('site_pair_contacts', **base, main_set='one'))
