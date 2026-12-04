@@ -19,7 +19,7 @@ readings:
   main: {column: center, table: summary, answers: 'mean insulation score at the positions (offset 0), on the positions finite in every sample: lower = deeper dip; compare it over samples, one set at a time; it does not move with flank'}
   beside:
     - {column: center_own, table: summary, answers: 'the same on each sample''s own finite positions (deepTools plotProfile): a sample is not cut to the others'' positions, so samples of different depth can be read on different positions'}
-    - {column: center_minus_flank, table: summary, answers: 'another question: the dip against the two ends of the profile, the mean of the scores at -flank and +flank (it follows flank); a description, not a test'}
+    - {column: center_minus_flank, table: summary, basis: [flank_bp], answers: 'another question: the dip against the two ends of the profile, the mean of the scores at -flank and +flank (it follows flank); a description, not a test'}
 methods: [selected_on_the_same_data]
 per: group
 recipe: site_track_profile.py
@@ -32,7 +32,7 @@ outputs:
     file: summary.tsv
     columns: {sample: sample, condition: condition, set: position set, n_sites: positions on the tracks' chromosomes, n_left_out: positions on other chromosomes,
       n_sites_with_center: positions with a finite score in every sample at offset 0, center: mean score at offset 0,
-      flank_mean: mean of the values at -flank and +flank, center_minus_flank: center - flank_mean,
+      flank_mean: mean of the values at -flank and +flank, center_minus_flank: center - flank_mean, flank_bp: 'the flank read, in whole track bins (flank taken onto the bin grid: 520 kb for 500 kb at 40 kb)',
       center_own: 'the centre over each sample''s own finite positions (support own)'}
   profile:
     file: profile.tsv
@@ -46,14 +46,14 @@ outputs:
     file: difference.tsv
     columns: {segment/position/offset_bp: as profile, set: position set, condition: condition, reference_condition: control,
       mean: condition mean of the sample profiles, n_samples: samples with a value, reference_mean: control mean, n_reference_samples: control samples, difference: mean - reference_mean}
-summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites_with_center, center_own]}
+summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites_with_center, center_own, flank_bp]}
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
   flank:
     default: 500000
     type: int
     level: convention
-    source: 'GENOVA tornado_insulation default region_width 1 Mb (+-500 kb around each position); the lab''s RPE profile script reads +-50 kb (drompa+ --widthfromcenter 50000); otherwise the extent of a profile plot, a convention for the view (neither Crane et al. 2015 nor cooltools 0.7.0 fixes a 1D profile around positions). center does not move with it; center_minus_flank reads its two ends, the scores at -flank and +flank; a multiple of the bin size'
+    source: 'GENOVA tornado_insulation default region_width 1 Mb (+-500 kb around each position); the lab''s RPE profile script reads +-50 kb (drompa+ --widthfromcenter 50000); otherwise the extent of a profile plot, a convention for the view (neither Crane et al. 2015 nor cooltools 0.7.0 fixes a 1D profile around positions). center does not move with it; center_minus_flank reads its two ends, the scores at -flank and +flank; read in whole track bins, taken onto the grid as the track window is (half a bin rounded up: 520 kb at 40 kb bins, flank_bp)'
     alternatives: {1000000: 'a wider view of the profile'}
   column: {default: log2_insulation_score, type: str, level: locked, source: 'the insulation_track score column (cooltools log2 insulation score)'}
   mode: {default: reference_point, level: locked, source: 'positions, not intervals with a body (site_track_profile scale_regions reads bodies)'}

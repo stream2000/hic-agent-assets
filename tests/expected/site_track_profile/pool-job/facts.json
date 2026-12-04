@@ -3,6 +3,7 @@
  "bootstrap_blocks": "chromosomes",
  "column": "icf",
  "flank": 4000,
+ "flank_bp": 4000,
  "grid": "windows centred on the reference point (deepTools)",
  "missing": "skip",
  "mode": "scale_regions",
@@ -11,7 +12,7 @@
  },
  "permutation": "circular shift of every site set along each chromosome (bp, wrapping)",
  "permutations": 200,
- "seconds": 0.68,
+ "seconds": 0.54,
  "seed": 1,
  "sets": [
   "R"

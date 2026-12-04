@@ -2,7 +2,8 @@
 - contrast: with a genome-wide shift per library and a bump at each of two site sets, the change at the centre carries
   the shift, the change against the flanks is the bump change, the change against the other set is the difference of
   the two bump changes; contrast_by_flank's own flank is the vs_flanks row, and a change spreading one bin round the
-  sites moves only the narrowest flank; the library-pair range uses the registered pairs when every sample names one,
+  sites moves only the narrowest flank; a flank that is not whole bins is read at the nearest whole number of bins,
+  half a bin up (flank_bp); the library-pair range uses the registered pairs when every sample names one,
   else every condition x reference library; compare_to must name a set of the call; a choice the site files cannot
   carry (strand, summit) is named in facts not_read;
 - pool=[numerator, denominator] in scale_regions mode: the set's centre is the numerator summed over the set's bodies
@@ -15,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from _fixture import job, parameters
+from site_track_profile import flank_bins
 
 root = Path(sys.argv[1])
 BIN = 1_000
@@ -61,7 +63,16 @@ for name in ('A', 'B'):
     assert np.isclose(at.loc[name, 'change'], row.change), (name, at.loc[name].to_dict(), row.to_dict())
     assert np.isclose(at.loc[name, 'block_low'], row.block_low, equal_nan=True)
     assert np.isclose(at.loc[name, 'block_high'], row.block_high, equal_nan=True)
-assert np.allclose(w[w.set.eq('A')].change, want[('A', 'vs_flanks')])
+assert np.allclose(w[w.set.eq('A')].change, want[('A', 'vs_flanks')]) and w.flank_bp.eq(w.flank).all()
+# a flank that is not whole bins is read on the grid as the insulation window is (4.5 bins: 5, half a bin up): the
+# same windows as flank=5000, the main row named by the call's flank and flank_bp the width read
+off = job(root / 'flank-off-grid', 'site_track_profile.py', {'tracks': tracks, 'sites': sites}, dict(p, flank=4500))
+pd.testing.assert_frame_equal(pd.read_csv(off['tables']['contrast'], sep='\t'), pd.read_csv(r['tables']['contrast'], sep='\t'))
+wo = pd.read_csv(off['tables']['contrast_by_flank'], sep='\t')
+assert sorted(set(wo.flank)) == [1000, 2000, 4500] and sorted(set(wo.flank_bp)) == [1000, 2000, 5000], wo
+assert np.allclose(wo.change, w.change) and wo.loc[wo.flank.eq(4500), 'flank_bp'].eq(5000).all()
+assert pd.read_csv(off['tables']['summary'], sep='\t').flank_bp.eq(5000).all() and off['facts']['flank_bp'] == 5000
+assert flank_bins(500_000, 40_000) == 13 and flank_bins(480_000, 40_000) == 12   # 500 kb at 40 kb: 520 kb
 # a KO change that spreads one bin around the A sites moves the 1 kb flanks with it: the change against them is
 # smaller by the spread, the 2 kb and 5 kb flanks do not see it
 spread = 0.3

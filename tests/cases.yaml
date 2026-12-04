@@ -865,6 +865,17 @@
     - {label: KO2, group: KO, path: '@data/site_track_profile/KO2.tsv', pair_with: WT2}
     sites: {A: '@data/site_track_profile/A.bed', B: '@data/site_track_profile/B.bed'}
   reference: references/check_site_track_profile.py
+- id: site_track_profile/flank-off-grid
+  measure: site_track_profile
+  params: {flank: 4500, grid: track_bins, reference_condition: WT, compare_to: B, column: value}
+  inputs:
+    tracks:
+    - {label: WT1, group: WT, path: '@data/site_track_profile/WT1.tsv', pair_with: ''}
+    - {label: WT2, group: WT, path: '@data/site_track_profile/WT2.tsv', pair_with: ''}
+    - {label: KO1, group: KO, path: '@data/site_track_profile/KO1.tsv', pair_with: WT1}
+    - {label: KO2, group: KO, path: '@data/site_track_profile/KO2.tsv', pair_with: WT2}
+    sites: {A: '@data/site_track_profile/A.bed', B: '@data/site_track_profile/B.bed'}
+  reference: references/check_site_track_profile.py
 - id: site_track_profile/pool-bad
   recipe: site_track_profile.py
   image: custardpy-3.6.1

@@ -61,6 +61,7 @@ import warnings
 import numpy as np
 import pandas as pd
 
+from _boundary_calls import window_on_grid
 from _hic import Timer, _bare, read_job, write_result
 from _spatial import arm_blocks, bp_offsets, interval, shift_floor
 
@@ -336,18 +337,17 @@ def reference_point(sites, p, minus):
     raise ValueError(f"reference is center, start, end or summit, got {ref!r}")
 
 
+def flank_bins(flank, step):
+    """The flank in whole windows of `step` bp (deepTools: upstream and downstream lengths are whole bins): the
+    insulation window's rule, the nearest whole multiple with half a bin rounded up (500 kb at 40 kb: 13 bins, 520 kb);
+    0 stays 0."""
+    return window_on_grid(flank, step) // step if int(flank) else 0
+
+
 def windows(sites, p, step):
     """(window starts, window ends, position labels, flank bins, rows that are missing): starts and ends are arrays of
     shape (n_sites, n_positions) in reading order (5' to 3' with use_strand)."""
-    flank = int(p['flank'])
-    if flank % step:
-        # the two whole multiples nearest the given flank, not a choice made for the caller
-        lo = max(step, flank // step * step)
-        hi = lo + step if lo > flank else flank // step * step + step
-        raise ValueError(f'flank {flank} is not a whole number of bins of {step} bp (bin_size; deepTools: upstream '
-                         f'and downstream lengths are whole bins): the nearest multiples are {lo} and {hi}; pass '
-                         'flank= one of them')
-    k = flank // step
+    k = flank_bins(p['flank'], step)
     minus = (sites.strand.to_numpy() == '-') if p['use_strand'] else np.zeros(len(sites), bool)
     st, en = sites.start.to_numpy(np.int64), sites.end.to_numpy(np.int64)
     if p['mode'] == 'reference_point':
@@ -622,7 +622,8 @@ def by_flank(kept, built, ref, pairs, how, p, step, references):
                 draws = b[:, i][np.isfinite(b[:, i])] if len(b) else np.array([])
                 lo, hi = interval(list(draws)) if draws.size else (np.nan, np.nan)
                 rows.append(dict(set=name, condition=cond, reference_condition=ref, reading='vs_flanks',
-                                 flank=int(width), change=float(obs[i]), n_pairs=len(fin),
+                                 flank=int(p['flank']) if i == len(widths) - 1 else int(width), flank_bp=int(width),
+                                 change=float(obs[i]), n_pairs=len(fin),
                                  pair_min=float(fin.min()) if len(fin) else np.nan,
                                  pair_max=float(fin.max()) if len(fin) else np.nan,
                                  n_pairs_above_zero=int((fin > 0).sum()), n_pairs_below_zero=int((fin < 0).sum()),
@@ -906,7 +907,7 @@ def main():
             flank_mean = (np.nanmean(mean[[0, -1]]) if k and np.isfinite(mean[[0, -1]]).any() else np.nan)
             row = dict(sample=label, condition=cond, set=set_name, n_sites=len(sites), n_left_out=n_all - len(sites),
                        n_sites_with_center=int(np.isfinite(centre).sum()), center=prof_centre, flank_mean=flank_mean,
-                       center_minus_flank=prof_centre - flank_mean)
+                       center_minus_flank=prof_centre - flank_mean, flank_bp=k * step)
             if support == 'every_sample':     # each sample on its own finite sites (the support own centre), beside
                 with np.errstate(invalid='ignore'):
                     own_mean = np.nanmean(np.where(np.isfinite(own), own, np.nan)[:, centre_cols], axis=0) \
@@ -981,7 +982,7 @@ def main():
                 widths.to_csv(path, sep='\t', index=False, float_format='%.17g')
                 tables['contrast_by_flank'] = path
                 notes.append(f'contrast_by_flank.tsv: the vs_flanks change at flank widths '
-                             f'{", ".join(f"{w:,}" for w in dict.fromkeys(widths.flank))} bp (the flank, '
+                             f'{", ".join(f"{w:,}" for w in dict.fromkeys(widths.flank_bp))} bp (the flank, '
                              f'{int(p["flank"]):,} bp, is the main reading), each with its library-pair range and a 95 % '
                              f'interval from resampling {kind} of the sites; no shift null at the narrower widths')
         else:
@@ -997,7 +998,11 @@ def main():
     tables = {k: tables[k] for k in ['summary', 'contrast', 'contrast_by_flank', 'profile', 'per_site', 'difference'] if k in tables}
     for r in summ.itertuples():
         notes.append(f'{r.sample} / {r.set}: {r.n_sites} sites, center {r.center:.4g}, flank {r.flank_mean:.4g}')
-    facts = dict(mode=p['mode'], column=column, bin_size=step, flank=int(p['flank']), missing=missing,
+    flank_bp = flank_bins(p['flank'], step) * step
+    if flank_bp != int(p['flank']):
+        notes.append(f'flank {int(p["flank"]):,} bp is not whole windows of {step:,} bp: read at {flank_bp:,} bp '
+                     '(the nearest whole number of windows, half a window rounded up, as the insulation window is)')
+    facts = dict(mode=p['mode'], column=column, bin_size=step, flank=int(p['flank']), flank_bp=flank_bp, missing=missing,
                  grid=('the track bin holding the reference point and whole bins beside it' if grid == 'track_bins'
                        else 'windows centred on the reference point (deepTools)'),
                  support=('at each position the sites with a value in every sample' if support == 'every_sample'
