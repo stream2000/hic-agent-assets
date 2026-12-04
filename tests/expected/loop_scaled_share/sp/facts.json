@@ -1,5 +1,5 @@
 {
- "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map",
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map; center_oe_over_shifted_control = center_oe / that",
  "bin_size": 1000,
  "center_window": 3,
  "chromosome_names": "as given",
@@ -7,7 +7,7 @@
   "chr1",
   "chr2"
  ],
- "common_support": "center_oe: a pair counts where its centre is finite in every map; pooled headline and aggregate window: each map's finite pixels",
+ "common_support": "a pair counts where its centre is finite in every map (a copy likewise); the aggregate window and the donut: each map's finite pixels",
  "distance_classes": {
   "classes": "equal on a log scale from min_distance to max_distance, left-closed (the last closed); all = the whole range (the summary)",
   "edges_bp": [
@@ -20,6 +20,7 @@
   "k": 4
  },
  "domain_relation": "any",
+ "donut": null,
  "group_interval": "chromosome-block percentile interval (_stats.block_interval: 1000 draws, seed 0, 95 %, none under 3 chromosomes) of center_oe and of its over-control ratio, the chromosomes holding pairs drawn with replacement",
  "motif_class": "all",
  "n_pairs": 7,
@@ -30,6 +31,7 @@
   "ignore_diags not recorded on bins/weight; cooltools default 2"
  ],
  "on_these_data": [
+  "center_oe lies below 1 on none of the 2 maps; the sites hold 5.0% of the analysed bins at 1,000 bp (6 of 120).",
   "the conditions' mean center_oe is in the same order in every distance class as over all pairs."
  ],
  "pairing": {
@@ -38,7 +40,7 @@
   "min_distance": 10000
  },
  "second_set": false,
- "seconds": 1.24,
+ "seconds": 1.18,
  "shifted_controls": null,
  "sites_bins_held": {
   "bins": 6,

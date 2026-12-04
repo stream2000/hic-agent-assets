@@ -8,27 +8,27 @@
     ""
    ],
    "differs_by": "",
-   "name": "pooled_observed_over_shifted_control",
+   "name": "center_oe_over_shifted_control",
    "other_sign": [],
    "role": "main",
    "rows": [
     [
      "condition=a,sample=A",
-     1.067226901365808
+     1.072920245159425
     ],
     [
      "condition=b,sample=B",
-     0.9933783389004471
+     0.9929629321113073
     ]
    ]
   },
   {
-   "base": "pooled_observed_over_shifted_control",
+   "base": "center_oe_over_shifted_control",
    "basis": [
     "",
     ""
    ],
-   "differs_by": "background (shifted copies of the pairs, or the distance expected)",
+   "differs_by": "background (the distance expected, or shifted copies of the pairs)",
    "name": "center_oe",
    "other_sign": [],
    "role": "beside",
@@ -42,6 +42,36 @@
      0.9999139648918329
     ]
    ]
+  },
+  {
+   "base": "center_oe_over_shifted_control",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "background (the donut around each pair's centre, or shifted copies of the pairs)",
+   "name": "center_over_donut",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     ""
+    ],
+    [
+     "condition=b,sample=B",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "center_oe_over_shifted_control",
+   "basis": [],
+   "differs_by": "sites (one set, or the sites bound in every set)",
+   "name": "center_oe_over_shifted_control rows site_set_role=['set', 'shared']",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
   },
   {
    "base": "",
@@ -61,27 +91,6 @@
     [
      "condition=b,sample=B",
      0.1125
-    ]
-   ]
-  },
-  {
-   "base": "",
-   "basis": [
-    "",
-    ""
-   ],
-   "differs_by": "",
-   "name": "center_oe_median",
-   "other_sign": [],
-   "role": "beside",
-   "rows": [
-    [
-     "condition=a,sample=A",
-     1.037397104712852
-    ],
-    [
-     "condition=b,sample=B",
-     0.9529498649456478
     ]
    ]
   },

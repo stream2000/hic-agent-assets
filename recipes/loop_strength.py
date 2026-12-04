@@ -15,7 +15,8 @@ Steps:
    pileup aggregate over those loops: sum of balanced observed over sum of expected at their centre pixels (Juicer APA;
    coolpup.py 0.9.5 with --expected and 1.1.0 with --not_ooe sum before dividing; 1.1.0's default divides each window
    first), so a loop weighs by its expected count and a long loop with an expected near zero cannot carry it;
-   center_oe_median = median of the per-loop centre O/E. center_oe_ge30bins: the same aggregate over the loops whose
+   center_oe_median = median of the per-loop centre O/E; center_over_donut = center_oe over the HiCCUPS donut's summed O
+   / summed E at the same loops (4-28 kb bins). center_oe_ge30bins: the same aggregate over the loops whose
    anchor midpoints are at least 30 bins apart (rounded; the loops Juicer APA -n 30 reads, and apa_p2ll's).
 4. who called the loops: when the loops table names its callers (a `samples` column, as reference_loops writes), every
    map is read on each caller's loops (by_set.tsv, the across reading; own_calls 1 where the map is the caller).

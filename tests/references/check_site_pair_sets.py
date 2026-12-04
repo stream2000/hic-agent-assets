@@ -6,7 +6,14 @@ is its pairs' summed observed over summed expected); the pairs read by neighbour
 chromosome-block interval of center_oe computed here by hand (_stats.block_weights, seed 0), and the reach sentence;
 several sets each read on its own (site_sets_combine each): the first set's tables are those of a call on it alone,
 the second set's are in sets/<name>/ as a call on it alone gives them, by_site_set(_rank).tsv hold every set's rows,
-and the first line of the Result gives each map's reach at every set with the answer's requirement."""
+and the first line of the Result gives each map's reach at every set. The main reading, center_oe_over_shifted_control,
+by hand: the pairs' and their shifted copies' centre 3 x 3 balanced observed and expected (the cooler balanced matrix,
+cooltools expected_cis) summed over those complete in every map, O/E of the pairs over O/E of the copies (the copies'
+positions are coolpup.py 1.1.0's draws, _loops.shifted_controls); coolpup.py 1.1.0's own enrichment over the same
+shifted controls (the reading the call printed before, pooled pixel by pixel) is printed beside it, not asserted.
+sets_and_shared (the default): without main_set every set and the shared sites (here set half, held in set one) are
+read, the shared set holds the tables and each set's are a call on it alone; with main_set the named set holds the
+tables and only the shared one is read beside it, whatever order the sets are given in."""
 import struct
 import sys
 from pathlib import Path
@@ -216,17 +223,24 @@ alone = {n: job(root / f'alone-{n}', 'site_pairs.py', {'maps': maps, 'sites': st
 ea = job(root / 'each', 'site_pairs.py', {'maps': maps, 'site_sets': {'one': str(root / 'one.bed'), 'half': str(root / 'half.bed')}},
          parameters('site_pair_contacts', **ranks, site_sets_combine='each'))
 second = Path(ea['tables']['summary']).parent / 'sets' / 'half'
+def same(path, alone_path):
+    """A set's table read in a sets call is the table of a call on that set alone (the summary names the set)."""
+    got = pd.read_csv(path, sep='\t')
+    return got.drop(columns=['site_set'], errors='ignore').equals(pd.read_csv(alone_path, sep='\t'))
+
+
 for k in ('summary', 'by_rank', 'values', 'pairs'):
-    assert pd.read_csv(ea['tables'][k], sep='\t').equals(pd.read_csv(alone['one']['tables'][k], sep='\t')), k
-    assert pd.read_csv(second / Path(ea['tables'][k]).name, sep='\t').equals(pd.read_csv(alone['half']['tables'][k], sep='\t')), k
+    assert same(ea['tables'][k], alone['one']['tables'][k]), k
+    assert same(second / Path(ea['tables'][k]).name, alone['half']['tables'][k]), k
 bs = pd.read_csv(ea['tables']['by_site_set'], sep='\t')
-assert list(bs.columns[:1]) == ['site_set'] and list(dict.fromkeys(bs.site_set)) == ['one', 'half'], bs
+assert list(bs.columns[:2]) == ['site_set', 'site_set_role'] and list(dict.fromkeys(bs.site_set)) == ['one', 'half'], bs
+assert dict(bs.groupby('site_set').site_set_role.first()) == {'one': 'main', 'half': 'set'}, bs
 assert dict(bs.groupby('site_set').n_sites.first()) == {'one': 40, 'half': 20}, bs
 bsr = pd.read_csv(ea['tables']['by_site_set_rank'], sep='\t', dtype={'neighbour_rank': str})
 want = {}
 for n in ('one', 'half'):
     r = pd.read_csv(alone[n]['tables']['by_rank'], sep='\t', dtype={'neighbour_rank': str})
-    got = bsr[bsr.site_set == n].drop(columns='site_set').reset_index(drop=True)
+    got = bsr[bsr.site_set == n].drop(columns=['site_set', 'site_set_role']).reset_index(drop=True)
     assert np.allclose(got.center_oe, r.center_oe, equal_nan=True) and list(got.neighbour_rank) == list(r.neighbour_rank), n
     for label, rows in r[r.neighbour_rank != 'all'].groupby('sample'):
         want.setdefault(label, []).append(reach_text(reach_of(rows, 3, 'center_oe_over_shifted_control')))
@@ -234,7 +248,7 @@ line = ea['facts']['on_these_data'][0]
 assert line.startswith('reach by site set: center_oe_over_shifted_control lies above 1'), line
 for label, r in want.items():
     assert f'{label} {r[0]} / {r[1]}' in line, (want, line)
-assert 'Give the reach at every set in the answer' in line and '(one / half;' in line, line
+assert 'Which sites is a choice' in line and '(one / half;' in line, line
 assert not any(' at neighbour ranks ' in x for x in ea['facts']['on_these_data'][1:]), ea['facts']['on_these_data']
 assert ea['notes'][1:] == alone['one']['notes'], (ea['notes'], alone['one']['notes'])     # the first set's notes as alone
 assert ea['facts']['site_sets']['combine'] == 'each' and ea['facts']['site_sets']['sets'] == {'one': 40, 'half': 20}
@@ -243,8 +257,8 @@ er = job(root / 'each-r', 'site_pairs.py', {'maps': maps, 'site_sets': {'one': s
          parameters('site_pair_contacts', **base, site_sets_combine='each'))
 line = er['facts']['on_these_data'][0]
 s1 = pd.read_csv(alone['one']['tables']['summary'], sep='\t').set_index('sample')
-assert line.startswith('pooled_observed_over_shifted_control by site set (one / half;'), line
-assert f"A {s1.loc['A', 'pooled_observed_over_shifted_control']:.3f} / " in line and 'Give the reading at every set' in line, line
+assert line.startswith('center_oe_over_shifted_control by site set (one / half;'), line
+assert f"A {s1.loc['A', 'center_oe_over_shifted_control']:.3f} / " in line and 'the sets hold one ' in line, line
 # one set with each is refused
 try:
     job(root / 'each-one', 'site_pairs.py', {'maps': maps, 'site_sets': {'one': str(root / 'one.bed')}},
@@ -252,4 +266,94 @@ try:
     raise AssertionError('each with one set ran')
 except ValueError as e:
     assert 'two or more' in str(e), e
+
+# the main reading by hand: the pairs' and the copies' centre O/E, each summed over those complete in every map
+from _loops import BEDPE, shifted_controls                           # noqa: E402
+import cooltools                                                     # noqa: E402
+half_w = FLANK // BIN
+pa = pd.read_csv(alone['one']['tables']['pairs'], sep='\t')
+copies, owner = shifted_controls(pa[BEDPE], 2, 10_000, 20_000, 0)
+
+
+def centre_sums(frame, clr, ex):
+    """Per window: (complete, O, E) of the centre 3 x 3 (the window, +-flank, inside the chromosome; every pixel
+    finite)."""
+    out = []
+    mats = {c: clr.matrix(balance=True).fetch(c) for c in CHROMS}
+    for r in frame.itertuples():
+        b1, b2 = (r.start1 + r.end1) // 2 // BIN, (r.start2 + r.end2) // 2 // BIN
+        inside = b1 - half_w >= 0 and b2 + half_w < N and b1 + half_w < N and b2 - half_w >= 0
+        if not inside:
+            out.append((False, 0.0, 0.0))
+            continue
+        o = mats[r.chrom1][b1 - 1:b1 + 2, b2 - 1:b2 + 2]
+        e = np.array([[ex.get((r.chrom1, abs((b2 + x) - (b1 + y))), np.nan) for x in (-1, 0, 1)] for y in (-1, 0, 1)])
+        ok = bool(np.isfinite(o).all() and np.isfinite(e).all())
+        out.append((ok, float(o.sum()) if ok else 0.0, float(e.sum()) if ok else 0.0))
+    return np.array(out, dtype=float)
+
+
+got = {}
+for m in maps:
+    clr = cooler.Cooler(m['path'])
+    ex = cooltools.expected_cis(clr, ignore_diags=2, smooth=False, aggregate_smoothed=False)
+    ex = ex.set_index(['region1', 'dist'])['balanced.avg'].to_dict()
+    got[m['label']] = (centre_sums(pa, clr, ex), centre_sums(copies, clr, ex))
+pk = np.logical_and.reduce([g[0][:, 0] > 0 for g in got.values()])
+ck = np.logical_and.reduce([g[1][:, 0] > 0 for g in got.values()])
+s_one = pd.read_csv(alone['one']['tables']['summary'], sep='\t').set_index('sample')
+for label, (pp, cc) in got.items():
+    want = (pp[pk, 1].sum() / pp[pk, 2].sum()) / (cc[ck, 1].sum() / cc[ck, 2].sum())
+    assert s_one.loc[label, 'n_eligible'] == pk.sum() and s_one.loc[label, 'n_control_eligible'] == ck.sum(), label
+    assert np.isclose(s_one.loc[label, 'center_oe_over_shifted_control'], want, rtol=1e-9), (label, want)
+# coolpup.py 1.1.0's own enrichment over the same shifted controls (pooled pixel by pixel; the reading the call printed
+# before this one), beside the main reading: not a reading of the page any more
+from coolpuppy import coolpup                                        # noqa: E402
+from coolpuppy.lib.puputils import get_enrichment                    # noqa: E402
+for m in maps:
+    pup = coolpup.pileup(cooler.Cooler(m['path']), one, features_format='bed', flank=FLANK, nshifts=2, minshift=10_000,
+                         maxshift=20_000, mindist=5_000, maxdist=40_000, local=False, nproc=1, seed=0)
+    amap = np.asarray(pup.loc[pup['group'] == 'all', 'data'].iloc[0], float)
+    print(m['label'], 'coolpup.py enrichment over shifted control (old pooled reading)', round(get_enrichment(amap, 3), 6),
+          'center_oe_over_shifted_control', round(s_one.loc[m['label'], 'center_oe_over_shifted_control'], 6))
+
+# sets_and_shared without main_set: every set and the shared sites (set half: every site of it is in set one); the
+# shared set holds the tables, each set's are a call on it alone
+two_sets = {'one': str(root / 'one.bed'), 'half': str(root / 'half.bed')}
+nm = job(root / 'no-main', 'site_pairs.py', {'maps': maps, 'site_sets': two_sets}, parameters('site_pair_contacts', **base))
+for k in ('summary', 'values', 'pairs'):     # the shared sites are set half's: the same pairs and readings
+    assert same(nm['tables'][k], alone['half']['tables'][k]), k
+nm_sum = pd.read_csv(nm['tables']['summary'], sep='\t')
+assert set(nm_sum.site_set) == {'shared'}, nm_sum
+assert nm['facts']['site_sets']['roles'] == {'one': 'set', 'half': 'set', 'shared': 'main'}, nm['facts']['site_sets']
+assert nm['facts']['site_sets']['sets'] == {'one': 40, 'half': 20, 'shared': 20}, nm['facts']['site_sets']
+nb = pd.read_csv(nm['tables']['by_site_set'], sep='\t')
+assert list(dict.fromkeys(nb.site_set)) == ['one', 'half', 'shared'] and list(nb.columns[:2]) == ['site_set', 'site_set_role']
+h_alone = pd.read_csv(alone['half']['tables']['summary'], sep='\t').set_index('sample')
+o_alone = pd.read_csv(alone['one']['tables']['summary'], sep='\t').set_index('sample')
+for label in ('A', 'B'):      # the shared sites are set half's: the same pairs, the same readings; set one as alone
+    for col, ref in (('shared', h_alone), ('one', o_alone), ('half', h_alone)):
+        row = nb[(nb.site_set == col) & (nb['sample'] == label)].iloc[0]
+        assert np.isclose(row.center_oe_over_shifted_control, ref.loc[label, 'center_oe_over_shifted_control'], rtol=1e-12), (col, label)
+assert same(Path(nm['tables']['summary']).parent / 'sets' / 'one' / 'summary.tsv', alone['one']['tables']['summary'])
+line = nm['facts']['on_these_data'][0]
+assert line.startswith('center_oe_over_shifted_control by site set (one / half / shared; the call\'s tables are of shared)'), line
+assert 'no main set' in nm['notes'][0], nm['notes']
+# with main_set: the named set holds the tables, only the shared one beside it, in either order of the sets
+ms = [job(root / f'main-{i}', 'site_pairs.py', {'maps': maps, 'site_sets': sets},
+          parameters('site_pair_contacts', **base, main_set='one'))
+      for i, sets in enumerate((two_sets, dict(reversed(list(two_sets.items())))))]
+for k in ('summary', 'values', 'pairs', 'by_site_set'):
+    assert pd.read_csv(ms[0]['tables'][k], sep='\t').equals(pd.read_csv(ms[1]['tables'][k], sep='\t')), k
+assert same(ms[0]['tables']['summary'], alone['one']['tables']['summary'])
+mb = pd.read_csv(ms[0]['tables']['by_site_set'], sep='\t')
+assert list(dict.fromkeys(mb.site_set)) == ['one', 'shared'] and set(mb.site_set_role) == {'main', 'shared'}, mb
+assert ms[0]['facts']['site_sets']['main_set'] == 'one'
+for bad, said in ((dict(main_set='three'), 'none of the site sets'), (dict(site_sets_combine='shared', main_set='one'), 'main_set names')):
+    try:
+        job(root / 'refused-main', 'site_pairs.py', {'maps': maps, 'site_sets': two_sets},
+            parameters('site_pair_contacts', **base, **bad))
+        raise AssertionError(f'{bad} ran')
+    except ValueError as e:
+        assert said in str(e), e
 print('ok')

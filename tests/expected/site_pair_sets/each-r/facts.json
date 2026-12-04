@@ -1,5 +1,5 @@
 {
- "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map",
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map; center_oe_over_shifted_control = center_oe / that",
  "bin_size": 1000,
  "center_window": 3,
  "chromosome_names": "as given",
@@ -9,8 +9,9 @@
   "chr3",
   "chr4"
  ],
- "common_support": "center_oe: a pair counts where its centre is finite in every map; pooled headline and aggregate window: each map's finite pixels",
+ "common_support": "a pair counts where its centre is finite in every map (a copy likewise); the aggregate window and the donut: each map's finite pixels",
  "domain_relation": "any",
+ "donut": null,
  "motif_class": "all",
  "n_pairs": 140,
  "n_pairs_in_range": 140,
@@ -20,7 +21,8 @@
   "ignore_diags not recorded on bins/weight; cooltools default 2"
  ],
  "on_these_data": [
-  "pooled_observed_over_shifted_control by site set (one / half; the call's tables are of one): A 1.057 / 1.015; B 0.984 / 0.905; the maps stand in one order at every set. Give the reading at every set in the answer, each set named, not the first set's alone: which sites is a choice the data do not settle (a peak cutoff, a source), and a reading that moves between the sets is part of the answer."
+  "center_oe_over_shifted_control by site set (one / half; the call's tables are of one): A 1.095 / 1.041; B 1.014 / 0.929; the maps stand in one order at every set; the sets hold one 12.5%, half 6.2% of the bins. Which sites is a choice the data do not settle (one condition's sites, those bound in every set, a peak cutoff, a source).",
+  "center_oe_over_shifted_control lies below 1 on none of the 2 maps; the sites hold 12.5% of the analysed bins at 1,000 bp (40 of 320)."
  ],
  "pairing": {
   "distance": "site midpoints, closed interval (coolpup.py pairwise mode)",
@@ -28,7 +30,7 @@
   "min_distance": 5000
  },
  "second_set": false,
- "seconds": 3.97,
+ "seconds": 5.74,
  "shifted_controls": {
   "max_shift": 20000,
   "min_shift": 10000,
@@ -38,11 +40,16 @@
  },
  "site_sets": {
   "combine": "each",
-  "files": "the first set (one) in the tables of the call; every other set's tables in sets/<name>/; every set's summary in by_site_set.tsv",
+  "files": "the main set (one) in the tables of the call; every other set's tables in sets/<name>/; every set's summary in by_site_set.tsv",
   "main": "one",
+  "main_set": null,
   "pairs": {
    "half": 28,
    "one": 140
+  },
+  "roles": {
+   "half": "set",
+   "one": "main"
   },
   "sets": {
    "half": 20,

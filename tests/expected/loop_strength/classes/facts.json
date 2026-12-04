@@ -16,6 +16,11 @@
  },
  "common_support": "a loop counts where its centre is finite in every map",
  "distance_range": "no lower limit to no upper limit",
+ "donut": {
+  "center_over_donut": "center_oe over the summed O / summed E of the HiCCUPS donut (cooltools get_kernel) at the same loops",
+  "p": 2,
+  "w": 5
+ },
  "n_duplicate_coordinates": 3,
  "n_given": 7,
  "n_measured": 7,
@@ -31,7 +36,7 @@
  "removed_not_analysed_chromosome": 0,
  "removed_shorter_than_min": 0,
  "removed_trans": 0,
- "seconds": 1.29,
+ "seconds": 1.37,
  "selected_on_from": "table",
  "selected_on_read": {
   "A": "high on 7 of 7 loops",

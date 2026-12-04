@@ -209,5 +209,11 @@ for label in hand:
         if len(x):
             assert np.isclose(row.center_oe, x.center_obs.sum() / x.center_exp.sum(), rtol=1e-12), (label, row)
 # the job says under the main reading whether the conditions keep their order in every class
-assert sp['facts']['on_these_data'][0].startswith("the conditions' mean center_oe"), sp['facts'].get('on_these_data')
+lines = sp['facts']['on_these_data']
+assert lines[1].startswith("the conditions' mean center_oe"), lines
+# and first, with no threshold, on how many maps the reading lies below 1 and the share of the bins the sites hold
+below = [m for m in s_sp.index if s_sp.loc[m, 'center_oe'] < 1]
+assert lines[0].startswith(f'center_oe lies below 1 on ' + (f'none of the {len(s_sp)} maps' if not below else
+                           f'every one of the {len(s_sp)} maps' if len(below) == len(s_sp) else f'{len(below)} of')), lines[0]
+assert f"the sites hold {s_sp.site_bin_share.iloc[0]:.1%} of the analysed bins" in lines[0], lines[0]
 print('scaled_contacts, centre pixel, loop-set and distance-class checks pass')

@@ -133,6 +133,17 @@ def combine(peaks, names, how):
     return merge_any([peaks[n] for n in names])
 
 
+def median_spacing(sites):
+    """The median distance (bp) between neighbouring sites on a chromosome (their summits, else their midpoints): the
+    spacing a count of neighbour ranks rests on; NaN with no two sites on one chromosome."""
+    if len(sites) < 2:
+        return np.nan
+    pos = sites.summit if 'summit' in sites.columns else (sites.start + sites.end) // 2
+    gaps = pd.DataFrame({'chrom': sites.chrom.to_numpy(), 'pos': pos.to_numpy()}).sort_values(['chrom', 'pos']) \
+        .groupby('chrom').pos.diff().dropna()
+    return float(gaps.median()) if len(gaps) else np.nan
+
+
 def summit_sites(sites):
     """The peak's width centred on its summit: a measure reading a site's midpoint reads the summit."""
     w = (sites.end - sites.start).to_numpy()
@@ -213,7 +224,7 @@ def main():
             pk = per[n]
             rows.append(dict(cutoff=cut, main=int(cut == main_cut), track=n, n_peaks=len(pk),
                              median_width=float((pk.end - pk.start).median()) if len(pk) else np.nan,
-                             n_sites=len(sites),
+                             n_sites=len(sites), median_spacing_bp=median_spacing(sites),
                              share_of_first_kept=(len(sites) / len(per[names[0]]) if how == 'shared' and len(per[names[0]])
                                                   else np.nan)))
     by_cutoff = pd.DataFrame(rows)
@@ -248,7 +259,9 @@ def main():
     side = [c for c in (cutoffs[k - 1] if k else None, cutoffs[k + 1] if k + 1 < len(cutoffs) else None) if c is not None]
     said = [f'{lead}) by fold cutoff: '
             + '; '.join(f'{c:g}: {int(counts[c])}' + (f' ({per_cut.share_of_first_kept[c]:.0%} of {names[0]} kept)'
-                                                      if shared else '') + (' (main)' if c == main_cut else '')
+                                                      if shared else '')
+                        + (f', median spacing {per_cut.median_spacing_bp[c] / 1e3:.3g} kb'
+                           if np.isfinite(per_cut.median_spacing_bp[c]) else '') + (' (main)' if c == main_cut else '')
                         for c in sorted(shown))
             + (f'. The set at the strictest cutoff is {counts[max(cutoffs)] / counts[min(cutoffs)]:.0%} of the loosest'
                if len(cutoffs) > 1 and counts[min(cutoffs)] else '')

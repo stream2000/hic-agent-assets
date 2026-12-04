@@ -1732,6 +1732,26 @@
     - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
     sites: '@data/site_pair_sets/one.bed'
     partners: '@data/site_pair_sets/two.bed'
+- id: site_pair_sets/main-set
+  measure: site_pair_contacts
+  params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
+    distance_classes: 0, main_set: one}
+  inputs:
+    maps:
+    - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
+    - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
+    site_sets: {half: '@data/site_pair_sets/half.bed', one: '@data/site_pair_sets/one.bed'}
+  reference: references/check_site_pair_sets.py
+- id: site_pair_sets/no-main
+  measure: site_pair_contacts
+  params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
+    distance_classes: 0}
+  inputs:
+    maps:
+    - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
+    - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
+    site_sets: {one: '@data/site_pair_sets/one.bed', half: '@data/site_pair_sets/half.bed'}
+  reference: references/check_site_pair_sets.py
   raises: ValueError
   reference: references/check_site_pair_sets.py
 - id: site_pair_sets/tb

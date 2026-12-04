@@ -117,6 +117,54 @@ for m in maps:
 print('coolpup.py centre score (mean of the 9 pixel ratios) beside center_oe:',
       {s: (round(v, 6), round(summary.loc[s, 'center_oe'], 6)) for s, v in coolpup_centre.items()})
 
+# center_over_donut (loop_strength, and site_pair_contacts on the loops' anchors as sites): center_oe over the summed
+# balanced observed / summed expected of the HiCCUPS donut cooltools recommends for the bin size
+# (dotfinder.recommend_kernels: its donut kernel), around each loop's or pair's centre, finite pixels
+from cooltools.api.dotfinder import recommend_kernels
+kernel = recommend_kernels(BIN)['donut'].astype(bool)
+w_d = kernel.shape[0] // 2
+p_d = (int((~kernel[w_d - 1]).sum()) - 1) // 2          # the row next to the centre: 2p + 1 pixels left out
+anchors = pd.concat([loops[['chrom1', 'start1', 'end1']].set_axis(['chrom', 'start', 'end'], axis=1),
+                     loops[['chrom2', 'start2', 'end2']].set_axis(['chrom', 'start', 'end'], axis=1)]).drop_duplicates()
+anchors.to_csv(root / 'anchors.bed', sep='\t', header=False, index=False)
+sp = job(root / 'sp', 'site_pairs.py', {'maps': maps, 'sites': str(root / 'anchors.bed')},
+         parameters('site_pair_contacts', resolution=BIN, shift_controls=0, distance_classes=0), nproc=1)
+sp_summary = pd.read_csv(sp['tables']['summary'], sep='\t').set_index('sample')
+sp_pairs = pd.read_csv(sp['tables']['pairs'], sep='\t')
+
+
+def donut_ref(clr, ex, centres):
+    """(centre 3 x 3 O, E, donut O, E) summed over (chrom, bin1, bin2) centres, from the balanced matrix."""
+    sums = np.zeros(4)
+    for chrom, bi, bj in centres:
+        mat = clr.matrix(balance=True).fetch(chrom)
+        e = np.array([[ex.get((chrom, abs((bj + x) - (bi + y))), np.nan) for x in range(-w_d, w_d + 1)]
+                      for y in range(-w_d, w_d + 1)])
+        o = mat[bi - w_d:bi + w_d + 1, bj - w_d:bj + w_d + 1]
+        ok = kernel & np.isfinite(o) & np.isfinite(e)
+        c = slice(w_d - 1, w_d + 2)
+        sums += [o[c, c].sum(), e[c, c].sum(), o[ok].sum(), e[ok].sum()]
+    return sums
+
+
+for m in maps:
+    clr = cooler.Cooler(m['path'])
+    expected = cooltools.expected_cis(clr, ignore_diags=2, smooth=False, aggregate_smoothed=False)
+    ex = expected.set_index(['region1', 'dist'])['balanced.avg'].to_dict()
+    for what, table, centres in (
+            ('loop_strength', summary, [(c, (a + BIN // 2) // BIN, (b + BIN // 2) // BIN) for c, a, b in LOOPS]),
+            ('site_pair_contacts', sp_summary, [(r.chrom1, (r.start1 + r.end1) // 2 // BIN, (r.start2 + r.end2) // 2 // BIN)
+                                                for r in sp_pairs.itertuples()])):
+        o, e, do, de = donut_ref(clr, ex, centres)
+        want = (o / e) / (do / de)
+        got = table.loc[m['label'], 'center_over_donut']
+        assert np.isclose(got, want, rtol=1e-9), (what, m['label'], got, want)
+        assert np.isclose(table.loc[m['label'], 'center_oe'], o / e, rtol=1e-9), (what, m['label'])
+    print(m['label'], 'center_over_donut', round(summary.loc[m['label'], 'center_over_donut'], 6), 'loops,',
+          round(sp_summary.loc[m['label'], 'center_over_donut'], 6), 'site pairs; donut w, p', w_d, p_d)
+assert sp['facts']['donut'] == {'w': w_d, 'p': p_d, 'center_over_donut': sp['facts']['donut']['center_over_donut']}
+assert (sp_summary.center_over_donut_why_empty.isna()).all() and "center_over_donut_why_empty" not in summary
+
 # Juicer APA on the .hic of map A (the same counts; weight 1 = Juicer NONE)
 chroms = a_bins.chrom.to_numpy()
 starts = a_bins.start.to_numpy()

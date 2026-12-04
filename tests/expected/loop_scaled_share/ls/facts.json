@@ -20,6 +20,9 @@
  ],
  "common_support": "a loop counts where its centre is finite in every map",
  "distance_range": "10,000 bp to 40,000 bp",
+ "donut": {
+  "center_over_donut": "empty: no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)"
+ },
  "n_duplicate_coordinates": 0,
  "n_given": 9,
  "n_measured": 7,
@@ -32,7 +35,7 @@
  "removed_not_analysed_chromosome": 0,
  "removed_shorter_than_min": 1,
  "removed_trans": 1,
- "seconds": 1.38,
+ "seconds": 1.75,
  "selected_on_from": "unknown",
  "selected_on_read": {
   "A": "none of 6 loops",

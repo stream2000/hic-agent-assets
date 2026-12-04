@@ -302,6 +302,57 @@ def weight_scope(clr, weight):
     return 'cis-only' if weight_attrs(clr, weight).get('cis_only') else 'genome-wide'
 
 
+TOTAL_ROWS = 20_000_000     # pixels read per step for a map total (memory only)
+
+
+def scope_of(clr, weight):
+    """The contacts a balanced total of this map can hold: 'cis' when the weight balances cis only (cooler balance
+    --cis-only: the cis_only attribute; a Juicer per-chromosome vector carried from a .hic: KR, VC, SCALE), else
+    'cis_trans' (a genome-wide weight, or none: the stored values). A cis-only fit still gives finite products on trans
+    pixels, so the attribute decides, not whether trans has values."""
+    if not weight:
+        return 'cis_trans'
+    attrs = weight_attrs(clr, weight)
+    source = str(attrs.get('derived_from', ''))
+    juicer_per_chrom = source.startswith('Juicer') and not source.startswith('Juicer GW_')
+    return 'cis' if attrs.get('cis_only') or juicer_per_chrom else 'cis_trans'
+
+
+def balanced_total(clr, chroms, weight, scope):
+    """The map's balanced contacts over the chosen chromosomes (count x weight1 x weight2 as cooler balances them, the
+    finite pixels; the stored values with no weight): scope 'cis' the cis block of each chromosome (upper triangle with
+    the diagonal), its pixel rows read in steps; 'cis_trans' every pixel with both bins on the chosen chromosomes, read
+    in steps of the stored order. The denominator of per-million and equal-total readings (scope_of says which a weight
+    can give)."""
+    w = clr.bins()[weight][:].to_numpy(dtype=float) if weight else None
+
+    def summed(px, on):
+        b1, b2 = px['bin1_id'].to_numpy()[on], px['bin2_id'].to_numpy()[on]
+        if w is None:
+            return float(px['count'][on].sum())
+        value = px['count'].to_numpy(dtype=float)[on] * w[b1] * w[b2]
+        return float(value[np.isfinite(value)].sum())
+    total = 0.0
+    if scope == 'cis':
+        with clr.open('r') as handle:
+            offsets = handle['indexes/bin1_offset'][:]
+        for chrom in chroms:
+            lo, hi = clr.extent(chrom)
+            start, stop = int(offsets[lo]), int(offsets[hi])
+            for a in range(start, stop, TOTAL_ROWS):
+                px = clr.pixels()[a:min(stop, a + TOTAL_ROWS)]
+                total += summed(px, px['bin2_id'].to_numpy() < hi)
+        return total
+    if scope != 'cis_trans':
+        raise ValueError(f"scope is 'cis' or 'cis_trans', got {scope!r}")
+    ok = clr.bins()[['chrom']][:].chrom.astype(str).isin(chroms).to_numpy()
+    n = int(clr.info['nnz'])
+    for lo in range(0, n, TOTAL_ROWS):
+        px = clr.pixels()[lo:min(n, lo + TOTAL_ROWS)]
+        total += summed(px, ok[px.bin1_id.to_numpy()] & ok[px.bin2_id.to_numpy()])
+    return total
+
+
 def weight_ignore_diags(clr, weight='weight', fallback=2):
     """The ignore_diags the map was balanced with (cooler balance default 2 when it is not recorded)."""
     value = weight_attrs(clr, weight).get('ignore_diags')

@@ -12,6 +12,8 @@ Functions:
   per loop; the aggregate pileup uses the pixels finite in every map at those loops;
 - Juicer APA's loop set (apa_apart: anchor midpoints at least 30 bins apart, rounded) and its P2LL; equal-total scaled
   contacts (GENOVA scaling);
+- the local background (local_ring, masked_oe_sums): the HiCCUPS donut around a centre (loops, site pairs) or the
+  four corner blocks around a box (region pairs), summed O and E over its finite pixels;
 - shifted controls (coolpup.py 1.1.0 _control_regions; site_pair_contacts): each pair copied n times, both anchors
   moved by one random distance in [min_shift, max_shift) with a random sign (numpy RandomState draws, as coolpup.py);
 - loop-anchor pairs (van Ruiten et al. 2022 extended loops)."""
@@ -31,7 +33,7 @@ import pandas as pd
 logging.getLogger().setLevel(logging.WARNING)
 warnings.filterwarnings('ignore', category=FutureWarning)
 
-from _hic import name_map, select_chroms
+from _hic import balanced_total, name_map, select_chroms
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
 LINEAGE = ['primary_loop_id', 'primary_start2', 'primary_end2', 'distance_bp', 'target_rank']
@@ -246,9 +248,6 @@ def expected_stack(frame, table, view, binsize, width, column):
     return out
 
 
-# The HiCCUPS donut is no reading of loop_strength any more (no flow, library or paper divides an aggregate strength by
-# it); donut_size, donut_mask and donut_oe stay until the local-background reading of site pairs decides whether
-# loop_strength takes the loop-against-its-neighbourhood side back through them.
 def donut_size(binsize):
     """(w, p) of the HiCCUPS donut cooltools recommends for this bin size; None above 28 kb or below 4 kb."""
     if binsize < 4000:
@@ -259,22 +258,35 @@ def donut_size(binsize):
     return None
 
 
-def donut_mask(width, w, p):
-    """cooltools.lib.numutils.get_kernel(w, p, 'donut') at the centre of a width x width window (bool)."""
-    y, x = np.ogrid[-(width // 2):width // 2 + 1, -(width // 2):width // 2 + 1]
-    inside = (np.abs(x) <= w) & (np.abs(y) <= w)
-    inner = (np.abs(x) <= p) & (np.abs(y) <= p)
-    return inside & ~inner & (x != 0) & (y != 0)
+def local_ring(shape, inner, w=None, geometry='donut', diag_offset=None):
+    """The local background of a window (bool mask of `shape`). 'donut': cooltools.lib.numutils.get_kernel(w, p,
+    'donut') at the centre of a square window, p = inner: the (2w+1)^2 square without the (2p+1)^2 centre and without
+    the row and column through the centre (loops, site pairs). 'corners': inner = (r0, r1, c0, c1), a box's rows and
+    columns in a window that extends it by its side; the window without every row and column the box takes, so four
+    corner blocks are left (region pairs). diag_offset (corners, cis): the window's first column minus its first row
+    in bins; pixels across the diagonal (row - column > diag_offset) mirror the box's own side and are left out."""
+    if geometry == 'donut':
+        width = shape if np.isscalar(shape) else shape[-1]
+        y, x = np.ogrid[-(width // 2):width // 2 + 1, -(width // 2):width // 2 + 1]
+        outside = (np.abs(x) <= w) & (np.abs(y) <= w)
+        centre = (np.abs(x) <= inner) & (np.abs(y) <= inner)
+        return outside & ~centre & (x != 0) & (y != 0)
+    if geometry != 'corners':
+        raise ValueError(f"geometry is 'donut' or 'corners', got {geometry!r}")
+    r0, r1, c0, c1 = inner
+    rows, cols = np.arange(shape[0])[:, None], np.arange(shape[1])[None, :]
+    mask = ~((rows >= r0) & (rows < r1)) & ~((cols >= c0) & (cols < c1))
+    if diag_offset is not None:
+        mask &= (rows - cols) <= diag_offset
+    return mask
 
 
-def donut_oe(stacks, expected, w, p):
-    """Per loop: sum O / sum E over the donut's finite pixels (O = O/E x E); NaN without one."""
-    mask = donut_mask(stacks.shape[-1], w, p)
-    finite = np.isfinite(stacks) & np.isfinite(expected) & mask
-    observed = np.where(finite, stacks * expected, 0).sum(axis=(-2, -1))
-    background = np.where(finite, expected, 0).sum(axis=(-2, -1))
-    with np.errstate(invalid='ignore', divide='ignore'):
-        return np.where(background > 0, observed / background, np.nan)
+def masked_oe_sums(oe, expected, mask):
+    """(O, E) over the mask's finite pixels on the last two axes: O = sum of O/E x E, E = sum of E. A ratio is each
+    caller's, summed first over its own support."""
+    use = np.isfinite(oe) & np.isfinite(expected) & mask
+    with np.errstate(invalid='ignore'):
+        return np.where(use, oe * expected, 0).sum(axis=(-2, -1)), np.where(use, expected, 0).sum(axis=(-2, -1))
 
 
 def apa_corner(binsize):
@@ -286,29 +298,6 @@ def p2ll(summed, corner):
     n = summed.shape[0]
     mean = summed[n - corner:, :corner].mean()
     return float(summed[n // 2, n // 2] / mean) if mean > 0 else np.nan
-
-
-CIS_TOTAL_ROWS = 20_000_000     # pixels read per step for the cis total (memory only)
-
-
-def balanced_cis_total(clr, chroms, weight):
-    """The map's total balanced cis contacts: finite balanced pixels of each analysed chromosome's cis block (upper
-    triangle with the diagonal), summed: the denominator of the equal-total scaling. The chromosome's pixel rows are
-    read in steps (the pixels with bin1 on it, bin2 on it too), count x weight1 x weight2 as cooler balances them."""
-    w = clr.bins()[weight][:].to_numpy(dtype=float)
-    with clr.open('r') as handle:
-        offsets = handle['indexes/bin1_offset'][:]
-    total = 0.0
-    for chrom in chroms:
-        lo, hi = clr.extent(chrom)
-        start, stop = int(offsets[lo]), int(offsets[hi])
-        for a in range(start, stop, CIS_TOTAL_ROWS):
-            px = clr.pixels()[a:min(stop, a + CIS_TOTAL_ROWS)]
-            b1, b2 = px['bin1_id'].to_numpy(), px['bin2_id'].to_numpy()
-            cis = b2 < hi
-            value = px['count'].to_numpy(dtype=float)[cis] * w[b1[cis]] * w[b2[cis]]
-            total += float(value[np.isfinite(value)].sum())
-    return total
 
 
 def shifted_controls(anchors, n_shifts, min_shift, max_shift, seed):
@@ -350,7 +339,7 @@ def _map_worker(task):
             apa += np.nan_to_num(observed_stack(clr, chosen.iloc[idx], view_a, APA_WINDOW * size, mask, weight),
                                  nan=0.0).sum(axis=0)
         apa = (apa, int(len(chosen)))
-    total = balanced_cis_total(clr, p['chroms'], weight) if p.get('scaled_total') else None
+    total = balanced_total(clr, p['chroms'], weight, 'cis') if p.get('scaled_total') else None
     return dict(stacks=stacks, expected=expected, view=view, apa=apa, cis_total=total, mask=mask,
                 mask_source=mask_source)
 
@@ -484,6 +473,11 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
     # per loop, the single centre pixel (center_window > 1; loop_anchor_pair_contacts' center_oe_pixel sums it)
     pix = cw > 1 and p.get('center_pixel', True)
     pixel_obs, pixel_exp = (np.full((len(maps), n_loops), np.nan) for _ in range(2))
+    # per loop, the HiCCUPS donut around the centre (cooltools' size for the bin; none outside 4-28 kb bins or when the
+    # window is narrower than the donut)
+    ring_size = donut_size(size)
+    ring = local_ring(width, ring_size[1], ring_size[0]) if ring_size and ring_size[0] <= width // 2 else None
+    donut_obs, donut_exp = (np.full((len(maps), n_loops), np.nan) for _ in range(2))
     obs_sums = np.zeros((len(maps), width, width))
     exp_sums = np.zeros((len(maps), width, width))
     step = 4000
@@ -499,6 +493,9 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
             k = keep[sl]
             centre_obs[i, sl] = np.where(k, ob[:, c, c].sum(axis=(1, 2)), np.nan)
             centre_exp[i, sl] = np.where(k, ex[:, c, c].sum(axis=(1, 2)), np.nan)
+            if ring is not None:
+                o, e = masked_oe_sums(S[i, sl], ex, ring)
+                donut_obs[i, sl], donut_exp[i, sl] = np.where(k, o, np.nan), np.where(k, e, np.nan)
             if pix:
                 po, pe = ob[:, middle, middle], ex[:, middle, middle]
                 pixel_obs[i, sl], pixel_exp[i, sl] = np.where(k, po, np.nan), np.where(k, pe, np.nan)
@@ -510,6 +507,9 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
         row = dict(sample=m['label'], condition=m.get('group'), n_loops=int(n_loops), n_eligible=int(keep.sum()),
                    center_oe=aggregate,
                    center_oe_median=float(np.median(centre[i][keep])) if keep.any() else np.nan)
+        d_exp = float(np.nansum(donut_exp[i][keep]))
+        donut = float(np.nansum(donut_obs[i][keep])) / d_exp if ring is not None and d_exp > 0 else np.nan
+        row['center_over_donut'] = aggregate / donut if np.isfinite(donut) and donut > 0 else np.nan
         if pix:
             e_mid = exp_sums[i][middle, middle]
             row['center_oe_pixel'] = float(obs_sums[i][middle, middle] / e_mid) if keep.any() and e_mid > 0 else np.nan
@@ -533,6 +533,7 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
         v['center_obs'], v['center_exp'] = centre_obs[i], centre_exp[i]
         if pix:
             v['pixel_obs'], v['pixel_exp'] = pixel_obs[i], pixel_exp[i]
+        v['donut_obs'], v['donut_exp'] = donut_obs[i], donut_exp[i]
         values.append(v)
     values = pd.concat(values, ignore_index=True)
     yy, xx = np.mgrid[-(width // 2):width // 2 + 1, -(width // 2):width // 2 + 1]
@@ -551,7 +552,13 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
              'common_support': 'a loop counts where its centre is finite in every map',
              'aggregate': ('center_oe = sum of balanced observed / sum of expected over the centre pixels of the '
                            'eligible loops (Juicer APA, coolpup.py 0.9.5 --expected and 1.1.0 --not_ooe sum before '
-                           'dividing); center_oe_median = median of the per-loop centre O/E')}
+                           'dividing); center_oe_median = median of the per-loop centre O/E'),
+             'donut': ({'w': ring_size[0], 'p': ring_size[1], 'center_over_donut': 'center_oe over the summed O / summed E '
+                        'of the HiCCUPS donut (cooltools get_kernel) at the same loops'} if ring is not None else
+                       {'center_over_donut': 'empty: ' + (
+                           f'no HiCCUPS donut at {size:,} bp bins (cooltools recommends one for 4-28 kb bins)'
+                           if ring_size is None else f'the window (flank {p["flank"]:,} bp) is narrower than the donut '
+                           f'({ring_size[0]} bins a side)')})}
     return rows, values, cells, facts
 
 
