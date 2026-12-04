@@ -227,7 +227,9 @@ Domain callers are another matter. Insulation and DI-HMM disagree in ways that c
 two callers rank the classes of shared and specific boundaries differently. So `boundary_consensus_retention` takes
 another caller's calls (`calls=`) and gives "one row per caller, side by side". The query runs both callers by default
 (`callers: insulation+dihmm`), gives each caller's counts side by side and declares them as ways to read one thing:
-its page opens a fork where the callers' conclusions differ.
+its page opens a fork where the callers' conclusions differ. A domain caller's boundary is a region (the gap between
+two domains), as Dixon et al. 2012 compared them: two such boundaries match when the gap between their regions is at
+most the tolerance, counted once; an insulation call is one bin, so its matching is unchanged.
 
 **Goal served.** Correctness where the tools agree; honesty where they do not. A count that follows the caller is
 reported with its caller.
