@@ -4,7 +4,8 @@ peak prominence bounded to that window at a minimum with no deeper one nearby), 
 other replicate rules and radii (boundary_consensus_retention by_replicates.tsv, by_radius.tsv) with the strict
 specific class (no call of the other condition nearby); the share of one condition's boundaries the other lacks (two
 bounds and the per-replicate share); the flank level and background of the dip; both measures at a second window
-(tracks_beside); the per-boundary recovery split at fixed positions and the floor sentence; domain number and size."""
+(tracks_beside); the per-boundary recovery split at fixed positions and the floor sentence; the boundary count at one
+shared cutoff and at half and double it, and domain number and size."""
 import sys
 from pathlib import Path
 
@@ -206,12 +207,33 @@ rule2 = result_table(job(root / 'two', 'boundary_consensus.py', {'tracks': two},
 assert list(rule2.min_replicates.astype(str)) == ['all', '1'], list(rule2.min_replicates)
 print('ok')
 
-# --- boundary_count_change: domain number and size (spans between consecutive counted calls on one chromosome)
-cnt = job(root / 'count', 'boundary_count.py', {'track': write(root / 'count.tsv', np.zeros(n), {10, 20, 40})},
-          parameters('boundary_count_change', window=W * BIN))
+# --- boundary_count_change: the count at one shared cutoff (and at half and double it) against the track's own calls,
+# and domain number and size (spans between consecutive counted calls on one chromosome). Minima (bins with a strength)
+# at 1 and 58 are not evaluable; the track's own cutoff called 1, 10, 20, 40 and 48
+minima = {1: 0.9, 10: 0.45, 20: 0.85, 30: 0.25, 35: 0.1, 40: 1.0, 48: 0.3, 58: 0.5}
+own = {1, 10, 20, 40, 48}
+write(root / 'count.tsv', np.zeros(n), own)
+counted = pd.read_csv(root / 'count.tsv', sep='\t')
+counted['boundary_strength'] = [minima.get(i, np.nan) for i in range(n)]
+counted.to_csv(root / 'count.tsv', sep='\t', index=False)
+cut = 0.4
+cnt = job(root / 'count', 'boundary_count.py', {'track': str(root / 'count.tsv')},
+          parameters('boundary_count_change', window=W * BIN, shared_cutoff=cut))
 c = result_table(cnt, 'counts').iloc[0]
-assert c.n_boundaries == 3 and c.n_domains == 2, c
-assert np.isclose(c.median_domain_kb, 15 * BIN / 1e3) and np.isclose(c.mean_domain_kb, 15 * BIN / 1e3), c
+evaluable_minima = {i: v for i, v in minima.items() if 3 <= i < n - 3}
+by_hand = {x: sum(v >= x for v in evaluable_minima.values()) for x in (cut / 2, cut, 2 * cut)}
+assert by_hand == {0.2: 5, 0.4: 3, 0.8: 2}, by_hand
+assert c.n_boundaries_shared_cutoff == by_hand[cut] and c.n_minima_evaluable == len(evaluable_minima) == 6, c
+assert c.n_called_raw == 5 and c.n_called_evaluable == 4 and c.n_boundaries == 5, c      # calls=all counts the own calls
+by_cut = result_table(cnt, 'by_cutoff')
+assert list(by_cut.shared_cutoff) == [0.2, 0.4, 0.8], by_cut
+assert list(by_cut.n_boundaries_shared_cutoff) == [5, 3, 2] and (by_cut.n_minima_evaluable == 6).all(), by_cut
+assert c.n_domains == 4 and np.isclose(c.median_domain_kb, 9.5 * BIN / 1e3), c       # spans 9, 10, 20 and 8 bins
+assert cnt['facts']['on_these_data'].startswith("the track's own cutoff calls 4 of its 6 evaluable minima"), cnt['facts']
+none = job(root / 'count-none', 'boundary_count.py', {'track': str(root / 'count.tsv')},
+           parameters('boundary_count_change', window=W * BIN))
+assert np.isnan(result_table(none, 'counts').iloc[0].n_boundaries_shared_cutoff)
+assert result_table(none, 'by_cutoff').empty
 
 # --- the floor sentence: conditions whose local dips differ by less than their floors do are named
 from boundary_depth import close_pairs

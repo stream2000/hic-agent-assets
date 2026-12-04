@@ -1669,7 +1669,7 @@
   reference: references/check_boundary_readings.py
 - id: boundary_readings/count
   measure: boundary_count_change
-  params: {window: 3000}
+  params: {window: 3000, shared_cutoff: 0.4}
   inputs: {track: '@data/boundary_readings/count.tsv'}
   reference: references/check_boundary_readings.py
 - id: boundary_readings/depth
