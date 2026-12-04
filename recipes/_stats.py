@@ -947,16 +947,21 @@ BLOCK_SEED = 0
 BLOCK_FEWEST = 3                      # fewer blocks holding loci: no interval (replicates_are_the_unit)
 
 
-def block_weights(n, draws=BLOCK_DRAWS, seed=BLOCK_SEED):
-    """(draws, n) multiplicities: in each draw, n blocks drawn with replacement from n (seeded numpy generator)."""
+def block_weights(n, draws=BLOCK_DRAWS, seed=BLOCK_SEED, strata=None):
+    """(draws, n) multiplicities: in each draw, n blocks drawn with replacement from n (seeded numpy generator). With
+    `strata` (one label per block), the blocks of each stratum are drawn from that stratum alone, as many as it holds
+    (the strata in sorted order from the one generator), so every draw keeps each stratum's number of blocks."""
     rng = np.random.default_rng(seed)
-    picks = rng.integers(0, n, size=(draws, n))
     w = np.zeros((draws, n), dtype=np.int64)
-    np.add.at(w, (np.repeat(np.arange(draws), n), picks.ravel()), 1)
+    groups = [np.arange(n)] if strata is None else \
+        [np.flatnonzero(np.asarray(strata) == h) for h in sorted(set(np.asarray(strata).tolist()), key=str)]
+    for idx in groups:
+        picks = idx[rng.integers(0, len(idx), size=(draws, len(idx)))]
+        np.add.at(w, (np.repeat(np.arange(draws), len(idx)), picks.ravel()), 1)
     return w
 
 
-def block_interval(sums, statistic, *, draws=BLOCK_DRAWS, seed=BLOCK_SEED, level=0.95, blocks=None):
+def block_interval(sums, statistic, *, draws=BLOCK_DRAWS, seed=BLOCK_SEED, level=0.95, blocks=None, strata=None):
     """A percentile interval of a statistic of summed quantities, the blocks of the genome resampled.
 
     Loci on one chromosome are not independent (they share domains, anchors, a compartment, the map's balancing), so
@@ -966,27 +971,38 @@ def block_interval(sums, statistic, *, draws=BLOCK_DRAWS, seed=BLOCK_SEED, level
     sums: (blocks, k) array of additive per-block quantities (e.g. the summed observed and expected of every map over
     the loci of each chromosome); statistic: a function of a (draws, k) array of totals returning (draws,) values,
     vectorised over rows (it is also called on the (1, k) observed totals for the estimate). In each of `draws` draws
-    the blocks are drawn with replacement, every block entering its sums with its multiplicity.
+    the blocks are drawn with replacement, every block entering its sums with its multiplicity; with `strata` (one
+    label per block: a cohort, a chromosome class) each stratum's blocks are drawn within it (block_weights).
 
-    Returns {estimate, low, high, level, n_blocks, draws, seed, n_finite, method}; low and high are None when fewer
-    than BLOCK_FEWEST blocks hold loci (a row of sums not all zero) or fewer than half the draws give a finite value."""
+    The statistics it takes, as sums: a share (columns count, total; t0 / t1: share_columns), a difference of two
+    shares drawn together (difference_columns), a ratio of summed quantities (observed over expected, a corner
+    product), the mean of one value per block (columns value, 1; t0 / t1: a paired change per chromosome between two
+    maps, each chromosome one value), and any function of such totals (the difference of two maps' means: columns
+    x, y, 1; (t0 - t1) / t2).
+
+    Returns {estimate, low, high, level, n_blocks, draws, seed, n_finite, method} (and `blocks`, the names of the
+    blocks holding loci, when given; `strata`, how many, when given); low and high are None when fewer than
+    BLOCK_FEWEST blocks hold loci (a row of sums not all zero) or fewer than half the draws give a finite value."""
     S = np.asarray(sums, dtype=float)
     if S.ndim != 2:
         raise ValueError('sums must be a (blocks, k) array')
     held = ~np.all(S == 0, axis=1)
     S = S[held]
     names = [b for b, h in zip(blocks, held) if h] if blocks is not None else None
+    strata = np.asarray(strata)[held] if strata is not None else None
     with np.errstate(invalid='ignore', divide='ignore'):
-        estimate = float(np.asarray(statistic(S.sum(axis=0)[None, :]), dtype=float).ravel()[0]) if len(S) else float('nan')
+        estimate = float(np.asarray(statistic(S.sum(axis=0)[None, :]), dtype=float).ravel()[0]) if len(S) else np.nan
     out = {'estimate': estimate, 'low': None, 'high': None, 'level': level, 'n_blocks': int(len(S)), 'draws': int(draws),
            'seed': int(seed), 'n_finite': 0,
            'method': 'chromosome-block bootstrap (percentile; blocks drawn with replacement, Davison & Hinkley 1997 §3.8)'}
     if names is not None:
         out['blocks'] = names
+    if strata is not None:
+        out['strata'] = len(set(strata.tolist()))
     if len(S) < BLOCK_FEWEST:
         return out
     with np.errstate(invalid='ignore', divide='ignore'):
-        values = np.asarray(statistic(block_weights(len(S), draws, seed) @ S), dtype=float).ravel()
+        values = np.asarray(statistic(block_weights(len(S), draws, seed, strata) @ S), dtype=float).ravel()
     finite = values[np.isfinite(values)]
     out['n_finite'] = int(finite.size)
     if finite.size < 0.5 * draws:

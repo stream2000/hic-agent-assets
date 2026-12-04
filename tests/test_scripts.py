@@ -3,8 +3,9 @@ the checks that cannot be rows of cases.yaml. Three check the records a query gi
 compartment_page for _compartments.py, compartment_segment_change): a query composes other measures' calls, stubbed
 here with fixed tables, which a row (one recipe on its inputs) cannot do. track_peaks runs in the macs3 image, which has
 no PyYAML to read a row. The others check a helper that replaces a standard routine with a faster one (_split's
-in-memory ICE, the insulation range-sum kernel) or that has no recipe call of its own (chromosome scopes, gene formats,
-pooling, the .hic conversion's failures, empty loop calls, stripe bands, subcompartment retention)."""
+in-memory ICE, the insulation range-sum kernel) or that has no recipe call of its own (block intervals, chromosome
+scopes, gene formats, pooling, the .hic conversion's failures, empty loop calls, stripe bands, subcompartment
+retention)."""
 import re
 from pathlib import Path
 
