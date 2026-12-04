@@ -82,6 +82,28 @@ for name, chrom in (('chr', 'chr1'), ('bare', '1')):
     assert np.isclose(got.loc['B1', 'median_depth'], 0.5) and np.isclose(got.loc['A1', 'median_local_depth'], 0.8), got
     assert np.isclose(got.loc['B1', 'median_local_depth'], 1.0), got
     assert list(got.n_selected_high) == [2, 2, 0, 0] and list(got.selected_on_read_mixed) == [1, 1, 0, 0], got
+# boundary_per_boundary_change: beside each boundary's effect, the reference condition's depth it starts from
+# (reference_mean, as the effect reads it). A's maps dip 0.8 and 0.6, B's 0.5 and 0.3 at the same two positions:
+# unpaired, the mean of A's unit means (0.7), effect -0.3; with a design that pairs both B maps to A1 (units u1, u2),
+# the paired controls averaged per unit (0.8), effect the mean pair difference -0.4
+pb = []
+for label, depth in (('A1', 0.8), ('A2', 0.6), ('B1', 0.5), ('B2', 0.3)):
+    x = np.zeros(n)
+    x[[20, 40]] = -depth
+    pb.append({'label': label, 'group': label[0], 'path': write(root / f'pb-{label}.tsv', x, {20, 40})})
+pp = parameters('boundary_per_boundary_change', window=W * BIN, reference_condition='A')
+un = job(root / 'per-boundary', 'boundary_per_boundary.py', {'tracks': pb, 'boundaries': str(root / 'fixed-chr.tsv')}, pp)
+ub = result_table(un, 'boundaries')
+dp = result_table(un, 'depth')
+assert (ub.design == 'unpaired').all() and np.allclose(ub.reference_mean, 0.7) and np.allclose(ub.effect, -0.3), ub
+assert np.allclose(ub.reference_mean, dp[['A1', 'A2']].mean(axis=1)), (ub, dp)
+pd.DataFrame({'sample': ['A1', 'A2', 'B1', 'B2'], 'condition': ['A', 'A', 'B', 'B'], 'unit': ['u1', 'u2', 'u1', 'u2'],
+              'paired_control': ['', '', 'A1', 'A1']}).to_csv(root / 'pb-design.tsv', sep='\t', index=False)
+pr = job(root / 'per-boundary-paired', 'boundary_per_boundary.py',
+         {'tracks': pb, 'boundaries': str(root / 'fixed-chr.tsv'), 'design': str(root / 'pb-design.tsv')}, pp)
+prb = result_table(pr, 'boundaries')
+assert (prb.design == 'paired').all() and np.allclose(prb.reference_mean, 0.8), prb
+assert np.allclose(prb.effect, -0.4), prb
 # a second window (tracks_beside, made by the core at window_beside): B's dips are deeper there
 b2 = np.zeros(n)
 b2[[20, 40]] = -2.0

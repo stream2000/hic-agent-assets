@@ -1,0 +1,5 @@
+sample	condition	unit	paired_control
+A1	A	u1	
+A2	A	u2	
+B1	B	u1	A1
+B2	B	u2	A1

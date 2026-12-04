@@ -1,0 +1,95 @@
+{
+ "gates": [
+  {
+   "items": [
+    ""
+   ],
+   "kind": "design",
+   "n": 1,
+   "object": "contrasts",
+   "of": 1
+  }
+ ],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "median_effect",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=B,design=unpaired,p_counts=units: unit as passed,reference=A",
+     -0.29999999999999993
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_q_at_or_below_alpha",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=B,design=unpaired,p_counts=units: unit as passed,reference=A",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_effect_positive",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=B,design=unpaired,p_counts=units: unit as passed,reference=A",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_effect_negative",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=B,design=unpaired,p_counts=units: unit as passed,reference=A",
+     2.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "bh_needs_at_floor",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=B,design=unpaired,p_counts=units: unit as passed,reference=A",
+     ""
+    ]
+   ]
+  }
+ ]
+}

@@ -1930,6 +1930,29 @@
     - {label: B1, group: B, path: '@data/boundary_readings/cside-B1.tsv'}
     - {label: B2, group: B, path: '@data/boundary_readings/cside-B2.tsv'}
   reference: references/check_boundary_readings.py
+- id: boundary_readings/per-boundary
+  measure: boundary_per_boundary_change
+  params: {window: 3000, reference_condition: A}
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_readings/pb-A1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_readings/pb-A2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_readings/pb-B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_readings/pb-B2.tsv'}
+    boundaries: '@data/boundary_readings/fixed-chr.tsv'
+  reference: references/check_boundary_readings.py
+- id: boundary_readings/per-boundary-paired
+  measure: boundary_per_boundary_change
+  params: {window: 3000, reference_condition: A}
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_readings/pb-A1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_readings/pb-A2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_readings/pb-B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_readings/pb-B2.tsv'}
+    boundaries: '@data/boundary_readings/fixed-chr.tsv'
+    design: '@data/boundary_readings/pb-design.tsv'
+  reference: references/check_boundary_readings.py
 - id: boundary_readings/count
   measure: boundary_count_change
   params: {window: 3000, shared_cutoff: 0.4}
