@@ -2610,3 +2610,13 @@
   params: {resolution: 10000, flank: 1000000, near_flank: 100000, chroms: [chr2]}
   inputs: {map: '@data/stripes/map.cool::/', sites: '@data/stripes/anchors.bed'}
   reference: references/check_stripes.py
+
+# anchor_motif_orientation: references/check_anchor_motif_orientation.py
+- id: anchor_motif_orientation/planted
+  measure: anchor_motif_orientation
+  params: {random_draws: 50}
+  inputs:
+    loops: '@data/anchor_motif_orientation/loops.bedpe'
+    peaks: {CTCF: '@data/anchor_motif_orientation/CTCF.bed'}
+    genome: '@data/anchor_motif_orientation/genome.fa'
+  reference: references/check_anchor_motif_orientation.py

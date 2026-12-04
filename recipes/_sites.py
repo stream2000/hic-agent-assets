@@ -14,8 +14,6 @@ Functions:
 - `boundary_domains` the domains of a boundary table, boundary bin through boundary bin
 - `motif_strands`   each site's motif strand read from the genome, as anchor_motif_orientation reads an anchor's with
                     the site set as its own peaks (the FIMO port of _motifs.py)"""
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 
@@ -148,45 +146,21 @@ def motif_strands(sites, genome, motif_path, threshold, flank_bins):
     2. each site widened by flank_bins x its own width on both sides takes the motif sites of every site it overlaps;
     3. unanimous: all those motif sites on '+' -> '+', all on '-' -> '-', else ''."""
     import bioframe
-    from _hic import name_map
-    from _motifs import COORDS, Fimo, open_genome, read_meme, scan_regions
-    name, alt, P, nsites = read_meme(motif_path)
-    fimo = Fimo(P, nsites)
-    fa = open_genome(genome)          # a .2bit, or a FASTA with its .fai
-    lengths = {k: len(fa[k]) for k in fa.keys()}
-    mapping = name_map(sites.chrom.astype(str).unique(), list(lengths))
+    from _motifs import COORDS, FIMO_TOOL, orientation, scan_peaks, sites_in, widened
+    found, scanned, mapping = scan_peaks(sites, genome, motif_path, threshold, missing='raise', what='sites')
     peaks = sites[COORDS].assign(chrom=sites.chrom.astype(str).map(mapping)).reset_index(drop=True)
-    missing = sorted(set(sites.chrom.astype(str)) - set(mapping))
-    if missing:
-        raise ValueError(f'the genome FASTA has no sequence for chromosomes {missing[:10]} of the sites')
-    rows = []
-    for chrom, start, end in scan_regions(peaks.drop_duplicates(), fimo.width, lengths)[COORDS].itertuples(index=False):
-        seq = fa[chrom][int(start):int(end)]
-        for s, e, strand, score, p, _ in fimo.scan(seq, threshold):
-            rows.append((chrom, int(start) + s, int(start) + e, strand, score, p))
-    found = pd.DataFrame(rows, columns=COORDS + ['strand', 'score', 'p_value'])
-    found = found.drop_duplicates(COORDS + ['strand']).reset_index(drop=True)
-    of_site = {}
-    if len(found):
-        hits = bioframe.overlap(peaks, found[COORDS], how='inner', return_index=True, return_input=False)
-        for a, m in zip(hits['index'], hits['index_']):
-            of_site.setdefault(int(a), set()).add(int(m))
-    pad = (peaks.end - peaks.start) * int(flank_bins)
-    wide = peaks.assign(start=(peaks.start - pad).clip(lower=0), end=peaks.end + pad)
-    near = bioframe.overlap(wide, peaks, how='inner', return_index=True, return_input=False)
+    of_site = sites_in(peaks, found)
+    near = bioframe.overlap(widened(peaks, flank_bins), peaks, how='inner', return_index=True, return_input=False)
     motifs = {}
     for a, b in zip(near['index'], near['index_']):
         motifs.setdefault(int(a), set()).update(of_site.get(int(b), ()))
-    strand = found.strand.to_numpy() if len(found) else np.array([], dtype=object)
-    out = np.full(len(peaks), '', dtype=object)
-    for i in range(len(peaks)):
-        kinds = set(strand[sorted(motifs.get(i, ()))])
-        if len(kinds) == 1:
-            out[i] = kinds.pop()
-    facts = {'motif': name, 'motif_alt': alt, 'motif_file': Path(motif_path).name, 'p_threshold': threshold,
+    strand, score = found.strand.to_numpy(), found.score.to_numpy(float)
+    out = np.array([{'+': '+', '-': '-'}.get(orientation(motifs.get(i, set()), 'unanimous', strand, score), '')
+                    for i in range(len(peaks))], dtype=object)
+    facts = {'motif': scanned['motif'], 'motif_alt': scanned['motif_alt'], 'motif_file': scanned['motif_file'],
+             'p_threshold': threshold,
              'flank_bins': int(flank_bins), 'rule': 'unanimous', 'n_motif_sites': int(len(found)),
              'n_sites_plus': int((out == '+').sum()), 'n_sites_minus': int((out == '-').sum()),
              'n_sites_unoriented': int((out == '').sum()),
-             'tool': ('FIMO 5.5.1 scoring (numpy port, _motifs.Fimo): built-in DNA background made strand-symmetric, '
-                      'pseudocount 0.1, PSSM range 1000, exact p-values, p < threshold, both strands')}
+             'tool': FIMO_TOOL}
     return out, facts

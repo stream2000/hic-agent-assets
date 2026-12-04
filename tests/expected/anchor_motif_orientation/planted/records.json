@@ -1,0 +1,53 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "frac_convergent",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "sample=given",
+     0.3023255813953488
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_oriented",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "sample=given",
+     43.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "random_mean",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "sample=given",
+     0.2130232558139535
+    ]
+   ]
+  }
+ ]
+}
