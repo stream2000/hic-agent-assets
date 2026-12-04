@@ -2,11 +2,11 @@
 coolpup.py's shifted controls.
 
 Inputs: maps [{label, path, group}] (cooler URIs at one resolution); sites (BED / narrowPeak / headed table) or
-site_sets (named site tables, read by site_sets_combine: sets_and_shared, each, shared or any); partners (optional second site set);
+site_sets (named site tables, read by site_sets_combine: shared, each or any); partners (optional second site set);
 domains (optional interval table, for domain_relation and by_relation); genome (optional assembly .2bit, or FASTA with
 its .fai, to read the sites' motif strands).
 Params: chroms, weight, min_distance, max_distance, flank, center_window, shift_controls, min_shift, max_shift,
-shift_seed, top_n, rank_column, strand_column, motif, p_threshold, motif_flank_bins, motif_class, domain_relation,
+shift_seed, top_n, rank_column, strand_column, motif, p_threshold, motif_class, domain_relation,
 min_sites_per_bin, distance_classes, site_sets_combine, main_set, neighbour_ranks.
 
 The first screen gives the share of the bins holding a site at the map's bin size. min_sites_per_bin = k > 1 keeps the
@@ -16,10 +16,13 @@ site clusters (de Wit et al. 2013 piled up contacts between clusters of pluripot
 Steps (the pileup primitives are the loop family's, _loops.py):
 1. sites: optionally the top_n by rank_column (before the chromosome restriction), spelled as the maps spell them, on
    the analysed chromosomes, identical intervals once; with strand_column each site keeps its motif strand, with
-   genome each site gets the strand of its motif sites (_sites.motif_strands: FIMO 5.5.1 port, unanimous, as
-   anchor_motif_orientation orients anchors);
+   genome each site gets the strand of the motif sites in it (_sites.motif_strands: FIMO 5.5.1 port, unanimous);
 2. pairs (_sites): every two sites on a chromosome with midpoints min_distance..max_distance apart (closed; coolpup.py
-   pairwise mode), or one site of each set with partners; then the motif_class and domain_relation selections;
+   pairwise mode), or one site of each set with partners; then the motif_class and domain_relation selections.
+   motif_class auto reads the convergent pairs when the sites carry CTCF motif strands (genome= or strand_column=,
+   no partners) and some site has one, else every pair (facts.choices.motif_class says which, with the oriented
+   sites and the pairs of each class); a selection that leaves no pair of the pairs in range gives an empty result
+   with those counts;
 3. every pair piled up on every map: cooltools.pileup of the balanced O/E (+-flank; the expected per chromosome,
    unsmoothed balanced.avg, masked below the weight's ignore_diags); a pair counts where its center_window^2 centre is
    finite in every map: center_oe = summed balanced observed over summed expected at those centre pixels (the
@@ -35,7 +38,8 @@ Steps (the pileup primitives are the loop family's, _loops.py):
 6. the aggregate window per map: the mean O/E over the pairs of step 3, each pixel over the pairs where it is finite in
    this map;
 7. scaled_contacts: the balanced observed at the eligible pairs' centre pixels, per pixel, with every map scaled to
-   100 million balanced cis contacts on the analysed chromosomes (_hic.balanced_total, cis; loop_anchor_pair_contacts,
+   100 million balanced cis contacts on the analysed chromosomes (summed from each map's cis expected over them, every
+   diagonal: the cis pixels _hic.balanced_total sums; loop_anchor_pair_contacts,
    van Ruiten et al. 2022);
 8. distance classes: center_oe, center_oe_over_shifted_control (copies by their pair's class), center_over_donut and
    scaled_contacts over
@@ -44,22 +48,20 @@ Steps (the pileup primitives are the loop family's, _loops.py):
    across domains (by_relation); with neighbour_ranks k, the same per neighbour rank 1..k and past k (by_rank); each
    with chromosome-block intervals of center_oe, of its over-control ratio and of center_over_donut
    (_stats.block_interval).
-Site sets (site_sets): auto (the default) reads the shared set only without main_set (the Choices line gives every
-set's pairs), and with main_set as sets_and_shared over the two. sets_and_shared reads every set on its own pairs and the shared sites (present in every set) beside
-them; with main_set (a set's name, the caller's) only that set and the shared one, the named set the call's tables.
-Without main_set no set is the main one: the shared set holds the call's tables (the one set that does not hang on the
-order of the names), every set beside it. each: every set, no shared one (the cutoffs or sources of one condition's
-sites); shared or any: one set made of them.
+Site sets (site_sets_combine): shared (the default) reads the sites present in every set as one set (a note gives
+every set's own pairs, counted by _sites.count_pairs without reading them); any the sites of every set merged; each
+every set on its own pairs side by side with the shared set beside them, no set the main one: the shared set holds
+the call's tables (it does not hang on the order of the names). main_set=<a set> reads that set as the main row and
+the shared set beside it (site_sets_combine shared).
 The work runs per map and chromosome (spawn pool): one expected and one chromosome read per
 2 GB of windows, the pair windows kept on disk for step 6; memory follows the largest chromosome.
 
 Outputs: summary.tsv (one row per map), values.tsv (per pair and map), pairs.tsv (the pairs), pileup.tsv (aggregate),
 by_distance.tsv, by_relation.tsv, by_rank.tsv (center_oe, its over-control ratio, center_over_donut and
 scaled_contacts per distance class, domain relation or neighbour rank, and over every pair). With site_sets read set by
-set (sets_and_shared, each): those tables of the main set (main_set; without it the shared set, or for each the first),
-every other set's in sets/<name>/, by_site_set.tsv (every set's summary rows, site_set_role main, set or shared) and with
-neighbour_ranks by_site_set_rank.tsv (every set's by_rank rows); the first line of the Result sets the sets side by
-side."""
+set (each, or main_set): those tables of main_set, else of the shared set, every other set's in sets/<name>/,
+by_site_set.tsv (every set's summary rows, site_set_role main, set or shared) and with neighbour_ranks
+by_site_set_rank.tsv (every set's by_rank rows); the first line of the Result sets the sets side by side."""
 from multiprocessing import get_context
 from pathlib import Path
 
@@ -68,11 +70,11 @@ import numpy as np
 import pandas as pd
 
 from _domains import domains_in_view, read_domains, spell
-from _hic import Timer, balanced_total, name_map, read_job, write_result
-from _loops import (BEDPE, aliased, check_window, chroms_of, cis_expected, donut_size, expected_stack, feature_ids,
+from _hic import Timer, name_map, read_job, write_result
+from _loops import (BEDPE, aliased, chroms_of, flank_of, cis_expected, donut_size, expected_stack, feature_ids,
                     local_ring, masked_oe_sums, oe_stack, same_bins, shifted_controls, view_of, weight_mask)
-from _sites import (CLASSES, boundary_domains, cross_pairs_of, domain_relation, in_class, motif_class, motif_strands,
-                    pairs_of)
+from _sites import (CLASSES, ORIENTED, boundary_domains, count_pairs, cross_pairs_of, domain_relation, in_class,
+                    motif_class, motif_strands, pairs_of)
 from _stats import block_interval
 from stripes import column_of, read_sites
 
@@ -87,7 +89,7 @@ MOTIFS = Path(__file__).resolve().parent / 'motifs'     # JASPAR matrices of the
 BUDGET = 2 * 1024 ** 3
 STORE = 4 * 1024 ** 3
 SCALED_TOTAL = 1e8      # scaled_contacts: every map scaled to 100 million balanced cis contacts (as loop_anchor_pair_contacts)
-COMBINE = ('auto', 'sets_and_shared', 'each', 'shared', 'any')
+COMBINE = ('shared', 'each', 'any')
 SHARED = 'shared'        # the name of the shared set read beside the sets
 
 
@@ -183,17 +185,13 @@ def _setup(uri, chrom, p, expected=None):
     return clr, view, expected, view_a, expected_a, mask, source
 
 
-def _map_total(task):
-    """One map's balanced cis contacts on the analysed chromosomes (the scaled reading's denominator)."""
-    uri, chroms, weight = task
-    return balanced_total(cooler.Cooler(uri), chroms, weight, 'cis')
-
-
 def _map_expected(task):
-    """One map's cis expected over the chromosomes of the call (one pass over its pixels)."""
+    """One map's cis expected over the analysed chromosomes (one pass over its pixels) and its balanced cis total there
+    (the scaled reading's denominator): the expected's balanced sums of every diagonal, the main one included, before
+    the near-diagonal mask (the upper-triangle cis pixels with both weights finite, as _hic.balanced_total sums them)."""
     uri, chroms, weight = task
     clr = cooler.Cooler(uri)
-    return cis_expected(clr, view_of(clr, chroms), weight)
+    return cis_expected(clr, view_of(clr, chroms), weight, total=True)
 
 
 def _phase_a(task):
@@ -455,17 +453,91 @@ def sets_reading(by, names, controls, lead):
             f'{held} of the bins. ' + SETS_ASK.format(what='reading'))
 
 
-def set_pairs_choice(site_sets, clr, chroms, p, min_d, max_d):
-    """facts.choices.site_sets_combine when auto read the shared sites only: each set's pairs at min..max distance
-    (every orientation, before the motif class) beside the shared set's, and how to read the sets."""
-    pairs = {str(name): len(pairs_of(load_sites(path, clr, chroms, p, f'site set {name}')[0], min_d, max_d))
+def set_pairs(site_sets, partners, clr, chroms, p, min_d, max_d):
+    """({set: pairs}, note) when the sets are read as one (shared, any): each set's own pairs at min..max distance,
+    every orientation (with partners each set's pairs with the partners), counted (_sites.count_pairs) and not read."""
+    pairs = {str(name): count_pairs(load_sites(path, clr, chroms, p, f'site set {name}')[0][['chrom', 'start', 'end']],
+                                    min_d, max_d, partners=partners)['all']
              for name, path in site_sets.items()}
     said = ', '.join(f'{k} {v:,}' for k, v in pairs.items())
-    return {'value': 'auto', 'chosen': {SHARED: 1}, 'of': 1, 'unit': 'call', 'pairs': pairs,
-            'means': f'no main_set: only the sites present in every set are read; each set\'s own pairs at '
-                     f'{min_d:,}-{max_d:,} bp, every orientation: {said}. site_sets_combine=sets_and_shared reads '
-                     'every set beside the shared one, each every set alone, main_set=<set> that set as the main row '
-                     'with the shared one beside it'}
+    return pairs, (f'each set\'s own pairs{" with the partners" if partners is not None else ""} at {min_d:,}-{max_d:,} '
+                   f'bp, every orientation, before the motif class, domain and common-support filters (counted, not '
+                   f'read): {said}. site_sets_combine=each reads every set beside the shared one, main_set=<set> that '
+                   'set as the main row with the shared one beside it')
+
+
+def motif_rule(p, genome, partners, sites):
+    """(the class read, why): motif_class auto reads the convergent pairs when the sites carry CTCF motif strands (the
+    caller's strand_column, or genome= scanned for the motif) and some site has one, every pair without them or with
+    partners (two sets paired across: enhancers x promoters are not cut by orientation); a given class is read as
+    given."""
+    if p['motif_class'] != 'auto':
+        return p['motif_class'], 'given'
+    if partners:
+        return 'all', 'partners'
+    if not (p.get('strand_column') or genome):
+        return 'all', 'no strands'
+    if not sites.strand.isin(['+', '-']).any():
+        return 'all', 'none oriented'
+    return 'convergent', 'oriented'
+
+
+def motif_choice(per_set, min_d, max_d):
+    """facts.choices.motif_class with motif_class auto: the class each read set took, and per set the oriented sites,
+    the pairs of each class at min..max distance and the pairs read (before the domain and common-support filters)."""
+    said = []
+    for name, f in per_set.items():
+        why, head = f['motif_class_rule'], (f'{name}: ' if name else '')
+        if why == 'no strands':
+            said.append(head + 'no motif strands (no genome=, no strand_column=): every pair; CTCF sites: give genome= to '
+                               'read the convergent pairs')
+        elif why == 'partners':
+            said.append(head + 'partners=: the pairs join two sets (enhancers x promoters, ...), not cut by orientation: '
+                               'every pair; give motif_class= to cut them')
+        elif why == 'none oriented':
+            said.append(head + f'none of the {f["n_sites"]:,} sites has a motif strand: every pair')
+        else:
+            o, by = f['sites_oriented'], f['pairs_by_motif_class']
+            classes = ', '.join(f'{c} {by.get(c, 0):,}' for c in ORIENTED + ('no strand',))
+            said.append(head + f'{o["n"]:,} of {o["of"]:,} sites carry a motif strand ({o["n"] / o["of"]:.0%}); pairs at '
+                               f'{min_d:,}-{max_d:,} bp by motif class: {classes}; read: convergent '
+                               f'{by.get("convergent", 0):,} of {f["n_pairs_in_range"]:,} ({by.get("no strand", 0):,} '
+                               'with a site without a strand), before the domain and common-support filters')
+    read = [f['motif_class'] for f in per_set.values()]
+    chosen = {c: read.count(c) for c in dict.fromkeys(read)}
+    return {'value': 'auto', 'chosen': chosen, 'of': len(read), 'unit': 'site set' if len(read) > 1 else 'call',
+            'means': '; '.join(said) + '. motif_class=all reads every pair whatever the strands; to ask whether a '
+                     'contact is particular to convergent sites, read divergent or tandem in its own call at the same '
+                     'distances'}
+
+
+def empty_set(ctx, facts, notes, n_all, read_class, partners_path, d):
+    """The tables of a set whose motif class or domain relation leaves none of its n_all pairs in range: every reading
+    empty, the pairs in range and of each class beside them (the denominators), and what the selection means."""
+    p, maps = ctx['p'], ctx['maps']
+    why = (f'no pair left of the {n_all:,} pairs {ctx["min_d"]:,}-{ctx["max_d"]:,} bp apart under motif_class='
+           f'{read_class}, domain_relation={p["domain_relation"]} (pairs by motif class: '
+           f'{facts.get("pairs_by_motif_class", "no strands")}; by domain relation: '
+           f'{facts.get("pairs_by_domain_relation", "no domains")})'
+           + ('; motif_class=all reads every pair whatever the strands' if read_class != 'all' else ''))
+    nan = np.nan
+    rows = [dict(sample=m['label'], condition=m.get('group'),
+                 **({'site_set': ctx['set_name']} if ctx.get('set_name') else {}), n_pairs=0, n_eligible=0,
+                 site_bin_share=facts['sites_bins_held']['share'],
+                 **({'partner_bin_share': facts['partners_bins_held']['share']} if partners_path else {}),
+                 center_oe=nan, center_oe_median=nan, center_over_donut=nan, center_over_donut_why_empty=why,
+                 scaled_contacts=nan,
+                 **({'center_oe_shifted_control': nan, 'center_oe_over_shifted_control': nan, 'n_control_windows': 0,
+                     'n_control_eligible': 0} if int(p['shift_controls']) else {})) for m in maps]
+    pd.DataFrame(rows).to_csv(d / 'summary.tsv', sep='\t', index=False)
+    pd.DataFrame(columns=['feature_id'] + BEDPE + ['distance_bp']).to_csv(d / 'pairs.tsv', sep='\t', index=False)
+    facts.update({'bin_size': int(ctx['size']), 'chroms': ctx['chroms'], 'n_pairs': 0,
+                  'domain_relation': p['domain_relation'], 'second_set': bool(partners_path),
+                  'pairing': {'min_distance': ctx['min_d'], 'max_distance': ctx['max_d'],
+                              'distance': 'site midpoints, closed interval (coolpup.py pairwise mode)'},
+                  'on_these_data': [why], 'seconds': ctx['timer'].seconds()})
+    notes.append(why)
+    return {'summary': d / 'summary.tsv', 'pairs': d / 'pairs.tsv'}, facts, notes, [why]
 
 
 def one_set(ctx, sites, n_input, renamed, d, notes, facts):
@@ -490,8 +562,7 @@ def one_set(ctx, sites, n_input, renamed, d, notes, facts):
         if not motif_path.is_file():
             raise ValueError(f'motif {p["motif"]!r} has no matrix in the asset set; there are: '
                              f'{sorted(x.stem for x in MOTIFS.glob("*.meme"))}')
-        scan = dict(genome=genome, motif_path=motif_path, threshold=float(p['p_threshold']),
-                    flank_bins=int(p['motif_flank_bins']))
+        scan = dict(genome=genome, motif_path=motif_path, threshold=float(p['p_threshold']))
         sites['strand'], facts['motif_scan'] = motif_strands(sites, **scan)
         if partners_path:
             partners['strand'], facts['motif_scan_partners'] = motif_strands(partners, **scan)
@@ -509,16 +580,22 @@ def one_set(ctx, sites, n_input, renamed, d, notes, facts):
                 sites = after.drop(columns='n_sites_in_bin')
             else:
                 partners = after.drop(columns='n_sites_in_bin')
+    read_class, rule = motif_rule(p, genome, partners_path, sites)
+    facts.update(motif_class=read_class, motif_class_rule=rule, n_sites=int(len(sites)))
+    if 'strand' in sites.columns:
+        facts['sites_oriented'] = {'n': int(sites.strand.isin(['+', '-']).sum()), 'of': int(len(sites))}
     if partners_path:
         pairs = cross_pairs_of(sites, partners, min_d, max_d)
     else:
         pairs = pairs_of(sites, min_d, max_d)
     n_all = len(pairs)
+    facts['n_pairs_in_range'] = int(n_all)
     if 'strand1' in pairs.columns:
+        # a pair has a class when both its sites have a strand (motif_class: '' otherwise)
         pairs['motif_class'] = motif_class(pairs.strand1, pairs.strand2)
         counts = pd.Series(pairs.motif_class).replace('', 'no strand').value_counts().to_dict()
         facts['pairs_by_motif_class'] = {k: int(v) for k, v in counts.items()}
-        pairs = pairs.loc[in_class(pairs.motif_class.to_numpy(), p['motif_class'])].reset_index(drop=True)
+        pairs = pairs.loc[in_class(pairs.motif_class.to_numpy(), read_class)].reset_index(drop=True)
     domains_path = job['inputs'].get('domains')
     if domains_path:
         table, kind, source = read_domains(domains_path, chroms)
@@ -538,12 +615,11 @@ def one_set(ctx, sites, n_input, renamed, d, notes, facts):
             pairs = pairs.loc[pairs.domain_relation == p['domain_relation']].reset_index(drop=True)
     elif p['domain_relation'] != 'any':
         raise ValueError('domain_relation within or across needs the domains input')
+    if not n_all:
+        raise ValueError(f'no site pair: {len(sites)} sites on {len(chroms)} chromosomes give no pair '
+                         f'{min_d:,}-{max_d:,} bp apart; widen min_distance..max_distance or give more sites')
     if not len(pairs):
-        raise ValueError(f'no site pair: {len(sites)} sites on {len(chroms)} chromosomes give {n_all} pairs '
-                         f'{min_d:,}-{max_d:,} bp apart, none left after motif_class={p["motif_class"]} '
-                         f'domain_relation={p["domain_relation"]} (pairs by motif class: '
-                         f'{facts.get("pairs_by_motif_class", "no strands")}; by domain relation: '
-                         f'{facts.get("pairs_by_domain_relation", "no domains")})')
+        return empty_set(ctx, facts, notes, n_all, read_class, partners_path, d)
     pairs['feature_id'] = feature_ids(pairs)
     pairs['distance_bp'] = ((pairs.start2 + pairs.end2) // 2 - (pairs.start1 + pairs.end1) // 2).astype('int64')
     n_shifts = int(p['shift_controls'])
@@ -558,13 +634,12 @@ def one_set(ctx, sites, n_input, renamed, d, notes, facts):
     tmp = Path(job.get('tmp', d / 'tmp'))
     tmp.mkdir(parents=True, exist_ok=True)
     nproc = int(job.get('nproc', 1))
-    expected = run_pool(_map_expected, [(m['path'], list(pair_rows), p['weight']) for m in maps], nproc)
+    expected, totals = zip(*run_pool(_map_expected, [(m['path'], chroms, p['weight']) for m in maps], nproc))
     tasks = [(m['path'], ch, pairs.iloc[pair_rows[ch]][BEDPE].reset_index(drop=True),
               controls.iloc[ctrl_rows[ch]][BEDPE].reset_index(drop=True), q, str(tmp / f'windows-{i}-{j}.npy'),
               expected[i].loc[expected[i].region1.astype(str) == ch].reset_index(drop=True))
              for i, m in enumerate(maps) for j, ch in enumerate(pair_rows)]
     parts = run_pool(_phase_a, tasks, nproc)
-    totals = run_pool(_map_total, [(m['path'], chroms, p['weight']) for m in maps], nproc)
     M, n, nc = len(maps), len(pairs), len(controls)
     C = np.full((M, n, cw, cw), np.nan)
     comp = np.zeros((M, nc), bool)
@@ -728,7 +803,7 @@ def one_set(ctx, sites, n_input, renamed, d, notes, facts):
         notes.append(f'{int((~sites.strand.isin(["+", "-"])).sum())} sites have no motif strand (+/-); their pairs '
                      'have no motif class')
     facts.update({'bin_size': int(size), 'chroms': chroms, 'n_sites_input': n_input, 'n_sites': int(len(sites)),
-                  'n_pairs_in_range': int(n_all), 'n_pairs': int(n), 'motif_class': p['motif_class'],
+                  'n_pairs': int(n),
                   'domain_relation': p['domain_relation'], 'second_set': bool(partners_path),
                   'pairing': {'min_distance': min_d, 'max_distance': max_d,
                               'distance': 'site midpoints, closed interval (coolpup.py pairwise mode)'},
@@ -771,8 +846,8 @@ def main():
                          'fewer libraries than the others (a change set against the replicate spread of another '
                          'sample set is not the same comparison)')
     chroms = chroms_of(clr, p['chroms'])
-    flank, cw = int(p['flank']), int(p['center_window'])
-    check_window(flank, size, cw)
+    cw, top_choices = int(p['center_window']), {}
+    flank = flank_of(p['flank'], size, cw, top_choices)
     min_d, max_d = int(p['min_distance']), int(p['max_distance'])
     if min_d > max_d:
         raise ValueError('min_distance must not exceed max_distance')
@@ -781,7 +856,7 @@ def main():
     genome = job['inputs'].get('genome')
     if p.get('strand_column') and genome:
         raise ValueError('give strand_column or genome, not both: the strands come from the table or from the scan')
-    if p['motif_class'] != 'all' and not (p.get('strand_column') or genome):
+    if p['motif_class'] not in ('all', 'auto') and not (p.get('strand_column') or genome):
         raise ValueError('motif_class needs the motif strand of each site: give genome= (the assembly .2bit, or a FASTA '
                          'with its .fai) to scan the sites for the motif, or strand_column=')
     if p['domain_relation'] not in ('any', 'within', 'across'):
@@ -790,41 +865,38 @@ def main():
     if bool(site_sets) == bool(sites_path):
         raise ValueError('give sites (one site table) or site_sets (named site tables combined by site_sets_combine), '
                          'one of them')
-    how = p.get('site_sets_combine') or 'auto'
+    how = p.get('site_sets_combine') or 'shared'
     if how not in COMBINE:
         raise ValueError(f'site_sets_combine is one of {COMBINE}, got {how!r}')
     main_set = p.get('main_set')
     main_set = None if main_set in (None, '') else str(main_set)
-    auto = how == 'auto'
-    if auto:                # the shared sites only (cost); a main set with the shared sites beside it
-        how = 'sets_and_shared' if main_set is not None else 'shared'
-    if how == 'sets_and_shared' and isinstance(site_sets, dict) and len(site_sets) == 1 and main_set is None:
-        how = 'shared'          # one set: the shared sites are its own (merged), as shared reads it
-    if main_set is not None and not (site_sets and how in ('sets_and_shared', 'each')):
-        raise ValueError('main_set names one of the site_sets read set by set (site_sets_combine sets_and_shared or '
-                         'each): the set whose readings are the main row')
+    if main_set is not None and not site_sets:
+        raise ValueError('main_set names one of the site_sets: the set read as the main row with the shared sites '
+                         'beside it')
+    if main_set is not None and how != 'shared':
+        raise ValueError(f'main_set reads that set as the main row and the shared sites beside it '
+                         f'(site_sets_combine shared, the default); with {how} no set is the main one')
     ctx = dict(job=job, p=p, maps=maps, size=size, clr=clr, chroms=chroms, flank=flank, cw=cw, min_d=min_d,
                max_d=max_d, genome=genome, timer=timer)
-    if site_sets and how in ('sets_and_shared', 'each'):
-        if not isinstance(site_sets, dict) or len(site_sets) < 2:
-            raise ValueError(f'site_sets_combine {how} reads two or more named site sets {{name: path}} set by set '
-                             '(e.g. one peak set per condition, or the sites of track_peaks at its cutoffs); one set: '
-                             'give sites')
+    multi = isinstance(site_sets, dict) and len(site_sets) > 1
+    if main_set is not None and isinstance(site_sets, dict) and main_set not in map(str, site_sets):
+        raise ValueError(f'main_set {main_set!r} is none of the site sets: {", ".join(map(str, site_sets))}')
+    if site_sets and (p.get('strand_column') or p.get('top_n') is not None):
+        raise ValueError('site_sets are read with the shared set made of their intervals: strand_column and top_n read '
+                         'one site table; give genome= for the motif strands, or each set in its own call as sites=')
+    if site_sets and multi and (how == 'each' or main_set is not None):
         if job['inputs'].get('partners'):
-            raise ValueError(f'site_sets_combine {how} reads each set\'s own pairs; with partners give one set as sites')
+            raise ValueError('sets read set by set are each read on their own pairs; with partners give one set as '
+                             'sites')
         names = [str(k) for k in site_sets]
-        if how == 'sets_and_shared' and SHARED in names:
+        if SHARED in names:
             raise ValueError(f'a site set is named {SHARED!r}, the name of the sites present in every set read beside '
                              'them: rename it')
-        if how == 'sets_and_shared' and (p.get('strand_column') or p.get('top_n') is not None):
-            raise ValueError('the shared set is made of the sets\' intervals: strand_column and top_n read one site '
-                             'table; give genome= for the motif strands, or site_sets_combine each')
-        if main_set is not None and main_set not in names:
-            raise ValueError(f'main_set {main_set!r} is none of the site sets: {", ".join(names)}')
-        read_names = (names if how == 'each' or main_set is None else [main_set]) + \
-            ([SHARED] if how == 'sets_and_shared' else [])
-        lead = main_set or (SHARED if how == 'sets_and_shared' else names[0])
-        role = {nm: 'main' if nm == lead else SHARED if nm == SHARED else 'set' for nm in read_names}
+        # each: every set and the shared one, no set the main one (the shared set holds the call's tables: it does not
+        # hang on the order of the names); main_set: that set as the main row, the shared one beside it
+        read_names = ([main_set] if main_set else names) + [SHARED]
+        lead = main_set or SHARED
+        role = {nm: 'main' if nm == main_set else SHARED if nm == SHARED else 'set' for nm in read_names}
         read, by_set, rank_sets = {}, [], []
         for name in read_names:
             d = out if name == lead else out / 'sets' / name
@@ -857,42 +929,47 @@ def main():
                 else sets_reading(pd.concat(by_set, ignore_index=True), read_names, controls, lead))
         # the main set's own rank line is in the line of every set
         facts['on_these_data'] = [line] + [x for x in read[lead][3] if x and ' at neighbour ranks ' not in x]
-        facts['site_sets'] = {'combine': how, 'main': lead, 'main_set': main_set, 'roles': role,
-                              'sets': {k: int(v[1]['n_sites']) for k, v in read.items()},
-                              'pairs': {k: int(v[1]['n_pairs']) for k, v in read.items()},
-                              'files': f'the main set ({lead}) in the tables of the call; every other set\'s tables in '
+        # each set's own counts (the top-level facts are the lead set's: its tables)
+        keys = ('n_sites', 'n_pairs_in_range', 'n_pairs', 'motif_class', 'sites_oriented', 'pairs_by_motif_class')
+        facts['site_sets'] = {'combine': 'main_set' if main_set else how, 'main': lead, 'main_set': main_set,
+                              'roles': role,
+                              'by_set': {k: {x: v[1][x] for x in keys if x in v[1]} for k, v in read.items()},
+                              'files': f'the tables of the call are of {lead}; every other set\'s tables in '
                                        'sets/<name>/; every set\'s summary in by_site_set.tsv'}
-        counts = ', '.join(f'{k} {v:,}' for k, v in facts['site_sets']['sets'].items())
-        pairs_n = ', '.join(f'{k} {v:,}' for k, v in facts['site_sets']['pairs'].items())
-        why = ('main_set' if main_set else
-               'no main set: the shared sites (present in every set) hold the tables, every set beside them'
-               if how == 'sets_and_shared' else 'the first set')
-        notes.insert(0, f'site_sets {how}: {counts} sites, {pairs_n} pairs, each set read on its own pairs'
-                        + (' (shared: the sites present in every set, half of either site overlapped in each other set)'
-                           if how == 'sets_and_shared' else '')
-                        + f'; the tables are of {lead} ({why}), the others beside it in by_site_set.tsv'
+        if p['motif_class'] == 'auto':
+            top_choices.setdefault('choices', {})['motif_class'] = motif_choice(
+                {k: v[1] for k, v in read.items()}, min_d, max_d)
+        counts = ', '.join(f'{k} {v["n_sites"]:,}' for k, v in facts['site_sets']['by_set'].items())
+        pairs_n = ', '.join(f'{k} {v["n_pairs"]:,}' for k, v in facts['site_sets']['by_set'].items())
+        why = ('main_set' if main_set else 'no main set: the shared sites (present in every set) hold the tables')
+        notes.insert(0, f'site_sets {facts["site_sets"]["combine"]}: {counts} sites, {pairs_n} pairs read, each set on '
+                        'its own pairs (shared: the sites present in every set, half of either site overlapped in each '
+                        f'other set); the tables are of {lead} ({why}), the others beside it in by_site_set.tsv'
                         + (' and by_site_set_rank.tsv' if rank_sets else ''))
         facts['seconds'] = timer.seconds()
     else:
-        if site_sets:
-            if p.get('strand_column') or p.get('top_n') is not None:
-                raise ValueError('site_sets are combined to their intervals: strand_column and top_n read one site '
-                                 'table; give genome= for the motif strands, or site_sets_combine each')
-            raw, combined = combined_sites(site_sets, how)
-            sites, n_input, renamed = load_sites(None, clr, chroms, p, 'site set', raw=raw)
-        else:
-            sites, n_input, renamed = load_sites(sites_path, clr, chroms, p, 'site set')
         notes, facts = [], {}
         if site_sets:
+            raw, combined = combined_sites(site_sets, 'any' if how == 'any' else 'shared')
+            sites, n_input, renamed = load_sites(None, clr, chroms, p, 'site set', raw=raw)
             facts['site_sets'] = combined
-            if auto and isinstance(site_sets, dict) and len(site_sets) > 1:
-                facts['choices'] = {'site_sets_combine': set_pairs_choice(site_sets, clr, chroms, p, min_d, max_d)}
             notes.append(f'site_sets: {", ".join(f"{k} {v:,}" for k, v in combined["sets"].items())} sites; '
                          f'{combined["combine"]}: {combined["n_sites"]:,} sites'
                          + (' present in every set (half of either site overlapped in each other set)'
-                            if combined['combine'] == 'shared' and len(combined['sets']) > 1 else
-                            ' of any set, merged' if len(combined['sets']) > 1 else ''))
+                            if combined['combine'] == 'shared' and multi else
+                            ' of any set, merged' if multi else ''))
+            if multi:
+                partners = (load_sites(job['inputs']['partners'], clr, chroms, p, 'partner site set')[0]
+                            if job['inputs'].get('partners') else None)
+                combined['pairs_by_set'], line = set_pairs(site_sets, partners, clr, chroms, p, min_d, max_d)
+                notes.append(line)
+        else:
+            sites, n_input, renamed = load_sites(sites_path, clr, chroms, p, 'site set')
         tables, facts, notes, _ = one_set(ctx, sites, n_input, renamed, out, notes, facts)
+        if p['motif_class'] == 'auto':
+            top_choices.setdefault('choices', {})['motif_class'] = motif_choice({'': facts}, min_d, max_d)
+    if top_choices:
+        facts.setdefault('choices', {}).update(top_choices['choices'])
     write_result(job, tables=tables, facts=facts, notes=notes)
 
 

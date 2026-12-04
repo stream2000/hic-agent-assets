@@ -7,18 +7,21 @@ Functions:
                     (1 = adjacent sites, 2 = one site between them, ...)
 - `cross_pairs_of`  one site of each of two sets, the same distance rule, the upstream site as anchor 1, each pair
                     once, a site in both sets never paired with itself (coolpup.py's bedpe of the A x B combinations)
+- `count_pairs`     the number of pairs pairs_of (or cross_pairs_of with partners) gives, by motif class when the sites
+                    carry strands, counted on the sorted midpoints by binary search without building the pairs
 - `motif_class`     the orientation class of a pair from its two sites' motif strands (Rao 2014; the labels of
                     anchor_motif_orientation): convergent (+ then -), divergent (- then +), tandem_forward
                     (+ +), tandem_reverse (- -)
 - `domain_relation` within (both site midpoints inside one domain), across, or none (a midpoint in no domain)
 - `boundary_domains` the domains of a boundary table, boundary bin through boundary bin
-- `motif_strands`   each site's motif strand read from the genome, as anchor_motif_orientation reads an anchor's with
-                    the site set as its own peaks (the FIMO port of _motifs.py)"""
+- `motif_strands`   each site's motif strand read from the genome: the strand of the motif sites in the site itself
+                    (the FIMO port of _motifs.py)"""
 import numpy as np
 import pandas as pd
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
-CLASSES = ('all', 'convergent', 'divergent', 'tandem', 'tandem_forward', 'tandem_reverse')
+CLASSES = ('auto', 'all', 'convergent', 'divergent', 'tandem', 'tandem_forward', 'tandem_reverse')
+ORIENTED = ('convergent', 'divergent', 'tandem_forward', 'tandem_reverse')
 
 
 def pairs_of(sites, min_distance, max_distance, max_rank=None):
@@ -73,6 +76,59 @@ def cross_pairs_of(sites, partners, min_distance, max_distance):
     cols = BEDPE + (['strand1', 'strand2'] if extra else [])
     frame = pd.concat(out, ignore_index=True) if out else pd.DataFrame(columns=cols)
     return frame.drop_duplicates(BEDPE).sort_values(['chrom1', 'start1', 'end1', 'start2', 'end2']).reset_index(drop=True)
+
+
+def _mids(frame):
+    return ((frame.start.to_numpy(np.int64) + frame.end.to_numpy(np.int64)) // 2)
+
+
+def count_pairs(sites, min_distance, max_distance, partners=None):
+    """{'all': n, and with a strand column on the sites (and the partners) each class of ORIENTED and 'no strand'}: the
+    pairs pairs_of(sites, min, max) gives (or cross_pairs_of(sites, partners, min, max)), counted per chromosome on the
+    sorted midpoints by binary search, without building the pairs. Cross pairs: every site of `sites` against every
+    partner whose midpoint is min..max away, the upstream one first, less a site paired with itself and less the second
+    copy of a pair of two sites present in both sets (the rows cross_pairs_of drops as duplicates)."""
+    if partners is not None:
+        return _count_cross(sites, partners, min_distance, max_distance)
+    oriented = 'strand' in sites.columns
+    out = dict.fromkeys(('all',) + (ORIENTED if oriented else ()), 0)
+    for _, g in sites.groupby('chrom', sort=False):
+        order = np.lexsort((g.end.to_numpy(), g.start.to_numpy(), _mids(g)))
+        mids = _mids(g)[order]
+        idx = np.arange(len(mids))
+        lo = np.maximum(np.searchsorted(mids, mids + min_distance, side='left'), idx + 1)
+        hi = np.maximum(np.searchsorted(mids, mids + max_distance, side='right'), lo)
+        out['all'] += int((hi - lo).sum())
+        if oriented:
+            s = g.strand.astype(str).to_numpy()[order]
+            for cls, (a, b) in zip(ORIENTED, (('+', '-'), ('-', '+'), ('+', '+'), ('-', '-'))):
+                upto = np.concatenate([[0], np.cumsum(s == b)])           # downstream sites on strand b before k
+                out[cls] += int((upto[hi] - upto[lo])[s == a].sum())
+    if oriented:
+        out['no strand'] = out['all'] - sum(out[c] for c in ORIENTED)
+    return out
+
+
+def _count_cross(sites, partners, min_distance, max_distance):
+    total = 0
+    for chrom, a in sites.groupby('chrom', sort=False):
+        b = partners.loc[partners.chrom == chrom]
+        if not len(b):
+            continue
+        am, bm = _mids(a), np.sort(_mids(b))
+        lo, hi = np.searchsorted(bm, am + min_distance, side='left'), np.searchsorted(bm, am + max_distance, side='right')
+        n = (hi - lo).sum()
+        lo, hi = np.searchsorted(bm, am - max_distance, side='left'), np.searchsorted(bm, am - min_distance, side='right')
+        n += (hi - lo).sum()
+        if min_distance == 0:      # d = 0 counted on both sides
+            n -= (np.searchsorted(bm, am, side='right') - np.searchsorted(bm, am, side='left')).sum()
+        both = a.merge(b[['chrom', 'start', 'end']].drop_duplicates(), on=['chrom', 'start', 'end'])
+        if min_distance == 0:      # a site in both sets with itself
+            n -= len(both)
+        # two sites both in both sets give one row twice (a x b and b x a), unless their midpoints tie (two rows,
+        # the site of `sites` first in each)
+        total += int(n) - count_pairs(both[['chrom', 'start', 'end']], max(min_distance, 1), max_distance)['all']
+    return {'all': total}
 
 
 def motif_class(strand1, strand2):
@@ -135,31 +191,22 @@ def boundary_domains(boundaries, size):
     return pd.DataFrame(rows, columns=['chrom', 'start', 'end'])
 
 
-def motif_strands(sites, genome, motif_path, threshold, flank_bins):
+def motif_strands(sites, genome, motif_path, threshold):
     """The motif strand of each site ('+', '-', or '' when it has no motif site or sites on both strands) and facts.
 
-    A site's strand is read as anchor_motif_orientation reads an anchor's, with the site set as the peaks, on
-    the sites themselves (anchor_motif_orientation with peaks = the sites, combine of one set,
-    peak_rule any, rule unanimous):
     1. FIMO 5.5.1 (_motifs.Fimo, the checked port) on the sites widened by the motif width - 1, clipped and merged,
-       p < threshold, both strands; a motif site belongs to every site it overlaps;
-    2. each site widened by flank_bins x its own width on both sides takes the motif sites of every site it overlaps;
-    3. unanimous: all those motif sites on '+' -> '+', all on '-' -> '-', else ''."""
-    import bioframe
-    from _motifs import COORDS, FIMO_TOOL, orientation, scan_peaks, sites_in, widened
+       p < threshold, both strands; a motif site belongs to every site it overlaps by a base or more (the motif found
+       in the peak: Bonev et al. 2017, FIMO in the peaks; motif sites in neighbouring peaks are theirs);
+    2. unanimous: all the site's motif sites on '+' -> '+', all on '-' -> '-', else ''."""
+    from _motifs import COORDS, FIMO_TOOL, orientation, scan_peaks, sites_in
     found, scanned, mapping = scan_peaks(sites, genome, motif_path, threshold, missing='raise', what='sites')
     peaks = sites[COORDS].assign(chrom=sites.chrom.astype(str).map(mapping)).reset_index(drop=True)
-    of_site = sites_in(peaks, found)
-    near = bioframe.overlap(widened(peaks, flank_bins), peaks, how='inner', return_index=True, return_input=False)
-    motifs = {}
-    for a, b in zip(near['index'], near['index_']):
-        motifs.setdefault(int(a), set()).update(of_site.get(int(b), ()))
+    motifs = sites_in(peaks, found)
     strand, score = found.strand.to_numpy(), found.score.to_numpy(float)
     out = np.array([{'+': '+', '-': '-'}.get(orientation(motifs.get(i, set()), 'unanimous', strand, score), '')
                     for i in range(len(peaks))], dtype=object)
     facts = {'motif': scanned['motif'], 'motif_alt': scanned['motif_alt'], 'motif_file': scanned['motif_file'],
-             'p_threshold': threshold,
-             'flank_bins': int(flank_bins), 'rule': 'unanimous', 'n_motif_sites': int(len(found)),
+             'p_threshold': threshold, 'rule': 'unanimous', 'n_motif_sites': int(len(found)),
              'n_sites_plus': int((out == '+').sum()), 'n_sites_minus': int((out == '-').sum()),
              'n_sites_unoriented': int((out == '').sum()),
              'tool': FIMO_TOOL}

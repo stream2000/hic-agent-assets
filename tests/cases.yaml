@@ -1754,6 +1754,17 @@
   params: {resolution: 1000, chroms: all, ignore_diags: 2}
   inputs: {map: '@data/region_pairs/cisonly.cool::/', pairs: '@data/region_pairs/pairs.bedpe'}
   reference: references/check_region_pairs.py
+- id: region_pairs/scope-forced
+  measure: region_pair_contacts
+  params: {resolution: 1000, chroms: all, ignore_diags: 2, balance_scope: cis-only}
+  inputs: {map: '@data/region_pairs/cisonly.cool::/', pairs: '@data/region_pairs/pairs.bedpe'}
+  reference: references/check_region_pairs.py
+- id: region_pairs/scope-refused
+  measure: region_pair_contacts
+  params: {resolution: 1000, chroms: all, ignore_diags: 2, balance_scope: cis-only}
+  inputs: {map: '@data/region_pairs/map.cool::/', pairs: '@data/region_pairs/pairs.bedpe'}
+  raises: ValueError
+  reference: references/check_region_pairs.py
 - id: region_pairs/wide
   measure: region_pair_contacts
   params: {resolution: 1000, chroms: all, ignore_diags: 2, ends_bp: 10000}
@@ -1798,7 +1809,7 @@
     - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
     site_sets: {one: '@data/site_pair_sets/one.bed', two: '@data/site_pair_sets/two.bed'}
   reference: references/check_site_pair_sets.py
-- id: site_pair_sets/auto
+- id: site_pair_sets/default
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
     distance_classes: 0}
@@ -1838,7 +1849,6 @@
     - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
     - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
     site_sets: {one: '@data/site_pair_sets/one.bed'}
-  raises: ValueError
   reference: references/check_site_pair_sets.py
 - id: site_pair_sets/each-r
   measure: site_pair_contacts
@@ -1853,7 +1863,7 @@
 - id: site_pair_sets/fa
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
-    distance_classes: 0, site_sets_combine: shared, neighbour_ranks: 3}
+    distance_classes: 0, site_sets_combine: shared, neighbour_ranks: 3, motif_class: all}
   inputs:
     maps:
     - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
@@ -1865,7 +1875,7 @@
 - id: site_pair_sets/fd
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
-    distance_classes: 2, site_sets_combine: shared}
+    distance_classes: 2, site_sets_combine: shared, motif_class: all}
   inputs:
     maps:
     - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
@@ -1876,7 +1886,7 @@
 - id: site_pair_sets/fr
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
-    distance_classes: 2, site_sets_combine: shared, neighbour_ranks: 3}
+    distance_classes: 2, site_sets_combine: shared, neighbour_ranks: 3, motif_class: all}
   inputs:
     maps:
     - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
@@ -1894,15 +1904,36 @@
     - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
     site_sets: {half: '@data/site_pair_sets/half.bed', one: '@data/site_pair_sets/one.bed'}
   reference: references/check_site_pair_sets.py
-- id: site_pair_sets/no-main
+- id: site_pair_sets/orient-auto
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
-    distance_classes: 0, site_sets_combine: sets_and_shared}
+    distance_classes: 0}
   inputs:
     maps:
     - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
     - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
-    site_sets: {one: '@data/site_pair_sets/one.bed', half: '@data/site_pair_sets/half.bed'}
+    sites: '@data/site_pair_sets/narrow.bed'
+    genome: '@data/site_pair_sets/genome.2bit'
+  reference: references/check_site_pair_sets.py
+- id: site_pair_sets/orient-empty
+  measure: site_pair_contacts
+  params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
+    distance_classes: 0, strand_column: strand}
+  inputs:
+    maps:
+    - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
+    - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
+    sites: '@data/site_pair_sets/plus.tsv'
+  reference: references/check_site_pair_sets.py
+- id: site_pair_sets/orient-none
+  measure: site_pair_contacts
+  params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
+    distance_classes: 0}
+  inputs:
+    maps:
+    - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
+    - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
+    sites: '@data/site_pair_sets/two.bed'
   reference: references/check_site_pair_sets.py
 - id: site_pair_sets/refused
   measure: site_pair_contacts
@@ -1919,7 +1950,7 @@
 - id: site_pair_sets/tb
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
-    distance_classes: 0, site_sets_combine: shared, neighbour_ranks: 3}
+    distance_classes: 0, site_sets_combine: shared, neighbour_ranks: 3, motif_class: all}
   inputs:
     maps:
     - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
