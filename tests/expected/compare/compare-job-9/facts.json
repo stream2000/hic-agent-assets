@@ -1,0 +1,38 @@
+{
+ "conditions": [
+  "ko"
+ ],
+ "effect_kind": "log2_ratio",
+ "family": "the primary tests of this call (BH)",
+ "paired": {
+  "ko vs wt": {
+   "change": 0.018132977128830628,
+   "chromosomes": 7,
+   "field": null,
+   "higher": 20,
+   "interval": [
+    0.006204023459024016,
+    0.03006193079863724,
+    7
+   ],
+   "interval_kind": "delete-one-chromosome jackknife",
+   "left_out": [
+    0.015114153995409144,
+    0.021151527976165794
+   ],
+   "lower": 0,
+   "mean": 0.015381808832860036,
+   "median": 0.015702862086874568,
+   "n": 21,
+   "pair_by": "chrom1, chrom2",
+   "strata": {}
+  }
+ },
+ "reference": "wt",
+ "seconds": 0.04,
+ "units": {
+  "ko": 1,
+  "wt": 1
+ },
+ "within": null
+}

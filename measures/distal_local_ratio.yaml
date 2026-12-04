@@ -44,6 +44,7 @@ readings:
     - {column: median_dlr_without_near, answers: 'the DLR with local from near_distance (15 kb by default, Heinz et al. 2018 Methods): the near-diagonal band, mostly ligation products at fine bins, counts neither as local nor distal; near_share is the band''s share of each library; where the two DLRs move otherwise, report both', differs_by: 'whether contacts under near_distance count as local (self_distance against near_distance)'}
     - {column: pooled_icf_without_near, of: pooled_icf, answers: 'the ICF with the band under near_distance left out of the denominator (Heinz et al. 2018): a library with more near-diagonal ligation products reads a lower ICF by that band alone; where the two ICFs move otherwise, report both', differs_by: 'whether contacts under near_distance count as local (self_distance against near_distance)'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.5}
+balanced_trans: ['weight != NONE']   # the ICF counts trans partners; balanced only with a weight (HOMER default: raw)
 parameters:
   resolution: {default: nearest, nearest: {target: 5000}, type: int, level: question, source: 'HOMER analyzeHiC -res has no Hi-C-scale default (10 Mb); Heinz et al. 2018 and Wang et al. 2022 computed DLR and ICF at 5 kb. The layer nearest 5 kb; coarser layers for shallow maps (map_depth)'}
   chroms: {default: all_nuclear, level: question, source: 'as open_chromatin_index: trans partners are every other nuclear chromosome; Y and the mitochondrion are left out'}

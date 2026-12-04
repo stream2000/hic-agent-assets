@@ -42,6 +42,7 @@ problems:
     means: 'the odd-chromosome and even-chromosome fits are separate models, and these joint classes pair an odd class with an even class that are not each other''s best match by contacts (matching.tsv), so their membership and profiles depend on the fit; another k or another way of clustering the same profiles (k-means, SLICE) can draw them differently.'
     action: 'matching.tsv gives each joint class and whether its odd and even classes are each other''s best match; give each class''s marks with that and say which classes are unpaired (another n_states is another call, read by its mutual_best_pairs)'
 cost: {cores: 16, minutes_per_sample_100kb: 15}
+balanced_trans: ['weight != NONE']   # the HMM reads balanced trans contact profiles
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'Rao et al. 2014 Extended Experimental Procedures V.a.2 (100 kb)'}
   chroms: {default: autosomes, choices: [autosomes], level: locked, source: 'Rao 2014 V.a.2: odd and even autosomes (X is left out)'}

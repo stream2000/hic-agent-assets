@@ -1,0 +1,64 @@
+{
+ "conditions": [
+  "ko"
+ ],
+ "effect_kind": "difference",
+ "family": "the primary tests of this call (BH)",
+ "paired": {
+  "ko vs wt": {
+   "change": 0.023333333333333334,
+   "field": "batch",
+   "higher": 5,
+   "interval": [
+    0.009999999999999995,
+    0.030000000000000002,
+    6
+   ],
+   "interval_kind": "chrom draws",
+   "lower": 1,
+   "mean": 0.02333333333333333,
+   "median": 0.03,
+   "n": 6,
+   "pair_by": "chrom",
+   "strata": {
+    "E1": {
+     "higher": 5,
+     "lower": 1,
+     "mean": 0.023333333333333334,
+     "median": 0.03,
+     "n": 6
+    },
+    "E2": {
+     "higher": 5,
+     "lower": 1,
+     "mean": 0.02333333333333333,
+     "median": 0.03,
+     "n": 6
+    }
+   }
+  }
+ },
+ "reference": "wt",
+ "seconds": 0.05,
+ "units": {
+  "ko": 1,
+  "wt": 1
+ },
+ "within": null,
+ "yardstick": {
+  "ko vs wt": {
+   "effects": {
+    "E1": 0.023333333333333345,
+    "E2": 0.02333333333333329
+   },
+   "field": "batch",
+   "larger": 2,
+   "of": 2,
+   "reference": {
+    "E1": 0.135,
+    "E2": 0.15500000000000003
+   },
+   "spread": 0.020000000000000018
+  }
+ }
+}
