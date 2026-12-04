@@ -1,0 +1,8 @@
+{
+ "checked": false,
+ "recovered": false,
+ "resolution": 1000,
+ "weight": "juicer_kr_mult",
+ "weight_scope": null,
+ "why": "not an ICE weight column; read as stored"
+}

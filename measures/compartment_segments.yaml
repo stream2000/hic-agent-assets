@@ -56,4 +56,4 @@ sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (A/B compartments from the eigenvector)
   - Dalcher et al. 2020 (five-part segment definition, PMC7705451)
   - Ramirez F. et al. 2016, Nucleic Acids Res 44:W160-W165 (deepTools computeMatrix scale-regions, read by site_track_profile)
-reference: 'compared with a direct pandas run-length segmentation of the same track (runs bounded by the other class on both sides, length at least min_bins): segment counts and bounds identical (checks/check_compartment_segments.py)'
+reference: 'compared with a direct pandas run-length segmentation of the same track (runs bounded by the other class on both sides, length at least min_bins): segment counts and bounds identical (tests/references/check_compartment_segments.py; the rows compartment_segments/* of tests/cases.yaml)'

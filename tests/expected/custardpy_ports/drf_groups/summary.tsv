@@ -1,0 +1,3 @@
+sample	condition	role	group	n_segments	reference_sample	n_evaluable_bins	mean_drf	mean_abs_drf	sd_drf
+S	t	treated	t	24	R	245	0.010380246290904399	0.080821858696596485	0.09547117075642654
+S2	t2	treated	t2	9	R	274	-0.0031867296526364381	0.072754979539026154	0.090458752907687345

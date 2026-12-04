@@ -1,0 +1,7 @@
+{
+ "definition": "raw contacts of the bound layer (total = cooler info sum; cis = pixels of the chromosome blocks); map resolution: Rao et al. 2014, >= min_contacts read ends in >= min_fraction of the bins (mitochondria left out), searched over the stored bin sizes coarse to fine",
+ "layers_stored": [
+  10000
+ ],
+ "seconds": 0.05
+}

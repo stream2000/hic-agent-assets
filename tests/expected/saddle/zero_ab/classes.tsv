@@ -1,0 +1,4 @@
+region	low_bp	high_bp	AA_sum	AA_count	AA_mean	BB_sum	BB_count	BB_mean	AB_sum	AB_count	AB_mean	strength_product	AA_over_AB	BB_over_AB	strength
+chr1	0	-1	264	264	1	60	60	1	0	120	0				
+chr2	0	-1	264	264	1	60	60	1	120	120	1	1	1	1	1
+genome	0	-1	528	528	1	120	120	1	120	240	0.5	4	2	2	2

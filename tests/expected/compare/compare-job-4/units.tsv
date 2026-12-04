@@ -1,0 +1,7 @@
+condition	unit	value	stratum	samples	unit_basis
+0	b1_0	1	b1	b1_0	library (no unit registered)
+0	b2_0	2	b2	b2_0	library (no unit registered)
+0	b3_0	1.5	b3	b3_0	library (no unit registered)
+30	b1_30	0.4	b1	b1_30	library (no unit registered)
+30	b2_30	1.1	b2	b2_30	library (no unit registered)
+30	b3_30	1.2	b3	b3_30	library (no unit registered)

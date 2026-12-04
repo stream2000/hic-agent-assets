@@ -1,0 +1,257 @@
+"""Run one row of cases.yaml in this image and compare its outputs with the archived ones (tests/expected/<id>/).
+
+    python replay.py <tests dir> <row id> <work dir> [--record]
+
+The row's data files are copied into the work dir first (a recipe may write beside its input). --record writes the
+outputs as the row's expected files instead of comparing: run it once when a row is added or a recipe's numbers change
+on purpose, after the outputs were compared with the standard tool (references/). Exit 0 when they match; otherwise the
+differences are printed and the exit code is 1.
+
+Comparison: every expected table column must be there (new columns are allowed), with the same rows in the same order;
+numbers within rtol/atol (row `tol`, default rtol 1e-6, atol 1e-9; NaN equals NaN); a text value with a space in it is
+prose and only its being empty or not is compared; other text exactly. Facts: the same rules, recursively; keys with
+prose by nature (on_these_data, notes) and run-specific ones (seconds, paths) are left out. A cooler output is compared
+as its bin table and its pixel table. A row with `raises` expects the recipe to stop with that exception type."""
+import json
+import math
+import runpy
+import shutil
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import pandas as pd
+import yaml
+
+SKIP_FACTS = {'seconds', 'on_these_data', 'notes'}
+TOL = {'rtol': 1e-6, 'atol': 1e-9}
+COMPANIONS = ('.fai', '.gzi', '.tbi', '.csi')
+
+
+def load_row(tests, row_id):
+    rows = [r for r in yaml.safe_load((tests / 'cases.yaml').read_text()) if r['id'] == row_id]
+    if len(rows) != 1:
+        raise SystemExit(f'{row_id}: {len(rows)} rows with this id in cases.yaml')
+    return rows[0]
+
+
+def params_of(assets, row):
+    if row.get('exact_params') or not row.get('measure'):
+        return row.get('params') or {}
+    spec = yaml.safe_load((assets / 'measures' / f"{row['measure']}.yaml").read_text())
+    return {**{k: v.get('default') for k, v in (spec.get('parameters') or {}).items()}, **(row.get('params') or {})}
+
+
+def recipe_of(assets, row):
+    if row.get('recipe'):
+        return row['recipe']
+    return yaml.safe_load((assets / 'measures' / f"{row['measure']}.yaml").read_text())['recipe']
+
+
+def place(value, tests, assets, work):
+    """@data/<path> -> a copy in the work dir; @set/<path> -> the asset set's file; @missing/<name> -> a path that does
+    not exist; anything else as given."""
+    if isinstance(value, dict):
+        return {k: place(v, tests, assets, work) for k, v in value.items()}
+    if isinstance(value, list):
+        return [place(v, tests, assets, work) for v in value]
+    if isinstance(value, str) and value.startswith('@missing/'):
+        return str(work / 'missing' / value[9:])
+    if isinstance(value, str) and value.startswith(('@data/', '@set/')):
+        file, sep, inner = value.partition('::')
+        if file.startswith('@set/'):
+            return str(assets / file[5:]) + sep + inner
+        source, target = tests / 'data' / file[6:], work / 'data' / file[6:]
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            (shutil.copytree if source.is_dir() else shutil.copy2)(source, target)
+            for index in COMPANIONS:           # a FASTA's or a table's index beside it
+                if Path(f'{source}{index}').is_file():
+                    shutil.copy2(f'{source}{index}', f'{target}{index}')
+        return str(target) + sep + inner
+    return value
+
+
+def run(tests, assets, row, work):
+    """(result or None, exception or None)."""
+    recipes = assets / 'recipes'
+    sys.path.insert(0, str(recipes))
+    out = work / 'out'
+    (work / 'tmp').mkdir(parents=True, exist_ok=True)
+    job = {'inputs': place(row.get('inputs') or {}, tests, assets, work),
+           'params': place(params_of(assets, row), tests, assets, work),
+           'references': place(row.get('references') or {}, tests, assets, work),
+           'tmp': str(work / 'tmp'), 'out_dir': str(out), 'result': str(work / 'result.json'),
+           'nproc': row.get('nproc', 1)}
+    (work / 'job.json').write_text(json.dumps(job))
+    recipe = recipes / recipe_of(assets, row)
+    try:
+        with patch.object(sys, 'argv', [str(recipe), str(work / 'job.json')]):
+            runpy.run_path(str(recipe), run_name='__main__')
+    except Exception as error:      # a refusal is a result too
+        return None, error
+    return json.loads((work / 'result.json').read_text()), None
+
+
+def outputs(result, work):
+    """{file name: DataFrame or facts}: the tables and files of a result as they are archived."""
+    import cooler
+    got = {}
+    for kind in ('tables', 'files'):
+        for key, value in (result.get(kind) or {}).items():
+            src = Path(str(value).partition('::')[0])
+            if src.suffix in ('.cool', '.mcool'):
+                clr = cooler.Cooler(str(value) if '::' in str(value) else str(src))
+                got[f'{key}.bins.tsv'] = clr.bins()[:]
+                got[f'{key}.pixels.tsv'] = clr.pixels()[:]
+            elif src.suffix in ('.tsv', '.bed', '.bedpe', '.txt'):
+                got[f'{key}{src.suffix}'] = read_table(src)
+            elif src.suffix == '.csv':
+                got[f'{key}.csv'] = pd.read_csv(src)
+            elif src.suffix == '.parquet':
+                got[f'{key}.tsv'] = pd.read_parquet(src)
+            elif src.suffix == '.json':
+                got[f'{key}.json'] = json.loads(src.read_text())
+            else:
+                got[f'{key}.exists'] = src.exists()
+    root = str(work.resolve())
+    got['facts.json'] = json.loads(json.dumps(result.get('facts') or {}, default=str).replace(root, '<root>'))
+    return got
+
+
+def read_table(path):
+    """A table as text gives it; an empty file is an empty table."""
+    try:
+        return pd.read_csv(path, sep=',' if str(path).endswith('.csv') else '\t')
+    except pd.errors.EmptyDataError:
+        return pd.DataFrame()
+
+
+def write(got, expected):
+    if expected.exists():
+        shutil.rmtree(expected)
+    expected.mkdir(parents=True)
+    for name, value in got.items():
+        if isinstance(value, pd.DataFrame):
+            value.to_csv(expected / name, sep='\t', index=False, float_format='%.10g')
+        else:
+            (expected / name).write_text(json.dumps(value, indent=1, sort_keys=True, default=str) + '\n')
+
+
+def prose(value):
+    return isinstance(value, str) and (' ' in value.strip() or '/' in value or '<root>' in value)
+
+
+def same_value(a, b, tol):
+    if isinstance(a, bool) or isinstance(b, bool) or a is None or b is None:
+        return a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        if math.isnan(a) or math.isnan(b):
+            return math.isnan(a) and math.isnan(b)
+        return abs(a - b) <= tol['atol'] + tol['rtol'] * abs(b)
+    if isinstance(a, str) and isinstance(b, str) and (prose(a) or prose(b)):
+        return bool(a.strip()) == bool(b.strip())
+    return a == b
+
+
+def compare_facts(got, want, tol, where='facts'):
+    if isinstance(want, dict):
+        if not isinstance(got, dict):
+            return [f'{where}: expected a mapping, got {got!r}'[:300]]
+        diffs = []
+        for key, value in want.items():
+            if key in SKIP_FACTS:
+                continue
+            if key not in got:
+                diffs.append(f'{where}.{key}: missing')
+            else:
+                diffs += compare_facts(got[key], value, tol, f'{where}.{key}')
+        return diffs
+    if isinstance(want, list):
+        if not isinstance(got, list) or len(got) != len(want):
+            return [f'{where}: expected {len(want)} items, got {got!r}'[:300]]
+        return [d for i, (g, w) in enumerate(zip(got, want)) for d in compare_facts(g, w, tol, f'{where}[{i}]')]
+    return [] if same_value(got, want, tol) else [f'{where}: expected {want!r}, got {got!r}'[:300]]
+
+
+def compare_table(got, want, tol, name):
+    import numpy as np
+    if len(got) != len(want):
+        return [f'{name}: {len(want)} rows expected, {len(got)} got']
+    diffs = []
+    for col in want.columns:
+        if col not in got.columns:
+            diffs.append(f'{name}: column {col} missing')
+            continue
+        a, b = got[col].reset_index(drop=True), want[col].reset_index(drop=True)
+        if pd.api.types.is_numeric_dtype(a) and pd.api.types.is_numeric_dtype(b):
+            ok = np.isclose(a.to_numpy(float), b.to_numpy(float), equal_nan=True, **tol)
+        else:
+            plain = lambda x: None if pd.isna(x) else x.item() if hasattr(x, 'item') else x
+            ok = np.array([same_value(plain(x), plain(y), tol) for x, y in zip(a, b)], dtype=bool)
+        if not ok.all():
+            i = int(np.flatnonzero(~ok)[0])
+            diffs.append(f'{name}: column {col}, {int((~ok).sum())} rows differ; first row {i}: expected {b[i]!r}, got {a[i]!r}')
+    return diffs
+
+
+def compare(got, expected, tol):
+    diffs = []
+    want_names = sorted(p.name for p in expected.iterdir()) if expected.is_dir() else []
+    for name in want_names:
+        if name not in got:
+            diffs.append(f'{name}: not written')
+            continue
+        path = expected / name
+        if name.endswith('.json'):
+            diffs += compare_facts(got[name], json.loads(path.read_text()), tol, name[:-5])
+        elif name.endswith('.exists'):
+            continue
+        else:
+            want = read_table(path)
+            have = got[name]
+            # the archived table went through text: read the output the same way
+            if isinstance(have, pd.DataFrame):
+                import io
+                buffer = io.StringIO()
+                have.to_csv(buffer, sep='\t', index=False, float_format='%.10g')
+                buffer.seek(0)
+                have = pd.read_csv(buffer, sep='\t') if buffer.getvalue().strip() else pd.DataFrame()
+            diffs += compare_table(have, want, tol, name)
+    return diffs
+
+
+def main():
+    tests, row_id, work = Path(sys.argv[1]).resolve(), sys.argv[2], Path(sys.argv[3]).resolve()
+    record = '--record' in sys.argv[4:]
+    assets = tests.parent
+    row = load_row(tests, row_id)
+    result, error = run(tests, assets, row, work)
+    expected = tests / 'expected' / row_id
+    if record:
+        if error is not None:
+            print(f'{row_id}: the recipe raised {type(error).__name__}: {error}; give the row raises: '
+                  f'{type(error).__name__} instead of expected files')
+            sys.exit(1)
+        write(outputs(result, work), expected)
+        print(f'{row_id}: recorded {expected}')
+        return
+    if 'raises' in row:
+        if error is None or type(error).__name__ != row['raises']:
+            print(f'{row_id}: expected the recipe to raise {row["raises"]}, got '
+                  + (f'{type(error).__name__}: {error}' if error else 'a result'))
+            sys.exit(1)
+        print(f'{row_id}: raised {row["raises"]} as expected')
+        return
+    if error is not None:
+        raise error
+    diffs = compare(outputs(result, work), expected, {**TOL, **(row.get('tol') or {})})
+    if diffs:
+        print(f'{row_id}: {len(diffs)} differences from {expected}')
+        print('\n'.join(diffs[:40]))
+        sys.exit(1)
+    print(f'{row_id}: matches {expected}')
+
+
+if __name__ == '__main__':
+    main()

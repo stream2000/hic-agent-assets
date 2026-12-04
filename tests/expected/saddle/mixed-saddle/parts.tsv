@@ -1,0 +1,4 @@
+strength	AA	BB	AB	BA	strength_product	AA_over_AB	BB_over_AB	classes	corner_bins	n_groups	part	chroms	regions_without_track	corner_pixels
+1.272412285	1.142443595	1.119822785	0.8889675177	0.8889675177	1.618871146	1.285135365	1.259689204	sign	1	2	autosomes	chr1		738
+1.272412285	1.142443595	1.119822785	0.8889675177	0.8889675177	1.618871146	1.285135365	1.259689204	sign	1	2	chrXmat	chrXmat		738
+								sign	1	2	chrXpat	chrXpat	chrXpat	0

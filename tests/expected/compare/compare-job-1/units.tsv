@@ -1,0 +1,13 @@
+condition	unit	value	stratum	samples	unit_basis
+KO	KO0	1.5		KO0	registered pair
+KO	KO1	2.6		KO1	registered pair
+KO	KO2	3.7		KO2	registered pair
+KO	KO3	4.8		KO3	registered pair
+KO	KO4	5.9		KO4	registered pair
+KO	KO5	7		KO5	registered pair
+WT	WT0	1		WT0	registered pair
+WT	WT1	2		WT1	registered pair
+WT	WT2	3		WT2	registered pair
+WT	WT3	4		WT3	registered pair
+WT	WT4	5		WT4	registered pair
+WT	WT5	6		WT5	registered pair

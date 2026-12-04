@@ -1,0 +1,14 @@
+{
+ "conditions": [
+  "KO"
+ ],
+ "effect_kind": "difference",
+ "family": "the primary tests of this call (BH)",
+ "reference": "WT",
+ "seconds": 0.02,
+ "units": {
+  "KO": 1,
+  "WT": 1
+ },
+ "within": null
+}

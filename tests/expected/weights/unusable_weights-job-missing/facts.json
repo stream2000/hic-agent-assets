@@ -1,0 +1,31 @@
+{
+ "checked": true,
+ "chroms": [
+  "chr1"
+ ],
+ "nonconverged_chromosomes": [],
+ "recovered": true,
+ "recovery": {
+  "attempts": [
+   {
+    "converged": true,
+    "masked": [],
+    "max_iters": 200,
+    "scope": "genome-wide",
+    "start": "ones",
+    "usable": true
+   }
+  ],
+  "reason": "missing column",
+  "scope": "genome-wide",
+  "settings": {
+   "max_iters": 200
+  },
+  "stored_nonconverged_chromosomes": [],
+  "used": true
+ },
+ "resolution": 1000,
+ "seconds": 0.06,
+ "weight": "weight",
+ "weight_scope": "genome-wide"
+}

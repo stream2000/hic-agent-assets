@@ -1,0 +1,49 @@
+{
+ "checked": true,
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chrY",
+  "chrUn_x"
+ ],
+ "nonconverged_chromosomes": [],
+ "recovered": true,
+ "recovery": {
+  "attempts": [
+   {
+    "converged": false,
+    "masked": [],
+    "max_iters": 200,
+    "scope": "genome-wide",
+    "start": "ones",
+    "usable": true
+   },
+   {
+    "converged": true,
+    "masked": [
+     "chrY",
+     "chrUn_x"
+    ],
+    "max_iters": 1000,
+    "scope": "genome-wide",
+    "start": "ones",
+    "usable": true
+   }
+  ],
+  "masked_chromosomes": [
+   "chrY",
+   "chrUn_x"
+  ],
+  "reason": "missing column",
+  "scope": "genome-wide",
+  "settings": {
+   "max_iters": 1000
+  },
+  "stored_nonconverged_chromosomes": [],
+  "used": true
+ },
+ "resolution": 1000,
+ "seconds": 0.22,
+ "weight": "weight",
+ "weight_scope": "genome-wide"
+}

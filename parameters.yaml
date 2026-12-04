@@ -10,7 +10,7 @@
 # numbers, with the tool or paper it comes from. Where the data or the sources do not settle the choice, say so in the
 # sentence and name what the agent should look at to choose; do not present the default as the answer. No definitions a Hi-C analyst already knows; no question ids, dataset
 # names, issue numbers or published conclusions (a measure's history stays out of the set).
-# checks/check_param_guidance.py fails on a declared value with no text, a parameter with no level, and a name here
+# tests/definitions/check_param_guidance.py fails on a declared value with no text, a parameter with no level, and a name here
 # that no measure uses.
 
 resolution:

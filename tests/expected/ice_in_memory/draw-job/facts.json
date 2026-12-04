@@ -1,0 +1,18 @@
+{
+ "balance_params": {
+  "cis_only": true,
+  "ignore_diags": 2,
+  "mad_max": 5,
+  "min_nnz": 10,
+  "tol": 1e-05
+ },
+ "converged": [
+  true,
+  true,
+  true
+ ],
+ "realized_contacts": 6306,
+ "seconds": 0.25,
+ "seed": 0,
+ "source_contacts": 9893
+}

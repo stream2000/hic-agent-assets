@@ -1,0 +1,18 @@
+{
+ "bin_size": 1000,
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "domains_kind": "intervals",
+ "domains_source": "the given intervals",
+ "ignore_diags": 2,
+ "n_dropped_crossing": 0,
+ "n_regions": 2,
+ "score": "balanced contacts with both bins in the domain / balanced cis contacts with at least one bin in it; whole chromosome, upper triangle, j - i >= ignore_diags, each pixel once",
+ "seconds": 0.05,
+ "tool": "cooler Cooler.matrix(balance=weight, as_pixels=True) per chromosome; sums with scipy.sparse",
+ "view": "chrom",
+ "weight": "weight"
+}

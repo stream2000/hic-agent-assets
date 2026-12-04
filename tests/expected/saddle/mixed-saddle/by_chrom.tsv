@@ -1,0 +1,3 @@
+chrom	n_regions	strength	AA_mean	BB_mean	AB_mean	strength_product	AA_count	BB_count	AB_count	aa_sum_genome	aa_count_genome	bb_sum_genome	bb_count_genome	ab_sum_genome	ab_count_genome
+chr1	1	1.272412285	1.142443595	1.119822785	0.8889675177	1.618871146	232	232	274	265.0469141	232	259.7988861	232	243.5770999	274
+chrXmat	1	1.272412285	1.142443595	1.119822785	0.8889675177	1.618871146	232	232	274	265.0469141	232	259.7988861	232	243.5770999	274

@@ -1,0 +1,901 @@
+# The asset set's recipe tests: one row per recipe call on a fixed small input, with its archived outputs.
+#
+# Each row runs the recipe of `measure` (or `recipe`, in `image`) in the measure's registered image on the files under
+# tests/data (@data/...; @set/... is a file of the set), with the measure's default parameters and `params` over them
+# (`exact_params: true`: `params` is the whole parameter set), and compares the outputs with tests/expected/<id>/
+# (tests/replay.py says how: numbers within rtol 1e-6 / atol 1e-9 unless the row gives `tol`, prose only as empty or
+# not). `raises: <ExceptionType>` expects a refusal instead of outputs.
+#
+# The expected outputs were checked against a standard tool or a hand computation once, by the script `reference`
+# names (tests/references/; they are kept, not run). To add a measure: add its small input under tests/data/<group>/,
+# add a row, compare the recipe's outputs with the standard tool, then write them with
+#   scripts/test/integration.sh <images> <core> --record -k '<id>'
+# and note the reference in tests/references/RECORD.tsv.
+
+# ab_ratio: references/check_ab_ratio.py
+- id: ab_ratio/ice
+  measure: ab_contact_ratio
+  params: {chroms: all, min_partners: 2}
+  inputs: {map: '@data/ab_ratio/ice.cool::/', classes: '@data/ab_ratio/c2.tsv'}
+  reference: references/check_ab_ratio.py
+- id: ab_ratio/one-sided
+  measure: ab_contact_ratio
+  params: {chroms: all, resolution: 1000, class_column: E1}
+  inputs: {map: '@data/ab_ratio/map.cool', classes: '@data/ab_ratio/classes.tsv'}
+  reference: references/check_ab_ratio.py
+
+# boundary_callers: references/check_boundary_callers.py
+- id: boundary_callers/alone
+  measure: boundary_consensus_retention
+  params: {null_draws: 20, window: 3000}
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_callers/A1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/A2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/B2.tsv'}
+  reference: references/check_boundary_callers.py
+- id: boundary_callers/both
+  measure: boundary_consensus_retention
+  params: {null_draws: 20, window: 3000}
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_callers/A1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/A2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/B2.tsv'}
+    calls:
+    - {label: A1, group: A, path: '@data/boundary_callers/work/jobs/dihmm_domains/A1-0000/out/domains.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/work/jobs/dihmm_domains/A2-0000/out/domains.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/work/jobs/dihmm_domains/B1-0000/out/domains.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/work/jobs/dihmm_domains/B2-0000/out/domains.tsv'}
+  reference: references/check_boundary_callers.py
+- id: boundary_callers/named
+  measure: boundary_consensus_retention
+  params: {window: 3000, null_draws: 20, caller_name: mine}
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_callers/A1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/A2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/B2.tsv'}
+    calls: {A1: '@data/boundary_callers/work/jobs/dihmm_domains/A1-0000/out/domains.tsv', A2: '@data/boundary_callers/work/jobs/dihmm_domains/A2-0000/out/domains.tsv',
+      B1: '@data/boundary_callers/work/jobs/dihmm_domains/B1-0000/out/domains.tsv', B2: '@data/boundary_callers/work/jobs/dihmm_domains/B2-0000/out/domains.tsv'}
+  reference: references/check_boundary_callers.py
+- id: boundary_callers/ret
+  measure: boundary_retention
+  params: {null_draws: 10, window: 3000}
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_callers/A1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/A2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/B2.tsv'}
+    calls:
+    - {label: A1, group: A, path: '@data/boundary_callers/work/jobs/dihmm_domains/A1-0000/out/domains.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/work/jobs/dihmm_domains/A2-0000/out/domains.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/work/jobs/dihmm_domains/B1-0000/out/domains.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/work/jobs/dihmm_domains/B2-0000/out/domains.tsv'}
+  reference: references/check_boundary_callers.py
+- id: boundary_callers/wrong
+  measure: boundary_consensus_retention
+  inputs:
+    tracks:
+    - {label: A1, group: A, path: '@data/boundary_callers/A1.tsv'}
+    - {label: A2, group: A, path: '@data/boundary_callers/A2.tsv'}
+    - {label: B1, group: B, path: '@data/boundary_callers/B1.tsv'}
+    - {label: B2, group: B, path: '@data/boundary_callers/B2.tsv'}
+  raises: ValueError
+  reference: references/check_boundary_callers.py
+
+# call_refusals: references/check_call_refusals.py
+- id: call_refusals/e1c
+  measure: e1_concordance
+  inputs:
+    tracks: {s1: a.tsv, s2: b.tsv}
+  raises: ValueError
+  reference: references/check_call_refusals.py
+- id: call_refusals/oci
+  measure: open_chromatin_index
+  params: {distal_scope: cis}
+  inputs: {map: '@missing/no-such.cool'}
+  raises: ValueError
+  reference: references/check_call_refusals.py
+
+# compare: references/check_compare.py
+- id: compare/compare-job-0
+  recipe: compare.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params:
+    reference: WT
+    conditions: [KO]
+    effect_kind: difference
+    value_name: value
+    seed: 0
+  inputs:
+    rows:
+    - {sample: WT1, value: 1.0, condition: WT, unit: WT1, unit_basis: library (no unit registered), stratum: '', pair_with: ''}
+    - {sample: WT2, value: 1.2, condition: WT, unit: WT2, unit_basis: library (no unit registered), stratum: '', pair_with: ''}
+    - {sample: KO1, value: 2.0, condition: KO, unit: KO1, unit_basis: library (no unit registered), stratum: '', pair_with: ''}
+    - {sample: KO2, value: 2.5, condition: KO, unit: KO2, unit_basis: library (no unit registered), stratum: '', pair_with: ''}
+  reference: references/check_compare.py
+- id: compare/compare-job-1
+  recipe: compare.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params:
+    reference: WT
+    conditions: [KO]
+    effect_kind: difference
+    value_name: value
+    seed: 0
+  inputs:
+    rows:
+    - {sample: WT0, value: 1.0, condition: WT, unit: WT0, unit_basis: registered pair, stratum: '', pair_with: ''}
+    - {sample: WT1, value: 2.0, condition: WT, unit: WT1, unit_basis: registered pair, stratum: '', pair_with: ''}
+    - {sample: WT2, value: 3.0, condition: WT, unit: WT2, unit_basis: registered pair, stratum: '', pair_with: ''}
+    - {sample: WT3, value: 4.0, condition: WT, unit: WT3, unit_basis: registered pair, stratum: '', pair_with: ''}
+    - {sample: WT4, value: 5.0, condition: WT, unit: WT4, unit_basis: registered pair, stratum: '', pair_with: ''}
+    - {sample: WT5, value: 6.0, condition: WT, unit: WT5, unit_basis: registered pair, stratum: '', pair_with: ''}
+    - {sample: KO0, value: 1.5, condition: KO, unit: KO0, unit_basis: registered pair, stratum: '', pair_with: WT0}
+    - {sample: KO1, value: 2.6, condition: KO, unit: KO1, unit_basis: registered pair, stratum: '', pair_with: WT1}
+    - {sample: KO2, value: 3.7, condition: KO, unit: KO2, unit_basis: registered pair, stratum: '', pair_with: WT2}
+    - {sample: KO3, value: 4.8, condition: KO, unit: KO3, unit_basis: registered pair, stratum: '', pair_with: WT3}
+    - {sample: KO4, value: 5.9, condition: KO, unit: KO4, unit_basis: registered pair, stratum: '', pair_with: WT4}
+    - {sample: KO5, value: 7.0, condition: KO, unit: KO5, unit_basis: registered pair, stratum: '', pair_with: WT5}
+  reference: references/check_compare.py
+- id: compare/compare-job-2
+  recipe: compare.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params:
+    reference: WT
+    conditions: [KO]
+    effect_kind: difference
+    value_name: value
+    seed: 0
+  inputs:
+    rows:
+    - {sample: WT1, value: 1.0, condition: WT, unit: WT1, unit_basis: library (no unit registered), stratum: '', pair_with: ''}
+    - {sample: KO1, value: 2.0, condition: KO, unit: KO1, unit_basis: library (no unit registered), stratum: '', pair_with: ''}
+  reference: references/check_compare.py
+- id: compare/compare-job-3
+  recipe: compare.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params:
+    reference: WT
+    conditions: [KO]
+    effect_kind: difference
+    value_name: value
+    seed: 0
+    strata_field: batch
+  inputs:
+    rows:
+    - {sample: WT_E1, value: 1.0, condition: WT, unit: WT_line, unit_basis: registered biological_unit, stratum: E1, pair_with: ''}
+    - {sample: WT_E2, value: 2.0, condition: WT, unit: WT_line, unit_basis: registered biological_unit, stratum: E2, pair_with: ''}
+    - {sample: KO_E1, value: 0.5, condition: KO, unit: KO_line, unit_basis: registered biological_unit, stratum: E1, pair_with: ''}
+    - {sample: KO_E2, value: 1.7, condition: KO, unit: KO_line, unit_basis: registered biological_unit, stratum: E2, pair_with: ''}
+  reference: references/check_compare.py
+- id: compare/compare-job-4
+  recipe: compare.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params:
+    reference: '0'
+    conditions: ['30']
+    effect_kind: difference
+    value_name: value
+    seed: 0
+    strata_field: batch
+    within: true
+  inputs:
+    rows:
+    - {sample: b1_0, value: 1.0, condition: '0', unit: b1_0, unit_basis: library (no unit registered), stratum: b1, pair_with: ''}
+    - {sample: b1_30, value: 0.4, condition: '30', unit: b1_30, unit_basis: library (no unit registered), stratum: b1, pair_with: ''}
+    - {sample: b2_0, value: 2.0, condition: '0', unit: b2_0, unit_basis: library (no unit registered), stratum: b2, pair_with: ''}
+    - {sample: b2_30, value: 1.1, condition: '30', unit: b2_30, unit_basis: library (no unit registered), stratum: b2, pair_with: ''}
+    - {sample: b3_0, value: 1.5, condition: '0', unit: b3_0, unit_basis: library (no unit registered), stratum: b3, pair_with: ''}
+    - {sample: b3_30, value: 1.2, condition: '30', unit: b3_30, unit_basis: library (no unit registered), stratum: b3, pair_with: ''}
+  reference: references/check_compare.py
+
+# compartment_edges: references/check_compartment_edges.py
+- id: compartment_edges/e1
+  measure: compartment_edge_proximity
+  params: {null_draws: 50}
+  inputs:
+    track: '@data/compartment_edges/e1.tsv'
+    condition_track: '@data/compartment_edges/cond.tsv'
+    objects: {a: '@data/compartment_edges/a.bed', b: '@data/compartment_edges/b.bed'}
+  reference: references/check_compartment_edges.py
+- id: compartment_edges/lab
+  measure: compartment_edge_proximity
+  params: {near_bp: 1500, null_draws: 50}
+  inputs:
+    track: '@data/compartment_edges/labels.bed'
+    objects: {a: '@data/compartment_edges/a.bed', b: '@data/compartment_edges/b.bed'}
+  reference: references/check_compartment_edges.py
+- id: compartment_edges/near
+  measure: compartment_edge_proximity
+  params: {near_bp: 600, null_draws: 50}
+  inputs:
+    track: '@data/compartment_edges/labels.bed'
+    objects: {a: '@data/compartment_edges/a.bed', b: '@data/compartment_edges/b.bed'}
+  reference: references/check_compartment_edges.py
+- id: compartment_edges/nest
+  measure: compartment_edge_proximity
+  params: {null_draws: 50}
+  inputs:
+    track: '@data/compartment_edges/e1.tsv'
+    objects: {a: '@data/compartment_edges/a.bed', b: '@data/compartment_edges/b.bed', all: '@data/compartment_edges/all.bed'}
+  reference: references/check_compartment_edges.py
+
+# compartment_segments: references/check_compartment_segments.py
+- id: compartment_segments/bad12
+  measure: compartment_segments
+  params: {min_bins: 4}
+  inputs: {track: '@data/compartment_segments/e1.tsv'}
+  raises: ValueError
+  reference: references/check_compartment_segments.py
+- id: compartment_segments/bad9
+  measure: compartment_segments
+  params: {pieces: 2}
+  inputs: {track: '@data/compartment_segments/e1.tsv'}
+  raises: ValueError
+  reference: references/check_compartment_segments.py
+- id: compartment_segments/e1
+  measure: compartment_segments
+  inputs: {track: '@data/compartment_segments/e1.tsv'}
+  reference: references/check_compartment_segments.py
+- id: compartment_segments/lab
+  measure: compartment_segments
+  inputs: {track: '@data/compartment_segments/labels.bed'}
+  reference: references/check_compartment_segments.py
+- id: compartment_segments/profile
+  measure: site_track_profile
+  params: {mode: scale_regions, flank: 2000, bin_size: 1000, body_bins: 1, column: value, reference_condition: WT, compare_to: A_centre,
+    permutations: 0}
+  inputs:
+    tracks:
+    - {label: WT1, group: WT, path: '@data/compartment_segments/WT1.tsv'}
+    - {label: WT2, group: WT, path: '@data/compartment_segments/WT2.tsv'}
+    - {label: KO1, group: KO, path: '@data/compartment_segments/KO1.tsv'}
+    - {label: KO2, group: KO, path: '@data/compartment_segments/KO2.tsv'}
+    sites: {A_centre: '@data/compartment_segments/rand/out/A_centre.tsv', A_edge: '@data/compartment_segments/rand/out/A_edge.tsv'}
+  reference: references/check_compartment_segments.py
+- id: compartment_segments/q
+  measure: compartment_segments
+  params: {pieces: 4}
+  inputs: {track: '@data/compartment_segments/e1.tsv'}
+  reference: references/check_compartment_segments.py
+- id: compartment_segments/rand
+  measure: compartment_segments
+  inputs: {track: '@data/compartment_segments/rand.tsv'}
+  reference: references/check_compartment_segments.py
+- id: compartment_segments/u
+  measure: compartment_segments
+  params: {require_bounded: false}
+  inputs: {track: '@data/compartment_segments/e1.tsv'}
+  reference: references/check_compartment_segments.py
+
+# custardpy_ports: references/check_custardpy_ports.py
+- id: custardpy_ports/bc
+  measure: boundary_clustering
+  params: {reference_sample: R, n_clusters: 2}
+  inputs:
+    tracks:
+    - {label: R, path: '@data/custardpy_ports/R.track.tsv', group: R}
+    - {label: A, path: '@data/custardpy_ports/A.track.tsv', group: A}
+    - {label: B, path: '@data/custardpy_ports/B.track.tsv', group: B}
+    boundaries: '@data/custardpy_ports/b.bed'
+  reference: references/check_custardpy_ports.py
+- id: custardpy_ports/bc1
+  measure: boundary_clustering
+  params: {reference_sample: R, n_clusters: 2}
+  inputs:
+    tracks:
+    - {label: R, path: '@data/custardpy_ports/R.track.tsv', group: R}
+    - {label: C, path: '@data/custardpy_ports/C.track.tsv', group: C}
+    boundaries: '@data/custardpy_ports/b.bed'
+  reference: references/check_custardpy_ports.py
+- id: custardpy_ports/drf_NONE
+  measure: drf
+  params: {resolution: 10000, reference_sample: R, chroms: all, block_bins: 16, weight: NONE, distance_min: 100000, distance_max: 400000}
+  inputs:
+    maps:
+    - {label: R, path: '@data/custardpy_ports/ref.cool::/', group: c}
+    - {label: S, path: '@data/custardpy_ports/smp.cool::/', group: t}
+    - {label: S2, path: '@data/custardpy_ports/smp2.cool::/', group: t}
+  reference: references/check_custardpy_ports.py
+- id: custardpy_ports/drf_bare
+  measure: drf
+  params: {resolution: 10000, reference_sample: R, chroms: all, block_bins: 16, weight: juicer_vc_sqrt_mult, distance_min: 100000,
+    distance_max: 400000}
+  inputs:
+    maps:
+    - {label: R, path: '@data/custardpy_ports/ref.v2.cool::/', group: c}
+    - {label: S, path: '@data/custardpy_ports/smp_bare.cool', group: t}
+    - {label: S2, path: '@data/custardpy_ports/smp2.v2.cool::/', group: t}
+  reference: references/check_custardpy_ports.py
+- id: custardpy_ports/drf_given
+  measure: drf
+  params:
+    resolution: 10000
+    reference_sample: R
+    treated_samples: [S, S2]
+    distance_min: 100000
+    distance_max: 400000
+    threshold: 0.0
+    weight: juicer_vc_sqrt_mult
+    chroms: all
+    block_bins: 16
+  inputs:
+    maps:
+    - {label: R, path: '@data/custardpy_ports/ref.v2.cool::/', group: c}
+    - {label: S, path: '@data/custardpy_ports/smp.v2.cool::/', group: t}
+    - {label: S2, path: '@data/custardpy_ports/smp2.v2.cool::/', group: t2}
+  reference: references/check_custardpy_ports.py
+- id: custardpy_ports/drf_groups
+  measure: drf
+  params: {resolution: 10000, reference_sample: R, distance_min: 100000, distance_max: 400000, threshold: 0.0, weight: juicer_vc_sqrt_mult,
+    chroms: all, block_bins: 16}
+  inputs:
+    maps:
+    - {label: R, path: '@data/custardpy_ports/ref.v2.cool::/', group: c}
+    - {label: S, path: '@data/custardpy_ports/smp.v2.cool::/', group: t}
+    - {label: S2, path: '@data/custardpy_ports/smp2.v2.cool::/', group: t2}
+  reference: references/check_custardpy_ports.py
+- id: custardpy_ports/drf_vc_sqrt
+  measure: drf
+  params: {resolution: 10000, reference_sample: R, chroms: all, block_bins: 16, weight: juicer_vc_sqrt_mult, distance_min: 100000,
+    distance_max: 400000}
+  inputs:
+    maps:
+    - {label: R, path: '@data/custardpy_ports/ref.v2.cool::/', group: c}
+    - {label: S, path: '@data/custardpy_ports/smp.v2.cool::/', group: t}
+    - {label: S2, path: '@data/custardpy_ports/smp2.v2.cool::/', group: t}
+  reference: references/check_custardpy_ports.py
+- id: custardpy_ports/drf_weight
+  measure: drf
+  params: {resolution: 10000, reference_sample: R, chroms: all, block_bins: 16, weight: weight, distance_min: 100000, distance_max: 400000}
+  inputs:
+    maps:
+    - {label: R, path: '@data/custardpy_ports/ref.cool::/', group: c}
+    - {label: S, path: '@data/custardpy_ports/smp.cool::/', group: t}
+    - {label: S2, path: '@data/custardpy_ports/smp2.cool::/', group: t}
+  reference: references/check_custardpy_ports.py
+- id: custardpy_ports/msi
+  measure: multiscale_insulation
+  params: {resolution: 10000, chroms: all}
+  inputs: {map: '@data/custardpy_ports/ref.cool::/'}
+  reference: references/check_custardpy_ports.py
+- id: custardpy_ports/q_strong_b
+  measure: compartment_quartile_classes
+  params: {missing: strong_b}
+  inputs: {track: '@data/custardpy_ports/e1.tsv'}
+  reference: references/check_custardpy_ports.py
+- id: custardpy_ports/q_unclassified
+  measure: compartment_quartile_classes
+  params: {missing: unclassified}
+  inputs: {track: '@data/custardpy_ports/e1.tsv'}
+  reference: references/check_custardpy_ports.py
+
+# decay: references/check_decay.py
+- id: decay/auto
+  measure: decay_slope
+  params: {resolution: 1000, chroms: all}
+  inputs: {map: '@data/decay/long.cool::/'}
+  reference: references/check_decay.py
+- id: decay/bad
+  measure: decay_slope
+  params:
+    resolution: 1000
+    chroms: all
+    slope_ranges:
+    - [2000, 20000]
+    near_band: [2000, 6000]
+    far_band: [5000, 20000]
+  inputs: {map: '@data/decay/map.cool::/'}
+  raises: ValueError
+  reference: references/check_decay.py
+- id: decay/decade
+  measure: decay_slope
+  params:
+    resolution: 1000
+    chroms: all
+    slope_ranges:
+    - [10000, 100000]
+    near_band: [20000, 60000]
+    far_band: [100000, 200000]
+  inputs: {map: '@data/decay/long.cool::/'}
+  reference: references/check_decay.py
+- id: decay/given
+  measure: decay_slope
+  params:
+    resolution: 1000
+    chroms: all
+    slope_ranges:
+    - [100000, 200000]
+    near_band: [20000, 60000]
+    far_band: [100000, 200000]
+  inputs: {map: '@data/decay/long.cool::/'}
+  reference: references/check_decay.py
+- id: decay/job
+  measure: decay_slope
+  params:
+    resolution: 1000
+    chroms: all
+    near_band: [2000, 6000]
+    far_band: [10000, 20000]
+    slope_ranges:
+    - [2000, 20000]
+  inputs: {map: '@data/decay/map.cool::/'}
+  reference: references/check_decay.py
+- id: decay/long
+  measure: decay_slope
+  params:
+    resolution: 1000
+    chroms: all
+    slope_ranges:
+    - [20000, 200000]
+    near_band: [20000, 60000]
+    far_band: [100000, 200000]
+  inputs: {map: '@data/decay/long.cool::/'}
+  reference: references/check_decay.py
+- id: decay/ratio
+  measure: decay_ratio
+  params:
+    resolution: 1000
+    chroms: all
+    ratio_range: [1000, 20000]
+    slope_ranges:
+    - [2000, 6000]
+  inputs: {map: '@data/decay/map.cool::/'}
+  reference: references/check_decay.py
+
+# domain_block_oe: references/check_domain_block_oe.py
+- id: domain_block_oe/adjacent
+  measure: adjacent_domain_contacts
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    view: chrom
+  inputs: {map: '@data/domain_block_oe/m.cool', domains: '@data/domain_block_oe/domains.bed'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/beside-score
+  measure: domain_score
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    view: chrom
+  inputs: {map: '@data/domain_block_oe/beside.cool', domains: '@data/domain_block_oe/beside.bed'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/beside-strength
+  measure: domain_strength
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    view: chrom
+  inputs: {map: '@data/domain_block_oe/beside.cool', domains: '@data/domain_block_oe/beside.bed'}
+  reference: references/check_domain_block_oe.py
+- id: domain_block_oe/strength
+  measure: domain_strength
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+    view: chrom
+  inputs: {map: '@data/domain_block_oe/m.cool', domains: '@data/domain_block_oe/domains.bed'}
+  reference: references/check_domain_block_oe.py
+
+# e1_inputs: references/check_e1_inputs.py
+- id: e1_inputs/alias
+  measure: compartment_eigenvector
+  params: {chroms: autosomes, resolution: 1000, view: chrom}
+  inputs: {map: '@data/e1_inputs/phased.cool::/', genes: null}
+  references: {gc: '@data/e1_inputs/gc-phased.parquet'}
+  reference: references/check_e1_inputs.py
+- id: e1_inputs/arm-no-gc
+  measure: compartment_eigenvector
+  params: {chroms: all, resolution: 1000, view: arms}
+  inputs: {map: '@data/e1_inputs/arms.cool::/', genes: null}
+  references: {gc: '@data/e1_inputs/gc-arms.v2.parquet', arms: '@data/e1_inputs/arms.tsv'}
+  reference: references/check_e1_inputs.py
+- id: e1_inputs/arms
+  measure: compartment_eigenvector
+  params: {chroms: all, resolution: 1000, view: arms}
+  inputs: {map: '@data/e1_inputs/arms.cool::/', genes: null}
+  references: {gc: '@data/e1_inputs/gc-arms.parquet', arms: '@data/e1_inputs/arms.tsv'}
+  reference: references/check_e1_inputs.py
+- id: e1_inputs/default
+  measure: compartment_eigenvector
+  params: {chroms: all, resolution: 1000}
+  inputs: {map: '@data/e1_inputs/arms.cool::/', genes: null}
+  references: {gc: '@data/e1_inputs/gc-arms.parquet', arms: '@data/e1_inputs/arms.tsv'}
+  reference: references/check_e1_inputs.py
+- id: e1_inputs/genes
+  measure: compartment_eigenvector
+  params: {chroms: all, resolution: 1000, orientation: gene_density, view: chrom}
+  inputs: {map: '@data/e1_inputs/phased.cool::/', genes: '@data/e1_inputs/genes.tsv'}
+  reference: references/check_e1_inputs.py
+- id: e1_inputs/ice
+  measure: compartment_eigenvector
+  params: {chroms: all, resolution: 1000, view: chrom}
+  inputs: {map: '@data/e1_inputs/ice.cool::/', genes: null}
+  references: {gc: '@data/e1_inputs/gc-ice.parquet'}
+  reference: references/check_e1_inputs.py
+- id: e1_inputs/missing-contig
+  measure: compartment_eigenvector
+  params: {chroms: all, resolution: 1000, view: chrom}
+  inputs: {map: '@data/e1_inputs/map.cool::/', genes: null}
+  references: {fasta: '@data/e1_inputs/ref.fa', gc: '@data/e1_inputs/gc.parquet'}
+  reference: references/check_e1_inputs.py
+- id: e1_inputs/missing-table
+  measure: compartment_eigenvector
+  params: {chroms: all, resolution: 1000, view: chrom}
+  inputs: {map: '@data/e1_inputs/map.cool::/', genes: null}
+  references: {fasta: '@data/e1_inputs/ref.fa'}
+  reference: references/check_e1_inputs.py
+- id: e1_inputs/no-arms
+  measure: compartment_eigenvector
+  params: {chroms: all, resolution: 1000, view: arms}
+  inputs: {map: '@data/e1_inputs/arms.cool::/', genes: null}
+  references: {gc: '@data/e1_inputs/gc-arms.parquet', arms: '@missing/missing.tsv'}
+  reference: references/check_e1_inputs.py
+
+# fractional_scc: references/check_fractional_scc.py
+- id: fractional_scc/scc
+  measure: replicate_scc
+  params: {resolution: 1000, chroms: all, h: 0, max_dist: 6000}
+  inputs:
+    maps:
+    - {label: a, path: '@data/fractional_scc/a.cool::/'}
+    - {label: b, path: '@data/fractional_scc/b.cool::/'}
+  reference: references/check_fractional_scc.py
+
+# insulation_variance_evaluable: references/check_insulation_variance_evaluable.py
+- id: insulation_variance_evaluable/job
+  measure: insulation_variance
+  inputs: {track: '@data/insulation_variance_evaluable/track.tsv'}
+  reference: references/check_insulation_variance_evaluable.py
+
+# interval_marks: references/check_interval_marks.py
+- id: interval_marks/a
+  measure: interval_mark_change
+  params: {event_q_column: padj, direction_column: Event}
+  inputs:
+    intervals: '@data/interval_marks/iv.tsv'
+    events: '@data/interval_marks/ev.tsv'
+    reference_peaks: ['@data/interval_marks/r1.bed', '@data/interval_marks/r2.bed']
+    condition_peaks: ['@data/interval_marks/c1.bed']
+  reference: references/check_interval_marks.py
+- id: interval_marks/x
+  measure: interval_mark_change
+  params: {bootstrap_reps: 200, permutations: 200}
+  inputs:
+    intervals: '@data/interval_marks/big.tsv'
+    events: '@data/interval_marks/evs.tsv'
+    reference_peaks: ['@data/interval_marks/ref.bed']
+    condition_peaks: ['@data/interval_marks/cond.bed']
+    x: '@data/interval_marks/x.tsv'
+  reference: references/check_interval_marks.py
+- id: interval_marks/x2
+  measure: interval_mark_change
+  params: {bootstrap_reps: 200, permutations: 200}
+  inputs:
+    intervals: '@data/interval_marks/big.tsv'
+    events: '@data/interval_marks/evs.tsv'
+    reference_peaks: ['@data/interval_marks/ref.bed']
+    condition_peaks: ['@data/interval_marks/cond.bed']
+    x: '@data/interval_marks/x2.tsv'
+  reference: references/check_interval_marks.py
+
+# library_batches: references/check_library_batches.py
+- id: library_batches/job-between-edges
+  measure: library_batches
+  params:
+    resolution: 1000
+    distance_edges: [2000, 5000, 10000]
+    long_range_bp: 3000
+  inputs:
+    maps:
+    - {label: s0, path: '@data/library_batches/map0.cool', group: A}
+    - {label: s1, path: '@data/library_batches/map1.cool', group: A}
+    - {label: s2, path: '@data/library_batches/map2.cool', group: B}
+  reference: references/check_library_batches.py
+- id: library_batches/job-on-edge
+  measure: library_batches
+  params:
+    resolution: 1000
+    distance_edges: [2000, 5000, 10000]
+    long_range_bp: 5000
+  inputs:
+    maps:
+    - {label: s0, path: '@data/library_batches/map0.cool', group: A}
+    - {label: s1, path: '@data/library_batches/map1.cool', group: A}
+    - {label: s2, path: '@data/library_batches/map2.cool', group: B}
+  reference: references/check_library_batches.py
+
+# map_depth: references/check_map_depth.py
+- id: map_depth/one
+  measure: map_depth
+  params: {search_to_bp: 5000}
+  inputs: {map: '@data/map_depth/one.cool'}
+  reference: references/check_map_depth.py
+- id: map_depth/two
+  measure: map_depth
+  params: {search_to_bp: 5000}
+  inputs: {map: '@data/map_depth/zoom.mcool::/resolutions/20000'}
+  reference: references/check_map_depth.py
+
+# region_distance: references/check_region_distance.py
+- id: region_distance/job
+  measure: region_contact_counts
+  params:
+    resolution: 1000
+    regions: ['chr1:10000-22000']
+    distance_bands:
+    - [0, 5000]
+    - [5000, -1]
+  inputs: {map: '@data/region_distance/map.cool::/'}
+  reference: references/check_region_distance.py
+
+# replicate_reproducibility: references/check_replicate_reproducibility.py
+- id: replicate_reproducibility/rqc
+  measure: replicate_reproducibility
+  params: {resolution: 10000, chroms: all}
+  inputs:
+    maps:
+    - {label: A, path: '@data/replicate_reproducibility/a.cool', group: x}
+    - {label: A2, path: '@data/replicate_reproducibility/a.cool', group: x}
+    - {label: B, path: '@data/replicate_reproducibility/b.cool', group: y}
+  nproc: 2
+  reference: references/check_replicate_reproducibility.py
+
+# saddle: references/check_saddle.py
+- id: saddle/auto-saddle
+  measure: compartment_strength
+  params: {classes: sign}
+  inputs: {map: '@data/saddle/mixed.cool::/', track: '@data/saddle/classes.tsv'}
+  reference: references/check_saddle.py
+- id: saddle/job-corners
+  measure: compartment_strength
+  params:
+    classes: corners
+    chroms: all
+    view: chrom
+    n_groups: 6
+    corner_fraction: 0.34
+    distance_bands: []
+  inputs: {map: '@data/saddle/cooltools.cool', track: '@data/saddle/cooltools_track.tsv'}
+  reference: references/check_saddle.py
+- id: saddle/job-sign
+  measure: compartment_strength
+  params:
+    classes: sign
+    chroms: all
+    view: chrom
+    n_groups: 6
+    corner_fraction: 0.34
+    distance_bands:
+    - [0, 5000]
+  inputs: {map: '@data/saddle/cooltools.cool', track: '@data/saddle/cooltools_track.tsv'}
+  reference: references/check_saddle.py
+- id: saddle/mixed-saddle
+  measure: compartment_strength
+  params: {classes: sign, chroms: all}
+  inputs: {map: '@data/saddle/mixed.cool::/', track: '@data/saddle/classes.tsv'}
+  reference: references/check_saddle.py
+- id: saddle/zero_ab
+  measure: compartment_strength
+  params: {classes: sign, chroms: all, view: chrom}
+  inputs: {map: '@data/saddle/zero_ab.cool', track: '@data/saddle/zero_ab_track.tsv'}
+  reference: references/check_saddle.py
+
+# site_track_profile: references/check_site_track_profile.py
+- id: site_track_profile/bad
+  recipe: site_track_profile.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params: {mode: reference_point, flank: 5000, bin_size: null, reference: center, use_strand: true, body_bins: 10, column: value,
+    missing: skip, grid: track_bins, support: own, share_threshold: null, reference_condition: WT, pool: null, compare_to: C,
+    permutation: circular_shift, bootstrap_blocks: arms, permutations: 1000, seed: 0}
+  inputs:
+    tracks:
+    - {label: WT1, group: WT, path: '@data/site_track_profile/WT1.tsv', pair_with: ''}
+    - {label: WT2, group: WT, path: '@data/site_track_profile/WT2.tsv', pair_with: ''}
+    - {label: KO1, group: KO, path: '@data/site_track_profile/KO1.tsv', pair_with: ''}
+    - {label: KO2, group: KO, path: '@data/site_track_profile/KO2.tsv', pair_with: ''}
+    sites: {A: '@data/site_track_profile/A.bed', B: '@data/site_track_profile/B.bed'}
+  raises: ValueError
+  reference: references/check_site_track_profile.py
+- id: site_track_profile/paired
+  measure: site_track_profile
+  params: {flank: 5000, grid: track_bins, reference_condition: WT, compare_to: B, column: value}
+  inputs:
+    tracks:
+    - {label: WT1, group: WT, path: '@data/site_track_profile/WT1.tsv', pair_with: ''}
+    - {label: WT2, group: WT, path: '@data/site_track_profile/WT2.tsv', pair_with: ''}
+    - {label: KO1, group: KO, path: '@data/site_track_profile/KO1.tsv', pair_with: WT1}
+    - {label: KO2, group: KO, path: '@data/site_track_profile/KO2.tsv', pair_with: WT2}
+    sites: {A: '@data/site_track_profile/A.bed', B: '@data/site_track_profile/B.bed'}
+  reference: references/check_site_track_profile.py
+- id: site_track_profile/pool-bad
+  recipe: site_track_profile.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params:
+    mode: reference_point
+    flank: 4000
+    bin_size: null
+    reference: center
+    use_strand: true
+    body_bins: 10
+    column: icf
+    missing: skip
+    grid: site
+    support: own
+    share_threshold: null
+    reference_condition: WT
+    pool: [trans, coverage]
+    compare_to: null
+    permutation: circular_shift
+    bootstrap_blocks: arms
+    permutations: 200
+    seed: 1
+  inputs:
+    tracks:
+    - {label: WT1, group: WT, path: '@data/site_track_profile/pool/WT1.tsv', pair_with: ''}
+    - {label: KO1, group: KO, path: '@data/site_track_profile/pool/KO1.tsv', pair_with: WT1}
+    sites: {R: '@data/site_track_profile/pool/R.bed'}
+  raises: ValueError
+  reference: references/check_site_track_profile.py
+- id: site_track_profile/pool-job
+  measure: site_track_profile
+  params:
+    mode: scale_regions
+    flank: 4000
+    column: icf
+    reference_condition: WT
+    pool: [trans, coverage]
+    permutation: circular_shift
+    permutations: 200
+    seed: 1
+  inputs:
+    tracks:
+    - {label: WT1, group: WT, path: '@data/site_track_profile/pool/WT1.tsv', pair_with: ''}
+    - {label: KO1, group: KO, path: '@data/site_track_profile/pool/KO1.tsv', pair_with: WT1}
+    sites: {R: '@data/site_track_profile/pool/R.bed'}
+  reference: references/check_site_track_profile.py
+- id: site_track_profile/spread
+  measure: site_track_profile
+  params: {flank: 5000, grid: track_bins, reference_condition: WT, compare_to: B, column: value}
+  inputs:
+    tracks:
+    - {label: WT1, group: WT, path: '@data/site_track_profile/WT1.tsv', pair_with: ''}
+    - {label: WT2, group: WT, path: '@data/site_track_profile/WT2.tsv', pair_with: ''}
+    - {label: KO1, group: KO, path: '@data/site_track_profile/KO1_spread.tsv', pair_with: WT1}
+    - {label: KO2, group: KO, path: '@data/site_track_profile/KO2_spread.tsv', pair_with: WT2}
+    sites: {A: '@data/site_track_profile/A.bed', B: '@data/site_track_profile/B.bed'}
+  reference: references/check_site_track_profile.py
+- id: site_track_profile/summit
+  recipe: site_track_profile.py
+  image: custardpy-3.6.1
+  exact_params: true
+  params: {mode: reference_point, flank: 5000, bin_size: null, reference: summit, use_strand: false, body_bins: 10, column: value,
+    missing: skip, grid: track_bins, support: own, share_threshold: null, reference_condition: WT, pool: null, compare_to: B,
+    permutation: circular_shift, bootstrap_blocks: arms, permutations: 1000, seed: 0}
+  inputs:
+    tracks:
+    - {label: WT1, group: WT, path: '@data/site_track_profile/WT1.tsv', pair_with: ''}
+    - {label: WT2, group: WT, path: '@data/site_track_profile/WT2.tsv', pair_with: ''}
+    - {label: KO1, group: KO, path: '@data/site_track_profile/KO1.tsv', pair_with: ''}
+    - {label: KO2, group: KO, path: '@data/site_track_profile/KO2.tsv', pair_with: ''}
+    sites: {A: '@data/site_track_profile/A.bed', B: '@data/site_track_profile/B.bed'}
+  reference: references/check_site_track_profile.py
+- id: site_track_profile/unpaired
+  measure: site_track_profile
+  params: {flank: 5000, grid: track_bins, reference_condition: WT, compare_to: B, column: value}
+  inputs:
+    tracks:
+    - {label: WT1, group: WT, path: '@data/site_track_profile/WT1.tsv', pair_with: ''}
+    - {label: WT2, group: WT, path: '@data/site_track_profile/WT2.tsv', pair_with: ''}
+    - {label: KO1, group: KO, path: '@data/site_track_profile/KO1.tsv', pair_with: ''}
+    - {label: KO2, group: KO, path: '@data/site_track_profile/KO2.tsv', pair_with: ''}
+    sites: {A: '@data/site_track_profile/A.bed', B: '@data/site_track_profile/B.bed'}
+  reference: references/check_site_track_profile.py
+
+# weights: references/check_weights.py
+- id: weights/map_weights-job-bad
+  measure: map_weights
+  params: {resolution: 1000, chroms: all}
+  inputs: {map: '@data/weights/map_weights/bad.cool::/'}
+  reference: references/check_weights.py
+- id: weights/map_weights-job-forced
+  measure: map_weights
+  params: {resolution: 1000, chroms: all, scope: cis-only}
+  inputs: {map: '@data/weights/map_weights/good.cool::/'}
+  reference: references/check_weights.py
+- id: weights/map_weights-job-good
+  measure: map_weights
+  params: {resolution: 1000, chroms: all}
+  inputs: {map: '@data/weights/map_weights/good.cool::/'}
+  reference: references/check_weights.py
+- id: weights/map_weights-job-juicer
+  measure: map_weights
+  params: {resolution: 1000, weight: juicer_kr_mult, chroms: all}
+  inputs: {map: '@data/weights/map_weights/good.cool::/'}
+  reference: references/check_weights.py
+- id: weights/retries-job-cis
+  measure: map_weights
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+  inputs: {map: '@data/weights/retries/map.cool'}
+  reference: references/check_weights.py
+- id: weights/retries-job-masked
+  measure: map_weights
+  params:
+    resolution: 1000
+    chroms: [chr1, chr2]
+  inputs: {map: '@data/weights/retries/sex.cool'}
+  reference: references/check_weights.py
+- id: weights/spawned_pool-job-nproc1
+  measure: map_weights
+  params: {resolution: 1000, chroms: all}
+  inputs: {map: '@data/weights/spawned_pool/spawn.cool::/'}
+  reference: references/check_weights.py
+- id: weights/spawned_pool-job-nproc2
+  measure: map_weights
+  params: {resolution: 1000, chroms: all}
+  inputs: {map: '@data/weights/spawned_pool/spawn.cool::/'}
+  nproc: 2
+  reference: references/check_weights.py
+- id: weights/unusable_weights-job-failed
+  measure: map_weights
+  params: {resolution: 1000, chroms: all}
+  inputs: {map: '@data/weights/unusable_weights/failed.cool::/'}
+  reference: references/check_weights.py
+- id: weights/unusable_weights-job-mcool
+  measure: map_weights
+  params: {resolution: 1000, chroms: all}
+  inputs: {map: '@data/weights/unusable_weights/map.mcool::/resolutions/1000'}
+  reference: references/check_weights.py
+- id: weights/unusable_weights-job-missing
+  measure: map_weights
+  params: {resolution: 1000, chroms: all}
+  inputs: {map: '@data/weights/unusable_weights/missing.cool::/'}
+  reference: references/check_weights.py
+- id: weights/unusable_weights-job-nan
+  measure: map_weights
+  params: {resolution: 1000, chroms: all}
+  inputs: {map: '@data/weights/unusable_weights/nan.cool::/'}
+  reference: references/check_weights.py
+
+# ice_in_memory: scripts/check_ice_in_memory.py
+- id: ice_in_memory/draw-job
+  measure: map_draw
+  exact_params: true
+  params:
+    targets: {chr1: 2781, chr2: 2781, chr3: 763}
+    seed: 0
+    weight: weight
+  inputs: {map: '@data/ice_in_memory/draw/src.cool::/'}
+  reference: scripts/check_ice_in_memory.py
+- id: ice_in_memory/job
+  measure: map_weights
+  params: {resolution: 1000, chroms: all}
+  inputs: {map: '@data/ice_in_memory/src.cool'}
+  reference: scripts/check_ice_in_memory.py
+
+# insulation_kernel: scripts/check_insulation_kernel.py
+- id: insulation_kernel/track-3
+  measure: insulation_track
+  params: {resolution: 1000, window: 3000, chroms: all, crane_flank_bp: 10000}
+  inputs: {map: '@data/insulation_kernel/toy.cool::/'}
+  reference: scripts/check_insulation_kernel.py
+- id: insulation_kernel/track-5
+  measure: insulation_track
+  params: {resolution: 1000, window: 5000, chroms: all, crane_flank_bp: 10000}
+  inputs: {map: '@data/insulation_kernel/toy.cool::/'}
+  reference: scripts/check_insulation_kernel.py
