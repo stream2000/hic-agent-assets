@@ -6,7 +6,7 @@ not_for: 'Each sample''s own calls, their number and lengths: loop_calls.'
 says: >-
   Builds the one set of loop positions that is then measured in every sample (loop_strength, loop_retention,
   loop_recovery, anchor_motif_orientation). By default (pool full_depth) each condition's replicates are summed into
-  one map, rebalanced, and called (HiCCUPS merged 5/10/25 kb as loop_calls, or dots); with pool none the given loop
+  one map, rebalanced, and called (cooltools dots at 10 kb as loop_calls, or HiCCUPS merged 5/10/25 kb); with pool none the given loop
   lists (calls=: loop_calls of the samples or {name: BEDPE}) are read instead. Set union = the calls of every condition
   (or list); reference = the calls of the reference condition; specific = the calls of the named conditions that match
   no call of the reference condition. Near calls are one loop: the finest call is the seed and takes the calls within
@@ -18,7 +18,7 @@ says: >-
   first) and its size; it measures nothing on a map.
 read_first:
   - 'A loop is selected on the maps that called it (selected_on): on the reference set only the reference samples selected it, so reading the other conditions on it favours a drop; on the union every condition selected its own calls the same way. loop_strength reads every caller''s loops beside the whole set from the samples column (by_set.tsv) and says which maps the loops were selected on.'
-  - 'Calling a pooled map takes about an hour of GPU per condition with HiCCUPS (3e8 cis contacts; Juicer pre alone over two hours at 1.5e9), about 5 minutes with caller=dots; the call is cached, so the same maps and pool are called once.'
+  - 'Calling a pooled map takes about 5 minutes per condition with dots, about an hour of GPU with caller=hiccups (3e8 cis contacts; Juicer pre alone over two hours at 1.5e9); the call is cached, so the same maps and pool are called once.'
 readings:
   main: {column: n_loops, answers: 'how many loop positions the set has (the set every sample is then read on)'}
   beside:
@@ -39,7 +39,7 @@ outputs:
   domains: {file: domains.tsv, columns: {chrom/start/end: a loop domain, n_loops: its corner loops}}
   pairs: {file: pairs.tsv, columns: {domain/loop: 'row numbers', offset1_bp/offset2_bp: 'corner to anchor bin', tolerance_bp: 'min(max offset, fraction x length)'}}
 summary: {table: summary, columns: [n_loops, loop_length_median_bp]}
-cost: {cores: 16, minutes_per_sample_100kb: 60, gpu: {when: [{caller: hiccups, pool: [full_depth, equal_depth]}]}}
+cost: {cores: 16, minutes_per_sample_100kb: 5, gpu: {when: [{caller: hiccups, pool: [full_depth, equal_depth]}]}}
 parameters:
   set:
     default: union
@@ -56,17 +56,17 @@ parameters:
     alternatives: {equal_depth: 'every condition first drawn binomially to the cis contacts of the shallowest (pool_maps equal_groups), then pooled and called: which loops each condition calls at one depth', none: 'the given loop lists (calls=), each sample''s own calls or a registered list, united'}
     decision: 'full_depth: each condition''s replicates are summed into one map and called; every call is read on reads that took part in selecting it, and a deeper condition adds more loops to the set. equal_depth: every condition is first drawn to the cis contacts of the shallowest; the shallowest is then read on the very reads it was selected on while a deeper one''s reads mostly were not, which tilts strength toward the shallowest, and the set shrinks with the depth gap; it answers which loops each condition calls at one depth (calls compared, set specific). none: the given loop lists, each sample''s own calls, merged; with shallow replicates it calls far fewer loops than a pooled map, with deep replicates the two sets are of similar size and each holds loops the other lacks (a deep pooled map calls finer layers).'
   caller:
-    default: hiccups
-    choices: [hiccups, dots]
+    default: dots
+    choices: [dots, hiccups]
     level: convention
-    source: 'as loop_calls: Juicer HiCCUPS merged 5/10/25 kb (Rao et al. 2014; juicer_tools 1.22.01, CustardPy 3.6.1 call_HiCCUPS.sh), on the pooled cooler''s 5 kb raw counts through Juicer pre with SCALE (the route calibrated against the lab''s own .hic calls: 3,840 shared of 3,843 and 3,850 on one library), about an hour of GPU per condition; with pool none not used'
-    alternatives: {dots: 'cooltools 0.7.0 dots at `resolution` on the pooled map (as loop_calls caller=dots), about 5 minutes per condition; on HAP1 WT 10 kb the pooled map called 2,713 loops against 1,799 in the union of the replicates'' calls'}
+    source: 'as loop_calls: cooltools 0.7.0 dots at `resolution` on the pooled map (Open2C 2024), about 5 minutes per condition; on HAP1 WT 10 kb the pooled map called 2,713 loops against 1,799 in the union of the replicates'' calls; with pool none not used'
+    alternatives: {hiccups: 'Juicer HiCCUPS merged 5/10/25 kb (Rao et al. 2014; juicer_tools 1.22.01, CustardPy 3.6.1 call_HiCCUPS.sh) with resolution=5000, on the pooled cooler''s 5 kb raw counts through Juicer pre with SCALE (the route calibrated against the lab''s own .hic calls: 3,840 shared of 3,843 and 3,850 on one library). Its cost: a cooler is first turned back into a .hic by Juicer pre, on one thread and in time linear in the cis contacts (over two hours for a pooled map of 1.5e9), then called at three resolutions: about an hour of GPU per map (HICRUN_GPU), about three times that on the CPU (59 against 163 minutes on one map), which searches within 8 Mb of the diagonal'}
   resolution:
     default: finest
-    finest: {min: 5000}
+    finest: {min: 10000}
     type: int
     level: question
-    source: 'finest = the finest layer every sample has, at least 5 kb; caller hiccups pools the 5 kb layer (Juicer pre makes the 10 and 25 kb layers from it), caller dots calls at it; with pool none not used. Other caller settings: loop_calls on each sample, then pool=none'
+    source: 'finest = the finest layer every sample has, at least 10 kb (as loop_calls): dots calls the pooled map at it; caller hiccups pools the 5 kb layer (Juicer pre makes the 10 and 25 kb layers from it): give resolution=5000; with pool none not used. Other caller settings: loop_calls on each sample, then pool=none'
   weight: {default: weight, type: str, level: convention, source: 'the members'' stored ICE weights: the pooled map is balanced again with their settings (caller dots reads it)'}
   reference: {default: null, type: str, level: question, source: 'the caller names the reference condition (never guessed from condition names); needed by set reference and specific, not by union'}
   conditions: {default: null, type: list, level: question, source: 'set specific: the conditions whose calls are read; null = every condition other than the reference'}

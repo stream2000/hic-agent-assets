@@ -1,14 +1,14 @@
 """loop_calls: each sample's own loop calls, their number and their lengths.
 
-Inputs: map (a cooler URI; for caller dots the calling layer, for caller hiccups the finest layer whose raw counts
+Inputs: map (a cooler URI; for caller dots (default) the calling layer, for caller hiccups the finest layer whose raw counts
 Juicer pre reads); hic (optional: the sample's own .hic, bound by hicrun from the registry also beside a cooler, or
 given as {sample: .hic}: HiCCUPS then reads it and its stored vector).
 Params: caller, resolution, hiccups_resolutions, normalization, chroms, weight, view, lambda_bin_fdr,
 max_loci_separation, clustering_radius, n_lambda_bins, max_nans_tolerated.
 
 The map is called by _loops.call_map (reference_loops calls a condition's pooled map with the same function):
-hiccups (default): Juicer Tools 1.22.01 HiCCUPS, merged 5/10/25 kb (_hiccups.py), on the GPU when the job has a CUDA
-device; dots: cooltools 0.7.0 dots at the map's resolution on the map's own unsmoothed per-chromosome expected. A
+dots (default): cooltools 0.7.0 dots at the map's resolution on the map's own unsmoothed per-chromosome expected;
+hiccups: Juicer Tools 1.22.01 HiCCUPS, merged 5/10/25 kb (_hiccups.py), on the GPU when the job has a CUDA device. A
 registered loop list is not read here: it goes to the measure that reads loops (reference_loops calls=, loop_strength
 loops=). Calls are intrachromosomal; identical BEDPE coordinates count once. Outputs: loops.tsv (one row per loop:
 feature_id, BEDPE, length_bp, resolution_bp, the caller's own columns; hicrun adds selected_on, the sample's label,

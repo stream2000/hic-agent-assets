@@ -8,7 +8,7 @@ Params: set (reference | union | specific), reference (a condition), conditions 
 equal_depth | none), caller, resolution, match_tolerance_bp, loop_domain_max_offset, loop_domain_length_fraction.
 
 pool full_depth (default): each condition's maps summed into one map (_hic.pool_maps per_group, balanced again as the
-members were) and called (_loops.call_map, as loop_calls: HiCCUPS merged 5/10/25 kb or dots); equal_depth: every
+members were) and called (_loops.call_map, as loop_calls: dots by default, or HiCCUPS merged 5/10/25 kb); equal_depth: every
 condition first drawn binomially to the cis contacts of the shallowest (pool_maps equal_groups); none: the given loop
 lists. The caller of a pooled map is its condition ("WT (pooled)"); selected_on holds its member labels (with
 equal_depth each with its draw share, <label>~<share>).

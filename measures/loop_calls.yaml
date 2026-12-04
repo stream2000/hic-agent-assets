@@ -4,12 +4,12 @@ keywords: [loops]
 question: 'Where each map''s loops are, how many it calls and how long they are.'
 not_for: 'Which loops of one fixed set each sample keeps (loop_retention) or how strong they are (loop_strength: calls follow depth and caller, strength at one fixed set compares maps on the same positions); other loop callers (Mustache, Chromosight) are not in the library: custardpy.3.6.1.sif. A registered loop list (hic samples lists it under features) is given to the measure that reads it (reference_loops calls=, loop_strength loops=), not called again.'
 says: >-
-  Each sample's own loops, their number and lengths. Each sample is called with Juicer
-  HiCCUPS (juicer_tools 1.22.01, the lab pipeline's call: 5, 10 and 25 kb, merged by Juicer, --ignore-sparsity), on the
-  GPU when hicrun has one (HICRUN_GPU): on the sample's own .hic with its stored vector when the registry has the .hic
-  (SCALE, else KR), otherwise on the cooler, whose raw cis counts of the 5 kb layer Juicer pre turns into a .hic with
-  KR: about an hour of GPU per map (more on the CPU). The alternative is cooltools dots at one resolution, about 3
-  minutes per map. Calls are
+  Each sample's own loops, their number and lengths. Each sample is called with cooltools
+  0.7.0 dots (a HiCCUPS re-implementation at one resolution, Open2C 2024) at `resolution` (10 kb) on the map's own
+  per-chromosome expected, about 3 minutes per map on the CPU. The alternative is Juicer HiCCUPS (juicer_tools 1.22.01,
+  the lab pipeline's call: 5, 10 and 25 kb, merged by Juicer, --ignore-sparsity) on the sample's own .hic with its
+  stored vector when the registry has the .hic (SCALE, else KR), otherwise on the cooler, whose raw cis counts of the
+  5 kb layer Juicer pre turns into a .hic with KR; it takes about an hour of GPU per map (see caller). Calls are
   intrachromosomal and identical coordinates count once. Per sample: n_loops (a count of that caller's calls) and the
   distribution of loop length, the distance between the two anchor midpoints in bp (median, mean, quartiles, 90th
   percentile); per loop: its coordinates, length and the resolution it was called at. Larger n_loops = more loops
@@ -41,31 +41,31 @@ outputs:
   resolution: {file: resolution.tsv, columns: {resolution_bp: anchor width, n_loops: calls at it, share: of the sample's calls, loop_length_median_bp: median length at it, n_total: all calls}}
 summary: {table: summary, columns: [n_loops, loop_length_median_bp, loop_length_mean_bp, loop_length_q25_bp, loop_length_q75_bp, loop_length_q90_bp, anchor_bin_bp]}
 depth_sensitive: {draws: 1, source: 'library convention for loop counts (one draw, seed 0, when the compared depths differ: the main reading at equal depth, full depth beside it); Rao et al. 2014 and Forcato et al. 2017 (calls grow with depth)'}
-cost: {cores: 16, minutes_per_sample_100kb: 60, gpu: {when: [{caller: hiccups}]}}
+cost: {cores: 16, minutes_per_sample_100kb: 3, gpu: {when: [{caller: hiccups}]}}
 parameters:
   caller:
-    default: hiccups
-    choices: [hiccups, dots]
+    default: dots
+    choices: [dots, hiccups]
     level: convention
-    source: 'Juicer HiCCUPS, the lab pipeline''s caller (Rao et al. 2014; juicer_tools 1.22.01, CustardPy 3.6.1 call_HiCCUPS.sh), on a .hic (hiccups_sample_loops) or on a cooler holding the 5/10/25 kb layers (hiccups_cooler_loops); the same caller at both depths. About an hour of GPU per map (HICRUN_GPU), longer on the CPU'
-    alternatives: {dots: 'cooltools 0.7.0 dots at `resolution` (a HiCCUPS re-implementation at one resolution, Open2C 2024), about 3 minutes per map; calls fewer loops than merged HiCCUPS on maps that are sparse at that bin size'}
+    source: 'cooltools 0.7.0 dots at `resolution` (a HiCCUPS re-implementation at one resolution: donut and lower-left kernels, FDR per lambda chunk; Open2C 2024), about 3 minutes per map on the CPU; the same caller at both depths. It calls fewer loops than merged 5/10/25 kb HiCCUPS on maps that are sparse at that bin size'
+    alternatives: {hiccups: 'Juicer HiCCUPS merged 5/10/25 kb, the lab pipeline''s caller (Rao et al. 2014; juicer_tools 1.22.01, CustardPy 3.6.1 call_HiCCUPS.sh), on the sample''s .hic when the registry has it, else on the cooler with resolution=5000 (its 5 kb raw counts are read). Its cost: a cooler is first turned back into a .hic by Juicer pre, on one thread and in time linear in the cis contacts (over two hours for a pooled map of 1.5e9), then called at three resolutions: about an hour of GPU per map (HICRUN_GPU), about three times that on the CPU (59 against 163 minutes on one map), which searches within 8 Mb of the diagonal'}
   resolution:
     default: finest
-    finest: {min: 5000}
+    finest: {min: 10000}
     type: int
     level: question
-    source: 'finest = the finest layer every sample has, at least 5 kb (the loop scale); caller hiccups needs the layer of the finest hiccups_resolutions (5 kb); caller dots calls at it (Rao et al. 2014: a resolution the map supports, at least 80% of bins with 1,000 contacts)'
+    source: 'finest = the finest layer every sample has, at least 10 kb: dots calls at it (10 kb, the loop scale of a map of medium depth, Juicer wiki; Rao et al. 2014: a resolution the map supports, at least 80% of bins with 1,000 contacts). Caller hiccups on a cooler needs the layer of the finest hiccups_resolutions: give resolution=5000'
   hiccups_resolutions:
     default: [5000, 10000, 25000]
     type: list
     level: convention
-    source: 'juicer_tools 1.22.01 hiccups default configurations (HiCCUPSConfiguration: 5, 10 and 25 kb; peak 4/2/1, window 7/5/3, FDR 10%, centroid radius 20/20/50 kb); CustardPy call_HiCCUPS.sh -r 5000,10000,25000'
+    source: '(caller hiccups only) juicer_tools 1.22.01 hiccups default configurations (HiCCUPSConfiguration: 5, 10 and 25 kb; peak 4/2/1, window 7/5/3, FDR 10%, centroid radius 20/20/50 kb); CustardPy call_HiCCUPS.sh -r 5000,10000,25000'
     alternatives: {'[10000]': 'one resolution, for maps too sparse at 5 kb (Juicer wiki: 10 kb at medium depth)'}
   normalization:
     default: auto
     type: str
     level: convention
-    source: 'auto = SCALE when the .hic holds it (CustardPy 3.6.1 call_HiCCUPS.sh -k, juicer_tools 1.22.01 default), else KR (earlier Juicer default; Rao 2014, Rao 2017); a cooler is always prepared with KR by Juicer pre'
+    source: '(caller hiccups only) auto = SCALE when the .hic holds it (CustardPy 3.6.1 call_HiCCUPS.sh -k, juicer_tools 1.22.01 default), else KR (earlier Juicer default; Rao 2014, Rao 2017); a cooler is always prepared with KR by Juicer pre'
     alternatives: {KR: Juicer KR, SCALE: Juicer SCALE, VC_SQRT: square-root vanilla coverage}
   chroms: {default: all, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'all = every chromosome of the map; HiCCUPS -c with the chosen chromosomes otherwise'}
   weight: {default: weight, type: str, level: convention, source: 'stored ICE weights (caller dots only)'}
@@ -78,9 +78,9 @@ parameters:
 limits:
   - 'A loop count is a count of one caller''s calls: HiCCUPS is conservative, Mustache calls 2-3x more on the same map, and cooltools dots at one resolution finds fewer loops than merged 5/10/25 kb HiCCUPS on sparse maps. Compare counts within one caller only (the summary names it).'
   - 'The share of long loops also grows with depth (the length columns have _equal_depth beside them); the drawn maps go through Juicer pre, never the .hic.'
-  - 'Merged HiCCUPS lists mix 5, 10 and 25 kb calls; a shallower map keeps fewer fine calls, which changes count and length together. resolution.tsv gives the mix per sample.'
-  - 'The compared maps are called with one caller and one set of layers: lengths change with the layer (a list called at 10 kb and one at 25 kb, or merged HiCCUPS against dots at one layer, give medians hundreds of kb apart on one map). Give hiccups_resolutions or caller=dots for every map alike when the maps are too sparse at 5 kb.'
-  - 'HiCCUPS runs on the GPU path when hicrun has a CUDA device (HICRUN_GPU; the lab pipeline''s path, facts backend cuda), else on the CPU path (--cpu), which searches within 8 Mb of the diagonal. The two paths agree on almost every call; a few at the FDR edge differ (GPU single precision), so the backend is part of the job key and calls of one comparison should come from one backend. A chromosome or resolution Juicer gave up on (no vector, too little heap, failed balancing) has no calls; each one is listed in the facts and notes.'
+  - 'With caller hiccups, merged lists mix 5, 10 and 25 kb calls; a shallower map keeps fewer fine calls, which changes count and length together. resolution.tsv gives the mix per sample.'
+  - 'The compared maps are called with one caller and one set of layers: lengths change with the layer (a list called at 10 kb and one at 25 kb, or merged HiCCUPS against dots at one layer, give medians hundreds of kb apart on one map). Give one caller and one resolution (or hiccups_resolutions) for every map alike.'
+  - 'With caller hiccups, HiCCUPS runs on the GPU path when hicrun has a CUDA device (HICRUN_GPU; the lab pipeline''s path, facts backend cuda), else on the CPU path (--cpu), which searches within 8 Mb of the diagonal. The two paths agree on almost every call; a few at the FDR edge differ (GPU single precision), so the backend is part of the job key and calls of one comparison should come from one backend. A chromosome or resolution Juicer gave up on (no vector, too little heap, failed balancing) has no calls; each one is listed in the facts and notes.'
 sources:
   - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (HiCCUPS; map resolution criterion)
   - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer Tools)

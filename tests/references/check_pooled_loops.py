@@ -1,6 +1,7 @@
-"""reference_loops pool full_depth and equal_depth (caller dots): each condition's maps summed into one map, balanced
-again as its members were, and called; with equal_depth every condition first drawn to the cis contacts of the
-shallowest.
+"""reference_loops pool full_depth and equal_depth (caller dots, the default): each condition's maps summed into one
+map, balanced again as its members were, and called; with equal_depth every condition first drawn to the cis contacts
+of the shallowest. Both loop measures default to dots at the finest layer of at least 10 kb and ask for the GPU with
+caller hiccups only, which refuses a layer other than 5 kb before pooling.
 
 Three balanced maps of chr17 (2 Mb, 10 kb bins; Poisson counts on a power-law decay, planted dots): WT1 and WT2 (the
 WT condition, three dots in both; WT2 at 0.7 of WT1's depth) and KO1 (the KO condition, 0.6 of WT1's depth, two
@@ -20,6 +21,7 @@ import cooler
 import cooltools
 import numpy as np
 import pandas as pd
+import yaml
 from _fixture import job, parameters
 from _loops import BEDPE, CALL_DEFAULTS
 
@@ -90,8 +92,19 @@ maps = [{'label': 'WT1', 'path': str(DATA / 'wt1.cool'), 'group': 'WT'},
 for m in maps:          # the archived maps are these
     a, b = cooler.Cooler(m['path']), cooler.Cooler(str(root / Path(m['path']).name))
     assert a.pixels()[:].equals(b.pixels()[:]) and a.bins()[:].equals(b.bins()[:]), m['label']
-p = parameters('reference_loops', caller='dots', resolution=B)
-assert p['pool'] == 'full_depth' and p['set'] == 'union', p
+p = parameters('reference_loops', resolution=B)
+assert p['pool'] == 'full_depth' and p['set'] == 'union' and p['caller'] == 'dots', p
+# the default caller is dots at the finest layer of at least 10 kb, in both measures; the GPU is asked for by
+# caller hiccups only, which reads the 5 kb raw counts of a cooler and refuses another layer before pooling
+for name in ('reference_loops', 'loop_calls'):
+    spec = yaml.safe_load((SET / 'measures' / f'{name}.yaml').read_text())
+    assert spec['parameters']['caller']['default'] == 'dots' and spec['parameters']['resolution']['finest'] == {'min': 10_000}
+    assert all(w['caller'] == 'hiccups' for w in spec['cost']['gpu']['when']), spec['cost']
+try:
+    job(root / 'hiccups-layer', 'reference_loops.py', {'maps': maps}, dict(p, caller='hiccups'))
+    raise AssertionError('caller hiccups ran on a layer other than 5 kb')
+except ValueError as e:
+    assert 'give resolution=5000' in str(e), e
 
 # full depth
 res = job(root / 'full', 'reference_loops.py', {'maps': maps}, p)
