@@ -1,0 +1,161 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "n_anchors_reach 3"
+   ],
+   "differs_by": "",
+   "name": "reach_3prime_bp",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_near_3prime_bands=100000-1000000 over 10000-100000,far_near_5prime_bands=100000-1000000 over 10000-100000,reach_3prime_flag=reached,reach_5prime_flag=reached,site_set=sites",
+     390000.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_oe_3prime",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_near_3prime_bands=100000-1000000 over 10000-100000,far_near_5prime_bands=100000-1000000 over 10000-100000,reach_3prime_flag=reached,reach_5prime_flag=reached,site_set=sites",
+     1.9868405395083957
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_oe_5prime",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_near_3prime_bands=100000-1000000 over 10000-100000,far_near_5prime_bands=100000-1000000 over 10000-100000,reach_3prime_flag=reached,reach_5prime_flag=reached,site_set=sites",
+     0.9708741439713372
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "n_anchors_reach 3"
+   ],
+   "differs_by": "",
+   "name": "reach_5prime_bp",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "far_near_3prime_bands=100000-1000000 over 10000-100000,far_near_5prime_bands=100000-1000000 over 10000-100000,reach_3prime_flag=reached,reach_5prime_flag=reached,site_set=sites",
+     610000.0
+    ]
+   ]
+  },
+  {
+   "base": "reach_3prime_bp",
+   "basis": [
+    ""
+   ],
+   "differs_by": "shape (how the profile falls between its nearest and farthest decade band, or where it falls to reach_level)",
+   "name": "far_near_3prime",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "far_near_3prime_bands=100000-1000000 over 10000-100000,far_near_5prime_bands=100000-1000000 over 10000-100000,reach_3prime_flag=reached,reach_5prime_flag=reached,site_set=sites",
+     0.5211100091704701
+    ]
+   ]
+  },
+  {
+   "base": "reach_5prime_bp",
+   "basis": [
+    ""
+   ],
+   "differs_by": "shape (how the profile falls between its nearest and farthest decade band, or where it falls to reach_level)",
+   "name": "far_near_5prime",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "far_near_3prime_bands=100000-1000000 over 10000-100000,far_near_5prime_bands=100000-1000000 over 10000-100000,reach_3prime_flag=reached,reach_5prime_flag=reached,site_set=sites",
+     1.0383819096533935
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "insulation_strength",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "far_near_3prime_bands=100000-1000000 over 10000-100000,far_near_5prime_bands=100000-1000000 over 10000-100000,reach_3prime_flag=reached,reach_5prime_flag=reached,site_set=sites",
+     0.9862780154418185
+    ]
+   ]
+  },
+  {
+   "at": "summary",
+   "base": "mean_oe_3prime",
+   "differs_by": "band (the values in bands.tsv, column band)",
+   "name": "mean_oe_3prime across band",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,band=summary,site_set=sites",
+     1.9868405395083957
+    ],
+    [
+     "job=job,band=10000-100000,site_set=sites",
+     2.043696418404579
+    ],
+    [
+     "job=job,band=100000-1000000,site_set=sites",
+     1.0649906593364673
+    ]
+   ]
+  },
+  {
+   "at": "summary",
+   "base": "mean_oe_5prime",
+   "differs_by": "band (the values in bands.tsv, column band)",
+   "name": "mean_oe_5prime across band",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,band=summary,site_set=sites",
+     0.9708741439713372
+    ],
+    [
+     "job=job,band=10000-100000,site_set=sites",
+     1.0125436633825302
+    ],
+    [
+     "job=job,band=100000-1000000,site_set=sites",
+     1.0514070227905945
+    ]
+   ]
+  }
+ ]
+}

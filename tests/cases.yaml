@@ -1732,16 +1732,6 @@
     site_sets: {one: '@data/site_pair_sets/one.bed', two: '@data/site_pair_sets/two.bed'}
     genome: '@data/site_pair_sets/genome.2bit'
   reference: references/check_site_pair_sets.py
-- id: site_pair_sets/refused
-  measure: site_pair_contacts
-  params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
-    distance_classes: 0, neighbour_ranks: 2}
-  inputs:
-    maps:
-    - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
-    - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
-    sites: '@data/site_pair_sets/one.bed'
-    partners: '@data/site_pair_sets/two.bed'
 - id: site_pair_sets/main-set
   measure: site_pair_contacts
   params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
@@ -1762,6 +1752,16 @@
     - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
     site_sets: {one: '@data/site_pair_sets/one.bed', half: '@data/site_pair_sets/half.bed'}
   reference: references/check_site_pair_sets.py
+- id: site_pair_sets/refused
+  measure: site_pair_contacts
+  params: {resolution: 1000, flank: 3000, min_distance: 5000, max_distance: 40000, shift_controls: 2, min_shift: 10000, max_shift: 20000,
+    distance_classes: 0, neighbour_ranks: 2}
+  inputs:
+    maps:
+    - {label: A, path: '@data/site_pair_sets/a.cool', group: a}
+    - {label: B, path: '@data/site_pair_sets/b.cool', group: b}
+    sites: '@data/site_pair_sets/one.bed'
+    partners: '@data/site_pair_sets/two.bed'
   raises: ValueError
   reference: references/check_site_pair_sets.py
 - id: site_pair_sets/tb
@@ -2542,3 +2542,14 @@
   inputs: {map: '@data/strength_depth_null/shallow.cool::/', track: '@data/strength_depth_null/e1-shallow/out/e1.tsv'}
   references: {gc: '@data/strength_depth_null/gc.parquet'}
   reference: references/check_strength_depth_null.py
+# stripes: references/check_stripes.py
+- id: stripes/two-windows
+  measure: site_stripe_profile
+  params: {resolution: 10000, flank: 1000000, near_flank: 100000}
+  inputs: {map: '@data/stripes/map.cool::/', sites: '@data/stripes/anchors.bed'}
+  reference: references/check_stripes.py
+- id: stripes/short
+  measure: site_stripe_profile
+  params: {resolution: 10000, flank: 1000000, near_flank: 100000, chroms: [chr2]}
+  inputs: {map: '@data/stripes/map.cool::/', sites: '@data/stripes/anchors.bed'}
+  reference: references/check_stripes.py

@@ -1,37 +1,39 @@
-"""site_stripe_profile: fixed-flank on-diagonal O/E pileup at 1D anchor sets, the two directional stripe profiles of
-each and how far each reaches (coolpup.py 1.1.0 local pileup).
+"""site_stripe_profile: on-diagonal O/E pileups at 1D anchor sets in two windows, the two directional stripe profiles
+of each, how far each reaches (the long window) and how strong it is near the anchor (the near window; coolpup.py 1.1.0
+local pileup).
 
 Inputs: map (cooler URI); sites: a BED / narrowPeak / headed table of 1D sites (chrom start end ...), or site_sets:
 named files {name: path}, each set piled on its own with the same parameters and one expected.
-Params: chroms, weight (a weight column, or NONE for the stored values), flank, top_n, rank_column, summit_column, strand_column, ignore_diags, reach_level,
-reach_window_bins, band.
+Params: chroms, weight (a weight column, or NONE for the stored values), flank (the long window), near_flank, top_n,
+rank_column, summit_column, strand_column, ignore_diags, reach_level, reach_window_bins, band.
 
 Steps:
 1. anchors: the top_n sites by rank_column (descending; ties by chrom, start, end) are taken before the chromosome
    restriction; each anchor is the summit (start + summit offset) or the interval midpoint, one base long; with a
    strand column (+/-) minus-strand windows are turned (coolpup.py flip_negative_strand);
-2. anchors on the analysed chromosomes with a complete window (+-flank inside the chromosome) are kept;
+2. anchors on the analysed chromosomes with a complete window inside the chromosome are kept, per window: +-near_flank
+   for the amplitude (none: the call fails), +-flank for the reach (none: the reach is empty, with why_empty);
 3. expected: cooltools expected_cis per chromosome (unsmoothed balanced.avg, values below the weight's ignore_diags
    missing, values <= 0 missing), once for the chromosomes with anchors of any set; weight NONE: the stored values
    (clr_weight_name None) over count.avg, no balancing mask;
 4. coolpuppy.coolpup.pileup(local=True) with min_diag = max(ignore_diags, the weight's ignore_diags): each window
    divided by the expected before averaging; the aggregate as float32 (as the coolpup.py .clpy file), support mirrored;
 5. profiles: the centre row toward lower coordinates (5prime) and the centre column toward higher coordinates (3prime),
-   distances 1..flank bins; reach per direction: the first distance after the highest point of the centred
-   reach_window_bins running mean where that mean is at or below reach_level (flags reached, censored,
-   not_above_level, no_finite_profile).
+   distances 1..flank bins, of each window's pileup; reach per direction on the long window: the first distance after
+   the highest point of the centred reach_window_bins running mean where that mean is at or below reach_level (flags
+   reached, censored, not_above_level, no_finite_profile, no_anchor);
+6. mean_oe_<direction>: the equal-weight mean O/E of the near window's profile over the band (band=, or one bin to
+   near_flank: along the stripe, not the square window around the anchor, which aggregate.tsv holds);
+7. bands.tsv: the summary band (near window) and each decade band of distance of the long window's profiles (one bin
+   to 10 kb, 10-100 kb, 100 kb-1 Mb, 1 Mb to the flank; a band holds low <= d < high, the last one the flank too; the
+   near window's when no anchor holds the long one); far_near_<direction> = the farthest decade band with a value
+   over the nearest one (the profile's shape, beside where it crosses reach_level);
+8. insulation_strength of the near window's aggregate: coolpuppy.lib.numutils.get_insulation_strength(aggregate,
+   ignore_central=0, ignore_diags=2), the within-side quadrants' mean over the cross quadrants' mean.
 
-6. bands.tsv: the equal-weight mean O/E of each direction over the band the summary reads (band summary: band=, or
-   one bin to the flank) and over each decade band of distance (the window cut at the powers of ten: one bin to
-   10 kb, 10-100 kb, 100 kb-1 Mb, 1 Mb to the flank; a band holds low <= d < high, the last one the flank too);
-   far_near_<direction> in the summary = the farthest decade band with a value over the nearest one (the profile's
-   shape, beside where it crosses reach_level).
-
-7. insulation_strength of the aggregate: coolpuppy.lib.numutils.get_insulation_strength(
-   aggregate, ignore_central=0, ignore_diags=2), the within-side quadrants' mean over the cross quadrants' mean.
-
-Outputs: summary.tsv (one row per site set: site_set, reach and mean O/E per direction, insulation_strength),
-profiles.tsv, aggregate.tsv and bands.tsv (with a site_set column)."""
+Outputs: summary.tsv (one row per site set: site_set, reach and mean O/E per direction, insulation_strength, the
+anchors of each window), profiles.tsv (both windows, window_flank_bp), aggregate.tsv (the near window) and bands.tsv
+(with a site_set column)."""
 import cooler
 import cooltools
 import numpy as np
@@ -185,24 +187,28 @@ def decade_bands(size, flank):
     return list(zip(edges[:-1], edges[1:]))
 
 
-def band_readouts(profiles, size, flank, summary_band):
-    """Per decade band the equal-weight mean O/E of each direction (bands.tsv, band = 'low-high' in bp), after a row
-    band = summary for the band the summary's mean_oe_* average (summary_band: band=, else the whole window); per
-    direction far_near: the mean of the farthest decade band with a value over that of the nearest one."""
-    bands = decade_bands(size, flank)
+def band_readouts(near, far, size, summary_band):
+    """bands.tsv of one set: a row band = summary for the band the summary's mean_oe_* average (the near window's
+    profile `near`), then per decade band of the long window's profile `far` (None: the near window's) the equal-weight
+    mean O/E of each direction (band = 'low-high' in bp); per direction far_near: the mean of the farthest decade band
+    with a value over that of the nearest one."""
     rows = []
 
-    def means(row, keep):
+    def means(profiles, row, keep):
         for d in ('5prime', '3prime'):
             vals = profiles.loc[(profiles.direction == d) & keep, 'value'].to_numpy(float)
             row[f'mean_oe_{d}'] = float(np.nanmean(vals)) if np.isfinite(vals).any() else np.nan
             row[f'n_bins_{d}'] = int(np.isfinite(vals).sum())
         return row
     lo, hi = summary_band
-    rows.append(means({'band': 'summary', 'band_low_bp': lo, 'band_high_bp': hi}, profiles.distance_bp.between(lo, hi)))
-    for lo, hi in bands:
+    rows.append(means(near['profiles'], {'band': 'summary', 'band_low_bp': lo, 'band_high_bp': hi,
+                                         'window_flank_bp': near['flank']}, near['profiles'].distance_bp.between(lo, hi)))
+    src = far if far is not None else near
+    profiles, flank = src['profiles'], src['flank']
+    for lo, hi in decade_bands(size, flank):
         keep = (profiles.distance_bp >= lo) & ((profiles.distance_bp < hi) | ((hi == flank) & (profiles.distance_bp == hi)))
-        rows.append(means({'band': f'{lo}-{hi}', 'band_low_bp': lo, 'band_high_bp': hi}, keep))
+        rows.append(means(profiles, {'band': f'{lo}-{hi}', 'band_low_bp': lo, 'band_high_bp': hi,
+                                     'window_flank_bp': flank}, keep))
     table = pd.DataFrame(rows)
     decades = table.iloc[1:]
     ratio = {}
@@ -217,37 +223,58 @@ def band_readouts(profiles, size, flank, summary_band):
     return table, ratio
 
 
-def readouts(matrix, counts, size, half, level, window, lo, hi):
-    """The profiles, reach per direction and the summary readouts of one aggregate."""
-    profiles = profiles_from(matrix, counts, size)
-    reach = {d: stripe_reach(f.distance_bp.to_numpy(), f.value.to_numpy(), level, window)
-             for d, f in profiles.sort_values('distance_bp', kind='stable').groupby('direction', sort=False)}
-    profiles['reach_bp'] = profiles.direction.map(lambda d: reach[d][0]).astype(float)
-    profiles['reach_flag'] = profiles.direction.map(lambda d: reach[d][1])
+def window(matrix, counts, size, half):
+    """One pileup's profiles, flank and aggregate cells."""
+    offsets = np.arange(-half, half + 1) * size
+    rows_bp, cols_bp = np.meshgrid(offsets, offsets, indexing='ij')
+    cells = pd.DataFrame(dict(offset_row_bp=rows_bp.ravel(), offset_col_bp=cols_bp.ravel(), value=matrix.ravel(),
+                              n_valid=counts.ravel()))
+    return {'profiles': profiles_from(matrix, counts, size), 'flank': half * size, 'matrix': matrix, 'cells': cells}
+
+
+REACH_WHY = {'censored': 'censored: the profile stays above reach_level to the edge of the window (the lower bound '
+                         'is reach_{d}_lower_bound_bp)',
+             'not_above_level': 'the profile does not rise above reach_level', 'no_finite_profile': 'no finite profile'}
+
+
+def readouts(near, far, size, level, window_bins, lo, hi, flank):
+    """The summary readouts of one set: the reach per direction on the long window `far` (None: no anchor holds it),
+    the amplitude and insulation on the near window, the bands; and the profiles with the reach on the long ones."""
+    profiles = near['profiles'].assign(window_flank_bp=near['flank'], reach_bp=np.nan, reach_flag='')
+    if far is not None:
+        fp = far['profiles']
+        reach = {d: stripe_reach(g.distance_bp.to_numpy(), g.value.to_numpy(), level, window_bins)
+                 for d, g in fp.sort_values('distance_bp', kind='stable').groupby('direction', sort=False)}
+        fp = fp.assign(window_flank_bp=far['flank'], reach_bp=fp.direction.map(lambda d: reach[d][0]).astype(float),
+                       reach_flag=fp.direction.map(lambda d: reach[d][1]))
+        profiles = pd.concat([profiles, fp], ignore_index=True)
+    else:
+        reach = {d: (np.nan, 'no_anchor') for d in ('5prime', '3prime')}
     summary = {}
     for d in ('5prime', '3prime'):
-        f = profiles.loc[(profiles.direction == d) & profiles.distance_bp.between(lo, hi)]
+        f = near['profiles'].loc[(near['profiles'].direction == d) & near['profiles'].distance_bp.between(lo, hi)]
         vals = f.value.to_numpy(float)
         dist, flag = reach[d]
         summary[f'reach_{d}_bp'] = dist if flag == 'reached' else np.nan
         summary[f'reach_{d}_lower_bound_bp'] = dist if flag == 'censored' else np.nan
         summary[f'reach_{d}_flag'] = flag
+        summary[f'reach_{d}_why_empty'] = (
+            '' if flag == 'reached' else REACH_WHY[flag].format(d=d) if flag in REACH_WHY else
+            f'no anchor holds the +-{flank:,} bp window inside its chromosome (chromosomes shorter than {2 * flank:,} bp '
+            'hold none): no reach')
         summary[f'mean_oe_{d}'] = float(np.nanmean(vals)) if np.isfinite(vals).any() else np.nan
         summary[f'n_bins_{d}'] = int(np.isfinite(vals).sum())
     a, b = summary['mean_oe_3prime'], summary['mean_oe_5prime']
     summary['mean_oe_3prime_over_5prime'] = a / b if np.isfinite(a) and np.isfinite(b) and b > 0 else np.nan
-    bands, ratio = band_readouts(profiles, size, half * size, (lo, hi))
+    bands, ratio = band_readouts(near, far, size, (lo, hi))
     summary.update(ratio)
-    # coolpup.py 1.1.0's insulation strength of the aggregate: mean of the two within-side
+    # coolpup.py 1.1.0's insulation strength of the near window's aggregate: mean of the two within-side
     # quadrants over the mean of the two cross quadrants, centre row/column kept (ignore_central 0), first two diagonals
     # left out; masked pixels are NaN and left out by its nanmean
     with np.errstate(invalid='ignore', divide='ignore'):
-        summary['insulation_strength'] = float(get_insulation_strength(matrix.copy(), ignore_central=0, ignore_diags=2))
-    offsets = np.arange(-half, half + 1) * size
-    rows_bp, cols_bp = np.meshgrid(offsets, offsets, indexing='ij')
-    cells = pd.DataFrame(dict(offset_row_bp=rows_bp.ravel(), offset_col_bp=cols_bp.ravel(), value=matrix.ravel(),
-                              n_valid=counts.ravel()))
-    return summary, profiles, cells, reach, bands
+        summary['insulation_strength'] = float(get_insulation_strength(near['matrix'].copy(), ignore_central=0,
+                                                                       ignore_diags=2))
+    return summary, profiles, near['cells'], reach, bands
 
 
 def main():
@@ -256,20 +283,24 @@ def main():
     timer = Timer()
     clr = cooler.Cooler(job['inputs']['map'])
     size = int(clr.binsize)
-    flank = int(p['flank'])
-    if flank < size or flank % size:
-        raise ValueError(f'flank ({flank}) must be a positive multiple of the bin size ({size})')
-    level, window = float(p['reach_level']), int(p['reach_window_bins'])
+    flank, near_flank = int(p['flank']), int(p['near_flank'])
+    for name, value in (('flank', flank), ('near_flank', near_flank)):
+        if value < size or value % size:
+            raise ValueError(f'{name} ({value}) must be a positive multiple of the bin size ({size})')
+    if near_flank > flank:
+        raise ValueError(f'near_flank ({near_flank}) is the near window inside the long one: at most flank ({flank})')
+    level, window_bins = float(p['reach_level']), int(p['reach_window_bins'])
     if not np.isfinite(level) or level <= 0:
         raise ValueError('reach_level must be a positive O/E level')
-    if window < 1 or window % 2 == 0:
+    if window_bins < 1 or window_bins % 2 == 0:
         raise ValueError('reach_window_bins must be an odd number of bins')
     if int(p['ignore_diags']) < 0:
         raise ValueError('ignore_diags must be nonnegative')
     band = p.get('band')
-    lo, hi = (size, flank) if not band else (int(band[0]), int(band[1]))
-    if lo < size or hi > flank or lo > hi:
-        raise ValueError(f'band [{lo}, {hi}] must lie within {size}..{flank} bp (one bin to the flank)')
+    lo, hi = (size, near_flank) if not band else (int(band[0]), int(band[1]))
+    if lo < size or hi > near_flank or lo > hi:
+        raise ValueError(f'band [{lo}, {hi}] must lie within {size}..{near_flank} bp (one bin to near_flank: the '
+                         'amplitude is read in the near window)')
     chroms = list(clr.chromnames) if p['chroms'] in (None, 'all') else select_chroms(clr, p['chroms'])
     # weight NONE: the stored pixel values as they are (raw counts, or a map the authors balanced into the counts),
     # over their own expected (cooltools expected_cis clr_weight_name=None, count.avg); no balancing mask
@@ -283,20 +314,22 @@ def main():
                              "weight=NONE to read the stored values (raw counts or a map balanced by its authors)")
         balance_mask, col = weight_ignore_diags(clr, weight), p['expected_value_col']
     mask = max(int(p['ignore_diags']), balance_mask)
-    half = flank // size
+    half, half_near = flank // size, near_flank // size
 
     sets = []
     for name, path in site_sets_of(job['inputs']):
-        anchors, counts = anchors_of(path, p, clr, chroms, size, half)
+        anchors, counts = anchors_of(path, p, clr, chroms, size, half_near)
         if anchors.empty:
-            raise ValueError(f'site set {name}: no selected anchor has a complete stripe window on the analysed '
-                             'chromosomes')
-        sets.append((name, anchors, counts))
+            raise ValueError(f'site set {name}: no selected anchor has a complete +-{near_flank:,} bp window on the '
+                             'analysed chromosomes')
+        far, far_counts = anchors_of(path, p, clr, chroms, size, half)
+        counts['n_complete_windows_reach'] = far_counts['n_complete_windows']
+        sets.append((name, anchors, far, counts))
 
     # one expected for every set: cooltools expected_cis per chromosome (each chromosome its own view region, so a
     # chromosome's values do not depend on which others are in the view)
     sizes = clr.chromsizes.to_dict()
-    held = set().union(*[set(a.chrom) for _, a, _ in sets])
+    held = set().union(*[set(a.chrom) for _, a, _, _ in sets])
     used = [c for c in chroms if c in held]
     view = pd.DataFrame({'chrom': used, 'start': 0, 'end': [int(sizes[c]) for c in used], 'name': used})
     expected = cooltools.expected_cis(clr, view_df=view, clr_weight_name=weight, ignore_diags=0, smooth=False,
@@ -306,10 +339,19 @@ def main():
     expected[col] = expected[col].where(np.isfinite(expected[col]) & (expected[col] > 0))
 
     summaries, all_profiles, all_cells, all_bands, per_set, notes = [], [], [], [], {}, []
-    for name, anchors, counts in sets:
-        matrix, support, n_windows = pile(clr, anchors, view, expected, col, weight, flank, mask)
-        summary, profiles, cells, reach, bands = readouts(matrix, support, size, half, level, window, lo, hi)
-        summaries.append({'site_set': name, **summary, 'n_windows': n_windows, 'band_low_bp': lo, 'band_high_bp': hi})
+    for name, anchors, far_anchors, counts in sets:
+        matrix, support, n_windows = pile(clr, anchors, view, expected, col, weight, near_flank, mask)
+        near = window(matrix, support, size, half_near)
+        far, n_reach = None, 0
+        if len(far_anchors):
+            if flank == near_flank:
+                far, n_reach = near, n_windows
+            else:
+                m_far, s_far, n_reach = pile(clr, far_anchors, view, expected, col, weight, flank, mask)
+                far = window(m_far, s_far, size, half)
+        summary, profiles, cells, reach, bands = readouts(near, far, size, level, window_bins, lo, hi, flank)
+        summaries.append({'site_set': name, **summary, 'n_windows': n_windows, 'n_anchors_reach': n_reach,
+                          'n_anchors_without_reach': n_windows - n_reach, 'band_low_bp': lo, 'band_high_bp': hi})
         all_bands.append(bands.assign(site_set=name))
         all_profiles.append(profiles.assign(site_set=name))
         all_cells.append(cells.assign(site_set=name))
@@ -318,7 +360,11 @@ def main():
         tag = '' if name == 'sites' else f'{name}: '
         if counts['n_selected'] - len(anchors):
             notes.append(f'{tag}{counts["n_selected"] - len(anchors)} of {counts["n_selected"]} selected anchors are off '
-                         f'the analysed chromosomes or within {flank:,} bp of a chromosome end, and are not piled up')
+                         f'the analysed chromosomes or within {near_flank:,} bp of a chromosome end, and are not piled up')
+        if n_windows - n_reach:
+            notes.append(f'{tag}{n_windows - n_reach} of the {n_windows} anchors piled up lie within {flank:,} bp of a '
+                         'chromosome end: the reach is read on the other ' + f'{n_reach}' + ' (n_anchors_reach), the '
+                         f'amplitude and insulation on all {n_windows}')
         for d in reach:
             if reach[d][1] == 'censored':
                 notes.append(f'{tag}the {d} profile stays above O/E {level} to its last supported distance: its reach '
@@ -335,7 +381,11 @@ def main():
     facts = {'site_sets': per_set, 'bin_size': size, 'window_bins': int(2 * half + 1), 'min_diag': mask,
              'min_diag_source': (f'max(ignore_diags {int(p["ignore_diags"])}, bins/{weight}.ignore_diags {balance_mask})'
                                  if weight else f'ignore_diags {int(p["ignore_diags"])} (weight NONE: no balancing mask)'),
-             'weight': p['weight'], 'expected_value_col': col, 'reach_level': level, 'reach_window_bins': window,
+             'near_window_bins': int(2 * half_near + 1),
+             'windows': (f'reach on the +-{flank:,} bp window (flank), the amplitude (mean_oe_*), insulation_strength '
+                         f'and aggregate.tsv on the +-{near_flank:,} bp window (near_flank), each over the anchors '
+                         'whose window lies inside their chromosome'),
+             'weight': p['weight'], 'expected_value_col': col, 'reach_level': level, 'reach_window_bins': window_bins,
              'seconds': timer.seconds()}
     write_result(job, tables={'summary': out / 'summary.tsv', 'profiles': out / 'profiles.tsv',
                               'aggregate': out / 'aggregate.tsv', 'bands': out / 'bands.tsv'}, facts=facts, notes=notes)

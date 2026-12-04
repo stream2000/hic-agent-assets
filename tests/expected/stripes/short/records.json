@@ -1,0 +1,153 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "n_anchors_reach 0"
+   ],
+   "differs_by": "",
+   "name": "reach_3prime_bp",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_near_3prime_bands=one decade band with a value: no far band to set against a near one (widen flank),far_near_5prime_bands=one decade band with a value: no far band to set against a near one (widen flank),reach_3prime_flag=no_anchor,reach_5prime_flag=no_anchor,site_set=sites",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_oe_3prime",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_near_3prime_bands=one decade band with a value: no far band to set against a near one (widen flank),far_near_5prime_bands=one decade band with a value: no far band to set against a near one (widen flank),reach_3prime_flag=no_anchor,reach_5prime_flag=no_anchor,site_set=sites",
+     1.944643497467041
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_oe_5prime",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_near_3prime_bands=one decade band with a value: no far band to set against a near one (widen flank),far_near_5prime_bands=one decade band with a value: no far band to set against a near one (widen flank),reach_3prime_flag=no_anchor,reach_5prime_flag=no_anchor,site_set=sites",
+     0.9374705155690511
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "n_anchors_reach 0"
+   ],
+   "differs_by": "",
+   "name": "reach_5prime_bp",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "far_near_3prime_bands=one decade band with a value: no far band to set against a near one (widen flank),far_near_5prime_bands=one decade band with a value: no far band to set against a near one (widen flank),reach_3prime_flag=no_anchor,reach_5prime_flag=no_anchor,site_set=sites",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "reach_3prime_bp",
+   "basis": [
+    ""
+   ],
+   "differs_by": "shape (how the profile falls between its nearest and farthest decade band, or where it falls to reach_level)",
+   "name": "far_near_3prime",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "far_near_3prime_bands=one decade band with a value: no far band to set against a near one (widen flank),far_near_5prime_bands=one decade band with a value: no far band to set against a near one (widen flank),reach_3prime_flag=no_anchor,reach_5prime_flag=no_anchor,site_set=sites",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "reach_5prime_bp",
+   "basis": [
+    ""
+   ],
+   "differs_by": "shape (how the profile falls between its nearest and farthest decade band, or where it falls to reach_level)",
+   "name": "far_near_5prime",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "far_near_3prime_bands=one decade band with a value: no far band to set against a near one (widen flank),far_near_5prime_bands=one decade band with a value: no far band to set against a near one (widen flank),reach_3prime_flag=no_anchor,reach_5prime_flag=no_anchor,site_set=sites",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "insulation_strength",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "far_near_3prime_bands=one decade band with a value: no far band to set against a near one (widen flank),far_near_5prime_bands=one decade band with a value: no far band to set against a near one (widen flank),reach_3prime_flag=no_anchor,reach_5prime_flag=no_anchor,site_set=sites",
+     0.9742548053324811
+    ]
+   ]
+  },
+  {
+   "at": "summary",
+   "base": "mean_oe_3prime",
+   "differs_by": "band (the values in bands.tsv, column band)",
+   "name": "mean_oe_3prime across band",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,band=summary,site_set=sites",
+     1.944643497467041
+    ],
+    [
+     "job=job,band=10000-100000,site_set=sites",
+     1.944643497467041
+    ]
+   ]
+  },
+  {
+   "at": "summary",
+   "base": "mean_oe_5prime",
+   "differs_by": "band (the values in bands.tsv, column band)",
+   "name": "mean_oe_5prime across band",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,band=summary,site_set=sites",
+     0.9374705155690511
+    ],
+    [
+     "job=job,band=10000-100000,site_set=sites",
+     0.9374705155690511
+    ]
+   ]
+  }
+ ]
+}
