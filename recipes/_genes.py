@@ -90,8 +90,8 @@ def match_ids(given, pool):
 
 def gene_values(genes, values_path=None, value_column='value', id_column='gene_id'):
     """genes with a numeric 'value': from `values_path` (a table with id_column and value_column, each gene's id matched
-    to one row of it by match_ids; a gene naming no row or several has no value) or from the genes table's own
-    value_column."""
+    to one row of it by match_ids; a gene naming no row or several has no value, and the two counts are kept in
+    attrs['value_ids'] for value_ids) or from the genes table's own value_column."""
     g = genes.copy()
     if values_path:
         v = pd.read_csv(values_path, sep='\t')
@@ -100,6 +100,8 @@ def gene_values(genes, values_path=None, value_column='value', id_column='gene_i
         rows = match_ids(g[id_column], v[id_column])
         values = v[value_column].to_numpy()
         g['value'] = [values[r[0]] if len(r) == 1 else np.nan for r in rows]
+        g.attrs['value_ids'] = {'genes_naming_several_value_rows': sum(len(r) > 1 for r in rows),
+                                'genes_naming_no_value_row': sum(not r for r in rows)}
     else:
         # the genes table's own column, or GTF attributes (for example RPKM1 of an ENCODE gene GTF); several names
         # joined by commas give their mean (two replicate columns)
@@ -115,6 +117,17 @@ def gene_values(genes, values_path=None, value_column='value', id_column='gene_i
         g['value'] = pd.concat(cols, axis=1).mean(axis=1, skipna=False) if len(cols) > 1 else cols[0]
     g['value'] = pd.to_numeric(g['value'], errors='coerce')
     return g
+
+
+def value_ids(genes):
+    """Facts and a note from gene_values with a values table: the genes whose id names several rows of it and those
+    naming none, both left without a value. Nothing when the values came from the genes table."""
+    counts = genes.attrs.get('value_ids')
+    if not counts:
+        return {}, []
+    several, none = counts['genes_naming_several_value_rows'], counts['genes_naming_no_value_row']
+    notes = [f'{several} genes name several rows of the values table and {none} name none; neither has a value']
+    return dict(counts), notes if several or none else []
 
 
 def class_test(frame, a, b, **key):

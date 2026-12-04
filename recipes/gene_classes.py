@@ -29,7 +29,7 @@ Outputs: tests.tsv, gene_classes.tsv (every gene with its bin, class and value).
 import numpy as np
 import pandas as pd
 
-from _genes import class_test, gene_values, place_in_bins, read_genes, sign_class
+from _genes import class_test, gene_values, place_in_bins, read_genes, sign_class, value_ids
 from _hic import Timer, read_job, write_result
 from _spatial import Rotation, arm_blocks, class_reading, dense_grid, headline, method_flags, off_centre
 
@@ -151,7 +151,8 @@ def main():
     genes = read_genes(job['inputs']['genes'])
     genes = gene_values(genes, job['inputs'].get('values'), p['value_column'], p['id_column'])
     col = p['track_column']
-    facts, notes = {'genes': len(genes), 'genes_with_value': int(genes.value.notna().sum())}, []
+    facts, notes = value_ids(genes)
+    facts = {'genes': len(genes), 'genes_with_value': int(genes.value.notna().sum()), **facts}
     bin_values = None
     if p['mode'] == 'by_compartment':
         track = read_track(job['inputs']['track'], col)
