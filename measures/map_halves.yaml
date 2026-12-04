@@ -1,22 +1,20 @@
 name: map_halves
 title: Two random halves of one map's reads, each balanced like the map (split-half pseudoreplicates)
 keywords: [map_quality]
-question: 'Two random halves of one map''s read pairs, to choose objects on one half and read them on the other.'
+question: 'Two random halves of one map''s read pairs, each balanced like the map (split-half pseudoreplicates).'
 not_for: 'The A/B reproducibility of a map: compartment_split_half (it reads its E1 and saddle on these halves). An equal-depth draw of several maps: map_draw.'
 says: >-
   One sample's read pairs split at random into two halves: every cis pixel's count is thinned binomially with p = 1/2
   (half 1 gets the draw, half 2 the rest, so the halves add up to the source pixel by pixel), trans is left out, and
   each half is ICE-balanced per chromosome (cis-only) with the filter and convergence settings of the source's weight
-  column. The halves are labelled <sample>:half1 and <sample>:half2. Objects chosen on half 1 (loops called on it, the
-  loops that change most between two maps' half 1) and read on half 2 are read on counts that did not choose them:
-  the selected_on gate of loop_strength names this route. The same seed gives the same halves byte for byte, so
-  compartment_split_half and a loop reading at one seed share one split.
+  column. The halves are labelled <sample>:half1 and <sample>:half2. The same seed gives the same halves byte for byte
+  (compartment_split_half splits with the same function); another seed is another split.
 per: sample
 recipe: map_halves.py
 image: custardpy-3.6.1
 inputs: {map: 'the sample''s balanced map at `resolution` (read counts)'}
 outputs:
-  halves: {file: halves.tsv, columns: {half: '<sample>:half1 or <sample>:half2, the label a selection on this half carries (selected_on)', file: the half's file (half1 or half2), contacts: its cis contacts over the selected chromosomes, not_converged: chromosomes whose balancing on this half did not converge}}
+  halves: {file: halves.tsv, columns: {half: '<sample>:half1 or <sample>:half2', file: the half's file (half1 or half2), contacts: its cis contacts over the selected chromosomes, not_converged: chromosomes whose balancing on this half did not converge}}
   by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, source: cis contacts of the map, half1: of half 1, half2: of half 2}}
 summary: {table: halves, columns: [contacts, not_converged]}
 cost: {cores: 4, minutes_per_sample_100kb: 2}

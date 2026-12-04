@@ -197,15 +197,20 @@ class _in_memory_cis:
         return False
 
 
-def split_balanced(clr, chroms, seed, folder, weight='weight', max_iters=2000, nproc=1):
+def halves(clr, chroms, seed, folder, weight='weight', max_iters=2000, nproc=1):
     """The two halves of `clr` written under `folder` (half1.cool, half2.cool) and each balanced cis-only into `weight`
     with the filter and convergence settings recorded on the source weight column (as _maps.balance_like, with
-    `nproc` workers). Returns ([path1, path2], counts, {half: converged flags}, balance settings)."""
+    `nproc` workers): map_halves and compartment_split_half. Returns ([path1, path2], {chrom: {source, half1, half2}}
+    cis contacts, {half: converged flags}, balance settings). Refused for a map with no `weight` column (stored
+    normalized values cannot be split into read halves)."""
+    if str(weight).upper() == 'NONE' or weight not in clr.bins().columns:
+        raise ValueError(f'the halves split read counts and balance each half like the source weight; the map has no '
+                         f'{weight!r} column (weight NONE reads stored values, which cannot be split into read halves)')
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     paths = [folder / 'half1.cool', folder / 'half2.cool']
-    counts = split_cis(clr, chroms, seed, *paths)
-    attrs = weight_attrs(clr, weight) if weight in clr.bins().columns else {}
+    counts = split_cis(clr, chroms, int(seed), *paths)
+    attrs = weight_attrs(clr, weight)
     kw = {k: attrs[k] for k in BALANCE_KEYS if k in attrs and attrs[k] is not None}
     kw['cis_only'] = True
     kw.pop('trans_only', None)

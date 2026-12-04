@@ -1,33 +1,21 @@
-"""map_halves: one map's read pairs split at random into two halves, each balanced like the source (the one home of
-the split: compartment_split_half calls halves() and reads its E1 and saddle on them).
+"""map_halves: one map's read pairs split at random into two halves, each balanced like the source (_split.halves,
+which compartment_split_half calls too: the same seed gives the same halves byte for byte).
 
 Input: map (a cooler URI with read counts). Params: chroms, seed, weight.
 
 Every cis pixel's count is thinned binomially with p = 1/2 (_split.split_cis, numpy PCG64 with `seed`): half 1 gets
 the draw, half 2 the rest, so the two add up to the source pixel by pixel; trans is left out. Each half is ICE-balanced
 cis-only into `weight` with the filter and convergence settings recorded on the source's weight column
-(_split.split_balanced, as _maps.balance_like). Another seed is another split of the same reads.
+(_split.halves, as _maps.balance_like); a map with no weight column is refused. Another seed is another split.
 
 Outputs: halves.tsv (one row per half: its label <sample>:half1 / :half2, the file it is in, its cis contacts and the
 chromosomes whose balancing did not converge); by_chrom.tsv (per chromosome the source's and each half's cis
-contacts). Files half1 and half2: the balanced halves (cooler), to be read as maps of their own (the samples' map
-replaced by a half: select on half 1, read on half 2; a loop selected on <sample>:half1 is selected on neither
-<sample>:half2 nor any other map)."""
+contacts). Files half1 and half2: the balanced halves (cooler)."""
 import cooler
 import pandas as pd
 
 from _hic import Timer, read_job, select_chroms, write_result
-from _split import split_balanced
-
-
-def halves(clr, chroms, seed, folder, weight='weight', nproc=1):
-    """([half1 path, half2 path], {chrom: {source, half1, half2}} cis contacts, {half: converged flags}, the balance
-    settings): the two halves of `clr` under `folder`. Refused for a map with no `weight` column (stored normalized
-    values cannot be split into read halves)."""
-    if str(weight).upper() == 'NONE' or weight not in clr.bins().columns:
-        raise ValueError(f'the halves split read counts and balance each half like the source weight; the map has no '
-                         f'{weight!r} column (weight NONE reads stored values, which cannot be split into read halves)')
-    return split_balanced(clr, chroms, int(seed), folder, weight=weight, nproc=int(nproc))
+from _split import halves
 
 
 def main():

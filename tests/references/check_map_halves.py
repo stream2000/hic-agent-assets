@@ -1,5 +1,5 @@
 """map_halves: the two halves add up to the source's cis counts pixel by pixel and hold about half each; the same seed
-gives the same halves byte for byte (and compartment_split_half, which calls map_halves.halves, splits on the same
+gives the same halves byte for byte (and compartment_split_half, which calls _split.halves too, splits on the same
 halves); each half is balanced as the source's weight records (cis-only, the source's filters: cooler balance
 --cis-only with those settings gives the same weights); a map with no weight column is refused.
 (Moved from check_split_half.py; the compartment checks stay there.)"""

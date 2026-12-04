@@ -1,5 +1,5 @@
 """compartment_split_half: within-map reproducibility of one map's A/B reading. The map's read pairs are split at random
-into two halves (map_halves.halves: binomial thinning of every cis pixel, each half ICE-balanced per chromosome like the
+into two halves (_split.halves: binomial thinning of every cis pixel, each half ICE-balanced per chromosome like the
 source; the same halves map_halves writes for a seed);
 E1 is computed on each half with the compartment_eigenvector routine and parameters; the halves' signs are compared
 bin by bin; and the saddle is read held out (classes from one half's E1, contacts of the other half) beside the
@@ -26,8 +26,7 @@ from _hic import Timer, chromosome_parts, read_job, select_chroms, write_result
 from _corner import GENOME_SUMS, corner_product, heldout_strength
 from _saddle import saddle_tables
 from _stats import block_interval
-from _split import sign_agreement
-from map_halves import halves as split_halves
+from _split import halves as split_halves, sign_agreement
 
 SADDLE_KEYS = ('chroms', 'n_groups', 'qrange', 'corner_fraction', 'min_diag')
 
