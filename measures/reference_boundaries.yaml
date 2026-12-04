@@ -7,8 +7,15 @@ says: >-
   One fixed set of boundaries: the calls of one condition's pooled map (raw counts summed and rebalanced; one
   member: its own map) by insulation_track's rule, and the domains between adjacent calls.
   boundary_insulation_change, boundary_per_boundary_change and domain_strength read every sample at this set.
+  Every call and domain carries selected_on, the member maps that chose it, so a reading at the set can say which
+  of the maps it reads chose its positions. Members of several conditions (samples= of every compared condition)
+  give positions no one condition chose alone; the summed raw counts weigh each library by its contacts (library
+  convention: on designs with the same number of maps per condition it moved readings at the set by under half a
+  point against weighting the conditions equally; it was not checked on designs with unequal numbers of maps per
+  condition), and the call says each condition's share of the contacts: a reading at the set leans toward the
+  boundaries and domains of the condition with the larger share.
 read_first:
-  - 'Its members read high at the set (it was selected on their own dips): read a member''s depth at it as self-called, and prefer the held-out reading of boundary_insulation_change. Which maps make the set is a choice: the reference condition''s asks how its boundaries fare elsewhere and favours it; the maps of every compared condition (samples=) give positions no one condition selected.'
+  - 'Its members read high at the set (it was selected on their own dips): read a member''s depth at it as self-called, and prefer the held-out reading of boundary_insulation_change. Which maps make the set is a choice: the reference condition''s asks how its boundaries and domains fare in another condition (boundaries the other condition moved or gained are not in it; holding out maps removes the noise of the choice, not this) and favours it; the maps of every compared condition (samples=) give positions no one condition chose alone.'
   - 'The pooled map is deeper than a replicate, so it calls more, weaker boundaries than one replicate under the same rule.'
 methods: [selected_on_the_same_data]
 per: group
@@ -16,8 +23,8 @@ recipe: reference_boundaries.py
 image: custardpy-3.6.1
 inputs: {maps: the reference condition's maps (samples=...)}
 outputs:
-  boundaries: {file: boundaries.tsv, columns: {strength: boundary strength, evaluable: as insulation_track, called_on: the pooled members}}
-  domains: {file: domains.tsv, columns: {start: a boundary start, end: the next boundary start}}
+  boundaries: {file: boundaries.tsv, columns: {strength: boundary strength, evaluable: as insulation_track, selected_on: 'the pooled member maps, ;-joined (_selection)'}}
+  domains: {file: domains.tsv, columns: {start: a boundary start, end: the next boundary start, selected_on: 'the maps that chose its two ends'}}
   track: {file: track.tsv, columns: {log2_insulation_score: the pooled map's track}}
 summary: null
 cost: {cores: 8, minutes_per_sample_100kb: 2}

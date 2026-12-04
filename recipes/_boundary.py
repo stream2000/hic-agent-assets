@@ -417,13 +417,16 @@ def local_depth_all(track, flank, side='lower'):
 
 def domains_between(boundaries, chrom_sizes_=None):
     """Fixed domains: within each chromosome, the intervals between adjacent boundary bins (start of one boundary bin to
-    the start of the next), the two chromosome ends excluded."""
+    the start of the next), the two chromosome ends excluded. Where the boundaries carry selected_on (_selection), each
+    domain carries the maps of both its ends."""
+    marked = 'selected_on' in boundaries.columns
     rows = []
     for chrom, g in boundaries.groupby(boundaries.chrom.astype(str), sort=False):
         starts = np.unique(g.start.to_numpy(int))
+        mark = g.groupby(g.start.astype(int)).selected_on.agg(lambda x: join(*x)) if marked else None
         for a, b in zip(starts[:-1], starts[1:]):
-            rows.append((chrom, int(a), int(b)))
-    return pd.DataFrame(rows, columns=COORDS)
+            rows.append((chrom, int(a), int(b)) + ((join(mark[a], mark[b]),) if marked else ()))
+    return pd.DataFrame(rows, columns=COORDS + (['selected_on'] if marked else []))
 
 
 def fixed_positions(spec, size):

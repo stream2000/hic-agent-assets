@@ -8,15 +8,36 @@ crane_min_strength, max_iters.
 Pooling (as compartment_baseline): raw counts summed (cooler.merge_coolers), balanced again with the first member's
 stored balancing parameters; one member: its own map. Then insulation_track's recipe on the pooled map.
 
-Outputs: boundaries.tsv (every call: chrom start end strength evaluable called_on), domains.tsv (the intervals between
-adjacent calls of a chromosome, start to start, the two ends excluded), track.tsv (the pooled map's insulation track)."""
+Outputs: boundaries.tsv (every call: chrom start end strength evaluable selected_on), domains.tsv (the intervals between
+adjacent calls of a chromosome, start to start, the two ends excluded, with the selected_on of both ends), track.tsv
+(the pooled map's insulation track). selected_on (_selection): the labels of the pooled member maps, ;-joined: the maps
+that chose every call. With members of two or more conditions, facts contact_share_by_condition: each condition's share
+of the pooled cis contacts on the chosen chromosomes (the summed raw counts weigh each library by its contacts)."""
 import cooler
 import cooltools
 import pandas as pd
 
 from _boundary import domains_between, insulation_frame
 from _boundary_calls import window_on_grid
-from _hic import Timer, pool_maps, read_job, select_chroms, write_result
+from _hic import Timer, name_map, pool_maps, read_job, select_chroms, write_result
+from _selection import join
+
+
+def condition_shares(members, chroms):
+    """{condition: share of the members' summed cis contacts on `chroms`} when the members hold two or more conditions
+    (their group), else None."""
+    groups = {str(m.get('group')) for m in members}
+    if len(groups) < 2:
+        return None
+    cis = {}
+    for m in members:
+        clr = cooler.Cooler(m['path'])
+        fetch = clr.matrix(balance=False, as_pixels=True, join=False).fetch
+        spelled = name_map(chroms, clr.chromnames)       # a member may spell 'chr1' as '1'
+        got = sum(int(fetch(spelled[c])['count'].sum()) for c in chroms if spelled.get(c))
+        cis[str(m.get('group'))] = cis.get(str(m.get('group')), 0) + got
+    total = sum(cis.values())
+    return {g: cis[g] / total for g in sorted(cis)} if total else None
 
 
 def main():
@@ -49,12 +70,17 @@ def main():
     track.to_csv(out / 'track.tsv', sep='\t', index=False, float_format='%.17g')
     called = track.loc[track.is_boundary, ['chrom', 'start', 'end', 'boundary_strength', 'evaluable']].rename(
         columns={'boundary_strength': 'strength'})
-    called['called_on'] = ';'.join(m['label'] for m in members)
+    called['selected_on'] = join(*(m['label'] for m in members))
     called['window_bp'] = window
     called.to_csv(out / 'boundaries.tsv', sep='\t', index=False, float_format='%.17g')
     domains = domains_between(called)
-    domains['called_on'] = called['called_on'].iloc[0] if len(called) else ''
     domains.to_csv(out / 'domains.tsv', sep='\t', index=False)
+    shares = condition_shares(members, chroms)
+    if shares:
+        facts['contact_share_by_condition'] = shares
+        notes.append('pooled over the maps of ' + ', '.join(f'{c} ({v:.1%} of the cis contacts)' for c, v in shares.items())
+                     + ': the summed raw counts weigh each library by its contacts, so a reading on these boundaries '
+                     'and domains leans toward the boundaries and domains of the condition with the larger share')
     facts.update({'pooling': pooling, 'members': [m['label'] for m in members],
                   'conditions': sorted({str(m.get('group')) for m in members}), 'bin_size': int(clr.binsize),
                   'window_bp': window, 'chroms': chroms, 'n_called': int(len(called)),
