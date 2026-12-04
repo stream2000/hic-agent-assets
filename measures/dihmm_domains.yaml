@@ -2,12 +2,16 @@ name: dihmm_domains
 title: Dixon DI-HMM domains and boundaries
 keywords: [domains_and_boundaries]
 question: 'Where one map''s domains are by the directional bias of contacts (Dixon''s DI-HMM), beside the insulation boundaries.'
-not_for: 'Boundary sharing or change between conditions: give its calls to boundary_consensus_retention or boundary_retention (calls=).'
+not_for: 'Boundary sharing or change between conditions: give its calls to boundary_consensus_retention or boundary_retention (calls=); the change of directional contact bias between two conditions on balanced maps: drf (directional relative frequency, Nakato 2023).'
 says: >-
   Fits a three-state mixture HMM to the raw directionality index separately on each chromosome. It selects the
   mixture count by relative AIC, ranks states by observed DI, and calls domains from downstream and upstream
   runs after correcting short runs. Reports completed domains, unique domain endpoints, and the midpoints
-  of short gaps between domains.
+  of short gaps between domains. The track table is the directionality index it fits (Dixon et al. 2012 Eq. 1 on raw
+  counts, each flank cut at the chromosome ends as DI_from_matrix.pl does): the upstream and downstream contact sums
+  and the signed DI of every bin, positive for a downstream bias. It is the per-bin DI track to read around sites:
+  site_track_profile takes it per sample as tracks=[{label, group, path} of each sample's track table]
+  (result.tables('track')), since a result given whole binds its first table, the domains.
 read_first:
   - 'To count boundaries shared between conditions or specific to one, give this result as calls= to boundary_consensus_retention (or boundary_retention) with the insulation_track results of the same samples at the same resolution: its DI-HMM row (gap boundaries, the Dixon 2012 rule) comes beside the insulation row.'
   - 'DI follows depth: when the compared maps differ in depth the fit is redone on maps drawn to equal depth (the slow step: cost below), and depth_draws=0 gives the full-depth calls only.'
@@ -24,6 +28,7 @@ outputs:
   boundaries: {file: boundaries.tsv, columns: {chrom: chromosome, position: unique domain endpoint bp}}
   gap_boundaries: {file: gap_boundaries.tsv, columns: {chrom: chromosome, position: midpoint in bp of an interior gap at or below max_gap_bp}}
   summary: {file: summary.tsv, columns: {n_domains: completed domains, n_boundaries: unique endpoints, n_gap_boundaries: interior gap midpoints}}
+  track: {file: track.tsv, columns: {chrom: chromosome, start: start bp, end: end bp, upstream: 'raw contacts from the bin to the di_window upstream of it', downstream: 'the same downstream', di: 'signed directionality index (positive = downstream bias; empty with no contact on either side)'}}
 summary: {table: summary, columns: [n_domains, n_boundaries, n_gap_boundaries]}
 cost: {cores: 4, minutes_per_sample_100kb: 5}
 parameters:
@@ -43,7 +48,7 @@ parameters:
   terminal_run_bins: {default: 3, type: int, level: locked, source: 'hmm_probablity_correcter.pl lines 46–56'}
   max_gap_bp: {default: 400000, type: int, level: convention, source: 'Dixon 2012 Supplementary Information p. 9 (gap regions)'}
 limits:
-  - DI scales with depth and can be one-sided next to coverage gaps. The fit begins at the first evaluable DI and uses zero at missing positions after it.
+  - DI scales with depth (raw counts) and can be one-sided next to coverage gaps: between maps of different depth the track differs with nothing changed, so set two maps' tracks against each other at equal depth, or compare directional bias with drf. The fit begins at the first evaluable DI and uses zero at missing positions after it.
   - Chromosomes with too few observations or without three occupied states yield no calls. Check job notes for the reasons.
   - Domains use zero-based half-open coordinates. The boundaries table includes unique domain endpoints. The gap_boundaries table omits chromosome ends and gives one midpoint per qualifying gap.
 depth_sensitive:

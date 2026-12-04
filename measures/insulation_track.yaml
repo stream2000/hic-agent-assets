@@ -44,7 +44,7 @@ parameters:
     choices: [autosomes, autosomes+X, all_nuclear]
     level: question
     source: 'autosomes: sex chromosomes differ in copy number between samples; a list of names selects them (e.g. [chrXmat, chrXpat] for phased X maps)'
-  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (cooler balance; Imakaev et al. 2012), cooltools clr_weight_name; NONE = the stored pixel values (cooltools insulation clr_weight_name None, no bad-bin mask), for maps without weights: raw counts, or a matrix the authors corrected (as directionality_index reads them)', alternatives: {NONE: 'the stored values'}}
+  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (cooler balance; Imakaev et al. 2012), cooltools clr_weight_name; NONE = the stored pixel values (cooltools insulation clr_weight_name None, no bad-bin mask), for maps without weights: raw counts, or a matrix the authors corrected', alternatives: {NONE: 'the stored values'}}
   balance_scope:
     default: stored
     choices: [stored, cis-only]

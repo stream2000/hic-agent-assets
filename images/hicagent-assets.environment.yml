@@ -1,4 +1,4 @@
-# The Conda environment of the hicagent-assets image (images.yaml), which replicate_scc, directionality_index and the
+# The Conda environment of the hicagent-assets image (images.yaml), which replicate_scc and the
 # fractional-SCC check run in. The core repository's scripts/runtime/build-assets-image.sh packs an activated
 # environment satisfying this file into the SIF.
 name: hicagent-assets
