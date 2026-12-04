@@ -1,0 +1,67 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "ratio",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "",
+     0.3333333333333333
+    ],
+    [
+     "",
+     0.23076923076923078
+    ],
+    [
+     "",
+     0.1875
+    ],
+    [
+     "",
+     0.2727272727272727
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "rotation_p_greater",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job",
+     1.0
+    ],
+    [
+     "job=job",
+     1.0
+    ],
+    [
+     "job=job",
+     1.0
+    ],
+    [
+     "job=job",
+     1.0
+    ]
+   ]
+  }
+ ]
+}

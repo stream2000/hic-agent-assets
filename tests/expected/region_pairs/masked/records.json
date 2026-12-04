@@ -1,0 +1,95 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class=cis_pair,contact=cis",
+     1.013401207
+    ],
+    [
+     "class=trans_pair,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     1.112775146
+    ]
+   ]
+  },
+  {
+   "base": "oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "normalization (own distance expected or whole map)",
+   "name": "per_million",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class=cis_pair,contact=cis",
+     6019.563582
+    ],
+    [
+     "class=trans_pair,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     1723.3428
+    ]
+   ]
+  },
+  {
+   "base": "oe",
+   "basis": [],
+   "differs_by": "background of the across-flank contacts (the flanks' own squares, or the distance expected)",
+   "name": "flank_strength_median rows class=*:across_flanks",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "oe_common_mask",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class=cis_pair,contact=cis",
+     1.047730186
+    ],
+    [
+     "class=trans_pair,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     1.281694065
+    ]
+   ]
+  },
+  {
+   "at": "",
+   "base": "per_million",
+   "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
+   "name": "per_million across ends_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "oe",
+   "differs_by": "flank_bp (the values in flanks_by_width.tsv, column flank_bp)",
+   "name": "oe across flank_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  }
+ ]
+}

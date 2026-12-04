@@ -1,0 +1,162 @@
+{
+ "gates": [
+  {
+   "items": [
+    ""
+   ],
+   "kind": "validity",
+   "n": 1,
+   "object": "regions",
+   "of": 1
+  }
+ ],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "E1",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,chrom=chr1,end=1000,region=chr1,start=0",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=2000,region=chr1,start=1000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=3000,region=chr1,start=2000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=4000,region=chr1,start=3000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=5000,region=chr1,start=4000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=6000,region=chr1,start=5000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=7000,region=chr1,start=6000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=8000,region=chr1,start=7000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=9000,region=chr1,start=8000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=10000,region=chr1,start=9000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=11000,region=chr1,start=10000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=12000,region=chr1,start=11000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=13000,region=chr1,start=12000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=14000,region=chr1,start=13000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=15000,region=chr1,start=14000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=16000,region=chr1,start=15000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=17000,region=chr1,start=16000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=18000,region=chr1,start=17000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=19000,region=chr1,start=18000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=20000,region=chr1,start=19000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=21000,region=chr1,start=20000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=22000,region=chr1,start=21000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=23000,region=chr1,start=22000",
+     ""
+    ],
+    [
+     "job=job,chrom=chr1,end=24000,region=chr1,start=23000",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "A_fraction",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     ""
+    ]
+   ]
+  }
+ ]
+}

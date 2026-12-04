@@ -7,7 +7,7 @@
  "n_intervals": 240,
  "other_scale": "log2_ratio",
  "reference_replicates": 1,
- "seconds": 1.69,
+ "seconds": 2.05,
  "tool": "bedtools 2.31.0 coverage",
  "x_column": "change"
 }

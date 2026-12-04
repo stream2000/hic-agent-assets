@@ -13,6 +13,6 @@
  ],
  "reference_sample": "R",
  "reference_score_max": 0.8,
- "seconds": 0.03,
+ "seconds": 0.09,
  "tool": "custardpy 0.9.2 custardpy_clustering_boundary (get_averaged_insulation_score_for_boundaries, annotate_boundary, scipy ward linkage + fcluster maxclust), ported to read multiscale_insulation tracks"
 }

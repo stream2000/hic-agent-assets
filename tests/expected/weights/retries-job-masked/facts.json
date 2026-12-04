@@ -49,7 +49,7 @@
   "used": true
  },
  "resolution": 1000,
- "seconds": 0.13,
+ "seconds": 0.17,
  "weight": "weight",
  "weight_scope": "genome-wide"
 }

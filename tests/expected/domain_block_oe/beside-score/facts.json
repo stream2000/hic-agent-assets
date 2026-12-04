@@ -11,7 +11,7 @@
  "n_dropped_crossing": 0,
  "n_regions": 2,
  "score": "balanced contacts with both bins in the domain / balanced cis contacts with at least one bin in it; whole chromosome, upper triangle, j - i >= ignore_diags, each pixel once",
- "seconds": 0.05,
+ "seconds": 0.1,
  "tool": "cooler Cooler.matrix(balance=weight, as_pixels=True) per chromosome; sums with scipy.sparse",
  "view": "chrom",
  "weight": "weight"

@@ -1,0 +1,46 @@
+{
+ "axis_match": {
+  "why_not": "fewer than two tracks carry their leading vectors (E1_raw, E2_raw, ...) and their region column"
+ },
+ "bins_all": 600,
+ "bins_any": 600,
+ "consensus_single_sample_conditions": [],
+ "libraries_of_one_unit": "Libraries of one biological unit (the spread between them is the ruler for a difference between units): zctrl_u0_1 vs zctrl_u0_2: r 1.000 (per chromosome, median 1.000), another sign in 0.0% of bins; ztreat_u0_1 vs ztreat_u0_2: r 1.000 (per chromosome, median 1.000), another sign in 0.0% of bins.",
+ "linkage": "complete",
+ "method": "pearson",
+ "on_these_data": [
+  "Libraries of one biological unit (the spread between them is the ruler for a difference between units): zctrl_u0_1 vs zctrl_u0_2: r 1.000 (per chromosome, median 1.000), another sign in 0.0% of bins; ztreat_u0_1 vs ztreat_u0_2: r 1.000 (per chromosome, median 1.000), another sign in 0.0% of bins.",
+  "treat vs ctrl: the condition means differ in sign in 0.2% of bins; per sample against the ctrl samples of other units, another sign in median 0.1% of bins for treat (7) and 0.1% among the ctrl samples (8, their own variation): net direction (A->B - B->A) / bins: treat +0.03%, ctrl +0.07%. These ranges describe the shared-reference scores.",
+  "treat vs ctrl, library-weighted condition means, exchanging labels within 6 biological units represented on both sides (exact, all 64 labelings (64 after grouping complements); label_exchange.tsv): switched share 0.17% vs exchanged median 0.17%, p 0.562 (one-sided, exact minimum p 0.562); net direction (A->B - B->A) / bins +0.17%, p 0.562 (two-sided, exact minimum p 0.562)"
+ ],
+ "reference_condition": "ctrl",
+ "reference_samples": [
+  "zctrl_u0_1",
+  "zctrl_u0_2",
+  "zctrl_u1_1",
+  "zctrl_u2_1",
+  "zctrl_u3_1",
+  "zctrl_u4_1",
+  "zctrl_u5_1",
+  "zlone"
+ ],
+ "samples": [
+  "zctrl_u0_1",
+  "zctrl_u0_2",
+  "ztreat_u0_1",
+  "ztreat_u0_2",
+  "zctrl_u1_1",
+  "ztreat_u1_1",
+  "zctrl_u2_1",
+  "ztreat_u2_1",
+  "zctrl_u3_1",
+  "ztreat_u3_1",
+  "zctrl_u4_1",
+  "ztreat_u4_1",
+  "zctrl_u5_1",
+  "ztreat_u5_1",
+  "zlone"
+ ],
+ "seconds": 0.45,
+ "window": null
+}

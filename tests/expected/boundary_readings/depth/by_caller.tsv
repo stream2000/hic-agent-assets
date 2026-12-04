@@ -1,0 +1,7 @@
+calling_sample	sample	condition	n_calls	n_positions	median_depth	mean_depth	median_local_depth	median_flank_level	self_called
+A1	A2	A	2	2	0.8	0.8	0.8	0	False
+A1	B1	B	2	2	0.5	0.5	1	0.5	False
+A1	B2	B	2	2	0.5	0.5	1	0.5	False
+A2	A1	A	2	2	0.8	0.8	0.8	0	False
+A2	B1	B	2	2	0.5	0.5	1	0.5	False
+A2	B2	B	2	2	0.5	0.5	1	0.5	False

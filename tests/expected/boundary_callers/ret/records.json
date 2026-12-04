@@ -1,0 +1,218 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "frac_retained_in_b rows caller=insulation",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=A,kind=within_condition,sample_a=A1,sample_b=A2",
+     0.8
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,kind=across_condition,sample_a=A1,sample_b=B1",
+     0.4
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,kind=across_condition,sample_a=A1,sample_b=B2",
+     0.4
+    ],
+    [
+     "job=job,condition_a=A,condition_b=A,kind=within_condition,sample_a=A2,sample_b=A1",
+     1.0
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,kind=across_condition,sample_a=A2,sample_b=B1",
+     0.5
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,kind=across_condition,sample_a=A2,sample_b=B2",
+     0.5
+    ],
+    [
+     "job=job,condition_a=B,condition_b=A,kind=across_condition,sample_a=B1,sample_b=A1",
+     0.6666666666666666
+    ],
+    [
+     "job=job,condition_a=B,condition_b=A,kind=across_condition,sample_a=B1,sample_b=A2",
+     0.6666666666666666
+    ],
+    [
+     "job=job,condition_a=B,condition_b=B,kind=within_condition,sample_a=B1,sample_b=B2",
+     1.0
+    ],
+    [
+     "job=job,condition_a=B,condition_b=A,kind=across_condition,sample_a=B2,sample_b=A1",
+     0.6666666666666666
+    ],
+    [
+     "job=job,condition_a=B,condition_b=A,kind=across_condition,sample_a=B2,sample_b=A2",
+     0.6666666666666666
+    ],
+    [
+     "job=job,condition_a=B,condition_b=B,kind=within_condition,sample_a=B2,sample_b=B1",
+     1.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "fold_over_null rows caller=insulation",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=A,kind=within_condition,sample_a=A1,sample_b=A2",
+     2.1052631578947367
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,kind=across_condition,sample_a=A1,sample_b=B1",
+     1.3333333333333335
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,kind=across_condition,sample_a=A1,sample_b=B2",
+     1.3333333333333335
+    ],
+    [
+     "job=job,condition_a=A,condition_b=A,kind=within_condition,sample_a=A2,sample_b=A1",
+     1.9047619047619047
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,kind=across_condition,sample_a=A2,sample_b=B1",
+     1.4285714285714286
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,kind=across_condition,sample_a=A2,sample_b=B2",
+     1.4285714285714286
+    ],
+    [
+     "job=job,condition_a=B,condition_b=A,kind=across_condition,sample_a=B1,sample_b=A1",
+     1.4285714285714286
+    ],
+    [
+     "job=job,condition_a=B,condition_b=A,kind=across_condition,sample_a=B1,sample_b=A2",
+     1.4285714285714286
+    ],
+    [
+     "job=job,condition_a=B,condition_b=B,kind=within_condition,sample_a=B1,sample_b=B2",
+     2.9999999999999996
+    ],
+    [
+     "job=job,condition_a=B,condition_b=A,kind=across_condition,sample_a=B2,sample_b=A1",
+     1.4285714285714286
+    ],
+    [
+     "job=job,condition_a=B,condition_b=A,kind=across_condition,sample_a=B2,sample_b=A2",
+     1.4285714285714286
+    ],
+    [
+     "job=job,condition_a=B,condition_b=B,kind=within_condition,sample_a=B2,sample_b=B1",
+     2.9999999999999996
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "frac_retained_in_b rows caller=dihmm_domains",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,caller=dihmm_domains,condition_a=A,condition_b=A,kind=within_condition,sample_a=A1,sample_b=A2",
+     1.0
+    ],
+    [
+     "job=job,caller=dihmm_domains,condition_a=A,condition_b=B,kind=across_condition,sample_a=A1,sample_b=B1",
+     0.5
+    ],
+    [
+     "job=job,caller=dihmm_domains,condition_a=A,condition_b=B,kind=across_condition,sample_a=A1,sample_b=B2",
+     0.5
+    ],
+    [
+     "job=job,caller=dihmm_domains,condition_a=A,condition_b=A,kind=within_condition,sample_a=A2,sample_b=A1",
+     1.0
+    ],
+    [
+     "job=job,caller=dihmm_domains,condition_a=A,condition_b=B,kind=across_condition,sample_a=A2,sample_b=B1",
+     0.5
+    ],
+    [
+     "job=job,caller=dihmm_domains,condition_a=A,condition_b=B,kind=across_condition,sample_a=A2,sample_b=B2",
+     0.5
+    ],
+    [
+     "job=job,caller=dihmm_domains,condition_a=B,condition_b=A,kind=across_condition,sample_a=B1,sample_b=A1",
+     1.0
+    ],
+    [
+     "job=job,caller=dihmm_domains,condition_a=B,condition_b=A,kind=across_condition,sample_a=B1,sample_b=A2",
+     1.0
+    ],
+    [
+     "job=job,caller=dihmm_domains,condition_a=B,condition_b=B,kind=within_condition,sample_a=B1,sample_b=B2",
+     1.0
+    ],
+    [
+     "job=job,caller=dihmm_domains,condition_a=B,condition_b=A,kind=across_condition,sample_a=B2,sample_b=A1",
+     1.0
+    ],
+    [
+     "job=job,caller=dihmm_domains,condition_a=B,condition_b=A,kind=across_condition,sample_a=B2,sample_b=A2",
+     1.0
+    ],
+    [
+     "job=job,caller=dihmm_domains,condition_a=B,condition_b=B,kind=within_condition,sample_a=B2,sample_b=B1",
+     1.0
+    ]
+   ]
+  }
+ ]
+}

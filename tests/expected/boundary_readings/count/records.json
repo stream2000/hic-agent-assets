@@ -1,0 +1,69 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_boundaries",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "counted=all",
+     3.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "boundaries_per_mb",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "counted=all",
+     55.55555555555556
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "median_domain_kb",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "counted=all",
+     15.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_boundaries_shared_cutoff",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "counted=all",
+     ""
+    ]
+   ]
+  }
+ ]
+}

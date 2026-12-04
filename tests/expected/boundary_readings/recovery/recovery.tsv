@@ -1,0 +1,5 @@
+condition	against	baseline	rule	flank_rule	role	n_callers	n_positions	share_under_third	share_under_half	share_under_two_thirds	share_under_third_replicate	share_under_half_replicate	share_under_two_thirds_replicate	share_under_third_reference_replicate	share_under_half_reference_replicate	share_under_two_thirds_reference_replicate	share_not_recovered	share_partly_recovered	share_recovered	share_not_recovered_block_low	share_not_recovered_block_high	share_recovered_block_low	share_recovered_block_high	window_bp
+B	R	C	gain	lower	main	3	5	0.4	0.4	0.6	0.4	0.4	0.6	0	0	0	0.4	0.2	0.4					3000
+B	R		ratio	lower	beside	3	5	0.4	0.4	0.6	0.4	0.4	0.6	0	0	0	0.4	0.2	0.4					3000
+B	R	C	gain	higher	beside	3	5	0.4	0.4	0.6	0.4	0.4	0.6	0	0	0	0.4	0.2	0.4					3000
+B	R		ratio	higher	beside	3	5	0.4	0.4	0.6	0.4	0.4	0.6	0	0	0	0.4	0.2	0.4					3000

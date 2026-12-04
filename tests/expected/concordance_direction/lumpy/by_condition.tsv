@@ -1,0 +1,5 @@
+sample	condition	against	n	median_r	min_r	max_r
+ctrl	ctrl	ctrl	0			
+ctrl	ctrl	treat	1	0.9851108312	0.9851108312	0.9851108312
+treat	treat	ctrl	1	0.9851108312	0.9851108312	0.9851108312
+treat	treat	treat	0			

@@ -1,6 +1,6 @@
 segment	position	offset_bp	body_fraction	set	condition	reference_condition	mean	n_samples	reference_mean	n_reference_samples	difference
 upstream	0	-2000		A_centre	KO	WT	1	2	1	2	0
-upstream	0	-2000		A_edge	KO	WT	0.66666666666666663	2	0.66666666666666663	2	0
+upstream	0	-2000		A_edge	KO	WT	0.6666666667	2	0.6666666667	2	0
 upstream	1	-1000		A_centre	KO	WT	1	2	1	2	0
 upstream	1	-1000		A_edge	KO	WT	0	2	0	2	0
 body	2		0	A_centre	KO	WT	1	2	1	2	0

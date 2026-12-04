@@ -1,0 +1,5 @@
+sample	condition	window_bp	positions	n_set	n_positions	n_evaluable_own	median_depth	mean_depth	median_local_depth	median_flank_level	self_called	background_median_depth	background_median_local_depth	background_median_flank_level
+A1	A	3000	given	2	2	2	0.8	0.8	0.8	0	False	0	0	0
+A2	A	3000	given	2	2	2	0.8	0.8	0.8	0	False	0	0	0
+B1	B	3000	given	2	2	2	0.5	0.5	1	0.5	False	0	0	0
+B2	B	3000	given	2	2	2	0.5	0.5	1	0.5	False	0	0	0

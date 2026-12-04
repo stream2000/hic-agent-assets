@@ -1,0 +1,5 @@
+mask	contact	class_name	n_bins	within_oe	enrichment
+each	cis	X	14	2.147533744	2.073284904
+common	cis	X	11	2.236288071	2.103505513
+each	trans	X	14	2.15061849	2.079817998
+common	trans	X	11	2.325769152	2.164269057

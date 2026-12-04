@@ -1,0 +1,7 @@
+class	name	interval	chrom1	start1	end1	chrom2	start2	end2	contact	separation_bp	n_pixels	n_box	n_masked	observed	expected	oe	expected_pooled	oe_pooled	expected_self_share	expected_pooled_self_share	stored	per_million	flank_strength	oe_why_empty	oe_pooled_why_empty
+chromosome_ends	chr1		chr1	0	10000	chr1	20000	30000	cis	20000	100	100	0	940	954.3137258	0.985001027	958.354058	0.9808483537	0.6997235412	0.3483867857	940	22816.08777			
+chromosome_ends	chr2		chr2	0	10000	chr2	20000	30000	cis	20000	100	100	0	997	962.3943901	1.035957826	958.354058	1.040325328	0.7194149073	0.3612239471	997	24199.6165			
+chromosome_ends_trans	chr1:left~chr2:left		chr1	0	10000	chr2	0	10000	trans		100	100	0	391	398.7777778	0.9804959599			0.1089439955		391	9490.521615			trans: the pooled expected is a cis distance expected
+chromosome_ends_trans	chr1:left~chr2:right		chr1	0	10000	chr2	20000	30000	trans		100	100	0	416	398.7777778	1.043187517			0.1159097242		416	10097.33246			trans: the pooled expected is a cis distance expected
+chromosome_ends_trans	chr2:left~chr1:right		chr2	0	10000	chr1	20000	30000	trans		100	100	0	387	398.7777778	0.9704653107			0.107829479		387	9393.431879			trans: the pooled expected is a cis distance expected
+chromosome_ends_trans	chr1:right~chr2:right		chr1	20000	30000	chr2	20000	30000	trans		100	100	0	397	398.7777778	0.9955419337			0.1106157704		397	9636.156217			trans: the pooled expected is a cis distance expected

@@ -1,0 +1,104 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "scaled_contacts",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     10961.289653306068
+    ],
+    [
+     "condition=b,sample=B",
+     7499.310593445307
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "scaled_contacts_nearest",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "scaled_contacts_farthest",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "center_oe_nearest",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "center_oe_farthest",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "scaled_contacts",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "normalization (each map's own distance expected, or one total for every map)",
+   "name": "center_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     1.3526015784408043
+    ],
+    [
+     "condition=b,sample=B",
+     0.9175026495102356
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "window (the single centre pixel, or center_window x center_window pixels)",
+   "name": "center_oe_pixel",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     4.811134202757946
+    ],
+    [
+     "condition=b,sample=B",
+     1.623215963792038
+    ]
+   ]
+  }
+ ]
+}

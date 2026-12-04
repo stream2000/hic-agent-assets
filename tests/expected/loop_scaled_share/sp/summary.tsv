@@ -1,0 +1,3 @@
+sample	condition	n_pairs	n_eligible	site_bin_share	center_oe	center_oe_median	scaled_contacts	balanced_cis_total
+A	a	7	6	0.05	1.397733981	1.348885169	17944.20111	146318.5666
+B	b	7	6	0.05	1.082227224	0.9741797313	14265.06798	132943.749

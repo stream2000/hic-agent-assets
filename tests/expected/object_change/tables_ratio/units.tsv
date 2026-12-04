@@ -1,0 +1,7 @@
+chrom	start	end	condition	unit	unit_mean	n_libraries
+chr1	0	1000	WT	WT_line	1	2
+chr1	1000	2000	WT	WT_line	2	2
+chr1	2000	3000	WT	WT_line	3	2
+chr1	0	1000	KO	KO_line	0.925	2
+chr1	1000	2000	KO	KO_line	1.925	2
+chr1	2000	3000	KO	KO_line	2.975	2

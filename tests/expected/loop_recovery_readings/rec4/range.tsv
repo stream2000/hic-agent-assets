@@ -1,0 +1,2 @@
+reference_condition	treated_condition	recovery_condition	n_combinations	recovered_fraction_min	recovered_fraction_max	recovered_fraction_of_means	denominator	reference_pair_max	n_reference_pairs	recovered_fraction_of_means_block_low	recovered_fraction_of_means_block_high	n_blocks
+stim	vehicle	kd	1	0.3398888744	0.3398888744	0.3398888744	1.094601104		0	0.3169077082	0.366233563	3

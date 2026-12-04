@@ -1,4 +1,8 @@
-"""Two held-out folds share complete segments, class-oriented contact terms and a single direction rule."""
+"""compartment_segment_change: the two held-out folds share complete segments and class-oriented contact terms; the
+records the query gives for a centre-edge change: each reading's conclusion is its direction where the range of the
+sample differences leaves out 0 (none where it holds 0); a reading under another rule (per base, the contact
+preference, another cut) stands beside it only where its direction is the opposite one, declared with it as one
+fork, which the page opens because the two conclusions differ."""
 import csv
 import importlib.util
 import sys
@@ -96,24 +100,46 @@ for weighting in ('segment', 'bp'):
         for v in sc.VALUES:
             assert math.isclose(r[v], r[f'{v}_same'] - r[f'{v}_opposite'], abs_tol=1e-12)
 
+from hicrun import page as hicpage  # noqa: E402
+
+
 def effect(cut, value, estimate, low, high):
     return {'pieces': cut[0], 'min_bins': cut[1], 'track': 'E1', 'scope': 'autosomes',
             'weighting': 'segment', 'value': value, 'effect': estimate,
             'sample_difference_low': low, 'sample_difference_high': high}
 
+
 main, alternate = (5, 5), (3, 5)
 assert sc.cuts({'pieces': 5, 'min_bins': 5}) == [main]
 assert alternate in sc.cuts({'pieces': 5, 'min_bins': 5, 'pieces_across': [3]})
-edge = 'B_edge'
+edge, contrast = 'B_edge', 'B_centre_minus_edge'
 key = lambda cut, value: (*cut, 'E1', 'autosomes', 'segment', value)
+reading_key = lambda cut, value: 'centre_edge:' + ':'.join(map(str, key(cut, value)))
+
+
+def records(effects):
+    """{reading key: conclusion}, the forks: the records of the centre-edge section."""
+    R, F, _ = sc._records([{'scope': 'autosomes'}], [], {}, 'ctrl', 'kd', [main, alternate], effects)
+    hicpage.check_keys(R, F)
+    return {r['key']: r['conclusion'] for r in R if r['key'].startswith('centre_edge:')}, F, {r['key']: r for r in R}
+
+
+# both ranges hold 0: no conclusion, the other cut not beside it, no fork
 effects = {key(main, edge): effect(main, edge, -0.1, -0.2, 0.1),
            key(alternate, edge): effect(alternate, edge, 0.1, -0.1, 0.2)}
-assert not list(sc._direction_forks(effects, [main, alternate]))
+said, F, _ = records(effects)
+assert said == {reading_key(main, edge): ''} and F == [], (said, F)
+# the main range leaves out 0 (down), the other cut's holds it: a direction, no fork
 effects[key(main, edge)]['sample_difference_high'] = -0.05
-assert not list(sc._direction_forks(effects, [main, alternate]))
+said, F, _ = records(effects)
+assert said == {reading_key(main, edge): 'down'} and F == [], (said, F)
+# the other cut goes up: it stands beside the main one, one fork of the two, open on the page; the contrast whose two
+# cuts agree (both down) has no fork
 effects[key(alternate, edge)]['sample_difference_low'] = 0.05
-contrast = 'B_centre_minus_edge'
 effects[key(main, contrast)] = effect(main, contrast, -0.2, -0.3, -0.1)
 effects[key(alternate, contrast)] = effect(alternate, contrast, -0.1, -0.2, -0.05)
-assert {tuple(r['items']) for r in sc._direction_forks(effects, [main, alternate])} == {(edge,)}
+said, F, by_key = records(effects)
+assert said == {reading_key(main, edge): 'down', reading_key(alternate, edge): 'up', reading_key(main, contrast): 'down'}, said
+assert [f['readings'] for f in F] == [[reading_key(main, edge), reading_key(alternate, edge)]], F
+assert F[0]['status'] == 'open' and F[0]['choose_by'] and hicpage.opens(F[0], by_key), F
 print('ok')

@@ -1,0 +1,108 @@
+{
+ "gates": [
+  {
+   "items": [
+    ""
+   ],
+   "kind": "validity",
+   "n": 1,
+   "object": "switched classes",
+   "of": 2
+  }
+ ],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "median_difference",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class_a=A-to-B,class_b=A-to-A,condition=cond,reference=ref",
+     -0.6
+    ],
+    [
+     "class_a=B-to-A,class_b=B-to-B,condition=cond,reference=ref",
+     -0.75
+    ]
+   ]
+  },
+  {
+   "base": "median_difference",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "class rule (sign of the condition means, or replicate consensus)",
+   "name": "median_difference_consensus",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_a=A-to-B,class_b=A-to-A,condition=cond,reference=ref",
+     -0.6
+    ],
+    [
+     "class_a=B-to-A,class_b=B-to-B,condition=cond,reference=ref",
+     -0.75
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "median_difference_all_stable",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_a=A-to-B,class_b=A-to-A,condition=cond,reference=ref",
+     -1.3
+    ],
+    [
+     "class_a=B-to-A,class_b=B-to-B,condition=cond,reference=ref",
+     0.05
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "p",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_a=A-to-B,class_b=A-to-A,condition=cond,reference=ref",
+     0.2
+    ],
+    [
+     "class_a=B-to-A,class_b=B-to-B,condition=cond,reference=ref",
+     0.2
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "p_perm",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  }
+ ]
+}

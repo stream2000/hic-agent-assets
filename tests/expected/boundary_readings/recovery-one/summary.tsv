@@ -1,0 +1,6 @@
+sample	condition	window_bp	held_out_median_depth	held_out_median_local_depth	held_out_median_flank_level	held_out_n_callers	held_out_callers	held_out_self_called	background_median_depth	background_median_local_depth	background_median_flank_level
+R1	R	3000	0.8	0.8	0	1	R1	True	0	0	0
+C1	C	3000	0	0	0	1	R1	False	0	0	0
+C2	C	3000	0	0	0	1	R1	False	0	0	0
+B1	B	3000	0.4	0.4	0	1	R1	False	0	0	0
+B2	B	3000	0.4	0.4	0	1	R1	False	0	0	0

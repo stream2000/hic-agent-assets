@@ -1,0 +1,148 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "block interval 0.00676 to 0.0242"
+   ],
+   "differs_by": "",
+   "name": "change rows reading=vs_flanks",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition=KO,pairing=registered pairs (pair_with),reference_condition=WT,set=R",
+     0.017641878243598447
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "change rows reading=vs *",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "block interval 0.0233 to 0.0354"
+   ],
+   "differs_by": "",
+   "name": "change rows reading=center",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=KO,pairing=registered pairs (pair_with),reference_condition=WT,set=R",
+     0.030674134928997343
+    ]
+   ]
+  },
+  {
+   "base": "change rows reading=vs_flanks",
+   "basis": [
+    "block interval 0.0124 to 0.0246"
+   ],
+   "differs_by": "background (the genome, read on the same sites shifted along each chromosome, or the own flanks)",
+   "name": "change rows reading=vs_permuted",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=KO,pairing=registered pairs (pair_with),reference_condition=WT,set=R",
+     0.01986909856940307
+    ]
+   ]
+  },
+  {
+   "base": "change rows reading=vs_flanks",
+   "basis": [
+    ""
+   ],
+   "differs_by": "weight of an interval (one each, or its length)",
+   "name": "change rows reading=vs_flanks_bp_weighted",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=KO,pairing=registered pairs (pair_with),reference_condition=WT,set=R",
+     0.01775032213196623
+    ]
+   ]
+  },
+  {
+   "base": "change rows reading=center",
+   "basis": [
+    ""
+   ],
+   "differs_by": "weight of an interval (one each, or its length)",
+   "name": "change rows reading=center_bp_weighted",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=KO,pairing=registered pairs (pair_with),reference_condition=WT,set=R",
+     0.03128969191091921
+    ]
+   ]
+  },
+  {
+   "base": "change rows reading=vs_flanks",
+   "basis": [
+    "block interval 0.0202 to 0.04"
+   ],
+   "differs_by": "how a ratio track is averaged over the set (each site's mean of its bins' ratios, or the summed counts of every site as one ratio)",
+   "name": "change rows reading=vs_flanks_pooled",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=KO,pairing=registered pairs (pair_with),reference_condition=WT,set=R",
+     0.031067042801386086
+    ]
+   ]
+  },
+  {
+   "base": "change rows reading=center",
+   "basis": [
+    "block interval 0.0212 to 0.0354"
+   ],
+   "differs_by": "how a ratio track is averaged over the set (each site's mean of its bins' ratios, or the summed counts of every site as one ratio)",
+   "name": "change rows reading=center_pooled",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=KO,pairing=registered pairs (pair_with),reference_condition=WT,set=R",
+     0.03019008354465827
+    ]
+   ]
+  },
+  {
+   "at": 4000.0,
+   "base": "change rows reading=vs_flanks",
+   "differs_by": "flank (the values in contrast_by_flank.tsv, column flank)",
+   "name": "change across flank",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,condition=KO,pairing=registered pairs (pair_with),reference_condition=WT,set=R",
+     0.026403797620925623
+    ],
+    [
+     "job=job,condition=KO,pairing=registered pairs (pair_with),reference_condition=WT,set=R",
+     0.027664638969735256
+    ],
+    [
+     "job=job,condition=KO,pairing=registered pairs (pair_with),reference_condition=WT,set=R",
+     0.017641878243598447
+    ]
+   ]
+  }
+ ]
+}

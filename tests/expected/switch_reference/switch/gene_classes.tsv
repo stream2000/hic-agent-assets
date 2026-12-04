@@ -1,0 +1,11 @@
+chrom	tss	strand	gene_id	bin_start	class	value	reference_E1	condition_E1
+chr1	100	+	g0	0	A-to-A	-0.5	1	1
+chr1	1100	+	g1	1000	A-to-A	-0.4	1	1
+chr1	2100	+	g2	2000	A-to-A	-0.6	1	1
+chr1	3100	+	g3	3000	A-to-B	-1	1	-1
+chr1	4100	+	g4	4000	A-to-B	-1.2	1	-1
+chr1	5100	+	g5	5000	B-to-A	0.2	-1	1
+chr1	6100	+	g6	6000	B-to-A	0.3	-1	1
+chr1	7100	+	g7	7000	B-to-B	1	-1	-1
+chr1	8100	+	g8	8000	B-to-B	1.2	-1	-1
+chr1	9100	+	g9	9000	B-to-B	0.8	-1	-1

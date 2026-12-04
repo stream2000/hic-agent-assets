@@ -25,7 +25,7 @@
   "used": true
  },
  "resolution": 1000,
- "seconds": 0.06,
+ "seconds": 0.1,
  "weight": "weight",
  "weight_scope": "genome-wide"
 }

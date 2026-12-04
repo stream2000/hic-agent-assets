@@ -1,0 +1,53 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "intra_domain_oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "",
+     0.9538858350749405
+    ]
+   ]
+  },
+  {
+   "base": "intra_domain_oe",
+   "basis": [
+    ""
+   ],
+   "differs_by": "distance expectation divided out or not",
+   "name": "domain_score",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     0.3431287918509079
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "pooled_intra_domain_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     0.9640701165481893
+    ]
+   ]
+  }
+ ]
+}

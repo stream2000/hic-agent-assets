@@ -1,0 +1,4 @@
+reading	recovery_condition	recovered_fraction_of_means	recovered_fraction_of_means_block_low	recovered_fraction_of_means_block_high	n_loops	n_blocks
+center_oe	kd	0.346127229	0.3259111422	0.3703204794	119	6
+center_oe_pixel	kd	0.3038312278	0.2829815411	0.325658954	120	6
+center_over_donut	kd	0.3492414651	0.3252849483	0.3786127546	119	6

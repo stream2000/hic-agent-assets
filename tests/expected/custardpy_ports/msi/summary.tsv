@@ -1,2 +1,2 @@
 distance_bp	threshold	n_evaluable_bins	mean_score	n_boundaries	n_domains	median_domain_length
-500000	0.69999999999999996	188	1.1176630580691733	0	0	
+500000	0.7	188	1.117663058	0	0	

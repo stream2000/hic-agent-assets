@@ -1,0 +1,52 @@
+{
+ "block": {
+  "B": 20,
+  "max_block_share": 0.5,
+  "min_block_size": 3,
+  "seed": 0,
+  "selected_by": "the node of the average-linkage tree of -log2 O/E with the largest ratio of its mean O/E inside to its mean O/E of the pairs with one chromosome inside, among nodes of min_block_size to max_block_share of the chromosomes"
+ },
+ "bootstrap": {
+  "block_bp": 4000000,
+  "blocks_per_chromosome": {
+   "chr1": 6,
+   "chr10": 6,
+   "chr2": 6,
+   "chr3": 6,
+   "chr4": 6,
+   "chr5": 6,
+   "chr6": 6,
+   "chr7": 6,
+   "chr8": 6,
+   "chr9": 6
+  },
+  "draws": 200,
+  "failed_draws": 0,
+  "fdr": "Benjamini-Hochberg 1995 over the pairs, separately for p_enriched and p_depleted",
+  "median_se_ratio": 1.3379809997922132,
+  "read": "<root>/data/pair_bootstrap/group.cool (1000000 bp)",
+  "seed": 0,
+  "weights": "Bayesian bootstrap (flat Dirichlet) over the blocks of each chromosome"
+ },
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4",
+  "chr5",
+  "chr6",
+  "chr7",
+  "chr8",
+  "chr9",
+  "chr10"
+ ],
+ "chroms_left_out": [],
+ "counts": "raw counts summed over every pixel of that layer (no balancing; the sums do not depend on the resolution)",
+ "expected": "quasi_independence",
+ "on_these_data": [
+  "the product expected T_i T_j / 2N sums to 89.2% of this map's trans contacts (short by the sum of the squared shares of each chromosome's trans contacts, in every genome), so each product O/E sits about 12.1% above the quasi-independence one (median O/E 1.03 against 0.952); the quasi-independence expected matches every chromosome's trans total, so the main line reads which pairs lie above and below 1; the product line is for comparison with figures made with it",
+  "the block chr1, chr2, chr3 with chr4 is the group read off this map: chr4 lies above the largest step down to 1 in the other chromosomes' mean O/E with the block (the step 0.06, interval 0.05 to 0.08 in the same draws), and the others are outside it (above 1: chr4 1.06; the oe_with_block line)"
+ ],
+ "read": "<root>/data/pair_bootstrap/group.cool (1000000 bp)",
+ "seconds": 2.46
+}

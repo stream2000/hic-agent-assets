@@ -1,0 +1,3 @@
+class	name	interval	chrom1	start1	end1	chrom2	start2	end2	contact	separation_bp	n_pixels	n_box	n_masked	observed	expected	oe	expected_pooled	oe_pooled	expected_self_share	expected_pooled_self_share	stored	per_million	flank_strength	oe_why_empty	oe_pooled_why_empty
+cis_pair	near		chr1	0	4000	chr1	15000	20000	cis	15500	20	20	0	248	244.7204505	1.013401207	244.7079168	1.013453113	0.2043255741	0.1021680197	248	6019.563582			
+trans_pair	across		chr1	2000	6000	chr2	10000	14000	trans		16	16	0	71	63.80444444	1.112775146			0.01978266927		71	1723.3428			trans: the pooled expected is a cis distance expected

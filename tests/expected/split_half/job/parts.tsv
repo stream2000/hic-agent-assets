@@ -1,0 +1,2 @@
+part	chroms	sign_agreement	bins_compared	chance_agreement	sign_kappa	heldout_strength	heldout_low	heldout_high	heldout_strength_1to2	heldout_strength_2to1	insample_strength	contacts_half1	contacts_half2	seed
+autosomes	chr1, chr2, chr3	0.972222	72	0.500386	0.944402	2.37769	2.3599	2.44023	2.40934	2.34605	2.39973	262540	262340	0

@@ -1,0 +1,121 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_drf",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=t,group=treated,reference_sample=R,role=treated,sample=S",
+     0.010380246290904399
+    ],
+    [
+     "condition=t2,group=treated,reference_sample=R,role=treated,sample=S2",
+     -0.003186729652636438
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "pearson",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,pair=S ~ S2,role_a=treated,role_b=treated,sample_a=S,sample_b=S2",
+     0.5367507241847189
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_abs_drf",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=t,group=treated,reference_sample=R,role=treated,sample=S",
+     0.08082185869659649
+    ],
+    [
+     "condition=t2,group=treated,reference_sample=R,role=treated,sample=S2",
+     0.07275497953902615
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "sd_drf",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=t,group=treated,reference_sample=R,role=treated,sample=S",
+     0.09547117075642654
+    ],
+    [
+     "condition=t2,group=treated,reference_sample=R,role=treated,sample=S2",
+     0.09045875290768735
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_segments",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=t,group=treated,reference_sample=R,role=treated,sample=S",
+     8.0
+    ],
+    [
+     "condition=t2,group=treated,reference_sample=R,role=treated,sample=S2",
+     8.0
+    ]
+   ]
+  },
+  {
+   "base": "pearson",
+   "basis": [
+    ""
+   ],
+   "differs_by": "ranks or values",
+   "name": "spearman",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,pair=S ~ S2,role_a=treated,role_b=treated,sample_a=S,sample_b=S2",
+     0.4996136225644422
+    ]
+   ]
+  }
+ ]
+}

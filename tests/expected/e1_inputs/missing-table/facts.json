@@ -165,7 +165,7 @@
  ],
  "regions_without_gc": [],
  "rho_is_spearman_with": "GC",
- "seconds": 0.1,
+ "seconds": 0.2,
  "tool": "cooltools 0.7.0 cis_eig per view region (the eigs_cis routine) (eigenvalue order, seed 42), cooler 0.9.3",
  "track_rhos_are": "per region (regions: track_rhos, track_best) the signed correlation of each E<i>_raw as written with each per-bin track (gc, gene, pc_gene, trans, reference; axes.tsv <name>_rho_E<i>) and the candidate each follows best",
  "values": "balanced (weight)",

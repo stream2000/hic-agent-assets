@@ -1,0 +1,5 @@
+group	n	tail_fraction	score_low	score_high	median_reference	median_treated	median_loss	median_score	median_recovery_kd
+upper_tail	0								
+lower_tail	0								
+middle	0								
+all	60				2.004086628	0.9191114841	1.029377213	0	0.3694855389

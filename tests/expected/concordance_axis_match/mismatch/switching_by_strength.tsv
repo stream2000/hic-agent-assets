@@ -1,0 +1,6 @@
+condition	reference_condition	quintile	abs_E1_low	abs_E1_high	bins	switched_mean_sign	mixed_share_either
+kd	ctrl	1	0.00431384	0.321702	30	0.1	0.1
+kd	ctrl	2	0.321702	0.602939	30	0	0
+kd	ctrl	3	0.602939	0.80704	30	0	0
+kd	ctrl	4	0.80704	0.931869	30	0	0
+kd	ctrl	5	0.931869	1.06016	30	0	0

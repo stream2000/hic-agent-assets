@@ -1,0 +1,214 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "enrichment",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     1.9858223974068434
+    ],
+    [
+     "class_name=chromosome_end,contact=cis",
+     1.0007957732577555
+    ],
+    [
+     "class_name=X,contact=trans",
+     1.904347686881429
+    ],
+    [
+     "class_name=chromosome_end,contact=trans",
+     1.0931091945153013
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "within_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     1.8214895725250244
+    ],
+    [
+     "class_name=chromosome_end,contact=cis",
+     0.9520163227328293
+    ],
+    [
+     "class_name=X,contact=trans",
+     1.760693359375
+    ],
+    [
+     "class_name=chromosome_end,contact=trans",
+     1.0118711471557618
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "with_other_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     0.9172469677568293
+    ],
+    [
+     "class_name=chromosome_end,contact=cis",
+     0.9512593359920566
+    ],
+    [
+     "class_name=X,contact=trans",
+     0.9245650736490886
+    ],
+    [
+     "class_name=chromosome_end,contact=trans",
+     0.9256816722728588
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [],
+   "differs_by": "class bins near chromosome ends and centromeres kept or left out",
+   "name": "enrichment_interior",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "expected_self_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     0.11063498944701576
+    ],
+    [
+     "class_name=chromosome_end,contact=cis",
+     0.46659267302460267
+    ],
+    [
+     "class_name=X,contact=trans",
+     ""
+    ],
+    [
+     "class_name=chromosome_end,contact=trans",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "enrichment_common_mask",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "null_mean",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": 10000.0,
+   "base": "enrichment",
+   "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
+   "name": "enrichment across ends_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,class_name=X,contact=cis",
+     1.9776611869061282
+    ],
+    [
+     "job=job,class_name=chromosome_end,contact=cis",
+     0.9783693886387195
+    ],
+    [
+     "job=job,class_name=X,contact=trans",
+     1.9623655228230465
+    ],
+    [
+     "job=job,class_name=chromosome_end,contact=trans",
+     1.1060834649734792
+    ],
+    [
+     "job=job,class_name=X,contact=cis",
+     1.9858223974068434
+    ],
+    [
+     "job=job,class_name=chromosome_end,contact=cis",
+     1.0007957732577555
+    ],
+    [
+     "job=job,class_name=X,contact=trans",
+     1.904347686881429
+    ],
+    [
+     "job=job,class_name=chromosome_end,contact=trans",
+     1.0931091945153013
+    ],
+    [
+     "job=job,class_name=X,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class_name=chromosome_end,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class_name=X,contact=trans",
+     ""
+    ],
+    [
+     "job=job,class_name=chromosome_end,contact=trans",
+     ""
+    ]
+   ]
+  }
+ ]
+}

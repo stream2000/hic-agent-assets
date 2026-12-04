@@ -1,0 +1,46 @@
+{
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA and coolpup.py --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E; center_oe_pixel (center_window > 1) = the same aggregate at the single centre pixel",
+ "bin_size": 1000,
+ "called_by": {
+  "conditions": [
+   "a",
+   "b"
+  ],
+  "n_loops_without_caller": 0,
+  "samples": {
+   "A": 20,
+   "B": 10
+  }
+ },
+ "center_window": 3,
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4",
+  "chr5"
+ ],
+ "common_support": "a loop counts where its centre is finite in every map",
+ "distance_range": "5,000 bp to 30,000 bp",
+ "donut_kernel": null,
+ "n_duplicate_coordinates": 0,
+ "n_given": 20,
+ "n_measured": 20,
+ "n_rows_on_unknown_chromosome": 0,
+ "n_rows_read": 20,
+ "near_diagonal_mask": [
+  "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "on_these_data": [
+  "the centre pixel is below its 8 neighbours in every map (A 0.90, B 0.94): the contacts sit beside the called pixel, not at it, so center_oe_pixel reads a point beside the focus and center_oe (3 x 3) the loop within one bin of it. Read center_oe."
+ ],
+ "removed_longer_than_max": 0,
+ "removed_not_analysed_chromosome": 0,
+ "removed_shorter_than_min": 0,
+ "removed_trans": 0,
+ "seconds": 3.34,
+ "shifted_controls": null,
+ "view": "chrom",
+ "window_bins": 7
+}

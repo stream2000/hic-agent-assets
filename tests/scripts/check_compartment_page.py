@@ -1,10 +1,13 @@
-"""The compartment queries' decision page records (_compartments.py: no_switch_gate, structure_reading,
-switching_records, segregation_records, others_records). The regions where the compared maps' axes are different
-structures (e1_concordance consensus_switches regions_left_out) are named in one reading with the bins the condition
-comparison lost. A condition whose
-E1 no longer follows the reference (e1_concordance kappa gate), or whose every sample switches at chance on split
-halves, reads no switches (one validity gate). Other conditions are placed against the reference one by one, no
-series. The libraries of one unit are named as the ruler. Stubbed steps, no maps."""
+"""The records the compartment queries give (_compartments.py: no_switch_gate, structure_reading, direction_records,
+switching_records, segregation_records, others_records), on stubbed steps, no maps: which gates, readings and forks,
+each reading's conclusion, each fork's status and whether the page opens it, and what the third column (basis) carries.
+No wording or layout: the core tests the page. The regions where the compared maps' axes are different structures are
+one reading whose basis gives the bins the comparison lost. The direction of every sign change and of the large changes
+are declared as one fork, open where their two directions differ. A condition whose E1 no longer follows the
+reference, or whose every sample switches at chance on split halves, reads no switches (one validity gate). Other
+conditions stand against the reference one by one. The product strength's two sides moving opposite ways is a fact in
+its basis, no fork; own E1 and held-out corners of opposite sign are a settled fork (held-out on its own evidence, else
+no difference), no gate."""
 import csv
 import importlib.util
 import math
@@ -103,13 +106,14 @@ def state(main, n_cond=3, collapsed=(), others=(), e1=None):
 # 1. regions where the compared maps' axes are different structures: one reading with the regions and the bins lost
 s = state(concordance('m1', 60, 20, regions='chr10_p; chr10_q', left=618))
 r = cc.structure_reading(s, 's')
-assert r is not None and r['value'] == 'chr10_p; chr10_q' and '618' in r['against'], r
+assert r is not None and r['value'] == 'chr10_p; chr10_q' and '618' in r['basis'], r
 assert cc.no_switch_gate(s) is None
 #    none: no reading
 assert cc.structure_reading(state(concordance('m2', 60, 20)), 's') is None
 
-# 1b. the large changes beside every sign change: a fork only when the two directions are opposite. Many small A->B
-#     sign changes (delta 0.1) against fewer large B->A ones (delta 2), cut 0.5
+# 1b. the large changes beside every sign change: declared as one fork wherever there is a cut, opened by the page only
+#     where the two directions differ. Many small A->B sign changes (delta 0.1) against fewer large B->A ones (delta
+#     2), cut 0.5
 def directions(name, big_ba):
     bins = []
     for i in range(1600):
@@ -124,9 +128,14 @@ def directions(name, big_ba):
                        'threshold_large_sd_reference': 1.1, 'threshold_large_sd_delta': 3.0,
                        **direction_fields(bins, 0.5)}])})
 R, F = cc.direction_records(state(directions('d1', 200)), 's')
-assert len(R) == 2 and [f['key'] for f in F] == ['switching:large changes'] and F[0]['status'] == 'open', (R, F)
-R, F = cc.direction_records(state(directions('d2', 0)), 's')       # no large change: a direction lost, no fork
-assert len(R) == 2 and F == [], F
+hicpage.check_keys(R, F)
+said = {r['key']: r['conclusion'] for r in R}
+assert said == {'switching:direction': 'A->B more', 'switching:direction large': 'B->A more'}, said
+assert [f['key'] for f in F] == ['switching:large changes'] and F[0]['status'] == 'open' and F[0]['choose_by'], F
+assert hicpage.opens(F[0], {r['key']: r for r in R})
+R, F = cc.direction_records(state(directions('d2', 0)), 's')       # no large change: no direction there, not opened
+said = {r['key']: r['conclusion'] for r in R}
+assert said['switching:direction large'] == '' and len(F) == 1 and not hicpage.opens(F[0], {r['key']: r for r in R}), (R, F)
 
 # 5. collapse: E1 of every condition sample no longer follows the reference (kappa gate): one gate, no switches
 gated = [{'kind': 'validity', 'object': cc.COLLAPSED, 'measure': 'e1_concordance', 'items': ['ko0']}]
@@ -167,30 +176,28 @@ main._rows += [{'sample': 'o0', 'condition': 'other', 'mean_r_to_reference': 0.7
 R, sec = cc.others_records(state(main, others=['other']))
 assert len(R) == 1 and R[0]['label'] == 'other', R
 
-# 8. A product strength change adds its two log2 side changes; the sides are compare's forks of the product, and a side
-#    compare reports against the product (A and B moving in opposite directions) is an open fork of the page.
-from hicrun import result as hicresult
+# 8. A product strength change adds its two log2 side changes (compare's beside readings of the product); A and B
+#    moving opposite ways is a fact in the product row's basis, not a fork.
 before = cc._corner.corner_product([4, 4, 4, 4, 4, 4])
 after = cc._corner.corner_product([8, 4, 3, 4, 4, 4])
 changes = [math.log2(y / x) for x, y in zip(before, after)]
 assert changes[1] > 0 > changes[2] and math.isclose(changes[0], changes[1] + changes[2])
 own = Compared(changes[0])
 own.beside = dict(zip(cc.SIDES, map(Compared, changes[1:])))
-own.problems = [hicresult.problem('depends on choice', 'BB_over_AB', 'The effect on strength_product and on BB_over_AB: '
-                                  'opposite signs', 'the direction depends on the side read', 'read both sides',
-                                  n=1, of=1, unit='contrasts', items=[f'{COND} vs {REF}'], measure='compartment_strength',
-                                  fork={'base': 'strength_product', 'reading': 'BB_over_AB', 'kinds': []})]
 seg = {'strength_own': own, 'strength_pooled': Compared(0.1), 'strength_heldout': Compared(0.2)}
 rows = []
 s = state(concordance('m10', 60, 20))
-R, F, G, sec, cols = cc.segregation_records(s, rows, seg, {})
-strength = [r for r in R if r['label'].startswith('saddle strength')]
-assert len(strength) == 3 and all(cc._signed(effect) in strength[0]['value'] for effect in changes), R
-assert len(F) == 1 and 'BB_over_AB' in F[0]['by'] and F[0]['status'] == 'open', F
-own.problems = []
-assert not cc.segregation_records(s, rows, seg, {})[1]
+assert cc.side_effects(own, COND) == tuple(changes[1:])
+R, F, sec, cols = cc.segregation_records(s, rows, seg, {})
+strength = {r['key']: r for r in R if r['label'].startswith('saddle strength')}
+assert set(strength) == {'segregation:own', 'segregation:pooled', 'segregation:heldout'}, strength
+assert all(cc._signed(effect) in strength['segregation:own']['value'] for effect in changes), R
+assert 'opposite' in strength['segregation:own']['basis'] and F == [], (strength, F)
+own.beside = {}
+R, F, *_ = cc.segregation_records(s, rows, seg, {})
+assert 'opposite' not in next(r for r in R if r['key'] == 'segregation:own')['basis'] and F == []
 # 9. Explicit depth matching adds a reading beside full depth and keeps the comparison's cis ratio visible.
-R, F, G, sec, cols = cc.segregation_records(s, rows, {**seg, 'strength_own_equal_depth': Compared(-0.02)},
+R, F, sec, cols = cc.segregation_records(s, rows, {**seg, 'strength_own_equal_depth': Compared(-0.02)},
                                          {}, draws=1, ratio=8.0)
 assert any('equal depth' in r['label'] for r in R) and any('8×' in r['value'] for r in R), R
 ref_depths, cond_depths = [50, 100, 185], [110, 126, 260]
@@ -215,8 +222,8 @@ assert '0.491' not in str(next(r for r in cc.segregation_records(s, rows, {'stre
 
 
 
-# 8b. corners chosen, the two-step rule: own E1 and held-out (H) of opposite sign veto the own direction (one design
-#     gate); the H direction is read only on its own evidence. Replicates whose H overlap: no difference. One map a
+# 8b. corners chosen, the two-step rule: own E1 and held-out (H) of opposite sign veto the own direction (a settled
+#     fork, no gate); the H direction is read only on its own evidence. Replicates whose H overlap: no difference. One map a
 #     side: the chromosome-block interval of the H difference (by_chrom corner sums) without 0: the held-out direction
 class Split:
     def __init__(self, held, by_chrom=None):
@@ -230,22 +237,24 @@ class Split:
 def two_step(split, ref_s, cond_s):
     s = dict(state(concordance('m11', 60, 20)), ref_s=ref_s, cond_s=cond_s, ok=ref_s + cond_s, split=split)
     seg = {'strength_own': Compared(0.2), 'strength_heldout': Compared(-0.02), 'strength_insample': Compared(0.36)}
-    R, F, G, sec, cols = cc.segregation_records(s, [], seg, {})
-    return next(f for f in F if f['key'] == 'segregation:corners chosen'), G
+    R, F, sec, cols = cc.segregation_records(s, [], seg, {})
+    hicpage.check_keys(R, F)
+    return next(f for f in F if f['key'] == 'segregation:corners chosen'), R
 
 
 ref_s, cond_s = [S(f'c{i}', REF) for i in range(3)], [S(f'k{i}') for i in range(3)]
-fork, G = two_step(Split({'c0': 1.5, 'c1': 1.6, 'c2': 1.4, 'k0': 1.45, 'k1': 1.7, 'k2': 1.3}), ref_s, cond_s)
+fork, R = two_step(Split({'c0': 1.5, 'c1': 1.6, 'c2': 1.4, 'k0': 1.45, 'k1': 1.7, 'k2': 1.3}), ref_s, cond_s)
 assert fork['status'] == 'settled' and fork['chosen'] == 'no difference', fork
-assert [g['object'] for g in G] == [cc.OWN_CORNERS], G
+assert fork['readings'] == ['segregation:own', 'segregation:insample', 'segregation:heldout'], fork
+assert {r['key'] for r in R} >= set(fork['readings']) and 'overlap' in fork['why'], fork
 sums = lambda h: [{'chrom': c, 'primary_part': True, **{f'{k}_{d}': v for d in ('1to2', '2to1') for k, v in
                                   zip(cc._corner.GENOME_SUMS,
                                       (h * (100 + 7 * i), 100 + 7 * i, 100, 100, 100.0 + i, 100.0 + i))}} for i, c in enumerate(CHROMS)]
-fork, G = two_step(Split({'c0': 1.5, 'k0': 1.48}, {'c0': sums(1.5), 'k0': [{**r, 'aa_sum_genome_1to2': r['aa_sum_genome_1to2'] * (0.97 + 0.002 * i)}
+fork, R = two_step(Split({'c0': 1.5, 'k0': 1.48}, {'c0': sums(1.5), 'k0': [{**r, 'aa_sum_genome_1to2': r['aa_sum_genome_1to2'] * (0.97 + 0.002 * i)}
                                                                          for i, r in enumerate(sums(1.5))]}),
                    ref_s[:1], cond_s[:1])
-assert fork['status'] == 'settled' and fork['chosen'] == 'held-out', fork
-assert len(G) == 1, G
+assert fork['status'] == 'settled' and fork['chosen'].startswith('held-out'), fork
+assert 'chromosome-block' in fork['why'], fork
 # D08 takes only the compared maps that need a second layer and have it registered. H values from both
 # jobs remain facts on the page and in the per-chromosome report, even when the coarse interval includes 1.
 def split_job(sample, bp, values, interval):

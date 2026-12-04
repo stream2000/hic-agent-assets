@@ -1,0 +1,79 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "strength_product",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "classes=corners",
+     0.8635847012
+    ]
+   ]
+  },
+  {
+   "base": "strength_product",
+   "basis": [
+    ""
+   ],
+   "differs_by": "the side of the saddle read (the two sides add up to the product on the log2 scale)",
+   "name": "AA_over_AB",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "classes=corners",
+     0.8950808844
+    ]
+   ]
+  },
+  {
+   "base": "strength_product",
+   "basis": [
+    ""
+   ],
+   "differs_by": "the side of the saddle read (the two sides add up to the product on the log2 scale)",
+   "name": "BB_over_AB",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "classes=corners",
+     0.9648119139
+    ]
+   ]
+  },
+  {
+   "at": "all",
+   "base": "strength_product",
+   "differs_by": "band (the values in strength_by_distance.tsv, column band)",
+   "name": "strength_product across band",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,band=all",
+     0.8635847012
+    ],
+    [
+     "job=job,band=0-1Mb",
+     0.8635847012
+    ],
+    [
+     "job=job,band=1Mb-10Mb,not_evaluable=no A-A, B-B, A-B corner pixels with a finite O/E (AA_count 0, BB_count 0, AB_count 0)",
+     ""
+    ],
+    [
+     "job=job,band=10Mb-,not_evaluable=no A-A, B-B, A-B corner pixels with a finite O/E (AA_count 0, BB_count 0, AB_count 0)",
+     ""
+    ]
+   ]
+  }
+ ]
+}

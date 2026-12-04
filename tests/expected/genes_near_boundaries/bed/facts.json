@@ -1,0 +1,19 @@
+{
+ "gene_point": "body",
+ "max_distance": 60000,
+ "n_arms_rotated": 1,
+ "n_background_boundaries": 30,
+ "n_genes": 200,
+ "n_permutations": 40,
+ "n_test_boundaries": 10,
+ "n_test_genes": 34,
+ "n_test_rotated": 10,
+ "on_these_data": [
+  "test genes near these 10 boundaries (test.bed): above the 95 % band of random background boundaries at 3 of 4 distances (longest run 0 to 20 kb), below it at 0; at 0 kb 0.333 against a null mean of 0.171 (1.95 times, p_greater 0.0244); against the test labels turned along each arm's background boundaries: above the 95 % band at 0 of 4 distances, below it at 0 (at 0 kb p_greater 1). The test set is one choice of changed boundaries: a set from another rule can pass where this one does not, so give the sets read together (boundary_sets)"
+ ],
+ "seconds": 1.4,
+ "seed": 5,
+ "step": 20000,
+ "test_genes_from": "bed",
+ "tool": "custardpy 0.9.2 DEG_boundary_analysis (set_border, calculate_ratio, back_function), ported with sparse overlaps and a seeded numpy RandomState"
+}

@@ -6,7 +6,7 @@
  "class_track": null,
  "definition": "score = log2(mean O/E to A bins) - log2(mean O/E to B bins), same chromosome, O/E per diagonal of the weight-balanced map, diagonals < 2 left out",
  "ice_nonconverged_chromosomes": [],
- "seconds": 0.05,
+ "seconds": 0.06,
  "weight_scope": "genome-wide",
  "weight_used": "weight"
 }

@@ -1,0 +1,236 @@
+{
+ "gates": [
+  {
+   "items": [
+    "kd1"
+   ],
+   "kind": "validity",
+   "n": 1,
+   "object": "regions where the compared maps' axes are different structures",
+   "of": 3
+  }
+ ],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_mean_sign_all",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition=kd,mean_by_chrom=chr1 2:1,reference_condition=ctrl,regions_left_out=chr1_q",
+     0.02
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_consistent",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition=kd,mean_by_chrom=chr1 2:1,reference_condition=ctrl,regions_left_out=chr1_q",
+     0.0136054
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "pearson",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "median_r",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,against=ctrl,condition=ctrl,sample=ctrl1",
+     0.9943952431
+    ],
+    [
+     "job=job,against=kd,condition=ctrl,sample=ctrl1",
+     0.9957081468
+    ],
+    [
+     "job=job,against=ctrl,condition=ctrl,sample=ctrl2",
+     0.9943952431
+    ],
+    [
+     "job=job,against=kd,condition=ctrl,sample=ctrl2",
+     0.9938807733
+    ],
+    [
+     "job=job,against=ctrl,condition=kd,sample=kd1",
+     0.9947944601
+    ],
+    [
+     "job=job,against=kd,condition=kd,sample=kd1",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_switched_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=ctrl,same_unit_only=False,sample=ctrl1",
+     0.01428571429
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=ctrl2",
+     0.01428571429
+    ],
+    [
+     "group=kd,same_unit_only=False,sample=kd1",
+     0.02333333333
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "direction_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=ctrl,same_unit_only=False,sample=ctrl1",
+     0.0
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=ctrl2",
+     0.0
+    ],
+    [
+     "group=kd,same_unit_only=False,sample=kd1",
+     0.003333333333
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "p_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_large_A_to_B",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=kd,mean_by_chrom=chr1 2:1,reference_condition=ctrl,regions_left_out=chr1_q",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_mean_sign",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=kd,reference_condition=ctrl",
+     0.1
+    ],
+    [
+     "job=job,condition=kd,reference_condition=ctrl",
+     0.0
+    ],
+    [
+     "job=job,condition=kd,reference_condition=ctrl",
+     0.0
+    ],
+    [
+     "job=job,condition=kd,reference_condition=ctrl",
+     0.0
+    ],
+    [
+     "job=job,condition=kd,reference_condition=ctrl",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_r_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=ctrl,same_unit_only=False,sample=ctrl1",
+     0.9943952431
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=ctrl2",
+     0.9943952431
+    ],
+    [
+     "group=kd,same_unit_only=False,sample=kd1",
+     0.9947944601
+    ]
+   ]
+  }
+ ]
+}

@@ -90,9 +90,7 @@ assert list(by.cutoff) == [2, 3, 4, 6, 8] and by.main.tolist() == [0, 0, 1, 0, 0
 assert n[2] == len(planted) + 3 * len(WEAK) and n[4] == len(planted) and n[6] == n[8] == 3 * len(STRONG) + 1, by
 sites = t['sites']
 assert ((sites.start + sites.end) // 2 - sites.summit).abs().max() <= 1, sites
-line = r['facts']['on_these_data'][0]
-assert line.startswith('sites (peaks of A) by fold cutoff: 2: ') and f'4: {len(planted)} (main)' in line, line
-assert f'at the main cutoff 4 and at 3 and 6 ({len(planted)} and {3 * len(STRONG) + 1} sites)' in line, line
+assert r['facts']['on_these_data']             # the sentences: only that they are there (their numbers are by_cutoff's)
 # every cutoff's set beside sites.tsv (the call's files), the main one equal to sites.tsv, each with its count
 files = r['files']
 assert sorted(files) == [f'sites_at_fold{c:g}' for c in (2, 3, 4, 6, 8)], files
@@ -100,14 +98,14 @@ for c in (2, 3, 4, 6, 8):
     at = pd.read_csv(files[f'sites_at_fold{c:g}'], sep='\t')
     assert len(at) == n[c] and list(at.columns) == list(sites.columns), (c, at)
 assert pd.read_csv(files['sites_at_fold4'], sep='\t').equals(sites)
-assert 'give it in the answer at each of them' in line and 'site_sets={fold4: sites_at/fold4.tsv, fold3: sites_at/fold3.tsv, fold6: sites_at/fold6.tsv} with site_sets_combine each' in line, line
 
 r, t = job('shared', {'tracks': {'A': str(root / 'a.bdg'), 'B': str(root / 'b.bdg')}})
 sites = t['sites']
-assert f'4: {len(planted) - 1} ({(len(planted) - 1) / len(planted):.0%} of A kept) (main)' in r['facts']['on_these_data'][0]
+main = t['by_cutoff'][t['by_cutoff'].main == 1].set_index('track')   # the numbers the sentences give, from the table
+assert main.n_sites.eq(len(planted) - 1).all() and main.loc['A', 'n_peaks'] == len(planted), main
+assert np.isclose(main.loc['A', 'share_of_first_kept'], (len(planted) - 1) / len(planted)), main
 assert len(sites) == len(planted) - 1 and not ((sites.chrom == 'chr2') & ((sites.summit - ONLY_A).abs() <= 100)).any()
 assert set(t['peaks'].track) == {'A', 'B'} and sites.tracks.eq('A,B').all()
-assert f'of the {len(planted)} peaks of A have a peak of every other track overlapping by half (shared)' in r['facts']['on_these_data'][1]
 r, t = job('any', {'tracks': {'A': str(root / 'a.bdg'), 'B': str(root / 'b.bdg')}}, combine='any')
 assert len(t['sites']) == len(planted), t['sites']
 

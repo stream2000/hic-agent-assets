@@ -1,0 +1,7 @@
+sample_a	condition_a	sample_b	condition_b	region	chrom	start	end	n	vector_a	vector_b	pearson	n_switched	frac_switched	r_E1_E1	r_E1_E2	r_E2_E1	r_E2_E2	other_structure	other_structure_by
+ctrl1	ctrl	ctrl2	ctrl	chr1_p	chr1	0	150000	150	E1	E1	0.995788	1	0.00666667	0.995788	0.0642582	0.0513539	0.995996	False	
+ctrl1	ctrl	ctrl2	ctrl	chr1_q	chr1	150000	300000	150	E1	E1	0.994281	4	0.0266667	0.994281	0.12104	0.123309	0.992934	False	
+ctrl1	ctrl	kd1	kd	chr1_p	chr1	0	150000	150	E1	E1	0.996202	3	0.02	0.996202	0.0561157	0.0546497	0.995397	False	
+ctrl1	ctrl	kd1	kd	chr1_q	chr1	150000	300000	150	E1	E1	0.995569	2	0.0133333	0.995569	0.144415	0.127269	0.992722	False	
+ctrl2	ctrl	kd1	kd	chr1_p	chr1	0	150000	150	E1	E1	0.99629	2	0.0133333	0.99629	0.0522151	0.0642324	0.995584	False	
+ctrl2	ctrl	kd1	kd	chr1_q	chr1	150000	300000	150	E1	E1	0.994814	4	0.0266667	0.994814	0.143021	0.123389	0.992698	False	

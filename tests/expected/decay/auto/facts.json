@@ -23,7 +23,7 @@
  "far_band": null,
  "ignore_diags": 2,
  "near_band": null,
- "seconds": 0.41,
+ "seconds": 0.62,
  "slope_ranges": [
   [
    100000.0,

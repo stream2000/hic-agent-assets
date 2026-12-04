@@ -1,0 +1,9 @@
+sample	condition	window	window_bp	median_depth	median_local_depth	held_out_median_depth	held_out_median_local_depth
+A1	A	3000	3000			0.8	0.8
+A1	A	6000	6000			0.8	0.8
+A2	A	3000	3000			0.8	0.8
+A2	A	6000	6000			0.8	0.8
+B1	B	3000	3000			0.5	1
+B1	B	6000	6000			2	2
+B2	B	3000	3000			0.5	1
+B2	B	6000	6000			2	2

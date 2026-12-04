@@ -1,0 +1,32 @@
+{
+ "axis_match": {
+  "why_not": "fewer than two tracks carry their leading vectors (E1_raw, E2_raw, ...) and their region column"
+ },
+ "bins_all": 2000,
+ "bins_any": 2000,
+ "consensus_single_sample_conditions": [
+  "ctrl",
+  "treat"
+ ],
+ "linkage": "complete",
+ "method": "pearson",
+ "on_these_data": [
+  "treat vs ctrl: the condition means differ in sign in 0.8% of bins; fewer than two ctrl samples of other units read the samples' own variation, so a split-half floor (compartment_split_half) is the only floor for this share",
+  "treat vs ctrl, condition means: genome-wide (2,000 bins): A->B 15 of 1,000 A, B->A 0 of 1,000 B, (A->B - B->A) / bins +0.75% [+0.00%, +1.75%]; mean delta E1 -0.015, 0 bins toward A and 15 toward B; genome-wide with |delta E1| >= 1 (15 bins): A->B 15 of 15 A, B->A 0 of 0 B, (A->B - B->A) / bins +100.00% [+100.00%, +100.00%]; mean delta E1 -2, 0 bins toward A and 15 toward B (scoped_switching.tsv; the block interval resamples chromosomes, bins of one chromosome are no independent units)"
+ ],
+ "reference_condition": "ctrl",
+ "reference_samples": [
+  "ctrl"
+ ],
+ "samples": [
+  "ctrl",
+  "treat"
+ ],
+ "scope": {
+  "delta": "condition-mean E1 minus reference-condition mean E1, in the track's units",
+  "min_delta": 1,
+  "regions": null
+ },
+ "seconds": 0.14,
+ "window": null
+}

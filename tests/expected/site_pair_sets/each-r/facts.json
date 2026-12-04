@@ -1,0 +1,58 @@
+{
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map",
+ "bin_size": 1000,
+ "center_window": 3,
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4"
+ ],
+ "common_support": "center_oe: a pair counts where its centre is finite in every map; pooled headline and aggregate window: each map's finite pixels",
+ "domain_relation": "any",
+ "motif_class": "all",
+ "n_pairs": 140,
+ "n_pairs_in_range": 140,
+ "n_sites": 40,
+ "n_sites_input": 40,
+ "near_diagonal_mask": [
+  "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "on_these_data": [
+  "pooled_observed_over_shifted_control by site set (one / half; the call's tables are of one): A 1.057 / 1.015; B 0.984 / 0.905; the maps stand in one order at every set. Give the reading at every set in the answer, each set named, not the first set's alone: which sites is a choice the data do not settle (a peak cutoff, a source), and a reading that moves between the sets is part of the answer."
+ ],
+ "pairing": {
+  "distance": "site midpoints, closed interval (coolpup.py pairwise mode)",
+  "max_distance": 40000,
+  "min_distance": 5000
+ },
+ "second_set": false,
+ "seconds": 3.97,
+ "shifted_controls": {
+  "max_shift": 20000,
+  "min_shift": 10000,
+  "n_control_windows": 280,
+  "n_shifts": 2,
+  "seed": 0
+ },
+ "site_sets": {
+  "combine": "each",
+  "files": "the first set (one) in the tables of the call; every other set's tables in sets/<name>/; every set's summary in by_site_set.tsv",
+  "main": "one",
+  "pairs": {
+   "half": 28,
+   "one": 140
+  },
+  "sets": {
+   "half": 20,
+   "one": 40
+  }
+ },
+ "sites_bins_held": {
+  "bins": 40,
+  "of": 320,
+  "share": 0.125
+ },
+ "window_bins": 7
+}

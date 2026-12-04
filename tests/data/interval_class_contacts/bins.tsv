@@ -1,0 +1,121 @@
+chrom	start	end	class	fit
+chr1	0	1000	C1	odd
+chr1	1000	2000	C1	odd
+chr1	2000	3000	C1	odd
+chr1	3000	4000		odd
+chr1	4000	5000		odd
+chr1	5000	6000		odd
+chr1	6000	7000	C1	odd
+chr1	7000	8000	C1	odd
+chr1	8000	9000	C1	odd
+chr1	9000	10000		odd
+chr1	10000	11000		odd
+chr1	11000	12000		odd
+chr1	12000	13000	C1	odd
+chr1	13000	14000	C1	odd
+chr1	14000	15000	C1	odd
+chr1	15000	16000		odd
+chr1	16000	17000		odd
+chr1	17000	18000		odd
+chr1	18000	19000	C1	odd
+chr1	19000	20000	C1	odd
+chr1	20000	21000	C1	odd
+chr1	21000	22000		odd
+chr1	22000	23000		odd
+chr1	23000	24000		odd
+chr1	24000	25000	C1	odd
+chr1	25000	26000	C1	odd
+chr1	26000	27000	C1	odd
+chr1	27000	28000		odd
+chr1	28000	29000		odd
+chr1	29000	30000		odd
+chr2	0	1000	C1	even
+chr2	1000	2000	C1	even
+chr2	2000	3000	C1	even
+chr2	3000	4000		even
+chr2	4000	5000		even
+chr2	5000	6000		even
+chr2	6000	7000	C1	even
+chr2	7000	8000	C1	even
+chr2	8000	9000	C1	even
+chr2	9000	10000		even
+chr2	10000	11000		even
+chr2	11000	12000		even
+chr2	12000	13000	C1	even
+chr2	13000	14000	C1	even
+chr2	14000	15000	C1	even
+chr2	15000	16000		even
+chr2	16000	17000		even
+chr2	17000	18000		even
+chr2	18000	19000	C1	even
+chr2	19000	20000	C1	even
+chr2	20000	21000	C1	even
+chr2	21000	22000		even
+chr2	22000	23000		even
+chr2	23000	24000		even
+chr2	24000	25000	C1	even
+chr2	25000	26000	C1	even
+chr2	26000	27000	C1	even
+chr2	27000	28000		even
+chr2	28000	29000		even
+chr2	29000	30000		even
+chr3	0	1000	C1	odd
+chr3	1000	2000	C1	odd
+chr3	2000	3000	C1	odd
+chr3	3000	4000		odd
+chr3	4000	5000		odd
+chr3	5000	6000		odd
+chr3	6000	7000	C1	odd
+chr3	7000	8000	C1	odd
+chr3	8000	9000	C1	odd
+chr3	9000	10000		odd
+chr3	10000	11000		odd
+chr3	11000	12000		odd
+chr3	12000	13000	C1	odd
+chr3	13000	14000	C1	odd
+chr3	14000	15000	C1	odd
+chr3	15000	16000		odd
+chr3	16000	17000		odd
+chr3	17000	18000		odd
+chr3	18000	19000	C1	odd
+chr3	19000	20000	C1	odd
+chr3	20000	21000	C1	odd
+chr3	21000	22000		odd
+chr3	22000	23000		odd
+chr3	23000	24000		odd
+chr3	24000	25000	C1	odd
+chr3	25000	26000	C1	odd
+chr3	26000	27000	C1	odd
+chr3	27000	28000		odd
+chr3	28000	29000		odd
+chr3	29000	30000		odd
+chr4	0	1000	C1	even
+chr4	1000	2000	C1	even
+chr4	2000	3000	C1	even
+chr4	3000	4000		even
+chr4	4000	5000		even
+chr4	5000	6000		even
+chr4	6000	7000	C1	even
+chr4	7000	8000	C1	even
+chr4	8000	9000	C1	even
+chr4	9000	10000		even
+chr4	10000	11000		even
+chr4	11000	12000		even
+chr4	12000	13000	C1	even
+chr4	13000	14000	C1	even
+chr4	14000	15000	C1	even
+chr4	15000	16000		even
+chr4	16000	17000		even
+chr4	17000	18000		even
+chr4	18000	19000	C1	even
+chr4	19000	20000	C1	even
+chr4	20000	21000	C1	even
+chr4	21000	22000		even
+chr4	22000	23000		even
+chr4	23000	24000		even
+chr4	24000	25000	C1	even
+chr4	25000	26000	C1	even
+chr4	26000	27000	C1	even
+chr4	27000	28000		even
+chr4	28000	29000		even
+chr4	29000	30000		even

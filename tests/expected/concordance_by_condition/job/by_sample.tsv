@@ -1,0 +1,7 @@
+sample	group	n_compared	same_unit_only	n_other_stratum	mean_r_to_reference	mean_switched_to_reference	direction_to_reference	kappa_to_reference	r_to_reference_min	within_unit	r_within_unit	own_control	r_to_own_control	switched_to_own_control	kappa_to_own_control	direction_to_own_control	split_pairs	split_pairs_at_chance	split_pairs_no_call	split_same_way_share	split_chance_share	split_over_chance	heldout_strength	heldout_low	heldout_high	own_segregation
+normal1	normal	1	False		0.995398916	0.015	-0.01	0.9700029997	0.995398916																	follows the reference
+normal2	normal	1	False		0.995398916	0.015	0.01	0.9700029997	0.995398916																	follows the reference
+tumour1	tumour	2	False		0.965583182	0.05	-0.005	0.899999999	0.9650810096																	follows the reference
+tumour2	tumour	2	False		0.9587992145	0.045	-0.0075	0.909999248	0.9583290835																	follows the reference
+line1	line	2	False		0.04738865757	0.4725	-0.005	0.05500049055	0.04721694129	line1 vs line2: r 0.848 (per chromosome, median 0.848)	0.8476475074															unlike the reference
+line2	line	2	False		0.05691769639	0.475	-0.0125	0.05000119063	0.05654472444	line2 vs line1: r 0.848 (per chromosome, median 0.848)	0.8476475074															unlike the reference

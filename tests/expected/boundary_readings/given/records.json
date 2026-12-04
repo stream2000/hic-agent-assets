@@ -1,0 +1,143 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "held_out_median_depth",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "share_not_recovered rows role=main",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "held_out_median_depth",
+   "basis": [],
+   "differs_by": "the background of the dip (the chromosome mean of the score, or the flanks within one window)",
+   "name": "held_out_median_local_depth",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "held_out_median_flank_level",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "background_median_local_depth",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=A,positions=given,sample=A1,self_called=False",
+     0.0
+    ],
+    [
+     "condition=A,positions=given,sample=A2,self_called=False",
+     0.0
+    ],
+    [
+     "condition=B,positions=given,sample=B1,self_called=False",
+     0.0
+    ],
+    [
+     "condition=B,positions=given,sample=B2,self_called=False",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "held_out_median_depth",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "held-out or selected set",
+   "name": "median_depth",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=A,positions=given,sample=A1,self_called=False",
+     0.8
+    ],
+    [
+     "condition=A,positions=given,sample=A2,self_called=False",
+     0.8
+    ],
+    [
+     "condition=B,positions=given,sample=B1,self_called=False",
+     0.5
+    ],
+    [
+     "condition=B,positions=given,sample=B2,self_called=False",
+     0.5
+    ]
+   ]
+  },
+  {
+   "base": "median_depth",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "the background of the dip (the chromosome mean of the score, or the flanks within one window)",
+   "name": "median_local_depth",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=A,positions=given,sample=A1,self_called=False",
+     0.8
+    ],
+    [
+     "condition=A,positions=given,sample=A2,self_called=False",
+     0.8
+    ],
+    [
+     "condition=B,positions=given,sample=B1,self_called=False",
+     1.0
+    ],
+    [
+     "condition=B,positions=given,sample=B2,self_called=False",
+     1.0
+    ]
+   ]
+  },
+  {
+   "at": "",
+   "base": "held_out_median_depth",
+   "differs_by": "window (the values in by_window.tsv, column window)",
+   "name": "held_out_median_depth across window",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  }
+ ]
+}

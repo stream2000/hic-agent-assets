@@ -1,0 +1,3 @@
+caller	condition_a	condition_b	n_A	n_B	matched_A_in_B	share_A_in_B	matched_B_in_A	share_B_in_A	only_A	only_B	only_A_minus_only_B	only_A_none	only_B_none	only_none_A_minus_only_none_B	share_A_lacking_consensus_in_B	share_A_lacking_any_call_in_B	only_A_minus_only_B_block_low	only_A_minus_only_B_block_high	only_none_A_minus_only_none_B_block_low	only_none_A_minus_only_none_B_block_high	n_chroms	min_replicates	min_replicates_a	min_replicates_b	tolerance_bins
+insulation	A	B	4	2	1	0.25	1	0.5	3	1	2	3	1	2	0.75	0.75	2	2	2	2	1	all	2	2	2
+insulation	A	B	4	2	1	0.25	1	0.5	3	1	2	3	1	2	0.75	0.75	2	2	2	2	1	1	1	1	2

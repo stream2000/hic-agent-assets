@@ -1,0 +1,11 @@
+condition	reference_condition	quintile	abs_E1_low	abs_E1_high	bins	switched_mean_sign	mixed_share_either
+line	normal	1	0.00420371	0.312569	80	0.4625	0.075
+line	normal	2	0.312569	0.587637	80	0.5	0.025
+line	normal	3	0.587637	0.804807	80	0.5125	0.025
+line	normal	4	0.804807	0.945068	80	0.4	0.175
+line	normal	5	0.945068	1.07832	80	0.425	0.3875
+tumour	normal	1	0.00420371	0.312569	80	0.1125	0.4125
+tumour	normal	2	0.312569	0.587637	80	0	0.0125
+tumour	normal	3	0.587637	0.804807	80	0	0
+tumour	normal	4	0.804807	0.945068	80	0	0
+tumour	normal	5	0.945068	1.07832	80	0	0

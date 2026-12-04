@@ -1,0 +1,2 @@
+part	chroms	sample_a	sample_b	condition_a	condition_b	n	pearson	frac_switched
+autosomes	chr1, chr2, chr3	c1N	t1	ctrl	treat	900	0.5826972421	0.2

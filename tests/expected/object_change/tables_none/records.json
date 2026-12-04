@@ -1,0 +1,128 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "median_change rows stratum=all",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,change=difference,condition=KO,reference_condition=WT,stratum=all",
+     -0.1
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "fraction_decreased rows within_stratum=1",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "same_sign_share rows stratum=all",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,change=difference,condition=KO,reference_condition=WT",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "same_sign_expected rows stratum=all",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,change=difference,condition=KO,reference_condition=WT",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "median_change rows stratum=all",
+   "basis": [
+    ""
+   ],
+   "differs_by": "the median change, or the share of objects that rise",
+   "name": "n_increased_share rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=difference,condition=KO,reference_condition=WT",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "aggregate_log2_ratio rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "n_decreased_fdr rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "fraction_decreased_fold rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=difference,condition=KO,reference_condition=WT",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "objects_signed_rank_p rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=difference,condition=KO,reference_condition=WT",
+     ""
+    ]
+   ]
+  }
+ ]
+}

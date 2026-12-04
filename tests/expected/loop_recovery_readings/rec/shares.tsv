@@ -1,0 +1,4 @@
+recovery_condition	back	recovery_at_least	n_back	n_moved	share_of_moved	share_of_moved_block_low	share_of_moved_block_high	n_set	share_of_set	share_of_set_block_low	share_of_set_block_high	n_blocks
+kd	at all	1	106	119	0.8907563025	0.8655462185	0.9166666667	119	0.8907563025	0.8655462185	0.9166666667	6
+kd	at least half way	1	40	119	0.3361344538	0.2941176471	0.3697478992	119	0.3361344538	0.2941176471	0.3697478992	6
+kd	all the way	1	7	119	0.05882352941	0.008403361345	0.1260504202	119	0.05882352941	0.008403361345	0.1260504202	6

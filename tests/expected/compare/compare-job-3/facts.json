@@ -5,7 +5,7 @@
  "effect_kind": "difference",
  "family": "the primary tests of this call (BH)",
  "reference": "WT",
- "seconds": 0.04,
+ "seconds": 0.05,
  "units": {
   "KO": 1,
   "WT": 1

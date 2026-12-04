@@ -1,0 +1,554 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "interval 1.4 to 1.48",
+    "interval 1.37 to 1.45",
+    "interval 1.03 to 1.11",
+    "interval 0.676 to 0.746",
+    "interval 0.669 to 0.748",
+    "interval 0.663 to 0.749",
+    "interval 0.66 to 0.719",
+    "interval 0.659 to 0.752",
+    "interval 0.66 to 0.729",
+    "interval 1.39 to 1.46",
+    "interval 1.01 to 1.08",
+    "interval 0.663 to 0.717",
+    "interval 0.668 to 0.748",
+    "interval 0.652 to 0.726",
+    "interval 0.662 to 0.757",
+    "interval 0.651 to 0.733",
+    "interval 0.688 to 0.753",
+    "interval 1.04 to 1.11",
+    "interval 0.681 to 0.755",
+    "interval 0.681 to 0.747",
+    "interval 0.654 to 0.745",
+    "interval 0.653 to 0.741",
+    "interval 0.642 to 0.738",
+    "interval 0.663 to 0.768",
+    "interval 0.918 to 1.03",
+    "interval 0.886 to 0.976",
+    "interval 0.866 to 0.951",
+    "interval 0.884 to 0.952",
+    "interval 0.895 to 0.981",
+    "interval 0.897 to 1.01",
+    "interval 1.27 to 1.4",
+    "interval 1.29 to 1.44",
+    "interval 1.31 to 1.45",
+    "interval 1.29 to 1.44",
+    "interval 1.27 to 1.44",
+    "interval 1.33 to 1.52",
+    "interval 1.26 to 1.44",
+    "interval 1.28 to 1.42",
+    "interval 1.28 to 1.43",
+    "interval 1.32 to 1.45",
+    "interval 1.35 to 1.52",
+    "interval 1.23 to 1.43",
+    "interval 1.31 to 1.45",
+    "interval 1.34 to 1.48",
+    "interval 1.28 to 1.46"
+   ],
+   "differs_by": "",
+   "name": "oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,chrom1=chr1,chrom2=chr2,other_expected=product",
+     1.4487178316743556
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr3,other_expected=product",
+     1.4111411241972325
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr4,other_expected=product",
+     1.0745889102942174
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr5,other_expected=product",
+     0.7093352031077648
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr6,other_expected=product",
+     0.7037280884334007
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr7,other_expected=product",
+     0.7107087097781565
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr8,other_expected=product",
+     0.6878635282782718
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr9,other_expected=product",
+     0.7006859537065518
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr10,other_expected=product",
+     0.68996039812693
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr3,other_expected=product",
+     1.4319043889586343
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr4,other_expected=product",
+     1.042655771099195
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr5,other_expected=product",
+     0.6890817974870663
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr6,other_expected=product",
+     0.7042592373887158
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr7,other_expected=product",
+     0.6917182727619932
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr8,other_expected=product",
+     0.7112532186787346
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr9,other_expected=product",
+     0.6926967478248515
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr10,other_expected=product",
+     0.717295920647004
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr4,other_expected=product",
+     1.075288435811535
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr5,other_expected=product",
+     0.716565072684435
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr6,other_expected=product",
+     0.7170597440792532
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr7,other_expected=product",
+     0.6961149642610794
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr8,other_expected=product",
+     0.7003985118990639
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr9,other_expected=product",
+     0.6872916692716013
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr10,other_expected=product",
+     0.708653998059777
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr5,other_expected=product",
+     0.96827201089858
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr6,other_expected=product",
+     0.936431684845791
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr7,other_expected=product",
+     0.9093878359700078
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr8,other_expected=product",
+     0.9181702472222371
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr9,other_expected=product",
+     0.9376225685621822
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr10,other_expected=product",
+     0.9516649933378631
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr6,other_expected=product",
+     1.3512461806008678
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr7,other_expected=product",
+     1.3660014968801282
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr8,other_expected=product",
+     1.3667619733645304
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr9,other_expected=product",
+     1.3627048632526684
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr10,other_expected=product",
+     1.3428266251970127
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr7,other_expected=product",
+     1.415015231192786
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr8,other_expected=product",
+     1.3344683038372123
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr9,other_expected=product",
+     1.3522652977040035
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr10,other_expected=product",
+     1.3586394107012585
+    ],
+    [
+     "job=job,chrom1=chr7,chrom2=chr8,other_expected=product",
+     1.3814973937365318
+    ],
+    [
+     "job=job,chrom1=chr7,chrom2=chr9,other_expected=product",
+     1.4296039631612845
+    ],
+    [
+     "job=job,chrom1=chr7,chrom2=chr10,other_expected=product",
+     1.3183281950244587
+    ],
+    [
+     "job=job,chrom1=chr8,chrom2=chr9,other_expected=product",
+     1.3859794325781785
+    ],
+    [
+     "job=job,chrom1=chr8,chrom2=chr10,other_expected=product",
+     1.4213890800285627
+    ],
+    [
+     "job=job,chrom1=chr9,chrom2=chr10,other_expected=product",
+     1.3684544345144785
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "interval 1.41 to 1.45",
+    "interval 1.41 to 1.46",
+    "interval 1.39 to 1.44",
+    "interval 1.05 to 1.08",
+    "interval 0.686 to 0.72",
+    "interval 0.69 to 0.728",
+    "interval 0.681 to 0.718",
+    "interval 0.679 to 0.719",
+    "interval 0.668 to 0.717",
+    "interval 0.689 to 0.728"
+   ],
+   "differs_by": "",
+   "name": "oe_with_block",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,chrom=chr1,top_partner_oe=chr2,top_partner_probability=chr2",
+     1.429929477935794
+    ],
+    [
+     "job=job,chrom=chr2,top_partner_oe=chr1,top_partner_probability=chr1",
+     1.440311110316495
+    ],
+    [
+     "job=job,chrom=chr3,top_partner_oe=chr2,top_partner_probability=chr2",
+     1.4215227565779334
+    ],
+    [
+     "job=job,chrom=chr4,top_partner_oe=chr3,top_partner_probability=chr1",
+     1.0641777057349824
+    ],
+    [
+     "job=job,chrom=chr5,top_partner_oe=chr8,top_partner_probability=chr4",
+     0.704994024426422
+    ],
+    [
+     "job=job,chrom=chr6,top_partner_oe=chr7,top_partner_probability=chr7",
+     0.7083490233004565
+    ],
+    [
+     "job=job,chrom=chr7,top_partner_oe=chr9,top_partner_probability=chr9",
+     0.6995139822670763
+    ],
+    [
+     "job=job,chrom=chr8,top_partner_oe=chr10,top_partner_probability=chr10",
+     0.6998384196186901
+    ],
+    [
+     "job=job,chrom=chr9,top_partner_oe=chr7,top_partner_probability=chr7",
+     0.6935581236010014
+    ],
+    [
+     "job=job,chrom=chr10,top_partner_oe=chr8,top_partner_probability=chr8",
+     0.7053034389445703
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "oe_ratio",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,block_chroms=chr1,chr2,chr3,selected_by=the node of the average-linkage tree of -log2 O/E with the largest ratio of its mean O/E inside to its mean O/E of the pairs with one chromosome inside, among nodes of min_block_size to max_block_share of the chromosomes",
+     1.8981459468207558
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "interval 1.71 to 1.81",
+    "interval 1.68 to 1.78",
+    "interval 1.21 to 1.3",
+    "interval 0.763 to 0.84",
+    "interval 0.754 to 0.843",
+    "interval 0.749 to 0.846",
+    "interval 0.743 to 0.811",
+    "interval 0.742 to 0.847",
+    "interval 0.743 to 0.821",
+    "interval 1.7 to 1.78",
+    "interval 1.19 to 1.27",
+    "interval 0.747 to 0.808",
+    "interval 0.753 to 0.841",
+    "interval 0.737 to 0.818",
+    "interval 0.747 to 0.854",
+    "interval 0.731 to 0.828",
+    "interval 0.776 to 0.847",
+    "interval 1.22 to 1.31",
+    "interval 0.768 to 0.849",
+    "interval 0.766 to 0.839",
+    "interval 0.736 to 0.84",
+    "interval 0.734 to 0.833",
+    "interval 0.724 to 0.829",
+    "interval 0.746 to 0.863",
+    "interval 0.991 to 1.11",
+    "interval 0.958 to 1.05",
+    "interval 0.939 to 1.03",
+    "interval 0.956 to 1.03",
+    "interval 0.968 to 1.06",
+    "interval 0.97 to 1.09",
+    "interval 1.32 to 1.45",
+    "interval 1.34 to 1.5",
+    "interval 1.36 to 1.51",
+    "interval 1.34 to 1.5",
+    "interval 1.32 to 1.5",
+    "interval 1.38 to 1.58",
+    "interval 1.31 to 1.49",
+    "interval 1.33 to 1.48",
+    "interval 1.32 to 1.48",
+    "interval 1.37 to 1.52",
+    "interval 1.41 to 1.58",
+    "interval 1.27 to 1.48",
+    "interval 1.36 to 1.51",
+    "interval 1.39 to 1.54",
+    "interval 1.33 to 1.52"
+   ],
+   "differs_by": "",
+   "name": "oe_other_expected",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,chrom1=chr1,chrom2=chr2,other_expected=product",
+     1.7722596573497496
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr3,other_expected=product",
+     1.7242849280090593
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr4,other_expected=product",
+     1.2613083281889823
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr5,other_expected=product",
+     0.8003754766918231
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr6,other_expected=product",
+     0.7931560855520889
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr7,other_expected=product",
+     0.8020753578005797
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr8,other_expected=product",
+     0.7754135074820907
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr9,other_expected=product",
+     0.7901125429441034
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr10,other_expected=product",
+     0.7778630100889384
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr3,other_expected=product",
+     1.7485094365490041
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr4,other_expected=product",
+     1.223024725235395
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr5,other_expected=product",
+     0.7770132316477892
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr6,other_expected=product",
+     0.7932346994367186
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr7,other_expected=product",
+     0.7801321230417201
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr8,other_expected=product",
+     0.8012549037248483
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr9,other_expected=product",
+     0.78059195329212
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr10,other_expected=product",
+     0.808151332581827
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr4,other_expected=product",
+     1.2598368247674914
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr5,other_expected=product",
+     0.8070646212388989
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr6,other_expected=product",
+     0.8067138835148023
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr7,other_expected=product",
+     0.7841784803692013
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr8,other_expected=product",
+     0.7881097640099329
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr9,other_expected=product",
+     0.7736010292985561
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr10,other_expected=product",
+     0.7974869991191332
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr5,other_expected=product",
+     1.0475876690395374
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr6,other_expected=product",
+     1.0120002382433548
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr7,other_expected=product",
+     0.9840641634277066
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr8,other_expected=product",
+     0.9924417694290101
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr9,other_expected=product",
+     1.0137814416752722
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr10,other_expected=product",
+     1.028759336672893
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr6,other_expected=product",
+     1.4037906487214935
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr7,other_expected=product",
+     1.4209827367013315
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr8,other_expected=product",
+     1.4201625525379826
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr9,other_expected=product",
+     1.4163853991887423
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr10,other_expected=product",
+     1.3954458553400721
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr7,other_expected=product",
+     1.4703145548255474
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr8,other_expected=product",
+     1.3850483931914992
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr9,other_expected=product",
+     1.4039545663731732
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr10,other_expected=product",
+     1.4102911150573334
+    ],
+    [
+     "job=job,chrom1=chr7,chrom2=chr8,other_expected=product",
+     1.435742365687847
+    ],
+    [
+     "job=job,chrom1=chr7,chrom2=chr9,other_expected=product",
+     1.4861979396726184
+    ],
+    [
+     "job=job,chrom1=chr7,chrom2=chr10,other_expected=product",
+     1.37024385430767
+    ],
+    [
+     "job=job,chrom1=chr8,chrom2=chr9,other_expected=product",
+     1.4392135530533126
+    ],
+    [
+     "job=job,chrom1=chr8,chrom2=chr10,other_expected=product",
+     1.4756890006252739
+    ],
+    [
+     "job=job,chrom1=chr9,chrom2=chr10,other_expected=product",
+     1.4211720986322853
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+sample_a	sample_b	chrom	n	pearson	spearman	frac_switched
+c1N	t1	chr1	300	0.5736138015	0.524473383	0.2
+c1N	t1	chr2	300	0.5959356794	0.5737143746	0.2
+c1N	t1	chr3	300	0.5792139609	0.539084212	0.2

@@ -1,0 +1,7 @@
+class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	per_million	flank_strength_median	ends_bp	oe_why_empty	oe_pooled_why_empty	flank_strength_why_empty
+chromosome_ends	cis	2	8	0	0.8896551724	0.8837744534	0.8896551724	0.7655172414	1043.714653		2000			
+chromosome_ends_trans	trans	4	16	0	1.144120925	1.097102257		0.005084981889	1771.887667		2000		trans: the pooled expected is a cis distance expected	
+chromosome_ends	cis	2	50	0	1.018082299	1.018076745	1.018082299	0.7594239729	9029.345372		5000			
+chromosome_ends_trans	trans	4	100	0	1.043187517	1.123432711		0.02897743104	10097.33246		5000		trans: the pooled expected is a cis distance expected	
+chromosome_ends	cis	2	200	0	1.010586841	1.010479426	1.010586841	0.7096107328	47015.70426		10000			
+chromosome_ends_trans	trans	4	400	0	0.9974226804	0.9880189468		0.1108247423	38617.44217		10000		trans: the pooled expected is a cis distance expected	

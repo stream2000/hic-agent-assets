@@ -1,0 +1,104 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class=chromosome_ends,contact=cis",
+     1.010586841
+    ],
+    [
+     "class=chromosome_ends_trans,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     0.9974226804
+    ]
+   ]
+  },
+  {
+   "base": "oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "normalization (own distance expected or whole map)",
+   "name": "per_million",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class=chromosome_ends,contact=cis",
+     47015.70426
+    ],
+    [
+     "class=chromosome_ends_trans,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     38617.44217
+    ]
+   ]
+  },
+  {
+   "base": "oe",
+   "basis": [],
+   "differs_by": "background of the across-flank contacts (the flanks' own squares, or the distance expected)",
+   "name": "flank_strength_median rows class=*:across_flanks",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "oe_common_mask",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": 10000.0,
+   "base": "per_million",
+   "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
+   "name": "per_million across ends_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,class=chromosome_ends,contact=cis",
+     9029.345372
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     10097.33246
+    ],
+    [
+     "job=job,class=chromosome_ends,contact=cis",
+     47015.70426
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     38617.44217
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     154833.8552
+    ]
+   ]
+  },
+  {
+   "at": "",
+   "base": "oe",
+   "differs_by": "flank_bp (the values in flanks_by_width.tsv, column flank_bp)",
+   "name": "oe across flank_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  }
+ ]
+}

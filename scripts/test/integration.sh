@@ -4,8 +4,10 @@
 #   scripts/test/integration.sh <images> <core checkout> [pytest options]
 #
 #   tests/test_cases.py    the rows of tests/cases.yaml (a recipe on a small input against its archived outputs), one
-#                          container per group of rows, each row judged on its own
-#   tests/test_scripts.py  the scripts of tests/scripts/ (checks not yet rows), one container each
+#                          container per group of rows, each row judged on its own; a measure row also
+#                          compares the records its definition hands over (records.json)
+#   tests/test_scripts.py  the scripts of tests/scripts/ (checks that cannot be rows: queries on stubbed steps,
+#                          helpers with no recipe call of their own), one container each
 #   tests/test_definitions.py  the definition files (keywords, parameter guidance, decision fields, columns), on the host
 #
 # A change runs the tests of what it touched, by name: -k 'decay or e1_inputs' (groups and scripts), --row <id> (rows).

@@ -1,0 +1,83 @@
+{
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map",
+ "bin_size": 1000,
+ "center_window": 3,
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4"
+ ],
+ "common_support": "center_oe: a pair counts where its centre is finite in every map; pooled headline and aggregate window: each map's finite pixels",
+ "distance_classes": {
+  "classes": "equal on a log scale from min_distance to max_distance, left-closed (the last closed); all = the whole range (the summary)",
+  "edges_bp": [
+   5000.0,
+   14142.13562373095,
+   40000.0
+  ],
+  "k": 2
+ },
+ "domain_relation": "any",
+ "group_interval": "chromosome-block percentile interval (_stats.block_interval: 1000 draws, seed 0, 95 %, none under 3 chromosomes) of center_oe and of its over-control ratio, the chromosomes holding pairs drawn with replacement",
+ "motif_class": "all",
+ "motif_scan": {
+  "flank_bins": 1,
+  "motif": "MA0139.1",
+  "motif_alt": "CTCF",
+  "motif_file": "MA0139.1.meme",
+  "n_motif_sites": 39,
+  "n_sites_minus": 18,
+  "n_sites_plus": 16,
+  "n_sites_unoriented": 2,
+  "p_threshold": 0.0001,
+  "rule": "unanimous",
+  "tool": "FIMO 5.5.1 scoring (numpy port, _motifs.Fimo): built-in DNA background made strand-symmetric, pseudocount 0.1, PSSM range 1000, exact p-values, p < threshold, both strands"
+ },
+ "n_pairs": 120,
+ "n_pairs_in_range": 120,
+ "n_sites": 36,
+ "n_sites_input": 36,
+ "near_diagonal_mask": [
+  "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "on_these_data": [
+  "the conditions' mean center_oe is in the same order in every distance class as over all pairs."
+ ],
+ "pairing": {
+  "distance": "site midpoints, closed interval (coolpup.py pairwise mode)",
+  "max_distance": 40000,
+  "min_distance": 5000
+ },
+ "pairs_by_motif_class": {
+  "convergent": 30,
+  "divergent": 33,
+  "no strand": 13,
+  "tandem_forward": 20,
+  "tandem_reverse": 24
+ },
+ "second_set": false,
+ "seconds": 2.71,
+ "shifted_controls": {
+  "max_shift": 20000,
+  "min_shift": 10000,
+  "n_control_windows": 240,
+  "n_shifts": 2,
+  "seed": 0
+ },
+ "site_sets": {
+  "combine": "shared",
+  "n_sites": 36,
+  "sets": {
+   "one": 40,
+   "two": 37
+  }
+ },
+ "sites_bins_held": {
+  "bins": 36,
+  "of": 320,
+  "share": 0.1125
+ },
+ "window_bins": 7
+}

@@ -1,0 +1,16 @@
+sample	group	n_compared	same_unit_only	n_other_stratum	mean_r_to_reference	mean_switched_to_reference	direction_to_reference	kappa_to_reference	r_to_reference_min	within_unit	r_within_unit	own_control	r_to_own_control	switched_to_own_control	kappa_to_own_control	direction_to_own_control	split_pairs	split_pairs_at_chance	split_pairs_no_call	split_same_way_share	split_chance_share	split_over_chance	heldout_strength	heldout_low	heldout_high	own_segregation
+zctrl_u0_1	ctrl	6	False		0.9999920064	0.001388888889	-0.001388888889	0.9972181422	0.9999915911	zctrl_u0_1 vs zctrl_u0_2: r 1.000 (per chromosome, median 1.000)	0.9999921422															follows the reference
+zctrl_u0_2	ctrl	6	False		0.9999918243	0.001388888889	-0.001388888889	0.9972181422	0.9999913547	zctrl_u0_2 vs zctrl_u0_1: r 1.000 (per chromosome, median 1.000)	0.9999921422															follows the reference
+ztreat_u0_1	treat	6	False		0.999992392	0.0008333333333	0.0002777777778	0.9983310215	0.9999915423	ztreat_u0_1 vs ztreat_u0_2: r 1.000 (per chromosome, median 1.000)	0.9999925197															follows the reference
+ztreat_u0_2	treat	6	False		0.9999920135	0.0008333333333	0.0002777777778	0.9983310215	0.999991651	ztreat_u0_2 vs ztreat_u0_1: r 1.000 (per chromosome, median 1.000)	0.9999925197															follows the reference
+zctrl_u1_1	ctrl	7	False		0.9999921349	0.00119047619	0.0007142857143	0.9976156672	0.9999915723																	follows the reference
+ztreat_u1_1	treat	7	False		0.9999923276	0.00119047619	0.0007142857143	0.9976156672	0.9999918794																	follows the reference
+zctrl_u2_1	ctrl	7	False		0.999992156	0.002619047619	0.0007142857143	0.9947546779	0.9999913547																	follows the reference
+ztreat_u2_1	treat	7	False		0.9999921113	0.0009523809524	-0.0009523809524	0.9980924403	0.9999915444																	follows the reference
+zctrl_u3_1	ctrl	7	False		0.9999919832	0.00119047619	0.0007142857143	0.9976156672	0.9999914299																	follows the reference
+ztreat_u3_1	treat	7	False		0.9999926157	0.0009523809524	-0.0009523809524	0.9980924403	0.9999920064																	follows the reference
+zctrl_u4_1	ctrl	7	False		0.9999920297	0.00119047619	0.0007142857143	0.9976156672	0.9999914299																	follows the reference
+ztreat_u4_1	treat	7	False		0.9999916529	0.00119047619	0.0007142857143	0.9976156672	0.9999912786																	follows the reference
+zctrl_u5_1	ctrl	7	False		0.9999921451	0.00119047619	0.0007142857143	0.9976156672	0.9999914539																	follows the reference
+ztreat_u5_1	treat	7	False		0.9999918219	0.00119047619	0.0007142857143	0.9976156672	0.9999912732																	follows the reference
+zlone	ctrl	7	False		0.9999921237	0.00119047619	-0.00119047619	0.9976155504	0.9999918264																	follows the reference

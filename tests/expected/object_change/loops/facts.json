@@ -1,0 +1,73 @@
+{
+ "chromosomes": [
+  "chr1",
+  "chr2"
+ ],
+ "conditions": [
+  "KO"
+ ],
+ "fit": {
+  "common_bcv": 0.174155270198623,
+  "design": "~ block + condition",
+  "df_prior_median": 8134.84478038266,
+  "filter_threshold": 4.64314403489706,
+  "n_filtered": 0,
+  "norm_factors": {
+   "lib0": 1,
+   "lib1": 1,
+   "lib2": 1,
+   "lib3": 1
+  },
+  "residual_df": 1,
+  "tool": "edgeR 4.8.2, R version 4.5.2 (2025-10-31)"
+ },
+ "key": [
+  "chrom1",
+  "start1",
+  "end1",
+  "chrom2",
+  "start2",
+  "end2"
+ ],
+ "libraries": [
+  {
+   "condition": "WT",
+   "lib_size": 259873.0,
+   "library": "WT_u1",
+   "stratum": "",
+   "unit": "u1"
+  },
+  {
+   "condition": "WT",
+   "lib_size": 340222.0,
+   "library": "WT_u2",
+   "stratum": "",
+   "unit": "u2"
+  },
+  {
+   "condition": "KO",
+   "lib_size": 232617.0,
+   "library": "KO_u1",
+   "stratum": "",
+   "unit": "u1"
+  },
+  {
+   "condition": "KO",
+   "lib_size": 287825.0,
+   "library": "KO_u2",
+   "stratum": "",
+   "unit": "u2"
+  }
+ ],
+ "mode": "objects",
+ "n_objects": 32,
+ "objects": "<root>/data/object_change/loops.bedpe",
+ "on_these_data": [
+  "KO against WT, what counts as an object that fell (rose): any fall 24 of 32 (75.0%; any rise 25.0%); a fall of at least 2-fold 15 of 32 (46.9%; a rise of at least 2-fold 0.0%); called at FDR 0.05 by the count test: 15 of 32 tested (46.9%) fell, 0 (0.0%) rose. The three are three definitions of a weakened (strengthened) object and can stand on either side of a half: in the answer give the share of the definition the question names (a fold, a test), or the three with the definition named beside each."
+ ],
+ "reference_condition": "WT",
+ "resolution": 1000,
+ "seconds": 1.56,
+ "stratum_field": "none",
+ "test": "edgeR QL"
+}

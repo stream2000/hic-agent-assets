@@ -1,0 +1,37 @@
+{
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA and coolpup.py --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E; center_oe_pixel (center_window > 1) = the same aggregate at the single centre pixel",
+ "bin_size": 1000,
+ "center_window": 3,
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "common_support": "a loop counts where its centre is finite in every map",
+ "donut_kernel": null,
+ "n_distinct_pairs": 3,
+ "n_links": 3,
+ "n_primary_loops": 3,
+ "n_primary_not_cis_or_not_analysed": 0,
+ "n_rows_on_unknown_chromosome": 0,
+ "near_diagonal_mask": [
+  "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "pairing": {
+  "direction": "downstream",
+  "exclude_partner": true,
+  "max_distance": 40000,
+  "min_distance": 10000
+ },
+ "pileup_distance_range": "10,000 bp to 40,000 bp",
+ "pileup_n_given": 3,
+ "pileup_n_measured": 3,
+ "pileup_removed_longer_than_max": 0,
+ "pileup_removed_not_analysed_chromosome": 0,
+ "pileup_removed_shorter_than_min": 0,
+ "pileup_removed_trans": 0,
+ "scaled_total": 100000000,
+ "seconds": 0.99,
+ "shifted_controls": null,
+ "window_bins": 7
+}

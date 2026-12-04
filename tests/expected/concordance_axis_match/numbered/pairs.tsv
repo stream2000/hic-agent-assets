@@ -1,0 +1,4 @@
+sample_a	condition_a	sample_b	condition_b	same_unit	n	pearson	frac_switched	kappa	bins_left_out	spearman	n_chroms	median_chrom_pearson	median_chrom_spearman
+ctrl1	ctrl	ctrl2	ctrl	False	300	0.9945449624	0.02333333333	0.953271028	0	0.9878203091	1	0.9945449624	0.9878203091
+ctrl1	ctrl	kd1	kd	False	0				300		0		
+ctrl2	ctrl	kd1	kd	False	0				300		0		

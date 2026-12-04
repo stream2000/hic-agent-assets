@@ -1,0 +1,36 @@
+{
+ "input": "per loop",
+ "interval": "chromosome-block bootstrap: chromosomes drawn with replacement, every loop of a drawn chromosome entering its sums, 1000 draws, seed 0, 95 % percentile; none with fewer than 3 chromosomes",
+ "loop_set": "every loop of the table",
+ "n_common_loops": 119,
+ "on_these_data": [
+  "loop by loop, the loops whose strength fell from stim to vehicle as the set's did, and how many of them came back toward stim: at kd, 106 back toward stim at all (89% of those that fell; 89% of every loop); 40 back toward stim at least half way (34% of those that fell; 34% of every loop); 7 back toward stim all the way (6% of those that fell; 6% of every loop) (of 119 that fell, 119 in all). These are three definitions of a loop that came back (at all counts a move of any size, noise included) over two denominators (the loops that moved, every loop); they can stand on either side of a half. Give the share in the answer with its definition and its denominator named, and where two definitions stand on either side of a half, give both."
+ ],
+ "per_loop": {
+  "median_recovery": {
+   "kd": 0.3463781486437576
+  },
+  "n_loops": 120,
+  "n_missing": 1,
+  "n_no_loss": 0,
+  "n_ranked": 119,
+  "score": "sum over kd of (recovery - median recovery of the ranked loops)",
+  "set_moved": "fell",
+  "tail_cuts": [
+   NaN,
+   NaN
+  ]
+ },
+ "per_sample": "aggregate: sum of center_obs / sum of center_exp over the common loops (loop_strength center_oe)",
+ "rank_conditions": [
+  "kd"
+ ],
+ "recovery": [
+  "kd"
+ ],
+ "reference": "stim",
+ "seconds": 0.18,
+ "tail_fraction": null,
+ "treated": "vehicle",
+ "value": "center_oe"
+}

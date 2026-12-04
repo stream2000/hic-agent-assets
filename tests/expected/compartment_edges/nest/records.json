@@ -1,0 +1,181 @@
+{
+ "gates": [
+  {
+   "items": [
+    "a",
+    "all"
+   ],
+   "kind": "left out",
+   "n": 2,
+   "object": "objects",
+   "of": 3
+  }
+ ],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "edge_fold",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "set=a",
+     2.77778
+    ],
+    [
+     "set=b",
+     ""
+    ],
+    [
+     "set=all",
+     2.77778
+    ]
+   ]
+  },
+  {
+   "base": "edge_fold",
+   "basis": [],
+   "differs_by": "what \"at a compartment transition\" means (a spatial A/B edge of the reference, or a class change between the two tracks)",
+   "name": "switch_fold",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "p_edge",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "set=a",
+     0.470588
+    ],
+    [
+     "set=b",
+     1.0
+    ],
+    [
+     "set=all",
+     0.470588
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "share_difference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,comparison=a vs b,reading=edge,set_a=a,set_b=b",
+     0.666667
+    ],
+    [
+     "job=job,comparison=a vs the rest of all,reading=edge,set_a=a,set_b=all",
+     0.666667
+    ],
+    [
+     "job=job,comparison=b vs the rest of all,reading=edge,set_a=b,set_b=all",
+     -0.666667
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "odds_ratio",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,comparison=a vs b,reading=edge,set_a=a,set_b=b",
+     Infinity
+    ],
+    [
+     "job=job,comparison=a vs the rest of all,reading=edge,set_a=a,set_b=all",
+     Infinity
+    ],
+    [
+     "job=job,comparison=b vs the rest of all,reading=edge,set_a=b,set_b=all",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "p_fisher",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,comparison=a vs b,reading=edge,set_a=a,set_b=b",
+     0.4
+    ],
+    [
+     "job=job,comparison=a vs the rest of all,reading=edge,set_a=a,set_b=all",
+     0.4
+    ],
+    [
+     "job=job,comparison=b vs the rest of all,reading=edge,set_a=b,set_b=all",
+     0.4
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "distance_median_bp",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "set=a",
+     0.0
+    ],
+    [
+     "set=b",
+     2000.0
+    ],
+    [
+     "set=all",
+     1500.0
+    ]
+   ]
+  }
+ ]
+}

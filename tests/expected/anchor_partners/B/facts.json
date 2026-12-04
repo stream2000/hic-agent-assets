@@ -1,0 +1,30 @@
+{
+ "anchors": [
+  "a1",
+  "a2",
+  "a3"
+ ],
+ "background_bp": 1000000,
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3"
+ ],
+ "correlation_length_bp": 1000.0,
+ "mask": "each",
+ "on_these_data": [
+  "No run passes the null and the ruler at any of the 6 widths x masks (window_bp 1 kb, 2 kb, 4 kb; mask each and common; the call's 2 kb each is the main): no stretch outside the anchors is told apart from scattered gains and the libraries' own difference (stretches_by_width.tsv)",
+  "At window_bp 2 kb, mask=each: 62 of 176 outside windows have more contact with the anchors in every condition map (mut_r1, mut_r2) than in the reference; a run of such windows scores its summed smallest log2 gain. Neighbouring gains move together over about 1,000 bp (integrated correlation length, read once at 1 kb with each map's own pixels, the top runs left out), so the null shuffles blocks of 1 window: best run by chance 1.35 (single windows shuffled: 1.35); a run passes the ruler when its gain in each condition map alone, summed over the run (single_map_gain), is above what two maps of one condition differ by, |summed log2(map i / map j)|, over the run's own windows (ruler_local) or over 95% of the runs of its length along the genome (ruler_span_95), whichever is larger (ruler); ruler_max, the most they differ by over any run of its length, is the strict line beside it. Above the null, not the ruler (the libraries differ there by as much as the gain): chr3:38000-54000 (8 windows, score 2.58, single_map_gain 2.71 against ruler 6.81, ruler_max 7.04; mean O/E 0.80 in the reference, 1.00 in the lower condition map; 2 anchors gaining in every condition map)",
+  "masked pixels: median 0% of an outside window's anchor boxes on each map's own pixels, 0% on the pixels every map of the call has (mask=common). The top run with mask=common: chr3:38000-54000 (the same) (stretches_by_mask.tsv). A change between maps read on each map's own pixels also compares pixels one map masks and another reads; where the two masks give other runs, report the run under both"
+ ],
+ "seconds": 7.13,
+ "tool": "cooltools 0.7.0 expected_trans, cooler matrix fetch",
+ "weight": "weight",
+ "window_bp": 2000,
+ "window_bp_side_by_side": [
+  1000,
+  2000,
+  4000
+ ]
+}

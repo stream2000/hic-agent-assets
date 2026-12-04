@@ -1,9 +1,10 @@
 """The decision fields of the measure and query YAMLs point at things that exist:
 - readings: main, also and beside name a column of a declared output table (a measure) or of a measure step's table (a
-  query: step = a result name of the query, or values = its per-sample table); a `where` names a column of that table;
-  every reading says what it answers; sense, least_difference, test and ranks name values and columns that exist;
-  defined_where names columns of the table; across (one table along the values of a choice) names its table, column
-  and by column, and one of param (a parameter of the measure) or at;
+  query: step = a result name of the query, or values = its per-sample table); a `where` and the `basis` columns are
+  columns of that table; every reading says what it answers; a query's readings use only the keys the runtime knows
+  for a measure's (hicrun.result.READING_KEYS) and step; across (one table along the values of a choice) names its
+  table, column and by column, and one of param (a parameter of the measure) or at; a query's section is a section
+  of its page (a section name its code gives a reading: sec = '<section> ...' or section='<section> ...');
 - auto (a parameter's data rule): rule, source, needs, fallback; needs are data inputs or references of the measure
   (the rule reads the data and the registry, never a comparison or a condition); the fallback is a value the parameter
   accepts; `auto` is one of the parameter's choices;
@@ -18,6 +19,7 @@ import sys
 from pathlib import Path
 
 import yaml
+from hicrun.result import ACROSS_KEYS, READING_KEYS
 
 root = Path(__file__).resolve().parents[2]
 bad = []
@@ -49,6 +51,12 @@ def accepted(entry):
     return vals | {str(entry.get('default'))}
 
 
+def declared(column, cols):
+    """Whether a column is one of the names, or matches a name written as a pattern ('<p>_q', '*_given_span')."""
+    return column in cols or any(re.fullmatch(re.sub(r'<[^>]*>|\\\*', '.+', re.escape(c)), column)
+                                 for c in cols if '<' in c or '*' in c)
+
+
 def check_reading(where, r, cols_of, params=None):
     if not isinstance(r, dict):
         bad.append(f'{where}: not a mapping')
@@ -66,55 +74,11 @@ def check_reading(where, r, cols_of, params=None):
     for c in (r.get('where') or {}):
         if c not in cols:
             bad.append(f'{where}: where column {c!r} is not in that table')
-    # the fields that set readings against each other (AUTHORING: Readings set against each other)
-    if r.get('sense') not in (None, 'same', 'opposite'):
-        bad.append(f'{where}: sense is same or opposite, not {r.get("sense")!r}')
-    if r.get('sense') == 'opposite' and not r.get('differs_by'):
-        bad.append(f'{where}: sense: opposite needs differs_by (it says how a fork reads against its base)')
-    least = r.get('least_difference')
-    if least is not None and not isinstance(least, (int, float)) and least not in cols:
-        bad.append(f'{where}: least_difference {least!r} is neither a number nor a column of that table')
-    test = r.get('test')
-    if test is not None:
-        named = []
-        # blocks (the item table and its chromosome column, checked by the core's catalog) goes beside binomial or
-        # rows, or alone with a value per block of a ranks reading
-        kinds = [k for k in ('binomial', 'p', 'rows') if isinstance(test, dict) and k in test]
-        if not isinstance(test, dict) or set(test) - {'binomial', 'p', 'rows', 'blocks'} or len(kinds) > 1 \
-                or not (kinds or 'blocks' in test):
-            bad.append(f'{where}: test is one of {{binomial: [a, b]}}, {{p: column}}, {{rows: {{count, total}}}}, '
-                       'each with blocks: beside it, or blocks: alone')
-        elif not kinds:
-            named = []
-        elif 'binomial' in test:
-            named = list(test['binomial']) if isinstance(test['binomial'], list) and len(test['binomial']) == 2 else [None]
-        elif 'p' in test:
-            named = [test['p']]
-        else:
-            rows = test['rows'] if isinstance(test['rows'], dict) else {}
-            named = [rows.get('count')] + ([rows['total']] if rows.get('total') else [])
-            if not r.get('ranks'):
-                bad.append(f'{where}: test: {{rows: ...}} sets rows against each other and needs ranks')
-        for c in named:
-            if c not in cols:
-                bad.append(f'{where}: test column {c!r} is not in that table')
-    # against names the parameter whose value is the row every other row is set against (a negative control)
-    if r.get('against') is not None:
-        if not r.get('ranks'):
-            bad.append(f'{where}: against needs ranks (it sets rows against the one the parameter names)')
-        if params is not None and r['against'] not in params:
-            bad.append(f'{where}: against {r["against"]!r} is not a parameter of the measure')
+    for c in r.get('basis') or []:
+        if not declared(c, cols):
+            bad.append(f'{where}: basis column {c!r} is not in that table')
     if r.get('why_empty') is not None and r['why_empty'] not in cols:
         bad.append(f'{where}: why_empty column {r["why_empty"]!r} is not in that table')
-    # the rows a reading is defined on (an empty cell elsewhere is empty by definition)
-    for c in (r.get('defined_where') or {}):
-        if c not in cols:
-            bad.append(f'{where}: defined_where column {c!r} is not in that table')
-    # hicrun writes each sample's name, condition and unit (and registry fields) beside a per-sample summary row
-    added = {'sample', 'condition', 'unit', 'replicate', 'cohort', 'batch', 'series'}
-    # ranks: false (an across whose values are other scales, not choices) names no column
-    if r.get('ranks') not in (None, False) and r['ranks'] not in cols and not (r['ranks'] in added and r.get('step') is None):
-        bad.append(f'{where}: ranks column {r["ranks"]!r} is not in that table')
 
 
 def names(of, reading):
@@ -154,7 +118,7 @@ def check_readings(name, record, cols_of, scope='', params=None):
             bad.append(f'{where}: a mapping with table:, column:, by:, param: or at:, answers:')
             continue
         check_reading(where, {k: v for k, v in a.items() if k in ('table', 'column', 'answers', 'where', 'why_empty',
-                                                                   'defined_where', 'ranks')}, cols_of, params)
+                                                                   'basis', 'step')}, cols_of, params)
         cols = cols_of(a) or set()
         if a.get('by') not in cols:
             bad.append(f'{where}: by column {a.get("by")!r} is not in that table (write it into its columns:)')
@@ -164,8 +128,6 @@ def check_readings(name, record, cols_of, scope='', params=None):
             bad.append(f'{where}: param {a["param"]!r} is not a parameter of the measure')
         if 'of' in a and not any(names(a['of'], x) for x in readings):
             bad.append(f'{where}: of {a["of"]!r} names no reading (a column with no where, or {{column:, where:}})')
-        if a.get('lower_bound') is not None and a['lower_bound'] not in cols:
-            bad.append(f'{where}: lower_bound column {a["lower_bound"]!r} is not in that table')
 
 
 for name, m in sorted(measures.items()):
@@ -262,9 +224,19 @@ for name, q in sorted(queries.items()):
         meas = steps.get(r.get('step'))
         return None if meas is None else columns(measures[meas], r.get('table') or (measures[meas].get('summary') or {}).get('table'))
 
+    # the section names the code gives its readings: sec = f'<section> (...' or section='<section> ...'
+    given = set(re.findall(r"""(?:\bsec|\bsection)\s*=\s*f?['"]([A-Za-z_]+)\b""", code + shared)) | sections
+    given |= set(re.findall(r"""def _section\([^)]*\):\s*(?:#.*\s*)*return\s+f?['"]([A-Za-z_]+)\b""", code + shared))
     for section, sub in block.items():
-        if f"**{section}**" not in code + shared and section not in sections:
-            bad.append(f'{name} readings_by_section.{section}: no **{section}** part in the result answer block and no SECTIONS entry ({q.get("code")})')
+        if section not in given:
+            bad.append(f'{name} readings_by_section.{section}: no section of the page starts with it (the code names '
+                       f'{sorted(given)}; {q.get("code")})')
+        for role, items in sub.items():
+            for i, r in enumerate(items if isinstance(items, list) else [items]):
+                extra = set(r) - (ACROSS_KEYS if role == 'across' else READING_KEYS) - {'step', 'also'} \
+                    if isinstance(r, dict) else set()
+                if extra:
+                    bad.append(f'{name} readings_by_section.{section}.{role}: unknown keys {sorted(extra)}')
         check_readings(name, sub, cols_of, scope=f'.{section}')
 
 if bad:

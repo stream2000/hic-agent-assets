@@ -1,0 +1,183 @@
+{
+ "axis_rule": "E1",
+ "bin_size": 10000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "eigenvalues_are": "per region (regions: eigvals) the signed eigenvalue of each E<i>_raw (cooltools cis_eig, in |eigenvalue| order); only vectors with a positive one are candidates for the axis",
+ "gc_sources": {
+  "chr1": {
+   "contig": "chr1",
+   "source": "table"
+  },
+  "chr2": {
+   "contig": "chr2",
+   "source": "table"
+  }
+ },
+ "ice_nonconverged_chromosomes": [],
+ "ignore_diags": 2,
+ "matrix": "O/E - 1 per region (cooltools cis_eig)",
+ "n_regions": 2,
+ "one_sided_share": 0.1,
+ "orientation": "gc",
+ "orientation_check": "orientation checked only against the selection track (GC), so it cannot fail; give genes= (a gene annotation) for a check against gene density",
+ "orientation_check_track": null,
+ "regions": [
+  {
+   "A_fraction": 0.5540540540540541,
+   "best_gc_vector": "E1",
+   "candidates": [
+    "E1"
+   ],
+   "chosen": "E1",
+   "chrom": "chr1",
+   "eigvals": {
+    "E1": 50.45213068195776,
+    "E2": -43.82797080777294,
+    "E3": -42.26696163389628
+   },
+   "end": 1500000,
+   "fallback_axis": false,
+   "minority_share": 0.44594594594594594,
+   "n_A_bins": 82,
+   "n_B_bins": 66,
+   "n_bins": 148,
+   "not_checkerboard": false,
+   "one_sided": false,
+   "oriented": true,
+   "region": "chr1",
+   "rho": 0.8165954786854082,
+   "rhos": {
+    "E1": 0.8165954786854082,
+    "E2": 0.011631506330543375,
+    "E3": 0.028839762271621248
+   },
+   "signed": {
+    "E1": true,
+    "E2": true,
+    "E3": true
+   },
+   "start": 0,
+   "step_break": 1140000,
+   "step_fits": {
+    "E1": [
+     0.0642615272493156,
+     1140000
+    ],
+    "E2": [
+     0.04750886020576763,
+     470000
+    ],
+    "E3": [
+     0.03247376913036693,
+     980000
+    ]
+   },
+   "step_r2": 0.0642615272493156,
+   "track_best": {
+    "gc": "E1"
+   },
+   "track_rhos": {
+    "gc": {
+     "E1": 0.8165954786854082,
+     "E2": 0.011631506330543375,
+     "E3": 0.028839762271621248
+    }
+   }
+  },
+  {
+   "A_fraction": 0.4726027397260274,
+   "best_gc_vector": "E1",
+   "candidates": [
+    "E1",
+    "E2"
+   ],
+   "chosen": "E1",
+   "chrom": "chr2",
+   "eigvals": {
+    "E1": 53.12068111237413,
+    "E2": 49.462696256840445,
+    "E3": -48.408657276621334
+   },
+   "end": 1500000,
+   "fallback_axis": false,
+   "minority_share": 0.4726027397260274,
+   "n_A_bins": 69,
+   "n_B_bins": 77,
+   "n_bins": 146,
+   "not_checkerboard": false,
+   "one_sided": false,
+   "oriented": true,
+   "region": "chr2",
+   "rho": 0.8308905073697849,
+   "rhos": {
+    "E1": 0.8308905073697849,
+    "E2": 0.09651676216851762,
+    "E3": 0.033365828405642686
+   },
+   "signed": {
+    "E1": true,
+    "E2": true,
+    "E3": true
+   },
+   "start": 0,
+   "step_break": 390000,
+   "step_fits": {
+    "E1": [
+     0.028109306080551115,
+     390000
+    ],
+    "E2": [
+     0.016483488042131483,
+     360000
+    ],
+    "E3": [
+     0.007686753851396389,
+     330000
+    ]
+   },
+   "step_r2": 0.028109306080551115,
+   "track_best": {
+    "gc": "E1"
+   },
+   "track_rhos": {
+    "gc": {
+     "E1": 0.8308905073697849,
+     "E2": 0.09651676216851762,
+     "E3": 0.033365828405642686
+    }
+   }
+  }
+ ],
+ "regions_abs_gc_rho_below_0.2": [],
+ "regions_not_E1": [],
+ "regions_one_sided": [],
+ "regions_orientation_unchecked": [],
+ "regions_unoriented": [],
+ "regions_without_gc": [],
+ "rho_is_spearman_with": "GC",
+ "seconds": 0.28,
+ "tool": "cooltools 0.7.0 cis_eig per view region (the eigs_cis routine) (eigenvalue order, seed 42), cooler 0.9.3",
+ "track_rhos_are": "per region (regions: track_rhos, track_best) the signed correlation of each E<i>_raw as written with each per-bin track (gc, gene, pc_gene, trans, reference; axes.tsv <name>_rho_E<i>) and the candidate each follows best",
+ "values": "balanced (weight)",
+ "view": "chrom",
+ "weight_scope": "cis-only",
+ "weight_used": "weight",
+ "weights": {
+  "cis_only": true,
+  "converged": [
+   true,
+   true
+  ],
+  "finite_fraction_by_chrom": {
+   "chr1": 0.9867,
+   "chr2": 0.9733
+  }
+ },
+ "whole_chromosomes": [
+  "chr1",
+  "chr2"
+ ]
+}

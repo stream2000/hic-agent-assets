@@ -1,0 +1,17 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "min_diag": 2,
+ "n_pairs": 14,
+ "on_these_data": [
+  "expected_self_share: chromosome_ends 0.76: the box is most of its own expected, so its oe is held near 1 by construction and per_million is the reading there; the other cis classes 0.20 or less, read on oe",
+  "blk intervals median 3 kb (1 intervals): flank_bp 2 kb 0.67x, 4 kb 1.3x (main), 8 kb 2.7x the interval: a claim about contacts across the interval rests on the width nearest 1x"
+ ],
+ "seconds": 1.25,
+ "tool": "cooltools 0.7.0 expected_cis (view chromosomes, unsmoothed) / expected_trans, cooler matrix fetch",
+ "total_stored": 41199.0,
+ "weight": "weight"
+}

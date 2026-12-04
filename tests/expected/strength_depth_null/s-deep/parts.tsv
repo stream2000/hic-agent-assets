@@ -1,0 +1,2 @@
+strength	AA	BB	AB	BA	strength_product	AA_over_AB	BB_over_AB	classes	corner_bins	n_groups	part	chroms	regions_without_track	corner_pixels
+2.016788938	1.370339881	1.422503072	0.6927112259	0.6927112259	4.062347385	1.978226756	2.053529694	corners	2	10	autosomes	chr1, chr2		8844

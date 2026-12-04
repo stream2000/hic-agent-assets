@@ -1,0 +1,3 @@
+contact	class_name	n_bins	within_oe	with_other_oe	enrichment	null_draws	expected_self_share
+cis	X	14	2.147533744	1.035812174	2.073284904	0	0.2532529392
+trans	X	14	2.15061849	1.034041677	2.079817998	0	

@@ -1,0 +1,30 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "variance",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "",
+     0.03971226601446241
+    ]
+   ]
+  },
+  {
+   "base": "variance",
+   "basis": [],
+   "differs_by": "depth",
+   "name": "variance_equal_depth",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  }
+ ]
+}

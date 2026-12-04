@@ -11,8 +11,14 @@ differences as its message.
 Comparison: every expected table column must be there (new columns are allowed), with the same rows in the same order;
 numbers within rtol/atol (row `tol`, default rtol 1e-6, atol 1e-9; NaN equals NaN); a text value with a space in it is
 prose and only its being empty or not is compared; other text exactly. Facts: the same rules, recursively; keys with
-prose by nature (on_these_data, notes) and run-specific ones (seconds, paths) are left out. A cooler output is compared
-as its bin table and its pixel table. A row with `raises` expects the recipe to stop with that exception type."""
+prose by nature (notes) and run-specific ones (seconds, paths) are left out; the sentences of on_these_data are
+compared as prose (how many, and that each is there). A cooler output is compared as its bin table and its pixel table.
+A row with `raises` expects the recipe to stop with that exception type.
+
+records.json: what the measure's declaration hands over on these outputs, as the runtime reads it (hicrun.result):
+its gates (`problems:` judged on the summary rows: kind, object, how many rows of how many, which) and its readings
+(each main, also, beside and across reading: its rows and values, its basis or range, the reading it differs from and
+the rows where its sign is the other one). The page those records make is the core's to test, not this file's."""
 import json
 import math
 import runpy
@@ -24,7 +30,7 @@ from unittest.mock import patch
 import pandas as pd
 import yaml
 
-SKIP_FACTS = {'seconds', 'on_these_data', 'notes'}
+SKIP_FACTS = {'seconds', 'notes'}
 TOL = {'rtol': 1e-6, 'atol': 1e-9}
 COMPANIONS = ('.fai', '.gzi', '.tbi', '.csi')
 
@@ -94,7 +100,7 @@ def run(tests, assets, row, work):
     return json.loads((work / 'result.json').read_text()), None
 
 
-def outputs(result, work):
+def outputs(result, work, assets, row):
     """{file name: DataFrame or facts}: the tables and files of a result as they are archived."""
     import cooler
     got = {}
@@ -117,7 +123,41 @@ def outputs(result, work):
                 got[f'{key}.exists'] = src.exists()
     root = str(work.resolve())
     got['facts.json'] = json.loads(json.dumps(result.get('facts') or {}, default=str).replace(root, '<root>'))
+    if row.get('measure'):
+        got['records.json'] = records(assets, row, result)
     return got
+
+
+def records(assets, row, result):
+    """{gates, readings}: the measure's declared problems and readings on this call's outputs (one job), read by the
+    runtime's own functions (hicrun.result.declared_problems, readings)."""
+    import csv
+    from types import SimpleNamespace
+    from hicrun import result as rs
+    spec = yaml.safe_load((assets / 'measures' / f"{row['measure']}.yaml").read_text())
+    tables = {k: str(v).partition('::')[0] for k, v in (result.get('tables') or {}).items()}
+    summary = tables.get((spec.get('summary') or {}).get('table'))
+    rows = []
+    if summary and Path(summary).is_file() and Path(summary).stat().st_size:
+        with open(summary) as handle:
+            rows = list(csv.DictReader(handle, delimiter='\t'))
+    value = lambda v: rs.num(v) if rs.num(v) is not None else ('' if v is None else str(v))
+    key = lambda k: ','.join(f'{a}={b}' for a, b in k)
+    gates = [{'kind': g['kind'], 'object': g['object'], 'n': g.get('n'), 'of': g.get('of'), 'items': g.get('items') or []}
+             for g in rs.declared_problems(spec, rows, params_of(assets, row))]
+    job = SimpleNamespace(label='job', tables=tables, facts=result.get('facts') or {}, error='')
+    out = []
+    for item in rs.readings(spec, rows, [job], params=params_of(assets, row)):
+        r = {'role': item['role'], 'name': item['name'], 'differs_by': item.get('differs_by') or '',
+             'base': item.get('base') or '', 'rows': [[key(k), value(v)] for k, v in item['rows']]}
+        if item['role'] == 'across':
+            r['at'] = value(item.get('ref'))
+            r['other_sign'] = {str(v): [key(k) for k, *_ in other] for v, (_, other) in item['opposite_at'].items()}
+        else:
+            r['basis'] = item['basis']
+            r['other_sign'] = [key(k) for k, *_ in item['opposite']]
+        out.append(r)
+    return {'gates': gates, 'readings': out}
 
 
 def read_table(path):
@@ -149,6 +189,8 @@ def same_value(a, b, tol):
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         if math.isnan(a) or math.isnan(b):
             return math.isnan(a) and math.isnan(b)
+        if math.isinf(a) or math.isinf(b):
+            return a == b
         return abs(a - b) <= tol['atol'] + tol['rtol'] * abs(b)
     if isinstance(a, str) and isinstance(b, str) and (prose(a) or prose(b)):
         return bool(a.strip()) == bool(b.strip())
@@ -228,11 +270,11 @@ def one(tests, row_id, work, record):
     row = load_row(tests, row_id)
     result, error = run(tests, assets, row, work)
     expected = tests / 'expected' / row_id
-    if record:
+    if record and 'raises' not in row:
         if error is not None:
             return False, (f'{row_id}: the recipe raised {type(error).__name__}: {error}; give the row raises: '
                            f'{type(error).__name__} instead of expected files')
-        write(outputs(result, work), expected)
+        write(outputs(result, work, assets, row), expected)
         return True, f'{row_id}: recorded {expected}'
     if 'raises' in row:
         if error is None or type(error).__name__ != row['raises']:
@@ -242,7 +284,7 @@ def one(tests, row_id, work, record):
     if error is not None:
         import traceback
         return False, ''.join(traceback.format_exception(type(error), error, error.__traceback__))
-    diffs = compare(outputs(result, work), expected, {**TOL, **(row.get('tol') or {})})
+    diffs = compare(outputs(result, work, assets, row), expected, {**TOL, **(row.get('tol') or {})})
     if diffs:
         return False, f'{row_id}: {len(diffs)} differences from {expected}\n' + '\n'.join(diffs[:40])
     return True, f'{row_id}: matches {expected}'

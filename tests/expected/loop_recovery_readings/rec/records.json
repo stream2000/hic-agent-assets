@@ -1,0 +1,79 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "recovered_fraction",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=kd,sample=kd",
+     0.3461272289670492
+    ],
+    [
+     "condition=stim,sample=stim",
+     1.0
+    ],
+    [
+     "condition=vehicle,sample=veh",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "value",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=kd,sample=kd",
+     1.3256291826857691
+    ],
+    [
+     "condition=stim,sample=stim",
+     2.012832995776977
+    ],
+    [
+     "condition=vehicle,sample=veh",
+     0.9618581830384031
+    ]
+   ]
+  },
+  {
+   "at": "center_oe",
+   "base": "recovered_fraction",
+   "differs_by": "window and background of the strength read (the 3 x 3 window, the single centre pixel, the centre over its donut)",
+   "name": "recovered_fraction_of_means across value",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,reading=center_oe,recovery_condition=kd",
+     0.346127228967049
+    ],
+    [
+     "job=job,reading=center_oe_pixel,recovery_condition=kd",
+     0.30383122776531934
+    ],
+    [
+     "job=job,reading=center_over_donut,recovery_condition=kd",
+     0.34924146514671844
+    ]
+   ]
+  }
+ ]
+}

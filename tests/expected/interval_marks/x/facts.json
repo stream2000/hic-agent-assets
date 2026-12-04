@@ -6,7 +6,7 @@
  "intervals_with_x": 240,
  "n_intervals": 240,
  "reference_replicates": 1,
- "seconds": 1.79,
+ "seconds": 1.9,
  "tool": "bedtools 2.31.0 coverage",
  "x_column": "change"
 }

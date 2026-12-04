@@ -1,0 +1,181 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "internal_off_diagonal_per_million_cis",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "region=chr1:10000-22000,region_window=midpoint",
+     61525.38615032149
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "per_million_cis rows kind=external_cis, region_window=midpoint, low_bp=0",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,band=0Mb-5kb,region=chr1:10000-22000",
+     21506.171014706968
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "per_million_cis rows kind=external_cis, region_window=midpoint, high_bp=-1",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,band=>=5kb,region=chr1:10000-22000",
+     87145.56696967458
+    ]
+   ]
+  },
+  {
+   "base": "internal_off_diagonal_per_million_cis",
+   "basis": [
+    ""
+   ],
+   "differs_by": "diagonal counted (off_diagonal_from)",
+   "name": "internal_per_million_cis",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "region=chr1:10000-22000,region_window=midpoint",
+     105486.16756583647
+    ]
+   ]
+  },
+  {
+   "base": "internal_off_diagonal_per_million_cis",
+   "basis": [
+    ""
+   ],
+   "differs_by": "denominator",
+   "name": "internal_off_diagonal_per_million",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "region=chr1:10000-22000,region_window=midpoint",
+     58117.887976171085
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "external_cis_per_million_cis",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "region=chr1:10000-22000,region_window=midpoint",
+     108651.73798438154
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "external_trans_per_million_trans",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "region=chr1:10000-22000,region_window=midpoint",
+     291386.55462184874
+    ]
+   ]
+  },
+  {
+   "base": "external_trans_per_million_trans",
+   "basis": [
+    ""
+   ],
+   "differs_by": "denominator",
+   "name": "external_trans_per_million",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "region=chr1:10000-22000,region_window=midpoint",
+     16138.040164754613
+    ]
+   ]
+  },
+  {
+   "base": "internal_off_diagonal_per_million_cis",
+   "basis": [
+    ""
+   ],
+   "differs_by": "distance matched to the map's own decay or not",
+   "name": "internal_off_diagonal_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "region=chr1:10000-22000,region_window=midpoint",
+     1.0080340967884156
+    ]
+   ]
+  },
+  {
+   "base": "external_cis_per_million_cis",
+   "basis": [
+    ""
+   ],
+   "differs_by": "distance matched to the map's own decay or not",
+   "name": "external_cis_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "region=chr1:10000-22000,region_window=midpoint",
+     1.0039408626968538
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "cis_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "region=chr1:10000-22000,region_window=midpoint",
+     0.9446163870337189
+    ]
+   ]
+  }
+ ]
+}

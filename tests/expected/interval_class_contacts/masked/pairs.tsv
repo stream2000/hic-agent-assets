@@ -1,0 +1,13 @@
+contact	class_a	class_b	n_pixels	mean_oe
+cis	X	X	70	2.147533744
+cis	X	other	449	1.035812174
+cis	X	overlap	0	
+cis	other	other	1996	0.9436439407
+cis	other	overlap	0	
+cis	overlap	overlap	0	
+trans	X	X	90	2.15061849
+trans	X	other	470	1.034041677
+trans	X	overlap	0	
+trans	other	other	2170	0.9375323458
+trans	other	overlap	0	
+trans	overlap	overlap	0	

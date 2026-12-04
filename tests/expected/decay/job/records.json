@@ -1,0 +1,71 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "slope_1",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_band=10000-20000,near_band=2000-6000,range_1=2000-20000,range_long=none",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "slope_2",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "slope_long",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_band=10000-20000,near_band=2000-6000,range_1=2000-20000,range_long=none",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "far_near_ratio",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_band=10000-20000,near_band=2000-6000,range_1=2000-20000,range_long=none",
+     1.085134880211281
+    ]
+   ]
+  },
+  {
+   "at": "",
+   "base": "slope_1",
+   "differs_by": "fit (the values in slope_by_range.tsv, column fit)",
+   "name": "slope across fit",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  }
+ ]
+}

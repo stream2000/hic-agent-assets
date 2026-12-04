@@ -1,0 +1,125 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "enrichment",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     2.0732849039367385
+    ],
+    [
+     "class_name=X,contact=trans",
+     2.079817997865798
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "within_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     2.1475337437220983
+    ],
+    [
+     "class_name=X,contact=trans",
+     2.150618489583333
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "with_other_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     1.0358121740260475
+    ],
+    [
+     "class_name=X,contact=trans",
+     1.034041676622756
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [],
+   "differs_by": "class bins near chromosome ends and centromeres kept or left out",
+   "name": "enrichment_interior",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "expected_self_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     0.2532529392109402
+    ],
+    [
+     "class_name=X,contact=trans",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "enrichment_common_mask",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "null_mean",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "enrichment",
+   "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
+   "name": "enrichment across ends_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  }
+ ]
+}

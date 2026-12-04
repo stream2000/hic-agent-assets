@@ -39,6 +39,6 @@
   "slurm|text": "\"--mem 3G\""
  },
  "processes": 2,
- "seconds": 52.32,
+ "seconds": 62.95,
  "tool": "3DChromatin_ReplicateQC (CustardPy 3.6.1 image, env ReplicateQC: GenomeDISCO, HiC-Spector, hifive 1.5.6 QuASAR) preprocess / qc / concordance / summary"
 }

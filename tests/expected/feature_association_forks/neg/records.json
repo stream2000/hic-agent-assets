@@ -1,0 +1,121 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "block interval 0.327 to 0.378; p_perm 0.00995; p_perm_q 0.00995"
+   ],
+   "differs_by": "",
+   "name": "spearman",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "scope=all,x=change,x_column=change,y=feature,y_column=feature",
+     0.35840811505071907
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "spearman rows scope=x_stratum",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "spearman rows scope=stratum",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "spearman",
+   "basis": [
+    "block interval 0.367 to 0.412; p_perm_pearson 0.00995; p_perm_pearson_q 0.00995"
+   ],
+   "differs_by": "ranks or values",
+   "name": "pearson",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "scope=all,x=change,x_column=change,y=feature,y_column=feature",
+     0.3845033694145815
+    ]
+   ]
+  },
+  {
+   "base": "spearman",
+   "basis": [],
+   "differs_by": "whether the starting value is held fixed (baseline_column)",
+   "name": "spearman_given_baseline",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "spearman",
+   "basis": [],
+   "differs_by": "the scale of the change (object_change change_difference or change_log2_ratio)",
+   "name": "spearman_other_scale",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "spearman",
+   "basis": [
+    "block interval 0.315 to 0.38; p_perm_given_span 0.00995; p_perm_given_span_q 0.00995"
+   ],
+   "differs_by": "whether the objects' span is held fixed",
+   "name": "spearman_given_span",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "scope=all,x=change,x_column=change,y=feature,y_column=feature",
+     0.3609600060000375
+    ]
+   ]
+  },
+  {
+   "base": "spearman_given_span",
+   "basis": [
+    ""
+   ],
+   "differs_by": "events read as shares per quantile of x (span kept) or as a rank correlation given span",
+   "name": "y_share_difference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "scope=all,x=change,x_column=change,y=feature,y_column=feature",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "size_share_difference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "scope=all,x=change,x_column=change,y=feature,y_column=feature",
+     ""
+    ]
+   ]
+  }
+ ]
+}

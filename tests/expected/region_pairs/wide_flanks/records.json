@@ -1,0 +1,143 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class=blk:core,contact=cis",
+     1.163598106
+    ],
+    [
+     "class=blk:left_flank,contact=cis",
+     0.9653987261
+    ],
+    [
+     "class=blk:right_flank,contact=cis",
+     0.9573537367
+    ],
+    [
+     "class=blk:across_flanks,contact=cis",
+     0.9992737775
+    ],
+    [
+     "class=blk:core_to_left_flank,contact=cis",
+     1.042561893
+    ],
+    [
+     "class=blk:core_to_right_flank,contact=cis",
+     0.9522912898
+    ]
+   ]
+  },
+  {
+   "base": "oe",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "normalization (own distance expected or whole map)",
+   "name": "per_million",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class=blk:core,contact=cis",
+     3835.04454
+    ],
+    [
+     "class=blk:left_flank,contact=cis",
+     46603.07289
+    ],
+    [
+     "class=blk:right_flank,contact=cis",
+     46214.71395
+    ],
+    [
+     "class=blk:across_flanks,contact=cis",
+     28423.01998
+    ],
+    [
+     "class=blk:core_to_left_flank,contact=cis",
+     19903.39571
+    ],
+    [
+     "class=blk:core_to_right_flank,contact=cis",
+     18180.05291
+    ]
+   ]
+  },
+  {
+   "base": "oe",
+   "basis": [
+    ""
+   ],
+   "differs_by": "background of the across-flank contacts (the flanks' own squares, or the distance expected)",
+   "name": "flank_strength_median rows class=blk:across_flanks",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,class=blk:across_flanks,contact=cis",
+     1.224895397
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "oe_common_mask",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "per_million",
+   "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
+   "name": "per_million across ends_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  },
+  {
+   "at": 8000.0,
+   "base": "oe",
+   "differs_by": "flank_bp (the values in flanks_by_width.tsv, column flank_bp)",
+   "name": "oe across flank_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,class=blk:across_flanks,contact=cis",
+     1.066193412
+    ],
+    [
+     "job=job,class=blk:across_flanks,contact=cis",
+     0.9992737775
+    ],
+    [
+     "job=job,class=blk:across_flanks,contact=cis",
+     0.9994666018
+    ]
+   ]
+  }
+ ]
+}

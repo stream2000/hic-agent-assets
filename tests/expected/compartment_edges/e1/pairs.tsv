@@ -1,3 +1,3 @@
-reading	set_a	set_b	comparison	at_a	read_a	at_b	read_b	share_a	share_b	odds_ratio	p_fisher
-edge	a	b	a vs b	2	3	0	2	0.666667	0	inf	0.4
-switch	a	b	a vs b	1	3	0	2	0.333333	0	inf	1
+reading	set_a	set_b	comparison	at_a	read_a	at_b	read_b	share_a	share_b	odds_ratio	p_fisher	share_difference	share_difference_block_low	share_difference_block_high	share_difference_blocks
+edge	a	b	a vs b	2	3	0	2	0.666667	0	inf	0.4	0.666667			1
+switch	a	b	a vs b	1	3	0	2	0.333333	0	inf	1	0.333333			1

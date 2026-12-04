@@ -1,0 +1,30 @@
+{
+ "axis_match": {
+  "pair_regions": 6,
+  "regions": "each pair on the view regions its maps were decomposed in (e1.tsv region)",
+  "tracks_not_read": []
+ },
+ "bins_all": 300,
+ "bins_any": 300,
+ "consensus_single_sample_conditions": [
+  "kd"
+ ],
+ "linkage": "complete",
+ "method": "pearson",
+ "other_structure": {
+  "pair_regions": 4,
+  "rule": "the two axes r^2 < 0.5 while one axis and a differently numbered vector of the other map have r^2 > 0.5 (either way)"
+ },
+ "reference_condition": "ctrl",
+ "reference_samples": [
+  "ctrl1",
+  "ctrl2"
+ ],
+ "samples": [
+  "ctrl1",
+  "ctrl2",
+  "kd1"
+ ],
+ "seconds": 0.18,
+ "window": null
+}

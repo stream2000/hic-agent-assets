@@ -1,0 +1,125 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "enrichment",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class_name=C1,contact=cis",
+     0.9789839741717394
+    ],
+    [
+     "class_name=C1,contact=trans",
+     2.1288022084860345
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "within_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=C1,contact=cis",
+     0.9828695598401521
+    ],
+    [
+     "class_name=C1,contact=trans",
+     1.6630901760525174
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "with_other_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=C1,contact=cis",
+     1.0039689982378925
+    ],
+    [
+     "class_name=C1,contact=trans",
+     0.781232831036603
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [],
+   "differs_by": "class bins near chromosome ends and centromeres kept or left out",
+   "name": "enrichment_interior",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "expected_self_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=C1,contact=cis",
+     0.33950811703550177
+    ],
+    [
+     "class_name=C1,contact=trans",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "enrichment_common_mask",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "null_mean",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "enrichment",
+   "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
+   "name": "enrichment across ends_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  }
+ ]
+}

@@ -35,9 +35,9 @@
    "chosen": "E1",
    "chrom": "chr1",
    "eigvals": {
-    "E1": 2.8354416960963733,
-    "E2": -2.6445699426124194,
-    "E3": 1.2513184582765966
+    "E1": 2.83544169609637,
+    "E2": -2.644569942612419,
+    "E3": 1.2513184582765993
    },
    "end": 24000,
    "fallback_axis": false,
@@ -98,9 +98,9 @@
    "chosen": "E1",
    "chrom": "contig_7",
    "eigvals": {
-    "E1": 2.83544169609637,
-    "E2": -2.644569942612419,
-    "E3": 1.2513184582765955
+    "E1": 2.8354416960963698,
+    "E2": -2.644569942612414,
+    "E3": 1.251318458276598
    },
    "end": 24000,
    "fallback_axis": false,
@@ -161,7 +161,7 @@
  "regions_unoriented": [],
  "regions_without_gc": [],
  "rho_is_spearman_with": "GC",
- "seconds": 0.1,
+ "seconds": 0.36,
  "tool": "cooltools 0.7.0 cis_eig per view region (the eigs_cis routine) (eigenvalue order, seed 42), cooler 0.9.3",
  "track_rhos_are": "per region (regions: track_rhos, track_best) the signed correlation of each E<i>_raw as written with each per-bin track (gc, gene, pc_gene, trans, reference; axes.tsv <name>_rho_E<i>) and the candidate each follows best",
  "values": "balanced (weight)",

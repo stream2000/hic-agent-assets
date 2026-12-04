@@ -1,0 +1,121 @@
+feature_id	condition	value	recovery	median_recovery	difference	ranked
+L0_0	kd	2.2	1.2	0.4	0.8	True
+L0_1	kd	2.2	1.2	0.4	0.8	True
+L0_2	kd	1.8	0.8	0.4	0.4	True
+L0_3	kd	1.8	0.8	0.4	0.4	True
+L0_4	kd	1.8	0.8	0.4	0.4	True
+L0_5	kd	1.8	0.8	0.4	0.4	True
+L0_6	kd	1.4	0.4	0.4	0	True
+L0_7	kd	1.4	0.4	0.4	0	True
+L0_8	kd	1.4	0.4	0.4	0	True
+L0_9	kd	1.4	0.4	0.4	0	True
+L0_10	kd	1.4	0.4	0.4	0	True
+L0_11	kd	1.4	0.4	0.4	0	True
+L0_12	kd	0.8	-0.2	0.4	-0.6	True
+L0_13	kd	0.8	-0.2	0.4	-0.6	True
+L0_14	kd	0.8	-0.2	0.4	-0.6	True
+L0_15	kd	0.8	-0.2	0.4	-0.6	True
+L0_16	kd	1.7		0.4		False
+L0_17	kd	1.7		0.4		False
+L0_18	kd	1.7		0.4		False
+L0_19	kd	1.7		0.4		False
+L1_0	kd	2.2	1.2	0.4	0.8	True
+L1_1	kd	2.2	1.2	0.4	0.8	True
+L1_2	kd	1.8	0.8	0.4	0.4	True
+L1_3	kd	1.8	0.8	0.4	0.4	True
+L1_4	kd	1.8	0.8	0.4	0.4	True
+L1_5	kd	1.8	0.8	0.4	0.4	True
+L1_6	kd	1.4	0.4	0.4	0	True
+L1_7	kd	1.4	0.4	0.4	0	True
+L1_8	kd	1.4	0.4	0.4	0	True
+L1_9	kd	1.4	0.4	0.4	0	True
+L1_10	kd	1.4	0.4	0.4	0	True
+L1_11	kd	1.4	0.4	0.4	0	True
+L1_12	kd	0.8	-0.2	0.4	-0.6	True
+L1_13	kd	0.8	-0.2	0.4	-0.6	True
+L1_14	kd	0.8	-0.2	0.4	-0.6	True
+L1_15	kd	0.8	-0.2	0.4	-0.6	True
+L1_16	kd	1.7		0.4		False
+L1_17	kd	1.7		0.4		False
+L1_18	kd	1.7		0.4		False
+L1_19	kd	1.7		0.4		False
+L2_0	kd	2.2	1.2	0.4	0.8	True
+L2_1	kd	2.2	1.2	0.4	0.8	True
+L2_2	kd	1.8	0.8	0.4	0.4	True
+L2_3	kd	1.8	0.8	0.4	0.4	True
+L2_4	kd	1.8	0.8	0.4	0.4	True
+L2_5	kd	1.8	0.8	0.4	0.4	True
+L2_6	kd	1.4	0.4	0.4	0	True
+L2_7	kd	1.4	0.4	0.4	0	True
+L2_8	kd	1.4	0.4	0.4	0	True
+L2_9	kd	1.4	0.4	0.4	0	True
+L2_10	kd	1.4	0.4	0.4	0	True
+L2_11	kd	1.4	0.4	0.4	0	True
+L2_12	kd	0.8	-0.2	0.4	-0.6	True
+L2_13	kd	0.8	-0.2	0.4	-0.6	True
+L2_14	kd	0.8	-0.2	0.4	-0.6	True
+L2_15	kd	0.8	-0.2	0.4	-0.6	True
+L2_16	kd	1.7		0.4		False
+L2_17	kd	1.7		0.4		False
+L2_18	kd	1.7		0.4		False
+L2_19	kd	1.7		0.4		False
+L3_0	kd	2.2	1.2	0.4	0.8	True
+L3_1	kd	2.2	1.2	0.4	0.8	True
+L3_2	kd	1.8	0.8	0.4	0.4	True
+L3_3	kd	1.8	0.8	0.4	0.4	True
+L3_4	kd	1.8	0.8	0.4	0.4	True
+L3_5	kd	1.8	0.8	0.4	0.4	True
+L3_6	kd	1.4	0.4	0.4	0	True
+L3_7	kd	1.4	0.4	0.4	0	True
+L3_8	kd	1.4	0.4	0.4	0	True
+L3_9	kd	1.4	0.4	0.4	0	True
+L3_10	kd	1.4	0.4	0.4	0	True
+L3_11	kd	1.4	0.4	0.4	0	True
+L3_12	kd	0.8	-0.2	0.4	-0.6	True
+L3_13	kd	0.8	-0.2	0.4	-0.6	True
+L3_14	kd	0.8	-0.2	0.4	-0.6	True
+L3_15	kd	0.8	-0.2	0.4	-0.6	True
+L3_16	kd	1.7		0.4		False
+L3_17	kd	1.7		0.4		False
+L3_18	kd	1.7		0.4		False
+L3_19	kd	1.7		0.4		False
+L4_0	kd	2.2	1.2	0.4	0.8	True
+L4_1	kd	2.2	1.2	0.4	0.8	True
+L4_2	kd	1.8	0.8	0.4	0.4	True
+L4_3	kd	1.8	0.8	0.4	0.4	True
+L4_4	kd	1.8	0.8	0.4	0.4	True
+L4_5	kd	1.8	0.8	0.4	0.4	True
+L4_6	kd	1.4	0.4	0.4	0	True
+L4_7	kd	1.4	0.4	0.4	0	True
+L4_8	kd	1.4	0.4	0.4	0	True
+L4_9	kd	1.4	0.4	0.4	0	True
+L4_10	kd	1.4	0.4	0.4	0	True
+L4_11	kd	1.4	0.4	0.4	0	True
+L4_12	kd	0.8	-0.2	0.4	-0.6	True
+L4_13	kd	0.8	-0.2	0.4	-0.6	True
+L4_14	kd	0.8	-0.2	0.4	-0.6	True
+L4_15	kd	0.8	-0.2	0.4	-0.6	True
+L4_16	kd	1.7		0.4		False
+L4_17	kd	1.7		0.4		False
+L4_18	kd	1.7		0.4		False
+L4_19	kd	1.7		0.4		False
+L5_0	kd	2.2	1.2	0.4	0.8	True
+L5_1	kd	2.2	1.2	0.4	0.8	True
+L5_2	kd	1.8	0.8	0.4	0.4	True
+L5_3	kd	1.8	0.8	0.4	0.4	True
+L5_4	kd	1.8	0.8	0.4	0.4	True
+L5_5	kd	1.8	0.8	0.4	0.4	True
+L5_6	kd	1.4	0.4	0.4	0	True
+L5_7	kd	1.4	0.4	0.4	0	True
+L5_8	kd	1.4	0.4	0.4	0	True
+L5_9	kd	1.4	0.4	0.4	0	True
+L5_10	kd	1.4	0.4	0.4	0	True
+L5_11	kd	1.4	0.4	0.4	0	True
+L5_12	kd	0.8	-0.2	0.4	-0.6	True
+L5_13	kd	0.8	-0.2	0.4	-0.6	True
+L5_14	kd	0.8	-0.2	0.4	-0.6	True
+L5_15	kd	0.8	-0.2	0.4	-0.6	True
+L5_16	kd	1.7		0.4		False
+L5_17	kd	1.7		0.4		False
+L5_18	kd	1.7		0.4		False
+L5_19	kd	1.7		0.4		False

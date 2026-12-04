@@ -14,3 +14,16 @@ To make a reference again (after a recipe's numbers change on purpose), run the 
 Two references still run with every test run, because they check a helper that replaces a standard routine with a
 faster one over a grid of settings: `tests/scripts/check_ice_in_memory.py` (cooler's ICE passes held in memory) and
 `tests/scripts/check_insulation_kernel.py` (the insulation range-sum kernel against cooltools).
+
+Besides the recipe's files, a measure row archives `records.json`: the records its definition hands over on those
+outputs, as the runtime makes them (`hicrun.result.declared_problems` and `readings`): the gates (kind, object, the
+items and their count), and per reading its role, the column, what it differs by, its base and the values it reads. A
+change to a definition that moves a gate or a reading shows there. Some references also assert the wording of the
+result's sentences (`on_these_data`, notes); those asserts are kept as written when the reference was made and are not
+tested: the rows compare sentences only as there or not.
+
+One expected output is the replay's, not the reference's: `compartment_anchors/trans`. cooltools' trans eigenvector
+pads the cis blocks with draws from numpy's global generator; the recipe seeds it before the cis eigenvectors, so a
+call is the same every time, but the script made several calls in one process and its trans row followed the draws of
+the calls before it. The replay runs the row alone (the same on every run); the script's value differs in the
+trans eigenvector's padding only.

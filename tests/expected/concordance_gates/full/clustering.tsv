@@ -1,0 +1,8 @@
+order	sample	group
+1	l1	late
+2	t1	treat
+3	t2	treat
+4	c1D	ctrl
+5	c2	ctrl
+6	c1N	ctrl
+7	n1	noisy

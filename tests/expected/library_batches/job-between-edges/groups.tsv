@@ -1,2 +1,2 @@
 n_samples	n_groups	groups	max_within	min_across	max_replicate	conditions_in_several_groups	groups_with_several_conditions	features
-3	0				0.1416896798987356			cis_fraction, cis_share_lt_2kb, cis_share_2kb_5kb, cis_share_5kb_10kb, cis_share_ge_10kb
+3	0				0.1416896799			cis_fraction, cis_share_lt_2kb, cis_share_2kb_5kb, cis_share_5kb_10kb, cis_share_ge_10kb

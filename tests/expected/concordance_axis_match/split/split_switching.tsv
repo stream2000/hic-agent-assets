@@ -1,0 +1,2 @@
+condition	reference_condition	sample_reference	sample_condition	bins	switched_half1	switched_half2	n_reference_A	n_reference_B	n_same_way	expected_same_way	same_way_over_chance	over_chance_low	over_chance_high	n_chroms	n_A_to_B_both	expected_A_to_B_both	n_B_to_A_both	expected_B_to_A_both	at_chance	disagreement_reference	disagreement_condition	bins_left_out
+kd	ctrl	ctrl1	kd1	150	0.0133333	0.0266667	81	67	1	0.0447761	22.3333			1	0	0	1	0.0447761		0.0133333	0.0133333	150

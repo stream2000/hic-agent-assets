@@ -1,0 +1,208 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class=cis_pair,contact=cis",
+     1.013401207
+    ],
+    [
+     "class=trans_pair,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     1.112775146
+    ],
+    [
+     "class=blk:core,contact=cis",
+     1.163598106
+    ],
+    [
+     "class=blk:left_flank,contact=cis",
+     1.046760887
+    ],
+    [
+     "class=blk:right_flank,contact=cis",
+     1.073879044
+    ],
+    [
+     "class=blk:across_flanks,contact=cis",
+     1.066193412
+    ],
+    [
+     "class=blk:core_to_left_flank,contact=cis",
+     1.120569123
+    ],
+    [
+     "class=blk:core_to_right_flank,contact=cis",
+     0.9304725755
+    ],
+    [
+     "class=chromosome_ends,contact=cis",
+     1.018082299
+    ],
+    [
+     "class=chromosome_ends_trans,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     1.043187517
+    ]
+   ]
+  },
+  {
+   "base": "oe",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "normalization (own distance expected or whole map)",
+   "name": "per_million",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class=cis_pair,contact=cis",
+     6019.563582
+    ],
+    [
+     "class=trans_pair,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     1723.3428
+    ],
+    [
+     "class=blk:core,contact=cis",
+     3835.04454
+    ],
+    [
+     "class=blk:left_flank,contact=cis",
+     9369.159446
+    ],
+    [
+     "class=blk:right_flank,contact=cis",
+     9611.883784
+    ],
+    [
+     "class=blk:across_flanks,contact=cis",
+     10679.87087
+    ],
+    [
+     "class=blk:core_to_left_flank,contact=cis",
+     13592.56293
+    ],
+    [
+     "class=blk:core_to_right_flank,contact=cis",
+     11286.68172
+    ],
+    [
+     "class=chromosome_ends,contact=cis",
+     9029.345372
+    ],
+    [
+     "class=chromosome_ends_trans,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     10097.33246
+    ]
+   ]
+  },
+  {
+   "base": "oe",
+   "basis": [
+    ""
+   ],
+   "differs_by": "background of the across-flank contacts (the flanks' own squares, or the distance expected)",
+   "name": "flank_strength_median rows class=blk:across_flanks",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,class=blk:across_flanks,contact=cis",
+     2.250639386
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "oe_common_mask",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": 5000.0,
+   "base": "per_million",
+   "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
+   "name": "per_million across ends_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,class=chromosome_ends,contact=cis",
+     1043.714653
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     1771.887667
+    ],
+    [
+     "job=job,class=chromosome_ends,contact=cis",
+     9029.345372
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     10097.33246
+    ],
+    [
+     "job=job,class=chromosome_ends,contact=cis",
+     47015.70426
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     38617.44217
+    ]
+   ]
+  },
+  {
+   "at": 4000.0,
+   "base": "oe",
+   "differs_by": "flank_bp (the values in flanks_by_width.tsv, column flank_bp)",
+   "name": "oe across flank_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,class=blk:across_flanks,contact=cis",
+     1.189628125
+    ],
+    [
+     "job=job,class=blk:across_flanks,contact=cis",
+     1.066193412
+    ],
+    [
+     "job=job,class=blk:across_flanks,contact=cis",
+     0.9992737775
+    ]
+   ]
+  }
+ ]
+}

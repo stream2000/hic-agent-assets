@@ -1,0 +1,34 @@
+{
+ "genes": 10,
+ "genes_on_other_chromosomes": 0,
+ "genes_per_class": {
+  "A-to-A": 3,
+  "A-to-B": 2,
+  "B-to-A": 2,
+  "B-to-B": 3
+ },
+ "genes_with_value": 10,
+ "members": {
+  "cond": [
+   "cond"
+  ],
+  "ref": [
+   "ref"
+  ]
+ },
+ "readings_beside": {
+  "all_stable": "*_all_stable: the switched genes against all stable genes",
+  "consensus": "*_consensus: the same test with classes=consensus"
+ },
+ "seconds": 0.1,
+ "stable_medians": {
+  "A-to-A": {
+   "genes": 3,
+   "median": -0.5
+  },
+  "B-to-B": {
+   "genes": 3,
+   "median": 1.0
+  }
+ }
+}

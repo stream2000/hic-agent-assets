@@ -1,0 +1,41 @@
+{
+ "block": {
+  "B": 20,
+  "max_block_share": 0.5,
+  "min_block_size": 3,
+  "seed": 0,
+  "selected_by": "the node of the average-linkage tree of -log2 O/E with the largest ratio of its mean O/E inside to its mean O/E of the pairs with one chromosome inside, among nodes of min_block_size to max_block_share of the chromosomes"
+ },
+ "bootstrap": {
+  "block_bp": 4000000,
+  "blocks_per_chromosome": {
+   "chr1": 6,
+   "chr2": 7,
+   "chr3": 8,
+   "chr4": 9,
+   "chr5": 10
+  },
+  "draws": 200,
+  "failed_draws": 0,
+  "fdr": "Benjamini-Hochberg 1995 over the pairs, separately for p_enriched and p_depleted",
+  "median_se_ratio": 1.9086768346205765,
+  "read": "<root>/data/pair_bootstrap/map.cool (1000000 bp)",
+  "seed": 0,
+  "weights": "Bayesian bootstrap (flat Dirichlet) over the blocks of each chromosome"
+ },
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4",
+  "chr5"
+ ],
+ "chroms_left_out": [],
+ "counts": "raw counts summed over every pixel of that layer (no balancing; the sums do not depend on the resolution)",
+ "expected": "product",
+ "on_these_data": [
+  "the product expected T_i T_j / 2N sums to 79.6% of this map's trans contacts (short by the sum of the squared shares of each chromosome's trans contacts, in every genome), so each product O/E sits about 25.6% above the quasi-independence one (median O/E 1.24 against 1); the quasi-independence expected matches every chromosome's trans total; this call asked for product, so the pairs above and below 1 against independence are read on oe_other_expected"
+ ],
+ "read": "<root>/data/pair_bootstrap/map.cool (1000000 bp)",
+ "seconds": 0.53
+}

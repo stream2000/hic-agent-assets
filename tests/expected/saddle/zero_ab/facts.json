@@ -48,7 +48,7 @@
   }
  ],
  "regions_without_track": [],
- "seconds": 0.09,
+ "seconds": 0.11,
  "tool": "cooltools 0.7.0 saddle (expected_cis balanced.avg per region, ignore_diags 2; one balanced-matrix read per region), digitize over the view for the genome row and over each region alone for its own row, saddle per region summed (min_diag 2; sums by bincount), outer groups dropped; strength = saddle_strength at k=1",
  "track_bins_with_value": 36
 }

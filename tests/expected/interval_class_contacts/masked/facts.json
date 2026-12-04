@@ -1,0 +1,22 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "classes": [
+  "X"
+ ],
+ "min_diag": 2,
+ "null_draws": 0,
+ "on_these_data": [
+  "mask given (4 bins): enrichment under this map's own pixels (the main) and under the pixels every map of the mask's call has (enrichment_common_mask): no class moves by 5% or more, so the two read the same"
+ ],
+ "seconds": 0.41,
+ "tool": "cooltools 0.7.0 expected_cis / expected_trans, saddle O/E definition (class-pair sum over count of finite pixels), numpy",
+ "view": [
+  "chr1",
+  "chr2"
+ ],
+ "weight": "weight"
+}

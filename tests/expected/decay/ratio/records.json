@@ -1,0 +1,71 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "share_1",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "band_1=2000-6000",
+     0.32578875171467764
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "share_2",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "distance_q50",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "band_1=2000-6000",
+     6787.35632183908
+    ]
+   ]
+  },
+  {
+   "base": "share_1",
+   "basis": [
+    ""
+   ],
+   "differs_by": "raw or balanced counts: raw counts keep each map's coverage biases, balancing divides them out and reweights the distances; read both and say which a claim uses",
+   "name": "balanced_share_1",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "band_1=2000-6000",
+     0.32578875171467764
+    ]
+   ]
+  },
+  {
+   "base": "share_2",
+   "basis": [],
+   "differs_by": "raw or balanced counts",
+   "name": "balanced_share_2",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  }
+ ]
+}

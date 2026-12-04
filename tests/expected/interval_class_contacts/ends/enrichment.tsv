@@ -1,0 +1,5 @@
+contact	class_name	n_bins	within_oe	with_other_oe	enrichment	null_draws	expected_self_share
+cis	X	10	1.821489573	0.921032169	1.977661187	0	0.1106349894
+cis	chromosome_end	16	0.9914852977	1.013405887	0.9783693886	0	0.4566379228
+trans	X	10	1.760693359	0.897230072	1.962365523	0	
+trans	chromosome_end	16	1.105458196	0.9994347	1.106083465	0	

@@ -33,7 +33,7 @@
   900000,
   1000000
  ],
- "seconds": 0.16,
+ "seconds": 0.15,
  "threshold": 0.7,
  "tool": "custardpy 0.9.2 InsulationScore.calceach / MultiInsulationScore (1 Mb, step 100 kb), getBoundaryfromInsulationScore, bedtools complement -L (CustardPy 3.6.1 makeInsulationScore.sh), ported unchanged to read a cooler",
  "weight": "weight"

@@ -1,0 +1,4 @@
+chrom	start	end	n_replicates_called	caller	condition	against	class	own_depth	other_depth
+chr1	10000	11000	3	insulation	A	B	matched	1	1
+chr1	10000	11000	2	insulation	B	A	matched	1	1
+chr1	44000	45000	2	insulation	B	A	only_none	1	0

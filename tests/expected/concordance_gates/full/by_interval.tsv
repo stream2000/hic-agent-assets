@@ -1,0 +1,13 @@
+condition	reference_condition	interval	chrom	start	end	name	bins	n_A_to_B	n_B_to_A	mean_delta	mean_E1_reference	mean_E1_condition	n_toward_A_min_delta	n_toward_B_min_delta
+treat	ctrl	1	chr1	100000	160000	planted_chr1	60	33	27	-0.228132	0.120952	-0.10718	27	33
+treat	ctrl	2	chr2	100000	160000	planted_chr2	60	34	26	-0.255025	0.12422	-0.130805	26	34
+treat	ctrl	3	chr3	100000	160000	planted_chr3	60	31	29	-0.0373043	0.0225019	-0.0148024	29	31
+treat	ctrl	4	chr3	0	50000	quiet	50	0	0	-0.0166542	-0.0356142	-0.0522684	0	0
+noisy	ctrl	1	chr1	100000	160000	planted_chr1	60	0	0	-0.00926733	0.120952	0.111685	0	0
+noisy	ctrl	2	chr2	100000	160000	planted_chr2	60	0	0	-0.00529142	0.12422	0.118929	0	0
+noisy	ctrl	3	chr3	100000	160000	planted_chr3	60	0	0	0.0129387	0.0225019	0.0354406	0	0
+noisy	ctrl	4	chr3	0	50000	quiet	50	0	0	0.0120456	-0.0356142	-0.0235686	0	0
+late	ctrl	1	chr1	100000	160000	planted_chr1	60	18	13	-0.166681	0.120952	-0.0457294	12	19
+late	ctrl	2	chr2	100000	160000	planted_chr2	60	16	15	0.146468	0.12422	0.270688	18	14
+late	ctrl	3	chr3	100000	160000	planted_chr3	60	17	13	-0.180248	0.0225019	-0.157746	12	16
+late	ctrl	4	chr3	0	50000	quiet	50	13	16	0.043157	-0.0356142	0.00754276	14	12

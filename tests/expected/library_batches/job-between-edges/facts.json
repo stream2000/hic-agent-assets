@@ -24,17 +24,17 @@
  "n_samples": 3,
  "read": {
   "s0": {
-   "bands": "<root>/map0.cool",
-   "cis_fraction": "<root>/map0.cool"
+   "bands": "<root>/data/library_batches/map0.cool",
+   "cis_fraction": "<root>/data/library_batches/map0.cool"
   },
   "s1": {
-   "bands": "<root>/map1.cool",
-   "cis_fraction": "<root>/map1.cool"
+   "bands": "<root>/data/library_batches/map1.cool",
+   "cis_fraction": "<root>/data/library_batches/map1.cool"
   },
   "s2": {
-   "bands": "<root>/map2.cool",
-   "cis_fraction": "<root>/map2.cool"
+   "bands": "<root>/data/library_batches/map2.cool",
+   "cis_fraction": "<root>/data/library_batches/map2.cool"
   }
  },
- "seconds": 0.08
+ "seconds": 0.15
 }

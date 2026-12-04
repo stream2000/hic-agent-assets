@@ -1,0 +1,179 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "interval 1.04 to 1.18",
+    "interval 1.09 to 1.22",
+    "interval 1.18 to 1.31",
+    "interval 1.17 to 1.32",
+    "interval 1.16 to 1.26",
+    "interval 1.15 to 1.31",
+    "interval 1.24 to 1.36",
+    "interval 1.2 to 1.34",
+    "interval 1.27 to 1.4",
+    "interval 1.28 to 1.4"
+   ],
+   "differs_by": "",
+   "name": "oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,chrom1=chr1,chrom2=chr2,other_expected=quasi_independence",
+     1.1061299028331255
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr3,other_expected=quasi_independence",
+     1.1450105994774298
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr4,other_expected=quasi_independence",
+     1.2441920670236473
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr5,other_expected=quasi_independence",
+     1.2445370074475266
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr3,other_expected=quasi_independence",
+     1.2083485656202189
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr4,other_expected=quasi_independence",
+     1.2443887225351145
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr5,other_expected=quasi_independence",
+     1.2949689399763453
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr4,other_expected=quasi_independence",
+     1.2731556851033865
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr5,other_expected=quasi_independence",
+     1.3394554527646847
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr5,other_expected=quasi_independence",
+     1.3422349116472125
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "oe_with_block",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,chrom=chr1,top_partner_oe=chr5,top_partner_probability=chr4",
+     ""
+    ],
+    [
+     "job=job,chrom=chr2,top_partner_oe=chr5,top_partner_probability=chr5",
+     ""
+    ],
+    [
+     "job=job,chrom=chr3,top_partner_oe=chr5,top_partner_probability=chr5",
+     ""
+    ],
+    [
+     "job=job,chrom=chr4,top_partner_oe=chr5,top_partner_probability=chr1",
+     ""
+    ],
+    [
+     "job=job,chrom=chr5,top_partner_oe=chr4,top_partner_probability=chr2",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "oe_ratio",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,not_evaluable=6 chromosomes needed for a block of 3 or more chromosomes against the others (at least twice the block), 5 given,selected_by=the node of the average-linkage tree of -log2 O/E with the largest ratio of its mean O/E inside to its mean O/E of the pairs with one chromosome inside, among nodes of min_block_size to max_block_share of the chromosomes",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "interval 0.922 to 1.04",
+    "interval 0.933 to 1.04",
+    "interval 0.99 to 1.08",
+    "interval 0.943 to 1.05",
+    "interval 0.959 to 1.05",
+    "interval 0.934 to 1.05",
+    "interval 0.965 to 1.06",
+    "interval 0.945 to 1.04",
+    "interval 0.961 to 1.06",
+    "interval 0.941 to 1.02"
+   ],
+   "differs_by": "",
+   "name": "oe_other_expected",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,chrom1=chr1,chrom2=chr2,other_expected=quasi_independence",
+     0.9774159699678238
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr3,other_expected=quasi_independence",
+     0.9820093343910918
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr4,other_expected=quasi_independence",
+     1.0336855997350112
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr5,other_expected=quasi_independence",
+     0.9999429522615852
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr3,other_expected=quasi_independence",
+     1.0043103805397222
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr4,other_expected=quasi_independence",
+     1.0019053981823032
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr5,other_expected=quasi_independence",
+     1.0083153348714
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr4,other_expected=quasi_independence",
+     0.9949127007977213
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr5,other_expected=quasi_independence",
+     1.0122740557039307
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr5,other_expected=quasi_independence",
+     0.98263740410099
+    ]
+   ]
+  }
+ ]
+}

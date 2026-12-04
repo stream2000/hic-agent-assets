@@ -1,0 +1,141 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "center_oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=a,held_out_callers=B,held_out_self_called=False,sample=A,self_called=True",
+     2.742608900101133
+    ],
+    [
+     "condition=b,held_out_callers=A,held_out_self_called=False,sample=B,self_called=True",
+     2.238835027285541
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [],
+   "differs_by": "background (the loop's donut)",
+   "name": "center_over_donut",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "center_oe",
+   "basis": [],
+   "differs_by": "background (the APA lower-left corner)",
+   "name": "apa_p2ll",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "window (the single centre pixel, or center_window x center_window pixels)",
+   "name": "center_oe_pixel",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,held_out_callers=B,held_out_self_called=False,sample=A,self_called=True",
+     2.4910390816104164
+    ],
+    [
+     "condition=b,held_out_callers=A,held_out_self_called=False,sample=B,self_called=True",
+     2.124136426265295
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "loop set (loops other samples called)",
+   "name": "held_out_center_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,held_out_callers=B,held_out_self_called=False,sample=A,self_called=True",
+     4.2780964426760235
+    ],
+    [
+     "condition=b,held_out_callers=A,held_out_self_called=False,sample=B,self_called=True",
+     2.238835027285541
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "normalization (each map's own distance expected, or one total for every map)",
+   "name": "scaled_contacts",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,held_out_callers=B,held_out_self_called=False,sample=A,self_called=True",
+     20905.37059723021
+    ],
+    [
+     "condition=b,held_out_callers=A,held_out_self_called=False,sample=B,self_called=True",
+     15617.779027815339
+    ]
+   ]
+  },
+  {
+   "at": "all",
+   "base": "center_oe",
+   "differs_by": "loop set (one caller's loops, one class, or the whole set)",
+   "name": "center_oe across loop_set",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,condition=a,loop_set=all,sample=A",
+     2.742608900101133
+    ],
+    [
+     "job=job,condition=b,loop_set=all,sample=B",
+     2.238835027285541
+    ],
+    [
+     "job=job,condition=a,loop_set=weak,sample=A",
+     1.275909004089555
+    ],
+    [
+     "job=job,condition=b,loop_set=weak,sample=B",
+     3.2691034818254843
+    ],
+    [
+     "job=job,condition=a,loop_set=strong,sample=A",
+     4.278096442676024
+    ],
+    [
+     "job=job,condition=b,loop_set=strong,sample=B",
+     1.018853975313619
+    ]
+   ]
+  }
+ ]
+}

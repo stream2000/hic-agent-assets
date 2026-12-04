@@ -1,0 +1,11 @@
+class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	per_million	flank_strength_median	oe_why_empty	oe_pooled_why_empty	flank_strength_why_empty
+cis_pair	cis	1	20	0	1.013401207	1.013401207	1.013453113	0.2043255741	6019.563582				
+trans_pair	trans	1	16	0	1.112775146	1.112775146		0.01978266927	1723.3428			trans: the pooled expected is a cis distance expected	
+blk:core	cis	1	2	0	1.163598106	1.163598106	1.156903766	0.04155707522	3835.04454				
+blk:left_flank	cis	1	6	0	1.046760887	1.046760887	1.037545866	0.06376354114	9369.159446				
+blk:right_flank	cis	1	6	0	1.073879044	1.073879044	1.064425292	0.06700624148	9611.883784				
+blk:across_flanks	cis	1	16	0	1.066193412	1.066193412	1.064392395	0.1219969856	10679.87087	2.250639386			
+blk:core_to_left_flank	cis	1	11	0	1.120569123	1.120569123	1.117596839	0.1032092075	13592.56293				
+blk:core_to_right_flank	cis	1	11	0	0.9304725755	0.9304725755	0.9280045183	0.08664736488	11286.68172				
+chromosome_ends	cis	2	50	0	1.018082299	1.018076745	1.018082299	0.7594239729	9029.345372				
+chromosome_ends_trans	trans	4	100	0	1.043187517	1.123432711		0.02897743104	10097.33246			trans: the pooled expected is a cis distance expected	

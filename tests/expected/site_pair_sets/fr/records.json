@@ -1,0 +1,153 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "pooled_observed_over_shifted_control",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     1.067226901365808
+    ],
+    [
+     "condition=b,sample=B",
+     0.9933783389004471
+    ]
+   ]
+  },
+  {
+   "base": "pooled_observed_over_shifted_control",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "background (shifted copies of the pairs, or the distance expected)",
+   "name": "center_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     1.0890983200417768
+    ],
+    [
+     "condition=b,sample=B",
+     0.9999139648918329
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "site_bin_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     0.1125
+    ],
+    [
+     "condition=b,sample=B",
+     0.1125
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "center_oe_median",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     1.037397104712852
+    ],
+    [
+     "condition=b,sample=B",
+     0.9529498649456478
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "normalization (each map's own distance expected, or one total for every map)",
+   "name": "scaled_contacts",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     5514.485139398349
+    ],
+    [
+     "condition=b,sample=B",
+     5145.658799312302
+    ]
+   ]
+  },
+  {
+   "at": "",
+   "base": "center_oe",
+   "differs_by": "domain relation (the pairs inside one domain, those across a boundary, or every pair)",
+   "name": "center_oe across domain_relation",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  },
+  {
+   "at": "all",
+   "base": "center_oe",
+   "differs_by": "distance (the pairs of one separation class, or every pair min_distance to max_distance)",
+   "name": "center_oe across distance_range",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,condition=a,distance_range=all,sample=A",
+     1.0890983200417768
+    ],
+    [
+     "job=job,condition=b,distance_range=all,sample=B",
+     0.9999139648918329
+    ],
+    [
+     "job=job,condition=a,distance_range=5-14 kb,sample=A",
+     1.102055918798852
+    ],
+    [
+     "job=job,condition=b,distance_range=5-14 kb,sample=B",
+     1.0143118822073376
+    ],
+    [
+     "job=job,condition=a,distance_range=14-40 kb,sample=A",
+     1.0533571917219284
+    ],
+    [
+     "job=job,condition=b,distance_range=14-40 kb,sample=B",
+     0.961087137226954
+    ]
+   ]
+  }
+ ]
+}

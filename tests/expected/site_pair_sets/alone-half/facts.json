@@ -1,0 +1,55 @@
+{
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map",
+ "bin_size": 1000,
+ "center_window": 3,
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4"
+ ],
+ "common_support": "center_oe: a pair counts where its centre is finite in every map; pooled headline and aggregate window: each map's finite pixels",
+ "domain_relation": "any",
+ "group_interval": "chromosome-block percentile interval (_stats.block_interval: 1000 draws, seed 0, 95 %, none under 3 chromosomes) of center_oe and of its over-control ratio, the chromosomes holding pairs drawn with replacement",
+ "motif_class": "all",
+ "n_pairs": 28,
+ "n_pairs_in_range": 28,
+ "n_sites": 20,
+ "n_sites_input": 20,
+ "near_diagonal_mask": [
+  "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "neighbour_ranks": {
+  "k": 3,
+  "pairs_by_rank": {
+   "1": 16,
+   "2": 12,
+   "3": 0
+  },
+  "rank": "sites in midpoint order along each chromosome: 1 = adjacent sites, 2 = one site between them; ranks past k pooled; the pairs min_distance to max_distance"
+ },
+ "on_these_data": [
+  "center_oe_over_shifted_control lies above 1 by its chromosome-block interval at neighbour ranks A none (rank 1 reaches 1); B none (rank 1 reaches 1). A rank whose interval reaches 1 is not shown to be at the background: one rank at a time is a stricter reading than ranks pooled, and the reach moves with the site set (sites called from a signal track: read track_peaks' sites at the cutoffs its line names, every set in one call with site_sets and site_sets_combine each); say which reading and which set each claim uses."
+ ],
+ "pairing": {
+  "distance": "site midpoints, closed interval (coolpup.py pairwise mode)",
+  "max_distance": 40000,
+  "min_distance": 5000
+ },
+ "second_set": false,
+ "seconds": 2.1,
+ "shifted_controls": {
+  "max_shift": 20000,
+  "min_shift": 10000,
+  "n_control_windows": 56,
+  "n_shifts": 2,
+  "seed": 0
+ },
+ "sites_bins_held": {
+  "bins": 20,
+  "of": 320,
+  "share": 0.0625
+ },
+ "window_bins": 7
+}

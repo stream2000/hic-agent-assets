@@ -1,0 +1,38 @@
+{
+ "axis_match": {
+  "why_not": "fewer than two tracks carry their leading vectors (E1_raw, E2_raw, ...) and their region column"
+ },
+ "bins_all": 900,
+ "bins_any": 900,
+ "consensus_single_sample_conditions": [
+  "late",
+  "noisy"
+ ],
+ "libraries_of_one_unit": "Libraries of one biological unit (the spread between them is the ruler for a difference between units): c1N vs c1D: r 0.988 (per chromosome, median 0.988), another sign in 0.0% of bins.",
+ "linkage": "complete",
+ "method": "pearson",
+ "on_these_data": [
+  "l1: its E1 r with the ctrl samples is 0.018, under 16 % of the variance shared, so its sign differences against them (50.1% of bins) are not read as switches; on its own E1: unlike the reference",
+  "Libraries of one biological unit (the spread between them is the ruler for a difference between units): c1N vs c1D: r 0.988 (per chromosome, median 0.988), another sign in 0.0% of bins.",
+  "late vs ctrl: the condition means differ in sign in 50.1% of bins; per sample against the ctrl samples of other units, another sign in median 50.1% of bins for late (1) and 0.0% among the ctrl samples (3, their own variation): net direction (A->B - B->A) / bins: late +2.78%, ctrl +0.00%. These ranges describe the shared-reference scores.",
+  "noisy vs ctrl: the condition means differ in sign in 0.0% of bins; per sample against the ctrl samples of other units, another sign in median 0.0% of bins for noisy (1) and 0.0% among the ctrl samples (3, their own variation): net direction (A->B - B->A) / bins: noisy +0.00%, ctrl +0.00%. These ranges describe the shared-reference scores.",
+  "treat vs ctrl: the condition means differ in sign in 20.0% of bins; per sample against the ctrl samples of other units, another sign in median 20.0% of bins for treat (2) and 0.0% among the ctrl samples (3, their own variation): net direction (A->B - B->A) / bins: treat +1.78%, ctrl +0.00%. These ranges describe the shared-reference scores."
+ ],
+ "reference_condition": "ctrl",
+ "reference_samples": [
+  "c1N",
+  "c1D",
+  "c2"
+ ],
+ "samples": [
+  "c1N",
+  "c1D",
+  "c2",
+  "t1",
+  "t2",
+  "n1",
+  "l1"
+ ],
+ "seconds": 0.23,
+ "window": null
+}

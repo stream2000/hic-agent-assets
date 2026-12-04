@@ -1,2 +1,2 @@
 sample_a	sample_b	role_a	role_b	pair	n_bins	pearson	spearman
-S	S2	treated	treated	S ~ S2	320	0.42812788431123483	0.4288306038144904
+S	S2	treated	treated	S ~ S2	320	0.4281278843	0.4288306038

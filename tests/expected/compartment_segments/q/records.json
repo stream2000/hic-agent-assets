@@ -1,0 +1,26 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "segments",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class=A",
+     1.0
+    ],
+    [
+     "class=B",
+     1.0
+    ]
+   ]
+  }
+ ]
+}

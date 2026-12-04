@@ -1,0 +1,4 @@
+sample	group	part	chroms	mean_r_to_reference	shares_little	heldout_strength	heldout_low	heldout_high	own_segregation
+ctrl1	ctrl	chrX	chrX	0.9944392268	False				follows the reference
+ctrl2	ctrl	chrX	chrX	0.9944392268	False				follows the reference
+kd1	kd	chrX	chrX	0.9947944601	False				follows the reference

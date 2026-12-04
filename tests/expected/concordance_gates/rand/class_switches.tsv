@@ -1,0 +1,13 @@
+sample_from	condition_from	sample_to	condition_to	n_valid	n_from_A	n_A_to_B	frac_A_to_B	n_from_B	n_B_to_A	frac_B_to_A
+c1N	ctrl	c1D	ctrl	900	468	0	0	432	0	0
+c1N	ctrl	c2	ctrl	900	468	0	0	432	0	0
+c1N	ctrl	r1	rand	900	468	0	0	432	0	0
+c1D	ctrl	c1N	ctrl	900	468	0	0	432	0	0
+c1D	ctrl	c2	ctrl	900	468	0	0	432	0	0
+c1D	ctrl	r1	rand	900	468	0	0	432	0	0
+c2	ctrl	c1N	ctrl	900	468	0	0	432	0	0
+c2	ctrl	c1D	ctrl	900	468	0	0	432	0	0
+c2	ctrl	r1	rand	900	468	0	0	432	0	0
+r1	rand	c1N	ctrl	900	468	0	0	432	0	0
+r1	rand	c1D	ctrl	900	468	0	0	432	0	0
+r1	rand	c2	ctrl	900	468	0	0	432	0	0

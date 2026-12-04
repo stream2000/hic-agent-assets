@@ -1,0 +1,29 @@
+{
+ "axis_match": {
+  "why_not": "fewer than two tracks carry their leading vectors (E1_raw, E2_raw, ...) and their region column"
+ },
+ "bins_all": 600,
+ "bins_any": 600,
+ "consensus_single_sample_conditions": [],
+ "linkage": "complete",
+ "method": "pearson",
+ "on_these_data": [
+  "treat vs ctrl: the condition means differ in sign in 10.3% of bins; per sample against the ctrl samples of other units, another sign in median 11.4% of bins for treat (3) and 2.2% among the ctrl samples (3, their own variation): net direction (A->B - B->A) / bins: treat -10.00%, ctrl -0.25%. These ranges describe the shared-reference scores."
+ ],
+ "reference_condition": "ctrl",
+ "reference_samples": [
+  "ctrl1",
+  "ctrl2",
+  "ctrl3"
+ ],
+ "samples": [
+  "ctrl1",
+  "ctrl2",
+  "ctrl3",
+  "treat1",
+  "treat2",
+  "treat3"
+ ],
+ "seconds": 0.21,
+ "window": null
+}
