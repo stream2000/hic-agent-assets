@@ -4,11 +4,11 @@
 # tests/data (@data/...; @set/... is a file of the set), with the measure's default parameters and `params` over them
 # (`exact_params: true`: `params` is the whole parameter set), and compares the outputs with tests/expected/<id>/
 # (tests/replay.py says how: numbers within rtol 1e-6 / atol 1e-9 unless the row gives `tol`, prose only as empty or
-# not). A measure row also compares records.json: the gates and readings its definition hands over on those outputs.
+# not, a seeded interval by its structure). A measure row also compares records.json: the gates and readings its definition hands over on those outputs.
 # `raises: <ExceptionType>` expects a refusal instead of outputs.
 #
 # The expected outputs were checked against a standard tool or a hand computation once, by the script `reference`
-# names (tests/references/; they are kept, not run). To add a measure: add its small input under tests/data/<group>/,
+# names (tests/references/; they run before a release, integration.sh --references). To add a measure: add its small input under tests/data/<group>/,
 # add a row, compare the recipe's outputs with the standard tool, then write them with
 #   scripts/test/integration.sh <images> <core> --record --row '<id>'
 # and note the reference in tests/references/RECORD.tsv.

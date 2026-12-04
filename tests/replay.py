@@ -10,14 +10,19 @@ differences as its message.
 
 Comparison: every expected table column must be there (new columns are allowed), with the same rows in the same order;
 numbers within rtol/atol (row `tol`, default rtol 1e-6, atol 1e-9; NaN equals NaN); a text value with a space in it is
-prose and only its being empty or not is compared; other text exactly. Facts: the same rules, recursively; keys with
+prose and only its being empty or not is compared; other text exactly. A seeded interval (seeded_intervals: the ends of
+an interval read from seeded draws, the genome's blocks resampled) is one draw's result, not a behaviour: another
+sampler or seed moves its ends. Its two columns are compared by what a reading takes from them: there or not, the low
+end not above the high one, and whether they hold the row's point estimate, as archived; the estimate is compared as
+any number. Facts: the same rules, recursively; keys with
 prose by nature (notes) and run-specific ones (seconds, paths) are left out; the sentences of on_these_data are
 compared as prose (how many, and that each is there). A cooler output is compared as its bin table and its pixel table.
 A row with `raises` expects the recipe to stop with that exception type.
 
 records.json is compared by structure, with no prose rule: the same gates and readings in the same order, the same row
 keys, and every text (a basis such as `0.672 to 0.797`, a gate's items) the same once its numbers are taken out, the
-numbers within the row's tolerance. A `.exists` file holds whether the output was there and is compared. A row
+numbers within the row's tolerance; a block interval in a basis (`block interval 0.367 to 0.412`) as a seeded interval
+of the value it follows. A `.exists` file holds whether the output was there and is compared. A row
 without `raises` must have expected files: a missing or empty folder fails the row.
 
 records.json: what the measure's declaration hands over on these outputs, as the runtime reads it (hicrun.result):
@@ -38,6 +43,9 @@ import yaml
 
 SKIP_FACTS = {'seconds', 'notes'}
 TOL = {'rtol': 1e-6, 'atol': 1e-9}
+# seeded intervals named without `block`: {stem: its point estimate column} (_stats.block_interval in split_half and
+# concordance)
+SEEDED = {'heldout': 'heldout_strength', 'over_chance': 'same_way_over_chance'}
 COMPANIONS = ('.fai', '.gzi', '.tbi', '.csi')
 
 
@@ -242,12 +250,66 @@ def compare_facts(got, want, tol, where='facts', strict=False):
     return [] if same else [f'{where}: expected {want!r}, got {got!r}'[:300]]
 
 
+def seeded_intervals(columns):
+    """{(low, high): estimate column or None} of a table's seeded intervals: every `<stem>_block_low/_high` and
+    `block_low/_high` pair (the chromosome-block intervals, _stats.block_interval and _spatial; estimate `<stem>` when
+    the table has it) and the pairs of SEEDED."""
+    columns = set(columns)
+    out = {}
+    for low in columns:
+        stem = low[:-len('_low')] if low.endswith('_low') else None
+        if stem is None or f'{stem}_high' not in columns:
+            continue
+        if stem == 'block' or stem.endswith('_block'):
+            estimate = stem[:-len('_block')] if stem != 'block' else None
+            out[(low, f'{stem}_high')] = estimate if estimate in columns else None
+        elif stem in SEEDED:
+            out[(low, f'{stem}_high')] = SEEDED[stem] if SEEDED[stem] in columns else None
+    return out
+
+
+def interval_state(low, high, estimate):
+    """What a reading takes from a seeded interval: 'none' (an end missing), 'reversed' (low above high), else 'holds'
+    or 'outside' its estimate ('interval' with no estimate)."""
+    def number(x):
+        try:
+            x = float(x)
+        except (TypeError, ValueError):
+            return None
+        return x if math.isfinite(x) else None
+    low, high, estimate = number(low), number(high), number(estimate)
+    if low is None or high is None:
+        return 'none'
+    if low > high + 1e-12 * max(1.0, abs(high)):
+        return 'reversed'
+    if estimate is None:
+        return 'interval'
+    return 'holds' if low <= estimate <= high else 'outside'
+
+
 def compare_table(got, want, tol, name):
     import numpy as np
     if len(got) != len(want):
         return [f'{name}: {len(want)} rows expected, {len(got)} got']
     diffs = []
+    seeded = seeded_intervals(want.columns)
+    for (low, high), estimate in seeded.items():
+        if low not in got.columns or high not in got.columns:
+            diffs.append(f'{name}: column {low if low not in got.columns else high} missing')
+            continue
+        column = lambda t, c: t[c] if c and c in t.columns else [None] * len(t)
+        a = [interval_state(*r) for r in zip(*(column(got, c) for c in (low, high, estimate)))]
+        b = [interval_state(*r) for r in zip(*(column(want, c) for c in (low, high, estimate)))]
+        bad = [i for i, (x, y) in enumerate(zip(a, b)) if x != y or x == 'reversed']
+        if bad:
+            i = bad[0]
+            diffs.append(f'{name}: seeded interval {low}/{high}, {len(bad)} rows differ; first row {i}: expected '
+                         f'{b[i]} ({want[low][i]!r} to {want[high][i]!r}), got {a[i]} ({got[low][i]!r} to '
+                         f'{got[high][i]!r})')
+    skip = {c for pair in seeded for c in pair}
     for col in want.columns:
+        if col in skip:
+            continue
         if col not in got.columns:
             diffs.append(f'{name}: column {col} missing')
             continue
@@ -263,6 +325,24 @@ def compare_table(got, want, tol, name):
     return diffs
 
 
+BLOCK_TEXT = re.compile(rf'(?:({NUMBER.pattern}) \()?block interval ({NUMBER.pattern}) to ({NUMBER.pattern})')
+
+
+def seeded_records(records):
+    """records.json with each block interval of a basis written as its state (interval_state) against the value it
+    follows: the reading's value of that row for the interval that opens the basis, the number before the bracket
+    for a basis column's own interval (`p_share 0.3 (block interval 0.2 to 0.4)`)."""
+    out = json.loads(json.dumps(records))
+    for r in out.get('readings') or []:
+        rows = r.get('rows') or []
+        for i, text in enumerate(r.get('basis') or []):
+            value = rows[i][1] if i < len(rows) else None
+            r['basis'][i] = BLOCK_TEXT.sub(
+                lambda m: (f'{m.group(1)} (' if m.group(1) else '') + 'block interval ' + interval_state(
+                    m.group(2), m.group(3), m.group(1) if m.group(1) else value), text)
+    return out
+
+
 def compare(got, expected, tol):
     diffs = []
     want_names = sorted(p.name for p in expected.iterdir()) if expected.is_dir() else []
@@ -271,8 +351,11 @@ def compare(got, expected, tol):
             diffs.append(f'{name}: not written')
             continue
         path = expected / name
-        if name.endswith('.json'):
-            diffs += compare_facts(got[name], json.loads(path.read_text()), tol, name[:-5], name == 'records.json')
+        if name == 'records.json':
+            diffs += compare_facts(seeded_records(got[name]), seeded_records(json.loads(path.read_text())), tol,
+                                   'records', True)
+        elif name.endswith('.json'):
+            diffs += compare_facts(got[name], json.loads(path.read_text()), tol, name[:-5])
         elif name.endswith('.exists'):
             if got[name] != json.loads(path.read_text()):
                 diffs.append(f'{name}: expected {path.read_text().strip()}, got {got[name]!r}')

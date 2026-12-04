@@ -20,6 +20,8 @@ def pytest_addoption(parser):
     parser.addoption('--record', action='store_true',
                      help='write the outputs of the selected rows as their expected files instead of comparing')
     parser.addoption('--row', action='append', default=[], help='run only this row of cases.yaml (repeatable)')
+    parser.addoption('--references', action='store_true',
+                     help='also run the reference scripts of tests/references/ (the release run: test_references.py)')
 
 
 @pytest.fixture(scope='session')
@@ -60,5 +62,6 @@ def in_image(images, core, tmp_path):
 def pytest_collection_modifyitems(items):
     """The longest first (the replicate QC row, then the scripts), so the workers end together."""
     order = {'replicate_reproducibility': 0, 'ice_in_memory': 1, 'anchor_partners': 1, 'site_pair_sets': 1}
-    items.sort(key=lambda item: order.get(item.nodeid.split('[')[-1].rstrip(']'), 2 if 'test_scripts' in item.nodeid
-                                          else 3))
+    script = ('test_scripts', 'test_references')
+    items.sort(key=lambda item: order.get(item.nodeid.split('[')[-1].rstrip(']'),
+                                          2 if any(s in item.nodeid for s in script) else 3))

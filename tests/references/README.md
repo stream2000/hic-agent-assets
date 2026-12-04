@@ -4,7 +4,12 @@ Each script here computed a measure's outputs on the small inputs of `tests/data
 a standard tool or a hand computation (`RECORD.tsv`: the rows of `tests/cases.yaml` it covers, what it compared with,
 the image, the commits and the hashes of the inputs and the archived outputs). The outputs it passed are archived under
 `tests/expected/<group>/`, and `tests/test_cases.py` compares every later run of the recipes with them; these scripts
-are kept as the record of how the reference was made, not run with the tests. The hashes in `RECORD.tsv` are sha256 over
+are the record of how the reference was made. They do not run with every test run: they run before a release,
+`scripts/test/integration.sh <images> <core> --references` (`tests/test_references.py`, one container a script, in the
+image its line here names), so a reference that no longer runs on the current recipes and
+images shows there and is mended then, not found half a year later when its record has to be made again. Seeded
+intervals (block intervals) in the archived outputs are compared by structure only (`tests/replay.py`), so a reference
+asserts of them what the rows compare: there or not, in order, holding the estimate or not. The hashes in `RECORD.tsv` are sha256 over
 the folder's files in sorted order, each as its path relative to the folder, a NUL byte and its bytes (the first 16 hex
 digits; `-` for no folder). `test_expected_as_referenced` checks them: outputs recorded again without the reference
 run again turn it red, and the group's line is written again only with a new reference run.
@@ -22,8 +27,8 @@ Besides the recipe's files, a measure row archives `records.json`: the records i
 outputs, as the runtime makes them (`hicrun.result.declared_problems` and `readings`): the gates (kind, object, the
 items and their count), and per reading its role, the column, what it differs by, its base and the values it reads. A
 change to a definition that moves a gate or a reading shows there. Some references also assert the wording of the
-result's sentences (`on_these_data`, notes); those asserts are kept as written when the reference was made and are not
-tested: the rows compare sentences only as there or not.
+result's sentences (`on_these_data`, notes); the rows compare sentences only as there or not, so a change of wording
+shows only in the release run of the references, where the assert is updated with the wording.
 
 One expected output is the replay's, not the reference's: `compartment_anchors/trans`. cooltools' trans eigenvector
 pads the cis blocks with draws from numpy's global generator; the recipe seeds it before the cis eigenvectors, so a
