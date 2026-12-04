@@ -12,7 +12,7 @@ says: >-
 readings:
   main: {column: log2_insulation_score, table: track, answers: 'the insulation score per bin (lower = more insulating); a change at fixed positions is boundary_insulation_change (held out)'}
   beside:
-    - {column: n_called_evaluable, table: summary, answers: 'boundaries called and evaluable: the count moves with depth and with the calling threshold (cutoff)'}
+    - {column: n_called_evaluable, table: summary, answers: 'boundaries called and evaluable under the cutoff set on this track: how many a map calls under its own cutoff moves with its depth and noise and with the window; numbers between maps are read at one cutoff (boundary_count_change, shared_cutoff)'}
 per: sample
 recipe: insulation.py
 image: custardpy-3.6.1
@@ -26,25 +26,25 @@ cost: {cores: 2, minutes_per_sample_100kb: 1}
 parameters:
   resolution:
     default: nearest
-    nearest: {target: 25000}
+    nearest: {target: 40000}
     type: int
     level: question
-    source: 'the resolution every sample stores that is nearest 25 kb, the finer one on a tie (library convention: the domain-boundary scale); a common layer for domain boundaries; the window must be a multiple of it'
-    alternatives: {10000: 'deep maps, small domains (the cooltools insulation tutorial uses 10 kb)', 40000: 'moderately deep maps', 50000: 'moderately deep maps', 100000: 'shallow maps or only a coarse layer (raise the window to several bins)'}
+    source: 'library: the layer every sample stores that is nearest 40 kb, the finer one on a tie, the layer boundary_comparison reads, so a track made here and the comparison read the same bins (Dixon et al. 2012 called domains at 40 kb). On moderately deep maps a coarser layer is steadier: in a recorded comparison of six donors the 25 kb layer turned the sign of one donor that 50 kb did not, and one map''s stored 25 kb weights were unusable. On maps that store only 25 and 50 kb it falls on 50 kb, where the 500 kb window is 10 bins, under the 12-30 bins the pipelines and published analyses use: give 25000 there when the maps are deep'
+    alternatives: {25000: 'deep maps: the lab pipeline (CustardPy) reads 25 kb with the 500 kb square (20 bins)', 10000: 'very deep maps, small domains (the cooltools insulation tutorial uses 10 kb; Crane et al. 2015 read the 500 kb square at 10 kb)', 100000: 'shallow maps or only a coarse layer (the window is then 5 bins: give 1000000)'}
   window:
-    default: 200000
+    default: 500000
     type: int
     level: convention
-    source: 'library convention: 200 kb (8 bins at 25 kb); window sizes in use range from about 100 kb to 1 Mb. The boundary comparison measures (boundary_consensus_retention, boundary_retention, boundary_insulation_change, boundary_per_boundary_change, boundary_count_change, reference_boundaries) default to 500 kb on the bin grid (Crane et al. 2015) and make the tracks again at it'
-    alternatives: {500000: 'domain-scale boundaries (Crane et al. 2015: a 500 kb square, 50 bins at 10 kb, captures best the major robust boundaries; the cworld matrix2insulation default), larger domains, or a coarse resolution where 200 kb is under about 5 bins; at a bin size 500 kb is not a multiple of, take the nearest multiple, a tie rounded up as the boundary comparisons do (520 kb at 40 kb)', 250000: 'a 50 kb layer (5 bins)', 100000: 'small domains on deep maps at 5-10 kb', 1000000: 'large domains or a 100 kb layer'}
-    decision: 'Which square, and so which boundaries. 200 kb (8 bins at 25 kb) also resolves boundaries inside domains; the boundary comparison measures read 500 kb, the domain scale (Crane et al. 2015), and make tracks again at it. Counts and shared counts at 200 kb run well above those at 400-520 kb. Take the scale the question asks about, give the window with every score and count, and compare only at one window.'
+    source: 'library: one default for the track and the boundary comparison measures, the domain scale, 500 kb on the bin grid (Crane et al. 2015 Methods: a 500 kb square captures best the major robust boundaries; cworld matrix2insulation --is 500000; CustardPy TADs.w500000; HiC-bench 480 kb at 40 kb). It is 13 bins at 40 kb and 20 at 25 kb, inside the 12-30 bins the pipelines and published analyses use; at 50 kb it is 10, under them. A window that is not a whole multiple of the bin size is read at the nearest one, half a bin rounded up as cworld''s ceil gives it (520 kb at 40 kb); window_bp in the summary is the window read'
+    alternatives: {200000: 'sub-domain scale (8 bins at 25 kb, 5 at 40 kb): a smaller square also calls boundaries inside domains, about twice as many; the boundary comparisons give it beside the main window as window_beside', 120000: 'a scale a paper names for deep maps (for example 120 kb, 12 bins at 10 kb), when the question follows that paper; a smaller square raises the replicate floor of a share', 1000000: 'large domains or a 100 kb layer'}
+    decision: 'Which square, and so which boundaries. 500 kb reads domain-scale boundaries and is the default where the question names no scale; 200 kb also resolves boundaries inside domains and calls about twice as many; a paper''s own square is the one to take when the question follows that paper. Counts, shares and depths move with the square: give the window read with every score and count, and compare only at one window.'
   chroms:
     default: autosomes
     type: str
     choices: [autosomes, autosomes+X, all_nuclear]
     level: question
     source: 'autosomes: sex chromosomes differ in copy number between samples; a list of names selects them (e.g. [chrXmat, chrXpat] for phased X maps)'
-  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (cooler balance; Imakaev et al. 2012), cooltools clr_weight_name; NONE = the stored pixel values (cooltools insulation clr_weight_name None, no bad-bin mask), for maps without weights: raw counts, or a matrix the authors corrected (as directionality_index reads them)', alternatives: {NONE: 'the stored values'}}
+  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (cooler balance; Imakaev et al. 2012), cooltools clr_weight_name; NONE = the stored pixel values (cooltools insulation clr_weight_name None, no bad-bin mask), for maps without weights: raw counts, or a matrix the authors corrected', alternatives: {NONE: 'the stored values'}}
   balance_scope:
     default: stored
     choices: [stored, cis-only]
@@ -62,7 +62,7 @@ parameters:
     level: convention
     source: 'cooltools 0.7.0 insulation threshold="Li" (skimage threshold_li over the track''s boundary strengths), set by each sample on its own track. Crane et al. 2015 Methods call boundaries differently (zero crossings of a delta vector 100 kb each side, boundary strength < 0.1 removed), which is threshold crane_delta. Li stays the default because the boundary strength here is the cooltools prominence of a minimum, on another scale than Crane''s delta difference, so the 0.1 cutoff does not carry over to it, and Li sets the cutoff on each track (Abdennur et al. 2024)'
     alternatives: {Otsu: 'cooltools threshold="Otsu" (over the finite strengths)', crane_delta: 'when boundaries should be called by the delta-vector rule (zero crossings of the 100 kb delta, strength < 0.1 removed; Crane et al. 2015 Methods)', '0.1': 'a fixed strength cutoff (a number), the same for every sample'}
-    decision: 'Which minima count as boundaries. Li and Otsu set the cutoff on each track''s own strengths, so on a map whose domains weaken or vanish the cutoff falls with them and the map can call as many boundaries as a map with clear domains, or more; Otsu calls fewer boundaries than Li on the same track. A number applies one strength to every map (boundary_count_change takes one as shared_cutoff, for example the reference sample''s cutoff). Compare counts only under one rule and give it with every count; a change of strength is read at fixed positions (boundary_insulation_change).'
+    decision: 'Which minima count as boundaries. Li and Otsu set the cutoff on each track''s own strengths: when a map''s strengths shift (its domains weaken, its depth or noise differs) the cutoff shifts with them, so how many boundaries a map calls under its own cutoff moves with its depth and noise. It does not call a fixed share of the minima, and a shallow dip it keeps need not be noise. Where the boundaries are is read under each map''s own cutoff; how many a map has against another is read at one strength cutoff for every map (boundary_count_change, shared_cutoff), and a change of strength at fixed positions (boundary_insulation_change). Otsu calls fewer boundaries than Li on the same track.'
   support_fraction: {default: 0.66, type: float, level: convention, source: 'cooltools 0.7.0 insulation min_frac_valid_pixels=0.66 (one rule for calling and for the evaluable mask). Crane et al. 2015 Methods state no such filter; cworld matrix2insulation skips a bin when more than half of its square is missing. 0.66 stays as the default of the implementation used (cooltools)'}
   crane_flank_bp: {default: 100000, type: int, level: locked, source: 'Crane et al. 2015 Methods (delta over 100 kb each side); only with threshold crane_delta'}
   crane_min_strength: {default: 0.1, type: float, level: locked, source: 'Crane et al. 2015 Methods (boundary strength < 0.1 removed); only with threshold crane_delta'}

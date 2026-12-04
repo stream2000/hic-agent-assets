@@ -905,6 +905,11 @@
   params: {resolution: 1000, window: 5000, chroms: all, crane_flank_bp: 10000}
   inputs: {map: '@data/insulation_kernel/toy.cool::/'}
   reference: scripts/check_insulation_kernel.py
+- id: insulation_kernel/track-off-grid
+  measure: insulation_track
+  params: {resolution: 1000, window: 3500, chroms: all, crane_flank_bp: 10000}
+  inputs: {map: '@data/insulation_kernel/toy.cool::/'}
+  reference: scripts/check_insulation_kernel.py
 
 # anchor_partners: references/check_anchor_partners.py
 - id: anchor_partners/A
@@ -1664,7 +1669,7 @@
   reference: references/check_boundary_readings.py
 - id: boundary_readings/count
   measure: boundary_count_change
-  params: {window: 3000}
+  params: {window: 3000, shared_cutoff: 0.4}
   inputs: {track: '@data/boundary_readings/count.tsv'}
   reference: references/check_boundary_readings.py
 - id: boundary_readings/depth

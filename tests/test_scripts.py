@@ -1,8 +1,9 @@
 """tests/scripts/check_*.py, one container each (in custardpy-3.6.1, or the image a `# image: <name>` line names):
 the checks that cannot be rows of cases.yaml. Three check the records a query gives (boundary_comparison,
 compartment_page for _compartments.py, compartment_segment_change): a query composes other measures' calls, stubbed
-here with fixed tables, which a row (one recipe on its inputs) cannot do. track_peaks runs in the macs3 image, which has
-no PyYAML to read a row. The others check a helper that replaces a standard routine with a faster one (_split's
+here with fixed tables, which a row (one recipe on its inputs) cannot do. track_peaks runs in the macs3 image and
+dihmm_track (the DI track DI-HMM hands over, read by site_track_profile) in the hmmlearn image, which have no PyYAML to
+read a row. The others check a helper that replaces a standard routine with a faster one (_split's
 in-memory ICE, the insulation range-sum kernel) or that has no recipe call of its own (block intervals, chromosome
 scopes, gene formats, pooling, the .hic conversion's failures, empty loop calls, stripe bands, subcompartment
 retention)."""

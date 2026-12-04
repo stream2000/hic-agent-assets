@@ -1,2 +1,2 @@
 chrom	window_bp	n_called_raw	n_called_evaluable	evaluable_mb
-chr1	3000	3	3	0.054
+chr1	3000	5	4	0.054
