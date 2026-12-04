@@ -17,7 +17,7 @@ Functions:
 - Juicer APA's loop set (apa_apart: anchor midpoints at least 30 bins apart, rounded) and its P2LL; equal-total scaled
   contacts (GENOVA scaling) and the expected at the same pixels scaled the same way (expected_scaled: on one map
   scaled_contacts = center_oe x expected_scaled);
-- the local background (local_ring, masked_oe_sums): the HiCCUPS donut around a centre (loops, site pairs) or the
+- the local background (local_ring, masked_oe_sums): the donut around a centre (donut_size) (loops, site pairs) or the
   four corner blocks around a box (region pairs), summed O and E over its finite pixels;
 - shifted controls (coolpup.py 1.1.0 _control_regions; site_pair_contacts): each pair copied n times, both anchors
   moved by one random distance in [min_shift, max_shift) with a random sign (numpy RandomState draws, as coolpup.py);
@@ -376,14 +376,44 @@ def expected_stack(frame, table, view, binsize, width, column):
     return out
 
 
-def donut_size(binsize):
-    """(w, p) of the HiCCUPS donut cooltools recommends for this bin size; None above 28 kb or below 4 kb."""
+# below 4 kb bins: cooltools' finest donut (7, 4 bins) kept in bins, a library convention (no tool recommends one there)
+DONUT_LIBRARY = (7, 4)
+
+
+def donut_size(binsize, given=None):
+    """(w, p, where from) of the donut around a centre (cooltools get_kernel(w, p, 'donut'), in bins): `given` [w, p]
+    (donut_size=); else the size cooltools recommends for 4-28 kb bins (the HiCCUPS donut); below 4 kb the library's
+    convention (DONUT_LIBRARY); None above 28 kb."""
+    if given not in (None, '', []):
+        if not (isinstance(given, (list, tuple)) and len(given) == 2):
+            raise ValueError(f'donut_size is [w, p] in bins (the ring\'s half side and its inner half side), got {given!r}')
+        w, p = (int(x) for x in given)
+        if not 0 < p < w:
+            raise ValueError(f'donut_size [w, p] needs 0 < p < w (bins), got {given!r}')
+        return w, p, 'given (donut_size)'
     if binsize < 4000:
-        return None
+        return (*DONUT_LIBRARY, 'library convention below 4 kb bins: cooltools recommends no donut there and HiCCUPS '
+                                'sizes stop at 5 kb, so cooltools\' finest size is kept in bins; not a size any tool '
+                                'recommends for these bins')
     for top, w, p in DONUT_SIZES:
         if binsize <= top:
-            return w, p
+            return w, p, 'cooltools recommend_kernels for this bin size (the HiCCUPS donut)'
     return None
+
+
+def donut_facts(size, ring_size, what):
+    """facts donut of a ring donut_size gave, used at `what`: its bins, its reach in kb and where it is from."""
+    w, p, origin = ring_size
+    return {'w': int(w), 'p': int(p), 'outer_kb': w * size / 1000, 'inner_kb': p * size / 1000, 'from': origin,
+            'center_over_donut': f'center_oe over the summed O / summed E of the donut (cooltools get_kernel) {what}; '
+                                 'the ratio grows with the ring\'s width, so it is compared on one ring only'}
+
+
+def donut_empty(size, ring_size, flank):
+    """Why center_over_donut is empty: no ring for the bin size, or a window narrower than the ring."""
+    return (f'no donut at {size:,} bp bins (cooltools recommends one up to 28 kb bins); give donut_size=[w, p]'
+            if ring_size is None else
+            f'the window (flank {flank:,} bp) is narrower than the donut ({ring_size[0]} bins a side)')
 
 
 def local_ring(shape, inner, w=None, geometry='donut', diag_offset=None):
@@ -639,9 +669,9 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
     # per loop, the single centre pixel (center_window > 1; loop_anchor_pair_contacts' center_oe_pixel sums it)
     pix = cw > 1 and p.get('center_pixel', True)
     pixel_obs, pixel_exp = (np.full((len(maps), n_loops), np.nan) for _ in range(2))
-    # per loop, the HiCCUPS donut around the centre (cooltools' size for the bin; none outside 4-28 kb bins or when the
-    # window is narrower than the donut)
-    ring_size = donut_size(size)
+    # per loop, the donut around the centre (donut_size: given, cooltools' size for the bin, the library's below 4 kb;
+    # none above 28 kb bins or when the window is narrower than the donut)
+    ring_size = donut_size(size, p.get('donut_size'))
     ring = local_ring(width, ring_size[1], ring_size[0]) if ring_size and ring_size[0] <= width // 2 else None
     donut_obs, donut_exp = (np.full((len(maps), n_loops), np.nan) for _ in range(2))
     obs_sums = np.zeros((len(maps), width, width))
@@ -724,12 +754,8 @@ def joint_pileup(maps, anchors, p, nproc=1, arms=None):
              'aggregate': ('center_oe = sum of balanced observed / sum of expected over the centre pixels of the '
                            'eligible loops (Juicer APA, coolpup.py 0.9.5 --expected and 1.1.0 --not_ooe sum before '
                            'dividing); center_oe_median = median of the per-loop centre O/E'),
-             'donut': ({'w': ring_size[0], 'p': ring_size[1], 'center_over_donut': 'center_oe over the summed O / summed E '
-                        'of the HiCCUPS donut (cooltools get_kernel) at the same loops'} if ring is not None else
-                       {'center_over_donut': 'empty: ' + (
-                           f'no HiCCUPS donut at {size:,} bp bins (cooltools recommends one for 4-28 kb bins)'
-                           if ring_size is None else f'the window (flank {p["flank"]:,} bp) is narrower than the donut '
-                           f'({ring_size[0]} bins a side)')})}
+             'donut': (donut_facts(size, ring_size, 'at the same loops') if ring is not None else
+                       {'center_over_donut': 'empty: ' + donut_empty(size, ring_size, p['flank'])})}
     low = lowest_coverage([x['anchor_weight'] for x in parts], [m['label'] for m in maps], anchor_bins(clr0, anchors))
     if low:
         value, label, b = low

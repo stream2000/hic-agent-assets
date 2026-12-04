@@ -44,7 +44,7 @@ summary: {table: summary, columns: [scaled_contacts, center_oe_why_empty, center
 cost: {cores: 4, minutes_per_sample_100kb: 1}
 parameters:
   resolution: {default: finest, finest: {min: 5000}, type: int, level: question, source: 'finest = the finest layer every map has, at least 5 kb; loops are called at 5/10 kb (Rao et al. 2014 HiCCUPS); the golden reference at 10 kb'}
-  chroms: {default: all, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'all = every chromosome of the map; primary loops elsewhere are not used'}
+  chroms: {default: all_nuclear, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'all_nuclear = the autosomes and X (Z in birds): Y, W, the mitochondrion and unplaced contigs left out, as region_pair_contacts and the other contact measures that read every nuclear chromosome. Juicer HiCCUPS reads the whole .hic, but the per-chromosome steps of the pipelines (CustardPy skips chrY and chrM) and the papers that state a scope leave Y and the mitochondrion out; few leave X out. autosomes leaves out the loops on X (for samples whose X copy number differs); primary loops elsewhere are not used'}
   weight: {default: weight, type: str, level: convention, source: stored ICE weights}
   min_distance: {default: 100000, type: int, level: convention, source: '100 kb, the lower limit of published site-pair pileups (Flyamer et al. 2020, Krietenstein et al. 2020), as site_pair_contacts; coolpup.py''s own default is 2 x flank + 2 bins, not a fixed distance; van Ruiten et al. 2022 give no lower bound'}
   max_distance:

@@ -12,6 +12,9 @@ uneven weights.
   loops); center_oe is the sum of the centre 3 x 3 pixels' balanced observed over their expected, computed here from
   the map (cooler balanced matrix) and cooltools expected_cis directly (coolpup.py's own centre score averages the 9
   pixel ratios; its value is printed beside, not asserted).
+- center_over_donut: the donut cooltools recommends for 10 kb (recommend_kernels); on a 500 bp map, where it recommends
+  none, the library's ring (cooltools get_kernel(7, 4, 'donut')) and a given donut_size=[5, 2], each against the sums
+  over its kernel computed here.
 - apa_p2ll: Juicer Tools 1.22.01 apa --threads 1 -u -k NONE -r 10000 (window 10, -n 30, corner 6) on the .hic of map A:
   P2LL, and the loops it read (one enhancement value each).
 - center_oe_ge30bins (loops at least 30 bins apart, rounded) equals center_oe of a call with min_distance 295000
@@ -34,6 +37,8 @@ import numpy as np
 import pandas as pd
 import yaml
 from _fixture import SET, job, parameters
+
+BEDPE_COLS = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
 
 root = Path(sys.argv[1])
 BIN, N = 10_000, 200
@@ -134,8 +139,9 @@ sp_summary = pd.read_csv(sp['tables']['summary'], sep='\t').set_index('sample')
 sp_pairs = pd.read_csv(sp['tables']['pairs'], sep='\t')
 
 
-def donut_ref(clr, ex, centres):
+def donut_ref(clr, ex, centres, kernel=kernel):
     """(centre 3 x 3 O, E, donut O, E) summed over (chrom, bin1, bin2) centres, from the balanced matrix."""
+    w_d = kernel.shape[0] // 2
     sums = np.zeros(4)
     for chrom, bi, bj in centres:
         mat = clr.matrix(balance=True).fetch(chrom)
@@ -163,7 +169,41 @@ for m in maps:
         assert np.isclose(table.loc[m['label'], 'center_oe'], o / e, rtol=1e-9), (what, m['label'])
     print(m['label'], 'center_over_donut', round(summary.loc[m['label'], 'center_over_donut'], 6), 'loops,',
           round(sp_summary.loc[m['label'], 'center_over_donut'], 6), 'site pairs; donut w, p', w_d, p_d)
-assert sp['facts']['donut'] == {'w': w_d, 'p': p_d, 'center_over_donut': sp['facts']['donut']['center_over_donut']}
+assert {k: sp['facts']['donut'][k] for k in ('w', 'p', 'outer_kb', 'inner_kb')} == \
+    {'w': w_d, 'p': p_d, 'outer_kb': w_d * BIN / 1000, 'inner_kb': p_d * BIN / 1000}, sp['facts']['donut']
+assert sp['facts']['donut']['from'].startswith('cooltools recommend_kernels'), sp['facts']['donut']
+
+# below 4 kb bins, where cooltools recommends no donut: the library's ring, cooltools get_kernel(7, 4, 'donut') on a
+# 500 bp map; donut_size=[5, 2] sets another ring (get_kernel(5, 2, 'donut')); both against the same sums
+from cooltools.lib.numutils import get_kernel
+SB, SN = 500, 400
+s_loops = [('chr1', 60 * SB, 90 * SB), ('chr1', 150 * SB, 200 * SB), ('chr1', 250 * SB, 330 * SB)]
+rng = np.random.default_rng(5)
+s_bins = cooler.binnify(pd.Series({'chr1': SN * SB}), SB).assign(weight=1.0)
+si, sj = np.triu_indices(SN)
+lam = 4000.0 / (1 + np.abs(si - sj))
+for _, a, b in s_loops:
+    lam = np.where((np.abs(si - a // SB) <= 1) & (np.abs(sj - b // SB) <= 1), lam * 3, lam)
+counts = rng.poisson(lam)
+cooler.create_cooler(str(root / 'fine.cool'), s_bins, pd.DataFrame({'bin1_id': si[counts > 0], 'bin2_id': sj[counts > 0],
+                                                                     'count': counts[counts > 0]}))
+pd.DataFrame([(c, a, a + SB, c, b, b + SB) for c, a, b in s_loops], columns=BEDPE_COLS).to_csv(
+    root / 'fine.bedpe', sep='\t', index=False)
+fine = cooler.Cooler(str(root / 'fine.cool'))
+fine_ex = cooltools.expected_cis(fine, ignore_diags=2, smooth=False, aggregate_smoothed=False)
+fine_ex = fine_ex.set_index(['region1', 'dist'])['balanced.avg'].to_dict()
+for given, (w, pp) in ((None, (7, 4)), ([5, 2], (5, 2))):
+    res = job(root / f'fine-{w}', 'loop_strength.py', {'maps': [{'label': 'F', 'path': str(root / 'fine.cool'), 'group': 'f'}],
+                                                       'loops': str(root / 'fine.bedpe')},
+              parameters('loop_strength', resolution=SB, flank=10_000, donut_size=given), nproc=1)
+    got = pd.read_csv(res['tables']['summary'], sep='\t').center_over_donut.iloc[0]
+    o, e, do, de = donut_ref(fine, fine_ex, [(c, a // SB, b // SB) for c, a, b in s_loops],
+                             get_kernel(w, pp, 'donut').astype(bool))
+    assert np.isclose(got, (o / e) / (do / de), rtol=1e-9), (given, got, (o / e) / (do / de))
+    donut = res['facts']['donut']
+    assert (donut['w'], donut['p'], donut['outer_kb'], donut['inner_kb']) == (w, pp, w * SB / 1000, pp * SB / 1000), donut
+    assert donut['from'].startswith('library convention' if given is None else 'given'), donut
+    print('500 bp bins, donut', w, pp, 'center_over_donut', round(got, 6))
 assert (sp_summary.center_over_donut_why_empty.isna()).all() and "center_over_donut_why_empty" not in summary
 
 # Juicer APA on the .hic of map A (the same counts; weight 1 = Juicer NONE)

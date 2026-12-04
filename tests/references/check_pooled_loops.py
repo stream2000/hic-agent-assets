@@ -137,7 +137,7 @@ assert all(w['caller'] == 'hiccups' for w in spec['loop_calls']['cost']['gpu']['
 assert spec['loop_calls']['pooled_by'] == 'pool' and spec['loop_calls']['parameters']['pool']['default'] == 'none'
 assert spec['loop_calls']['inputs_when'] == {'hic': {'caller': 'hiccups'}}
 made = spec['reference_loops']['made_by']['calls']
-assert made == {'measure': 'loop_calls', 'params': ['pool', 'caller', 'resolution', 'dots_resolutions']}, made
+assert made == {'measure': 'loop_calls', 'params': ['pool', 'caller', 'resolution', 'dots_resolutions', 'chroms']}, made
 layers = spec['loop_calls']['made_by']['layers']      # dots at 10 and 25 kb, each layer its own loop_calls call
 assert layers == {'measure': 'loop_calls', 'when': {'caller': 'dots'}, 'each': {'resolution': 'dots_resolutions'},
                   'params': 'all'}, layers
@@ -226,4 +226,7 @@ assert coords(got) == want, (coords(got), want)
 both = got.loc[got.layers.astype(str).eq('10000,25000')]
 assert (len(both) > 0) == bool(joined) and len(both) <= len(joined), (both, joined)
 assert {int(k): v for k, v in res2['facts']['layers'].items()} == {10_000: len(ten_calls), 25_000: len(wide_calls)}
+# the union records the chromosomes its layers read (the map's, chosen by chroms), as each layer does, not those holding
+# a loop: a measure joining the calls with other objects reads them on these (joined_inputs)
+assert res2['facts']['chroms'] == ten['facts']['chroms'] == cooler.Cooler(wt1).chromnames, res2['facts']['chroms']
 print('two layers:', len(ten_calls), 'at 10 kb,', len(wide_calls), 'at 25 kb,', len(joined), 'joined,', len(got), 'loops')

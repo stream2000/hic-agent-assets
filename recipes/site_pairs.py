@@ -32,8 +32,8 @@ Steps (the pileup primitives are the loop family's, _loops.py):
    counts where its centre is finite in every map; center_oe_shifted_control (the same aggregate over the copies) and
    the main reading center_oe_over_shifted_control = center_oe / center_oe_shifted_control: the pairs over the distance
    expected against their copies over it (coolpup.py's enrichment over shifted control, each side summed before dividing);
-5. the local background: per pair the HiCCUPS donut around the centre (cooltools get_kernel at the bin's size, 4-28 kb
-   bins; _loops.local_ring), its summed observed and expected over the pixels finite in this map; center_over_donut =
+5. the local background: per pair the donut around the centre (cooltools get_kernel; _loops.donut_size: given, the
+   bin's size at 4-28 kb bins, the library's below; _loops.local_ring), its summed observed and expected over the pixels finite in this map; center_over_donut =
    center_oe over the eligible pairs' donut O / E: the pairs against their own neighbourhood;
 6. the aggregate window per map: the mean O/E over the pairs of step 3, each pixel over the pairs where it is finite in
    this map;
@@ -70,9 +70,9 @@ import numpy as np
 import pandas as pd
 
 from _domains import domains_in_view, read_domains, spell
-from _hic import Timer, name_map, read_job, write_result
-from _loops import (BEDPE, aliased, chroms_of, flank_of, cis_expected, donut_size, expected_stack, feature_ids,
-                    local_ring, masked_oe_sums, oe_stack, same_bins, shifted_controls, view_of, weight_mask)
+from _hic import Timer, joined_chroms_of, name_map, read_job, write_result
+from _loops import (BEDPE, aliased, chroms_of, flank_of, cis_expected, donut_empty, donut_facts, donut_size,
+                    expected_stack, feature_ids, local_ring, masked_oe_sums, oe_stack, same_bins, shifted_controls, view_of, weight_mask)
 from _sites import (CLASSES, ORIENTED, boundary_domains, count_pairs, cross_pairs_of, domain_relation, in_class,
                     motif_class, motif_strands, pairs_of)
 from _stats import block_interval
@@ -203,7 +203,7 @@ def _phase_a(task):
     size, flank, cw = clr.binsize, p['flank'], p['center_window']
     width = 2 * (flank // size) + 1
     c = slice(width // 2 - cw // 2, width // 2 + cw // 2 + 1)
-    ring_size = donut_size(size)
+    ring_size = donut_size(size, p.get('donut_size'))
     ring = local_ring(width, ring_size[1], ring_size[0]) if ring_size and ring_size[0] <= width // 2 else None
 
     def sums(frame, centres):
@@ -546,7 +546,7 @@ def empty_set(ctx, facts, notes, n_all, read_class, partners_path, d):
                      'n_control_eligible': 0} if int(p['shift_controls']) else {})) for m in maps]
     pd.DataFrame(rows).to_csv(d / 'summary.tsv', sep='\t', index=False)
     pd.DataFrame(columns=['feature_id'] + BEDPE + ['distance_bp']).to_csv(d / 'pairs.tsv', sep='\t', index=False)
-    facts.update({'bin_size': int(ctx['size']), 'chroms': ctx['chroms'], 'n_pairs': 0,
+    facts.update({'bin_size': int(ctx['size']), 'chroms': ctx['chroms'], **ctx['joined'], 'n_pairs': 0,
                   'domain_relation': p['domain_relation'], 'second_set': bool(partners_path),
                   'pairing': {'min_distance': ctx['min_d'], 'max_distance': ctx['max_d'],
                               'distance': 'site midpoints, closed interval (coolpup.py pairwise mode)'},
@@ -719,9 +719,7 @@ def one_set(ctx, sites, n_input, renamed, d, notes, facts):
         de = float(np.nansum(d_exp[i][keep]))
         donut = float(np.nansum(d_obs[i][keep])) / de if ring and de > 0 else np.nan
         row['center_over_donut'] = aggregate / donut if np.isfinite(donut) and donut > 0 else np.nan
-        row['center_over_donut_why_empty'] = '' if ring else (
-            f'no HiCCUPS donut at {size:,} bp bins (cooltools recommends one for 4-28 kb bins)' if ring_size is None
-            else f'the window (flank {flank:,} bp) is narrower than the donut ({ring_size[0]} bins a side)')
+        row['center_over_donut_why_empty'] = '' if ring else donut_empty(size, ring_size, flank)
         # the share of the whole map (loop_anchor_pair_contacts' scaled_contacts): the balanced observed at the eligible
         # pairs' centre pixels, per pixel, over the map's balanced cis total, x SCALED_TOTAL
         row.update(scaled_contacts=float(c_obs[i][keep].sum() / valid * SCALED_TOTAL / totals[i])
@@ -817,7 +815,8 @@ def one_set(ctx, sites, n_input, renamed, d, notes, facts):
     if 'strand' in sites.columns and (~sites.strand.isin(['+', '-'])).any():
         notes.append(f'{int((~sites.strand.isin(["+", "-"])).sum())} sites have no motif strand (+/-); their pairs '
                      'have no motif class')
-    facts.update({'bin_size': int(size), 'chroms': chroms, 'n_sites_input': n_input, 'n_sites': int(len(sites)),
+    facts.update({'bin_size': int(size), 'chroms': chroms, **ctx['joined'], 'n_sites_input': n_input,
+                  'n_sites': int(len(sites)),
                   'n_pairs': int(n),
                   'domain_relation': p['domain_relation'], 'second_set': bool(partners_path),
                   'pairing': {'min_distance': min_d, 'max_distance': max_d,
@@ -833,10 +832,7 @@ def one_set(ctx, sites, n_input, renamed, d, notes, facts):
                                 'eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); '
                                 'center_oe_median = median of the per-pair centre O/E; the shifted control the same over '
                                 'the copies finite in every map; center_oe_over_shifted_control = center_oe / that'),
-                  'donut': ({'w': int(ring_size[0]), 'p': int(ring_size[1]),
-                             'center_over_donut': 'center_oe over the summed O / summed E of the HiCCUPS donut '
-                                                  '(cooltools get_kernel) around the same pairs\' centres'}
-                            if ring else None),
+                  'donut': donut_facts(size, ring_size, 'around the same pairs\' centres') if ring else None,
                   'chromosome_names': renamed or 'as given', 'seconds': timer.seconds()})
     tables = {'summary': d / 'summary.tsv', 'values': d / 'values.tsv', 'pairs': d / 'pairs.tsv',
               'pileup': d / 'pileup.tsv', **tables}
@@ -860,7 +856,10 @@ def main():
                          'every converted map), or leave these maps out and say that their conditions are read on '
                          'fewer libraries than the others (a change set against the replicate spread of another '
                          'sample set is not the same comparison)')
-    chroms = chroms_of(clr, p['chroms'])
+    # the chromosomes the domains, sites and partners all cover (one made by a call covers the ones it read)
+    chroms, joined = joined_chroms_of(job, chroms_of(clr, p['chroms']))
+    if not chroms:
+        raise ValueError(f'no chromosome left: {joined["joined_chroms"]}')
     cw, top_choices = int(p['center_window']), {}
     flank = flank_of(p['flank'], size, cw, top_choices)
     min_d, max_d = int(p['min_distance']), int(p['max_distance'])
@@ -892,7 +891,7 @@ def main():
         raise ValueError(f'main_set reads that set as the main row and the shared sites beside it '
                          f'(site_sets_combine shared, the default); with {how} no set is the main one')
     ctx = dict(job=job, p=p, maps=maps, size=size, clr=clr, chroms=chroms, flank=flank, cw=cw, min_d=min_d,
-               max_d=max_d, genome=genome, timer=timer)
+               max_d=max_d, genome=genome, timer=timer, joined=joined)
     multi = isinstance(site_sets, dict) and len(site_sets) > 1
     if main_set is not None and isinstance(site_sets, dict) and main_set not in map(str, site_sets):
         raise ValueError(f'main_set {main_set!r} is none of the site sets: {", ".join(map(str, site_sets))}')

@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import fisher_exact
 
-from _hic import Timer, _bare, read_job, write_result
+from _hic import Timer, _bare, joined_chroms, read_job, write_result
 from _loops import loop_inputs, read_calls
 from _stats import difference_columns
 
@@ -156,6 +156,11 @@ def main():
     loops = {}
     for label, _, path in loop_inputs(job['inputs']['loops']):
         loops[label] = read_calls(path).reset_index(drop=True)
+    # the chromosomes both inputs cover: a site where the loops were not called is not apart from them
+    kept, joined = joined_chroms(job, {**{f'sites {k}': v.chrom for k, v in sites.items()},
+                                       **{f'loops {k}': (v.chrom1, v.chrom2) for k, v in loops.items()}})
+    sites = {k: v[kept[f'sites {k}']].reset_index(drop=True) for k, v in sites.items()}
+    loops = {k: v[kept[f'loops {k}']].reset_index(drop=True) for k, v in loops.items()}
     direction = p['direction']
     share_rows, per_item, items, blocks = [], [], {}, {}
     notes = []
@@ -212,7 +217,7 @@ def main():
         tables[name] = path
     facts = dict(direction=direction, anchor_flank_bp=flank, site_sets={k: len(v) for k, v in sites.items()},
                  loop_sets={k: len(v) for k, v in loops.items()}, seconds=timer.seconds(),
-                 tool='interval overlap of >= 1 bp as bedtools intersect -u / pairtobed; scipy.stats.fisher_exact two-sided')
+                 **joined, tool='interval overlap of >= 1 bp as bedtools intersect -u / pairtobed; scipy.stats.fisher_exact two-sided')
     write_result(job, tables=tables, facts=facts, notes=sorted(set(notes)))
 
 

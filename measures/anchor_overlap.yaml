@@ -24,6 +24,7 @@ readings:
 methods: [depth_dependent_readings]
 per: group
 recipe: anchor_overlap.py
+joined_inputs: [loops, sites]
 image: custardpy-3.6.1
 inputs:
   sites: "named files {set name: BED}: site sets or interval sets"
@@ -59,7 +60,7 @@ parameters:
     alternatives: {both: 'bedtools pairtobed -type both: both anchors overlap'}}
 limits:
   - Overlap is one base or more; no minimum fraction (bedtools intersect -f default).
-  - Sites on chromosomes the loop set does not have count as not overlapping (they are in n_sites).
+  - 'Sites and loops are read on the chromosomes both sets were read on (a set a call made covers the chromosomes that call read, a given file every chromosome); the ones left out and the chroms of the set that did not read them are in the facts (joined_chroms). Within those, a site on a chromosome where the loop set has no loop counts as not overlapping (it is in n_sites).'
   - Sets are identified by coordinates for the nesting rule; a background that holds the class under other coordinates (another peak caller) is not detected as nested.
 reference: 'bedtools 2 intersect -u (sites at anchors) and pairtobed -type either / both (loops at intervals); Fisher exact test as R stats::fisher.test p (two-sided). The reference run calls both tools.'
 sources:

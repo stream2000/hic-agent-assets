@@ -26,7 +26,7 @@ domains domains.tsv (the loop domains) and pairs.tsv (every loop-domain pair wit
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, joined_chroms, joined_scope, read_job, write_result
 from _domains import corner_pairs
 from _loops import (BEDPE, feature_ids, loop_inputs, loop_length, match_choice, match_options, match_text,
                     matched_mask, read_calls, union)
@@ -123,6 +123,9 @@ def main():
                        'then by coordinate) takes the not yet taken loops matching it; the seed\'s coordinates written'}
     if tol is None:
         facts.setdefault('choices', {})['match_tolerance_bp'] = match_choice(widths, len(lists))
+    common, scopes = joined_scope(job)
+    if common is not None:      # the chromosomes the calls (and the domains) were read on, for a measure joining the set
+        facts['chroms'] = [c for c in dict.fromkeys(c for _, s in scopes for c in s['read']) if c in common]
     notes = []
     tables = {}
     if job['inputs'].get('domains'):
@@ -130,6 +133,7 @@ def main():
         names = {str(c) for c in loops.chrom1}
         bare = {c.removeprefix('chr'): c for c in names}
         domains['chrom'] = [c if c in names else bare.get(str(c).removeprefix('chr'), c) for c in domains.chrom.astype(str)]
+        facts.update(joined_chroms(job, {'loops': (loops.chrom1, loops.chrom2), 'domains': domains.chrom})[1])
         # the corner rule's one home is _domains (arrowhead_domains' loop domains use the same function)
         found = corner_pairs(domains, loops, float(p['loop_domain_max_offset']), float(p['loop_domain_length_fraction']))
         found = found.rename(columns={'offset_start': 'offset1_bp', 'offset_end': 'offset2_bp', 'tolerance': 'tolerance_bp'})

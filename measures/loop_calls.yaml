@@ -88,7 +88,7 @@ parameters:
     level: convention
     source: '(caller hiccups only) auto = SCALE when the .hic holds it (CustardPy 3.6.1 call_HiCCUPS.sh -k, juicer_tools 1.22.01 default), else KR (earlier Juicer default; Rao 2014, Rao 2017); a cooler is prepared with SCALE by Juicer pre (the cooler route calibrated against the lab''s .hic calls: 3,840 shared of 3,843 and 3,850 on one 1.7e8 cis library)'
     alternatives: {KR: Juicer KR, SCALE: Juicer SCALE, VC_SQRT: square-root vanilla coverage}
-  chroms: {default: all, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'all = every chromosome of the map; HiCCUPS -c with the chosen chromosomes otherwise'}
+  chroms: {default: all_nuclear, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'all_nuclear = the autosomes and X (Z in birds): Y, W, the mitochondrion and unplaced contigs left out, as region_pair_contacts and the other contact measures that read every nuclear chromosome. Juicer HiCCUPS reads the whole .hic, but the per-chromosome steps of the pipelines (CustardPy skips chrY and chrM) and the papers that state a scope leave Y and the mitochondrion out; few leave X out. autosomes leaves out the loops on X (for samples whose X copy number differs); HiCCUPS -c with the chosen chromosomes'}
   weight: {default: weight, type: str, level: convention, source: 'stored ICE weights (caller dots only)'}
   view: {default: chrom, choices: [chrom, arms], level: convention, source: 'cooltools 0.7.0 dots(view_df) default: whole chromosomes', alternatives: {arms: 'per-arm expected and dots (cooltools dot-calling tutorial)'}}
   lambda_bin_fdr: {default: 0.1, type: float, level: convention, source: 'cooltools 0.7.0 dots default (caller dots only)'}

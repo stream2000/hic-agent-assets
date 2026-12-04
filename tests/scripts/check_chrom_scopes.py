@@ -1,6 +1,6 @@
 """The chromosome scopes (autosomes, autosomes+X, all_nuclear) on maps not named like a mammal's: roman numerals
 (budding yeast I..XVI, where X is the tenth autosome; I..V with X, where X is the X chromosome) and numbered arms
-(2L, 3R); numbered names keep their scopes. The R copy of the rule (diffhic_genome.R) gives the same autosomes."""
+(2L, 3R); numbered names keep their scopes; all_nuclear leaves the UCSC contigs and W out and keeps a bird's Z. The R copy of the rule (diffhic_genome.R) gives the same autosomes."""
 import subprocess
 import sys
 from pathlib import Path
@@ -27,6 +27,11 @@ assert scope(fly, 'autosomes') == fly[:5] and scope(fly, 'all_nuclear') == fly[:
 human = [f'chr{i}' for i in range(1, 23)] + ['chrX', 'chrY', 'chrM', 'chrUn_KI270302v1']
 assert scope(human, 'autosomes') == human[:22] and scope(human, 'all_nuclear') == human[:23]
 assert scope(human, 'autosomes+X') == human[:23] and scope(['1', '2', 'X', 'MT'], 'all_nuclear') == ['1', '2', 'X']
+# all_nuclear, the loop measures' default: the UCSC contigs (_random, _alt, chrUn_, chrEBV) left out; a bird keeps Z
+ucsc = human[:23] + ['chr1_KI270706v1_random', 'chr6_GL000250v2_alt', 'chrUn_GL000220v1', 'chrEBV', 'chrY', 'chrM']
+assert scope(ucsc, 'all_nuclear') == human[:23], scope(ucsc, 'all_nuclear')
+chicken = ['chr1', 'chr2', 'chr3', 'chrZ', 'chrW', 'chrM']
+assert scope(chicken, 'all_nuclear') == ['chr1', 'chr2', 'chr3', 'chrZ'], scope(chicken, 'all_nuclear')
 
 # the R copy: its bare / is_autosome / roman_numerals / autosome_names lines, run on the same names
 lines = (Path(__file__).resolve().parents[2] / 'recipes' / 'diffhic_genome.R').read_text().splitlines()

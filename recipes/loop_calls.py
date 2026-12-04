@@ -91,7 +91,11 @@ def main():
     members, layers, pool = job['inputs'].get('maps'), job['inputs'].get('layers'), None
     if layers:
         loops, facts, notes = united(layers)
-        chroms = sorted(set(loops.chrom1.astype(str)))
+        # the chromosomes the layers read: the map's (a pooled map's: its members' shared ones) chosen by chroms
+        paths = [job['inputs']['map']] if job['inputs'].get('map') else [m['path'] for m in members or []]
+        chroms = ([c for c in chroms_of(cooler.Cooler(paths[0]), p['chroms'])
+                   if all(c in cooler.Cooler(x).chromnames for x in paths[1:])] if paths
+                  else sorted(set(loops.chrom1.astype(str))))
         open(out / 'tool.log', 'w').close()
     else:
         uri, pool, notes = pooled_map(job, p, members, out) if members else (job['inputs']['map'], None, [])

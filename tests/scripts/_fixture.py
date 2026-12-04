@@ -62,14 +62,15 @@ def parameters(measure, **overrides):
     return {**{key: item.get('default') for key, item in spec['parameters'].items()}, **overrides}
 
 
-def job(root, recipe, inputs, params, refs=None, nproc=1):
+def job(root, recipe, inputs, params, refs=None, nproc=1, **fields):
+    """Run `recipe` on a job.json of these inputs and params; `fields`: more job fields (input_chroms ...)."""
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     tmp = root / 'tmp'
     tmp.mkdir(exist_ok=True)
     path = root / 'job.json'
     payload = {'inputs': inputs, 'params': params, 'references': refs or {}, 'tmp': tmp, 'out_dir': root / 'out',
-               'result': root / 'result.json', 'nproc': nproc}
+               'result': root / 'result.json', 'nproc': nproc, **fields}
     path.write_text(json.dumps(payload, default=str))
     with patch.object(sys, 'argv', [str(RECIPES / recipe), str(path)]):
         runpy.run_path(str(RECIPES / recipe), run_name='__main__')

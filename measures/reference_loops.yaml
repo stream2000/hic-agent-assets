@@ -31,7 +31,8 @@ per: group
 recipe: reference_loops.py
 image: custardpy-3.6.1
 equal_depth_branch: as_given
-made_by: {calls: {measure: loop_calls, params: [pool, caller, resolution, dots_resolutions]}}
+made_by: {calls: {measure: loop_calls, params: [pool, caller, resolution, dots_resolutions, chroms]}}
+joined_inputs: [calls, domains]
 inputs:
   calls: "the loop lists the set is made of: when not given, made by loop_calls with pool, caller, resolution and dots_resolutions on samples= (each condition's maps pooled and called, one cached job per condition); given: loop_calls of the samples (each sample's own calls; a per-sample result in a dict gives one sample's), or {name: BEDPE} of loop lists (a registered list: hic samples names its path), read as they are (pool, caller, resolution and dots_resolutions are then not read)"
   domains: 'optional: a domain BED (chrom start end) or a Juicer Arrowhead *_blocks.bedpe; the set is cut to the loops at a domain corner'
@@ -69,6 +70,7 @@ parameters:
     type: int
     level: question
     source: 'finest = the finest layer every sample has, at least 10 kb (as loop_calls): the depth line''s layer, and dots''s layer with one dots_resolutions (4-28 kb layers only); caller hiccups pools the 5 kb layer (Juicer pre makes the 10 and 25 kb layers from it): give resolution=5000; not read when calls= is given. Other caller settings: loop_calls with them (pool=full_depth for pooled calls), given as calls='
+  chroms: {default: all_nuclear, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'handed to loop_calls when the set is called here (its source there); a given calls= is read as it is, and a measure that reads the set narrows it with its own chroms. A measure that joins the set with other objects (anchor_overlap, site_pair_contacts with domains) reads both on the chromosomes both were read on, and says which it left out'}
   dots_resolutions: {default: [10000, 25000], type: list, level: convention, source: 'as loop_calls: dots calls each layer of each condition''s pooled map and unites them by the seed rule; [10000] = one layer (faster, few of the weak 25 kb-scale loops); not read when calls= is given'}
   reference: {default: null, type: str, level: question, source: 'the caller names the reference condition (never guessed from condition names); needed by set reference and specific, not by union'}
   conditions: {default: null, type: list, level: question, source: 'set specific: the conditions whose calls are read; null = every condition other than the reference'}
