@@ -168,8 +168,8 @@ for col in ('n_A', 'n_B', 'only_A', 'only_B', 'only_A_minus_only_B', 'share_A_in
     assert rule.loc['all', col] == pairs[col], col          # the row at the call's value is the main row
 assert (rule.loc['majority', 'min_replicates_a'], rule.loc['majority', 'min_replicates_b']) == (2, 2)
 assert (rule.loc['majority', 'only_A'], rule.loc['majority', 'only_A_minus_only_B']) == (3, 2)
-# one chromosome: the block interval is the one value
-assert rule.loc['majority', 'only_A_minus_only_B_block_low'] == rule.loc['majority', 'only_A_minus_only_B_block_high'] == 2
+# one chromosome: fewer than three blocks, so no block interval (_stats.block_interval)
+assert np.isnan(rule.loc['majority', 'only_A_minus_only_B_block_low']) and np.isnan(rule.loc['majority', 'only_A_minus_only_B_block_high'])
 radius = result_table(cres, 'by_radius').set_index('tolerance_bins')
 assert list(radius.index) == [1, 2, 4], list(radius.index)
 for col in ('n_A', 'n_B', 'only_A_minus_only_B', 'share_A_in_B'):
