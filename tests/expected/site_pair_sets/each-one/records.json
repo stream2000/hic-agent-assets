@@ -13,12 +13,12 @@
    "role": "main",
    "rows": [
     [
-     "condition=a,sample=A,site_set=shared",
-     1.0410600888831472
+     "condition=a,sample=A",
+     1.095053119494912
     ],
     [
-     "condition=b,sample=B,site_set=shared",
-     0.9287567058108382
+     "condition=b,sample=B",
+     1.014407686002588
     ]
    ]
   },
@@ -34,12 +34,12 @@
    "role": "beside",
    "rows": [
     [
-     "condition=a,sample=A,site_set=shared",
-     1.0614908085094283
+     "condition=a,sample=A",
+     1.093149527439793
     ],
     [
-     "condition=b,sample=B,site_set=shared",
-     0.9846296877148409
+     "condition=b,sample=B",
+     1.0032062730234235
     ]
    ]
   },
@@ -55,45 +55,23 @@
    "role": "beside",
    "rows": [
     [
-     "condition=a,sample=A,site_set=shared",
+     "condition=a,sample=A",
      ""
     ],
     [
-     "condition=b,sample=B,site_set=shared",
+     "condition=b,sample=B",
      ""
     ]
    ]
   },
   {
    "base": "center_oe_over_shifted_control",
-   "basis": [
-    "n_sites 40; n_eligible 140",
-    "n_sites 40; n_eligible 140",
-    "n_sites 20; n_eligible 28",
-    "n_sites 20; n_eligible 28"
-   ],
+   "basis": [],
    "differs_by": "sites (one set, or the sites bound in every set)",
    "name": "center_oe_over_shifted_control rows site_set_role=['set', 'shared']",
    "other_sign": [],
    "role": "beside",
-   "rows": [
-    [
-     "job=job,condition=a,sample=A,site_set=one",
-     1.095053119494912
-    ],
-    [
-     "job=job,condition=b,sample=B,site_set=one",
-     1.014407686002588
-    ],
-    [
-     "job=job,condition=a,sample=A,site_set=half",
-     1.0410600888831472
-    ],
-    [
-     "job=job,condition=b,sample=B,site_set=half",
-     0.9287567058108382
-    ]
-   ]
+   "rows": []
   },
   {
    "base": "",
@@ -107,12 +85,12 @@
    "role": "beside",
    "rows": [
     [
-     "condition=a,sample=A,site_set=shared",
-     0.0625
+     "condition=a,sample=A",
+     0.125
     ],
     [
-     "condition=b,sample=B,site_set=shared",
-     0.0625
+     "condition=b,sample=B",
+     0.125
     ]
    ]
   },
@@ -128,12 +106,12 @@
    "role": "beside",
    "rows": [
     [
-     "condition=a,sample=A,site_set=shared",
-     4144.42529560223
+     "condition=a,sample=A",
+     5442.9446357063725
     ],
     [
-     "condition=b,sample=B,site_set=shared",
-     3906.166835701248
+     "condition=b,sample=B",
+     5078.50598854796
     ]
    ]
   },

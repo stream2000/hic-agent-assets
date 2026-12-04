@@ -2,6 +2,17 @@
  "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible pairs (Juicer APA and coolpup.py --not_ooe sum before dividing; as loop_strength); center_oe_median = median of the per-pair centre O/E; the shifted control the same over the copies finite in every map; center_oe_over_shifted_control = center_oe / that",
  "bin_size": 1000,
  "center_window": 3,
+ "choices": {
+  "motif_class": {
+   "chosen": {
+    "all": 1
+   },
+   "means": "no motif strands (no genome=, no strand_column=): every pair; CTCF sites: give genome= to read the convergent pairs. motif_class=all reads every pair whatever the strands; to ask whether a contact is particular to convergent sites, read divergent or tandem in its own call at the same distances",
+   "of": 1,
+   "unit": "call",
+   "value": "auto"
+  }
+ },
  "chromosome_names": "as given",
  "chroms": [
   "chr1",
@@ -20,6 +31,7 @@
  "donut": null,
  "group_interval": "chromosome-block percentile interval (_stats.block_interval: 1000 draws, seed 0, 95 %, none under 3 chromosomes) of center_oe and of its over-control ratio, the chromosomes holding pairs drawn with replacement",
  "motif_class": "all",
+ "motif_class_rule": "no strands",
  "n_pairs": 140,
  "n_pairs_in_range": 140,
  "n_sites": 40,
@@ -41,7 +53,7 @@
   "within": 48
  },
  "second_set": false,
- "seconds": 2.77,
+ "seconds": 1.82,
  "shifted_controls": {
   "max_shift": 20000,
   "min_shift": 10000,

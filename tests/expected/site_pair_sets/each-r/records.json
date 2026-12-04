@@ -13,12 +13,12 @@
    "role": "main",
    "rows": [
     [
-     "condition=a,sample=A,site_set=one",
-     1.095053119494912
+     "condition=a,sample=A,site_set=shared",
+     1.0410600888831472
     ],
     [
-     "condition=b,sample=B,site_set=one",
-     1.014407686002588
+     "condition=b,sample=B,site_set=shared",
+     0.9287567058108382
     ]
    ]
   },
@@ -34,12 +34,12 @@
    "role": "beside",
    "rows": [
     [
-     "condition=a,sample=A,site_set=one",
-     1.093149527439793
+     "condition=a,sample=A,site_set=shared",
+     1.0614908085094283
     ],
     [
-     "condition=b,sample=B,site_set=one",
-     1.0032062730234235
+     "condition=b,sample=B,site_set=shared",
+     0.9846296877148409
     ]
    ]
   },
@@ -55,11 +55,11 @@
    "role": "beside",
    "rows": [
     [
-     "condition=a,sample=A,site_set=one",
+     "condition=a,sample=A,site_set=shared",
      ""
     ],
     [
-     "condition=b,sample=B,site_set=one",
+     "condition=b,sample=B,site_set=shared",
      ""
     ]
    ]
@@ -67,6 +67,10 @@
   {
    "base": "center_oe_over_shifted_control",
    "basis": [
+    "n_sites 40; n_eligible 140",
+    "n_sites 40; n_eligible 140",
+    "n_sites 20; n_eligible 28",
+    "n_sites 20; n_eligible 28",
     "n_sites 20; n_eligible 28",
     "n_sites 20; n_eligible 28"
    ],
@@ -76,11 +80,27 @@
    "role": "beside",
    "rows": [
     [
+     "job=job,condition=a,sample=A,site_set=one",
+     1.095053119494912
+    ],
+    [
+     "job=job,condition=b,sample=B,site_set=one",
+     1.014407686002588
+    ],
+    [
      "job=job,condition=a,sample=A,site_set=half",
      1.0410600888831472
     ],
     [
      "job=job,condition=b,sample=B,site_set=half",
+     0.9287567058108382
+    ],
+    [
+     "job=job,condition=a,sample=A,site_set=shared",
+     1.0410600888831472
+    ],
+    [
+     "job=job,condition=b,sample=B,site_set=shared",
      0.9287567058108382
     ]
    ]
@@ -97,12 +117,12 @@
    "role": "beside",
    "rows": [
     [
-     "condition=a,sample=A,site_set=one",
-     0.125
+     "condition=a,sample=A,site_set=shared",
+     0.0625
     ],
     [
-     "condition=b,sample=B,site_set=one",
-     0.125
+     "condition=b,sample=B,site_set=shared",
+     0.0625
     ]
    ]
   },
@@ -118,12 +138,12 @@
    "role": "beside",
    "rows": [
     [
-     "condition=a,sample=A,site_set=one",
-     5442.944635706373
+     "condition=a,sample=A,site_set=shared",
+     4144.425295602229
     ],
     [
-     "condition=b,sample=B,site_set=one",
-     5078.50598854796
+     "condition=b,sample=B,site_set=shared",
+     3906.166835701248
     ]
    ]
   },

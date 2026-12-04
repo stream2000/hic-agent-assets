@@ -34,6 +34,7 @@
  "donut": {
   "center_over_donut": "empty: no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)"
  },
+ "flank": 3000,
  "lowest_anchor_coverage": {
   "chrom": "chr1",
   "end": 23000,
@@ -55,7 +56,7 @@
  "removed_not_analysed_chromosome": 0,
  "removed_shorter_than_min": 0,
  "removed_trans": 0,
- "seconds": 1.59,
+ "seconds": 1.34,
  "selected_on_from": "unknown",
  "selected_on_read": {
   "A": "none of 6 loops",

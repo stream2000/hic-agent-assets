@@ -11,8 +11,9 @@
   "corner blocks across the diagonal (mirrors of the box's own side, left out of oe_over_corners): chromosome_ends 90 pixels left out, 72 read"
  ],
  "per_million_scope": "cis_trans",
+ "per_million_scope_why": "the weight 'weight' was fitted genome-wide: the balanced total holds cis and trans contacts",
  "per_million_total": 41199.0,
- "seconds": 0.93,
+ "seconds": 0.71,
  "tool": "cooltools 0.7.0 expected_cis (view chromosomes, unsmoothed) / expected_trans, cooler matrix fetch",
  "weight": "weight"
 }

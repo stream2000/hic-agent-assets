@@ -20,8 +20,8 @@
  "donut": null,
  "group_interval": "chromosome-block percentile interval (_stats.block_interval: 1000 draws, seed 0, 95 %, none under 3 chromosomes) of center_oe and of its over-control ratio, the chromosomes holding pairs drawn with replacement",
  "motif_class": "all",
+ "motif_class_rule": "given",
  "motif_scan": {
-  "flank_bins": 1,
   "motif": "MA0139.1",
   "motif_alt": "CTCF",
   "motif_file": "MA0139.1.meme",
@@ -71,7 +71,7 @@
   "tandem_reverse": 24
  },
  "second_set": false,
- "seconds": 2.68,
+ "seconds": 1.95,
  "shifted_controls": {
   "max_shift": 20000,
   "min_shift": 10000,
@@ -82,6 +82,10 @@
  "site_sets": {
   "combine": "shared",
   "n_sites": 36,
+  "pairs_by_set": {
+   "one": 140,
+   "two": 125
+  },
   "sets": {
    "one": 40,
    "two": 37
@@ -91,6 +95,10 @@
   "bins": 36,
   "of": 320,
   "share": 0.1125
+ },
+ "sites_oriented": {
+  "n": 34,
+  "of": 36
  },
  "window_bins": 7
 }

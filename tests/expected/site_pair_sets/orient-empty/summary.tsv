@@ -1,0 +1,3 @@
+sample	condition	n_pairs	n_eligible	site_bin_share	center_oe	center_oe_median	center_over_donut	center_over_donut_why_empty	scaled_contacts	center_oe_shifted_control	center_oe_over_shifted_control	n_control_windows	n_control_eligible
+A	a	0	0	0.125				no pair left of the 140 pairs 5,000-40,000 bp apart under motif_class=convergent, domain_relation=any (pairs by motif class: {'tandem_forward': 140}; by domain relation: no domains); motif_class=all reads every pair whatever the strands				0	0
+B	b	0	0	0.125				no pair left of the 140 pairs 5,000-40,000 bp apart under motif_class=convergent, domain_relation=any (pairs by motif class: {'tandem_forward': 140}; by domain relation: no domains); motif_class=all reads every pair whatever the strands				0	0

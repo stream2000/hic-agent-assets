@@ -3,16 +3,12 @@
  "bin_size": 1000,
  "center_window": 3,
  "choices": {
-  "site_sets_combine": {
+  "motif_class": {
    "chosen": {
-    "shared": 1
+    "all": 1
    },
-   "means": "no main_set: only the sites present in every set are read; each set's own pairs at 5,000-40,000 bp, every orientation: one 140, half 28. site_sets_combine=sets_and_shared reads every set beside the shared one, each every set alone, main_set=<set> that set as the main row with the shared one beside it",
+   "means": "no motif strands (no genome=, no strand_column=): every pair; CTCF sites: give genome= to read the convergent pairs. motif_class=all reads every pair whatever the strands; to ask whether a contact is particular to convergent sites, read divergent or tandem in its own call at the same distances",
    "of": 1,
-   "pairs": {
-    "half": 28,
-    "one": 140
-   },
    "unit": "call",
    "value": "auto"
   }
@@ -28,6 +24,7 @@
  "domain_relation": "any",
  "donut": null,
  "motif_class": "all",
+ "motif_class_rule": "no strands",
  "n_pairs": 28,
  "n_pairs_in_range": 28,
  "n_sites": 20,
@@ -44,7 +41,7 @@
   "min_distance": 5000
  },
  "second_set": false,
- "seconds": 2.64,
+ "seconds": 1.87,
  "shifted_controls": {
   "max_shift": 20000,
   "min_shift": 10000,
@@ -55,6 +52,10 @@
  "site_sets": {
   "combine": "shared",
   "n_sites": 20,
+  "pairs_by_set": {
+   "half": 28,
+   "one": 140
+  },
   "sets": {
    "half": 20,
    "one": 40

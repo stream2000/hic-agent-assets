@@ -1,5 +1,7 @@
 site_set	site_set_role	sample	condition	n_pairs	n_eligible	site_bin_share	center_oe	center_oe_median	center_over_donut	center_over_donut_why_empty	scaled_contacts	balanced_cis_total	center_oe_shifted_control	center_oe_over_shifted_control	n_control_windows	n_control_eligible	n_sites
-one	main	A	a	140	140	0.125	1.093149527	1.038077815		no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)	5442.944636	281472.2597	0.9982616441	1.095053119	280	216	40
-one	main	B	b	140	140	0.125	1.003206273	0.97592063		no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)	5078.505989	263673.6617	0.9889576813	1.014407686	280	216	40
+one	set	A	a	140	140	0.125	1.093149527	1.038077815		no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)	5442.944636	281472.2597	0.9982616441	1.095053119	280	216	40
+one	set	B	b	140	140	0.125	1.003206273	0.97592063		no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)	5078.505989	263673.6617	0.9889576813	1.014407686	280	216	40
 half	set	A	a	28	28	0.0625	1.061490809	1.001823974		no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)	4144.425296	281472.2597	1.019624919	1.041060089	56	39	20
 half	set	B	b	28	28	0.0625	0.9846296877	0.9542917907		no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)	3906.166836	263673.6617	1.0601589	0.9287567058	56	39	20
+shared	shared	A	a	28	28	0.0625	1.061490809	1.001823974		no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)	4144.425296	281472.2597	1.019624919	1.041060089	56	39	20
+shared	shared	B	b	28	28	0.0625	0.9846296877	0.9542917907		no HiCCUPS donut at 1,000 bp bins (cooltools recommends one for 4-28 kb bins)	3906.166836	263673.6617	1.0601589	0.9287567058	56	39	20

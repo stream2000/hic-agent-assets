@@ -14,11 +14,11 @@
    "rows": [
     [
      "condition=a,sample=A",
-     1.0410600888831472
+     ""
     ],
     [
      "condition=b,sample=B",
-     0.9287567058108382
+     ""
     ]
    ]
   },
@@ -35,11 +35,11 @@
    "rows": [
     [
      "condition=a,sample=A",
-     1.0614908085094283
+     ""
     ],
     [
      "condition=b,sample=B",
-     0.9846296877148409
+     ""
     ]
    ]
   },
@@ -86,11 +86,11 @@
    "rows": [
     [
      "condition=a,sample=A",
-     0.0625
+     0.125
     ],
     [
      "condition=b,sample=B",
-     0.0625
+     0.125
     ]
    ]
   },
@@ -107,11 +107,11 @@
    "rows": [
     [
      "condition=a,sample=A",
-     4144.42529560223
+     ""
     ],
     [
      "condition=b,sample=B",
-     3906.166835701248
+     ""
     ]
    ]
   },
