@@ -29,6 +29,15 @@
   },
   {
    "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "recovered_fraction_on_selecting_maps",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
    "basis": [
     "",
     "",

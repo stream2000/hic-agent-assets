@@ -1,2 +1,2 @@
-reference_condition	treated_condition	recovery_condition	n_combinations	recovered_fraction_min	recovered_fraction_max	recovered_fraction_of_means	denominator	reference_pair_max	n_reference_pairs	recovered_fraction_of_means_block_low	recovered_fraction_of_means_block_high	n_blocks
-stim	vehicle	kd	1	0.4285714286	0.4285714286	0.4285714286	0.7		0	0.4285714286	0.4285714286	6
+reference_condition	treated_condition	recovery_condition	n_combinations	recovered_fraction_min	recovered_fraction_max	recovered_fraction_of_means	denominator	reference_pair_max	n_reference_pairs	recovered_fraction_of_means_block_low	recovered_fraction_of_means_block_high	n_blocks	selected_on_read_mixed
+stim	vehicle	kd	1	0.4285714286	0.4285714286	0.4285714286	0.7		0	0.4285714286	0.4285714286	6	0

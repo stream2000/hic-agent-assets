@@ -26,6 +26,32 @@
    "rows": [
     [
      "condition=kd,sample=kd",
+     ""
+    ],
+    [
+     "condition=stim,sample=stim",
+     ""
+    ],
+    [
+     "condition=vehicle,sample=veh",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "recovered_fraction_on_selecting_maps",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=kd,sample=kd",
      0.5714285714285713
     ],
     [

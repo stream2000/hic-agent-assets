@@ -37,7 +37,7 @@
   "kd"
  ],
  "reference": "vehicle",
- "seconds": 0.07,
+ "seconds": 0.06,
  "selected_on_from": "table",
  "selected_on_read": {
   "kd": "none of 60 loops",

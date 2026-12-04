@@ -41,7 +41,7 @@ import pandas as pd
 
 from _hic import Timer, read_job, write_result
 from _loops import BEDPE
-from _selection import UNKNOWN, attach, describe, from_summary, join, selection_read, unknown_choice
+from _selection import UNKNOWN, attach, describe, from_summary, join, said_rows, selection_read, unknown_choice
 from _stats import block_interval
 
 # a per-loop ratio and the summed observed / expected it is read from (loop_strength values.tsv)
@@ -203,10 +203,30 @@ def selection(summary, values, loops, p, facts, notes):
             'n_selected_high, n_selected_low, n_selected_on_read and n_selected_unknown): give loop_strength\'s values '
             '(per loop, with selected_on), or selected_on='))}
         return summary
+    texts = said_rows(read, of)
     for r in rows:
-        r.update(read[r['sample']])
+        r.update(read[r['sample']], selected_on_said=texts[r['sample']])
     describe(read, of, facts, notes)
     return pd.DataFrame(rows)
+
+
+ON_SELECTING = ('the loops were selected on maps read here (the problem above): the fraction mixes the selection with '
+                'the change; recovered_fraction_on_selecting_maps gives it beside')
+
+
+def on_selecting_maps(summary, ranges):
+    """When the gate holds on the set read (a sample mixed): the fraction moves from recovered_fraction (the main
+    reading, left empty with why) to recovered_fraction_on_selecting_maps, and each range row says so (its block
+    interval is over the chromosomes of these maps: it holds the selection too)."""
+    mixed = 'selected_on_read_mixed' in summary and bool(pd.to_numeric(summary.selected_on_read_mixed,
+                                                                         errors='coerce').fillna(0).gt(0).any())
+    for r in ranges:
+        r['selected_on_read_mixed'] = int(mixed)
+    if mixed:
+        summary['recovered_fraction_on_selecting_maps'] = summary.recovered_fraction
+        summary['recovered_fraction'] = np.nan
+        summary['recovered_fraction_why_empty'] = ON_SELECTING
+    return summary
 
 
 def main():
@@ -315,12 +335,12 @@ def main():
         facts['interval'] = ('chromosome-block bootstrap: chromosomes drawn with replacement, every loop of a drawn '
                              'chromosome entering its sums, 1000 draws, seed 0, 95 % percentile; none with fewer '
                              'than 3 chromosomes')
-    pd.DataFrame(combos).to_csv(out / 'combinations.tsv', sep='\t', index=False)
-    pd.DataFrame(ranges).to_csv(out / 'range.tsv', sep='\t', index=False)
     summary = pd.DataFrame([dict(sample=s, condition=cond_of[s], value=float(sample_value[s]),
                                  recovered_fraction=fraction(float(sample_value[s]), mean_d, mean_b))
                             for s in sample_value.index if cond_of[s] in asked])
-    summary = selection(summary, values, common.index if looped else None, p, facts, notes)
+    summary = on_selecting_maps(selection(summary, values, common.index if looped else None, p, facts, notes), ranges)
+    pd.DataFrame(combos).to_csv(out / 'combinations.tsv', sep='\t', index=False)
+    pd.DataFrame(ranges).to_csv(out / 'range.tsv', sep='\t', index=False)
     summary.to_csv(out / 'summary.tsv', sep='\t', index=False)
     tables = {'summary': out / 'summary.tsv', 'range': out / 'range.tsv', 'combinations': out / 'combinations.tsv'}
     if ranges and ruler and abs(mean_b - mean_d) <= max(ruler):

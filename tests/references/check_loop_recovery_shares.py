@@ -66,8 +66,27 @@ kw = dict(reference='vehicle', treated='stim', recovery=['kd'], tail_fraction=No
 cls = job(root / 'class', 'loop_recovery.py', {'values': str(root / 'classed.tsv')}, parameters('loop_recovery', **kw, loop_set='wide'))
 cut = job(root / 'cut', 'loop_recovery.py', {'values': str(root / 'right.tsv')}, parameters('loop_recovery', **kw))
 for table in ('range', 'shares'):
-    a, b = (pd.read_csv(r['tables'][table], sep='\t') for r in (cls, cut))
+    a, b = (pd.read_csv(r['tables'][table], sep='\t').drop(columns='selected_on_read_mixed', errors='ignore')
+            for r in (cls, cut))
     assert a.equals(b), (table, a, b)
+# the class's gate holds (selected on veh and stim): the fraction leaves the main reading, its row says why, and it is
+# beside on the maps that selected the set; range.tsv marks its rows. The cut table (unknown only) keeps the main reading
+cs, us = (pd.read_csv(r['tables']['summary'], sep='\t').set_index('sample') for r in (cls, cut))
+assert cs.recovered_fraction.isna().all() and (cs.recovered_fraction_why_empty.str.contains('mixes the selection')).all(), cs
+assert np.allclose(cs.recovered_fraction_on_selecting_maps, us.recovered_fraction.loc[cs.index]), (cs, us)
+assert 'recovered_fraction_on_selecting_maps' not in us and us.recovered_fraction.notna().all(), us
+assert pd.read_csv(cls['tables']['range'], sep='\t').selected_on_read_mixed.tolist() == [1]
+assert pd.read_csv(cut['tables']['range'], sep='\t').selected_on_read_mixed.tolist() == [0]
+# a set selected on the reference maps only (veh: its own calls): the gate holds, the main reading is left empty, and
+# the gate's text says the set reads clean between stim and kd
+values.assign(selected_on='veh').to_csv(root / 'veh_calls.tsv', sep='\t', index=False)
+veh = job(root / 'veh_calls', 'loop_recovery.py', {'values': str(root / 'veh_calls.tsv')}, parameters('loop_recovery', **kw))
+vs = pd.read_csv(veh['tables']['summary'], sep='\t').set_index('sample')
+assert vs.recovered_fraction.isna().all() and vs.recovered_fraction_on_selecting_maps.notna().all(), vs
+assert vs.loc['veh', 'selected_on_said'] in [f'veh: high on 120 of 120 loops; the set was not selected on {a} or {b}: '
+                                             'its change between them is read without that selection'
+                                             for a, b in (('stim', 'kd'), ('kd', 'stim'))], vs.selected_on_said
+assert vs.loc['kd', 'selected_on_said'] == 'kd: none of 120 loops', vs.selected_on_said
 assert pd.read_csv(cls['tables']['shares'], sep='\t').set_index('back').loc['at all', 'n_loops'] == 60
 gate = pd.read_csv(cls['tables']['summary'], sep='\t').set_index('sample')
 assert gate.selected_on_read_mixed.to_dict() == {'veh': 1, 'stim': 1, 'kd': 0}, gate

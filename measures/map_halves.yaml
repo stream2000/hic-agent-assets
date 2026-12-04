@@ -13,7 +13,9 @@ says: >-
   dataclasses.replace(s, name=<half>, record={**s.record, 'files': {'cool': {'path': <the half's file>}}}), at the
   halves' resolution. A class chosen by a change on half 1 of every map (object_change on the half-1 maps) is read on
   the half-2 maps of the same split free of that selection; its candidates must not have been called on a whole map
-  read either (a whole map and its halves share reads), and every reading is at half depth.
+  of the pair compared (a whole map and its halves share reads): candidates called on a third map, not read in that
+  comparison, can be chosen on half 1 of the pair and read on half 2, while a reading that also reads the third map
+  keeps the condition. Every reading is at half depth.
 per: sample
 recipe: map_halves.py
 image: custardpy-3.6.1

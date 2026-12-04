@@ -201,11 +201,11 @@ spec = yaml.safe_load((SET / 'measures' / 'loop_strength.yaml').read_text())
 GATE, CLASSES = 'loops selected on the read maps', 'loop classes selected on the read maps'
 
 
-def gate(name, table, classes=None):
+def gate(name, table, classes=None, read=None):
     table.to_csv(root / f'{name}.tsv', sep='\t', index=False)
     for c, t in (classes or {}).items():
         t.to_csv(root / f'{c}.tsv', sep='\t', index=False)
-    ins = {'maps': maps, 'loops': str(root / f'{name}.tsv')}
+    ins = {'maps': read or maps, 'loops': str(root / f'{name}.tsv')}
     if classes:
         ins['classes'] = {c: str(root / f'{c}.tsv') for c in classes}
     res = job(root / name, 'loop_strength.py', ins, p, nproc=1)
@@ -248,6 +248,25 @@ assert not gates and (s.n_selected_on_read == 0).all() and 'selected_on' not in 
 assert res['facts']['selected_on_not_read'] == ['C'] and any('not read here: C' in n for n in res['notes'])
 res, s, gates = gate('unknown_direction', loops.assign(selected_on='unknown;A;B:low'))
 assert gates[GATE]['n'] == 2 and res['facts']['choices']['selected_on']['chosen'] == {'unknown': len(loops)}, gates
+# the gate's first sentence gives the loops selected (n_selected_on_read, a column of the summary), then where, a side
+# with none left out (no 0, no None)
+text = gates[GATE]['text']
+assert text.startswith(f'n_selected_on_read: {2 * len(loops)} loops selected on the read maps in 2 of 2 samples'), text
+assert f'A: high on {len(loops)} of {len(loops)} loops' in text and f'B: low on {len(loops)} of' in text, text
+assert 'None' not in text and ' 0 ' not in text, text
+# three maps read (a third label on B's map): a set selected on A only is clean between B and C, and the gate says so;
+# a class chosen on A and B is named with them, a class called on A only reads clean between B and C
+three = maps + [{'label': 'C', 'path': b_path, 'group': 'c'}]
+res, s, gates = gate('first_only', chr1.assign(selected_on='A'), read=three)
+assert gates[GATE]['n'] == 1 and counts(s, 'A') == (7, 0, 7, 1) and counts(s, 'C') == (0, 0, 0, 0), (gates, s)
+assert 'A: high on 7 of 7 loops; the set was not selected on B or C: its change between them is read without that ' \
+       'selection' in gates[GATE]['text'], gates[GATE]['text']
+marked = chr1.assign(selected_on=['A'] * 3 + [''] + ['A:low;B'] * 3)      # each loop's own selection
+res, s, gates = gate('first_classes', marked, {'first_calls': marked.head(3), 'up': marked.tail(3)}, read=three)
+assert gates[CLASSES]['n'] == 2 and s.n_classes_selected_mixed.to_dict() == {'A': 2, 'B': 1, 'C': 0}, (gates, s)
+said = gates[CLASSES]['text']
+assert 'first_calls was not selected on B or C: its change between them is read without that selection' in said, said
+assert 'up was selected on A, B' in said, said
 
 # reference_loops writes, loop_strength reads: the union of each map's calls, each selected on its own calls alike
 # (each table with its map's label in selected_on, as hicrun hands a loop_calls table on)

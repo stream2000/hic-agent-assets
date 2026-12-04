@@ -12,7 +12,9 @@ keeps the noise that selected them; only the known tokens count against the maps
 
 parse / join: one value; drawn: the draw shares of a set's labels; same_map: a token against a map read; selected_on_of: each object's value from the tables
 that included it; selection_read: per map read, the objects selected high and low on it, and mixed where the maps read
-were not selected alike; attach: a reading's gate columns, facts, Choices line and notes; from_summary: the same from a
+were not selected alike; clean_maps / clean_said: the maps a set was not selected on, between which its change reads
+without the selection; said_rows: the gate's text per map (the problem's facts: the selected counts first, a side with
+none left out); attach: a reading's gate columns, facts, Choices line and notes; from_summary: the same from a
 summary that carries the columns (a per-sample table read again on a subset of its maps)."""
 import re
 
@@ -140,6 +142,34 @@ def said(row, of, unit='loops'):
     return (', '.join(parts) or 'none') + (f' of {of:,} {unit}' if of else f' {unit}')
 
 
+def clean_maps(read):
+    """The maps read that a set was not selected on (no object selected on them either way, none unknown), when it
+    was selected on some other map read and two or more are left: a change between two of them reads the set without
+    that selection. [] otherwise."""
+    if any(r['n_selected_unknown'] for r in read.values()):
+        return []
+    clean = [m for m, r in read.items() if not r['n_selected_on_read']]
+    return clean if 2 <= len(clean) < len(read) else []
+
+
+def clean_said(clean, name='it'):
+    """The sentence of clean_maps: the set was not selected on these maps, so its change between them is read
+    without that selection."""
+    if not clean:
+        return ''
+    maps = ', '.join(clean[:-1]) + f' or {clean[-1]}'
+    return (f'{name} was not selected on {maps}: its change between '
+            + ('them' if len(clean) == 2 else 'any two of them') + ' is read without that selection')
+
+
+def said_rows(read, of, unit='loops'):
+    """{map: the gate's text on it}: where the set was selected (high on n, low on m of N; a side with none is not
+    said), and on a map selected on, the maps a change between which reads the set without that selection."""
+    clean = clean_said(clean_maps(read), 'the set')
+    return {m: f'{m}: {said(r, of, unit)}' + (f'; {clean}' if clean and r['n_selected_on_read'] else '')
+            for m, r in read.items()}
+
+
 def unknown_choice(n_unknown, of, unit='loops'):
     """facts.choices.selected_on when objects carry an unknown token (the call's Choices line)."""
     return {'value': 'auto', 'chosen': {UNKNOWN: int(n_unknown)}, 'of': int(of or n_unknown), 'unit': unit,
@@ -177,8 +207,9 @@ def attach(rows, marks, labels, facts, notes, unit='loops', how=None):
     """A reading's gate: selection_read's columns on each summary row (dicts with 'sample'), describe's facts and
     notes, and how the values were found. Returns {map: columns}."""
     read = selection_read(marks, labels)
+    texts = said_rows(read, len(marks), unit)
     for r in rows:
-        r.update(read[r['sample']])
+        r.update(read[r['sample']], selected_on_said=texts[r['sample']])
     seen = {label for v in marks.values() for label, _ in parse(v)[0]}
     describe(read, len(marks), facts, notes, unit, sorted(t for t in seen if not any(same_map(t, m) for m in labels)),
              drawn(marks.values()))

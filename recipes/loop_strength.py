@@ -45,7 +45,7 @@ import pandas as pd
 from _hic import Timer, arms_view, read_job, write_result
 from _loops import (BEDPE, apa_apart, chroms_of, flank_of, class_order, distance_filter, feature_ids,
                     joint_pileup, read_bedpe, same_bins, set_intervals, set_reading, spelled)
-from _selection import attach, join, selected_on_of, selection_read
+from _selection import attach, clean_maps, clean_said, join, selected_on_of, selection_read
 
 import cooler
 
@@ -182,6 +182,7 @@ def main():
             elif name != 'all':
                 ids_of[name] = [f for f, v in (callers or {}).items() if name in v]
         gates = []        # each set's own selection against the maps read (a class's, the whole set's otherwise)
+        classes_said = []      # per class selected on some maps read: where, or the maps it reads clean between
         for name, ids in ids_of.items():
             got = set_intervals(values, chrom_of, ids, None if name == 'all' else every_id)
             for k in by_set.index[by_set.loop_set == name]:
@@ -189,10 +190,15 @@ def main():
                     by_set.loc[k, col] = np.nan if v is None else v
             read = selection_read({f: class_marks.get(name, marks)[f] for f in ids if f in eligible}, labels)
             gates += [dict(loop_set=name, sample=smp, **cols) for smp, cols in read.items()]
+            if name in members and any(c['selected_on_read_mixed'] for c in read.values()):
+                classes_said.append(clean_said(clean_maps(read), name) or
+                                    f'{name} was selected on ' + ', '.join(m for m, c in read.items()
+                                                                           if c['n_selected_on_read']))
         by_set = by_set.merge(pd.DataFrame(gates), on=['loop_set', 'sample'], how='left')
         mixed = by_set[by_set.loop_set.isin(list(members))].groupby('sample').selected_on_read_mixed.sum()
         for r in rows if members else []:
             r['n_classes_selected_mixed'] = int(mixed.get(r['sample'], 0))
+            r['classes_selected_said'] = '; '.join(classes_said)
         by_set.to_csv(out / 'by_set.tsv', sep='\t', index=False)
         tables['by_set'] = out / 'by_set.tsv'
         if members:
