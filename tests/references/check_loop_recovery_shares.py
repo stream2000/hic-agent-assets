@@ -1,9 +1,9 @@
-"""loop_recovery per loop, how many came back (shares.tsv and the On these data line): planted loops on six
+"""loop_recovery per loop, how many came back (shares.tsv): planted loops on six
 chromosomes, 16 per chromosome that rise from vehicle (1) to stim (2) and 4 that fall (2 to 1.5), the rising ones at kd
 with a known recovery r = (kd - stim) / (vehicle - stim) of -0.2, 0.2, 0.6 and 1.2 (2, 4, 6 and 4 loops). With
 reference vehicle and treated stim the set rose, so the loops that rose are the ones evaluated: back toward vehicle at
-all (r > 0) 14, at least half way 10, all the way 4 of the 16 per chromosome, over the loops that moved and over every
-loop. Called the other way round (reference stim, treated vehicle) the same loops are evaluated, each with 1 - r. Every
+all (r > 0) 14, at least half way 10, all the way 4 of the 16 per chromosome, over every loop of the set (20 per
+chromosome). Called the other way round (reference stim, treated vehicle) the same loops are evaluated, each with 1 - r. Every
 chromosome holds the same loops, so each interval is the estimate itself. loop_set= reads one class of a classes call
 (values.tsv's classes column): the rows whose classes hold it, as a call on the table cut by hand. Its selection is
 the class's own (selected_on_wide, unknown beside a direction: stim high, veh low), not the whole set's (none): the
@@ -43,15 +43,17 @@ for name, ref, treated, want in (('gain', 'vehicle', 'stim', {'at all': 14, 'at 
     res, sh = call(name, ref, treated)
     for back, n in want.items():
         row = sh.loc[back]
-        assert row.n_back == 6 * n and row.n_moved == 96 and row.n_set == 120, (name, row)
-        assert np.isclose(row.share_of_moved, n / 16) and np.isclose(row.share_of_set, 6 * n / 120), (name, row)
-        assert np.isclose(row.share_of_moved_block_low, n / 16) and np.isclose(row.share_of_moved_block_high, n / 16), row
-    line = res['facts']['on_these_data'][0]
+        assert row.n_back == 6 * n and row.n_loops == 120, (name, row)
+        assert np.isclose(row.share_of_loops, 6 * n / 120), (name, row)
+        assert np.isclose(row.share_of_loops_block_low, 6 * n / 120) and np.isclose(row.share_of_loops_block_high,
+                                                                                    6 * n / 120), row
+    assert 'on_these_data' not in res['facts'] and 'share_of_moved' not in sh.columns, res['facts']
+    if name == 'gain':
+        # three states, not a fold: a loop 1 -> 2 -> 1.4 came back 60 % of its gain, though kd is only 1.43 times below
+        # stim (no 2-fold fall); it counts at least half way
+        rec = pd.read_csv(res['tables']['recovery'], sep='\t').set_index('feature_id')
+        assert np.isclose(rec.loc['L0_6', 'recovery'], 0.6) and np.isclose(rec.loc['L0_6', 'value'], 1.4), rec.loc['L0_6']
     way = 'rose' if name == 'gain' else 'fell'
-    assert line.startswith(f'loop by loop, the loops whose strength {way} from {ref} to {treated}'), line
-    n = want['at all']
-    assert f'{6 * n:,} back toward {ref} at all ({n / 16:.0%} of those that {way}; {6 * n / 120:.0%} of every loop)' in line, line
-    assert 'give both' in line and 'denominator named' in line, line
     assert res['facts']['per_loop']['n_ranked'] == 96 and res['facts']['per_loop']['set_moved'] == way, res['facts']
 # loop_set= reads one class (classes 'right;wide' on chr4-chr6): the same tables as a call on those rows alone
 values = pd.DataFrame(rows)
@@ -66,7 +68,7 @@ cut = job(root / 'cut', 'loop_recovery.py', {'values': str(root / 'right.tsv')},
 for table in ('range', 'shares'):
     a, b = (pd.read_csv(r['tables'][table], sep='\t') for r in (cls, cut))
     assert a.equals(b), (table, a, b)
-assert pd.read_csv(cls['tables']['shares'], sep='\t').set_index('back').loc['at all', 'n_set'] == 60
+assert pd.read_csv(cls['tables']['shares'], sep='\t').set_index('back').loc['at all', 'n_loops'] == 60
 gate = pd.read_csv(cls['tables']['summary'], sep='\t').set_index('sample')
 assert gate.selected_on_read_mixed.to_dict() == {'veh': 1, 'stim': 1, 'kd': 0}, gate
 assert cls['facts']['choices']['selected_on']['chosen'] == {'unknown': 60}, cls['facts']
@@ -84,4 +86,4 @@ for name, table in (('per_sample', per), ('per_sample_bare', per.drop(columns=[c
     else:
         ch = res['facts']['choices']['selected_on']
         assert ch['chosen'] == {'unknown': 3} and ch['unit'] == 'samples' and 'n_selected_high' in ch['means'], ch
-print('ok loop_recovery shares: back at all / half / all the way over the loops that moved and every loop, both ways round; one class')
+print('ok loop_recovery shares: back at all / half / all the way over every loop, both ways round; one class')

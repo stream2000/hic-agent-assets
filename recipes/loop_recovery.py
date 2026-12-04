@@ -19,22 +19,21 @@ set's mean did (B - D of the sign of the condition means' B - D: a loss when the
 it strengthened it). The loops above the (1 - tail) quantile and below the tail quantile of the score are the upper and
 lower tails (scores.tsv, recovery.tsv, groups.tsv).
 
-Per loop, how many came back (shares.tsv): at each recovery time, of the loops that moved the set's way, those with
-recovery > 0 (back toward B at all), >= 0.5 (at least half way) and >= 1 (all the way or past), over two denominators:
-the loops that moved, and every loop of the set with B, D and V finite (a loop that did not move counts as not back).
-Each share has a chromosome-block interval. With B the map before a gain and D after it, recovery > 0 at V is a loop
-that lost some of its gain at V.
+Per loop, how many came back (shares.tsv): at each recovery time, of every loop of the set with B, D and V finite
+(share_of_loops: the denominator, the loops given, selected where their selected_on says), those that moved from B to
+D the way the set did and came back toward B at V: recovery > 0 (at all), >= 0.5 (at least half way) or >= 1 (all the
+way or past), each with a chromosome-block interval. The three readings B, D, V stay three: a 10 -> 4 -> 7 loop came
+back half way though V is only 1.75 times D. With nothing changing (B, D and V of each loop alike in distribution)
+the share is 1/3 at all, 1/4 at least half way, 1/6 all the way, since D enters both the loss and the recovery. With B
+the map before a gain and D after it, recovery > 0 at V is a loop that lost some of its gain at V.
 
 From a per-loop table with the sums (center_obs, center_exp), range.tsv gives the fraction of the condition means of
 center_oe with a chromosome-block interval (_stats.block_interval: chromosomes drawn with replacement, every loop of a
 drawn chromosome entering its sums; 1000 draws, seed 0, 95 % percentile).
 
-The shares count loops chosen and read on the same maps (a loop that moved, then whether it came back, both on these
-maps): the selection of each loop's own noise stays in them; the selected_on gate does not reach it (the counting of
-loops against a no-change floor is to come with the per-loop change). The loops' selection is set against the maps
-read as loop_strength does (_selection): a per-loop table's selected_on column (loop_strength's values; with loop_set=,
-the class's selected_on_<class>), unknown without one; a per-sample table's count columns (loop_strength's summary),
-judged again over the samples read."""
+The loops' selection is set against the maps read as loop_strength does (_selection): a per-loop table's selected_on
+column (loop_strength's values; with loop_set=, the class's selected_on_<class>), unknown without one; a per-sample
+table's count columns (loop_strength's summary), judged again over the samples read."""
 from itertools import combinations, product
 
 import numpy as np
@@ -90,7 +89,7 @@ def fraction(v, d, b):
 
 def per_loop(values, col, ref, treated, recovery, rank, tail, out, sign=1.0):
     """The per-loop recovery score on a long per-loop table; writes scores, recovery, groups and shares; returns (facts,
-    notes, the On these data sentence). sign: of the condition means' B - D (the way the set moved)."""
+    notes). sign: of the condition means' B - D (the way the set moved)."""
     wide = values.groupby(['feature_id', 'condition'], sort=False)[col].mean().unstack('condition')
     base, dep = wide[ref], wide[treated]
     loss = base - dep
@@ -138,7 +137,7 @@ def per_loop(values, col, ref, treated, recovery, rank, tail, out, sign=1.0):
                            median_score=med(score), **{f'median_recovery_{t}': med(times[t]) for t in recovery}))
     pd.DataFrame(groups).to_csv(out / 'groups.tsv', sep='\t', index=False)
     n_no_loss = int((finite & ~moved).sum())
-    shares, said = back_shares(wide, coords, times, moved, ref, treated, recovery, sign, out)
+    back_shares(wide, coords, times, moved, ref, treated, recovery, out)
     facts = {'n_loops': int(len(wide)), 'n_ranked': n_ranked, 'n_no_loss': n_no_loss, 'n_missing': int((~finite).sum()),
              'median_recovery': medians, 'tail_cuts': [cut_low, cut_high], 'set_moved': 'fell' if sign >= 0 else 'rose',
              'score': ('sum over ' + ', '.join(map(str, rank)) + ' of (recovery - median recovery of the ranked loops)')}
@@ -146,56 +145,37 @@ def per_loop(values, col, ref, treated, recovery, rank, tail, out, sign=1.0):
         if n_no_loss else []
     if tail is not None and n_ranked < 3:
         notes.append(f'only {n_ranked} loops are ranked: no tails formed')
-    return facts, notes, said
+    return facts, notes
 
 
 CUTS = (('at all', 0.0, False), ('at least half way', 0.5, True), ('all the way', 1.0, True))
 
 
-def back_shares(wide, coords, times, moved, ref, treated, recovery, sign, out):
-    """shares.tsv: per recovery time and cut, the loops back toward B (recovery > 0, >= 0.5, >= 1) over the loops that
-    moved and over every loop with B, D and V finite, each with a chromosome-block interval; and the On these data
-    sentence (None without loops that moved)."""
+def back_shares(wide, coords, times, moved, ref, treated, recovery, out):
+    """shares.tsv: per recovery time and cut, of every loop with B, D and V finite (n_loops), those that moved the set's
+    way and came back toward B (recovery > 0, >= 0.5, >= 1; n_back), share_of_loops with its chromosome-block
+    interval."""
     chrom = coords['chrom1'].reindex(wide.index) if 'chrom1' in coords.columns else pd.Series('all', index=wide.index)
     base, dep = wide[ref], wide[treated]
-    rows, parts = [], []
+    rows = []
     for t in recovery:
         valid = np.isfinite(base) & np.isfinite(dep) & np.isfinite(wide[t])
-        mv = valid & moved
         r = times[t]
-        cols = {'set': valid, 'moved': mv}
+        cols = {'loops': valid}
         for name, cut, closed in CUTS:
-            cols[name] = mv & ((r >= cut) if closed else (r > cut))
+            cols[name] = valid & moved & ((r >= cut) if closed else (r > cut))
         per = pd.DataFrame({k: v.astype(float) for k, v in cols.items()}).groupby(chrom.to_numpy()).sum()
         keys = list(cols)
         S = per[keys].to_numpy(float)
-        counts = {}
-        for name, _, _ in CUTS:
+        for name, cut, _ in CUTS:
             k = keys.index(name)
-            ivm = block_interval(S, lambda T, k=k: T[:, k] / T[:, 1], blocks=list(per.index))
-            ivs = block_interval(S, lambda T, k=k: T[:, k] / T[:, 0], blocks=list(per.index))
-            n = int(cols[name].sum())
-            counts[name] = (n, ivm['estimate'], ivs['estimate'])
-            rows.append(dict(recovery_condition=t, back=name, recovery_at_least=cut, n_back=n, n_moved=int(mv.sum()),
-                             share_of_moved=ivm['estimate'], share_of_moved_block_low=ivm['low'],
-                             share_of_moved_block_high=ivm['high'], n_set=int(valid.sum()), share_of_set=ivs['estimate'],
-                             share_of_set_block_low=ivs['low'], share_of_set_block_high=ivs['high'],
-                             n_blocks=ivm['n_blocks']))
-        if mv.sum():
-            way = 'fell' if sign >= 0 else 'rose'
-            parts.append(f'at {t}, ' + '; '.join(
-                f'{n:,} back toward {ref} {name} ({m:.0%} of those that {way}; {a:.0%} of every loop)'
-                for name, (n, m, a) in counts.items()) + f' (of {int(mv.sum()):,} that {way}, {int(valid.sum()):,} in all)')
+            iv = block_interval(S, lambda T, k=k: T[:, k] / T[:, 0], blocks=list(per.index))
+            rows.append(dict(recovery_condition=t, back=name, recovery_at_least=cut, n_back=int(cols[name].sum()),
+                             n_loops=int(valid.sum()), share_of_loops=iv['estimate'],
+                             share_of_loops_block_low=iv['low'], share_of_loops_block_high=iv['high'],
+                             n_blocks=iv['n_blocks']))
     pd.DataFrame(rows).to_csv(out / 'shares.tsv', sep='\t', index=False)
-    if not parts:
-        return rows, None
-    way = 'fell' if sign >= 0 else 'rose'
-    said = (f'loop by loop, the loops whose strength {way} from {ref} to {treated} as the set\'s did, and how many of them '
-            f'came back toward {ref}: ' + '. '.join(parts[:4]) + '. These are three definitions of a loop that came back '
-            '(at all counts a move of any size, noise included) over two denominators (the loops that moved, every loop); '
-            'they can stand on either side of a half. Give the share in the answer with its definition and its '
-            'denominator named, and where two definitions stand on either side of a half, give both.')
-    return rows, said
+    return rows
 
 
 def selection(summary, values, loops, p, facts, notes):
@@ -349,11 +329,9 @@ def main():
     if not ruler:
         notes.append(f'{ref} has one sample: no difference between reference samples to set the loss against')
     if looped:
-        f2, n2, said = per_loop(values, col, ref, treated, recovery, rank, tail, out,
+        f2, n2 = per_loop(values, col, ref, treated, recovery, rank, tail, out,
                                 sign=1.0 if not np.isfinite(mean_b - mean_d) or mean_b >= mean_d else -1.0)
         facts.update(per_loop=f2, rank_conditions=rank, tail_fraction=tail)
-        if said:
-            facts['on_these_data'] = [said]
         notes += n2
         tables.update(scores=out / 'scores.tsv', recovery=out / 'recovery.tsv', groups=out / 'groups.tsv',
                       shares=out / 'shares.tsv')
