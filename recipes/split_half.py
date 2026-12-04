@@ -1,5 +1,6 @@
 """compartment_split_half: within-map reproducibility of one map's A/B reading. The map's read pairs are split at random
-into two halves (_split: binomial thinning of every cis pixel, each half ICE-balanced per chromosome like the source);
+into two halves (map_halves.halves: binomial thinning of every cis pixel, each half ICE-balanced per chromosome like the
+source; the same halves map_halves writes for a seed);
 E1 is computed on each half with the compartment_eigenvector routine and parameters; the halves' signs are compared
 bin by bin; and the saddle is read held out (classes from one half's E1, contacts of the other half) beside the
 in-sample saddle of each half (classes and contacts from the same half).
@@ -25,7 +26,8 @@ from _hic import Timer, chromosome_parts, read_job, select_chroms, write_result
 from _corner import GENOME_SUMS, corner_product, heldout_strength
 from _saddle import saddle_tables
 from _stats import block_interval
-from _split import sign_agreement, split_balanced
+from _split import sign_agreement
+from map_halves import halves as split_halves
 
 SADDLE_KEYS = ('chroms', 'n_groups', 'qrange', 'corner_fraction', 'min_diag')
 
@@ -80,13 +82,8 @@ def main():
     timer = Timer()
     clr = cooler.Cooler(job['inputs']['map'])
     weight = str(p['weight'])
-    if weight.upper() == 'NONE' or weight not in clr.bins().columns:
-        raise ValueError(f'compartment_split_half splits read counts and balances each half like the source weight; the '
-                         f'map has no {weight!r} column (weight NONE reads stored values, which cannot be split into '
-                         'read halves)')
     chroms = select_chroms(clr, p['chroms'])
-    paths, counts, converged, kw = split_balanced(clr, chroms, int(p['seed']), out, weight=weight,
-                                                  nproc=int(job.get('nproc', 1)))
+    paths, counts, converged, kw = split_halves(clr, chroms, p['seed'], out, weight=weight, nproc=job.get('nproc', 1))
     tracks, half_facts, notes = [], [], []
     for i, path in enumerate(paths, 1):
         half = cooler.Cooler(path)

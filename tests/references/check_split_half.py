@@ -1,6 +1,7 @@
-"""compartment_split_half: the two halves add up to the source's cis counts pixel by pixel and hold about half each;
-the same seed gives the same halves; each half is balanced cis-only; the recipe writes the sign agreement, held-out and
-in-sample strengths (the switches on both halves against chance: e1_concordance halves=, check_concordance_gates)."""
+"""compartment_split_half on the halves of map_halves (check_map_halves.py: the halves add up to the source pixel by
+pixel, the same seed gives the same halves, each half is balanced like the source): the recipe writes the sign
+agreement, held-out and in-sample strengths (the switches on both halves against chance: e1_concordance halves=,
+check_concordance_gates)."""
 import importlib.util
 import sys
 from pathlib import Path
@@ -10,9 +11,8 @@ import numpy as np
 import pandas as pd
 
 from _fixture import SET, gc_table, job, parameters, result_table, set_attrs, toy
-from _hic import weight_attrs
 from _corner import GENOME_SUMS, corner_product
-from _split import sign_agreement, split_cis
+from _split import sign_agreement
 
 # the body runs under main(): the two-process ICE below starts workers by spawn, which import this file again
 def main():
@@ -25,18 +25,7 @@ def main():
         return clr.matrix(balance=False, as_pixels=True).fetch(chrom).set_index(['bin1_id', 'bin2_id'])['count']
 
 
-    counts = split_cis(src, ['chr1', 'chr2', 'chr3'], 7, root / 'a1.cool', root / 'a2.cool')
-    h1, h2 = cooler.Cooler(str(root / 'a1.cool')), cooler.Cooler(str(root / 'a2.cool'))
-    for chrom in ('chr1', 'chr2', 'chr3'):
-        s = pixels(src, chrom)
-        total = pixels(h1, chrom).add(pixels(h2, chrom), fill_value=0).reindex(s.index, fill_value=0)
-        assert (total.values == s.values).all(), chrom
-        share = counts[chrom]['half1'] / counts[chrom]['source']
-        assert 0.45 < share < 0.55, (chrom, share)
-    assert h1.info['sum'] + h2.info['sum'] == sum(c['source'] for c in counts.values())
-    again = split_cis(src, ['chr1', 'chr2', 'chr3'], 7, root / 'b1.cool', root / 'b2.cool')
-    assert again == counts
-    assert (cooler.Cooler(str(root / 'b1.cool')).pixels()[:]['count'].to_numpy() == h1.pixels()[:]['count'].to_numpy()).all()
+    source_cis = sum(int(pixels(src, c).sum()) for c in ('chr1', 'chr2', 'chr3'))
 
     assert sign_agreement([1, -1, 2, np.nan, 0], [1, 1, 3, 1, 1]) == (2 / 3, 3)
     # the agreement two halves with these A shares give by chance, and Cohen's kappa beyond it
@@ -65,7 +54,7 @@ def main():
         assert np.isclose(corner_product(total)[0], split[f'heldout_strength_{d}'], rtol=1e-5), (d, total)
     assert split.heldout_low <= split.heldout_strength <= split.heldout_high, split
     assert chrom_sums.heldout_strength.notna().all()
-    assert split.contacts_half1 + split.contacts_half2 == sum(c['source'] for c in counts.values())
+    assert split.contacts_half1 + split.contacts_half2 == source_cis
     # by_distance: the all-distance row is the split reading
     distance = pd.read_csv(result['tables']['by_distance'], sep='\t')
     full = distance[distance.band == 'all'].iloc[0]
@@ -75,9 +64,6 @@ def main():
     far = distance[distance.band == '10Mb-'].iloc[0]
     assert np.isnan(far.heldout_strength) and 'AB_count 0' in far.not_evaluable, far
     assert not isinstance(full.not_evaluable, str), full
-    for name in ('half1', 'half2'):
-        attrs = weight_attrs(cooler.Cooler(result['files'][name]))
-        assert attrs['cis_only'], attrs
     halves = pd.read_csv(result['tables']['halves'], sep='\t')
     assert {'E1_half1', 'E1_half2'} <= set(halves.columns)
 

@@ -4,8 +4,8 @@ keywords: [compartments]
 question: 'How reproducible one map''s compartments are against its own sampling noise: sign agreement and saddle strength between two random halves of its reads.'
 not_for: 'Agreement between replicates or conditions: e1_concordance.'
 says: >-
-  One map's read pairs split at random into two halves (binomial thinning of every cis pixel), each half ICE-balanced
-  per chromosome like the source. E1 is computed on each half exactly as compartment_eigenvector computes it, and the
+  One map's read pairs split at random into two halves (map_halves: binomial thinning of every cis pixel), each half
+  ICE-balanced per chromosome like the source; the same seed gives the halves map_halves gives. E1 is computed on each half exactly as compartment_eigenvector computes it, and the
   halves are compared bin by bin: sign_agreement is the share of bins whose E1 sign is the same in both halves. The
   saddle is read held out: the classes come from one half's E1 and the contacts from the other half
   (heldout_strength, both directions averaged), beside the in-sample saddle of each half (classes and contacts from the

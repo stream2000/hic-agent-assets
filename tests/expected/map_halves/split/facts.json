@@ -1,0 +1,20 @@
+{
+ "balance": {
+  "cis_only": true,
+  "ignore_diags": 1,
+  "mad_max": 0,
+  "min_nnz": 0
+ },
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3"
+ ],
+ "labels": [
+  "map:half1",
+  "map:half2"
+ ],
+ "seconds": 1.39,
+ "seed": 0,
+ "tool": "binomial thinning of cis pixels (numpy PCG64); each half cooler balance --cis-only with the source filter settings"
+}

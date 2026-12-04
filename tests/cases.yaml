@@ -768,6 +768,13 @@
   inputs: {map: '@data/map_depth/zoom.mcool::/resolutions/20000'}
   reference: references/check_map_depth.py
 
+# map_halves: references/check_map_halves.py
+- id: map_halves/split
+  measure: map_halves
+  params: {chroms: all, resolution: 1000}
+  inputs: {map: '@data/map_halves/src.cool::/'}
+  reference: references/check_map_halves.py
+
 # region_distance: references/check_region_distance.py
 - id: region_distance/job
   measure: region_contact_counts

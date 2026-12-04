@@ -1,0 +1,40 @@
+name: map_halves
+title: Two random halves of one map's reads, each balanced like the map (split-half pseudoreplicates)
+keywords: [map_quality]
+question: 'Two random halves of one map''s read pairs, to choose objects on one half and read them on the other.'
+not_for: 'The A/B reproducibility of a map: compartment_split_half (it reads its E1 and saddle on these halves). An equal-depth draw of several maps: map_draw.'
+says: >-
+  One sample's read pairs split at random into two halves: every cis pixel's count is thinned binomially with p = 1/2
+  (half 1 gets the draw, half 2 the rest, so the halves add up to the source pixel by pixel), trans is left out, and
+  each half is ICE-balanced per chromosome (cis-only) with the filter and convergence settings of the source's weight
+  column. The halves are labelled <sample>:half1 and <sample>:half2. Objects chosen on half 1 (loops called on it, the
+  loops that change most between two maps' half 1) and read on half 2 are read on counts that did not choose them:
+  the selected_on gate of loop_strength names this route. The same seed gives the same halves byte for byte, so
+  compartment_split_half and a loop reading at one seed share one split.
+per: sample
+recipe: map_halves.py
+image: custardpy-3.6.1
+inputs: {map: 'the sample''s balanced map at `resolution` (read counts)'}
+outputs:
+  halves: {file: halves.tsv, columns: {half: '<sample>:half1 or <sample>:half2, the label a selection on this half carries (selected_on)', file: the half's file (half1 or half2), contacts: its cis contacts over the selected chromosomes, not_converged: chromosomes whose balancing on this half did not converge}}
+  by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, source: cis contacts of the map, half1: of half 1, half2: of half 2}}
+summary: {table: halves, columns: [contacts, not_converged]}
+cost: {cores: 4, minutes_per_sample_100kb: 2}
+depth_line: false
+parameters:
+  resolution: {default: 100000, type: int, level: question, source: 'the resolution of the readings made on the halves (the split is per pixel at this resolution)'}
+  chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear, all], level: question, source: as compartment_eigenvector}
+  weight: {default: weight, type: str, level: convention, source: 'the map''s ICE weight column; its filter and convergence settings balance each half (cooler balance --cis-only; _maps.balance_like). Maps with stored normalized values (weight NONE) cannot be split into read halves'}
+  seed:
+    default: 0
+    type: int
+    level: convention
+    source: 'the split is drawn once per map with this seed (numpy PCG64); another seed is another split. A random half of the reads is the pseudoreplicate of ENCODE practice (Landt et al. 2012)'
+limits:
+  - Integer read counts only; a map registered with fractional or author-corrected values is refused.
+  - Each half is half the depth of the map; a reading on a half is compared with readings on halves of other maps, not with full-map values.
+  - Trans contacts are not split.
+  - A half is a pseudoreplicate, not a biological replicate.
+sources:
+  - Landt S. G. et al. 2012, Genome Res 22:1813-1831 (pseudoreplicates by splitting reads at random)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooler balance)
