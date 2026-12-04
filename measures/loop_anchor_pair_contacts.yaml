@@ -46,7 +46,7 @@ parameters:
   resolution: {default: finest, finest: {min: 5000}, type: int, level: question, source: 'finest = the finest layer every map has, at least 5 kb; loops are called at 5/10 kb (Rao et al. 2014 HiCCUPS); the golden reference at 10 kb'}
   chroms: {default: all, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'all = every chromosome of the map; primary loops elsewhere are not used'}
   weight: {default: weight, type: str, level: convention, source: stored ICE weights}
-  min_distance: {default: 100000, type: int, level: convention, source: 'coolpup.py 1.1.0 CoordCreator mindist, the 100 kb of site_pair_contacts; van Ruiten et al. 2022 give no lower bound'}
+  min_distance: {default: 100000, type: int, level: convention, source: '100 kb, the lower limit of published site-pair pileups (Flyamer et al. 2020, Krietenstein et al. 2020), as site_pair_contacts; coolpup.py''s own default is 2 x flank + 2 bins, not a fixed distance; van Ruiten et al. 2022 give no lower bound'}
   max_distance:
     default: 3000000
     type: int
@@ -61,7 +61,7 @@ parameters:
     source: 'van Ruiten et al. 2022 Fig. 1e and Results: the alternate 3'' anchor lies beyond the primary partner'
     alternatives: {downstream: 'every 3'' anchor downstream of the 5'' anchor (including those between the anchors)'}
   exclude_partner: {default: true, type: bool, level: locked, source: 'van Ruiten et al. 2022 Methods: an extended loop is not the primary loop itself (any pair already in the primary set is left out)'}
-  flank: {default: 100000, type: int, level: convention, source: 'van Ruiten et al. 2022 (GENOVA APA, 100 kb); a multiple of the bin size'}
+  flank: {default: auto, type: int_or_auto, level: convention, source: 'auto = 100 kb rounded up to a multiple of the bin (100 kb at 5-50 kb bins), as loop_strength: van Ruiten et al. 2022 (GENOVA APA, 100 kb); a number in bp must be a whole multiple of the bin size (the refusal names the two nearest); a window must lie inside the chromosome'}
   center_window: {default: 3, type: int, level: convention, source: 'van Ruiten et al. 2022 (GENOVA quantify size 3)', alternatives: {1: 'single centre pixel (Juicer APA)'}}
   selected_on: {default: auto, type: str, level: question, source: 'as loop_strength selected_on, of the primary loops (a pair is selected where the loops giving its two anchors were: its primary loop and every loop whose 3'' anchor is its target): auto = the loops table''s selected_on column, unknown without one; a value given here holds for every primary loop'}
   scaled_total:

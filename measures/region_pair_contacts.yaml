@@ -67,6 +67,15 @@ parameters:
   resolution: {default: null, type: int, level: question, source: 'the map layer read; no default (windows of a few bins want a layer of a tenth of the window or finer)'}
   chroms: {default: all_nuclear, level: question, source: 'trans pairs and the pooled expected read every nuclear chromosome; Y and the mitochondrion left out, as the set''s other genome-wide measures'}
   weight: {default: weight, level: convention, source: 'stored ICE weights (cooltools clr_weight_name default); NONE = the stored values (also used when the registration says map_normalization NONE and the map has no weight)', alternatives: {NONE: }}
+  balance_scope:
+    default: stored
+    choices: [stored, cis-only]
+    level: convention
+    source: >-
+      stored: each map's stored ICE weights, recovered once per map by hicrun (map_weights) when unusable; per_million
+      then reads cis and trans contacts of a genome-wide weight and cis contacts of a cis-only one (cooler balance
+      --cis-only; facts per_million_scope and per_million_scope_why)
+    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only): per_million over the balanced cis contacts and no trans per_million or oe. hicrun sets it for every map of a call when one map has only cis-only weights, so that per_million is read over the same contacts in every map of the call; the run log entry says so'}
   ignore_diags: {default: null, type: int, level: convention, source: 'null = the ignore_diags the map was balanced with (2 with weight NONE, cooler balance default), as interval_class_contacts'}
   flank_bp:
     default: null

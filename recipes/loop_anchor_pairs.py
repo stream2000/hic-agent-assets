@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 from _hic import Timer, read_job, write_result
-from _loops import (BEDPE, LINEAGE, check_window, chroms_of, distance_filter, feature_ids, joint_pileup,
+from _loops import (BEDPE, LINEAGE, chroms_of, flank_of, distance_filter, feature_ids, joint_pileup,
                     loop_anchor_pairs, read_bedpe, same_bins, spelled)
 from _selection import attach, join, selected_on_of
 
@@ -70,7 +70,8 @@ def main():
     size = same_bins(maps)
     clr = cooler.Cooler(maps[0]['path'])
     chroms = chroms_of(clr, p['chroms'])
-    check_window(int(p['flank']), size, int(p['center_window']))
+    choice = {}
+    flank = flank_of(p['flank'], size, int(p['center_window']), choice)
     if p['direction'] not in ('beyond_partner', 'downstream'):
         raise ValueError(f"direction is beyond_partner or downstream, got {p['direction']!r}")
     if not p.get('exclude_partner', True):
@@ -90,7 +91,7 @@ def main():
     kept, filt = distance_filter(unique, size, chroms, min_d, max_d)
     kept['feature_id'] = feature_ids(kept)
     scaled = p.get('scaled_total')
-    q = dict(chroms=chroms, weight=p['weight'], flank=int(p['flank']), center_window=int(p['center_window']),
+    q = dict(chroms=chroms, weight=p['weight'], flank=flank, center_window=int(p['center_window']),
              min_diag=None, expected_value_col='balanced.avg', p2ll=False,
              scaled_total=float(scaled) if scaled else None)
     rows, values, cells, facts = joint_pileup(maps, kept, q, nproc=int(job.get('nproc', 1)))
@@ -147,6 +148,8 @@ def main():
         facts['distance_classes'] = {'k': k, 'edges_bp': [float(x) for x in edges],
                                      'rule': 'equal-count classes at the quantiles of the eligible pairs\' midpoint '
                                              'separation, left-closed'}
+    if choice:
+        facts.setdefault('choices', {}).update(choice['choices'])
     write_result(job, tables=tables, facts=facts, notes=notes)
 
 

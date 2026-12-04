@@ -91,7 +91,6 @@ for key, path in fixed['tables'].items():
                                   check_exact=True, obj=key)
 choice = auto['facts']['choices']['flank']
 assert auto['facts']['flank'] == fixed['facts']['flank'] == 120_000 and choice['chosen'] == {'120,000 bp': 1}, choice
-assert choice['means'].startswith('100,000 bp rounded up to a multiple of the 30,000 bp bin: 4 bin(s)'), choice
 assert 'flank' not in fixed['facts'].get('choices', {})
 assert pd.read_csv(auto['tables']['summary'], sep='\t').n_eligible.gt(0).all()
 try:
@@ -100,4 +99,19 @@ try:
     raise AssertionError('flank 100000 at 30 kb ran')
 except ValueError as e:
     assert 'flank (100,000) must be a multiple of the bin size (30,000): the nearest are 90,000 and 120,000' in str(e), e
+# a flank that is not a whole number of bp is refused, not cut to one (the one check of every pileup measure)
+try:
+    job(root / 'refused-fraction', 'loop_strength.py', {'maps': maps(d30, c30), 'loops': str(root / 'loops30.bedpe')},
+        dict(p30, flank=120_000.9))
+    raise AssertionError('flank 120000.9 ran')
+except ValueError as e:
+    assert 'must be a whole number of bp' in str(e), e
+# the other pileup measures read flank=auto the same way (_loops.flank_of)
+for measure, recipe in (('loop_anchor_pair_contacts', 'loop_anchor_pairs.py'), ('site_pair_contacts', 'site_pairs.py')):
+    q = parameters(measure, resolution=S, chroms=['chr1', 'chr2'])
+    assert q['flank'] == 'auto', (measure, q['flank'])
+    from _loops import flank_of                                       # noqa: E402
+    said = {}
+    assert flank_of(q['flank'], S, int(q['center_window']), said) == 120_000 and \
+        said['choices']['flank']['chosen'] == {'120,000 bp': 1}, (measure, said)
 print('ok')

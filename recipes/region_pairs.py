@@ -30,7 +30,10 @@ with itself is the full square; pixels with |i - j| < ignore_diags are left out 
 - per_million: the box's balanced values over the map's balanced contacts with both bins on the chosen chromosomes
   (_hic.balanced_total), x 1e6: cis and trans, or cis only when the weight balances cis only (_hic.scope_of: the
   cis_only attribute, a Juicer per-chromosome vector); then the trans boxes have no per_million and no oe (the weight
-  gives them no balanced share), with why_empty. weight NONE: the stored values over the stored total.
+  gives them no balanced share), with why_empty. weight NONE: the stored values over the stored total. The weights are
+  read as cooler reads them (a divisive KR or VC column inverted: _hic.weight_factors). balance_scope=cis-only (hicrun
+  sets it for every map of a call when one map has only cis-only weights) reads per-chromosome weights on every map,
+  so every per_million of the call is over cis contacts (_hic.read_weights refuses a genome-wide weight there).
 A class row sums observed and expected over its pairs (oe = the aggregate, as a pileup), with the median pair O/E,
 the corner blocks summed over the pairs (oe_over_corners), the summed per_million and the median flank strength. oe_why_empty and oe_pooled_why_empty say why a cell is empty by
 definition (trans rows have no pooled expected; a box with no finite pixel has no O/E).
@@ -51,7 +54,8 @@ import cooltools
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, _bare, balanced_total, read_job, scope_of, select_chroms, weight_ignore_diags, write_result
+from _hic import (Timer, _bare, balanced_total, read_job, read_weights, scope_of, select_chroms, weight_attrs,
+                  weight_ignore_diags, write_result)
 from _loops import local_ring, masked_oe_sums
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
@@ -251,6 +255,20 @@ def corner_basis(classes):
     return ('corner blocks across the diagonal (mirrors of the box\'s own side, left out of oe_over_corners): '
             + '; '.join(f'{r["class"]} {int(r.n_corner_across_diagonal):,} pixels left out, {int(r.n_corner_pixels):,} '
                         'read' for _, r in c.iterrows()))
+
+
+def scope_why(clr, weight, scope, balance_scope):
+    """Why per_million reads this scope (facts per_million_scope_why)."""
+    if not weight:
+        return 'weight NONE: the stored values over the stored total of the chosen chromosomes, cis and trans'
+    if scope == 'cis_trans':
+        return f'the weight {weight!r} was fitted genome-wide: the balanced total holds cis and trans contacts'
+    if balance_scope == 'cis-only':
+        return ('balance_scope=cis-only: every map of the call is read with per-chromosome weights (hicrun sets it when '
+                'one map has only cis-only weights), so every per_million of the call is over cis contacts')
+    if weight_attrs(clr, weight).get('cis_only'):
+        return f'the weight {weight!r} was fitted per chromosome (cooler balance --cis-only): it balances cis only'
+    return f'the weight {weight!r} is a Juicer per-chromosome vector: it balances cis only'
 
 
 def scope_basis(scope, weight):
@@ -491,6 +509,9 @@ def main():
         notes.append(f'the map has no {weight!r} column and its registration says the stored values are already '
                      'normalized (map_normalization NONE): the stored values are read')
         weight = None
+    if weight is not None and p.get('balance_scope') == 'cis-only':
+        _, weight_notes = read_weights(clr, weight, chroms, scope='cis-only')
+        notes += weight_notes
     min_diag = int(p['ignore_diags']) if p['ignore_diags'] is not None else (weight_ignore_diags(clr, weight) if weight else 2)
     pairs = build_pairs(job, p, clr, chroms, notes)
     res = int(clr.binsize)
@@ -595,7 +616,8 @@ def main():
     facts = dict(bin_size=res, chroms=chroms, weight=weight or 'NONE', min_diag=min_diag, n_pairs=len(table),
                  on_these_data=[t for t in (basis_mask or masked_basis(classes), self_share_basis(classes), basis_flanks,
                                             corner_basis(classes), scope_basis(scope, weight)) if t],
-                 per_million_total=total, per_million_scope=scope, seconds=timer.seconds(),
+                 per_million_total=total, per_million_scope=scope,
+                 per_million_scope_why=scope_why(clr, weight, scope, p.get('balance_scope')), seconds=timer.seconds(),
                  tool=f'cooltools {cooltools.__version__} expected_cis (view chromosomes, unsmoothed) / expected_trans, '
                       'cooler matrix fetch')
     write_result(job, tables=tables, facts=facts, notes=notes)

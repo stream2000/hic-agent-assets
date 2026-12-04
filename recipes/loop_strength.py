@@ -43,13 +43,12 @@ import numpy as np
 import pandas as pd
 
 from _hic import Timer, arms_view, read_job, write_result
-from _loops import (BEDPE, apa_apart, auto_flank, check_window, chroms_of, class_order, distance_filter, feature_ids,
+from _loops import (BEDPE, apa_apart, chroms_of, flank_of, class_order, distance_filter, feature_ids,
                     joint_pileup, read_bedpe, same_bins, set_intervals, set_reading, spelled)
 from _selection import attach, join, selected_on_of, selection_read
 
 import cooler
 
-FLANK = 100_000          # flank=auto: +-100 kb rounded up to a multiple of the bin
 
 
 def callers_of(path, kept, mapping):
@@ -87,8 +86,7 @@ def main():
     clr = cooler.Cooler(maps[0]['path'])
     chroms = chroms_of(clr, p['chroms'])
     choice = {}
-    flank, _ = auto_flank(p['flank'], size, FLANK, choice)
-    check_window(flank, size, int(p['center_window']))
+    flank = flank_of(p['flank'], size, int(p['center_window']), choice)
     given = read_bedpe(job['inputs']['loops']).assign(_in_loops=True)
     named = job['inputs'].get('classes') or {}
     if named and not isinstance(named, dict):

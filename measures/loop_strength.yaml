@@ -70,12 +70,12 @@ parameters:
     default: auto
     type: int_or_auto
     level: convention
-    source: 'auto = 100 kb rounded up to a multiple of the bin (100 kb at 5-50 kb bins, 250 kb at 250 kb): library convention and the reference run (+-100 kb window; cooltools pileup tutorial uses 100 kb); a number in bp must be a multiple of the bin size (the refusal names the two nearest)'
+    source: 'auto = 100 kb rounded up to a multiple of the bin (100 kb at 5-50 kb bins, 250 kb at 250 kb): coolpup.py --flank default 100 kb (the cooltools pileup tutorial uses 100 kb; Juicer APA reads 10 bins); a number in bp must be a multiple of the bin size (the refusal names the two nearest)'
   center_window:
     default: 3
     type: int
     level: convention
-    source: 'library convention: the 3 x 3 central pixels (coolpup.py plotpup centre score, van Ruiten et al. 2022 Hi-C methods, GENOVA APA quantify size 3); odd'
+    source: 'the 3 x 3 central pixels (coolpup.py plotpup centre score, van Ruiten et al. 2022 Hi-C methods, GENOVA APA quantify size 3); odd'
     alternatives: {1: 'the single centre pixel, as Juicer APA (APARegionStatistics) and HiC-bench read it'}
     decision: 'The flows (Juicer APA, HiC-bench) read the single centre pixel and the libraries (coolpup.py, GENOVA) the 3 x 3 window; the library reads 3 x 3 because the single pixel carries most of the selection of loops chosen at that pixel on the same maps (a gain read at one pixel can be several times the gain over 3 x 3 on the same loops), and the flows'' reading is kept whole in apa_p2ll (1 pixel, lower-left, loops 30 bins apart). A ratio of two strengths moves with the window (a withdrawal read at one pixel and over 3 x 3 differs): name the window with the number. The window is counted in bins (3 x 3 is 30 kb at 10 kb). For the single pixel give center_window=1.'
   min_distance:

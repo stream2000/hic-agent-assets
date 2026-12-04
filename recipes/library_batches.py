@@ -46,7 +46,7 @@ def main():
         fine = cooler.Cooler(m['path'])
         if p['resolution'] is not None and int(fine.binsize) != int(p['resolution']):
             raise ValueError(f'{m["label"]}: {m["path"]} has {fine.binsize} bp bins, resolution={p["resolution"]} was asked')
-        coarse, uri = Q.coarsest_layer(m['path'])
+        coarse, uri = Q.coarsest_layer(m.get('read_from', m['path']))     # the map's own file (read_job)
         cis, total = Q.cis_total(coarse)
         sub = Q.band_counts(fine, list(fine.chromnames), limits)
         cum = np.concatenate([[0], np.cumsum(sub)])

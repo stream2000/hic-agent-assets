@@ -241,4 +241,45 @@ for col in ('per_million', 'oe', 'oe_over_corners'):
     assert tc.loc['trans_pair', f'{col}_why_empty'].startswith('the weight balances cis only'), col
 assert any(x.startswith('per_million reads each box') for x in rc['facts']['on_these_data']), rc['facts']['on_these_data']
 assert r['facts']['per_million_scope'] == 'cis_trans' and np.isclose(r['facts']['per_million_total'], total)
+assert r['facts']['per_million_scope_why'].startswith("the weight 'weight' was fitted genome-wide"), r['facts']
+assert rc['facts']['per_million_scope_why'].startswith("the weight 'weight' was fitted per chromosome"), rc['facts']
+
+# balance_scope=cis-only (hicrun sets it for every map of a call when one map has only cis-only weights, and hands each
+# map with per-chromosome weights): the cis-only map reads as before, every per_million over its cis total, with why; a
+# map handed with genome-wide weights is refused, so a call never mixes a cis total with a cis + trans one
+forced = job(root / 'scope-forced', 'region_pairs.py', {'map': cc.uri, 'pairs': str(root / 'pairs.bedpe')},
+             parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, balance_scope='cis-only'))
+tf = pd.read_csv(forced['tables']['pairs'], sep='\t', keep_default_na=False).set_index('class')
+assert tf.equals(tc), (tf, tc)
+assert forced['facts']['per_million_scope'] == 'cis' and forced['facts']['per_million_total'] == rc['facts']['per_million_total']
+assert forced['facts']['per_million_scope_why'].startswith('balance_scope=cis-only'), forced['facts']
+try:
+    job(root / 'scope-refused', 'region_pairs.py', {'map': uri, 'pairs': str(root / 'pairs.bedpe')},
+        parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, balance_scope='cis-only'))
+    raise AssertionError('balance_scope=cis-only on genome-wide weights must refuse')
+except ValueError as e:
+    assert 'balance_scope=cis-only reads per-chromosome weights' in str(e), e
+
+# a divisive weight column (KR, VC, VC_SQRT: cooler's matrix(balance=) divides by it): the balanced total reads it as
+# the pixels are read (count / (KR_i KR_j)), not multiplied (with KR = 2 everywhere, 1/16 of the multiplied total);
+# cooltools reads multiplicative weights only, so a call with weight=KR is refused before any reading
+import cooler                                                        # noqa: E402
+import h5py                                                          # noqa: E402
+from _hic import balanced_total                                      # noqa: E402
+kr = poisson_map(root / 'kr.cool', {'chr1': N * BIN, 'chr2': N * BIN},
+                 lambda i, j, same: np.where(same, 200 / (1 + j - i), 4), rng, weight=1.0)
+with h5py.File(kr.filename, 'r+') as h5:
+    h5[kr.root]['bins'].create_dataset('KR', data=np.full(2 * N, 2.0))
+kr = cooler.Cooler(kr.uri)
+counted = float(kr.pixels()[:]['count'].sum())
+read = np.nansum(np.triu(kr.matrix(balance='KR')[:]))
+assert np.isclose(read, counted / 4) and np.isclose(balanced_total(kr, ['chr1', 'chr2'], 'KR', 'cis_trans'), read), \
+    (read, counted)
+assert np.isclose(balanced_total(kr, ['chr1', 'chr2'], 'weight', 'cis_trans'), counted)
+try:
+    job(root / 'kr', 'region_pairs.py', {'map': kr.uri, 'pairs': str(root / 'pairs.bedpe')},
+        parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, weight='KR'))
+    raise AssertionError('weight=KR must refuse (cooltools reads multiplicative weights only)')
+except KeyError as e:
+    assert 'divisive' in str(e), e
 print('region_pair_contacts checks pass')

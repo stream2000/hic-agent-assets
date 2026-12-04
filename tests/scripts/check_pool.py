@@ -4,8 +4,8 @@
 - cis-only members with an array of per-chromosome convergence flags pool with one flag per chromosome;
 - ICE initialized from the members' converged weights in the pool's scope reaches the cold-start solution;
 - members whose chromosome lists differ are pooled over the chromosomes they share (and the chosen ones; a chosen one a
-  member lacks stops the pool), names without chr are pooled under the first member's names, and the restricted copies
-  are removed; with equal_groups, groups of unequal depth are thinned to the same cis contacts."""
+  member lacks stops the pool), names are not mapped (members spelled chr1 and 1 share no chromosome and stop the
+  pool), and the restricted copies are removed; with equal_groups, groups of unequal depth are thinned to the same cis contacts."""
 import sys
 from pathlib import Path
 
@@ -115,11 +115,12 @@ def shared_chroms(root):
 
     bare = toy(root / 'bare.cool', ('1', '2', 'M'), scale=3)
     set_attrs(bare, cis_only=True, converged=[True, True, False], min_nnz=0, ignore_diags=0)
-    uri, _, _ = pool_maps([members[0], {'label': 'bare', 'path': bare.uri}], root / 'mixed.cool', max_iters=1)
-    mixed = cooler.Cooler(uri)
-    assert list(mixed.chromnames) == ['chr1', 'chr2', 'chrM'], mixed.chromnames
-    for chrom, own in (('chr1', '1'), ('chr2', '2')):
-        assert cis_sum(mixed, chrom) == cis_sum(a, chrom) + cis_sum(bare, own)
+    try:        # names are not mapped: chr1 and 1 are two chromosomes, so these members share none
+        pool_maps([members[0], {'label': 'bare', 'path': bare.uri}], root / 'mixed.cool', max_iters=1)
+    except ValueError as error:
+        assert 'share no chromosome' in str(error), error
+    else:
+        raise AssertionError('members spelled chr1 and 1 must not pool')
     assert not list(root.glob('pool-*')), 'the restricted copies are removed'
 
     # group x has one extra chromosome but the groups have equal cis depth in the common scope; a deeper y is thinned

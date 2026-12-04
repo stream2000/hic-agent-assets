@@ -44,7 +44,7 @@ warnings.filterwarnings('ignore', category=FutureWarning)
 
 import _hic
 import _hiccups
-from _hic import balanced_total, name_map, select_chroms
+from _hic import balanced_total, name_map, select_chroms, weight_factors
 
 BEDPE = ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2']
 LINEAGE = ['primary_loop_id', 'primary_start2', 'primary_end2', 'distance_bp', 'target_rank']
@@ -282,31 +282,34 @@ def _windows(snipper, matrix, region, group, block=4_000_000):
 
 
 @contextmanager
-def _arrays():
-    """Inside: cooltools 0.7.0's expected chunk sums (_diagsum_symm) and O/E pileup windows (_pileup) done on arrays;
-    another cooltools version runs its own."""
+def _on_arrays(which):
+    """Inside: one private function of cooltools 0.7.0 done on arrays, 'expected' its chunk sums (_diagsum_symm) or
+    'pileup' its O/E windows (_pileup); the other stays cooltools' own, and another cooltools version runs its own."""
     import cooltools.api.expected as cx
     import cooltools.api.snipping as cs
+    module, name, mine = {'expected': (cx, '_diagsum_symm', _diagsum_symm), 'pileup': (cs, '_pileup', _pileup)}[which]
     if cooltools.__version__ != '0.7.0':
         yield
         return
-    saved = cx._diagsum_symm, cs._pileup
-    cx._diagsum_symm, cs._pileup = _diagsum_symm, _pileup
+    saved = getattr(module, name)
+    setattr(module, name, mine)
     try:
         yield
     finally:
-        cx._diagsum_symm, cs._pileup = saved
+        setattr(module, name, saved)
 
 
-def cis_expected(clr, view, weight, nproc=1):
+def cis_expected(clr, view, weight, nproc=1, total=False):
     """cooltools expected_cis (unsmoothed balanced.avg), the values below the weight's ignore_diags set missing; the
-    chunk sums by _diagsum_symm above (cooltools 0.7.0 only; another version runs its own)."""
-    with _arrays():
+    chunk sums by _diagsum_symm above (cooltools 0.7.0 only; another version runs its own). total=True: (table, the
+    balanced cis contacts of the view's regions: every diagonal's balanced sum before the mask)."""
+    with _on_arrays('expected'):
         table = cooltools.expected_cis(clr, view_df=view, clr_weight_name=weight, ignore_diags=0, smooth=False,
                                        aggregate_smoothed=False, intra_only=True, chunksize=10_000_000, nproc=nproc)
+    summed = float(np.nansum(table['balanced.sum'].to_numpy(float)))
     mask = weight_mask(clr, weight)[0]
     table.loc[table.dist < mask, ['balanced.sum', 'balanced.avg']] = np.nan
-    return table
+    return (table, summed) if total else table
 
 
 def aliased(view, expected=None):
@@ -326,7 +329,7 @@ def oe_stack(clr, frame, view_a, expected_a, flank, min_diag, weight, column):
     if not len(frame):
         w = 2 * (flank // clr.binsize) + 1
         return np.empty((0, w, w))
-    with _arrays():                      # the windows cut on arrays (_pileup)
+    with _on_arrays('pileup'):           # the windows cut on arrays (_pileup)
         stack = cooltools.pileup(clr, frame[BEDPE], view_df=view_a, expected_df=expected_a, flank=flank,
                                  min_diag=min_diag, clr_weight_name=weight, expected_value_col=column, nproc=1)
     return np.asarray(stack, dtype=float)
@@ -479,8 +482,9 @@ def anchor_bins(clr, anchors):
 
 
 def anchor_weights(clr, anchors, weight):
-    """The balancing weight of each loop's two anchor bins, (loops, 2); a bin balancing left out is NaN."""
-    w = clr.bins()[weight][:].to_numpy(float)
+    """The balancing factor of each loop's two anchor bins, (loops, 2), as the pixels are balanced (_hic.weight_factors:
+    a divisive KR or VC column inverted); a bin balancing left out is NaN."""
+    w = weight_factors(clr, weight)
     return w[anchor_bins(clr, anchors)]
 
 
@@ -765,27 +769,33 @@ def why_unreadable(maps, parts, readable, anchors, clr):
     return lead + ': ' + '; '.join(said[:3]) + ('' if len(said) <= 3 else f'; and {len(said) - 3} more maps')
 
 
-def check_window(flank, size, center_window):
-    if flank % size:
-        near = [v for v in (flank // size * size, (flank // size + 1) * size) if v > 0]
-        raise ValueError(f'flank ({flank:,}) must be a multiple of the bin size ({size:,}): the nearest are '
-                         + ' and '.join(f'{v:,}' for v in near))
+FLANK = 100_000          # flank=auto: +-100 kb rounded up to a multiple of the bin
+
+
+def flank_of(value, size, center_window, facts):
+    """The pileup window's flank in bp, the one check of every pileup measure (loop_strength, loop_anchor_pair_contacts,
+    site_pair_contacts): auto is FLANK rounded up to a multiple of the bin, its value on the Choices line
+    (facts['choices']['flank']); a number is the caller's, a whole number of bp and a multiple of the bin (the refusal
+    names the two nearest). center_window must be odd and inside the window."""
+    if value == 'auto':
+        flank = -(-FLANK // size) * size
+        facts.setdefault('choices', {})['flank'] = {
+            'value': 'auto', 'chosen': {f'{flank:,} bp': 1}, 'of': 1, 'unit': 'call',
+            'means': f'{FLANK:,} bp rounded up to a multiple of the {size:,} bp bin: {flank // size} bin(s) each side of '
+                     'the centre pixel; give flank=<bp> (a multiple of the bin) for another window'}
+    else:
+        number = float(value)
+        if not number.is_integer():
+            raise ValueError(f'flank ({value}) must be a whole number of bp, a multiple of the bin size ({size:,})')
+        flank = int(number)
+        if flank % size:
+            near = [v for v in (flank // size * size, (flank // size + 1) * size) if v > 0]
+            raise ValueError(f'flank ({flank:,}) must be a multiple of the bin size ({size:,}): the nearest are '
+                             + ' and '.join(f'{v:,}' for v in near))
     if center_window % 2 != 1 or not 0 < center_window <= 2 * (flank // size) + 1:
         raise ValueError(f'center_window ({center_window}) must be odd and inside the window (at most '
                          f'{2 * (flank // size) + 1} bins at flank {flank:,})')
-
-
-def auto_flank(value, size, base, facts):
-    """(flank in bp, given): flank=auto is `base` bp rounded up to a multiple of the bin, its value on the Choices line
-    (facts.choices.flank); a number is the caller's, checked by check_window."""
-    if value != 'auto':
-        return int(value), True
-    flank = -(-int(base) // size) * size
-    facts.setdefault('choices', {})['flank'] = {
-        'value': 'auto', 'chosen': {f'{flank:,} bp': 1}, 'of': 1, 'unit': 'call',
-        'means': f'{int(base):,} bp rounded up to a multiple of the {size:,} bp bin: {flank // size} bin(s) each side of '
-                 'the loop pixel; give flank=<bp> (a multiple of the bin) for another window'}
-    return flank, False
+    return flank
 
 
 def same_bins(maps):
