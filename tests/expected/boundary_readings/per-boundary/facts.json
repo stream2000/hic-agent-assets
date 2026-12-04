@@ -6,7 +6,7 @@
  "n_set": 2,
  "positions_source": "every row of <root>/data/boundary_readings/fixed-chr.tsv",
  "reference_condition": "A",
- "seconds": 0.08,
+ "seconds": 0.04,
  "units": {
   "A1": "A1",
   "A2": "A2",

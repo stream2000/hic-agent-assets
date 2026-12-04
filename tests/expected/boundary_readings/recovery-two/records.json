@@ -35,7 +35,7 @@
   {
    "base": "",
    "basis": [
-    "share_partly_recovered 0.45; share_recovered 0.55; share_not_recovered_reference_replicate 0.1"
+    "share_partly_recovered 0.45; share_recovered 0.55; share_not_recovered_reference_replicate 0.1; reference_floor_on: selecting"
    ],
    "differs_by": "",
    "name": "share_not_recovered rows role=main",
@@ -51,7 +51,7 @@
   {
    "base": "share_not_recovered rows role=main",
    "basis": [
-    "share_partly_recovered 0.225; share_recovered 0.775; share_not_recovered_reference_replicate 0.1"
+    "share_partly_recovered 0.225; share_recovered 0.775; share_not_recovered_reference_replicate 0.1; reference_floor_on: selecting"
    ],
    "differs_by": "flank rule (both flanks rise, or one is enough)",
    "name": "share_not_recovered rows role=flank",
