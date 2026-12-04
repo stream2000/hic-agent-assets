@@ -109,7 +109,11 @@ def prepare(job):
     arms = (job.get('references') or {}).get('arms')
     view = arms_view(clr, arms, used, p.get('view', 'arms'))
     dom, dropped = domains_in_view(table, kind, view)
-    view_kind = 'chrom' if (p.get('view') == 'chrom' or arms is None) else 'arms'
+    # view=arms reads a chromosome with no arm table entry (a contig name the table lacks, such as a phased
+    # homolog's chrXmat) whole: the fact names those chromosomes, since a domain over their centromere is read there
+    whole = [c for c in used if ((view.chrom == c) & (view.start == 0) & (view.end == int(clr.chromsizes[c]))).any()]
+    view_kind = ('chrom' if p.get('view') == 'chrom' or arms is None else
+                 'arms' if not whole else f'arms; whole chromosome for {", ".join(whole)} (no arm table entry)')
     facts = {'bin_size': int(clr.binsize), 'chroms': used, 'domains_source': source, 'domains_kind': kind,
              'view': view_kind, 'n_regions': int(len(view)), 'n_dropped_crossing': dropped,
              'chromosome_names': renamed or 'as given', 'weight': p['weight'], 'selected_on_from': how}

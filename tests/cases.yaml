@@ -676,6 +676,12 @@
   inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_domains.tsv'}
   references: {arms: '@data/domain_block_oe/bands_arms.tsv'}
   reference: references/check_domain_block_oe.py
+- id: domain_block_oe/bands-no-arm
+  measure: domain_strength
+  params: {resolution: 50000, chroms: [chr1]}
+  inputs: {map: '@data/domain_block_oe/bands.cool', domains: '@data/domain_block_oe/bands_domains.tsv'}
+  references: {arms: '@data/domain_block_oe/bands_arms_other.tsv'}
+  reference: references/check_domain_block_oe.py
 - id: domain_block_oe/from-boundaries
   measure: domain_strength
   params: {resolution: 50000, chroms: [chr1], view: chrom}

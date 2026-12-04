@@ -76,7 +76,7 @@ parameters:
     type: str
     choices: [arms, chrom]
     level: convention
-    source: 'library convention: arms where the assembly has an arm table, else whole chromosomes (domains.py compartment_views); the expected and the domains are per region'
+    source: 'library convention: arms where the arm table has the chromosome, else the whole chromosome (domains.py compartment_views; the view fact names a chromosome read whole under arms, such as a phased homolog''s contig); the expected and the domains are per region'
     alternatives: {chrom: 'cooltools 0.7.0 expected_cis on whole chromosomes (view_df=None)'}
   weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (cooler balance)'}
   ignore_diags: {default: 2, type: int, level: locked, source: 'cooler balance default ignore_diags=2 (as the reference run)'}
@@ -85,7 +85,7 @@ limits:
   - The value depends on the domains; read every sample on the same set. Domains called on one condition's maps read how much of that condition's domains is left in the others.
   - O/E is per map; a global change of the distance decay changes the expected too, so the value reads contact enrichment over the map's own expectation.
   - The O/E is averaged as it is; analyses that take the log of O/E per domain before averaging can read the inside alone differently when the decay changes (the inside against the outside kept the same direction where the library checked it).
-  - With view arms, no domain spans a centromere (boundary-derived domains stop at the arm end; given intervals that cross it are left out and counted, n_dropped_crossing; view=chrom reads them).
+  - With view arms, no domain spans a centromere (boundary-derived domains stop at the arm end; given intervals that cross it are left out and counted, n_dropped_crossing; view=chrom reads them), except on a chromosome the arm table lacks (a phased homolog's contig), which is read whole and named in the view fact.
 sources:
   - Dixon J.R. et al. 2012, Nature 485:376-380 (intra-domain contact enrichment)
   - Nora E.P. et al. 2017, Cell 169:930-944 (TAD insulation and intra-TAD contacts after CTCF depletion)

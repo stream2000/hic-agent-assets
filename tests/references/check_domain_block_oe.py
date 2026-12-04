@@ -277,7 +277,16 @@ ra = job(root / 'bands-arms', 'domain_strength.py', inputs, pa, {'arms': str(arm
 sa = pd.read_csv(ra['tables']['summary'], sep='\t').iloc[0]
 assert sa.n_dropped_crossing == 1 and sa.n_domains == 3, sa
 assert any('view=chrom reads them' in n for n in ra['notes']), ra['notes']
-assert ra['facts']['n_dropped_crossing'] == 1, ra['facts']
+assert ra['facts']['n_dropped_crossing'] == 1 and ra['facts']['view'] == 'arms', ra['facts']
+# an arm table with no entry for chr1 (as for a phased homolog's contig): chr1 is read whole, the crossing interval
+# with it, and the view fact names the chromosome
+other = root / 'bands_arms_other.tsv'
+pd.DataFrame({'chrom': ['chr2', 'chr2'], 'start': [0, 3_000_000], 'end': [3_000_000, 8_000_000],
+              'name': ['chr2_p', 'chr2_q']}).to_csv(other, sep='\t', index=False)
+ro = job(root / 'bands-no-arm', 'domain_strength.py', inputs, pa, {'arms': str(other)})
+so = pd.read_csv(ro['tables']['summary'], sep='\t').iloc[0]
+assert so.n_dropped_crossing == 0 and so.n_domains == 4, so
+assert ro['facts']['view'] == 'arms; whole chromosome for chr1 (no arm table entry)', ro['facts']
 # the same table with view=chrom: nothing left out, the four domains read (the run above)
 assert pd.read_csv(root / 'bands/out/summary.tsv', sep='\t').iloc[0].n_dropped_crossing == 0
 for label, want in (('A1', (3, 0, 3)), ('A2', (2, 1, 3)), ('B1', (0, 0, 0))):            # high, low, either way
