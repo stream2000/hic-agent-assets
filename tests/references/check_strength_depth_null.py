@@ -3,8 +3,8 @@ recomputing a track given as a compartment_eigenvector result): on two synthetic
 shallow, the deep map drawn by map_draw to the shallow map's cis contacts reads its own-track strength near the
 shallow map's, so the full-depth difference is depth, not pattern; a track kept at full depth on the drawn map (a
 track given as a file, which the branch does not redo) reads another number. The grouping in the facts is named from
-the track's source: own, baseline (another sample's E1, or a map pooled within one condition), pooled (over two or
-more conditions), unknown (a file of no library job)."""
+the track's source as the runtime binds it (job.json sources): own, baseline (another sample's E1, or a map pooled
+within one condition), pooled (over two or more conditions), file (a given file)."""
 import sys
 from pathlib import Path
 
@@ -77,15 +77,15 @@ assert abs(equal_gap) < 0.5 * abs(full_gap), (own, kept)
 assert abs(kept - own['drawn']) > abs(equal_gap), (own, kept)
 from saddle import grouping_of
 
-job_dir = '/w/jobs/{}/{}-0123456789abcdef/out/{}'
-e1_path = job_dir.format('compartment_eigenvector', 's1', 'e1.tsv')
+e1 = {'measure': 'compartment_eigenvector', 'label': 's1'}
 pooled = lambda conds: pd.DataFrame({'E1': [0.1], 'pooled_conditions': [conds]})
-assert grouping_of(e1_path, None, 's1')[0] == 'own'
-assert grouping_of(e1_path, None, 's2') == ('baseline', 'the E1 of s1')
-assert grouping_of(job_dir.format('compartment_baseline', 'pooled', 'reference.tsv'), pooled('a | b'), 's1')[0] == 'pooled'
-assert grouping_of(job_dir.format('compartment_baseline', 'reference', 'reference.tsv'), pooled('a'), 's1')[0] == 'baseline'
-assert grouping_of('/data/track.tsv', pooled('a'), 's1')[0] == 'unknown'
+baseline = lambda label: {'measure': 'compartment_baseline', 'label': label}
+assert grouping_of(e1, None, 's1')[0] == 'own'
+assert grouping_of(e1, None, 's2') == ('baseline', 'the E1 of s1')
+assert grouping_of(baseline('pooled'), pooled('a | b'), 's1')[0] == 'pooled'
+assert grouping_of(baseline('reference'), pooled('a'), 's1')[0] == 'baseline'
+assert grouping_of(None, pooled('a'), 's1') == ('file', 'a given file')
 facts = job(root / 's-label', 'saddle.py', {'map': drawn.uri, 'track': tracks['deep']},
             parameters('compartment_strength', chroms='autosomes', resolution=BIN, view='chrom', n_groups=10), refs)['facts']
-assert facts['grouping'] == 'unknown', facts
+assert facts['grouping'] == 'file', facts
 print('ok')

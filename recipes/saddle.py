@@ -5,11 +5,11 @@ or a shared baseline so every sample is grouped by the same bins).
 Params: chroms, view, weight, classes (corners | sign), n_groups, qrange, corner_fraction, min_diag, track_column,
 distance_bands.
 
-Which track. The grouping is named from the track's source, not given: a library job's table sits at
-<measure>/<label>-<key>/out/ (the only part of it bound to this job). own = compartment_eigenvector of this sample;
-baseline = one shared track: the E1 of another sample (a control's borrowed), or compartment_baseline pooled within one
-condition (its pooled_conditions column); pooled = compartment_baseline pooled over two or more conditions; unknown =
-a file of no library job. facts grouping and grouping_from.
+Which track. The grouping is named from the track's source as the runtime bound it (job.json sources: the measure
+and the job whose table the track is; none for a given file): own = the sample's own track (compartment_eigenvector of
+this sample); baseline = one shared track: the E1 of another sample (a control's borrowed), or compartment_baseline
+pooled within one condition (its pooled_conditions column); pooled = compartment_baseline pooled over two or more
+conditions; file = a given file. facts grouping and grouping_from.
 
 Grouping. corners (default): the track, aligned to the map with the map's bad bins masked, is digitized over the
 whole view for the genome row and over each region alone for that region's row (mainline T31) into n_groups quantile groups (cooltools digitize, qrange); cooltools adds an out-of-range group on each side,
@@ -36,30 +36,25 @@ distances (band all) and in each decade band, below 1 Mb, 1-10 Mb and 10 Mb and 
 corners, contacts at those distances only); by_chrom.tsv (per chromosome, all
 distances, the sum of its regions' own saddles, so a chromosome's corners come from its own quantile groups: strength,
 class means, product)."""
-import re
-
 import cooler
 import pandas as pd
 
 from _hic import Timer, read_job, write_result
 from _saddle import saddle_tables
 
-SOURCE = re.compile(r'/(compartment_eigenvector|compartment_baseline)/(.+)-[0-9a-f]{16}/out/[^/]+$')
-
-
-def grouping_of(path, track, label):
-    """(grouping, where from) of the track at `path` read by the map of `label` (see Which track)."""
-    m = SOURCE.search(str(path))
-    if not m:
-        return 'unknown', 'a given file'
-    measure, source = m.groups()
-    if measure == 'compartment_eigenvector':
-        return ('own', 'its own E1') if source == label else ('baseline', f'the E1 of {source}')
-    pooled = str(track['pooled_conditions'].iloc[0]) if 'pooled_conditions' in track and len(track) else ''
-    conds = [c for c in pooled.split(' | ') if c and c != 'nan']
-    if not conds:
-        return 'unknown', 'compartment_baseline that does not name its conditions'
-    return ('pooled' if len(conds) > 1 else 'baseline'), f'compartment_baseline pooled over {", ".join(conds)}'
+def grouping_of(source, track, label):
+    """(grouping, where from) of the track read by the map of `label`, from its source (job.json sources.track: the
+    measure and the job that wrote it; None for a given file); see Which track."""
+    if not source:
+        return 'file', 'a given file'
+    measure, of = source['measure'], source.get('label', '')
+    if measure == 'compartment_baseline':
+        pooled = str(track['pooled_conditions'].iloc[0]) if 'pooled_conditions' in track and len(track) else ''
+        conds = [c for c in pooled.split(' | ') if c and c != 'nan']
+        return ('pooled' if len(conds) > 1 else 'baseline'), \
+            f'compartment_baseline pooled over {", ".join(conds) or "maps of no registered condition"}'
+    what = 'E1' if measure == 'compartment_eigenvector' else f'{measure} track'
+    return ('own', f'its own {what}') if of == label else ('baseline', f'the {what} of {of}')
 
 
 FILES = ('strength', 'classes', 'saddle', 'strength_by_distance', 'by_chrom', 'parts')
@@ -72,7 +67,8 @@ def main():
     clr = cooler.Cooler(job['inputs']['map'])
     track = pd.read_csv(job['inputs']['track'], sep='\t')
     tables, facts, notes = saddle_tables(clr, track, p, job['references'].get('arms'))
-    facts['grouping'], facts['grouping_from'] = grouping_of(job['inputs']['track'], track, job.get('label'))
+    facts['grouping'], facts['grouping_from'] = grouping_of((job.get('sources') or {}).get('track'), track,
+                                                            job.get('label'))
     paths = {}
     for name in FILES:
         paths[name] = out / f'{name}.tsv'
