@@ -60,7 +60,7 @@ from _boundary import (COORDS, calls, chrom_sizes, circular_shift, classify, con
                        start_within)
 from _boundary_calls import caller_of, check_window, entries, on_grid, read_calls
 from _hic import Timer, read_job, write_result
-from _stats import share_columns
+from _stats import block_interval, share_columns
 
 INSULATION = 'insulation'
 
@@ -105,7 +105,8 @@ def consensus_sets(by_sample, members, need, size, tol, conds, placed):
 def setting_row(caller, a, b, sets, support, any_call, tol, draws=1000, seed=0):
     """The counts of one pair of conditions under one setting (rows of by_replicates.tsv and by_radius.tsv), with a
     chromosome-block interval of each difference: chromosomes drawn with replacement, the per-chromosome differences
-    summed (boundaries of one chromosome are not independent units, as in the main reading's test)."""
+    summed (boundaries of one chromosome are not independent units, as in the main reading's test; _stats.block_interval,
+    none under three chromosomes)."""
     A, B = sets[a], sets[b]
     hit_a, only_a, _, _, none_a = classify(A, B, support[b], tol, any_call[b])
     hit_b, only_b, _, _, none_b = classify(B, A, support[a], tol, any_call[a])
@@ -116,21 +117,21 @@ def setting_row(caller, a, b, sets, support, any_call, tol, draws=1000, seed=0):
                only_none_A_minus_only_none_B=none_a - none_b,
                share_A_lacking_consensus_in_B=only_a / (hit_a + only_a) if hit_a + only_a else np.nan,
                share_A_lacking_any_call_in_B=none_a / (hit_a + only_a) if hit_a + only_a else np.nan)
-    per = {}
+    per = {}            # chromosome: the [only, none] differences on it, and its boundaries (any one makes it a block)
     for sign, S, T, src, dst in ((1, A, B, a, b), (-1, B, A, b, a)):
         only = (match_counts(S, T, tol) == 0) & (match_counts(S, support[dst], 0) > 0)
         none = only & (match_counts(S, any_call[dst], tol) == 0)
         for chrom, o, n in zip(S.chrom.astype(str), only, none):
-            d = per.setdefault(chrom, [0, 0])
+            d = per.setdefault(chrom, [0, 0, 0])
             d[0] += sign * int(o)
             d[1] += sign * int(n)
+            d[2] += 1
     if per:
-        diffs = np.array(list(per.values()), dtype=float)
-        rng = np.random.default_rng(seed)
-        boot = diffs[rng.integers(0, len(diffs), size=(draws, len(diffs)))].sum(axis=1)
+        sums = np.array(list(per.values()), dtype=float)
         for k, col in enumerate(('only_A_minus_only_B', 'only_none_A_minus_only_none_B')):
-            row[f'{col}_block_low'], row[f'{col}_block_high'] = np.percentile(boot[:, k], [2.5, 97.5])
-        row['n_chroms'] = len(diffs)
+            got = block_interval(sums, lambda t, k=k: t[:, k], draws=draws, seed=seed)
+            row[f'{col}_block_low'], row[f'{col}_block_high'] = (np.nan if got[e] is None else got[e] for e in ('low', 'high'))
+        row['n_chroms'] = len(sums)
     return row
 
 
