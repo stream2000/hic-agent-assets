@@ -28,7 +28,6 @@ under each).
 ### TADs and their boundaries
 
 - [`boundary_comparison`](queries/boundary_comparison.yaml) (query): TAD boundaries compared between conditions (shared and specific, change classes, insulation at fixed boundaries, domain contrast)
-- [`adjacent_domain_contacts`](measures/adjacent_domain_contacts.yaml): O/E contact between adjacent domains
 - [`arrowhead_domains`](measures/arrowhead_domains.yaml): Contact domains called by Juicer Arrowhead on a sample's .hic, and which are loop domains
 - [`boundary_clustering`](measures/boundary_clustering.yaml): Insulation change at fixed boundaries with CustardPy's labels and Ward clusters (custardpy_clustering_boundary)
 - [`boundary_consensus_retention`](measures/boundary_consensus_retention.yaml): Shared and condition-specific consensus boundaries
@@ -36,17 +35,15 @@ under each).
 - [`boundary_insulation_change`](measures/boundary_insulation_change.yaml): Insulation depth at fixed boundaries, per sample
 - [`boundary_per_boundary_change`](measures/boundary_per_boundary_change.yaml): Per-boundary insulation change with the design's test
 - [`boundary_retention`](measures/boundary_retention.yaml): Retention of one sample's boundaries in another
-- [`dihmm_domains`](measures/dihmm_domains.yaml): Dixon DI-HMM domains and boundaries
-- [`directionality_index`](measures/directionality_index.yaml): Dixon directionality index per bin
+- [`dihmm_domains`](measures/dihmm_domains.yaml): Dixon DI-HMM domains and boundaries, and its directionality index track
 - [`domain_rescaled_pileup`](measures/domain_rescaled_pileup.yaml): Aggregate rescaled map of a set of domains (observed/expected)
-- [`domain_score`](measures/domain_score.yaml): Share of a domain's cis contacts that stay inside it
-- [`domain_strength`](measures/domain_strength.yaml): Mean O/E contact inside fixed domains
+- [`domain_strength`](measures/domain_strength.yaml): Contact inside fixed domains against contact between adjacent domains at the same distance
 - [`feature_association`](measures/feature_association.yaml): Correlation of two per-object quantities across the same objects (Spearman, Pearson, strata, partial)
 - [`genes_near_boundaries`](measures/genes_near_boundaries.yaml): Share of test genes (DEGs) near a boundary set by distance, against random background boundaries (CustardPy DEG_boundary_analysis)
 - [`insulation_profile`](measures/insulation_profile.yaml): Mean insulation score around a set of positions (1D track profile)
 - [`insulation_track`](measures/insulation_track.yaml): Insulation score track and boundary calls (cooltools insulation)
 - [`insulation_track_correlation`](measures/insulation_track_correlation.yaml): Correlation of insulation tracks between samples
-- [`insulation_variance`](measures/insulation_variance.yaml): Variance of the insulation score track
+- [`insulation_variance`](measures/insulation_variance.yaml): Spread of the insulation score track (interquartile range after slow variation is taken out)
 - [`multiscale_insulation`](measures/multiscale_insulation.yaml): CustardPy insulation score at 100 kb to 1 Mb, its boundaries and domains (lab pipeline)
 - [`object_change`](measures/object_change.yaml): Per-object change between conditions (per loop, per domain or TAD, per region pair, per bin or gene), with the share that falls or rises and an edgeR count test per object
 - [`reference_boundaries`](measures/reference_boundaries.yaml): Fixed boundaries and domains of one condition's pooled map

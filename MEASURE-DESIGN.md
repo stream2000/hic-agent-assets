@@ -118,15 +118,16 @@ is a review rule and has no check.
 resolution, depth matching, normalization, window. If the agent passes in an input made with another setting, the
 runtime makes it again at the measure's own setting.
 
-**Example.** `insulation_track` defaults to a 200 kb window, a sub-domain scale. The boundary comparison measures read
-domain-scale boundaries at 500 kb (Crane et al. 2015). They declare that they own the window of the tracks they read:
+**Example.** The boundary comparison measures read domain-scale boundaries at a 500 kb window (Crane et al. 2015), and
+`boundary_insulation_change` reads sub-domain insulation at `window_beside` (200 kb) beside it. They declare that they
+own the window of the tracks they read:
 
 ```yaml
-inputs_at: {tracks: {window: {param: window, grid: resolution}}}   # tracks given at another window are made again at this measure's window on their bin grid
+inputs_at: {tracks: {window: {param: window, beside: window_beside}}}   # tracks given at another window are made again at this measure's window; tracks_beside: the same at window_beside
 ```
 
-If the agent passes 200 kb tracks, hicrun reruns `insulation_track` at 500 kb, rounded to the bin grid, as ordinary
-jobs of that measure. The jobs are cached and shared, and the call result says what was made again. Resolution works
+If the agent passes 200 kb tracks, hicrun reruns `insulation_track` at 500 kb as ordinary jobs of that measure (the
+track recipe puts the window on its bin grid). The jobs are cached and shared, and the call result says what was made again. Resolution works
 the same way through `finest`, `coarsest` or `nearest: {target: ...}`, and the card says what the default resolved to.
 Depth is owned through `depth_sensitive` (section 3.8).
 
@@ -299,10 +300,11 @@ depth_sensitive:
 
 When the compared maps differ in depth, hicrun reruns the measure on maps drawn to the lowest cis contacts. It then
 puts `<column>_equal_depth` beside each summary column, and the equal-depth value becomes the main reading. The
-measure's held-out check was once its `robust` line; it is now a pair of beside readings:
+measure's held-out check was once its `robust` line; it is now a table (`heldout.tsv`: each condition's specific
+calls read on maps that did not select them), and the stricter counts stand beside the main one:
 
 ```yaml
-- {column: only_A_heldout_minus_B_vs_matched, table: pairs, answers: 'held-out check: an A-only call read on an A replicate that did not select it, against matched calls; a call one map makes by noise reads no deeper there (heldout.tsv per replicate)'}
+- {column: only_lost_A_minus_only_lost_B, table: pairs, where: {caller: insulation}, answers: 'the same difference counting as specific only the boundaries where the other condition''s dip is under the low cut of split_at (1/3) of the own (lost there, not only uncalled)'}
 ```
 
 **Goal served.** Correctness and reproducibility. The agent does not have to remember to match depth or to hold data
@@ -619,7 +621,7 @@ the measure's own definition, with its source; this section says why the set rea
   reading. `site_pair_contacts` with `site_sets_combine: each` reads every site set on its own (`by_site_set` tables,
   the sets side by side in the first Result rows); `genes_near_boundaries` with `boundary_sets` reads several test
   sets with the same genes and seed. A measure that tests several sets in one call adjusts them together:
-  `genes_near_boundaries` gives each p adjusted across the sets at each distance (Holm), so reading more sets does not
+  `genes_near_boundaries` gives each p adjusted across the sets at each gene point and distance (Holm), so reading more sets does not
   buy a smaller p.
 - A rule that tightens with the design answers another question at two samples than at fourteen: a class counted only
   where every sample agrees passes few bins with many samples, so a small share there is no absence of change. Such a

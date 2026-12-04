@@ -111,7 +111,7 @@ depth_sensitive:                  # optional: the numbers follow sequencing dept
 p_counts: {<p or q column>: <what it counts: units, bins, genes, regions, circular shifts>}   # when not units
 depth_line: false                 # optional: no Depth line (map_depth, map_draw themselves)
 balanced_trans: [<parameter condition>, ...]   # optional: true, or the calls (one condition holding is enough) that read trans contacts with the map's balancing weights
-inputs_at: {<input>: {<input param>: <own param>}}   # optional: the measure owns that setting of a given result; {param: <own>, grid: resolution} rounds to the input's bin grid; beside: <own param> also makes it at that value
+inputs_at: {<input>: {<input param>: <own param>}}   # optional: the measure owns that setting of a given result; beside: <own param> also makes it at that value
 sources: [<papers and tools>]
 reference: <optional: the standard tool and version this measure was compared with, for example `compared with a direct run of cooltools 0.7.0 (image custardpy-3.6.1)`>
 methods: [<method note>]          # optional: the cross-cutting decisions (methods/) this measure applies
