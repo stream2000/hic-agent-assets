@@ -588,9 +588,11 @@ def main():
                              f'{", ".join(across)} (one unit each; placed in one {field} it would follow the order of '
                              f'the rows, in both it would count a technical repeat as a unit)'} if across else {})
         unpaired_primary = paired_primary = None
-        design = pair_design(within_one, unit_of, ref_u, cond_u)
-        if design['kind'] == 'mixed' and not crossing:
-            rows.append(partial_row(contrast, design, ref_u, cond_u, kind, p, strata))
+        # the pairs within one stratum as blocks, every other unit (a pair across strata included) free within its
+        # stratum; the units across strata stay out as in every stratified test
+        design = pair_design(within_one, unit_of, ref_t, cond_t)
+        if design['kind'] == 'mixed':
+            rows.append(partial_row(contrast, design, ref_t, cond_t, kind, p, strata))
             paired_primary = len(rows) - 1
         if len(strata) >= 2:
             groups = {s: (ref_t.loc[ref_t.stratum == s, 'value'].to_numpy(float),
@@ -664,8 +666,8 @@ def main():
             row = pair_row(contrast, within_one, by_sample, unit_of, kind, design,
                            scope_tail=f' within one {field}')
             rows.append(row)
-            if row.get('p') is not None and design['kind'] != 'none':
-                paired_primary = len(rows) - 1
+            if row.get('p') is not None and design['kind'] == 'paired':
+                paired_primary = len(rows) - 1   # every unit in a pair within one stratum
         if pairs:
             extra = ({'design': 'all_pairs',
                       'differs_by': f'pairs with their two libraries in different {field} values (the pairs within one {field} only, or every pair)'}
