@@ -12,8 +12,8 @@
    "role": "main",
    "rows": [
     [
-     "pool=equal_depth,set=union",
-     4.0
+     "caller=cooltools dots",
+     3.0
     ]
    ]
   },
@@ -28,8 +28,24 @@
    "role": "beside",
    "rows": [
     [
-     "pool=equal_depth,set=union",
-     325000.0
+     "caller=cooltools dots",
+     300000.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "loop_length_q90_bp",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "caller=cooltools dots",
+     340000.0
     ]
    ]
   }

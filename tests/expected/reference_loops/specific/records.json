@@ -12,7 +12,7 @@
    "role": "main",
    "rows": [
     [
-     "pool=none,reference=WT,set=specific",
+     "reference=WT,set=specific",
      1.0
     ]
    ]
@@ -28,7 +28,7 @@
    "role": "beside",
    "rows": [
     [
-     "pool=none,reference=WT,set=specific",
+     "reference=WT,set=specific",
      500000.0
     ]
    ]

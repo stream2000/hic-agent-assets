@@ -7,8 +7,8 @@ Functions:
                     (1 = adjacent sites, 2 = one site between them, ...)
 - `cross_pairs_of`  one site of each of two sets, the same distance rule, the upstream site as anchor 1, each pair
                     once, a site in both sets never paired with itself (coolpup.py's bedpe of the A x B combinations)
-- `count_pairs`     the number of pairs pairs_of (or cross_pairs_of with partners) gives, by motif class when the sites
-                    carry strands, counted on the sorted midpoints by binary search without building the pairs
+- `count_pairs`     the number of pairs pairs_of gives, counted on the sorted midpoints by binary search without
+                    building the pairs
 - `motif_class`     the orientation class of a pair from its two sites' motif strands (Rao 2014; the labels of
                     anchor_motif_orientation): convergent (+ then -), divergent (- then +), tandem_forward
                     (+ +), tandem_reverse (- -)
@@ -82,53 +82,16 @@ def _mids(frame):
     return ((frame.start.to_numpy(np.int64) + frame.end.to_numpy(np.int64)) // 2)
 
 
-def count_pairs(sites, min_distance, max_distance, partners=None):
-    """{'all': n, and with a strand column on the sites (and the partners) each class of ORIENTED and 'no strand'}: the
-    pairs pairs_of(sites, min, max) gives (or cross_pairs_of(sites, partners, min, max)), counted per chromosome on the
-    sorted midpoints by binary search, without building the pairs. Cross pairs: every site of `sites` against every
-    partner whose midpoint is min..max away, the upstream one first, less a site paired with itself and less the second
-    copy of a pair of two sites present in both sets (the rows cross_pairs_of drops as duplicates)."""
-    if partners is not None:
-        return _count_cross(sites, partners, min_distance, max_distance)
-    oriented = 'strand' in sites.columns
-    out = dict.fromkeys(('all',) + (ORIENTED if oriented else ()), 0)
+def count_pairs(sites, min_distance, max_distance):
+    """The number of pairs pairs_of(sites, min, max) gives, counted per chromosome on the sorted midpoints by binary
+    search, without building the pairs."""
+    total = 0
     for _, g in sites.groupby('chrom', sort=False):
-        order = np.lexsort((g.end.to_numpy(), g.start.to_numpy(), _mids(g)))
-        mids = _mids(g)[order]
+        mids = np.sort(_mids(g))
         idx = np.arange(len(mids))
         lo = np.maximum(np.searchsorted(mids, mids + min_distance, side='left'), idx + 1)
-        hi = np.maximum(np.searchsorted(mids, mids + max_distance, side='right'), lo)
-        out['all'] += int((hi - lo).sum())
-        if oriented:
-            s = g.strand.astype(str).to_numpy()[order]
-            for cls, (a, b) in zip(ORIENTED, (('+', '-'), ('-', '+'), ('+', '+'), ('-', '-'))):
-                upto = np.concatenate([[0], np.cumsum(s == b)])           # downstream sites on strand b before k
-                out[cls] += int((upto[hi] - upto[lo])[s == a].sum())
-    if oriented:
-        out['no strand'] = out['all'] - sum(out[c] for c in ORIENTED)
-    return out
-
-
-def _count_cross(sites, partners, min_distance, max_distance):
-    total = 0
-    for chrom, a in sites.groupby('chrom', sort=False):
-        b = partners.loc[partners.chrom == chrom]
-        if not len(b):
-            continue
-        am, bm = _mids(a), np.sort(_mids(b))
-        lo, hi = np.searchsorted(bm, am + min_distance, side='left'), np.searchsorted(bm, am + max_distance, side='right')
-        n = (hi - lo).sum()
-        lo, hi = np.searchsorted(bm, am - max_distance, side='left'), np.searchsorted(bm, am - min_distance, side='right')
-        n += (hi - lo).sum()
-        if min_distance == 0:      # d = 0 counted on both sides
-            n -= (np.searchsorted(bm, am, side='right') - np.searchsorted(bm, am, side='left')).sum()
-        both = a.merge(b[['chrom', 'start', 'end']].drop_duplicates(), on=['chrom', 'start', 'end'])
-        if min_distance == 0:      # a site in both sets with itself
-            n -= len(both)
-        # two sites both in both sets give one row twice (a x b and b x a), unless their midpoints tie (two rows,
-        # the site of `sites` first in each)
-        total += int(n) - count_pairs(both[['chrom', 'start', 'end']], max(min_distance, 1), max_distance)['all']
-    return {'all': total}
+        total += int((np.maximum(np.searchsorted(mids, mids + max_distance, side='right'), lo) - lo).sum())
+    return total
 
 
 def motif_class(strand1, strand2):

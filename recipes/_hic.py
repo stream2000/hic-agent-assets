@@ -1009,29 +1009,25 @@ def balance_copy(clr, nproc, store_name='weight', x0=None, **settings):
 
 
 def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, initialize_from_members=False, chroms=None,
-              equal_groups=False, per_group=False):
+              equal_groups=False, draw_to=None):
     """(cooler URI, facts, notes): the members' raw counts summed (cooler.merge_coolers, one bin table) and balanced again
     into `weight` with the balancing parameters stored on the first member's `weight` column (mad_max, min_nnz, ignore_diags,
     cis_only, tol ...), so the pool is balanced the way its members were. One member: its own map and weights.
     nproc > 1 sends the balancing passes to a process pool (cooler.balance_cooler map=); the chunk sums are reduced in
-    the same order, so the weights do not depend on nproc. Used by compartment_baseline and reference_boundaries.
+    the same order, so the weights do not depend on nproc. Used by compartment_baseline, reference_boundaries and
+    loop_calls pool full_depth / equal_depth.
     Members whose bin tables differ only in chromosomes (one lacks chrM, another has extra contigs) are pooled over the
     chromosomes all of them have at the same length and bin size, limited to `chroms` (a select_chroms spec) when
     given; the notes name the chromosomes left out.
     equal_groups: when the members belong to two or more groups (their `group`), each group's maps are binomially
     thinned (_equal_groups) so every group holds the cis contacts of the group with the fewest: summed raw counts lean
-    to the deeper group. The balancing settings are read on the members as given; facts equal_groups.
-    per_group: one pooled map per group instead of one over all members (reference_loops: each condition's pooled
-    map), returned as {group: (cooler URI, facts, notes)} in the order the groups first appear; `out_path` is then a
-    folder for them. A group of one member is its own map unless it was thinned or cut to the shared chromosomes;
-    with equal_groups the thinning is set over all groups, then each group is pooled from its own thinned members."""
+    to the deeper group. draw_to: every member thinned so the members together hold that many cis contacts (in
+    expectation; loop_calls pool equal_depth: the shallowest condition's), none when they hold no more. The balancing
+    settings are read on the members as given; facts equal_groups."""
     import cooler
     import shutil
-    if per_group:
-        return _pool_per_group(members, Path(out_path), weight, max_iters, nproc, initialize_from_members, chroms,
-                               equal_groups)
     notes = []
-    if len(members) == 1:
+    if len(members) == 1 and draw_to is None:
         return members[0]['path'], {'pooled': False, 'members': [members[0]['label']],
                                     'note': 'one member: its own map and weights'}, notes
     settings, thinned, stages = None, None, []
@@ -1039,10 +1035,12 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
         inputs = [(m, cooler.Cooler(m['path'])) for m in members]
         inputs, stage = _shared_chromosomes(inputs, chroms, out_path, notes)
         stages.append(stage)
-        if equal_groups and len({m.get('group') for m in members}) > 1:
+        if draw_to is not None or (equal_groups and len({m.get('group') for m in members}) > 1):
             stages.append(Path(tempfile.mkdtemp(prefix='equal-', dir=Path(out_path).parent)))
             settings = {m['label']: weight_attrs(clr, weight) for m, clr in inputs}
-            inputs, thinned = _equal_groups(inputs, chroms, stages[-1])
+            if draw_to is not None:
+                inputs = [(dict(m, group='members'), clr) for m, clr in inputs]
+            inputs, thinned = _equal_groups(inputs, chroms, stages[-1], draw_to)
         uri, facts, notes = _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes,
                                   settings)
         if thinned:
@@ -1054,49 +1052,12 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
                 shutil.rmtree(stage, ignore_errors=True)
 
 
-
-def _pool_per_group(members, folder, weight, max_iters, nproc, initialize_from_members, chroms, equal_groups):
-    """pool_maps(per_group=True): {group: (uri, facts, notes)}."""
-    import cooler
-    import shutil
-    folder.mkdir(parents=True, exist_ok=True)
-    groups = list(dict.fromkeys(str(m.get('group')) for m in members))
-    stages, out, notes = [], {}, []
-    try:
-        inputs = [(m, cooler.Cooler(m['path'])) for m in members]
-        inputs, stage = _shared_chromosomes(inputs, chroms, folder / 'pooled.cool', notes)
-        stages.append(stage)
-        settings, thinned = None, None
-        if equal_groups and len(groups) > 1:
-            stages.append(Path(tempfile.mkdtemp(prefix='equal-', dir=folder)))
-            settings = {m['label']: weight_attrs(clr, weight) for m, clr in inputs}
-            inputs, thinned = _equal_groups(inputs, chroms, stages[-1])
-        for k, group in enumerate(groups):
-            mine = [(m, clr) for m, clr in inputs if str(m.get('group')) == group]
-            own = [m for m in members if str(m.get('group')) == group]
-            drawn = bool(thinned) and thinned['groups'][group]['thinning'] < 1
-            if len(mine) == 1 and not drawn and stage is None:
-                uri, facts, said = own[0]['path'], {'pooled': False, 'members': [own[0]['label']],
-                                                    'note': 'one member: its own map and weights'}, list(notes)
-            else:
-                uri, facts, said = _pool(own, mine, folder / f'{k}.cool', weight, max_iters, nproc,
-                                         initialize_from_members, list(notes), settings)
-            if thinned:
-                facts['equal_groups'] = thinned
-            out[group] = (uri, facts, said)
-        return out
-    finally:
-        for stage in stages:
-            if stage:
-                shutil.rmtree(stage, ignore_errors=True)
-
-
 EQUAL_SEED = 0
 
 
-def _equal_groups(inputs, chroms, stage):
-    """(inputs, facts): every map of a group with more cis contacts on the chosen shared chromosomes
-    binomially thinned by low / its group's cis contacts (_maps.draw_genome: cooltools sample, exact=False, the whole
+def _equal_groups(inputs, chroms, stage, low=None):
+    """(inputs, facts): every map of a group with more cis contacts on the chosen shared chromosomes than `low` (default:
+    the fewest of any group) binomially thinned by low / its group's cis contacts (_maps.draw_genome: cooltools sample, exact=False, the whole
     map; seed EQUAL_SEED + the member's index), so each group holds the same cis contacts in expectation. Thinning keeps
     integer counts, which the row-block merge and its total check need (counts scaled by a factor would not). facts:
     each group's cis contacts and share before thinning and its thinning ratio, each member's contacts after."""
@@ -1110,8 +1071,8 @@ def _equal_groups(inputs, chroms, stage):
     for m, _ in inputs:
         groups.setdefault(str(m.get('group')), []).append(m['label'])
     total = {g: sum(cis[x] for x in labels) for g, labels in groups.items()}
-    low = min(total.values())
-    ratio = {g: low / v if v else 1.0 for g, v in total.items()}
+    low = min(total.values()) if low is None else low
+    ratio = {g: min(1.0, low / v) if v else 1.0 for g, v in total.items()}
     out, after = [], {}
     for i, (m, clr) in enumerate(inputs):
         r = ratio[str(m.get('group'))]

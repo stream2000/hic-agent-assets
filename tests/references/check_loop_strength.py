@@ -250,12 +250,14 @@ res, s, gates = gate('unknown_direction', loops.assign(selected_on='unknown;A;B:
 assert gates[GATE]['n'] == 2 and res['facts']['choices']['selected_on']['chosen'] == {'unknown': len(loops)}, gates
 
 # reference_loops writes, loop_strength reads: the union of each map's calls, each selected on its own calls alike
+# (each table with its map's label in selected_on, as hicrun hands a loop_calls table on)
 calls = {'A': loops[loops.chrom1 == 'chr1'].iloc[:5], 'B': loops.iloc[3:]}
 for label, t in calls.items():
-    t.to_csv(root / f'calls_{label}.bedpe', sep='\t', index=False)
+    t.drop(columns='selected_on', errors='ignore').assign(selected_on=label).to_csv(root / f'calls_{label}.bedpe',
+                                                                                 sep='\t', index=False)
 union = job(root / 'union', 'reference_loops.py', {'calls': [{'label': k, 'path': str(root / f'calls_{k}.bedpe'),
                                                               'group': k.lower()} for k in calls]},
-            parameters('reference_loops', pool='none'))
+            parameters('reference_loops'))
 res = job(root / 'chained', 'loop_strength.py', {'maps': maps, 'loops': union['tables']['loops']}, p, nproc=1)
 s = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
 assert counts(s, 'A') == (5, 0, 5, 0) and counts(s, 'B') == (8, 0, 8, 0), s

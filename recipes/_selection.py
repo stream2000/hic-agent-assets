@@ -4,7 +4,7 @@ An object table's selected_on column (reference_loops, loop_calls' sample table 
 object the labels of the maps it was selected on (called, classed or ranked by a change; replicate level), ;-joined:
 a label selected low (the side a class was chosen below) carries :low; a half of a map is <label>:half1 or :half2,
 with the split it is a half of after @ (map_halves: <label>:half1@<split>); a map binomially drawn before the
-selection carries the share drawn after ~ (<label>~0.136897: reference_loops pool equal_depth);
+selection carries the share drawn after ~ (<label>~0.136897: loop_calls pool equal_depth);
 unknown is a token like the others (a selection not declared upstream), kept beside the known ones
 (unknown;stim;vehicle:low). An empty value: selected on none of these maps (an independent set). An object table with
 no selected_on column, or an object missing from the tables, is unknown. A reading on maps the objects were selected on

@@ -40,7 +40,7 @@ def main():
     sets = [(label, group, read_calls(path)) for label, group, path in loop_inputs(job['inputs']['calls'])]
     widths = sorted({int(w) for f in [fixed] + [f for _, _, f in sets]
                      for w in pd.concat([f.end1 - f.start1, f.end2 - f.start2]).unique()})
-    tol = match_options(None if p.get('match_tolerance_bp') in (None, 'auto') else p['match_tolerance_bp'])
+    tol = match_options(p.get('match_tolerance_bp'))
     k = int(p['length_classes'])
     fixed_len = loop_length(fixed)
     edges = np.quantile(fixed_len, np.linspace(0, 1, k + 1))

@@ -851,9 +851,9 @@ def resolution_mix(frame):
 
 
 def match_options(tolerance_bp=None):
-    """The matching rule: None (default) = the sum of the two anchor widths, each anchor on its own (loop_pairs); a
-    number = that tolerance in bp at all four ends."""
-    return None if tolerance_bp is None else int(tolerance_bp)
+    """The matching rule of match_tolerance_bp: None or 'auto' (default) = the sum of the two anchor widths, each anchor
+    on its own (loop_pairs); a number = that tolerance in bp at all four ends."""
+    return None if tolerance_bp in (None, 'auto') else int(tolerance_bp)
 
 
 def match_text(tolerance_bp):
@@ -972,14 +972,10 @@ def read_calls(path):
 
 
 # ------------------------------------------------------------------------------------- calling one map
-# loop_calls calls each sample's map, reference_loops each condition's pooled map, with the same function.
+# loop_calls calls each sample's map, or each condition's pooled map (pool full_depth / equal_depth), with it.
 
-# reference_loops calls a pooled map with loop_calls' defaults (its own page sets only caller and resolution); the
-# pooled cooler goes through Juicer pre with SCALE, the route calibrated against the lab's .hic calls (3,840 shared of
-# 3,843 and 3,850 on one 1.67e8 cis library)
-CALL_DEFAULTS = {'hiccups_resolutions': [5000, 10000, 25000], 'normalization': 'SCALE', 'chroms': 'all',
-                 'weight': 'weight', 'view': 'chrom', 'lambda_bin_fdr': 0.1, 'max_loci_separation': 10_000_000,
-                 'clustering_radius': 20_000, 'n_lambda_bins': 40, 'max_nans_tolerated': 1}
+# cooltools 0.7.0 dots builds its default kernels for 4-28 kb bins only (api.dotfinder.recommend_kernels)
+DOTS_BINS = (4_000, 28_000)
 
 DOTS_COLUMNS = ['count', 'la_exp.donut.value', 'la_exp.vertical.value', 'la_exp.horizontal.value',
                 'la_exp.lowleft.value', 'la_exp.donut.qval', 'la_exp.vertical.qval', 'la_exp.horizontal.qval',
@@ -1011,6 +1007,7 @@ def _hiccups_route(job, p, uri, clr, chroms, work, log, hic=None):
         notes.append('equal-depth branch: called on the drawn cooler (Juicer pre route), not on the full-depth .hic')
         facts['hic_file_ignored'] = 'equal-depth draw'
         hic = None
+        check_layer(p, clr.binsize)
     norm = p['normalization']
     if hic:
         have = hic_normalizations(hic, res[0])
@@ -1027,10 +1024,7 @@ def _hiccups_route(job, p, uri, clr, chroms, work, log, hic=None):
         rows, gaps, more, command = _hiccups.call(hic, tmp / 'hiccups', tmp, res, norm, wanted, threads, log, gpu=gpu)
         facts.update(input='the sample\'s own .hic', hic=str(hic), normalization=norm, command=command)
     else:
-        if clr.binsize != res[0]:
-            raise ValueError(f'HiCCUPS on a cooler reads the raw counts of the {res[0]} bp layer (the finest of '
-                             f'hiccups_resolutions); the map is at {clr.binsize} bp: give resolution={res[0]}')
-        norm = 'KR' if norm == 'auto' else norm
+        norm = 'SCALE' if norm == 'auto' else norm     # the route calibrated against the lab's .hic calls
         hic_path, plan, gaps, more = _hiccups.prepare_cooler(uri, tmp, res, norm, log)
         wanted = chroms if p['chroms'] not in (None, 'all') else []
         rows, gaps2, more2, command = _hiccups.call(hic_path, tmp / 'hiccups', tmp, res, norm, wanted, threads, log,
@@ -1059,8 +1053,28 @@ def _hiccups_route(job, p, uri, clr, chroms, work, log, hic=None):
     return loops, facts, notes
 
 
+def check_layer(p, binsize, hic=None):
+    """Refuse a layer the caller cannot call, before a map is pooled or an expected computed."""
+    if p['caller'] not in ('dots', 'hiccups'):
+        raise ValueError(f"caller is 'hiccups' or 'dots', got {p['caller']!r}")
+    ways = ('give a loop list instead (reference_loops calls={name: BEDPE}, loop_strength loops=: a registered or '
+            "published list)")
+    if p['caller'] == 'dots' and not DOTS_BINS[0] <= int(binsize) <= DOTS_BINS[1]:
+        raise ValueError(f'caller dots calls maps of {DOTS_BINS[0] // 1000}-{DOTS_BINS[1] // 1000} kb bins (cooltools '
+                         f'0.7.0 builds its kernels for those only); the map is at {binsize} bp. Give resolution= a '
+                         f'layer of {DOTS_BINS[0] // 1000}-{DOTS_BINS[1] // 1000} kb when the samples have one, '
+                         'caller=hiccups with resolution=5000 when they have 5 kb, or ' + ways)
+    if p['caller'] == 'hiccups' and not hic and int(binsize) != min(int(r) for r in p['hiccups_resolutions']):
+        res = min(int(r) for r in p['hiccups_resolutions'])
+        raise ValueError(f'caller hiccups on a cooler reads the raw counts of the {res} bp layer (the finest of '
+                         f'hiccups_resolutions; Juicer pre makes the coarser ones from it); the map is at {binsize} bp: '
+                         f'give resolution={res}, or caller=dots, or ' + ways)
+
+
 def _dots_route(job, p, clr, chroms):
     import cooltools
+    # one bin at least: at 25 kb the 20 kb default joins no neighbouring pixel (11 % more calls on one 25 kb map)
+    radius = max(int(p['clustering_radius']), int(clr.binsize))
     view = view_of(clr, chroms, _hic.arms_view(clr, job['references'].get('arms'), chroms, 'arms')
                    if p['view'] == 'arms' else None)
     expected = cis_expected(clr, view, p['weight'], nproc=int(job.get('nproc', 1)))
@@ -1068,7 +1082,7 @@ def _dots_route(job, p, clr, chroms):
     raw = cooltools.dots(clr, expected=expected_a, expected_value_col='balanced.avg', clr_weight_name=p['weight'],
                          view_df=view_a, max_loci_separation=int(p['max_loci_separation']),
                          max_nans_tolerated=int(p['max_nans_tolerated']), n_lambda_bins=int(p['n_lambda_bins']),
-                         lambda_bin_fdr=float(p['lambda_bin_fdr']), clustering_radius=int(p['clustering_radius']),
+                         lambda_bin_fdr=float(p['lambda_bin_fdr']), clustering_radius=radius,
                          nproc=int(job.get('nproc', 1)))
     raw = raw.loc[raw.chrom1.eq(raw.chrom2) & raw.chrom1.isin(chroms)].reset_index(drop=True)
     keep = [c for c in DOTS_COLUMNS if c in raw.columns and c != 'region']
@@ -1076,8 +1090,8 @@ def _dots_route(job, p, clr, chroms):
     facts = {'caller': 'cooltools dots', 'tool': f'cooltools {cooltools.__version__} dots', 'resolution': int(clr.binsize),
              'view': p['view'], 'weight': p['weight'],
              'expected': 'cooltools expected_cis per region, unsmoothed balanced.avg, masked below the weight\'s ignore_diags',
-             'dots_parameters': {k: p[k] for k in ('lambda_bin_fdr', 'max_loci_separation', 'clustering_radius',
-                                                   'n_lambda_bins', 'max_nans_tolerated')}}
+             'dots_parameters': {**{k: p[k] for k in ('lambda_bin_fdr', 'max_loci_separation', 'n_lambda_bins',
+                                                      'max_nans_tolerated')}, 'clustering_radius': radius}}
     return loops, facts, []
 
 
@@ -1086,17 +1100,15 @@ def call_map(job, p, uri, chroms, work, log, hic=None):
     5/10/25 kb, _hiccups: on `hic`, the map's own .hic with its stored vector, else on the cooler `uri` through Juicer
     pre; on the GPU when the job has a CUDA device) or 'dots' (cooltools 0.7.0 dots at the cooler's resolution on its
     own unsmoothed per-chromosome expected). `work`: a folder of its own for the caller's files. The loops are the cis
-    calls under the map's chromosome names, identical coordinates once. loop_calls calls each sample's map with it,
-    reference_loops each condition's pooled map."""
+    calls under the map's chromosome names, identical coordinates once."""
     work = Path(work)
     work.mkdir(parents=True, exist_ok=True)
     clr = cooler.Cooler(uri)
+    check_layer(p, clr.binsize, hic)
     if p['caller'] == 'hiccups':
         loops, facts, notes = _hiccups_route(job, p, uri, clr, chroms, work, log, hic)
-    elif p['caller'] == 'dots':
-        loops, facts, notes = _dots_route(job, p, clr, chroms)
     else:
-        raise ValueError(f"caller is 'hiccups' or 'dots', got {p['caller']!r}")
+        loops, facts, notes = _dots_route(job, p, clr, chroms)
     loops = loops.loc[loops.chrom1.astype(str).eq(loops.chrom2.astype(str))].reset_index(drop=True)
     loops, n_unknown, _ = spelled(loops, clr)     # the .hic may spell chromosomes '1' where the map has 'chr1'
     if n_unknown:

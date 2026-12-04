@@ -20,19 +20,18 @@
    "value": "auto"
   }
  },
- "made_from": "the union of the calls of 3 maps",
+ "made_from": "the union of 3 call lists (S1, S2, S3)",
  "match": {
   "rule": "sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: 10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb)",
   "tolerance_bp": null
  },
  "n_sets_given": 3,
- "pool": "none",
- "seconds": 0.03,
+ "seconds": 0.1,
  "set": "union",
  "set_lines": {
-  "S1": "3 loops given, 0 of the set's loops in it alone",
-  "S2": "3 loops given, 1 of the set's loops in it alone",
-  "S3": "3 loops given, 0 of the set's loops in it alone"
+  "S1": "3 calls (S1; selected on unknown), 0 of the set's 4 loops matched by its calls alone",
+  "S2": "3 calls (S2; selected on unknown), 0 of the set's 4 loops matched by its calls alone",
+  "S3": "3 calls (S3; selected on unknown), 0 of the set's 4 loops matched by its calls alone"
  },
  "united": "seed rule: the finest loop first (smallest sum of anchor widths, then the one more sets called, then by coordinate) takes the not yet taken loops matching it; the seed's coordinates written"
 }

@@ -14,7 +14,8 @@ positions are coolpup.py 1.1.0's draws, _loops.shifted_controls); coolpup.py 1.1
 shifted controls (the reading the call printed before, pooled pixel by pixel) is printed beside it, not asserted.
 With main_set the named set holds the tables and only the shared one is read beside it, whatever order the sets are
 given in; the default (shared) reads the shared sites alone and its note gives each set's pairs, counted against a
-count made here over every two sites. Motif class (motif_class auto): with genome the convergent pairs, those of the
+count made here over every two sites, after min_sites_per_bin clusters them (four sites in two bins 20 kb apart: one
+pair), none with partners; a set without a reading on some map gives no order of the maps across the sets. Motif class (motif_class auto): with genome the convergent pairs, those of the
 motifs planted here (upstream +, downstream -; a site without a motif in no class); without strands every pair, as
 motif_class all; with strands and no convergent pair an empty result with the pairs in range and of each class; with
 partners every pair. A motif site belongs to the site it lies in only: two overlapping sites [100, 140) and
@@ -358,6 +359,23 @@ assert 'by_site_set' not in au['tables'] and au['facts']['site_sets']['combine']
 want = {n: len(pd.read_csv(alone[n]['tables']['pairs'], sep='\t')) for n in ('one', 'half')}
 assert au['facts']['site_sets']['pairs_by_set'] == want, (au['facts']['site_sets'], want)
 assert 'site_sets_combine' not in au['facts'].get('choices', {}), au['facts']['choices']
+# a set's own pairs are counted on its sites clustered as a read clusters them (min_sites_per_bin): two bins of two
+# sites 20 kb apart are one pair, not the four pairs of their sites; with partners the cross pairs are not counted
+from site_pairs import set_pairs, sets_reading                       # noqa: E402
+(root / 'four.bed').write_text('chr1\t100\t120\nchr1\t200\t220\nchr1\t20100\t20120\nchr1\t20200\t20220\n')
+q = parameters('site_pair_contacts', **dict(base, min_sites_per_bin=2))
+src = cooler.Cooler(maps[0]['path'])
+assert set_pairs({'four': str(root / 'four.bed')}, None, src, ['chr1'], q, 10_000, 30_000)[0] == {'four': 1}
+assert set_pairs({'four': str(root / 'four.bed')}, None, src, ['chr1'], dict(q, min_sites_per_bin=1), 10_000,
+                 30_000)[0] == {'four': 4}
+crossed = set_pairs({'four': str(root / 'four.bed')}, 'partners.bed', src, ['chr1'], q, 10_000, 30_000)
+assert crossed[0] is None and 'counted when read' in crossed[1], crossed
+# a set without a reading on some map: the maps' order across the sets is not given
+rows = pd.DataFrame([dict(site_set=k, sample=x, site_bin_share=.2, center_oe=v)
+                     for k, vals in (('A', [1., 2.]), ('B', [np.nan, np.nan])) for x, v in zip('XY', vals)])
+line = sets_reading(rows, ['A', 'B'], False, 'B')
+assert 'order cannot be compared across the sets (B without a reading on every map)' in line, line
+assert 'one order' not in line and 'not the same' not in line, line
 # with main_set: the named set holds the tables, only the shared one beside it, in either order of the sets
 ms = [job(root / f'main-{i}', 'site_pairs.py', {'maps': maps, 'site_sets': sets},
           parameters('site_pair_contacts', **base, main_set='one'))
@@ -422,12 +440,11 @@ assert (se.n_pairs == 0).all() and se.center_oe_over_shifted_control.isna().all(
 assert oe_['facts']['n_pairs_in_range'] == n_pairs(one) and oe_['facts']['pairs_by_motif_class'] == {'tandem_forward': n_pairs(one)}
 assert oe_['facts']['motif_class'] == 'convergent' and oe_['facts']['n_pairs'] == 0, oe_['facts']
 # partners: two sets paired across are not cut by orientation
-from _sites import count_pairs, cross_pairs_of, motif_strands       # noqa: E402
+from _sites import cross_pairs_of, motif_strands                    # noqa: E402
 pa_ = job(root / 'orient-partners', 'site_pairs.py', {'maps': maps, 'sites': str(root / 'one.bed'), 'partners': str(root / 'half.bed'),
                                                        'genome': str(root / 'genome.2bit')}, parameters('site_pair_contacts', **base))
 assert pa_['facts']['motif_class'] == 'all' and pa_['facts']['motif_class_rule'] == 'partners', pa_['facts']
-assert pa_['facts']['n_pairs_in_range'] == len(cross_pairs_of(one, half, 5_000, 40_000)) == \
-    count_pairs(one, 5_000, 40_000, partners=half)['all']
+assert pa_['facts']['n_pairs_in_range'] == len(cross_pairs_of(one, half, 5_000, 40_000))
 # a motif site belongs to the site it lies in: [100, 140) and [130, 180) overlap, the one motif lies at [150, 169)
 small = ''.join(np.random.default_rng(5).choice(list('ACGT'), 400))
 small = small[:150] + MOTIF + small[150 + len(MOTIF):]

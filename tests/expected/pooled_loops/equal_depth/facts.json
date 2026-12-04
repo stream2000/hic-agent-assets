@@ -1,80 +1,40 @@
 {
- "anchor_widths_bp": [
-  10000
+ "caller": "cooltools dots",
+ "chroms": [
+  "chr17"
  ],
- "calls_per_set": {
-  "KO1": 3,
-  "WT (pooled)": 3
+ "deduplication": "identical BEDPE coordinates count once; nothing else is merged",
+ "dots_parameters": {
+  "clustering_radius": 20000,
+  "lambda_bin_fdr": 0.1,
+  "max_loci_separation": 10000000,
+  "max_nans_tolerated": 1,
+  "n_lambda_bins": 40
  },
- "choices": {
-  "match_tolerance_bp": {
-   "chosen": {
-    "sum of anchor widths (anchors 10,000 bp; tolerance 20,000 bp)": 2
-   },
-   "means": "sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: 10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb); give match_tolerance_bp=<bp> for one tolerance at all four ends",
-   "of": 2,
-   "unit": "loop lists",
-   "value": "auto"
-  }
+ "expected": "cooltools expected_cis per region, unsmoothed balanced.avg, masked below the weight's ignore_diags",
+ "n_called": 3,
+ "n_duplicate_coordinates": 0,
+ "pool": {
+  "cis_contacts": 667280,
+  "cis_contacts_drawn": 234682,
+  "converged": true,
+  "draw_cis": 235186,
+  "draw_share_actual": 0.351699,
+  "draw_share_target": 0.352455,
+  "map": "<root>/out/pooled.cool",
+  "members": [
+   "WT1",
+   "WT2"
+  ],
+  "merge_tool": "hictk",
+  "nonconverged_chromosomes": [],
+  "pooled": true,
+  "seed": 0,
+  "selected_on": "WT1~0.352455;WT2~0.352455"
  },
- "condition_lines": {
-  "KO": "KO1; 235,186 cis contacts, not drawn (the shallowest condition: the others are drawn to its cis contacts); 3 loops called (cooltools dots); 1 of the set's loops called by it alone",
-  "WT": "WT1, WT2 pooled; 667,280 cis contacts, drawn to 0.352455 of them (target; actual 234,682, 0.351699); 3 loops called (cooltools dots); 1 of the set's loops called by it alone"
- },
- "conditions": {
-  "KO": {
-   "call": {
-    "n_called": 3,
-    "n_duplicate_coordinates": 0,
-    "resolution": 10000,
-    "tool": "cooltools 0.7.0 dots"
-   },
-   "caller": "cooltools dots",
-   "cis_contacts": 235186,
-   "cis_contacts_drawn": 235186,
-   "draw_share_actual": 1.0,
-   "draw_share_target": 1.0,
-   "map": "KO1",
-   "members": [
-    "KO1"
-   ],
-   "n_loops": 3,
-   "pooled": false,
-   "set_caller": "KO1"
-  },
-  "WT": {
-   "call": {
-    "n_called": 3,
-    "n_duplicate_coordinates": 0,
-    "resolution": 10000,
-    "tool": "cooltools 0.7.0 dots"
-   },
-   "caller": "cooltools dots",
-   "cis_contacts": 667280,
-   "cis_contacts_drawn": 234682,
-   "converged": true,
-   "draw_share_actual": 0.351699,
-   "draw_share_target": 0.352455,
-   "map": "<root>/out/pooled/0.cool",
-   "members": [
-    "WT1",
-    "WT2"
-   ],
-   "merge_tool": "hictk",
-   "n_loops": 3,
-   "nonconverged_chromosomes": [],
-   "pooled": true,
-   "set_caller": "WT (pooled)"
-  }
- },
- "made_from": "the union of the calls of 2 conditions",
- "match": {
-  "rule": "sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: 10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb)",
-  "tolerance_bp": null
- },
- "n_sets_given": 2,
- "pool": "equal_depth",
- "seconds": 2.89,
- "set": "union",
- "united": "seed rule: the finest loop first (smallest sum of anchor widths, then the one more sets called, then by coordinate) takes the not yet taken loops matching it; the seed's coordinates written"
+ "resolution": 10000,
+ "seconds": 3.27,
+ "tool": "cooltools 0.7.0 dots",
+ "view": "chrom",
+ "weight": "weight"
 }

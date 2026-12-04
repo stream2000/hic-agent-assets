@@ -444,8 +444,10 @@ def sets_reading(by, names, controls, lead):
     per = {s: [float(rows.loc[rows.site_set.astype(str) == n, col].iloc[0]) if (rows.site_set.astype(str) == n).any()
                else np.nan for n in names] for s, rows in by.groupby('sample', sort=False)}
     parts = '; '.join(f'{s} ' + ' / '.join(f'{v:.3f}' for v in vs) for s, vs in per.items())
-    same = _order_same({s: [round(v, 3) for v in vs] for s, vs in per.items()}, len(names))
-    order = ('' if same is None else '; the maps stand in one order at every set' if same
+    empty = [n for j, n in enumerate(names) if any(np.isnan(vs[j]) for vs in per.values())]
+    same = None if empty else _order_same({s: [round(v, 3) for v in vs] for s, vs in per.items()}, len(names))
+    order = (f'; the maps\' order cannot be compared across the sets ({", ".join(empty)} without a reading on every map)'
+             if empty else '' if same is None else '; the maps stand in one order at every set' if same
              else '; the maps\' order is not the same at every set')
     share = by.drop_duplicates('site_set').set_index('site_set').site_bin_share
     held = ', '.join(f'{n} {share[n]:.1%}' for n in names if n in share.index)
@@ -454,16 +456,20 @@ def sets_reading(by, names, controls, lead):
 
 
 def set_pairs(site_sets, partners, clr, chroms, p, min_d, max_d):
-    """({set: pairs}, note) when the sets are read as one (shared, any): each set's own pairs at min..max distance,
-    every orientation (with partners each set's pairs with the partners), counted (_sites.count_pairs) and not read."""
-    pairs = {str(name): count_pairs(load_sites(path, clr, chroms, p, f'site set {name}')[0][['chrom', 'start', 'end']],
-                                    min_d, max_d, partners=partners)['all']
-             for name, path in site_sets.items()}
+    """({set: pairs} or None, note) when the sets are read as one (shared, any): each set's own pairs at min..max
+    distance, every orientation, its sites clustered by min_sites_per_bin as a read clusters them (cluster_sites),
+    counted (_sites.count_pairs) and not read; with partners the cross pairs are counted only when read."""
+    ways = ('site_sets_combine=each reads every set beside the shared one, main_set=<set> that set as the main row with '
+            'the shared one beside it')
+    if partners:
+        return None, f'each set\'s pairs with the partners are counted when read: {ways}'
+    k, pairs = int(p.get('min_sites_per_bin') or 1), {}
+    for name, path in site_sets.items():
+        sites = load_sites(path, clr, chroms, p, f'site set {name}')[0][['chrom', 'start', 'end']]
+        pairs[str(name)] = count_pairs(cluster_sites(sites, clr.binsize, k) if k > 1 else sites, min_d, max_d)
     said = ', '.join(f'{k} {v:,}' for k, v in pairs.items())
-    return pairs, (f'each set\'s own pairs{" with the partners" if partners is not None else ""} at {min_d:,}-{max_d:,} '
-                   f'bp, every orientation, before the motif class, domain and common-support filters (counted, not '
-                   f'read): {said}. site_sets_combine=each reads every set beside the shared one, main_set=<set> that '
-                   'set as the main row with the shared one beside it')
+    return pairs, (f'each set\'s own pairs at {min_d:,}-{max_d:,} bp, every orientation, after min_sites_per_bin={k} and '
+                   f'before the motif class, domain and common-support filters (counted, not read): {said}. {ways}')
 
 
 def motif_rule(p, genome, partners, sites):
@@ -959,9 +965,8 @@ def main():
                             if combined['combine'] == 'shared' and multi else
                             ' of any set, merged' if multi else ''))
             if multi:
-                partners = (load_sites(job['inputs']['partners'], clr, chroms, p, 'partner site set')[0]
-                            if job['inputs'].get('partners') else None)
-                combined['pairs_by_set'], line = set_pairs(site_sets, partners, clr, chroms, p, min_d, max_d)
+                pairs, line = set_pairs(site_sets, job['inputs'].get('partners'), clr, chroms, p, min_d, max_d)
+                combined.update({'pairs_by_set': pairs} if pairs else {})
                 notes.append(line)
         else:
             sites, n_input, renamed = load_sites(sites_path, clr, chroms, p, 'site set')

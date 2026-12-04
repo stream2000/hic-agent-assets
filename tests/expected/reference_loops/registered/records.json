@@ -1,0 +1,37 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_loops",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "set=union",
+     2.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "loop_length_median_bp",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "set=union",
+     350000.0
+    ]
+   ]
+  }
+ ]
+}

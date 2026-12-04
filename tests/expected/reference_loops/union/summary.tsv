@@ -1,2 +1,2 @@
-set	reference	pool	n_loops	loop_length_median_bp	n_loop_domains
-union		none	4	400000	
+set	reference	n_loops	loop_length_median_bp	n_loop_domains
+union		4	400000	

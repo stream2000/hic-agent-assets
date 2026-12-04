@@ -1,2 +1,2 @@
-set	reference	pool	n_loops	loop_length_median_bp	n_loop_domains
-union		equal_depth	4	325000	
+sample	caller	n_loops	loop_length_median_bp	loop_length_mean_bp	loop_length_q25_bp	loop_length_q75_bp	loop_length_q90_bp	anchor_bin_bp
+	cooltools dots	3	300000	316666.6667	300000	325000	340000	10000
