@@ -28,22 +28,22 @@ under each).
 ### TADs and their boundaries
 
 - [`boundary_comparison`](queries/boundary_comparison.yaml) (query): TAD boundaries compared between conditions (shared and specific, change classes, insulation at fixed boundaries, domain contrast)
-- [`arrowhead_domains`](measures/arrowhead_domains.yaml): Contact domains called by Juicer Arrowhead on a sample's .hic, and which are loop domains
+- [`arrowhead_domains`](measures/arrowhead_domains.yaml): Contact domains called by Juicer Arrowhead on a sample's .hic, and which are loop domains; their ends are a boundary set
 - [`boundary_clustering`](measures/boundary_clustering.yaml): Insulation change at fixed boundaries with CustardPy's labels and Ward clusters (custardpy_clustering_boundary)
 - [`boundary_consensus_retention`](measures/boundary_consensus_retention.yaml): Shared and condition-specific consensus boundaries
-- [`boundary_count_change`](measures/boundary_count_change.yaml): Number of insulation boundaries, and of domains and their size, per sample
+- [`boundary_count_change`](measures/boundary_count_change.yaml): Number of insulation boundaries above one strength cutoff, and of domains and their size, per sample
 - [`boundary_insulation_change`](measures/boundary_insulation_change.yaml): Insulation depth at fixed boundaries, per sample
 - [`boundary_per_boundary_change`](measures/boundary_per_boundary_change.yaml): Per-boundary insulation change with the design's test
 - [`boundary_retention`](measures/boundary_retention.yaml): Retention of one sample's boundaries in another
 - [`dihmm_domains`](measures/dihmm_domains.yaml): Dixon DI-HMM domains and boundaries, and its directionality index track
 - [`domain_rescaled_pileup`](measures/domain_rescaled_pileup.yaml): Aggregate rescaled map of a set of domains (observed/expected)
-- [`domain_strength`](measures/domain_strength.yaml): Contact inside fixed domains against contact between adjacent domains at the same distance
+- [`domain_strength`](measures/domain_strength.yaml): Contacts inside fixed domains against their neighbours at the same distance (O/E)
 - [`feature_association`](measures/feature_association.yaml): Correlation of two per-object quantities across the same objects (Spearman, Pearson, strata, partial)
 - [`genes_near_boundaries`](measures/genes_near_boundaries.yaml): Share of test genes (DEGs) near a boundary set by distance, against random background boundaries (CustardPy DEG_boundary_analysis)
 - [`insulation_profile`](measures/insulation_profile.yaml): Mean insulation score around a set of positions (1D track profile)
 - [`insulation_track`](measures/insulation_track.yaml): Insulation score track and boundary calls (cooltools insulation)
 - [`insulation_track_correlation`](measures/insulation_track_correlation.yaml): Correlation of insulation tracks between samples
-- [`insulation_variance`](measures/insulation_variance.yaml): Spread of the insulation score track (interquartile range after slow variation is taken out)
+- [`insulation_variance`](measures/insulation_variance.yaml): Spread of the insulation score track (interquartile range after the slow variation)
 - [`multiscale_insulation`](measures/multiscale_insulation.yaml): CustardPy insulation score at 100 kb to 1 Mb, its boundaries and domains (lab pipeline)
 - [`object_change`](measures/object_change.yaml): Per-object change between conditions (per loop, per domain or TAD, per region pair, per bin or gene), with the share that falls or rises and an edgeR count test per object
 - [`reference_boundaries`](measures/reference_boundaries.yaml): Fixed boundaries and domains of one condition's pooled map
@@ -96,12 +96,11 @@ under each).
 - [`anchor_motif_orientation`](measures/anchor_motif_orientation.yaml): CTCF motif orientation at loop anchors (convergent, tandem, divergent)
 - [`anchor_overlap`](measures/anchor_overlap.yaml): Sites at loop anchors, or loops with an anchor on intervals, with Fisher's exact test between sets
 - [`loop_anchor_pair_contacts`](measures/loop_anchor_pair_contacts.yaml): Contacts from fixed loop anchors to alternate distal anchors (extended loops)
-- [`loop_calls`](measures/loop_calls.yaml): Loop calls of each sample (number and lengths)
+- [`loop_calls`](measures/loop_calls.yaml): Loop calls of each sample or each condition's pooled map (number and lengths)
 - [`loop_recovery`](measures/loop_recovery.yaml): How far loop strength came back after a treatment is removed (per sample and per loop)
 - [`loop_retention`](measures/loop_retention.yaml): Loops of a fixed set that each sample calls, and its calls outside the set
-- [`loop_span_features`](measures/loop_span_features.yaml): Features inside each loop, between its anchors (count, density per Mb, signal mean)
-- [`loop_strength`](measures/loop_strength.yaml): Loop strength at a fixed loop set (centre O/E, donut, APA P2LL)
-- [`reference_loops`](measures/reference_loops.yaml): Fixed loop set from the samples' calls (reference, union, condition-specific, loop domains)
+- [`loop_strength`](measures/loop_strength.yaml): Loop strength at a fixed loop set (centre O/E, APA P2LL, scaled contacts)
+- [`reference_loops`](measures/reference_loops.yaml): Fixed loop set from each condition's pooled calls or given calls (reference, union, condition-specific, loop domains)
 - [`site_pair_contacts`](measures/site_pair_contacts.yaml): Contacts between pairs of 1D sites over shifted controls (pileup centred on each pair)
 - [`site_stripe_profile`](measures/site_stripe_profile.yaml): Directional stripe profiles at 1D anchors (how far contacts reach upstream and downstream)
 - [`track_peaks`](measures/track_peaks.yaml): Peaks of 1D signal tracks (ChIP coverage bigWig or bedGraph) called with MACS3, as a site set, at several cutoffs
@@ -129,6 +128,7 @@ under each).
 - [`library_batches`](measures/library_batches.yaml): Library composition and library groups (batch hint)
 - [`map_depth`](measures/map_depth.yaml): Contacts per sample and the finest bin size the map supports
 - [`map_draw`](measures/map_draw.yaml): A map drawn per chromosome to given cis contacts (equal-depth draw)
+- [`map_halves`](measures/map_halves.yaml): Two random halves of one map's reads, each balanced like the map (split-half pseudoreplicates)
 - [`map_weights`](measures/map_weights.yaml): A map's ICE weights checked and recovered once (prepare_weights), for every measure that reads it
 - [`replicate_reproducibility`](measures/replicate_reproducibility.yaml): GenomeDISCO, HiC-Spector and QuASAR-Rep between maps, and QuASAR-QC per map (3DChromatin_ReplicateQC)
 - [`replicate_scc`](measures/replicate_scc.yaml): HiCRep SCC between maps

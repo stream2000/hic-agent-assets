@@ -319,8 +319,11 @@ remain (measures that compare nothing: `hic_to_cool`, `contact_map`, `contact_co
 audits them:
 
 - **True by construction.** A held-out reading cannot reuse the noise that selected its positions. This covers
-  `boundary_insulation_change` held out, `compartment_split_half`, and the held-out loop strength. Selection bias of
-  that kind is a textbook result (Kriegeskorte et al. 2009, cited on the measure).
+  `boundary_insulation_change` held out and `compartment_split_half`. Selection bias of that kind is a textbook result
+  (Kriegeskorte et al. 2009, cited on the measure). The loop readings have no held-out column: a loop set carries the
+  maps it was selected on (`selected_on`), and a reading on maps that selected it and maps that did not gets a gate,
+  the whole set and each class judged on their own source; the ways out are a set from an independent source, the
+  union of every read map's calls, or a class chosen on one half of every map and read on the other (`map_halves`).
 - **Backed by a number.** For example, on sparse maps with one map per condition, recorded analyses found the saddle
   strength read on the map's own eigenvector well above the held-out strength (about twice on the sparsest maps). That finding is why
   `compartment_split_half` exists.
@@ -597,7 +600,10 @@ Pile-ups over loops and site pairs give two readings of the same centre pixels: 
 expected at that distance, so a change of the contact decay is divided out) and `scaled_contacts` (balanced contacts
 with every map scaled to one total of balanced cis contacts, `scaled_total`, so the decay change stays in). They can differ in sign
 when the decay moves; both are printed, and each measure's `readings:` says which is its main reading for its
-question. These measures declare `pools:`, so the resolution problem says how many windows a value averages. A count
+question. On one map `scaled_contacts = center_oe x expected_scaled` (the map's mean expected at those pixels, scaled
+the same way); between conditions the two need not decompose so. `loop_strength` reads `center_oe` beside it over the
+loops at least 30 bins apart (`center_oe_ge30bins`, the loops Juicer APA reads) and APA's peak to lower left. These
+measures declare `pools:`, so the resolution problem says how many windows a value averages. A count
 of calls is a value even when it is zero: an empty caller output gives `loop_calls` an `n_loops` of 0, empty length
 readings and a validity problem saying what a zero count means.
 
@@ -623,8 +629,10 @@ the measure's own definition, with its source; this section says why the set rea
 
 - A fork whose branches are inputs (several site sets, several boundary sets, the loops of several classes) is read in
   one call with each branch named, and the Result asks the answer for every branch: the input-side form of an across
-  reading. `site_pair_contacts` with `site_sets_combine: each` reads every site set on its own (`by_site_set` tables,
-  the sets side by side in the first Result rows); `genes_near_boundaries` with `boundary_sets` reads several test
+  reading. `site_pair_contacts` reads the sites every set holds by default (`site_sets_combine: shared`; `any` reads
+  their union); with `each` it reads every site set on its own beside the shared one (`by_site_set` tables, the sets
+  side by side in the first Result rows), and with `main_set=<set>` that set as the main reading and the shared sites
+  beside it; `genes_near_boundaries` with `boundary_sets` reads several test
   sets with the same genes and seed. A measure that tests several sets in one call adjusts them together:
   `genes_near_boundaries` gives each p adjusted across the sets at each gene point and distance (Holm), so reading more sets does not
   buy a smaller p.
@@ -717,16 +725,32 @@ the measure's own definition, with its source; this section says why the set rea
 
 **Loops and site pairs.**
 
-- Which loop window holds the change (the called pixel, or the window around it) is read from the data: the centre
-  pixel over its ring says whether the aggregate's peak is at the called pixel, printed as an `on these data` row. Site pairs
-  are read in classes of separation, equal on a log scale, nearest first, beside the pooled reading, with the pairs
-  inside one domain and across domains beside them: near and far pairs can change differently. These are scales and
-  subsets, not choices of one reading.
+- Loops are called by cooltools dots at 10 and 25 kb, the two layers united by the seed rule as HiCCUPS merges its
+  layers (`loop_calls`); Juicer HiCCUPS, the lab pipeline's caller, is the alternative, with its cost (GPU, Juicer
+  pre) on the page. A count of calls is compared within one caller and one set of layers only. The fixed set every
+  sample is read on (`reference_loops`) is by default the union of every condition's calls on its replicates pooled
+  into one map (one cached `loop_calls` job per condition and layer), so no condition selects the set over another;
+  the reference condition's calls and the condition-specific calls are the other sets. A set made once is read as it
+  is at equal depth (`equal_depth_branch: as_given`).
+- Which loop window holds the change (the called pixel, or the window around it) is read beside the main reading:
+  `center_window` pixels around the centre, the single centre pixel where a measure gives it, and the centre over its
+  own donut (`center_over_donut`, the HiCCUPS kernel; in More for loops, beside the main reading for site pairs). Site
+  pairs are read over shifted copies of themselves at the same separation (the main reading), beside the distance
+  expected, in classes of separation equal on a log scale, nearest first, and inside one domain and across domains:
+  near and far pairs can change differently. These are scales and subsets, not choices of one reading. Where the
+  sites carry CTCF motif strands, the pairs read are the convergent ones (`motif_class: auto`); without strands,
+  every pair.
+- A stripe is read on two windows: how far it reaches on the long one (`flank`), how strong it is near the anchor on
+  the short one (`near_flank`), since a stripe can grow near the anchor and shorten far from it.
 - What counts as a weakened object has three definitions, and the data do not settle between them: any fall, a fall
   of at least `min_fold`, or a fall the count test calls at the FDR (`object_change`); the three are printed
   together. Recovery of single loops (`loop_recovery`) is likewise counted three ways (back at all, at least half
-  way, all the way) over two denominators (the loops that moved, every loop of the set), each with its
-  chromosome-block interval: the loosest counts the noise of one loop's reading too.
+  way, all the way) over one denominator, every loop of the set with the three values, each with its
+  chromosome-block interval: the loosest counts the noise of one loop's reading too. Where the loops were selected on
+  the maps read, the recovered fraction moves beside the main reading, which stays empty and says why.
+- cooltools 0.7.0 refuses divisive balancing weights (the KR, VC and VC_SQRT columns 4DN stores), so the measures
+  built on its expected (pile-ups, observed/expected) read the stored ICE weight or none; a total of balanced
+  contacts reads such a column by division, as cooler does.
 - A site set made from tracks (`track_peaks`, MACS3) is read at every fold cutoff of a list beside the main one; a
   count read over the sites moves with the set, and each cutoff's set is a file another measure can read.
 

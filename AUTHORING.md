@@ -20,7 +20,9 @@ write_result(job, tables={'<output name>': out / 'x.tsv'}, files={'plot': out / 
   - a per-sample measure gets `map` (a cooler URI `file.mcool::/resolutions/N`) and any other declared input as a
     file path;
   - a group measure gets `maps` or `tracks` as `[{label, path, group}]` (group = the sample's condition), and dicts
-    `{name: path}` as given.
+    `{name: path}` as given. hicrun takes a dict only for an input whose description gives a `{name: ...}` form (or
+    starts with `named files`); any other input given a dict is refused at the call, saying what the input takes. A
+    per-sample result as an entry of a dict is one sample's table (a result of several samples there is refused).
   - an input whose description starts with `named files` (for example signal tracks or BED annotations used by every
     sample) gets the dict `{name: path}` as given, in every job; say in the description how the files are combined
     (each read on its own, merged, shared). Any other dict given to a per-sample measure is one file per sample label.
@@ -31,10 +33,17 @@ write_result(job, tables={'<output name>': out / 'x.tsv'}, files={'plot': out / 
   - a group measure's result given as another measure's input is its first declared output table; a per-sample
     measure's result is one table per sample. A measure that reads another output of a given result names it in
     `input_tables: {<input>: <output table>}` (e1_concordance reads the `halves` table of a compartment_split_half
-    result as `halves=`); only that file is bound into the job, and a result that has no such table is refused at the
-    call. A measure that hands several outputs of the same shape to others (one
-    site set per cutoff) writes them as the call's files (`write_result(files=...)`, for example `sites_at/fold<c>.tsv`)
-    and says in its parameter text which to pass.
+    result as `halves=`), or, when the input takes results of several measures and only some give it in another
+    table, by the measure that produced the result: `{<input>: {<producing measure>: <output table>}}`
+    (site_track_profile reads the `track` table of a dihmm_domains result as `tracks=`, the first table of any other).
+    Only that file is bound into the job, and a result that has no such table is refused at the call. A measure that
+    hands several outputs of the same shape to others (one site set per cutoff) writes them as the call's files
+    (`write_result(files=...)`, for example `sites_at/fold<c>.tsv`) and says in its parameter text which to pass.
+  - an output that declares `label_column: <column>` (loop_calls: `selected_on`) is handed on with the sample's label
+    in that column: hicrun writes a copy named by its content with the column added, unless the table already holds
+    it (a pooled map's calls name its members). A group measure that reads `maps` and is given such a per-sample
+    result reads one sample's table on every map; given several, the call is refused, naming how to unite them (the
+    output's `united_by`: `reference_loops (calls= this result)`).
   - a genome input may be a UCSC `.2bit` or a FASTA with its `.fai`; the job reads the file in place.
 - `facts`: what a reader must know to trust the numbers, for example dropped regions, weights, axis choices or
   tool versions. `notes`: the same facts as short sentences. They appear under "Facts to read" on the measure card
@@ -44,6 +53,16 @@ write_result(job, tables={'<output name>': out / 'x.tsv'}, files={'plot': out / 
   it or whether two readings agree (the facts that settle a decision point here: a diagnostic, a share, a size). The
   call result prints it as an `on these data` row right under the main reading. Write it in the same form in every job, so
   the maps' sentences that differ only in their numbers merge into one line with each number as its range.
+- `facts.chroms`: a measure that makes objects (loops, domains, boundaries, sites) records the chromosomes its job read
+  as a list of names. A measure that joins its objects with another call's reads it (`joined_inputs`, below); without
+  it the objects count as covering every chromosome. (`facts.chromosomes` is read where `chroms` is missing, for
+  results written before; no check enforces either.)
+- An object table that later readings may read on the maps that chose it writes a `selected_on` column: per object the
+  labels of the maps it was selected on (called, classed, ranked by a change), `;`-joined; `<label>:low` where it was
+  chosen on the low side, `<label>:half1` / `:half2` for a half of a map (`map_halves`), `<label>~<share>` for a map
+  drawn before the selection; empty for an independent source; `unknown` where the source does not say (a table
+  with no such column is unknown). `recipes/_selection.py` parses, joins and reads it against the maps a reading
+  reads, and writes the reading's gate (`attach`).
 - Write tables as TSV with a header. A per-sample summary table has one row, and its columns are listed under
   `summary.columns`. hicrun merges those columns into `values.tsv` (one row per sample) for `compare`.
 - No verdict words in tables or notes (no "significant", "changed", "stronger"). Comparisons belong to
@@ -56,7 +75,11 @@ write_result(job, tables={'<output name>': out / 'x.tsv'}, files={'plot': out / 
   helpers go in `_<family>.py`. `_stats.block_interval` is the set's one block sampler: the percentile interval of a
   statistic of per-block sums, chromosomes resampled as blocks (1000 draws, seed 0, 95 %; `strata=` draws within
   each stratum; no interval under three blocks with loci). `share_columns` and `difference_columns` put a share and
-  a difference of two shares in that form. Write no other sampler.
+  a difference of two shares in that form. Write no other sampler. `_hic.read_job` gives every map of a job the
+  chromosome names of the first (`1` and `chr1` are one chromosome; a map that shares none is refused), so a recipe
+  takes maps by name without matching names itself. A reading that sums several chromosomes into one number gives the
+  autosomes and X a row each where X is read (`_hic.chromosome_parts`, a `parts.tsv`), with each map's X dosage as a
+  fact.
 - Images: a recipe runs in the image its definition names. Not every registered image holds cooler (`macs3-3.0.4`
   holds MACS3 and pyBigWig); a recipe there imports only helpers that load without cooler (`_hic`, `_tracks`).
 
@@ -86,10 +109,15 @@ recipe: <file>.py
 image: custardpy-3.6.1            # a key of images.yaml
 inputs: {map: ..., <other>: ...}
 references: [gc, arms]            # assembly tables the recipe reads (optional)
-outputs: {<table>: {file: ..., columns: {...}, id_columns: [...]}}   # id_columns optional: the columns that name a row (other text columns are facts of it)
-input_tables: {<input>: <output table>}   # optional: the table of a given result an input reads (default its first)
+outputs: {<table>: {file: ..., columns: {...}, id_columns: [...], label_column: <col>, united_by: <text>}}   # id_columns optional: the columns that name a row (other text columns are facts of it); label_column, united_by: Recipe protocol
+input_tables: {<input>: <output table> | {<producing measure>: <output table>}}   # optional: the table of a given result an input reads (default its first)
 summary: {table: <table>, columns: [...]}   # per-sample values merged into values.tsv (or null)
 pools: <summary column>           # optional: the count of windows (loops, sites) each value averages (Readings, below)
+pooled_by: <parameter>            # optional: the parameter that pools each condition's maps into one job (not pools:)
+made_by: {<input>: {measure: <measure>, params: [<parameters>] | all, when: {<param>: <value>}, each: {<param>: <list param>}}}   # optional: an input hicrun makes when it is not given
+inputs_when: {<input>: {<param>: <value>}}   # optional: an input bound only under these parameter values
+equal_depth_branch: as_given      # optional: a result of this measure is read as it is in another measure's equal-depth branch
+joined_inputs: [<input>, <input>]   # optional: inputs whose objects are joined on the chromosomes every one covers
 cost: {cores: N, minutes_per_sample_100kb: M}
 parameters:
   <name>:
@@ -144,6 +172,36 @@ Runtime conventions (hicrun, not the recipe):
   An entry that names `beside: <param>` also makes the input at that parameter's value (0, or the main value, makes
   none), made again on the equal-depth draws too, and hands it to the recipe as `<input>_beside`; the recipe writes a
   `by_<param>` table and declares an across reading along it.
+- `made_by` names an input hicrun makes when the call does not give it: `measure` run on the call's samples with the
+  parameters `params` lists, taken from this call (`all`: every parameter the call was given), as ordinary jobs of
+  that measure, so every call that makes the same input reuses them (reference_loops: `calls` made by loop_calls with
+  `pool`, `caller`, `resolution`, `dots_resolutions` and `chroms`). `when: {<param>: <value>}` makes it only under
+  those values. `each: {<param>: <list param>}` (one key) makes it once per value of the list, as a named dict
+  `{<value>: <table>}` read by the job of the same sample or condition (loop_calls with dots: one call per layer of
+  `dots_resolutions`, the input `layers`); with one value nothing is made. An input made with `each` is made on the
+  call's own maps, drawn ones included; any other is made once at full depth and read on the drawn maps too. Given,
+  the input is read as it is: the parameters that would make it are not read (no Choices line), and changing one is
+  refused. The measure card names what was made; the problems of a made input are printed in full on the call's page,
+  since the agent has not seen that call's own page.
+- `pooled_by: <parameter>` (a per-sample measure; loop_calls `pool`): when the parameter is not `none`, hicrun runs
+  one job per condition, labelled by it, that reads the condition's maps as `maps` (`[{label, path, group}]`); with
+  `equal_depth` the conditions deeper than the shallowest get `draw_cis` (the shallowest's cis contacts) in their
+  parameters. A condition of one map not drawn runs that sample's own job (the cache of a per-sample call, labelled by
+  the sample). No equal-depth branch runs. Not to be confused with `pools:` (Readings, below).
+- `inputs_when: {<input>: {<param>: <value>}}`: the input is bound, and enters the job key, only under those values
+  (loop_calls binds the sample's `.hic` with `caller: hiccups` only); given under other values it is refused.
+  `cost.gpu.when` reads conditions the same way.
+- `equal_depth_branch: as_given`: a result of this measure given to another measure stays as it is in that measure's
+  equal-depth branch (a fixed set, made once and read at the depth it was made at), instead of being made again on
+  the drawn maps. A measure that reads no map and is given nothing to make again runs no equal-depth branch: its
+  Choices line says the set is read at the depth it was called at.
+- `joined_inputs: [<inputs>]` (two or more): a measure that joins objects of two calls (loops at domain corners, sites
+  at loop anchors) gets, in `job['input_chroms']`, the chromosomes each of those inputs' calls read
+  (`{<input>: {<job>: {chroms, read}}}`, per job; from `facts.chroms`). The recipe reads the objects on the
+  chromosomes every input covers (`_hic.joined_scope`, `joined_chroms`: names compared without `chr`), writes
+  `facts.joined_chroms` where the inputs' ranges differ, and puts what it left out in a summary column
+  `chroms_left_out` (`_hic.joined_left_out`) that the main reading names in `basis`. A table given as a path counts
+  as covering every chromosome.
 - `balanced_trans` names the calls that read trans contacts with the map's balancing weights (`true`, or conditions
   on the parameters as a problem's `when`: `'weight != NONE'`, `'axis == trans and weight != NONE'`). Where a map's
   genome-wide ICE did not converge, such a call gets the balance gate; any other call gets a Choices line (cis-only
@@ -169,7 +227,8 @@ Runtime conventions (hicrun, not the recipe):
   value rests on is a column of the row the reading names in `basis: [<columns>]` (a share and its block interval, a
   permutation p and its BH q, the counts behind a share), each printed with its own interval. A test, a share, a q
   over a family, a block interval over chromosomes: compute it in the recipe (`_stats.block_interval`,
-  `share_columns`, `difference_columns`), write it as a column, and name it in `basis`. Say in the reading's `answers`
+  `share_columns`, `difference_columns`), write it as a column, and name it in `basis`. A text column in `basis`
+  (`chroms_left_out`) is printed as written, `<column>: <text>`, where it is not empty. Say in the reading's `answers`
   what the interval is over when it is not the obvious one (`within one map`: the chromosomes of one map, not
   replicates).
 - Readings beside each other: a beside reading with `differs_by` is another way to read its base (the main reading, or
@@ -195,7 +254,8 @@ Runtime conventions (hicrun, not the recipe):
   - `why_empty: <column>`: the recipe's reason, in words, for a cell left empty (empty where the cell has a value).
     A `why_empty` column of a reading read from the summary table is listed in `summary.columns` as well: readings
     are read from values.tsv, which holds the summary columns only. Keep the row and leave the cell empty or NaN
-    when nothing is found.
+    when nothing is found. A `<column>_why_empty` column serves only a reading that declares it; why a column of
+    More is empty goes in the facts.
   - `of: {column, where}` names a reading with `where:` as a beside reading's base (`of: <column>` names one without).
   - A beside reading that is the same quantity under an estimate the data settle (one known to be biased here) carries
     no `differs_by`: it is printed for reference, and the job's `on_these_data` says why the main line is the one to
@@ -244,7 +304,9 @@ on the call's page ([MEASURE-DESIGN.md](MEASURE-DESIGN.md) 3.15 says why):
   - with a published rule: `default: auto` with an `auto:` block: the `rule`, its `source`, the inputs it reads
     (`needs`: data inputs or references of the measure, never a comparison result or a condition), the `fallback`
     value when a need is missing and what that means (`fallback_means`), and the `scope` (per region, per sample).
-    The recipe applies the rule and writes what it chose as a fact: `facts.choices.<parameter> = {value: auto, rule,
+    `needs` names inputs and references only; a parameter the rule also reads (site_pair_contacts' `motif_class`
+    reads `strand_column` beside `genome`) is said in the `rule`. The recipe applies the rule and writes what it
+    chose as a fact: `facts.choices.<parameter> = {value: auto, rule,
     chosen: {<value>: <count>}, of: <number of objects>, unit: <what they are>, fallback: true|false, reason: <why it
     fell back, one text for every map>, table: <file listing every object>}`. The runtime renders it in Choices and
     turns a fallback into a validity problem;
