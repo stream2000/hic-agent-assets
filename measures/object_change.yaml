@@ -94,7 +94,7 @@ p_counts:
   PValue: 'objects: libraries (biological units, paired by the registry when it pairs them) of each condition, edgeR QL'
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
-  value: {default: null, type: str_or_null, level: question, source: 'tables: the per-object column to compare; no default (domain_score for domain_score, for instance)'}
+  value: {default: null, type: str_or_null, level: question, source: 'tables: the per-object column to compare; no default (domain_score or intra_domain_oe of a domain_strength result, for instance)'}
   table: {default: null, type: str_or_null, level: question, source: 'tables: null = the result''s first table; a name reads that table of each sample''s result instead'}
   key: {default: null, type: list, level: convention, source: 'tables: null = chrom, start, end (an interval object); a list names other key columns (a loop: chrom1, start1, end1, chrom2, start2, end2; a gene: gene_id)'}
   reference_condition: {default: null, type: str_or_null, level: question, source: 'the condition the others are compared with; required'}
