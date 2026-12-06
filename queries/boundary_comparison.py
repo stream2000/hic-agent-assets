@@ -237,7 +237,7 @@ def run(hic, ds, params, folder):
     say(f'done ({seconds["total"] / 60:.1f} min); the run log entry follows')
     readings, forks, gates = _records(results, comparisons, rows, ref, cond, tad, params)
     return hic.QueryResult('boundary_comparison', folder, results, gates=gates, readings=readings, forks=forks,
-                           design=_design_line(comparisons, rows, ref, cond),
+                           design=_design_line(comparisons, rows, ref, cond), replaces=_replaces(rows, ref, cond),
                            subject=f'{cond} vs {ref} ({ds.name}), {res // 1000 if res % 1000 == 0 else res}'
                                    + (' kb' if res % 1000 == 0 else ' bp') + f', window {window}',
                            detail=detail)
@@ -581,6 +581,16 @@ SPREAD = 'whole-track spread (interquartile range after the 2 Mb running mean)'
 def _effect(c, cond):
     """The effect alone, for a clause that lists readings beside the main one."""
     return _signed(_prim(c, cond).get('effect')) if _prim(c, cond) else 'not compared'
+
+
+def _replaces(rows, ref, cond):
+    """The step gates this query's own design replaces (hic.QueryResult.replaces): each per-pair TADCompare step reads
+    one map against one map, so it raises 'one unit a condition' for the two conditions; where the query's own tests
+    read two units a side or more, that gate is not the query's design and is left on the steps' pages."""
+    units = {c: {r['unit'] for r in rows if r['condition'] == c} for c in (ref, cond)}
+    if min(len(u) for u in units.values()) < 2:
+        return []
+    return [{'kind': 'design', 'object': 'one unit a condition', 'items': [ref, cond]}]
 
 
 def _design_line(comparisons, rows, ref, cond):
