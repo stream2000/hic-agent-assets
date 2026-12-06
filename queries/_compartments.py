@@ -538,7 +538,8 @@ def switching_records(s, rows, comparisons, fixed=None):
         if fixed is not None:
             add(f'saddle strength on the fixed {ref} classes', f'{cond} minus {ref} {_diff(fixed, cond)}',
                 _p(fixed, cond), note=f'every map read on the {ref} baseline classes (compartment_strength on '
-                                      'that track): how much of the reference pattern the condition keeps')
+                                      'that track): how much of the reference pattern the condition keeps',
+                table=SOURCE['strength_baseline'])
         add('E1 r per chromosome (median)', r_groups(conc, ref, cond), table='pairs.tsv of e1_concordance')
         return R, sec
     cs = consensus_switch(conc, ref, cond)
@@ -626,21 +627,23 @@ def switching_records(s, rows, comparisons, fixed=None):
 def _others_strength(s, comparisons, c):
     """'saddle strength, own E1 classes +0.43 log2, p 0.333; held out +0.41 log2, p 0.333' of one other condition
     against the reference, from the comparisons compare_all already ran over [condition] + others (the segregation's
-    strength on each map's own E1, and its held-out reading where split halves ran); '' when not compared. Each map's
+    strength on each map's own E1, and its held-out reading where split halves ran), and the steps read; ('', []) when
+    not compared. Each map's
     own E1 (not the pooled-map classes, which pool the reference and the condition only) reads every condition alike;
     where every compared map's E1 shares little with the reference, the fixed reference classes."""
     if not comparisons:
-        return ''
+        return '', []
     key, label = ('strength_baseline', f'fixed {s["ref"]} classes') if all_collapsed(s) else \
         ('strength_own', 'own E1 classes')
-    parts = []
+    parts, steps = [], []
     for step, name in ((key, f'saddle strength, {label}'), ('strength_heldout', 'held out')):
         cmp = comparisons.get(step)
         if cmp is None or isinstance(cmp, str) or _f(_prim(cmp, c).get('effect')) is None:
             continue
         p = _p(cmp, c)
         parts.append(f'{name} {_diff(cmp, c)} log2' + (f', {p}' if p else ''))
-    return '; '.join(parts)
+        steps.append(step)
+    return '; '.join(parts), steps
 
 
 def others_records(s, comparisons=None):
@@ -659,13 +662,15 @@ def others_records(s, comparisons=None):
         if not mine:
             continue
         r3 = lambda x: f'{x:.3f}'
-        strength = _others_strength(s, comparisons, c)
+        strength, steps = _others_strength(s, comparisons, c)
         R.append(hicpage.reading(c, f'E1 r {_rng([_f(r.get("mean_r_to_reference")) for r in mine], r3)}; kappa '
                                     f'{_rng([_f(r.get("kappa_to_reference")) for r in mine], lambda x: f"{x:.2f}")}; '
                                     f'switched {_rng([_f(r.get("mean_switched_to_reference")) for r in mine])}'
                                     + (f'; {strength}' if strength else ''),
                                  'E1 shares little with the reference (Problems)' if gated & {r['sample'] for r in mine}
-                                 else '', section=sec, key=f'others:{c}'))
+                                 else '', section=sec, key=f'others:{c}',
+                                 table='by_sample.tsv of e1_concordance' + (f'; strength: values.tsv {", ".join(steps)}'
+                                                                            if steps else '')))
     return R, sec
 
 
