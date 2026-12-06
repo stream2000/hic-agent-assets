@@ -29,7 +29,7 @@ outputs:
   summary: {file: summary.tsv, columns: {bins_with_E1: bins with a value, A_fraction: fraction of those with E1 > 0, regions_weak: 'regions with abs rho(axis, GC) < 0.2', median_gc_rho: median abs rho over regions, regions_opposite_on_check_track: 'regions where the axis runs against the track the orientation did not use', members: maps pooled, pooled_contacts: contacts of the pooled map}}
   parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', E1_min/E1_max: range of finite axis values, bins_with_E1: finite bins}}
 summary: {table: summary, columns: [bins_with_E1, A_fraction, regions_weak, median_gc_rho, regions_opposite_on_check_track, members, pooled_contacts]}
-cost: {cores: 8, minutes_per_sample_100kb: 1}
+cost: {cores: 8, minutes_per_sample_100kb: 2.6, minutes_range_100kb: [0.72, 5.5]}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: as compartment_eigenvector}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}

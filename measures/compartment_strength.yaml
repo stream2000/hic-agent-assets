@@ -32,7 +32,7 @@ readings:
     - {column: BB_over_AB, answers: 'the B side: B-B over A-B contacts of the same corners', differs_by: 'the side of the saddle read (the two sides add up to the product on the log2 scale)'}
   across:
     - {table: strength_by_distance, column: strength_product, by: band, at: all, answers: 'cis contacts of each decade band only'}
-cost: {cores: 1, minutes_per_sample_100kb: 0.3}
+cost: {cores: 1, minutes_per_sample_100kb: 0.33, minutes_range_100kb: [0.22, 0.61]}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: as compartment_eigenvector}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}

@@ -26,7 +26,7 @@ readings:
   beside:
     - {column: share, table: counts, answers: 'the share of every class (shifted, merged, split, strength changed, complex): how the boundaries that differ change'}
     - {column: share, table: parts, where: {Type: Non-Differential}, basis: [n_boundaries], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy: the autosome row reads it without them, X apart (X''s share of a map varies with sex, cell type and an inactive X)'}
-cost: {cores: 8, minutes_per_sample_100kb: 2}
+cost: {cores: 8, minutes_per_sample_100kb: 0.46, minutes_range_100kb: [0.36, 1.9]}
 methods: [depth_dependent_readings]
 depth_sensitive: {draws: 1, source: 'Forcato et al. 2017 Nat Methods 14:679 (boundary calls follow depth)'}
 parameters:

@@ -82,7 +82,7 @@ readings:
     - {table: contrast_by_flank, column: change, by: flank, param: flank, where: {reading: vs_flanks}, basis: [flank_bp], answers: 'the change against the own flanks with the flanks read at the flank and at a half, a quarter and an eighth of it: a change that spreads from the sites into their surroundings moves near flanks too, so it is smaller against near flanks than against far ones'}
 p_counts:
   p_perm: 'circular shifts of the site sets along each chromosome (permutations), not biological units'
-cost: {cores: 1, minutes_per_sample_100kb: 0.1, note: 'with reference_condition and permutation=circular_shift each 1,000 shifts add about 1.5 s per 1,000 sites per sample on a loaded host (one window lookup per site, centre and flank columns); 90,000 sites in four samples took 2.7 min more than permutation=none (37 s). permutations=200 is a fifth of that, p floor 0.01.'}
+cost: {cores: 1, minutes_per_sample_100kb: 0.54, minutes_range_100kb: [0.14, 3.3], note: 'with reference_condition and permutation=circular_shift each 1,000 shifts add about 1.5 s per 1,000 sites per sample on a loaded host (one window lookup per site, centre and flank columns); 90,000 sites in four samples took 2.7 min more than permutation=none (37 s). permutations=200 is a fifth of that, p floor 0.01.'}
 parameters:
   mode: {default: reference_point, level: question, source: 'deepTools computeMatrix''s two modes (reference-point for sites, scale-regions for intervals with a body)',
     alternatives: {scale_regions: 'intervals with a body (genes, domains, read-through regions): flank windows plus body_bins pieces of each body'}}

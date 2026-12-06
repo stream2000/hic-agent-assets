@@ -63,7 +63,7 @@ outputs:
   by_caller: {file: by_caller.tsv, columns: {calling_sample: whose evaluable calls are the positions, n_calls: its evaluable calls, n_positions: of them evaluable in every other sample, median_depth: the measured sample's median depth there, median_local_depth: its median local dip there}}
   parts: {file: parts.tsv, columns: {sample: the measured sample, part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, median_depth: 'the summary readings at the part''s positions alone', median_local_depth: the same, held_out_median_depth: the same, held_out_median_local_depth: the same}}
 summary: {table: summary, columns: [median_depth, n_positions, held_out_median_depth, held_out_median_local_depth, held_out_median_flank_level, background_median_local_depth, median_local_depth, n_selected_high, n_selected_low, n_selected_on_read, selected_on_said, selected_on_read_mixed, held_out_n_callers, held_out_n_selected_on_read, held_out_selected_on_read_mixed]}
-cost: {cores: 1, minutes_per_sample_100kb: 0.2}
+cost: {cores: 1, minutes_per_sample_100kb: 0.21, minutes_range_100kb: [0.072, 1.3]}
 parameters:
   window:
     default: 500000

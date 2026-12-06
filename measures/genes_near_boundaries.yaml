@@ -53,7 +53,7 @@ readings:
     - {column: pool_p_greater, table: profile, basis: [pool_share, pool_p_less], answers: 'another question: whether the test genes sit nearer these boundaries than the other genes of the pool (the boundaries fixed, the genes drawn: an exact hypergeometric tail, a one-sided Fisher test); ratio stands against pool_share as against null_mean, and the two questions can have different answers on the same data'}
   across:
     - {table: by_gene_point, column: ratio, by: gene_point, at: body, differs_by: 'each gene read as its body or as its TSS', answers: 'the same share with each gene read as its TSS (one base): promoter-centred, and long genes no longer count near more boundaries; with boundary_sets, every set at each is in by_set.tsv'}
-cost: {cores: 1, minutes_per_sample_100kb: 0.5}
+cost: {cores: 1, minutes_per_sample_100kb: 0.55, minutes_range_100kb: [0.18, 0.86]}
 parameters:
   max_distance: {default: 300000, type: int, level: convention, source: 'DEG_boundary_analysis --maxdistance default 300000 (its figure: the curve from 0 to 300 kb in 10 kb steps)'}
   step: {default: 10000, type: int, level: convention, source: 'DEG_boundary_analysis --step default 10000'}

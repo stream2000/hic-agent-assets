@@ -52,7 +52,7 @@ p_counts:
   p: 'sites (or loops) of the 2x2 table, taken as independent; neighbouring sites share anchors, so not biological units'
   q: 'the same, Benjamini-Hochberg over the table'
 depth_sensitive: {draws: 1, source: 'calls follow depth (Rao et al. 2014, Forcato et al. 2017): loop_calls results of maps that differ in depth are called again on maps drawn to the lowest cis contacts (one draw, seed 0) and the shares read on them as the main reading, full depth beside (as loop_calls and loop_retention); a fixed set (reference_loops, a BEDPE) is read at the depth it was called at'}
-cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+cost: {cores: 1, minutes_per_sample_100kb: 0.11, minutes_range_100kb: [0.085, 0.13]}
 parameters:
   direction: {default: sites_at_anchors, level: question, source: 'which side is counted: sites at anchors, or loops at intervals',
     alternatives: {loops_at_sites: 'the share of each loop set with an anchor on the intervals (bedtools pairtobed)'}}

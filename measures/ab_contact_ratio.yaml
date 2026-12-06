@@ -26,7 +26,7 @@ readings:
   beside:
     - {column: A_mean, answers: 'mean score of the A bins: whether A bins keep to A partners; a change in segregation can come from A, from B or from both'}
     - {column: B_mean, answers: 'mean score of the B bins (negative when B bins keep to B partners)'}
-cost: {cores: 1, minutes_per_sample_100kb: 3}
+cost: {cores: 1, minutes_per_sample_100kb: 0.19, minutes_range_100kb: [0.12, 0.37]}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'the common compartment layer, as compartment_eigenvector'}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}

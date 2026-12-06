@@ -34,7 +34,7 @@ readings:
   across:
     - {table: by_cutoff, column: n_boundaries_shared_cutoff, by: shared_cutoff, param: shared_cutoff, basis: [n_minima_evaluable], why_empty: n_boundaries_shared_cutoff_why_empty, answers: 'the same count at half and double shared_cutoff (made with shared_cutoff=): a direction between conditions holds where it is the same at the three cutoffs; how many fewer moves with the cutoff'}
     - {table: by_cutoff, column: median_domain_kb, of: median_domain_kb, by: shared_cutoff, param: shared_cutoff, basis: [n_domains], why_empty: median_domain_kb_why_empty, answers: 'the domains between the boundaries at half and double shared_cutoff and their median size (made with shared_cutoff=): whether fewer, larger domains in one map than another hold at the three cutoffs; empty where no chromosome keeps two boundaries'}
-cost: {cores: 1, minutes_per_sample_100kb: 0.1}
+cost: {cores: 1, minutes_per_sample_100kb: 0.033, minutes_range_100kb: [0.03, 0.05]}
 parameters:
   window:
     default: 500000

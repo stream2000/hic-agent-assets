@@ -24,7 +24,7 @@ outputs:
   summary: {file: summary.tsv, columns: {cutoff: the strength cutoff the rule set on this track, n_called: boundaries called, n_called_evaluable: of them evaluable}}
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_called: 'the part''s called bins', n_called_evaluable: the same}}
 summary: {table: summary, columns: [window_bp, cutoff, n_called, n_called_evaluable]}
-cost: {cores: 2, minutes_per_sample_100kb: 1}
+cost: {cores: 2, minutes_per_sample_100kb: 0.1, minutes_range_100kb: [0.067, 0.18]}
 parameters:
   resolution:
     default: nearest

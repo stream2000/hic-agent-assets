@@ -18,7 +18,7 @@ image: custardpy-3.6.1
 inputs: {hic: the sample's .hic (from the registry)}
 outputs: {}
 summary: null
-cost: {cores: 4, minutes_per_sample_100kb: 3}
+cost: {cores: 4, minutes_per_sample_100kb: 0.69, minutes_range_100kb: [0.34, 1.7]}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: the bin size the reading measure asks for}
   normalization:

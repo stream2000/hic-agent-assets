@@ -50,7 +50,7 @@ outputs:
   resolution: {file: resolution.tsv, columns: {resolution_bp: anchor width, n_loops: calls at it, share: of the sample's calls, loop_length_median_bp: median length at it, n_total: all calls}}
 summary: {table: summary, columns: [n_loops, loop_length_median_bp, loop_length_mean_bp, loop_length_q25_bp, loop_length_q75_bp, loop_length_q90_bp, anchor_bin_bp]}
 depth_sensitive: {draws: 1, source: 'library convention for loop counts (one draw, seed 0, when the compared depths differ: the main reading at equal depth, full depth beside it); Rao et al. 2014 and Forcato et al. 2017 (calls grow with depth)'}
-cost: {cores: 16, minutes_per_sample_100kb: 3, gpu: {when: [{caller: hiccups}]}}
+cost: {cores: 16, minutes_per_sample_100kb: 0.61, minutes_range_100kb: [0.026, 2.1], gpu: {when: [{caller: hiccups}]}}
 parameters:
   pool:
     default: none

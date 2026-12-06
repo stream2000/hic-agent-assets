@@ -39,7 +39,7 @@ outputs:
   pileup: {file: pileup.tsv, columns: {row: matrix row, col: matrix column, value: O/E (NaN in the masked band)}}
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, domain_oe: 'the pile-up of the part''s domains alone (the same pass as the whole one, with the same control windows)', flank_oe: 'the same', n_domains: its domains, n_windows: windows piled}}
 summary: {table: summary, columns: [domain_oe, flank_oe, n_windows, n_selected_high, n_selected_low, n_selected_on_read, n_selected_unknown, chroms_left_out]}
-cost: {cores: 1, minutes_per_sample_100kb: 2}
+cost: {cores: 1, minutes_per_sample_100kb: 0.11, minutes_range_100kb: [0.09, 1.8]}
 parameters:
   resolution:
     default: 25000

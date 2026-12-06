@@ -68,7 +68,7 @@ readings:
     - {column: auc_given_baseline, table: contrast, where: {line: x}, of: {column: auc, where: {line: x}}, neutral: 0.5, basis: [p_given_baseline, n_strata_pooled, n_baseline_strata, n_left_out_given_baseline], differs_by: 'whether the starting value is held fixed (baseline_column)', answers: 'the same for a numeric y: the AUC within the strata of the starting value, pooled by pairs, and its stratified rank-sum test with the same weights'}
     - {column: odds_ratio, table: contrast, where: {line: other_scale}, of: {column: odds_ratio, where: {line: x}}, neutral: 1, basis: [p, odds_ratio_given_baseline, n_strata_pooled], differs_by: 'the scale of the change (object_change change_difference or change_log2_ratio)', answers: 'the contrast with the groups cut on the change''s other scale (facts other_scale), its value given the baseline beside it: the two scales can tie the groups to the starting value differently, which n_strata_pooled of this line and of the x line show on these objects'}
     - {column: auc, table: contrast, where: {line: other_scale}, of: {column: auc, where: {line: x}}, neutral: 0.5, basis: [p, auc_given_baseline, n_strata_pooled], differs_by: 'the scale of the change (object_change change_difference or change_log2_ratio)', answers: 'the same for a numeric y'}
-cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+cost: {cores: 1, minutes_per_sample_100kb: 0.092, minutes_range_100kb: [0.077, 0.2]}
 parameters:
   x_column: {default: null, type: str, level: question, source: 'the caller names the first quantity (a header, or a 1-based position for a blank header)'}
   y_column: {default: null, type: str, level: question, source: 'the caller names the second quantity, in y or (no y) in x'}

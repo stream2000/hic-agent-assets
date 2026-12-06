@@ -15,7 +15,7 @@ inputs: {map: the sample's map at the reading measure's resolution}
 outputs:
   draws: {file: draws.tsv, columns: {source: cis contacts before, target: asked, realized: after the draw}}
 summary: null
-cost: {cores: 1, minutes_per_sample_100kb: 0.5}
+cost: {cores: 1, minutes_per_sample_100kb: 0.59, minutes_range_100kb: [0.23, 1.2]}
 depth_line: false
 parameters:
   resolution: {default: 100000, type: int, level: question, source: the reading measure's resolution}

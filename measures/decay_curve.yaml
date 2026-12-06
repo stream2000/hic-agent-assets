@@ -32,7 +32,7 @@ readings:
     - {column: ps_max_raw_bp, why_empty: ps_max_raw_why_empty, basis: [ps_max_raw_prominence_over_noise], answers: 'the same maximum on raw counts over possible pairs (ps_max_raw_prominence_over_noise beside it); balancing removes low-coverage bins and reweights the rest, so the two can sit at different distances or be found in different conditions: where they differ, report both', differs_by: 'balanced or raw counts'}
   also:
     - {column: deriv_max_below_1mb_bp, why_empty: deriv_below_1mb_why_empty, basis: [deriv_max_below_1mb_prominence_over_noise], answers: 'the size of loops or extruded loops (Gassler et al. 2017): the most prominent maximum of the slope below 1 Mb, the upper end of the loop scale of decay_slope, with deriv_max_below_1mb_prominence_over_noise beside it. A map whose value stands under reliability_factor x the slope noise has a shoulder not set apart from the scatter of that map; where the replicates of a condition put theirs at the same distance, the distance is the condition''s and is reported with each prominence'}
-cost: {cores: 2, minutes_per_sample_100kb: 1}
+cost: {cores: 2, minutes_per_sample_100kb: 0.91, minutes_range_100kb: [0.17, 1.7]}
 parameters:
   resolution:
     default: 10000

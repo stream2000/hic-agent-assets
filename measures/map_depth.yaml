@@ -19,7 +19,7 @@ outputs:
   resolutions: {file: resolutions.tsv, columns: {bin_size: stored bin size, n_bins: bins counted (mitochondria left out), n_bins_enough: bins with >= min_contacts read ends, fraction_enough: their share, passes: share >= min_fraction, median_contacts: median read ends per bin}}
   chroms: {file: chroms.tsv, columns: {cis_contacts: raw cis contacts of the chromosome}}
 summary: {table: depth, columns: [total_contacts, cis_contacts, cis_share, map_resolution_bp, finest_examined_bp]}
-cost: {cores: 2, minutes_per_sample_100kb: 0.5}
+cost: {cores: 2, minutes_per_sample_100kb: 0.17, minutes_range_100kb: [0.079, 2.6]}
 depth_line: false
 parameters:
   resolution:

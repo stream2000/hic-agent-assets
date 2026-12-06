@@ -36,7 +36,7 @@ p_counts:
   p: 'genes, taken as independent (the field''s usual test)'
   p_perm: 'circular shifts of the class track along each chromosome (permutations); spatial evidence'
   bin_p_perm: 'chromosome shifts of class labels with bin sums fixed'
-cost: {cores: 1, minutes_per_sample_100kb: 0.3}
+cost: {cores: 1, minutes_per_sample_100kb: 0.18, minutes_range_100kb: [0.058, 0.28]}
 parameters:
   mode: {default: by_compartment, choices: [by_compartment], level: locked, source: this measure}
   classes:

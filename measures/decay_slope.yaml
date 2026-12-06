@@ -30,7 +30,7 @@ readings:
     - {column: far_near_ratio, answers: 'contacts per valid pixel at far_band over near_band: a rise means more contacts at far_band relative to near_band, as a slope closer to 0 between them does; it does not see past far_band, where slope_long reads'}
   across:
     - {table: slope_by_range, column: slope, by: fit, at: range_1, answers: 'each decade and half-decade: a change can sit in part of a range (steeper below 300 kb, flatter above, or the reverse)'}
-cost: {cores: 2, minutes_per_sample_100kb: 1}
+cost: {cores: 2, minutes_per_sample_100kb: 0.38, minutes_range_100kb: [0.1, 0.76]}
 parameters:
   resolution:
     default: 10000

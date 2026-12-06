@@ -102,7 +102,7 @@ problems:
     means: 'in these regions the sample''s axis and that of a compared reference sample are different structures: the two axes have an r^2 under 0.5 while one of them and a differently numbered leading vector of the other map have an r^2 over 0.5, so a sign change there sets one structure against another and is no switch. Their bins are left out of the switch counts, r and kappa, split-half switching and the comparison of the conditions (bins_left_out columns). The eigenvector order can change between maps, or one axis there is an arm step or a block'
     action: 'say that these regions are left out of the counts and why (regions_other_structure_names); axis_match.tsv gives per pair and region the signed r of every pair of leading vectors and other_structure_by which way the rule held'
     table: axis_match.tsv
-cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+cost: {cores: 1, minutes_per_sample_100kb: 0.075, minutes_range_100kb: [0.055, 0.16]}
 parameters:
   column: {default: E1, type: str, level: convention, source: compartment_eigenvector output}
   method: {default: pearson, choices: [pearson, spearman], level: convention, source: 'Pearson r of PC1 profiles (Johnstone et al. 2020); used for the matrix and clustering; pairs.tsv and by_chrom.tsv carry both Pearson and Spearman', alternatives: {spearman: 'when a few chromosomes with large |E1| dominate r'}}

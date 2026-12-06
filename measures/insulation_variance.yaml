@@ -36,7 +36,7 @@ outputs:
   by_chrom: {file: by_chrom.tsv, columns: {chrom: chromosome, residual_iqr: the same per chromosome, n_residual: bins with a slow mean, iqr: the same per chromosome, variance: the same per chromosome, sd: its square root, mean: mean score, n_evaluable: bins read}}
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, window_bp: the window, residual_iqr: 'as variance, on the part''s bins', n_residual: the same, iqr: the same, variance: the same, sd: the same, mean: the same, n_evaluable: the same}}
 summary: {table: variance, columns: [window_bp, residual_iqr, iqr, variance, n_evaluable]}
-cost: {cores: 1, minutes_per_sample_100kb: 0.2}
+cost: {cores: 1, minutes_per_sample_100kb: 0.038, minutes_range_100kb: [0.03, 0.057]}
 parameters:
   ddof: {default: 0, type: int, level: locked, source: 'numpy var, ddof 0 (population variance)'}
   slow_window:

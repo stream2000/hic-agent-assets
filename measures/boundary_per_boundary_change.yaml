@@ -47,7 +47,7 @@ problems:
     facts: [p_floor, n_with_p, bh_needs_at_floor, n_at_floor, n_q_at_or_below_alpha]
     means: 'the design''s smallest p (p_floor, set by the number of units or pairs) is above alpha divided by the number of boundaries tested, so BH passes a boundary only where at least bh_needs_at_floor boundaries all reach that smallest p (n_at_floor did, n_q_at_or_below_alpha passed). A count of 0 at q <= alpha is then the floor of this design, not evidence that no boundary changed.'
     action: 'read median_effect with n_effect_positive and n_effect_negative (per boundary: effect, n_up, n_down in boundaries.tsv) for the direction of the set; boundary_insulation_change tests one strength reading per sample at fixed boundaries; a list of changed boundaries needs a design with more units'
-cost: {cores: 1, minutes_per_sample_100kb: 0.2}
+cost: {cores: 1, minutes_per_sample_100kb: 0.058, minutes_range_100kb: [0.045, 0.088]}
 parameters:
   window:
     default: 500000

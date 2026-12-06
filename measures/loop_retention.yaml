@@ -33,7 +33,7 @@ outputs:
   status: {file: status.tsv, columns: {chrom1..end2: a fixed loop, feature_id: its identity, sample: the sample, retained: whether the sample calls it}}
 summary: {table: summary, columns: [frac_retained, frac_calls_in_fixed, n_retained, n_calls_in_fixed, frac_new, n_new, n_calls]}
 depth_sensitive: {draws: 1, source: 'it counts calls (Rao et al. 2014 and Forcato et al. 2017: calls grow with depth); one draw, seed 0, when the compared depths differ, the set''s rule for counts and retention of called features (as loop_calls and boundary_retention)'}
-cost: {cores: 1, minutes_per_sample_100kb: 0.1}
+cost: {cores: 1, minutes_per_sample_100kb: 0.077, minutes_range_100kb: [0.073, 0.085]}
 parameters:
   match_tolerance_bp:
     default: auto

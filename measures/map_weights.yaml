@@ -19,7 +19,7 @@ image: custardpy-3.6.1
 inputs: {map: the sample's map at the reading measure's resolution}
 outputs: {}
 summary: null
-cost: {cores: 2, minutes_per_sample_100kb: 1}
+cost: {cores: 2, minutes_per_sample_100kb: 0.03, minutes_range_100kb: [0.012, 0.047]}
 depth_line: false
 parameters:
   resolution: {default: 100000, type: int, level: question, source: the reading measure's resolution}
