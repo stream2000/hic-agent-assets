@@ -5,7 +5,7 @@ question: 'How strongly A and B segregate in a condition against a reference (sa
 not_for: 'Which bins switch between A and B (compartment_switching; both together: compartment_comparison), subcompartments (subcompartment_profile), or expression and marks by class (expression_by_compartment, signal_by_class); a gain of long-range cis contacts between conditions is a distance-decay reading, not a compartment one (decay_ratio: each map''s cis share per distance band).'
 says: >-
   Compares how segregated A and B are between a condition and a reference condition, per sample and over the
-  registered design, and places other conditions against the reference. It reports saddle strength on each map's own
+  registered design, and places other conditions against the reference (each with its tested saddle-strength change). It reports saddle strength on each map's own
   E1, on the reference condition's classes and on the E1 of one map pooled over both conditions, the A/B contact ratio,
   the same readings on the reference baseline's classes, held-out strength where split halves are available, the own-class strength
   redone on maps drawn to equal depth where the maps differ much in depth, strength by distance band, the contact change
@@ -74,7 +74,7 @@ parameters:
 limits:
   - Another baseline choice (compartment_track_mean) can move small contrasts.
   - Copy-number changes in tumours and cell lines move E1 and contact frequencies; nothing here corrects for them.
-  - The strength by distance band is a median over samples with no test; the comparisons test the all-distance value.
+  - The strength by distance band is compared band by band on the same design as the all-distance value (one segregation row, the p values beside); the median band strength per condition is in the step's strength_by_distance.tsv.
 sources:
   - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (Fig. 2, S4, STAR Methods)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools)

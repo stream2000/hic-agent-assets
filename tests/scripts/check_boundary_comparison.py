@@ -370,6 +370,12 @@ assert '50 kb' in out.declared['subject'] and 'window 500000' in out.declared['s
 assert [s.split(' (')[0] for s in dict.fromkeys(r['section'] for r in R)] == [
     'sharing', 'change_type', 'insulation_strength', 'lost_or_recovered', 'count'], [r['section'] for r in R]
 assert G == [], G
+# the per-pair TADCompare steps' 'one unit a condition' is not this query's design where its own tests read two units a
+# side or more (the core leaves it on the steps' pages); with one unit a side it stays
+two = [{'condition': c, 'unit': f'{c}{i}'} for c in ('ctrl', 'trt') for i in (1, 2)]
+assert bc._replaces(two, 'ctrl', 'trt') == [{'kind': 'design', 'object': 'one unit a condition', 'items': ['ctrl', 'trt']}]
+assert bc._replaces(two[:3], 'ctrl', 'trt') == []
+assert 'replaces' in out.declared
 # the chromosomes every track covers, numbered ones in number order: the reference's track order does not set them
 assert kws['tadcompare_boundary_classes']['chroms'] == ['chr1', 'chr2', 'chr10', 'chrX'], kws['tadcompare_boundary_classes']
 

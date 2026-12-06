@@ -460,7 +460,8 @@ def structure_reading(s, section):
     if not left:
         return None
     return hicpage.reading("regions where the compared maps' axes are different structures (left out of the counts)",
-                           cs.get('regions_left_out') or '', f'{left:,.0f} bins left out of {s["cond"]} vs {s["ref"]}',
+                           cs.get('regions_left_out') or '', f'{left:,.0f} bins left out of {s["cond"]} vs {s["ref"]} (counted once; '
+                           'the problem\'s bins_other_structure counts them once per compared pair of samples)',
                            section=section, table='axis_match.tsv of e1_concordance')
 
 
@@ -622,9 +623,31 @@ def switching_records(s, rows, comparisons, fixed=None):
     return R, sec
 
 
-def others_records(s):
+def _others_strength(s, comparisons, c):
+    """'saddle strength, own E1 classes +0.43 log2, p 0.333; held out +0.41 log2, p 0.333' of one other condition
+    against the reference, from the comparisons compare_all already ran over [condition] + others (the segregation's
+    strength on each map's own E1, and its held-out reading where split halves ran); '' when not compared. Each map's
+    own E1 (not the pooled-map classes, which pool the reference and the condition only) reads every condition alike;
+    where every compared map's E1 shares little with the reference, the fixed reference classes."""
+    if not comparisons:
+        return ''
+    key, label = ('strength_baseline', f'fixed {s["ref"]} classes') if all_collapsed(s) else \
+        ('strength_own', 'own E1 classes')
+    parts = []
+    for step, name in ((key, f'saddle strength, {label}'), ('strength_heldout', 'held out')):
+        cmp = comparisons.get(step)
+        if cmp is None or isinstance(cmp, str) or _f(_prim(cmp, c).get('effect')) is None:
+            continue
+        p = _p(cmp, c)
+        parts.append(f'{name} {_diff(cmp, c)} log2' + (f', {p}' if p else ''))
+    return '; '.join(parts)
+
+
+def others_records(s, comparisons=None):
     """(readings, section) of the other conditions, each against the reference on its own (e1_concordance by_sample):
-    E1 r, kappa and switched share. No order between them and no switch between two of them."""
+    E1 r, kappa and switched share, and with a segregation (`comparisons`) the strength change against the reference
+    that compare already tested for every condition (_others_strength): a query run over a series prints each
+    condition's strength, not only the compared one's. No order between them and no switch between two of them."""
     if not s['others']:
         return [], ''
     sec = f'other conditions against {s["ref"]} (each on its own; no order between them)'
@@ -636,9 +659,11 @@ def others_records(s):
         if not mine:
             continue
         r3 = lambda x: f'{x:.3f}'
+        strength = _others_strength(s, comparisons, c)
         R.append(hicpage.reading(c, f'E1 r {_rng([_f(r.get("mean_r_to_reference")) for r in mine], r3)}; kappa '
                                     f'{_rng([_f(r.get("kappa_to_reference")) for r in mine], lambda x: f"{x:.2f}")}; '
-                                    f'switched {_rng([_f(r.get("mean_switched_to_reference")) for r in mine])}',
+                                    f'switched {_rng([_f(r.get("mean_switched_to_reference")) for r in mine])}'
+                                    + (f'; {strength}' if strength else ''),
                                  'E1 shares little with the reference (Problems)' if gated & {r['sample'] for r in mine}
                                  else '', section=sec, key=f'others:{c}'))
     return R, sec
@@ -679,7 +704,8 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     def row(step, label, note='', key=None, fact=''):
         c = comparisons.get(step)
         if c is not None and not isinstance(c, str):
-            add(label, _diff(c, cond), '; '.join(x for x in (_p(c, cond), fact) if x), note=note, key=key)
+            add(label, _diff(c, cond), '; '.join(x for x in (_p(c, cond), fact) if x), note=note, key=key,
+                table=SOURCE.get(step, ''))
     chosen = str(params.get('class_set') or 'both')
     labels = {'own': 'own E1 classes', 'pooled': 'pooled-map classes', 'reference': f'fixed {ref} classes'}
     keys = {'own': 'strength_own', 'pooled': 'strength_pooled', 'reference': 'strength_baseline'}
@@ -695,7 +721,13 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
         apart = ea is not None and eb is not None and ea * eb < 0
         add(f'saddle strength, {labels[primary]} (log2 change)', _diff(c, cond) + sides,
             '; '.join(x for x in (_p(c, cond), 'A and B sides move opposite ways' if apart else '') if x),
-            key=primary)
+            key=primary, table=SOURCE.get(main_key, ''))
+    band = band_text(c, cond)
+    if band:
+        add(f'saddle strength by distance band, {labels[primary]} (log2 change)', band[0], band[1],
+            note='The cis contacts of each decade band only; the row above reads every distance. '
+                 'compare ran each band on the same design (its page in steps.tsv: the compare of ' + main_key + ').',
+            table='strength_by_distance.tsv of step ' + main_key, key='band')
     # the class sets beside the main one (the fixed reference classes too when both are asked): a set whose strength
     # moves the other way says so in its basis, a fact of this call
     for other in [beside] + (['reference'] if chosen == 'both' and 'reference' not in (primary, beside) else []):
@@ -717,7 +749,8 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     got = [b for b in CORNER_BLOCKS if not isinstance(corner[b], (str, type(None)))]
     if got:
         add(f'saddle corners on {ref} classes, mean O/E: ' + ' / '.join(got),
-            ' / '.join(_diff(corner[b], cond) for b in got), ' / '.join(_p(corner[b], cond) for b in got))
+            ' / '.join(_diff(corner[b], cond) for b in got), ' / '.join(_p(corner[b], cond) for b in got),
+            table=SOURCE['corner'])
     path = _table(s.get('contact_change'), 'blocks')
     blocks = {}
     for r in (_read(path) if path else []):
@@ -738,6 +771,22 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     if not collapsed:
         F += corners_records(s, comparisons, sec, R)
     return R, F, sec, columns
+
+
+def band_text(c, cond):
+    """(value, basis) of the main strength's change in each distance band but the main one ('0-1Mb -0.0192, 1Mb-10Mb
+    +0.52, 10Mb- +0.71', 'p 1 / p 0.333 / p 0.333'), from the across reading compare already ran on the step's result
+    (compartment_strength's strength_by_distance, by band); None when it did not."""
+    across = getattr(c, 'across', None) or {}
+    for x in across.values():
+        subs = x.get('subs') or {}
+        shown = [(v, sub) for v, sub in subs.items() if v != x.get('ref') and not isinstance(sub, str)
+                 and _f(_prim(sub, cond).get('effect')) is not None]
+        if shown:
+            ps = [_p(sub, cond) for _, sub in shown]
+            return (', '.join(f'{v} {_diff(sub, cond)}' for v, sub in shown),
+                    ' / '.join(p or 'no test' for p in ps) if any(ps) else '')
+    return None
 
 
 def _sign(c, cond):
@@ -878,6 +927,20 @@ def segregation_rows(ds, s, results):
     return table
 
 
+# where each segregation row's per-sample values come from (the query's values.tsv column and the step that made it,
+# steps.tsv): the row's note in REPORT.md names it, so the strength rows say their step as the switching rows do
+SOURCE = {
+    'strength_own': 'values.tsv strength_own: strength_product of step strength_own (compartment_strength on each map\'s own E1)',
+    'strength_pooled': 'values.tsv strength_pooled: strength_product of step strength_pooled (classes of baseline_pooled)',
+    'strength_baseline': 'values.tsv strength_baseline: strength_product of step strength_baseline (classes of baseline_reference)',
+    'strength_own_equal_depth': 'values.tsv strength_own_equal_depth: step strength_own_equal_depth',
+    'strength_heldout': 'values.tsv strength_heldout: heldout_strength of step split (compartment_split_half)',
+    'segregation': 'values.tsv segregation: step ab_ratio (classes of baseline_reference)',
+    'segregation_pooled': 'values.tsv segregation_pooled: step ab_ratio_pooled (classes of baseline_pooled)',
+    'corner': 'values.tsv corner_AA, corner_BB, corner_AB: step strength_baseline',
+}
+
+
 SEGREGATION_METRICS = ('strength_own', 'strength_pooled', 'strength_baseline', 'strength_own_equal_depth', 'segregation_pooled', 'segregation',
                        'strength_heldout', 'strength_insample', 'chr_seg_ref_classes', 'chr_seg_cond_classes',
                        *[f'corner_{b}' for b in CORNER_BLOCKS])   # STRENGTH_STEPS compared on their results
@@ -1001,7 +1064,7 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
         readings.append(hicpage.reading('autosomal axes replaced by the two-block rule',
                                        '; '.join(f'{sample} {r["region"]}: {r["two_block_action"]}' for sample, r in actions),
                                        section=first, table='axes.tsv of compartment_eigenvector'))
-    R, _ = others_records(s)
+    R, _ = others_records(s, comparisons if segregation else None)
     readings += R
     readings += parts_records(s)
     resolution, by_chrom = resolution_records(s)

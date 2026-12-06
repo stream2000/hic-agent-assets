@@ -176,6 +176,20 @@ main._rows += [{'sample': 'o0', 'condition': 'other', 'mean_r_to_reference': 0.7
                 'mean_switched_to_reference': 0.2}]
 R, sec = cc.others_records(state(main, others=['other']))
 assert len(R) == 1 and R[0]['label'] == 'other', R
+assert 'saddle strength' not in R[0]['value'], R
+#    with a segregation, each other condition carries the strength change compare already tested for it (own E1,
+#    held out beside); the fixed reference classes when every compared E1 collapsed
+both = Compared(0.4)
+both.rows += [{**both.rows[0], 'contrast': f'other vs {REF}', 'effect': -0.25, 'p': 0.2}]
+held = Compared(0.3)
+held.rows += [{**held.rows[0], 'contrast': f'other vs {REF}', 'effect': -0.1, 'p': 0.5}]
+R, _ = cc.others_records(state(main, others=['other']), {'strength_own': both, 'strength_heldout': held})
+assert R[0]['value'].endswith('; saddle strength, own E1 classes -0.25 log2, p 0.2; held out -0.1 log2, p 0.5'), R
+R, _ = cc.others_records(state(main, others=['other'], collapsed=[f'ko{i}' for i in range(3)]),
+                         {'strength_baseline': both})
+assert R[0]['value'].endswith(f'; saddle strength, fixed {REF} classes -0.25 log2, p 0.2'), R
+R, _ = cc.others_records(state(main, others=['other']), {'strength_own': Compared(0.4)})
+assert 'saddle strength' not in R[0]['value'], R   # compared condition only: nothing to say of the other one
 
 # 8. A product strength change adds its two log2 side changes (compare's beside readings of the product); A and B
 #    moving opposite ways is a fact in the product row's basis, not a fork.
@@ -194,9 +208,19 @@ strength = {r['key']: r for r in R if r['label'].startswith('saddle strength')}
 assert set(strength) == {'segregation:own', 'segregation:pooled', 'segregation:heldout'}, strength
 assert all(cc._signed(effect) in strength['segregation:own']['value'] for effect in changes), R
 assert 'opposite' in strength['segregation:own']['basis'] and F == [], (strength, F)
+assert 'of step strength_own' in strength['segregation:own']['table'], strength   # the row names its step
 own.beside = {}
 R, F, *_ = cc.segregation_records(s, rows, seg, {})
 assert 'opposite' not in next(r for r in R if r['key'] == 'segregation:own')['basis'] and F == []
+# the main strength's change by distance band, from the band comparisons compare ran beside it (across); the
+# reference band (the all-distance one) is the row above, not repeated
+own.across = {'band': {'ref': 'all', 'subs': {'all': Compared(0.9), '0-1Mb': Compared(-0.02, p=1),
+                                              '1Mb-10Mb': Compared(0.52, p=0.333), '10Mb-': 'not compared'}}}
+R, *_ = cc.segregation_records(s, rows, seg, {})
+band = next(r for r in R if r['key'] == 'segregation:band')
+assert band['value'] == '0-1Mb -0.02, 1Mb-10Mb +0.52' and band['basis'] == 'p 1 / p 0.333', band
+assert 'strength_by_distance' in band['table'], band
+del own.across
 # with both class sets asked, the fixed reference classes' strength is on the page through the same row; a set whose
 # strength moves the other way from the main one says so in its basis (the third column), not in a note
 R, F, *_ = cc.segregation_records(s, rows, {**seg, 'strength_baseline': Compared(-0.3)}, {'class_set': 'both'})
