@@ -146,10 +146,19 @@
    ]
   },
   {
-   "base": "",
+   "base": "enrichment",
    "basis": [],
-   "differs_by": "",
-   "name": "enrichment_common_mask",
+   "differs_by": "pixels read (common or this map\u2019s own)",
+   "name": "enrichment_own_pixels",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "within_oe",
+   "basis": [],
+   "differs_by": "pixels read (common or this map\u2019s own)",
+   "name": "within_oe_own_pixels",
    "other_sign": [],
    "role": "beside",
    "rows": []

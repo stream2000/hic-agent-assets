@@ -22,8 +22,8 @@ expected_self_share (cis): over the class's within-class pixels, the mean share 
 within the class: near 1, the class's own pixels make its expected (two ends of one chromosome with view chrom) and its
 O/E is pulled toward 1.
 
-mask (optional, common_mask's masked_bins.tsv): the class sums again with those bins left out too, against the same
-expected; enrichment_common_mask, within_oe_common_mask and by_mask.tsv (each: this map's own pixels; common).
+mask (optional, common_mask's masked_bins.tsv): every main reading uses the common bins. The interval-class
+expected O/E remains fixed, with enrichment_own_pixels and within_oe_own_pixels beside their common readings.
 
 Classes fitted on trans contacts (a subcompartment_states result given as a classes file: its bins table, the class
 of each bin and the fit that chose it): the trans readings leave out the chromosome pairs that fit read (odd x even
@@ -42,11 +42,14 @@ import numpy as np
 import pandas as pd
 from scipy.linalg import toeplitz
 
-from _hic import Timer, _bare, _unphased, arms_view, is_autosome, read_job, select_chroms, weight_ignore_diags, write_result
+from _hic import (Timer, _bare, _unphased, arms_view, is_autosome, name_map, read_job, read_mask,
+                  select_chroms, weight_ignore_diags, write_result)
 
 
 # Relative distance to the nearest end or annotated centromere. Bins in every band are eligible.
 DISTANCE_BANDS = [0.05, 0.15]
+# The core-window display cut used by region_pair_contacts.
+LANDMARK_MASK_CUT = 0.25
 
 
 def read_intervals(path):
@@ -207,7 +210,7 @@ def matched_reading(matched, scope, k, other, total, same_stratum=False):
     return value, used / total, int(used)
 
 
-def self_share(blocks, code, k, min_diag):
+def self_share(blocks, code, valid, k, min_diag):
     """For the cis pixels within class k: the mean, over those pixels, of the share of their diagonal's O/E sum that
     lies within the class (the part of each pixel's expected made of the class's own pixels)."""
     num = den = 0.0
@@ -220,7 +223,8 @@ def self_share(blocks, code, k, min_diag):
             n_w = float(w.sum())
             if not n_w:
                 continue
-            total = float(np.diagonal(oe0, d).sum())
+            keep = valid[idx[:-d]] & valid[idx[d:]]
+            total = float(np.diagonal(oe0, d)[keep].sum())
             if total > 0:
                 num += n_w * float((w * np.diagonal(oe0, d)).sum()) / total
                 den += n_w
@@ -268,20 +272,6 @@ class Blocks:
                     oe = mat / float(row[col].iloc[0])
                 self.trans.append((c1, c2, np.arange(*clr.extent(c1)), np.arange(*clr.extent(c2)))
                                   + self._pack(oe, links[1]))
-
-    def masked(self, bad):
-        """The same blocks with the rows and columns of the bins in `bad` (a boolean over the map's bins) left out too:
-        their O/E zeroed and their pixels out of the finite count, the expected unchanged."""
-        keep = (~np.asarray(bad, bool)).astype(np.float32)
-        out = Blocks.__new__(Blocks)
-        out.chrom_of = self.chrom_of
-        out.cis = [(idx, oe0 * np.outer(keep[idx], keep[idx]), fin * np.outer(keep[idx], keep[idx]),
-                    None if link is None else link * np.outer(keep[idx], keep[idx]))
-                   for idx, oe0, fin, link in self.cis]
-        out.trans = [(c1, c2, i, j, oe0 * np.outer(keep[i], keep[j]), fin * np.outer(keep[i], keep[j]),
-                      None if link is None else link * np.outer(keep[i], keep[j]))
-                     for c1, c2, i, j, oe0, fin, link in self.trans]
-        return out
 
     @staticmethod
     def _pack(oe, threshold):
@@ -333,39 +323,48 @@ def enrichment(S, N, k, other):
         return (S[k, k] / N[k, k]) / (S[k, other] / N[k, other])
 
 
-def read_mask(path, clr):
-    """The mask input (common_mask's masked_bins.tsv: chrom, start, end) as a boolean over the map's bins, on the map's
-    bin grid."""
-    t = pd.read_csv(path, sep='\t')
-    bad = np.zeros(int(clr.info['nbins']), bool)
-    if not len(t):
-        return bad
-    res = int(clr.binsize)
-    if (t.start % res).any() or ((t.end - t.start) > res).any():
-        raise ValueError(f'mask: its bins are not this map\'s {res} bp bins; call common_mask at resolution={res}')
-    by_bare = {_bare(n): n for n in clr.chromnames}
-    for c, g in t.groupby('chrom', sort=False):
-        name = str(c) if str(c) in clr.chromnames else by_bare.get(_bare(str(c)))
-        if name is not None:
-            bad[clr.offset(name) + (g.start.to_numpy() // res)] = True
-    return bad
-
-
-def mask_basis(by_mask, n_bins, step=0.05, most=6):
-    """The On these data sentence with a mask: per class and contact the enrichment under the map's own pixels and
-    under the common ones, the classes whose enrichment moves most (5 % or more) first."""
-    w = by_mask.pivot_table(index=['contact', 'class_name'], columns='mask', values='enrichment', sort=False)
-    if not {'each', 'common'} <= set(w.columns):
-        return ''
-    w = w.assign(d=(w['common'] / w['each'] - 1).abs()).sort_values('d', ascending=False)
-    moved = w[w.d >= step].head(most)
-    lead = (f'mask given ({n_bins} bins): enrichment under this map\'s own pixels (the main) and under the pixels every '
-            'map of the mask\'s call has (enrichment_common_mask)')
-    if not len(moved):
-        return lead + ': no class moves by 5% or more, so the two read the same'
-    parts = '; '.join(f'{cls} {contact} {r.each:.3g} own, {r.common:.3g} common' for (contact, cls), r in moved.iterrows())
-    return (f'{lead}: {parts}. A change between maps read on each map\'s own pixels also compares bins one map masks and '
-            'another reads: report the change under both')
+def landmark_mask_facts(clr, classes, chroms, valid, ends_bp):
+    """Geometry of sparse landmark BED cores as read by region_pair_contacts(flanked=...)."""
+    if ends_bp:
+        ends = []
+        for chrom in chroms:
+            size = int(clr.chromsizes[chrom])
+            ends.extend([(chrom, 0, min(size, ends_bp)), (chrom, max(0, size - ends_bp), size)])
+        classes = {**classes, 'chromosome_end': pd.DataFrame(ends, columns=['chrom', 'start', 'end'])}
+    lines = []
+    for name, intervals in classes.items():
+        aliases = name_map(intervals.chrom.unique(), chroms)
+        selected = intervals.assign(chrom=intervals.chrom.map(aliases)).dropna(subset=['chrom'])
+        if len(selected) > 2 * len(chroms):
+            continue
+        counts = {}
+        for chrom, group in selected.groupby('chrom', sort=False):
+            n_all = n_valid = 0
+            for row in group.itertuples():
+                size = int(clr.chromsizes[chrom])
+                start, end = max(0, int(row.start)), min(size, int(row.end))
+                if end <= start:
+                    continue
+                lo, hi = clr.extent((chrom, start, end))
+                n_all += hi - lo
+                n_valid += int(valid[lo:hi].sum())
+            counts[chrom] = (n_all, n_valid)
+        pairs = list(itertools.combinations(counts.values(), 2))
+        possible = sum(a * b for (a, _), (b, _) in pairs)
+        if not possible:
+            continue
+        read = sum(a * b for (_, a), (_, b) in pairs)
+        share = 1 - read / possible
+        line = f'{name} core intervals in trans have {share:.0%} masked pixels on the read bin set.'
+        if share >= LANDMARK_MASK_CUT:
+            label = 'ends_bp' if name == 'chromosome_end' and ends_bp else 'flanked'
+            if label == 'flanked':
+                line += (f' Use region_pair_contacts(flanked={{"{name}": BED}}) for core and flanked pairs. '
+                         'Those readings compare each window pair with its expected contact level.')
+            else:
+                line += ' Use region_pair_contacts(ends_bp=...) for the end-window pairs.'
+        lines.append(line)
+    return lines
 
 
 def end_widths(e, res):
@@ -396,14 +395,19 @@ def main():
         raise ValueError('classes takes named files {class name: BED}')
     classes, fits = read_classes(classes_in)
     bins = clr.bins()[:]
-    code, names = membership(bins, classes, p['ends_bp'], clr.chromsizes)
+    labels_by_bin, names = membership(bins, classes, p['ends_bp'], clr.chromsizes)
     K = len(names)
     labels = names + ['other', 'overlap']
     in_scope = bins.chrom.astype(str).isin(chroms).to_numpy()
     valid = in_scope.copy()
     if weight:
         valid &= np.isfinite(bins[weight].to_numpy(float))
-    code = np.where(in_scope, code, -1)
+    mask_path = job['inputs'].get('mask')
+    own_valid = valid.copy()
+    if mask_path:
+        valid &= ~read_mask(mask_path, clr)
+    own_code = np.where(own_valid, labels_by_bin, -1)
+    code = np.where(valid, labels_by_bin, -1)
     links = (p['link_threshold_cis'], p['link_threshold_trans'])
     blocks = Blocks(clr, view, chroms, weight, min_diag, int(job.get('nproc', 1)), links)
     # classes fitted on trans contacts: every trans reading leaves out the pairs the fit read
@@ -415,6 +419,13 @@ def main():
                      f'trans readings use the {len(blocks.trans)} of {n_trans} chromosome pairs the fit did not read; on '
                      'the pairs it read a class contacts itself by construction.')
     Sc, Nc, St, Nt, Lc, Lt, pairs = blocks.sums(one_hot(code, K + 2), links=True, collect_pairs=True)
+    own_sums = None
+    if mask_path:
+        if np.array_equal(own_code, code):
+            own_sums = {'cis': (Sc, Nc), 'trans': (St, Nt)}
+        else:
+            sc, nc, st, nt, *_ = blocks.sums(one_hot(own_code, K + 2))
+            own_sums = {'cis': (sc, nc), 'trans': (st, nt)}
     # the reading away from chromosome ends and the away_from classes (centromeres): both the class and other bins
     # restricted to bins at least away_bp from them
     away_from = list(p.get('away_from') or [])
@@ -443,6 +454,11 @@ def main():
     if strata:
         matched.append(('strata_matched', across_strata, True))
     on_data = []
+    if mask_path:
+        removed = int((own_valid & ~valid).sum())
+        on_data.append(f'Common mask removes {removed} additional bins. Main, matched and shifted readings use the '
+                       'common pixels. The own-pixel columns use this map’s readable bins.')
+    on_data.extend(landmark_mask_facts(clr, classes, chroms, valid, p['ends_bp']))
     if near_centromeres is None:
         on_data.append('Centromere-distance matching needs centromere positions from the arms reference or away_from classes.')
     elif any(_bare(c) not in centromeres for c in chroms):
@@ -487,6 +503,12 @@ def main():
             row = dict(contact=s, class_name=names[k], n_bins=int(((code == k) & valid).sum()),
                        within_oe=float(S[k, k] / N[k, k]), with_other_oe=float(S[k, K] / N[k, K]),
                        enrichment=float(value), null_draws=draws)
+        if own_sums is not None:
+            so, no = own_sums[s]
+            with np.errstate(invalid='ignore', divide='ignore'):
+                row.update(enrichment_own_pixels=float(enrichment(so, no, k, K)),
+                           within_oe_own_pixels=float(so[k, k] / no[k, k]),
+                           n_bins_own_pixels=int((own_code == k).sum()))
         row['end_band_bin_share'] = int(((code == k) & valid & (ends == 0)).sum()) / row['n_bins'] if row['n_bins'] else np.nan
         for label, sums, same in matched:
             ratio, share, used = matched_reading(sums, s, k, K, N[k, k], same_stratum=same)
@@ -509,7 +531,7 @@ def main():
                                          'no valid bin of the class away from the ends and the away_from classes'
                                          if not row['n_bins_interior'] else '')
         if s == 'cis':
-            row['expected_self_share'] = float(self_share(blocks, code, k, min_diag))
+            row['expected_self_share'] = float(self_share(blocks, code, valid, k, min_diag))
         if draws:
             v = np.array(null[(s, k)], float)
             v = v[np.isfinite(v)]
@@ -534,7 +556,7 @@ def main():
             if e == e0:
                 sums, code_e = (Sc, Nc, St, Nt), code
             else:
-                code_e = np.where(in_scope, membership(bins, classes, e, clr.chromsizes)[0], -1)
+                code_e = np.where(valid, membership(bins, classes, e, clr.chromsizes)[0], -1)
                 sums, code_e = blocks.sums(one_hot(code_e, K + 2))[:4], code_e
             for s, (S, N) in [('cis', sums[:2]), ('trans', sums[2:])]:
                 for k in range(K):
@@ -549,29 +571,8 @@ def main():
         notes.append(f"chromosome_end cis: {end_cis[0]['expected_self_share']:.2f} of its within-class expected is its own "
                      'pixels (the two ends of a chromosome sit on its farthest diagonals), so its cis O/E is pulled toward 1; '
                      'read it in trans, or the ends of one chromosome with region_pair_contacts(ends_bp=...) on per_million.')
-    # with a mask (common_mask over the maps of a comparison): the class sums again with the mask's bins left out too,
-    # against the same expected; both written, this map's own pixels the main (no null drawn for the common reading)
-    by_mask = []
-    if job['inputs'].get('mask'):
-        bad = read_mask(job['inputs']['mask'], clr)
-        mc, nc_, mt, nt_ = blocks.masked(bad).sums(one_hot(code, K + 2))[:4]
-        for row in enr:
-            k = names.index(row['class_name'])
-            S, N = (mc, nc_) if row['contact'] == 'cis' else (mt, nt_)
-            with np.errstate(invalid='ignore', divide='ignore'):
-                row.update(enrichment_common_mask=float(enrichment(S, N, k, K)),
-                           within_oe_common_mask=float(S[k, k] / N[k, k]),
-                           n_bins_common_mask=int(((code == k) & valid & ~bad).sum()))
-            for mk, e, wo, nb in (('each', row['enrichment'], row['within_oe'], row['n_bins']),
-                                  ('common', row['enrichment_common_mask'], row['within_oe_common_mask'],
-                                   row['n_bins_common_mask'])):
-                by_mask.append(dict(mask=mk, contact=row['contact'], class_name=row['class_name'], n_bins=nb,
-                                    within_oe=wo, enrichment=e))
-        on_data.append(mask_basis(pd.DataFrame(by_mask), int(bad.sum())))
     tables = {}
     frames = [('enrichment', pd.DataFrame(enr)), ('pairs', pair_means)]
-    if by_mask:
-        frames.append(('by_mask', pd.DataFrame(by_mask)))
     if by_width:
         frames.append(('ends_by_width', pd.DataFrame(by_width)))
     by_chromosome, class_pairs = [], []
@@ -590,7 +591,7 @@ def main():
     frames.extend([('by_chromosome', pd.DataFrame(by_chromosome, columns=block_columns)),
                    ('class_pairs_by_chromosome', pd.DataFrame(class_pairs, columns=pair_columns))])
     bins_out = bins.loc[in_scope, ['chrom', 'start', 'end']].assign(
-        class_name=[labels[c] for c in code[in_scope]], valid=valid[in_scope])
+        class_name=[labels[c] for c in labels_by_bin[in_scope]], valid=valid[in_scope])
     frames.append(('bins', bins_out))
     for name, frame in frames:
         path = out / f'{name}.tsv'

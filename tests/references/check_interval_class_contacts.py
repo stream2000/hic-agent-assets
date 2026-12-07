@@ -3,7 +3,7 @@
   away_bp from the chromosome ends and from the away_from class (whose own interior cell is empty by definition);
   expected_self_share is the mean, over the class's within-class pixels, of the share of their diagonal's O/E sum lying
   within the class; ends_by_width's own width is enrichment.tsv and its double width a call at it; with mask= the
-  class sums leave the mask's bins out too (enrichment_common_mask, by_mask.tsv) and the main reading stays;
+  shared pixels are used in the main estimates and comparison tables, and own pixels are shown alongside;
 - on classes fitted on trans contacts (a subcompartment_states bins table: class and fit per bin) the trans readings
   leave out the chromosome pairs the fit read (odd x even autosomes), where a class contacts itself by construction: a
   class whose within-class contacts are raised only there reads enriched from BED files of the same intervals and not
@@ -143,8 +143,8 @@ for key in own.index:
 p = parameters('interval_class_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, view='chrom', null_draws=0)
 r = job(root / 'plain', 'interval_class_contacts.py', {'map': uri, 'classes': {'X': str(root / 'x.bed')}}, p)
 assert 'enrichment_interior' not in pd.read_csv(r['tables']['enrichment'], sep='\t').columns
-# mask= (common_mask's masked_bins.tsv): enrichment_common_mask is the class sums with the mask's rows and columns left
-# out too, against the expected of the whole map; enrichment stays this map's own reading; by_mask.tsv has both
+# With a common mask the primary means use the shared pixels and the same map expected. The map's own means
+# provide the comparison on individual support.
 MASKED = {('chr1', 19), ('chr1', 20), ('chr1', 30), ('chr2', 12)}
 pd.DataFrame([(c, b * BIN, (b + 1) * BIN) for c, b in sorted(MASKED)], columns=['chrom', 'start', 'end']).to_csv(
     root / 'mask.tsv', sep='\t', index=False)
@@ -154,7 +154,7 @@ r = job(root / 'masked', 'interval_class_contacts.py', {'map': uri, 'classes': {
 e = pd.read_csv(r['tables']['enrichment'], sep='\t').set_index(['contact', 'class_name'])
 plain = pd.read_csv(job(root / 'unmasked', 'interval_class_contacts.py', {'map': uri, 'classes': {'X': str(root / 'x.bed')}},
                         p)['tables']['enrichment'], sep='\t').set_index(['contact', 'class_name'])
-assert np.allclose(e.loc[plain.index, 'enrichment'], plain.enrichment, rtol=1e-12), 'the mask moved the main reading'
+assert np.allclose(e.loc[plain.index, 'enrichment_own_pixels'], plain.enrichment, rtol=1e-12)
 s = np.zeros(4)
 for c in ('chr1', 'chr2'):
     m = clr.matrix(balance=False).fetch(c).astype(float)
@@ -167,24 +167,26 @@ for c in ('chr1', 'chr2'):
     s += [oe[w].sum(), w.sum(), oe[wo].sum(), wo.sum()]
 want = (s[0] / s[1]) / (s[2] / s[3])
 got = e.loc[('cis', 'X')]
-assert np.isclose(got.enrichment_common_mask, want, rtol=1e-6), (got.enrichment_common_mask, want)
-assert np.isclose(got.within_oe_common_mask, s[0] / s[1], rtol=1e-6), (got.within_oe_common_mask, s[0] / s[1])
-assert got.n_bins_common_mask == got.n_bins - 3, (got.n_bins, got.n_bins_common_mask)
-assert np.isfinite(e.loc[('trans', 'X'), 'enrichment_common_mask'])
-bm = pd.read_csv(r['tables']['by_mask'], sep='\t').set_index(['mask', 'contact', 'class_name'])
-assert np.isclose(bm.loc[('common', 'cis', 'X'), 'enrichment'], want, rtol=1e-6)
-assert bm.loc[('each', 'cis', 'X'), 'enrichment'] == e.loc[('cis', 'X'), 'enrichment']
-# without mask: no common columns, no by_mask table, no on_these_data
-assert 'enrichment_common_mask' not in plain.columns
-print('ok')
+assert np.isclose(got.enrichment, want, rtol=1e-6)
+assert np.isclose(got.within_oe, s[0] / s[1], rtol=1e-6)
+assert np.isclose(got.with_other_oe, s[2] / s[3], rtol=1e-6)
+assert got.n_bins == got.n_bins_own_pixels - 3
+assert np.isfinite(e.loc[('trans', 'X'), 'enrichment'])
+assert 'by_mask' not in r['tables']
+assert 'enrichment_own_pixels' not in plain.columns
+assert any('38% masked pixels' in line and 'region_pair_contacts' in line for line in r['facts']['on_these_data'])
+assert not any('region_pair_contacts' in line for line in job(
+    root / 'landmark_clear', 'interval_class_contacts.py', {'map': uri, 'classes': {'X': str(root / 'x.bed')}},
+    p)['facts']['on_these_data'])
 
 # Hand-pool matched means on each pair of bands (only the diagonal for A/B)
 # and recover every class pair, including unlike labels, from the per-chromosome table.
 data = Path(__file__).resolve().parents[1] / 'data/interval_class_contacts'
-job_result = job(root / 'matched', 'interval_class_contacts.py',
+# The paired directions and additive tables are checked on the agreed pixel set.
+job_result = job(root / 'matched_common', 'interval_class_contacts.py',
                  {'map': str(data / 'map.v2.cool'), 'classes': {'X': str(data / 'x.bed')},
-                  'strata': {name: str(data / f'{name}.bed') for name in ('A', 'B')}},
-                 p, {'arms': str(data / 'arms.tsv')})
+                  'strata': {name: str(data / f'{name}.bed') for name in ('A', 'B')}, 'mask': str(data / 'mask.tsv')},
+                 {**p, 'link_threshold_cis': 0.5, 'null_draws': 4}, {'arms': str(data / 'arms.tsv')})
 matched = pd.read_csv(job_result['tables']['enrichment'], sep='\t').set_index(['contact', 'class_name'])
 blocks = pd.read_csv(job_result['tables']['by_chromosome'], sep='\t')
 parts = pd.read_csv(job_result['tables']['class_pairs_by_chromosome'], sep='\t')
@@ -214,8 +216,21 @@ for a in test_map.chromnames:
                 diagonal = np.diag(block, k=d)
                 oe[indexes, indexes + d] = diagonal / diagonal.mean()
                 oe[indexes + d, indexes] = diagonal / diagonal.mean()
+common = np.array([(chrom, int(start // BIN)) not in MASKED for chrom, start in zip(chrom_names, axis.start)])
+on_common = np.logical_and.outer(common, common)
+actual_bins = pd.read_csv(job_result['tables']['bins'], sep='\t')
+assert np.array_equal(actual_bins.valid.to_numpy(), common)
+# The selected bins stay fixed across draws. Independently shift only the class labels on them.
+random = np.random.default_rng(p['null_seed'])
+shifted = []
+for _ in range(4):
+    treatment = is_x.copy()
+    for chrom in test_map.chromnames:
+        indexes = np.flatnonzero((chrom_names == chrom) & common)
+        treatment[indexes] = np.roll(is_x[indexes], random.integers(len(indexes)))
+    shifted.append(treatment)
 cis = np.equal.outer(chrom_names, chrom_names)
-for scope, finite in [('cis', np.isfinite(oe) & cis), ('trans', np.isfinite(oe) & ~cis)]:
+for scope, finite in [('cis', np.isfinite(oe) & cis & on_common), ('trans', np.isfinite(oe) & ~cis & on_common)]:
     class_pixels = finite & np.logical_and.outer(is_x, is_x)
     controls = finite & np.logical_and.outer(is_x, ~is_x)
     main = oe[class_pixels].mean() / oe[controls].mean()
@@ -238,6 +253,16 @@ for scope, finite in [('cis', np.isfinite(oe) & cis), ('trans', np.isfinite(oe) 
             assert np.isclose(row[f'enrichment_{name}'], numer / denom)
         else:
             assert pd.isna(row[f'enrichment_{name}']) and row[f'{name}_why_empty']
+    simulated = []
+    for treatment in shifted:
+        w = oe[finite & np.logical_and.outer(treatment, treatment)]
+        outside = oe[finite & np.logical_and.outer(treatment, ~treatment)]
+        simulated.append(w.mean() / outside.mean())
+    assert np.isclose(row.null_mean, np.mean(simulated))
+    if scope == 'cis':
+        link = genome[(genome.contact == scope) & (genome.class_a == 'X') & (genome.class_b == 'X')].iloc[0]
+        assert link.n_links == np.count_nonzero(oe[class_pixels] >= 2 ** 0.5)
+        assert np.isclose(link.link_share, link.n_links / class_pixels.sum())
     with_x = parts[parts.contact.eq(scope) & parts.class_a.eq('X')]
     assert {'X', 'other'} <= set(with_x.class_b)
     by_block = blocks[blocks.contact.eq(scope) & blocks.class_name.eq('X')]

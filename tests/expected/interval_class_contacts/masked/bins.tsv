@@ -18,8 +18,8 @@ chr1	15000	16000	other	True
 chr1	16000	17000	other	True
 chr1	17000	18000	other	True
 chr1	18000	19000	X	True
-chr1	19000	20000	X	True
-chr1	20000	21000	X	True
+chr1	19000	20000	X	False
+chr1	20000	21000	X	False
 chr1	21000	22000	X	True
 chr1	22000	23000	X	True
 chr1	23000	24000	other	True
@@ -29,7 +29,7 @@ chr1	26000	27000	other	True
 chr1	27000	28000	other	True
 chr1	28000	29000	other	True
 chr1	29000	30000	other	True
-chr1	30000	31000	other	True
+chr1	30000	31000	other	False
 chr1	31000	32000	other	True
 chr1	32000	33000	other	True
 chr1	33000	34000	other	True
@@ -51,7 +51,7 @@ chr2	8000	9000	other	True
 chr2	9000	10000	other	True
 chr2	10000	11000	X	True
 chr2	11000	12000	X	True
-chr2	12000	13000	X	True
+chr2	12000	13000	X	False
 chr2	13000	14000	X	True
 chr2	14000	15000	X	True
 chr2	15000	16000	other	True
