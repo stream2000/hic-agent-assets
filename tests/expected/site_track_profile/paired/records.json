@@ -65,7 +65,7 @@
     "",
     ""
    ],
-   "differs_by": "background (nearby flanks or positions shifted along each chromosome)",
+   "differs_by": "background (compared with randomly shifted positions across the genome)",
    "name": "change rows reading=vs_permuted",
    "other_sign": [],
    "role": "beside",
