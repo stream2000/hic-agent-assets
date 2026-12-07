@@ -18,11 +18,14 @@ def compose(hic, ds, params, folder, query=NAME, s=None):
     steps = cx.segregation_steps(hic, ds, s, params, query)
     results = {**cx.steps_of(s), **steps}
     rows = list(cx.segregation_rows(ds, s, steps).values())
-    metrics = [m for m in cx.SEGREGATION_METRICS if m not in cx.STRENGTH_STEPS
+    metrics = [m for m in cx.SEGREGATION_METRICS if m not in (*cx.STRENGTH_STEPS, cx.FIXED_HELD)
                and any(cx._f(r.get(m)) is not None for r in rows)]
     strata = cx.strata_of(params)
     comparisons = cx.compare_all(hic, ds, rows, metrics, s['ref'], s['cond'], s['others'], s['ok'], strata)
     comparisons.update({k: cx.compare_strength(hic, ds, steps[k], s, strata, k) for k in cx.STRENGTH_STEPS})
+    held = cx.compare_held_out(hic, ds, rows, s, strata)
+    if held is not None:
+        comparisons[cx.FIXED_HELD] = held
     results['comparisons'] = comparisons
     return s, results, rows, comparisons
 

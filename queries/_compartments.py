@@ -328,6 +328,168 @@ def compare_strength(hic, ds, step, s, strata, label):
         return str(exc)
 
 
+# ------------------------------------------------------------------------- the fixed reference classes, held out
+# The reference baseline is pooled from the reference maps and then read on those maps: each was a member of the
+# classes it is read on, so its own noise chose part of them and it reads high there. With two reference units or more,
+# the classes are also pooled once without each reference unit, as boundaries are called on each reference map in turn
+# and read on the others: that unit's maps and every map of another condition are read on them, and a map of another
+# condition takes the mean over the sets (log scale). Both sides then read on classes pooled from fewer maps (on shallow
+# maps noisier, which lowers a strength alike on both), and no map on classes it chose: the held-out number beside the
+# fixed-classes reading, and its direction where the two disagree.
+FIXED_HELD = 'strength_baseline_held_out'
+
+
+def reference_held_out(hic, ds, s, query):
+    """{step: result} of the held-out reference classes: per reference unit (two or more units among the maps read),
+    the reference baseline pooled without that unit's maps, and that unit's maps and every map of another condition
+    read on it (compartment_strength, two calls). {} with one reference unit. Sets s['held_out'] = {sample:
+    strength_product}: a reference map's on the classes without its unit, any other map's the geometric mean over the
+    sets."""
+    ref = s['ref']
+    units = {}
+    for x in s['ok']:
+        if x.condition == ref:
+            units.setdefault(str(x.unit), []).append(x)
+    s['held_out'] = {}
+    if len(units) < 2:
+        return {}
+    rest_maps = [x for x in s['ok'] if x.condition != ref]
+    out, logs = {}, {}
+    for i, (unit, maps) in enumerate(sorted(units.items()), 1):
+        base = _check(hic, 'compartment_baseline', hic.measure(
+            'compartment_baseline', ds, samples=[x for x in s['ref_s'] if str(x.unit) != unit],
+            label=f'reference-without-{i}', **s['common'], **s['orient']), query)
+        out[f'baseline_reference_without_{i}'] = base
+        # the unit's maps apart from the others': a call of one reference unit beside other conditions would raise the
+        # registered design's one-unit gate for a reference that has several
+        for key, group, tag in ((f'strength_baseline_without_{i}', maps, ''),
+                                (f'strength_baseline_without_{i}_others', rest_maps, '-others')):
+            if not group:
+                continue
+            read = out[key] = _check(hic, 'compartment_strength', hic.measure(
+                'compartment_strength', ds, samples=group, track=base, label=f'baseline-without-{i}{tag}',
+                **s['common']), query)
+            for r in read.values():
+                v = _f(r.get('strength_product'))
+                if v is not None and v > 0:
+                    logs.setdefault(r['sample'], []).append(math.log2(v))
+    s['held_out'] = {k: 2 ** (sum(v) / len(v)) for k, v in logs.items()}
+    return out
+
+
+def put_held_out(s, table, results):
+    """The held-out column of the per-sample values (reference_held_out)."""
+    for sample, v in (s.get('held_out') or {}).items():
+        if sample in table:
+            table[sample][FIXED_HELD] = v
+
+
+def compare_held_out(hic, ds, rows, s, strata):
+    """The CompareResult (or the error text) of the held-out column on the log2 scale as compare_strength reads the
+    fixed classes (effect_kind log2_ratio), the condition and the other conditions against the reference; None
+    without it."""
+    vals = {r['sample']: _f(r.get(FIXED_HELD)) for r in rows if _f(r.get(FIXED_HELD)) is not None}
+    if not s.get('held_out') or not vals:
+        return None
+    conds = [s['cond']] + [c for c in s['others'] if any(x.condition == c and x.name in vals for x in s['ok'])]
+    try:
+        return hic.compare(vals, ds, value=FIXED_HELD, effect_kind='log2_ratio', reference=s['ref'], conditions=conds,
+                           strata=strata, label=FIXED_HELD)
+    except hic.MeasureError as exc:
+        return str(exc)
+
+
+def held_out_text(s, comparisons, c):
+    """'held out by DMSO unit +0.25, p 0.333': the change of `c` with every reference unit read on classes pooled
+    without it, the second number of the fixed-classes reading; '' without it."""
+    h = comparisons.get(FIXED_HELD)
+    if h is None or isinstance(h, str) or _f(_prim(h, c).get('effect')) is None:
+        return ''
+    return f'held out by {s["ref"]} unit {_diff(h, c)}' + (f', {_p(h, c)}' if _p(h, c) else '')
+
+
+def held_out_evidence(hic, ds, s, rows, results, c, folder, strata):
+    """(direction, why) of the held-out change of `c` on its own evidence, as for held-out corners: with two units or
+    more a side, every unit of `c` beyond every reference unit; else the chromosome-block interval of the change
+    (compare paired by chromosome on each map's strength by chromosome, read as the held-out column is: a reference
+    map's on the classes without its unit, another map's the mean over the sets) without 0. (None, why) when neither
+    sets a direction."""
+    ref = s['ref']
+    units = {k: {} for k in (ref, c)}
+    for r in rows:
+        v = _f(r.get(FIXED_HELD))
+        if r['condition'] in units and v is not None and v > 0:
+            units[r['condition']].setdefault(r['unit'], []).append(math.log2(v))
+    if all(len(u) >= 2 for u in units.values()):
+        h = {k: [sum(v) / len(v) for v in u.values()] for k, u in units.items()}
+        n = f'{len(h[c])} and {len(h[ref])} units'
+        if min(h[c]) > max(h[ref]):
+            return 'up', f'every unit of {c} above every held-out {ref} unit ({n})'
+        if max(h[c]) < min(h[ref]):
+            return 'down', f'every unit of {c} below every held-out {ref} unit ({n})'
+        return None, f'the units overlap ({n})'
+    per = {}
+    for k, step in results.items():
+        if not k.startswith('strength_baseline_without_'):
+            continue
+        for name, job in (getattr(step, 'jobs', None) or {}).items():
+            for r in _split_rows(job, 'by_chrom'):
+                v = _f(r.get('strength_product'))
+                if v is not None and v > 0:
+                    per.setdefault((name, r['chrom']), []).append(math.log2(v))
+    keep = {x.name for x in s['ok'] if x.condition in (ref, c)}
+    lines = [{'sample': name, 'chrom': chrom, 'strength_product': 2 ** (sum(v) / len(v))}
+             for (name, chrom), v in per.items() if name in keep]
+    if not lines:
+        return None, 'no strength by chromosome'
+    path = folder / f'{FIXED_HELD}_by_chrom_{len(list(folder.glob(FIXED_HELD + "_by_chrom_*.tsv"))) + 1}.tsv'
+    with path.open('w', newline='') as handle:
+        w = csv.DictWriter(handle, fieldnames=['sample', 'chrom', 'strength_product'], delimiter='\t')
+        w.writeheader()
+        w.writerows(lines)
+    try:
+        res = hic.compare(str(path), ds, value='strength_product', reference=ref, conditions=[c], strata=strata,
+                          effect_kind='log2_ratio', pair_by='chrom', label=f'{FIXED_HELD}_by_chrom')
+    except hic.MeasureError as exc:
+        return None, f'no chromosome-block interval ({exc})'
+    iv = ((getattr(res, 'paired', None) or {}).get(f'{c} vs {ref}') or {}).get('interval') or (None, None, 0)
+    lo, hi, n = iv[0], iv[1], iv[2]
+    if lo is None or hi is None:
+        return None, f'no chromosome-block interval ({int(n or 0)} chromosomes)'
+    why = f'chromosome-block 95 % interval of the held-out change [{lo:+.3g}, {hi:+.3g}] over {int(n)} chromosomes'
+    return ('up' if lo > 0 else 'down' if hi < 0 else None), why
+
+
+def held_out_gates(hic, ds, s, rows, results, comparisons, folder, strata):
+    """The validity gate of the conditions whose change on the fixed reference classes and with every reference unit
+    held out have opposite signs: the fixed-classes direction comes from choosing the classes on the reference maps it
+    reads. As for held-out corners, the held-out direction is read only on its own evidence (held_out_evidence), else
+    no difference. [] where the signs agree or no held-out reading ran."""
+    fixed, held = comparisons.get('strength_baseline'), comparisons.get(FIXED_HELD)
+    if isinstance(fixed, (str, type(None))) or isinstance(held, (str, type(None))):
+        return []
+    ref, turned, which = s['ref'], [], []
+    for c in [s['cond'], *s['others']]:
+        a, b = _sign(fixed, c), _sign(held, c)
+        if a and b and a != b:
+            found, why = held_out_evidence(hic, ds, s, rows, results, c, folder, strata)
+            turned.append(f'{c}: fixed {_diff(fixed, c)}, held out {_diff(held, c)}; '
+                          + (f'held out {found} on its own evidence ({why})' if found == b else
+                             f'no difference: the held-out direction has no evidence of its own ({why})'))
+            which.append(c)
+    if not turned:
+        return []
+    return [hicpage.gate(
+        'validity', f'fixed {ref} classes chosen on the maps read',
+        f'the change on the fixed {ref} classes and with each {ref} unit held out of the classes it is read on have '
+        f'opposite signs: ' + '; '.join(turned),
+        f'the direction of the fixed-classes reading comes from choosing the classes on the {ref} maps it reads, not '
+        'from the maps; the held-out direction is read only on its own evidence (replicates, or chromosome blocks), '
+        'else no difference',
+        f'write the direction given here, not the fixed-classes one; more {ref} units or deeper {ref} maps settle it',
+        n=len(which), unit='conditions', items=which, measure='compartment_strength')]
+
+
 def side_effects(c, cond):
     """(A side, B side) change of the condition from a compare_strength result, None where not compared."""
     beside = getattr(c, 'beside', None) or {}
@@ -562,7 +724,9 @@ def switching_records(s, rows, comparisons, fixed=None):
                                                   if _f(r.get('heldout_low')) is not None else '') for r in mine),
             table='by_sample.tsv of e1_concordance')
         if fixed is not None:
-            add(f'saddle strength on the fixed {ref} classes', f'{cond} minus {ref} {_diff(fixed, cond)}',
+            held = held_out_text(s, comparisons, cond)
+            add(f'saddle strength on the fixed {ref} classes', f'{cond} minus {ref} {_diff(fixed, cond)}'
+                + (f' ({held})' if held else ''),
                 _p(fixed, cond), note=f'every map read on the {ref} baseline classes (compartment_strength on '
                                       'that track): how much of the reference pattern the condition keeps',
                 table=SOURCE['strength_baseline'])
@@ -667,7 +831,8 @@ def _others_strength(s, comparisons, c):
         if cmp is None or isinstance(cmp, str) or _f(_prim(cmp, c).get('effect')) is None:
             continue
         p = _p(cmp, c)
-        parts.append(f'{name} {_diff(cmp, c)} log2' + (f', {p}' if p else ''))
+        held = held_out_text(s, comparisons, c) if step == 'strength_baseline' else ''
+        parts.append(f'{name} {_diff(cmp, c)} log2' + (f', {p}' if p else '') + (f' ({held})' if held else ''))
         steps.append(step)
     return '; '.join(parts), steps
 
@@ -750,10 +915,10 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
             R.append(hicpage.reading(label, value, basis, section=sec, note=note, table=table,
                                      key=f'segregation:{key}' if key else None))
 
-    def row(step, label, note='', key=None, fact='', strata=False):
+    def row(step, label, note='', key=None, fact='', strata=False, also=''):
         c = comparisons.get(step)
         if c is not None and not isinstance(c, str):
-            each = _strata(c, cond) if strata else ''
+            each = '; '.join(x for x in (_strata(c, cond) if strata else '', also) if x)
             add(label, _diff(c, cond) + (f' ({each})' if each and _diff(c, cond) != 'not compared' else ''),
                 '; '.join(x for x in (_p(c, cond), fact) if x), note=note, key=key, table=SOURCE.get(step, ''))
     chosen = str(params.get('class_set') or 'both')
@@ -766,7 +931,8 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     if c is not None and not isinstance(c, str):
         ea, eb = side_effects(c, cond)
         inner = '; '.join(x for x in (f'A {_signed(ea)}, B {_signed(eb)}' if ea is not None and eb is not None else '',
-                                      _strata(c, cond)) if x)
+                                      _strata(c, cond), held_out_text(s, comparisons, cond) if primary == 'reference'
+                                      else '') if x)
         sides = f' ({inner})' if inner else ''
         # D06: the product is the reading; its two sides are printed with it, and where they move opposite ways (one
         # up, one down) the row says so: a fact of this call, not a fork
@@ -786,7 +952,7 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
         other_sign = _sign(comparisons.get(keys[other]), cond)
         row(keys[other], f'saddle strength, {labels[other]} (log2 change)', key=other,
             fact=f'opposite direction to {labels[primary]}' if _sign(c, cond) and other_sign not in (None, _sign(c, cond))
-            else '')
+            else '', also=held_out_text(s, comparisons, cond) if other == 'reference' else '')
     row('strength_heldout', 'saddle strength, own E1 held out (log2 change)', key='heldout', strata=True)
     order = ordered_strength(s, comparisons)
     if order:
@@ -950,6 +1116,7 @@ def segregation_steps(hic, ds, s, params, query):
                                          **common)
     out['strength_baseline'] = hic.measure('compartment_strength', ds, samples=ok, track=s['base_ref'],
                                            label='baseline', **common)
+    out.update(reference_held_out(hic, ds, s, query))
     out['contact_change'] = s['contact_change'] = hic.measure(
         'class_contact_change', ds, samples=s['ref_s'] + s['cond_s'], classes={ref: s['base_ref'], cond: s['base_cond']},
         plot_chrom=params.get('contact_chrom', 'first'), reference=ref, condition=cond, **common)
@@ -971,6 +1138,7 @@ def segregation_rows(ds, s, results):
         put('strength_own_equal_depth', 'strength_product_equal_depth', 'strength_own_equal_depth')
     for b in CORNER_BLOCKS:
         put('strength_baseline', b, f'corner_{b}')
+    put_held_out(s, table, results)
     path = _table(s['conc'], 'agreement')
     for r in (_read(path) if path else []):
         if r['sample'] in table:
@@ -994,6 +1162,7 @@ SOURCE = {
     'strength_own': 'values.tsv strength_own: strength_product of step strength_own (compartment_strength on each map\'s own E1)',
     'strength_pooled': 'values.tsv strength_pooled: strength_product of step strength_pooled (classes of baseline_pooled)',
     'strength_baseline': 'values.tsv strength_baseline: strength_product of step strength_baseline (classes of baseline_reference)',
+    'strength_baseline_held_out': 'values.tsv strength_baseline_held_out: a reference map\'s strength_product of step strength_baseline_without_<n> (classes of baseline_reference_without_<n>, its unit left out), any other map\'s of step strength_baseline',
     'strength_own_equal_depth': 'values.tsv strength_own_equal_depth: step strength_own_equal_depth',
     'strength_heldout': 'values.tsv strength_heldout: heldout_strength of step split (compartment_split_half)',
     'segregation': 'values.tsv segregation: step ab_ratio (classes of baseline_reference)',
@@ -1002,7 +1171,8 @@ SOURCE = {
 }
 
 
-SEGREGATION_METRICS = ('strength_own', 'strength_pooled', 'strength_baseline', 'strength_own_equal_depth', 'segregation_pooled', 'segregation',
+SEGREGATION_METRICS = ('strength_own', 'strength_pooled', 'strength_baseline', 'strength_baseline_held_out',
+                       'strength_own_equal_depth', 'segregation_pooled', 'segregation',
                        'strength_heldout', 'strength_insample',
                        *[f'corner_{b}' for b in CORNER_BLOCKS],
                        'class_AA_ref', 'class_BB_ref', 'class_AB_ref', 'class_AA_cond', 'class_BB_cond',
@@ -1117,6 +1287,7 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
         gates.insert(0, gate)
     elif (structure := structure_reading(s, first)) is not None:
         readings.append(structure)
+    gates += held_out_gates(hic, ds, s, rows, results, comparisons, folder, strata_of(params))
     steps = getattr(s.get('e1'), 'jobs', None) or {}
     # K1: a region whose axis the two-block rule replaced is a fact of the page (this row); one where the rule fired and
     # no replacement was made is compartment_eigenvector's validity gate (regions_two_block_kept), not repeated here
