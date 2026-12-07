@@ -4,22 +4,6 @@
   {
    "base": "",
    "basis": [
-    "block interval 0.0233 to 0.0354; perm_mean 0.0108 (block interval 0.0233 to 0.0354)"
-   ],
-   "differs_by": "",
-   "name": "change rows reading=center",
-   "other_sign": [],
-   "role": "main",
-   "rows": [
-    [
-     "job=job,condition=KO,reference_condition=WT,set=R",
-     0.030674134928997343
-    ]
-   ]
-  },
-  {
-   "base": "",
-   "basis": [
     "block interval 0.00676 to 0.0242"
    ],
    "differs_by": "",
@@ -55,6 +39,22 @@
     [
      "job=job,condition=KO,reference_condition=WT,set=R",
      0.01986909856940307
+    ]
+   ]
+  },
+  {
+   "base": "change rows reading=vs_flanks",
+   "basis": [
+    "block interval 0.0233 to 0.0354"
+   ],
+   "differs_by": "background adjustment (change on the supplied track)",
+   "name": "change rows reading=center",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=KO,reference_condition=WT,set=R",
+     0.030674134928997343
     ]
    ]
   },

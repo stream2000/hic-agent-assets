@@ -6,7 +6,7 @@
  "grid": "the track bin holding the reference point and whole bins beside it",
  "missing": "skip",
  "mode": "reference_point",
- "seconds": 0.14,
+ "seconds": 0.16,
  "sets": [
   "A"
  ],

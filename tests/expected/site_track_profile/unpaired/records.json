@@ -4,27 +4,6 @@
   {
    "base": "",
    "basis": [
-    "library pairs -0.2 to 0.5; perm_mean 0.586 (library pairs -0.2 to 0.5)",
-    "library pairs 0.3 to 0.7; perm_mean 0.589 (library pairs 0.3 to 0.7)"
-   ],
-   "differs_by": "",
-   "name": "change rows reading=center",
-   "other_sign": [],
-   "role": "main",
-   "rows": [
-    [
-     "job=job,condition=KO,reference_condition=WT,set=A",
-     0.15000000000000013
-    ],
-    [
-     "job=job,condition=KO,reference_condition=WT,set=B",
-     0.5000000000000001
-    ]
-   ]
-  },
-  {
-   "base": "",
-   "basis": [
     "library pairs -0.6 to -0.3",
     "library pairs -0.2 to 5.55e-17"
    ],
@@ -77,6 +56,30 @@
     [
      "job=job,condition=KO,reference_condition=WT,set=B",
      -0.08924999999999983
+    ]
+   ]
+  },
+  {
+   "base": "change rows reading=vs_flanks",
+   "basis": [
+    "library pairs -0.2 to 0.5",
+    "library pairs 0.3 to 0.7"
+   ],
+   "differs_by": "background adjustment (change on the supplied track)",
+   "name": "change rows reading=center",
+   "other_sign": [
+    "job=job,condition=KO,reference_condition=WT,set=A",
+    "job=job,condition=KO,reference_condition=WT,set=B"
+   ],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=KO,reference_condition=WT,set=A",
+     0.15000000000000013
+    ],
+    [
+     "job=job,condition=KO,reference_condition=WT,set=B",
+     0.5000000000000001
     ]
    ]
   },

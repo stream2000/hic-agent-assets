@@ -26,30 +26,20 @@
    "base": "center",
    "basis": [
     "n_sites_with_center 2",
-    "n_sites_with_center 2",
-    "",
-    ""
+    "n_sites_with_center 2"
    ],
    "differs_by": "chromosome part (all supplied positions or autosomes)",
-   "name": "center rows part=autosomes",
+   "name": "center rows part=autosomes, row_type=sample",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
-     "job=job,condition=WT,row_type=sample,sample=WT,set=A",
+     "job=job,condition=WT,sample=WT,set=A",
      -1.0
     ],
     [
-     "job=job,condition=KO,row_type=sample,sample=KO,set=A",
+     "job=job,condition=KO,sample=KO,set=A",
      -2.0
-    ],
-    [
-     "job=job,condition=KO,pairing=registered pairs (pair_with),reading=center,reference_condition=WT,row_type=contrast,set=A",
-     ""
-    ],
-    [
-     "job=job,condition=KO,pairing=registered pairs (pair_with),reading=vs_flanks,reference_condition=WT,row_type=contrast,set=A",
-     ""
     ]
    ]
   },

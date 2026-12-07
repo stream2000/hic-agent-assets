@@ -8,27 +8,6 @@
     "library pairs 0.5 to 0.5"
    ],
    "differs_by": "",
-   "name": "change rows reading=center",
-   "other_sign": [],
-   "role": "main",
-   "rows": [
-    [
-     "job=job,condition=KO,reference_condition=WT,set=A_centre",
-     0.0
-    ],
-    [
-     "job=job,condition=KO,reference_condition=WT,set=A_edge",
-     0.5
-    ]
-   ]
-  },
-  {
-   "base": "",
-   "basis": [
-    "library pairs 0 to 0",
-    "library pairs 0.5 to 0.5"
-   ],
-   "differs_by": "",
    "name": "change rows reading=vs_flanks",
    "other_sign": [],
    "role": "main",
@@ -67,6 +46,27 @@
    "other_sign": [],
    "role": "beside",
    "rows": []
+  },
+  {
+   "base": "change rows reading=vs_flanks",
+   "basis": [
+    "library pairs 0 to 0",
+    "library pairs 0.5 to 0.5"
+   ],
+   "differs_by": "background adjustment (change on the supplied track)",
+   "name": "change rows reading=center",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=KO,reference_condition=WT,set=A_centre",
+     0.0
+    ],
+    [
+     "job=job,condition=KO,reference_condition=WT,set=A_edge",
+     0.5
+    ]
+   ]
   },
   {
    "base": "change rows reading=vs_flanks",
