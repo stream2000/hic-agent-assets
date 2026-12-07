@@ -15,8 +15,9 @@ What each test counts (the unit), and what its p is:
   replicate_permutation  independent samples (replicates); `strata=` permutes within strata. A named option.
   distance_permutation   independent samples, tested through a table of sample-pair values (SCC, retention).
   sign_flip              sample pairs (a treated sample and its own control).
-  jonckheere_terpstra, page, kendall_trend
-                         ordered conditions, as named options.
+  jonckheere_terpstra    independent units over ordered conditions (a registered series order), within strata when
+                         given: compare's trend reading.
+  page, kendall_trend    ordered conditions, as named options.
   block_interval         blocks of the genome (chromosomes): a percentile interval of any statistic of sums over
                          loci, the loci of one chromosome drawn together (not a test; one map per condition is enough).
                          The asset set's one block sampler (block_weights): share_columns and difference_columns
@@ -723,61 +724,86 @@ def _label_assignments(sizes):
         yield np.fromiter((assign[i] for i in range(N)), dtype=np.int8, count=N)
 
 
-def jonckheere_terpstra(groups, *, direction, exact_limit=EXACT_TREND_LIMIT, B=MC_DRAWS, seed=0):
-    """The Jonckheere-Terpstra trend test over ordered groups of replicates (one list of values per time point, in time
-    order), exact by permuting the pooled values over the group labels (Jonckheere 1954; Terpstra 1952). One-sided, in the
-    declared `direction`. The statistic is the sum over group pairs i < j of the pairs with the later value larger
-    (ties half). There are N! / prod(n_i!) arrangements and the floor is 1 / that: three time points of two replicates
-    give 90 arrangements (floor 0.011), four give 2,520 (4.0e-4). Above `exact_limit` there are B seeded draws. The effect
-    is Kendall's tau-b between the time index and the value (`effect_kind` 'tau')."""
-    inc = _direction(direction)
-    arrs = [_finite(g, f'group {i}') for i, g in enumerate(groups)]
-    if len(arrs) < 3:
-        raise ValueError('a trend needs at least three ordered groups')
-    sizes = [a.size for a in arrs]
-    vals = np.concatenate(arrs)
-    N = vals.size
-    lab0 = np.repeat(np.arange(len(arrs), dtype=np.int8), sizes)
-    # M2[a, b] = 2 * (v_a < v_b) + (v_a == v_b): twice the credit of position pair (a, b) when label_a < label_b
+def _jt_parts(levels):
+    """(values, labels, M2) of one stratum's ordered levels: M2[a, b] = 2 * (v_a < v_b) + (v_a == v_b), twice the
+    credit of the position pair (a, b) when label_a < label_b (ties half)."""
+    vals = np.concatenate([np.asarray(v, float) for v in levels])
+    labs = np.repeat(np.arange(len(levels), dtype=np.int8), [len(v) for v in levels])
     M2 = 2 * (vals[:, None] < vals[None, :]).astype(np.int64) + (vals[:, None] == vals[None, :]).astype(np.int64)
     np.fill_diagonal(M2, 0)
+    return vals, labs, M2
 
-    def jt2(labs):
-        cmp = labs[:, :, None] < labs[:, None, :]
-        return np.einsum('kab,ab->k', cmp, M2)
 
-    obs = int(jt2(lab0[None, :])[0])
-    total = math.factorial(N)
-    for s in sizes:
-        total //= math.factorial(s)
+def _jt2(labs, M2):
+    """Twice the Jonckheere-Terpstra statistic of each row of labels."""
+    return np.einsum('kab,ab->k', labs[:, :, None] < labs[:, None, :], M2)
+
+
+def jonckheere_terpstra(groups, *, exact_limit=EXACT_TREND_LIMIT, B=MC_DRAWS, seed=0):
+    """The Jonckheere-Terpstra trend test over ordered levels (Jonckheere 1954; Terpstra 1952), on one value per
+    independent unit: `groups` is one list of values per level in their order, or {stratum: [values per level]} for
+    units in strata (a batch or series holding several levels), where the statistic is the sum over strata of each
+    stratum's J and the labels are permuted inside each stratum only. J counts, over level pairs i < j, the unit pairs
+    with the later value larger (ties half). Exact over every arrangement (the product over strata of
+    N_s! / prod n_is!, as a convolution of each stratum's distribution) up to `exact_limit`, else B seeded draws. Both
+    tails (tails): p_greater = P(J >= observed), a rise along the order; p_less a fall. Three levels of two units give
+    90 arrangements (one-sided floor 1/90); two strata of three levels with one unit each give 36 (1/36). The effect
+    is (concordant - discordant) / compared pairs over the pairs read (Kendall's tau over the within-stratum pairs of
+    different levels, `effect_kind` 'tau'). Two arrangements or fewer raise TooSmallForTest."""
+    by = groups if isinstance(groups, dict) else {'': groups}
+    parts = {}
+    for s, levels in by.items():
+        levels = [_finite(v, f'stratum {s} level {i}') if len(v) else np.array([], float) for i, v in enumerate(levels)]
+        if sum(1 for v in levels if v.size) >= 2:
+            parts[s] = levels
+    if not parts:
+        raise TooSmallForTest('a trend needs two levels with values in one stratum at least')
+    total, pairs, obs = 1, 0, 0
+    built = {}
+    for s, levels in parts.items():
+        sizes = [v.size for v in levels]
+        n = math.factorial(sum(sizes))
+        for k in sizes:
+            n //= math.factorial(k)
+        total *= n
+        pairs += sum(a * b for i, a in enumerate(sizes) for b in sizes[i + 1:])
+        vals, labs, M2 = _jt_parts(levels)
+        built[s] = (sizes, labs, M2)
+        obs += int(_jt2(labs[None, :], M2)[0])
+    no_test(total, 'trend over ordered levels')
     exact = total <= exact_limit
-    ge = le = 0
     if exact:
-        gen = _label_assignments(sizes)
-        while True:
-            block = list(itertools.islice(gen, 4000))
-            if not block:
-                break
-            t = jt2(np.array(block))
-            ge += int((t >= obs).sum())
-            le += int((t <= obs).sum())
-        ntot, extra = total, 0
+        dist = Counter({0: 1})
+        for sizes, _, M2 in built.values():
+            local = Counter()
+            gen = _label_assignments(sizes)
+            while True:
+                block = list(itertools.islice(gen, 4000))
+                if not block:
+                    break
+                local.update(_jt2(np.array(block), M2).tolist())
+            new = Counter()
+            for a, ca in dist.items():
+                for b, cb in local.items():
+                    new[a + b] += ca * cb
+            dist = new
+        ge = sum(c for v, c in dist.items() if v >= obs)
+        le = sum(c for v, c in dist.items() if v <= obs)
+        ntot = total
     else:
         rng = np.random.default_rng(seed)
-        for start in range(0, B, 2000):
-            k = min(2000, B - start)
-            labs = np.stack([rng.permutation(lab0) for _ in range(k)])
-            t = jt2(labs)
-            ge += int((t >= obs).sum())
-            le += int((t <= obs).sum())
-        ntot, extra = B + 1, 1
-    tau = _sp.kendalltau(lab0, vals, variant='b').statistic
-    return {'method': 'jonckheere_exact' if exact else 'jonckheere_mc', 'exact': exact, 'statistic': obs / 2.0,
-            'statistic_name': 'Jonckheere-Terpstra J', 'direction': direction,
-            'p': float(_tail_p(ge, le, inc, ntot, extra)), 'p_floor': 1.0 / total if exact else 1.0 / (B + 1),
-            'effect': None if np.isnan(tau) else float(tau), 'effect_kind': 'tau',
+        draws = np.zeros(B, dtype=np.int64)
+        for _, labs, M2 in built.values():
+            for start in range(0, B, 2000):
+                k = min(2000, B - start)
+                draws[start:start + k] += _jt2(np.stack([rng.permutation(labs) for _ in range(k)]), M2)
+        ge, le, ntot = 1 + int((draws >= obs).sum()), 1 + int((draws <= obs).sum()), B + 1
+    return {'method': 'jonckheere_exact' if exact else 'jonckheere_mc', **tails(ge / ntot, le / ntot, exact, ntot),
+            'p_floor': min(1.0, 2.0 / ntot), 'statistic': obs / 2.0, 'statistic_name': 'Jonckheere-Terpstra J',
+            'effect': (obs - pairs) / pairs if pairs else None, 'effect_kind': 'tau',
             'n_assignments': total if exact else None, 'n_draws': None if exact else int(B),
-            'seed': None if exact else int(seed), 'unit': 'replicates', 'n': {f'group_{i}': s for i, s in enumerate(sizes)}}
+            'seed': None if exact else int(seed), 'unit': 'units', 'strata': [s for s in parts if s] or None,
+            'n': {'levels': len(next(iter(parts.values()))), 'units': int(sum(v.size for lv in parts.values() for v in lv))}}
 
 
 def page(values, *, direction):

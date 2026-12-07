@@ -183,7 +183,8 @@ CONS = [dict(caller='insulation', condition_a=REF, condition_b=COND, n_A=100, n_
              share_A_lacking_any_call_in_B_equal_depth=0.1, share_A_lacking_in_B_per_replicate_equal_depth=0.12,
              only_A_share_equal_depth=0.625, only_A_share_block_low_equal_depth=0.55,
              only_A_share_block_high_equal_depth=0.7, only_A_share_blocks_equal_depth=20,
-             replicate_miss_A_own_equal_depth=0.08, replicate_miss_B_own_equal_depth=0.11),
+             replicate_miss_A_own_equal_depth=0.08, replicate_miss_B_own_equal_depth=0.11,
+             replicate_miss_A_in_B_equal_depth=0.2, replicate_miss_B_in_A_equal_depth=0.25),
         # DI-HMM: the condition's specific boundaries lead by 10, a gap whose block interval holds 0
         dict(caller='dihmm_domains', condition_a=REF, condition_b=COND, n_A=70, n_B=60, matched_A_in_B=20,
              share_A_in_B=0.29, share_B_in_A=0.33, only_A=45, only_B=35, n_A_equal_depth=60, n_B_equal_depth=55,
@@ -386,20 +387,26 @@ assert sharing[:4] == ['sharing:insulation', 'sharing:insulation lost', 'sharing
 main = by_key['sharing:insulation']
 assert nums(main['value'], f'{REF} 85', f'{COND} 80', 'shared 60', '70.6%', '77.5%', f'{REF}-only 20',
             f'{COND}-only 12'), main
-assert nums(main['basis'], '62.5%', '55.0%', '70.0%', f'{REF} 5', f'{REF} 8.0%', f'{COND} 11.0%'), main
-# DI-HMM's shared count carries the same reading where nothing changed (a replicate's miss of the other replicates'
-# consensus, by its own calls) and its counts over the insulation ones (60/85, 55/80)
-dh = by_key['sharing:dihmm_domains']['basis']
-assert nums(dh, f'{REF} 35.0%', f'{COND} 42.0%', f'{REF} 70.6%', f'{COND} 68.8%'), dh
-assert 'where nothing changed' in dh and 'over the insulation ones' in dh, dh
+# the counts per replicate across the conditions in the value's own sentence, each against the same where nothing
+# changed (a replicate's miss of the other replicates' consensus of its condition)
+assert nums(main['value'], f'{COND} replicates do not call 20.0% of {REF}', f'{REF} among themselves 8.0%',
+            f'{REF} replicates do not call 25.0% of {COND}', f'{COND} among themselves 11.0%'), main
+assert nums(main['basis'], '62.5%', '55.0%', '70.0%', f'{REF} 5') and 'among themselves' not in main['basis'], main
+# DI-HMM's shared count carries the same reading where nothing changed (by its own calls) in its value, and its counts
+# over the insulation ones (60/85, 55/80) beside it
+dh = by_key['sharing:dihmm_domains']
+assert nums(dh['value'], f'{REF} among themselves 35.0%', f'{COND} among themselves 42.0%'), dh
+assert nums(dh['basis'], f'{REF} 70.6%', f'{COND} 68.8%') and 'over the insulation ones' in dh['basis'], dh
 assert bc._recall_floor({'miss_own_ref': None, 'miss_own_cond': None}, REF, COND) == ''      # one replicate a side
 assert nums(by_key['sharing:insulation full']['value'], f'{REF} 100', f'{COND} 90', 'shared 70')
 lost = by_key['sharing:insulation lost']
 assert nums(lost['value'], 'at 10', 'at 6', 'at 3', '(1 not readable)', 'at 4', 'at 5'), lost
-# the floor (two maps of one condition) with its map-pair range, then the matched boundaries, then the held-out
-# reading (a sensitivity); each in that order
+# the lost share of the readable against the floor (two maps of one condition) in the value's sentence: 10 of 19
+assert nums(lost['value'], f'52.6% of the readable vs {REF} among themselves 3.0%',
+            f'vs {COND} among themselves 6.0%'), lost
+# beside it the floor's map-pair range, then the matched boundaries, then the held-out reading (a sensitivity)
 b = lost['basis']
-pos = [b.index(x) for x in ('3.0%', '2.5% to 3.5%', '6.0%', '8.0%', '40.0%')]
+pos = [b.index(x) for x in ('2.5% to 3.5%', '5.0% to 7.0%', '8.0%', '40.0%')]
 assert pos == sorted(pos) and '76.9%' in b, lost
 # the largest class only where the block interval of its gap leaves out 0: shared (60 vs 20, blocks 30 to 50); DI-HMM's
 # treat-only lead of 10 has blocks -3 to 18
@@ -456,7 +463,7 @@ assert kws['boundary_count_change']['depth_draws'] == 1 and kws['boundary_count_
 lr = [r for r in R if r['section'].startswith('lost_or_recovered')]
 assert len(lr) == 4, lr
 assert nums(lr[0]['value'], '35.0%', '[30.0%-40.0%]', '22.0%', '43.0%'), lr[0]
-assert nums(lr[0]['basis'], '5.0%', '480 positions'), lr[0]
+assert nums(lr[0]['value'], f'35.0% [30.0%-40.0%] vs {REF} among themselves 5.0%') and '480 positions' in lr[0]['basis'], lr[0]
 assert lr[1]['value'].startswith('under 1/3 15.0%') and 'one rising flank' in lr[1]['label']
 assert nums(lr[2]['value'], '25.0%', '10.0%', '12.0%', 'of 80'), lr[2]
 assert lr[3]['value'] == '40 at q <= 0.05' and 'median effect -0.05' in lr[3]['basis'], lr[3]
@@ -534,7 +541,7 @@ BYCUT['full'][COND] = BYCUT0['full'][COND]
 FLOOR_ON['on'] = 'selecting'
 R2, _, _ = run_with(tadcompare='none')
 main_lr = [r for r in R2 if r['section'].startswith('lost_or_recovered')][0]
-assert '5.0%' in main_lr['basis'] and 'leans high' in main_lr['basis'], main_lr
+assert f'{REF} among themselves 5.0%' in main_lr['value'] and 'leans high' in main_lr['basis'], main_lr
 FLOOR_ON['on'] = 'held_out'
 
 # baseline: its maps join the tracks and the per-boundary split only

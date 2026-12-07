@@ -47,6 +47,10 @@ What is tested, per contrast (condition vs reference), and why:
   stratum gives no p. With `within` the combined row is the primary row.
 - `design` names each row's kind: unpaired, strata, stratum, pairs, pairs_blocks, within_stratum, stratum_effect,
   all_units.
+- ordered conditions (param order: the registry's series time and the compared conditions in its order, three or more):
+  the Jonckheere-Terpstra trend over units along the order (inside the strata when every unit lies in one), each step
+  between neighbouring levels as an effect over all units and inside each stratum, and which step is the largest in how
+  many strata (order.tsv; facts order). The trend is no contrast and enters no BH family.
 No verdict words: the table gives the numbers, the reader judges."""
 import csv
 import io
@@ -301,6 +305,82 @@ def within_strata(contrast, data, ref_name, cond, kind, field, explicit):
                          {'effect': mean, 'effect_kind': kind, 'p_floor': st.sign_flip_floor(max(k, 1)),
                           'n': {'reference': k, 'condition': k}}, **extra))
     return rows
+
+
+# ------------------------------------------------------------------------------------------------------ order
+# Conditions the registry orders (its series time: stages of a differentiation, a progression, time points): with three
+# levels or more compared, one trend over the order and the steps between neighbouring levels on one scale, inside each
+# stratum too, and which step is the largest in how many strata. The trend counts units (inside strata where every unit
+# lies in one); the steps are effects, no test (each step's test is the contrast with its earlier level as reference).
+
+
+def ordered(data, order, kind, field):
+    """{field, levels, strata_field, trend, steps, largest} of the conditions in `order` ({field, levels}) that hold
+    values, or None with fewer than three: the Jonckheere-Terpstra trend over units (inside the strata when every unit
+    lies in one stratum and a stratum holds two levels or more), each step's effect (later level minus earlier, the
+    effect_kind of the call) inside each stratum and overall (the mean over strata where there are strata, as the
+    contrast of the two levels estimates it; else over all units), and per stratum the step with the largest absolute
+    effect."""
+    levels = [c for c in order['levels'] if (data.condition == c).any()]
+    if len(levels) < 3:
+        return None
+    u = per_unit(data[data.condition.isin(levels)], kind)
+    strata = sorted(set(u.stratum) - {''})
+    stratified = len(strata) >= 2 and u.stratum.ne('').all() and not u.stratum.str.contains('+', regex=False).any()
+    vals = lambda frame, c: frame.loc[frame.condition == c, 'value'].to_numpy(float)
+    out = {'field': order['field'], 'levels': levels, 'strata_field': field if stratified else None}
+    groups = ({s: [vals(u[u.stratum == s], c) for c in levels] for s in strata} if stratified
+              else [vals(u, c) for c in levels])
+    try:
+        res = st.jonckheere_terpstra(groups)
+        out['trend'] = {k: res[k] for k in ('p', 'p_less', 'p_greater', 'p_floor', 'p_floor_one_sided', 'exact',
+                                            'effect', 'statistic', 'n_assignments')}
+        out['trend']['test'] = ('Jonckheere-Terpstra over units' + (f' within {field} (labels permuted inside each)'
+                                                                    if stratified else ''))
+    except st.TooSmallForTest as exc:
+        out['trend'] = {'test': 'no test', 'note': str(exc)}
+
+    def step(frame, a, b):
+        x, y = vals(frame, a), vals(frame, b)
+        return st.describe_small(x, y, effect_kind=kind)['effect'] if x.size and y.size else None
+    steps = []
+    for a, b in zip(levels, levels[1:]):
+        by = {s: step(u[u.stratum == s], a, b) for s in strata} if stratified else {}
+        by = {s: e for s, e in by.items() if e is not None}
+        # inside strata the step is the mean of its stratum effects, the estimate the contrast of the two levels gives
+        effect = float(np.mean(list(by.values()))) if stratified and len(by) == len(strata) else step(u, a, b)
+        steps.append({'step': f'{a} to {b}', 'effect': effect, 'by_stratum': by})
+    out['steps'] = steps
+    if stratified:
+        top = {}
+        for s in strata:
+            each = [(abs(x['by_stratum'][s]), x['step']) for x in steps if s in x['by_stratum']]
+            if len(each) == len(steps):
+                top[s] = max(each)[1]
+        if top:
+            counts = {x['step']: sum(1 for v in top.values() if v == x['step']) for x in steps}
+            best = max(steps, key=lambda x: (counts[x['step']], abs(x['effect'] or 0)))['step']
+            out['largest'] = {'step': best, 'strata': counts[best], 'of': len(top), 'by_stratum': top}
+    else:
+        known = [x for x in steps if x['effect'] is not None]
+        if known:
+            out['largest'] = {'step': max(known, key=lambda x: abs(x['effect']))['step']}
+    return out
+
+
+def write_order(path, o):
+    """order.tsv: the trend row, then one row per step (its effect over all units and in each stratum)."""
+    t = o['trend']
+    rows = [{'reading': 'trend', 'levels': ' < '.join(o['levels']), 'test': t.get('test'), 'effect': t.get('effect'),
+             'effect_kind': 'tau', 'p': t.get('p'), 'p_less': t.get('p_less'), 'p_greater': t.get('p_greater'),
+             'p_floor': t.get('p_floor'), 'p_floor_one_sided': t.get('p_floor_one_sided'), 'note': t.get('note', '')}]
+    for x in o['steps']:
+        rows.append({'reading': 'step', 'levels': x['step'], 'test': 'no test (effect)', 'effect': x['effect'],
+                     'stratum_effects': json.dumps({s: round(float(v), 6) for s, v in x['by_stratum'].items()})
+                     if x['by_stratum'] else '',
+                     'largest_in': (f'{o["largest"]["strata"]} of {o["largest"]["of"]}' if o.get('largest', {}).get('of')
+                                    and o['largest']['step'] == x['step'] else '')})
+    pd.DataFrame(rows).to_csv(path, sep='\t', index=False, float_format='%.6g')
 
 
 # ------------------------------------------------------------------------------------------------- yardstick, pair_by
@@ -753,6 +833,10 @@ def main():
                   paired_pairs(given, keyed, weighed, ref_name, p['conditions'], kind, field_name, cols))
         tables['paired'] = out / f'paired_{"_".join(cols)}.tsv'
         write_paired(tables['paired'], paired, cols)
+    order = ordered(data, p['order'], kind, field) if p.get('order') else None
+    if order:
+        tables['order'] = out / 'order.tsv'
+        write_order(tables['order'], order)
     if yardstick or paired:
         with open(out / 'comparison.tsv') as handle:
             _write_rows(out / 'comparison.tsv', with_columns(list(csv.DictReader(handle, delimiter='\t')), yardstick, paired))
@@ -765,6 +849,7 @@ def main():
              'family': 'the primary tests of this call (BH)', 'seconds': timer.seconds(),
              # the summaries the runtime prints (the per-key changes are in the paired table)
              **({'yardstick': yardstick} if yardstick else {}),
+             **({'order': order} if order else {}),
              **({'paired': {c: {**{k: v for k, v in x.items() if k not in ('keys', 'left')},
                                 'strata': {s: {k: v for k, v in d.items() if k != 'keys'} for s, d in x['strata'].items()}}
                             for c, x in paired.items()}} if paired else {})}

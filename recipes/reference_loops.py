@@ -3,7 +3,7 @@
 Inputs: calls (the loop lists the set is made of: [{label, path, group}], a per-sample result bound by hicrun: each
 condition's pooled calls, made by hicrun with loop_calls pool full_depth or equal_depth (made_by) when calls= is not
 given, or each sample's own calls given; or {name: BEDPE}, each name its own condition); domains (optional: a domain
-BED or an Arrowhead *_blocks.bedpe; the set is then cut to the loops at a domain corner, Rao 2014 / 2017).
+BED, an Arrowhead *_blocks.bedpe or domain tables from a result; the set is cut to the loops at any domain corner).
 Params: set (reference | union | specific), reference (a condition), conditions (for specific), match_tolerance_bp,
 loop_domain_max_offset, loop_domain_length_fraction (pool, caller and resolution make the calls: hicrun hands them to
 loop_calls).
@@ -80,7 +80,11 @@ def main():
     p = job['params']
     timer = Timer()
     lists = read_lists(job['inputs']['calls'])
-    domains = read_domain_intervals(job['inputs']['domains']) if job['inputs'].get('domains') else None
+    domain_input = job['inputs'].get('domains')
+    domains = None
+    if domain_input:
+        paths = [entry['path'] for entry in domain_input] if isinstance(domain_input, list) else [domain_input]
+        domains = pd.concat([read_domain_intervals(path) for path in paths], ignore_index=True).drop_duplicates()
     # the chromosomes every list and the domains were read on: the set is made, matched and cut there (a loop where
     # the reference did not read is not specific; a loop where the domains were not called is at no corner to compare)
     kept, joined = joined_chroms(job, {**{f'calls {c}': (f.chrom1, f.chrom2) for c, _, f in lists},

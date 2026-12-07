@@ -11,15 +11,17 @@ says: >-
   frac_retained = more of the set called again; higher frac_new = more calls outside the set. Beside frac_retained the
   other direction, frac_calls_in_fixed = the share of the sample's calls found in the set. The same by length class:
   the fixed loops cut into four equal-count classes at their length quartiles, the calls put in the same classes. One
-  row per sample, for compare.
+  row per sample, for compare. When the set is one sample's own calls, that sample's row is empty (it calls the whole
+  set by construction) and each row of another condition reads its shares against the same shares on the other samples
+  of the set's condition (frac_retained_same_condition, frac_new_same_condition): the re-call where nothing changed.
 read_first:
   - 'frac_retained is the share of the fixed set the sample calls again; frac_calls_in_fixed the share of the sample''s own calls found in the set: two denominators, so two questions, each read on its own.'
 readings:
-  main: {column: frac_retained, answers: 'the share of the fixed set the sample calls (the sum of the anchor widths): with a class of loops as the set (loops that gained after a change) and a baseline sample''s calls, the share of the class already called before the change, against new; a share of calls, which moves with depth and calling threshold; the strength at the same positions in each map is loop_strength (classes: the class against other loops in the baseline map)'}
+  main: {column: frac_retained, against: {column: frac_retained_same_condition, label: '{set_condition} among themselves'}, answers: 'the share of the fixed set the sample calls (the sum of the anchor widths), read against the same share on the other samples of the set''s condition (the set one sample''s own calls): a share across conditions no lower than it shows no loss beyond what two maps of one condition already disagree on. With a class of loops as the set (loops that gained after a change) and a baseline sample''s calls, the share of the class already called before the change, against new; a share of calls, which moves with depth and calling threshold. An absent call is not an absent loop: the loops a sample does not call again (status.tsv, retained False) read on maps that did not select them (loop_strength, on the other libraries) show whether they are still enriched there'}
   also:
     - {column: frac_calls_in_fixed, answers: 'the other direction: the share of the sample''s own calls found in the set (the sample''s calls as denominator, not the set''s)'}
   beside:
-    - {column: frac_new, answers: 'the share of the sample''s calls that match no loop of the set'}
+    - {column: frac_new, against: {column: frac_new_same_condition, label: '{set_condition} among themselves'}, answers: 'the share of the sample''s calls that match no loop of the set, read against the same share on the other samples of the set''s condition'}
 methods: [selected_on_the_same_data, depth_dependent_readings]
 per: group
 recipe: loop_retention.py
@@ -28,10 +30,12 @@ inputs:
   calls: "loop_calls of the samples (each sample's own calls), or {name: BEDPE}"
   loops: the fixed loop set (reference_loops, or a BEDPE file)
 outputs:
-  summary: {file: summary.tsv, columns: {n_fixed: loops of the set, n_retained: of them called by the sample, frac_retained: n_retained / n_fixed, n_calls: the sample's calls, n_calls_in_fixed: its calls matching a fixed loop, frac_calls_in_fixed: n_calls_in_fixed / n_calls (the other direction), n_new: its calls matching no fixed loop, frac_new: n_new / n_calls}}
+  summary: {file: summary.tsv, id_columns: [sample, condition], columns: {n_fixed: loops of the set, n_retained: of them called by the sample, frac_retained: 'n_retained / n_fixed; empty on the row of the sample whose own calls are the set', n_calls: the sample's calls, n_calls_in_fixed: its calls matching a fixed loop, frac_calls_in_fixed: n_calls_in_fixed / n_calls (the other direction), n_new: its calls matching no fixed loop, frac_new: n_new / n_calls, set_condition: 'the condition of the sample whose own calls are the set (empty when the set is no sample''s calls)', 'frac_retained_same_condition/frac_new_same_condition': 'on a row of another condition than the set''s: the share on the other samples of the set''s condition, their mean (_low/_high: the lowest and highest of them); empty with _why_empty when the set''s condition has no other sample (calls pooled per condition) or the calls name no condition'}}
   by_length: {file: by_length.tsv, columns: {length_class: '1..4 (shortest first)', low_bp/high_bp: 'class edges (fixed-set length quantiles)', n_fixed/n_retained/frac_retained/n_calls/n_calls_in_fixed/frac_calls_in_fixed/n_new/frac_new: 'as in summary, within the class'}}
   status: {file: status.tsv, columns: {chrom1..end2: a fixed loop, feature_id: its identity, sample: the sample, retained: whether the sample calls it}}
-summary: {table: summary, columns: [frac_retained, frac_calls_in_fixed, n_retained, n_calls_in_fixed, frac_new, n_new, n_calls]}
+summary: {table: summary, columns: [frac_retained, frac_calls_in_fixed, n_retained, n_calls_in_fixed, frac_new, n_new, n_calls, set_condition,
+  frac_retained_same_condition, frac_retained_same_condition_low, frac_retained_same_condition_high, frac_retained_same_condition_why_empty,
+  frac_new_same_condition, frac_new_same_condition_low, frac_new_same_condition_high, frac_new_same_condition_why_empty]}
 depth_sensitive: {draws: 1, source: 'it counts calls (Rao et al. 2014 and Forcato et al. 2017: calls grow with depth); one draw, seed 0, when the compared depths differ, the set''s rule for counts and retention of called features (as loop_calls and boundary_retention)'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.077, minutes_range_100kb: [0.073, 0.085]}
 parameters:
@@ -44,7 +48,7 @@ parameters:
   length_classes: {default: 4, type: int, level: convention, source: 'four equal-count classes at the quartiles of the fixed set''s length'}
 limits:
   - 'The *_equal_depth columns come when the calls are given as a loop_calls result. The strength at the same positions (loop_strength) does not need a call.'
-  - 'When the fixed set is made from a sample''s own calls, that sample retains all of them by construction (frac_retained 1); its row is not a measurement. With replicates, build the set from one replicate or the union and read the others.'
+  - 'When the fixed set is one sample''s own calls, that sample retains all of them by construction: its row is left empty, and the other samples of its condition give the floor. Calls pooled per condition (loop_calls pool=) leave one call set a condition and no floor; with one map a condition, map_halves splits each map in two: the halves of one map called and matched give it at half depth, against the halves matched across conditions.'
   - 'An absent call is not an absent loop: a loop below the threshold can still be enriched (loop_strength).'
   - 'There is no random baseline in the call. Against the same list shifted by 1 Mb, chance matches under the sum of the anchor widths were 1.6-2.6 % (median over replicate pairs; at most 4.7 %); the shift does not catch nested loops packed close together, where 50 kb at 25 kb matches more.'
 sources:

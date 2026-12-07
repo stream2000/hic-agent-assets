@@ -27,8 +27,8 @@ without `raises` must have expected files: a missing or empty folder fails the r
 
 records.json: what the measure's declaration hands over on these outputs, as the runtime reads it (hicrun.result):
 its gates (`problems:` judged on the summary rows: kind, object, how many rows of how many, which) and its readings
-(each main, also, beside and across reading: its rows and values, its basis or range, the reading it differs from and
-the rows where its sign is the other one). The page those records make is the core's to test, not this file's."""
+(each main, also, beside and across reading: its rows and values, its basis or range, what each value is read against
+where it has that, the reading it differs from and the rows where its sign is the other one). The page those records make is the core's to test, not this file's."""
 import json
 import math
 import re
@@ -169,6 +169,8 @@ def records(assets, row, result):
             r['other_sign'] = {str(v): [key(k) for k, *_ in other] for v, (_, other) in item['opposite_at'].items()}
         else:
             r['basis'] = item['basis']
+            if any(item.get('against') or ()):
+                r['against'] = item['against']     # the number each value is read against, in its sentence
             r['other_sign'] = [key(k) for k, *_ in item['opposite']]
         out.append(r)
     return {'gates': gates, 'readings': out}
