@@ -1003,12 +1003,12 @@ def main():
                 widths.to_csv(path, sep='\t', index=False, float_format='%.17g')
                 tables['contrast_by_flank'] = path
                 notes.append(f'contrast_by_flank.tsv: the vs_flanks change at flank widths '
-                             f'{", ".join(f"{w:,}" for w in dict.fromkeys(widths.flank_bp))} bp (the flank, '
-                             f'{int(p["flank"]):,} bp, is the main reading), each with its library-pair range and a 95 % '
+                             f'{", ".join(f"{w:,}" for w in dict.fromkeys(widths.flank_bp))} bp (flank='
+                             f'{int(p["flank"]):,} bp for the contrast.tsv row), each with its library-pair range and a 95 % '
                              f'interval from resampling {kind} of the sites; no shift null at the narrower widths')
         else:
             if p.get('permutation') == 'none':
-                notes.append('permutation=none: no circular-shift p or block interval on the contrast')
+                notes.append('permutation=none: the flank comparison has a library-pair range. Circular shifts and block intervals are disabled.')
         if len(contrast):
             path = out / 'contrast.tsv'
             contrast.to_csv(path, sep='\t', index=False, float_format='%.17g')
