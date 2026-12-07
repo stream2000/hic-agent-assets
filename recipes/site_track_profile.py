@@ -62,6 +62,7 @@ import numpy as np
 import pandas as pd
 
 from _boundary_calls import window_on_grid
+from _chroms import part_of, split_parts
 from _hic import Timer, _bare, read_job, write_result
 from _spatial import arm_blocks, bp_offsets, interval, shift_floor
 
@@ -478,7 +479,7 @@ def contrast_notes(contrast, how):
     for (set_name, cond), g in contrast.groupby(['set', 'condition'], sort=False):
         parts = []
         for r in g.itertuples():
-            what = {'center': 'at the centre', 'vs_flanks': 'against its flanks',
+            what = {'center': 'at the sites on the track\'s own scale', 'vs_flanks': 'against its flanks',
                     'center_bp_weighted': 'at the centre with intervals weighted by length',
                     'vs_flanks_bp_weighted': 'against its flanks with intervals weighted by length',
                     'center_pooled': 'at the centre as one pool of contacts',
@@ -489,6 +490,8 @@ def contrast_notes(contrast, how):
                 spatial += f'block interval {r.block_low:+.3g} to {r.block_high:+.3g}'
             if np.isfinite(getattr(r, 'p_perm', np.nan)):
                 spatial += (', ' if spatial else '') + f'p_perm {r.p_perm:.3g}'
+            if r.reading == 'center' and np.isfinite(getattr(r, 'perm_mean', np.nan)):
+                spatial += (', ' if spatial else '') + f'track change at shifted sites (perm_mean) {r.perm_mean:+.4g}'
             if r.reading == 'vs_permuted':
                 parts.append(f'{what} {r.change:+.4g} ({spatial})')
                 continue
@@ -496,9 +499,6 @@ def contrast_notes(contrast, how):
                          f'{r.n_pairs_above_zero} of {r.n_pairs} above zero' + (f'; {spatial}' if spatial else '') + ')')
         notes.append(f'{set_name}, {cond} vs {g.reference_condition.iloc[0]}: change ' + '; '.join(parts)
                      + f'. Pairs: {how[cond]}.')
-    if notes:
-        notes[-1] += (' The centre change carries any genome-wide shift of the track between the libraries; the flank '
-                      'and comparison-set readings remove it in two different ways.')
     return notes
 
 
@@ -800,6 +800,25 @@ def spatial_contrast(kept, built, p, step, ref, others, references, notes, pool_
                   'bootstrap_blocks': kind, 'permutations': draws, 'seed': seed}
 
 
+def site_means(matrix, centre_cols, flank_bins):
+    """Return each position's profile mean, each site's centre, and the centre and flank of the profile."""
+    finite = np.isfinite(matrix)
+    n_finite = finite.sum(axis=0)
+    mean = np.divide(np.where(finite, matrix, 0).sum(axis=0), n_finite,
+                     out=np.full(matrix.shape[1], np.nan), where=n_finite > 0)
+    body = matrix[:, centre_cols]
+    if body.shape[1] == 1:
+        centre = body[:, 0]
+    else:
+        valid = np.isfinite(body)
+        count = valid.sum(axis=1)
+        centre = np.divide(np.where(valid, body, 0).sum(axis=1), count,
+                           out=np.full(len(body), np.nan), where=count > 0)
+    centre_mean = np.nanmean(mean[centre_cols]) if np.isfinite(mean[centre_cols]).any() else np.nan
+    flank = np.nanmean(mean[[0, -1]]) if flank_bins and np.isfinite(mean[[0, -1]]).any() else np.nan
+    return mean, n_finite, centre, centre_mean, flank
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -856,6 +875,7 @@ def main():
     if len(sizes) > 1:
         notes.append(f'tracks have different bin sizes {sorted(sizes)}; every window is {step} bp')
     labels = None
+    part_rows = []
     rows_read = {}
     kept = {}
     pool_parts = {}             # {set: (bodies, flanks) and per sample the sums of each piece}
@@ -891,20 +911,14 @@ def main():
         if pool is not None and p['mode'] == 'scale_regions':
             pieces = pool_pieces(sites, a, b, centre_cols, k, short)
             pool_parts[set_name] = [tuple(pool_sums(x, *pooled[label]) for x in pieces) for label, _, _ in built]
+        chrom_parts = split_parts(sites.chrom.unique(), map_names=[*first.chroms, *sites.chrom.unique()])
+        site_parts = np.asarray(part_of(sites.chrom, chrom_parts))
         for (label, cond, track), m, own in zip(built, mats, own_mats):
-            with np.errstate(invalid='ignore'):
-                mean = np.nanmean(np.where(np.isfinite(m), m, np.nan), axis=0) if len(m) else np.full(m.shape[1], np.nan)
-            n_finite = np.isfinite(m).sum(axis=0)
-            mean = np.where(n_finite > 0, mean, np.nan)
+            mean, n_finite, centre, prof_centre, flank_mean = site_means(m, centre_cols, k)
             profiles.append(labels.assign(set=set_name, sample=label, condition=cond, mean=mean, n_sites=n_finite))
-            with np.errstate(invalid='ignore'):
-                centre = np.nanmean(np.where(np.isfinite(m[:, centre_cols]), m[:, centre_cols], np.nan), axis=1) \
-                    if centre_cols.sum() > 1 else m[:, centre_cols][:, 0]
             per_site.append(pd.DataFrame({'set': set_name, 'site': site_id, 'chrom': sites.chrom, 'start': sites.start,
                                           'end': sites.end, 'strand': sites.strand, 'sample': label,
                                           'condition': cond, 'center': centre}))
-            prof_centre = (np.nanmean(mean[centre_cols]) if np.isfinite(mean[centre_cols]).any() else np.nan)
-            flank_mean = (np.nanmean(mean[[0, -1]]) if k and np.isfinite(mean[[0, -1]]).any() else np.nan)
             row = dict(sample=label, condition=cond, set=set_name, n_sites=len(sites), n_left_out=n_all - len(sites),
                        n_sites_with_center=int(np.isfinite(centre).sum()), center=prof_centre, flank_mean=flank_mean,
                        center_minus_flank=prof_centre - flank_mean, flank_bp=k * step)
@@ -930,6 +944,13 @@ def main():
                 fin = np.isfinite(centre)
                 row['share_above'] = float((centre[fin] > float(p['share_threshold'])).mean()) if fin.any() else np.nan
             summary.append(row)
+            for part in chrom_parts:
+                on_part = site_parts == part
+                _, _, centres, centre_mean, flank_mean = site_means(m[on_part], centre_cols, k)
+                part_rows.append(dict(row_type='sample', part=part, set=set_name, sample=label, condition=cond,
+                                      n_sites=int(on_part.sum()), n_sites_with_center=int(np.isfinite(centres).sum()),
+                                      center=centre_mean, flank_mean=flank_mean, center_minus_flank=centre_mean - flank_mean,
+                                      flank_bp=k * step))
     profile = pd.concat(profiles, ignore_index=True)
     sites_table = pd.concat(per_site, ignore_index=True)
     summ = pd.DataFrame(summary)
@@ -995,7 +1016,19 @@ def main():
             notes.extend(contrast_notes(contrast, pairing))
     elif p.get('compare_to'):
         notes.append('compare_to needs reference_condition: the contrast is a change between conditions')
-    tables = {k: tables[k] for k in ['summary', 'contrast', 'contrast_by_flank', 'profile', 'per_site', 'difference'] if k in tables}
+    if part_rows:
+        samples_by_part = pd.DataFrame(part_rows)
+        part_tables = [samples_by_part]
+        if ref is not None:
+            for part, sample_rows in samples_by_part.groupby('part', sort=False):
+                changes, _ = contrasts(sample_rows, job['inputs']['tracks'], ref, [])
+                if len(changes):
+                    part_tables.append(changes.assign(row_type='contrast', part=part))
+        path = out / 'parts.tsv'
+        pd.concat(part_tables, ignore_index=True).to_csv(path, sep='\t', index=False, float_format='%.17g')
+        tables['parts'] = path
+    tables = {k: tables[k] for k in ['summary', 'contrast', 'contrast_by_flank', 'parts', 'profile', 'per_site', 'difference']
+              if k in tables}
     for r in summ.itertuples():
         notes.append(f'{r.sample} / {r.set}: {r.n_sites} sites, center {r.center:.4g}, flank {r.flank_mean:.4g}')
     flank_bp = flank_bins(p['flank'], step) * step
