@@ -4,8 +4,8 @@ Inputs: map (cooler URI; raw counts are read, the weight is not used).
 Params: chroms (the focal chromosomes; their trans partners are every other chromosome of the map), distal_scope,
 local_distance_bp, max_count, center_chrom, smoothing_bp.
 
-Per focal bin (see _oci.oci_track): raw local and distal counts, raw = 100 x distal / (local + distal) (SeqMonk
-HiCCisTransQuantitation), minus the chromosome median, minus the mean within +-smoothing_bp / 2 (SeqMonk
+Per focal bin (see _oci.oci_track): raw local and distal end counts, raw = 100 x distal / (local + distal) (SeqMonk
+HiCCisTransQuantitation), minus the chromosome median, minus the mean over bins overlapping the window expanded by smoothing_bp / 2 at either end (SeqMonk
 SmoothingSubtractionQuantitation). Outputs: track.tsv (per bin) and summary.tsv (one row: the map's pooled distal
 percentage over the kept bins and the median raw percentage, readings compare can use)."""
 import cooler
@@ -40,8 +40,8 @@ def main():
     track.insert(0, 'feature_id', track.chrom.astype(str) + ':' + track.start.astype(str) + '-' + track.end.astype(str))
     track.to_csv(out / 'track.tsv', sep='\t', index=False)
     kept = np.isfinite(track.raw_ratio.to_numpy(float))
-    local_sum = int(track.local_count[kept].sum())
-    distal_sum = int(track.distal_count[kept].sum())
+    local_sum = track.local_count[kept].sum().item()
+    distal_sum = track.distal_count[kept].sum().item()
     summary = dict(distal_percent=100.0 * distal_sum / (local_sum + distal_sum) if local_sum + distal_sum else np.nan,
                    median_raw_ratio=float(np.median(track.raw_ratio[kept])) if kept.any() else np.nan,
                    n_bins=int(len(track)), n_kept=int(kept.sum()), local_count=local_sum, distal_count=distal_sum)
@@ -51,6 +51,7 @@ def main():
                  f' (including the non-focal {others})' if others and p['distal_scope'] == 'genome' else ''),
              'distal_scope': p['distal_scope'], 'local_distance_bp': local, 'max_count': cap,
              'center_chrom': bool(p['center_chrom']), 'smoothing_bp': p['smoothing_bp'], 'bin_size': int(clr.binsize),
+             'counting': 'contact ends for OCI; raw ditags touching the bin for the cap',
              'n_bins': int(len(track)), 'n_kept': int(kept.sum()),
              'n_removed_empty': int(((track.local_count + track.distal_count) == 0).sum()),
              'n_removed_over_cap': int(((track.local_count + track.distal_count) > 0).sum() - kept.sum()),

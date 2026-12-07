@@ -4,24 +4,25 @@ keywords: [contact_decay]
 question: 'Which windows have more distal relative to local contacts by the corrected open chromatin index (OCI), and each map''s distal percentage.'
 not_for: 'HOMER''s distal-to-local ratio and trans share: distal_local_ratio.'
 says: >-
-  Per bin of one map, from raw counts, the distal contacts as a percentage of local plus distal contacts (by default
+  Per bin of one map, from raw counts, the distal contact ends as a percentage of local plus distal contact ends (by default
   local = cis, distal = trans), minus the chromosome median and minus the mean within a 20 Mb neighbourhood (the
   corrected OCI of Chandra et al. 2015, `ratio`); higher = more distal contacts. Per sample, the map's pooled distal
   percentage and the median raw percentage go to compare.
 read_first:
+  - 'A contact with both ends in a bin contributes two local ends. The optional max_count filter counts raw ditags touching each bin, including an internal ditag once.'
   - 'The corrected OCI is relative within each chromosome and neighbourhood: a genome-wide shift of distal contacts shows only in the summary (distal_percent), not in the track.'
 per: sample
 recipe: oci.py
 image: custardpy-3.6.1
 inputs: {map: 'the sample''s map (raw counts are read)'}
 outputs:
-  track: {file: track.tsv, columns: {local_count: raw local contacts of the bin, distal_count: raw distal contacts, total_count: all raw contacts of the bin (the cap filter), raw_ratio: 100 x distal / (local + distal) (missing for an empty or capped bin), ratio: corrected OCI (raw minus chromosome median minus neighbourhood mean)}}
+  track: {file: track.tsv, columns: {local_count: raw local contact ends in the bin, distal_count: raw distal contact ends in the bin, total_count: 'raw ditags touching the bin (a within-bin ditag counts once, and trans counts in both scopes), used by the cap filter', raw_ratio: 100 x distal / (local + distal) (missing for an empty or capped bin), ratio: corrected OCI (raw minus chromosome median minus neighbourhood mean)}}
   summary: {file: summary.tsv, columns: {distal_percent: 100 x the summed distal / (local + distal) over the kept bins, median_raw_ratio: median raw OCI over the kept bins, n_kept: bins with a value}}
 summary: {table: summary, columns: [distal_percent, median_raw_ratio, n_kept]}
 readings:
   main: {column: distal_percent, answers: 'the map''s pooled distal percentage (summed distal over local plus distal, kept bins), compared over replicates of similar library quality: with the default scope it is the trans share, which random ligation also raises. Where distal contacts change along the genome is the corrected per-bin track (track.tsv ratio)'}
   beside:
-    - {column: median_raw_ratio, answers: 'the median of the per-bin raw percentage: each bin counts once, so bins with many contacts weigh no more than others', differs_by: 'pooled over contacts or the median over bins'}
+    - {column: median_raw_ratio, answers: 'the median of the per-bin raw percentage: each bin counts once, so bins with many contacts weigh no more than others', differs_by: 'pooled over contact ends or the median over bins'}
 refuse:
   - when: 'distal_scope == cis and local_distance_bp == None'
     say: 'distal_scope=cis needs local_distance_bp (the distance from which cis contacts are distal; the default null is for distal_scope=genome): pass local_distance_bp=20000000 (Chandra et al. 2015 Fig. S1E-F, the cis variant), another distance in bp, or distal_scope=genome'
@@ -37,15 +38,16 @@ parameters:
     default: genome
     choices: [genome, cis]
     level: convention
-    source: 'Chandra et al. 2015 main result (Fig. 1E-G: local = cis, distal = genome-wide trans); SeqMonk 11e720b9 HiCCisTransQuantitation.java, far-cis reclassification off'
+    source: 'Chandra et al. 2015 main result (Fig. 1E-G: local = cis, distal = genome-wide trans); SeqMonk 11e720b9 PairedDataSet.java:257-271 and HiCCisTransQuantitation.java:224-267 count both ends; far-cis reclassification off'
     alternatives: {cis: 'when trans contacts should not enter (karyotype differences, trans dominated by random ligation): trans discarded, cis contacts at least local_distance_bp away are distal (the index''s cis variant, 20 Mb)'}
     says: 'Both scopes are the index''s (Chandra et al. 2015 Fig. 1 and S1E-F). With genome the distal share is the trans share, which random ligation (library quality) also raises; when conditions of different library quality are compared, call again with cis before taking a rise of distal contacts for chromatin opening.'
   local_distance_bp: {default: null, type: int_or_null, level: convention, source: 'null with distal_scope genome; 20000000 with distal_scope cis (Chandra et al. 2015 Fig. S1E-F)'}
-  max_count: {default: null, type: int_or_null, level: convention, source: 'Chandra et al. 2015 remove extremely high windows but publish no cutoff; null = no cap; a raw total above it gives a missing value'}
+  max_count: {default: null, type: int_or_null, level: convention, source: 'Chandra et al. 2015 remove extremely high windows but publish no cutoff; null = no cap; a raw ditag total above it gives a missing value'}
   center_chrom: {default: true, type: bool, level: convention, source: 'Chandra et al. 2015 Supplemental Information p. 2: "The chromosomal median values were subtracted for all windows"'}
-  smoothing_bp: {default: 20000000, type: int, level: convention, source: 'Chandra et al. 2015 Supplemental Information p. 2: smoothing subtraction quantitation with a 20 Mb window (SeqMonk SmoothingSubtractionQuantitation); the mean of finite values within +-10 Mb; 0 turns it off'}
+  smoothing_bp: {default: 20000000, type: int, level: convention, source: 'Chandra et al. 2015 Supplemental Information p. 2: smoothing subtraction quantitation with a 20 Mb window (SeqMonk SmoothingSubtractionQuantitation); SeqMonk 11e720b9 SmoothingSubtractionQuantitation.java:111-125 takes finite bins meeting each focal bin expanded by 10 Mb at each end (endpoints included); 0 turns it off'}
 limits:
-  - Computed on fixed map bins from raw pixel counts, not SeqMonk's read-level rolling windows; the median and smoothing corrections are applied as the paper describes.
+  - Computed on fixed map bins from raw pixel counts as an approximation to SeqMonk's read-level rolling windows. The median and smoothing corrections are applied as the paper describes.
+reference: 'tests/references/check_oci.py, hand computation following SeqMonk 11e720b9 (PairedDataSet.java:257-271, HiCCisTransQuantitation.java:224-267, SmoothingSubtractionQuantitation.java:111-125) in custardpy-3.6.1.'
 sources:
   - Chandra T. et al. 2015, Cell Rep 10:471-483 (open chromatin index, Supplemental Information p. 2)
   - SeqMonk (Babraham Bioinformatics) HiCCisTransQuantitation and SmoothingSubtractionQuantitation, commit 11e720b9
