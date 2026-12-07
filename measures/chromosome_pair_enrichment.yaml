@@ -13,7 +13,7 @@ read_first:
 readings:
   main: {column: oe, table: pairs, neutral: 1, answers: 'which pairs contact each other more than their two chromosomes'' trans totals predict (Lieberman-Aiden et al. 2009). Read the group and its boundary on these data, then the pairs with their in-map intervals (oe_low, oe_high). Give any count of pairs passing a test with the block size and correction used'}
   also:
-    - {column: oe_with_block, table: chromosomes, neutral: 1, answers: 'each chromosome''s mean O/E with the chromosomes of the block (a member with the other members), with its in-map interval. On these data says whether the largest step down to 1 holds in the bootstrap draws and bounds the group. When the interval of a chromosome''s mean reaches 1, preference above 1 is unresolved'}
+    - {column: oe_with_block, table: chromosomes, neutral: 1, answers: 'each chromosome''s mean O/E with the chromosomes of the block (a member with the other members), with its in-map interval. On these data gives a group boundary when the step holds across the checked block lengths. When the boundary varies with block length, read the block and the ranking. When the interval of a chromosome''s mean reaches 1, preference above 1 is unresolved'}
 per: sample
 recipe: chromosome_pairs.py
 image: custardpy-3.6.1
@@ -25,7 +25,10 @@ outputs:
   block_members: {file: block_members.tsv}
   summary: {file: summary.tsv}
 summary: {table: summary, columns: [median_oe, median_se_ratio]}
-cost: {cores: 1, minutes_per_sample_100kb: 3}
+cost:
+  cores: 1
+  minutes_per_sample_100kb: 3
+  note: 'The group boundary check repeats the bootstrap at half and twice the main block length. The two extra passes took about 11 s on one core on a human-sized map with a 1 Mb stored layer and 1,000 draws per length.'
 parameters:
   resolution: {default: 1000000, type: int, level: convention, source: 'binds the map only: the sums over every pixel are the same at every layer, and the coarsest layer of the same file is read'}
   chroms:

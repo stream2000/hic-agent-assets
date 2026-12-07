@@ -155,29 +155,23 @@ def group_facts(ranking, low, high, boundary, replicates, block_bp):
     after = chroms[rank[cut][1]]
     gap = ranking['steps'][cut] - ranking['steps'][cut + 1]
     where = f'the largest step down to 1 is {gap:.2f}, after {after}'
-    lines = []
-    if boundary is None:
-        lines.append(f'{head}. {where}. The bootstrap interval of the step is unavailable.')
+    boundaries = {size: boundary if size == block_bp else read_block(ranking, draws)[2]
+                  for size, draws in replicates.items()}
+    calls = {interval[0] > 0 if interval is not None else None for interval in boundaries.values()}
+    if len(calls) > 1:
+        intervals = [f'{size / 1e6:g} Mb [{interval[0]:.2f}, {interval[1]:.2f}]' if interval is not None else
+                     f'{size / 1e6:g} Mb unavailable' for size, interval in sorted(boundaries.items())]
+        lines = [f'{head}. Read the other chromosomes in rank order by mean O/E with the block.',
+                 f'Group boundary varies with block length. The largest step down to 1 is {gap:.2f}, after {after}. '
+                 f'95% intervals for the step are {", ".join(intervals)}.']
+    elif boundary is None:
+        lines = [f'{head}. {where}. The bootstrap interval of the step is unavailable.']
     elif boundary[0] > 0:
-        lines.append(f'{head} with {included} is the group on this map. {where} '
-                     f'(95% interval {boundary[0]:.2f} to {boundary[1]:.2f}).')
+        lines = [f'{head} with {included} is the group on this map. {where} '
+                 f'(95% interval {boundary[0]:.2f} to {boundary[1]:.2f}).']
     else:
-        lines.append(f'{head}. No boundary in the ranking. {where} '
-                     f'(95% interval {boundary[0]:.2f} to {boundary[1]:.2f}) and its interval reaches 0.')
-    if len(replicates) > 1:
-        boundaries = {size: boundary if size == block_bp else read_block(ranking, draws)[2]
-                      for size, draws in replicates.items()}
-        calls = {size: interval[0] > 0 if interval is not None else None
-                 for size, interval in boundaries.items()}
-        if len(set(calls.values())) > 1:
-            states = []
-            for size, interval in sorted(boundaries.items()):
-                state = (f'boundary after {after}, includes {included}' if calls[size] else
-                         'no boundary' if interval is not None else 'boundary interval unavailable')
-                if interval is not None:
-                    state += f' (95% interval {interval[0]:.2f} to {interval[1]:.2f})'
-                states.append(f'{size / 1e6:g} Mb {state}')
-            lines.append('Group boundary by block length — ' + '. '.join(states) + '.')
+        lines = [f'{head}. No boundary in the ranking. {where} '
+                 f'(95% interval {boundary[0]:.2f} to {boundary[1]:.2f}) and its interval reaches 0.']
     above, reaches = [], []
     for v, i in rank:
         if low[i] > 1:
