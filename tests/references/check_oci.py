@@ -1,6 +1,7 @@
 """Hand computation following SeqMonk 11e720b9: PairedDataSet.java:257-271 and HiCCisTransQuantitation.java:224-267
 count each pair from both ends, including two local ends on a diagonal. The raw ditag cap counts that ditag once.
-SmoothingSubtractionQuantitation.java:111-125 includes every bin meeting the window expanded at both ends."""
+RunningWindowProbeGenerator.java:218-234 numbers bases from 1 and includes the last base of each probe.
+SmoothingSubtractionQuantitation.java:127-150 expands those probes and averages overlapping probes."""
 import sys
 from pathlib import Path
 
@@ -9,13 +10,23 @@ import numpy as np
 import pandas as pd
 
 from _fixture import SET, job, parameters, result_table
+from _oci import subtract_smooth
 
 root = Path(sys.argv[1])
 uri = str(SET / 'tests/data/oci/map.cool')
 clr = cooler.Cooler(uri)
 bins = clr.bins()[:]
 chroms = bins.chrom.to_numpy()
-starts, ends = bins.start.to_numpy(), bins.end.to_numpy()
+starts = bins.start.to_numpy()
+probe_first = starts + 1
+probe_last = bins.end.to_numpy()
+
+# A 2 kb smoothing window around the central 1 kb probe reaches probes 1, 2 and 3 (zero-based).
+values = np.array([100., 0., 20., 0., 100.])
+expected_center = values[2] - values[[1, 2, 3]].mean()
+edges = np.arange(6) * 1000
+subtract_smooth(values, edges[:-1], edges[1:], 2000)
+np.testing.assert_allclose(values[2], expected_center)
 
 
 def counts(scope, distance):
@@ -54,8 +65,12 @@ for name, options in (
         on_chrom = (chroms == chrom) & keep
         centered = raw - np.median(raw[on_chrom]) if p['center_chrom'] and on_chrom.any() else raw
         for i in np.flatnonzero(on_chrom):
-            nearby = on_chrom & (ends >= starts[i] - half) & (starts <= ends[i] + half)
-            ratio[i] = centered[i] - centered[nearby].mean() if half else centered[i]
+            # Compare the first and last included bases as SeqMonk does for one-based probes.
+            first = probe_first[i] - half
+            last = probe_last[i] + half
+            neighbors = [j for j in np.flatnonzero(on_chrom)
+                         if probe_first[j] <= last and probe_last[j] >= first]
+            ratio[i] = centered[i] - centered[neighbors].mean() if p['smoothing_bp'] else centered[i]
     np.testing.assert_array_equal(actual[['local_count', 'distal_count', 'total_count']], np.array([local, distal, ditags]).T)
     np.testing.assert_allclose(actual.raw_ratio, raw, atol=1e-10)
     np.testing.assert_allclose(actual.ratio, ratio, atol=1e-10)

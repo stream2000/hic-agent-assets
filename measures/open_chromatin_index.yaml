@@ -44,10 +44,10 @@ parameters:
   local_distance_bp: {default: null, type: int_or_null, level: convention, source: 'null with distal_scope genome; 20000000 with distal_scope cis (Chandra et al. 2015 Fig. S1E-F)'}
   max_count: {default: null, type: int_or_null, level: convention, source: 'Chandra et al. 2015 remove extremely high windows but publish no cutoff; null = no cap; a raw ditag total above it gives a missing value'}
   center_chrom: {default: true, type: bool, level: convention, source: 'Chandra et al. 2015 Supplemental Information p. 2: "The chromosomal median values were subtracted for all windows"'}
-  smoothing_bp: {default: 20000000, type: int, level: convention, source: 'Chandra et al. 2015 Supplemental Information p. 2: smoothing subtraction quantitation with a 20 Mb window (SeqMonk SmoothingSubtractionQuantitation); SeqMonk 11e720b9 SmoothingSubtractionQuantitation.java:111-125 takes finite bins meeting each focal bin expanded by 10 Mb at each end (endpoints included); 0 turns it off'}
+  smoothing_bp: {default: 20000000, type: int, level: convention, source: 'Chandra et al. 2015 Supplemental Information p. 2: smoothing subtraction quantitation with a 20 Mb window (SeqMonk SmoothingSubtractionQuantitation); SeqMonk 11e720b9 RunningWindowProbeGenerator.java:218-234 and SmoothingSubtractionQuantitation.java:127-150 use closed probes and average finite values over probes sharing at least one base with the expanded focal probe (10 Mb added at each end); 0 turns it off'}
 limits:
   - Computed on fixed map bins from raw pixel counts as an approximation to SeqMonk's read-level rolling windows. The median and smoothing corrections are applied as the paper describes.
-reference: 'tests/references/check_oci.py, hand computation following SeqMonk 11e720b9 (PairedDataSet.java:257-271, HiCCisTransQuantitation.java:224-267, SmoothingSubtractionQuantitation.java:111-125) in custardpy-3.6.1.'
+reference: 'tests/references/check_oci.py, hand computation following SeqMonk 11e720b9 (PairedDataSet.java:257-271, HiCCisTransQuantitation.java:224-267, RunningWindowProbeGenerator.java:218-234, SmoothingSubtractionQuantitation.java:127-150) in custardpy-3.6.1.'
 sources:
   - Chandra T. et al. 2015, Cell Rep 10:471-483 (open chromatin index, Supplemental Information p. 2)
   - SeqMonk (Babraham Bioinformatics) HiCCisTransQuantitation and SmoothingSubtractionQuantitation, commit 11e720b9

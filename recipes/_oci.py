@@ -31,8 +31,9 @@ def subtract_smooth(values, starts, ends, width):
     finite = np.isfinite(values)
     starts, ends = starts[finite], ends[finite]
     values_finite = values[finite]
-    left = np.searchsorted(ends, starts - width // 2, side='left')
-    right = np.searchsorted(starts, ends + width // 2, side='right')
+    # Positive overlap on the cooler grid matches inclusive overlap of SeqMonk's one-based probes.
+    left = np.searchsorted(ends, starts - width // 2, side='right')
+    right = np.searchsorted(starts, ends + width // 2, side='left')
     prefix_sum = np.r_[0.0, np.cumsum(values_finite)]
     values[finite] -= (prefix_sum[right] - prefix_sum[left]) / (right - left)
 
