@@ -106,7 +106,7 @@
     "coverage_per_mb 1.8e+03; map_coverage_per_mb 1.13e+03",
     "coverage_per_mb 1.63e+03; map_coverage_per_mb 1.13e+03"
    ],
-   "differs_by": "all ends or cis ends at 20 kb and above",
+   "differs_by": "cis contacts under 20 kb counted or left out",
    "name": "trans_over_long_cis",
    "other_sign": [],
    "role": "beside",
