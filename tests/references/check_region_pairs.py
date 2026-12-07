@@ -25,8 +25,10 @@ def cis_box(c, w1, w2):
     keep = d >= MIN
     sub = M[c][np.ix_(i, j)]
     expd = exp[c][d][keep].sum()
+    stored = {tuple(sorted((a, b))) for a in i for b in j if abs(a - b) >= MIN}
     return dict(observed=sub[keep].sum(), oe=sub[keep].sum() / expd,
-                per_million=sub[keep].sum() / total * 1e6)
+                per_million=sum(M[c][a, b] for a, b in stored) / total * 1e6,
+                expected_per_million=sum(exp[c][b - a] for a, b in stored) / total * 1e6)
 
 
 pd.DataFrame({'chrom1': ['chr1', 'chr1'], 'start1': [0, 2000], 'end1': [4000, 6000], 'chrom2': ['chr1', 'chr2'],
@@ -47,6 +49,21 @@ def close(got, want, what):
 want = cis_box('chr1', (0, 4000), (15000, 20000))
 for k, v in want.items():
     close(t.loc['cis_pair', k], v, ('cis_pair', k))
+boxes = [(2, 9, 2, 9), (4, 11, 1, 8), (16, 21, 1, 5)]
+pd.DataFrame([('chr1', a * BIN, b * BIN, 'chr1', c * BIN, d * BIN, name, 'shared')
+              for name, (a, b, c, d) in enumerate(boxes)],
+             columns=['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2', 'name', 'class']
+             ).to_csv(root / 'shares.bedpe', sep='\t', index=False)
+shares = job(root / 'shares', 'region_pairs.py', {'map': uri, 'pairs': str(root / 'shares.bedpe')}, p)
+pair_shares = pd.read_csv(shares['tables']['pairs'], sep='\t')
+pair_shares = pair_shares[pair_shares['class'].eq('shared')].set_index('name')
+class_share = pd.read_csv(shares['tables']['classes'], sep='\t').set_index('class').loc['shared']
+for name, (a, b, c, d) in enumerate(boxes):
+    for column, expected in cis_box('chr1', (a * BIN, b * BIN), (c * BIN, d * BIN)).items():
+        close(pair_shares.loc[str(name), column], expected, (name, column))
+for column in ('per_million', 'expected_per_million'):
+    close(class_share[column], pair_shares[column].sum(), ('shared', column))
+close(class_share.observed_per_million_readable, pair_shares.per_million.sum(), 'shared readable')
 sub = trans[2:6, 10:14]
 close(t.loc['trans_pair', 'oe'], sub.sum() / (trans.mean() * sub.size), 'trans oe')
 

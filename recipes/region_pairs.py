@@ -366,7 +366,8 @@ def measure_box(r, clr, matrix, min_diag, expected, total, scope):
             return np.full((len(rows), len(cols)), mean)
     good = geometry & np.isfinite(m)
     obs = float(m[good].sum()) if good.any() else np.nan
-    bg = expected_at(ia, jb)[good]
+    background_pixels = expected_at(ia, jb)
+    bg = background_pixels[good]
     ex, reason = np.nan, ''
     if not cis and scope == 'cis':
         reason = CIS_ONLY
@@ -379,6 +380,13 @@ def measure_box(r, clr, matrix, min_diag, expected, total, scope):
         reason = 'the expected has no positive sum'
     else:
         ex = float(bg.sum())
+    # A mirrored cis pixel is counted once if both orientations lie inside the box.
+    share_pixels = good
+    if cis:
+        mirrored = (ia[:, None] > jb[None, :]) & np.isin(ia, jb)[:, None] & np.isin(jb, ia)[None, :]
+        share_pixels = good & ~mirrored
+    share_obs = float(m[share_pixels].sum()) if np.isfinite(obs) else np.nan
+    share_exp = float(background_pixels[share_pixels].sum()) if np.isfinite(ex) else np.nan
     oe = obs / ex if ex > 0 else np.nan
     self_share = r.expected_self_share if cis else obs / summed if summed > 0 else np.nan
     co, ce, nc, across = corners(r, clr, matrix, min_diag, expected_at) if cis or scope != 'cis' else (np.nan, np.nan, 0, 0)
@@ -398,10 +406,10 @@ def measure_box(r, clr, matrix, min_diag, expected, total, scope):
             'corner_observed': co, 'corner_expected': ce, 'n_corner_pixels': nc, 'n_corner_across_diagonal': across,
             'oe_over_corners': oe / (co / ce) if ce > 0 and co > 0 else np.nan,
             'oe_over_corners_why_empty': corner_reason,
-            'per_million': obs / total * 1e6 if total else np.nan,
+            'per_million': share_obs / total * 1e6 if total else np.nan,
             'per_million_why_empty': CIS_ONLY if not cis and scope == 'cis' else NO_PIXELS if not good.any() else
                                     'no map contacts in scope' if not total else '',
-            'expected_per_million': ex / total * 1e6 if total else np.nan}
+            'expected_per_million': share_exp / total * 1e6 if total else np.nan}
 
 
 def with_flank_strength(table, res, min_diag):
