@@ -578,7 +578,7 @@ def main():
     if end_cis and whole:
         notes.append(f"chromosome_end cis: {end_cis[0]['expected_self_share']:.2f} of its within-class expected is its own "
                      'pixels (the two ends of a chromosome sit on its farthest diagonals), so its cis O/E is pulled toward 1; '
-                     'read it in trans, or the ends of one chromosome with region_pair_contacts(ends_bp=...) on per_million.')
+                     'read it in trans, or the ends of one chromosome with region_pair_contacts(ends_bp=...) on oe, which uses other chromosomes at the same distances.')
     tables = {}
     frames = [('enrichment', pd.DataFrame(enr)), ('pairs', pair_means)]
     if by_width:
