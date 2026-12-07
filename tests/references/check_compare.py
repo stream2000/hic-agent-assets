@@ -343,6 +343,11 @@ with patch.object(api, 'run_job', in_current_image):
     first, second = o['steps']
     assert close(first['by_stratum']['RS1'], 6.462 - 7.595) and close(first['by_stratum']['RS2'], 8.492 - 5.099), first
     assert close(second['by_stratum']['RS1'], 28.23 - 6.462) and close(second['by_stratum']['RS2'], 24.63 - 8.492), second
+    # the overall step is the mean over batches: the estimate of the contrast of the two stages
+    assert close(second['effect'], ((28.23 - 6.462) + (24.63 - 8.492)) / 2), second
+    # on the log scale too (the mean of the batches' log2 ratios, not the log2 ratio of the pooled means)
+    lg = api.compare(vals, rounds, reference='ESC', effect_kind='log2_ratio').order['steps']
+    assert abs(lg[0]['effect'] - (np.log2(6.462 / 7.595) + np.log2(8.492 / 5.099)) / 2) < 1e-6, lg
     assert {k: o['largest'][k] for k in ('step', 'strata', 'of')} == {'step': 'DE to HB', 'strata': 2, 'of': 2}, o
     # two conditions compared: no order
     assert api.compare({k: vals[k] for k in vals if not k.startswith('HB')}, rounds, reference='ESC').order is None

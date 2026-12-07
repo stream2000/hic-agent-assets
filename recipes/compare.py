@@ -318,7 +318,8 @@ def ordered(data, order, kind, field):
     """{field, levels, strata_field, trend, steps, largest} of the conditions in `order` ({field, levels}) that hold
     values, or None with fewer than three: the Jonckheere-Terpstra trend over units (inside the strata when every unit
     lies in one stratum and a stratum holds two levels or more), each step's effect (later level minus earlier, the
-    effect_kind of the call) over all units and inside each stratum, and per stratum the step with the largest absolute
+    effect_kind of the call) inside each stratum and overall (the mean over strata where there are strata, as the
+    contrast of the two levels estimates it; else over all units), and per stratum the step with the largest absolute
     effect."""
     levels = [c for c in order['levels'] if (data.condition == c).any()]
     if len(levels) < 3:
@@ -345,8 +346,10 @@ def ordered(data, order, kind, field):
     steps = []
     for a, b in zip(levels, levels[1:]):
         by = {s: step(u[u.stratum == s], a, b) for s in strata} if stratified else {}
-        steps.append({'step': f'{a} to {b}', 'effect': step(u, a, b),
-                      'by_stratum': {s: e for s, e in by.items() if e is not None}})
+        by = {s: e for s, e in by.items() if e is not None}
+        # inside strata the step is the mean of its stratum effects, the estimate the contrast of the two levels gives
+        effect = float(np.mean(list(by.values()))) if stratified and len(by) == len(strata) else step(u, a, b)
+        steps.append({'step': f'{a} to {b}', 'effect': effect, 'by_stratum': by})
     out['steps'] = steps
     if stratified:
         top = {}
