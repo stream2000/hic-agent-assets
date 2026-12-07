@@ -353,6 +353,12 @@ def range_slopes(balanced_expected, binsize, ranges, bins_per_decade=10, ignore_
     return pd.DataFrame(rows), local
 
 
+def cis_per_mb(expected, sizes):
+    """Raw cis coverage per Mb using the expected table's diagonal and weight mask."""
+    return expected['count.sum'].sum() / (sizes.sum() / 1e6)
+
+
+# ------------------------------------------------------------------------------- slopes, log-bin P(s), band shares
 def raw_expected(clr, view, weight, nproc=1):
     """cooltools expected_cis with ignore_diags=0, unsmoothed: count.sum per diagonal (pixels of bins without a weight left
     out) and n_total, the raw counts the log-bin P(s) and the band shares read."""
@@ -362,26 +368,32 @@ def raw_expected(clr, view, weight, nproc=1):
 
 
 def logbin_probability(raw, density, lo, hi):
-    """(mean over chromosomes, per chromosome, chromosomes without contacts): per chromosome the raw contacts at the
-    diagonals of a log bin (floor(density log10 distance_bp)) / the chromosome's raw cis total / the bin's pixels; the
-    equal-weight mean over chromosomes; bins whose geometric mid-distance lies in [lo, hi] (core set decay_logbins and
-    decay_bin_values)."""
+    """Pooled and per-chromosome depth-normalized raw P(s), and chromosomes without cis contacts.
+
+    The pool divides its contact fraction by valid pixels (possible pixels when no weights are used).
+    The per-chromosome table retains its possible-pixel denominator.
+    """
+    keys = ['logbin', 'low_bp', 'high_bp']
     per, without = [], []
+    depth = float(raw['count.sum'].sum())
     for chrom, part in raw.groupby('region1', sort=False):
         total = float(part['count.sum'].sum())
         if total == 0:
             without.append(chrom)
-            continue
         part = part.loc[part.dist.gt(0)].copy()
         part['logbin'] = np.floor(density * np.log10(part.distance_bp.to_numpy())).astype(int)
         for k, b in part.groupby('logbin'):
+            contacts = float(b['count.sum'].sum())
             per.append(dict(chrom=chrom, logbin=int(k), low_bp=10 ** (k / density), high_bp=10 ** ((k + 1) / density),
-                            probability=float(b['count.sum'].sum()) / total / float(b['n_total'].sum())))
-    per = pd.DataFrame(per, columns=['chrom', 'logbin', 'low_bp', 'high_bp', 'probability'])
-    mid = np.sqrt(per.low_bp * per.high_bp)
-    per = per.loc[mid.ge(lo) & mid.le(hi)].reset_index(drop=True)
-    mean = per.groupby(['logbin', 'low_bp', 'high_bp'], as_index=False).probability.mean()
-    return mean, per, without
+                            probability=contacts / total / float(b.n_total.sum()) if total else np.nan,
+                            contacts=contacts, n_valid=b.n_valid.sum()))
+    per = pd.DataFrame(per, columns=['chrom', *keys, 'probability', 'contacts', 'n_valid'])
+    mid = np.sqrt(per.low_bp.astype(float) * per.high_bp.astype(float))
+    per = per.loc[mid.ge(lo) & mid.le(hi)]
+    pooled = per.groupby(keys, as_index=False)[['contacts', 'n_valid']].sum()
+    pooled = pooled.loc[pooled.n_valid.gt(0) & (depth > 0)].copy()
+    pooled['probability'] = pooled.contacts / depth / pooled.n_valid
+    return pooled[keys + ['probability']], per.loc[per.probability.notna(), ['chrom', *keys, 'probability']], without
 
 
 def band_fractions(raw, ranges):
@@ -403,11 +415,9 @@ def band_fractions(raw, ranges):
 
 
 def balanced_band_fractions(raw, ranges):
-    """band_fractions on balanced contacts (balanced.sum of the same expected_cis): the balanced contacts at distances in
-    [lo, hi] over the balanced cis total, chromosomes summed. The beside reading of the raw share: raw counts keep each
-    map's coverage biases, balanced ones divide them out."""
-    bal = raw.assign(**{'count.sum': raw['balanced.sum'].fillna(0.0)})
-    return band_fractions(bal, ranges)
+    """The same band fractions on balanced contact values."""
+    balanced = raw.assign(**{'count.sum': raw['balanced.sum'].fillna(0.0)})
+    return band_fractions(balanced, ranges)
 
 
 def distance_quantiles(raw, qs):
