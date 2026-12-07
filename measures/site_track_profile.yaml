@@ -31,7 +31,7 @@ recipe: site_track_profile.py
 image: custardpy-3.6.1
 inputs:
   tracks: "per-bin tables, one per sample (a per-sample track result such as insulation_track, whose first table is the track, or dihmm_domains, whose track table is read), or a path: a table with sample/condition columns or a bedGraph"
-  sites: "named files {set name: BED, narrowPeak or a headed table}; several sets in one call; an insulation_track table gives its is_boundary rows, a reference_boundaries table its evaluable rows"
+  sites: "named files {set name: BED, narrowPeak or a headed table}; several sets in one call; an insulation_track table gives its is_boundary rows, a reference_boundaries table its evaluable rows. Reference-coordinate sites are copied to the registered homologs when the track names only the phased copies."
 input_tables: {tracks: {dihmm_domains: track}}
 outputs:
   summary:
@@ -76,6 +76,13 @@ outputs:
       reading: center or vs_flanks on contrast rows, reference_condition: reference condition, change: condition change in this part,
       n_pairs: library pairs with a change, pair_min: minimum pair change, pair_max: maximum pair change,
       n_pairs_above_zero: pairs with a positive change, n_pairs_below_zero: pairs with a negative change, pairing: how the libraries are paired}
+  homologs:
+    file: homologs.tsv
+    id_columns: [set, sample, condition, homolog]
+    side_by_side: {key: homolog, sample_labels: x_haplotype_activity}
+    columns: {set: site set, sample: sample, condition: condition, homolog: registered phased contig, n_sites: sites on the contig,
+      n_sites_with_center: sites with finite centre scores, center: centre of the profile, flank_mean: mean at the two ends of the profile,
+      center_minus_flank: centre minus flank, flank_bp: flank read}
 summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites, center_bp_weighted, flank_bp]}
 readings:
   change: true
@@ -84,6 +91,7 @@ readings:
     - {column: change, table: contrast, where: {reading: vs_flanks}, answers: 'compared with nearby regions (vs_flanks): the change at the sites beyond the change at their own flanks'}
     - {column: change, table: contrast, where: {reading: 'vs *'}, answers: 'the change against a named comparison set of the call (compare_to: all sites of a factor, windows matched for activity)'}
   beside:
+    - {column: center_minus_flank, table: homologs, basis: [n_sites_with_center], answers: 'the centre minus flank reading on each homolog, within each sample and set'}
     - {column: change, table: contrast, where: {reading: vs_permuted}, answers: 'compared with randomly shifted positions across the genome (vs_permuted): the change beyond what the same site sets show when shifted along each chromosome, with p_perm in contrast.tsv', differs_by: 'background (compared with randomly shifted positions across the genome)', of: {column: change, where: {reading: vs_flanks}}, fork: 'Use the flank comparison for a question about the sites and nearby regions. Use the shifted comparison for a question about the sites relative to similarly arranged positions across the genome.'}
     - {column: change, table: contrast, where: {reading: vs_flanks_bp_weighted}, answers: 'scale_regions: the change against the flanks with intervals weighted by length: the set as a whole, long intervals by their bases (library-pair range; no block interval or shift null)', differs_by: 'weight of an interval (one each, or its length)', of: {column: change, where: {reading: vs_flanks}}}
     - {column: change, table: contrast, where: {reading: center_bp_weighted}, answers: 'scale_regions: the change at the sites with intervals weighted by length (library-pair range; no block interval or shift null)', differs_by: 'weight of an interval (one each, or its length)', of: {column: change, where: {reading: center}}}

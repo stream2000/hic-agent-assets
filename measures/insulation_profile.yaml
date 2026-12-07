@@ -18,6 +18,7 @@ read_first:
 readings:
   main: {column: center, table: summary, answers: 'mean insulation score at the positions (offset 0), on the positions finite in every sample: lower = deeper dip; compare it over samples, one set at a time; it does not move with flank'}
   beside:
+    - {column: center_minus_flank, table: homologs, basis: [n_sites_with_center], answers: 'the centre minus flank reading on each homolog, within each sample and set'}
     - {column: center, table: parts, where: {part: autosomes}, basis: [n_sites_with_center], differs_by: 'chromosome part (all supplied positions or autosomes)', answers: 'mean insulation score at the autosomal positions finite in every sample. The remaining chromosome parts and their site counts are in parts.tsv'}
     - {column: center_own, table: summary, answers: 'the same on each sample''s own finite positions (deepTools plotProfile): a sample is not cut to the others'' positions, so samples of different depth can be read on different positions'}
     - {column: center_minus_flank, table: summary, basis: [flank_bp], answers: 'another question: the dip against the two ends of the profile, the mean of the scores at -flank and +flank (it follows flank); a description, not a test'}
@@ -27,7 +28,7 @@ recipe: site_track_profile.py
 image: custardpy-3.6.1
 inputs:
   tracks: insulation_track results of the samples (one window and resolution)
-  sites: "named files {set name: BED, narrowPeak or a headed table}: the positions (CTCF peaks, TSS, a reference_boundaries boundaries table: its evaluable rows, or one sample's insulation_track: its is_boundary rows)"
+  sites: "named files {set name: BED, narrowPeak or a headed table}: the positions (CTCF peaks, TSS, a reference_boundaries boundaries table: its evaluable rows, or one sample's insulation_track: its is_boundary rows). Reference-coordinate sites are copied to the registered homologs when the track names only the phased copies."
 outputs:
   summary:
     file: summary.tsv
@@ -55,6 +56,13 @@ outputs:
       reading: center or vs_flanks on contrast rows, reference_condition: reference condition, change: condition change in this part,
       n_pairs: library pairs with a change, pair_min: minimum pair change, pair_max: maximum pair change,
       n_pairs_above_zero: pairs with a positive change, n_pairs_below_zero: pairs with a negative change, pairing: how the libraries are paired}
+  homologs:
+    file: homologs.tsv
+    id_columns: [set, sample, condition, homolog]
+    side_by_side: {key: homolog, sample_labels: x_haplotype_activity}
+    columns: {set: site set, sample: sample, condition: condition, homolog: registered phased contig, n_sites: sites on the contig,
+      n_sites_with_center: sites with finite centre scores, center: centre of the profile, flank_mean: mean at the two ends of the profile,
+      center_minus_flank: centre minus flank, flank_bp: flank read}
 summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites_with_center, center_own, flank_bp]}
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
