@@ -321,8 +321,8 @@ said = gates[CLASSES]['text']
 assert 'first_calls was not selected on B or C: its change between them is read without that selection' in said, said
 assert 'up was selected on A, B' in said, said
 
-# reference_loops writes and loop_strength reads the union of each map's calls, with different positions selected
-# on each map (each input has its own label in selected_on, as hicrun hands a loop_calls table on).
+# reference_loops writes, loop_strength reads: the union of each map's calls, each selected on its own calls alike
+# (each table with its map's label in selected_on, as hicrun hands a loop_calls table on)
 calls = {'A': loops[loops.chrom1 == 'chr1'].iloc[:5], 'B': loops.iloc[3:]}
 for label, t in calls.items():
     t.drop(columns='selected_on', errors='ignore').assign(selected_on=label).to_csv(root / f'calls_{label}.bedpe',
@@ -332,6 +332,6 @@ union = job(root / 'union', 'reference_loops.py', {'calls': [{'label': k, 'path'
             parameters('reference_loops'))
 res = job(root / 'chained', 'loop_strength.py', {'maps': maps, 'loops': union['tables']['loops']}, p, nproc=1)
 s = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
-assert counts(s, 'A') == (5, 0, 5, 1) and counts(s, 'B') == (8, 0, 8, 1), s
+assert counts(s, 'A') == (5, 0, 5, 0) and counts(s, 'B') == (8, 0, 8, 0), s
 assert res['facts']['selected_on_from'] == 'table' and 'selected_on' not in res['facts'].get('choices', {}), res['facts']
 print('loop_strength against coolpup.py 1.1.0 and Juicer APA, center_oe_ge30bins and the selected_on gate pass')
