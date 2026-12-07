@@ -432,11 +432,16 @@ def with_flank_strength(table, res, min_diag):
     table.loc[across.index, 'flank_strength'] = scores
     left = (across.end1 - 1) // res - across.start1 // res + 1
     right = (across.end2 - 1) // res - across.start2 // res + 1
-    too_coarse = (left <= min_diag) & (right <= min_diag)
-    reasons = np.where(too_coarse,
-                       f'resolution too coarse for the flank squares: need at least {min_diag + 1} bins at ignore_diags={min_diag}',
-                       'no readable across-flank box or positive denominator in the flank squares')
-    table.loc[across.index, 'flank_strength_why_empty'] = np.where(np.isfinite(scores), '', reasons)
+    for index, score, n_left, n_right in zip(across.index, scores, left, right):
+        narrow = [f'{side} {n} bins' for side, n in [('left', n_left), ('right', n_right)] if n <= min_diag]
+        if narrow:
+            table.loc[index, 'flank_strength'] = np.nan
+            table.loc[index, 'flank_strength_why_empty'] = (
+                f'resolution too coarse for the flank squares ({", ".join(narrow)}): '
+                f'need at least {min_diag + 1} bins at ignore_diags={min_diag}')
+        elif not np.isfinite(score):
+            table.loc[index, 'flank_strength_why_empty'] = (
+                'no readable across-flank box or positive denominator in the flank squares')
 
 
 def empty_reason(group, column):

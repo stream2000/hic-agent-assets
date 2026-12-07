@@ -151,6 +151,13 @@ for cls in ('blk:across_flanks', 'blk:left_flank', 'blk:core'):
 close(float(fw.loc[(4000, 'blk:across_flanks', 'cis'), 'flank_strength_median']),
       own.loc[('blk:across_flanks', 'cis'), 'flank_strength_median'], 'flank strength at the own flank width')
 half = fw.loc[(2000, 'blk:across_flanks', 'cis')]
+(root / 'edge_flank.bed').write_text('chr1\t1000\t5000\tedge\n')
+edge = job(root / 'edge_flank', 'region_pairs.py',
+           {'map': uri, 'flanked': {'edge': str(root / 'edge_flank.bed')}},
+           parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, flank_bp=4000))
+edge_rows = pd.read_csv(edge['tables']['classes'], sep='\t').set_index('class')
+edge_flank = edge_rows.loc['edge:across_flanks']
+assert pd.isna(edge_flank.flank_strength_median) and 'left 1 bins' in edge_flank.flank_strength_why_empty
 assert half.flank_strength_median == '' and 'resolution too coarse' in half.flank_strength_why_empty, half
 # ends_by_side: the between-chromosome end class pooled (all) and per end combination, from the same pair rows; the
 # combinations partition the pairs and their summed observed and expected give back the pooled oe
