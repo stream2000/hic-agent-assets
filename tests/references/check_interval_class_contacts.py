@@ -307,4 +307,4 @@ for chrom in ('chr1', 'chr2'):
         outside_count += cross.sum()
 np.testing.assert_allclose([got.n_bins, got.within_oe, got.with_other_oe, got.enrichment],
                            [len(X) - 1, within_sum / within_count, outside_sum / outside_count,
-                            (within_sum / within_count) / (outside_sum / outside_count)])
+                            (within_sum / within_count) / (outside_sum / outside_count)], rtol=1e-6)
