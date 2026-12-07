@@ -236,11 +236,11 @@ def bootstrap(read, scope, pairs, p, block_chroms):
         facts['note'] = ' '.join(filter(None, [facts.get('note'), f"One block on {', '.join(one_block)}. "
                                               "Those chromosomes contribute no within-chromosome block variation."]))
     primary = T.pair_bootstrap(matrix, chrom_of_block, len(scope), p['expected'], draws, int(p['seed']))
-    columns, finite = T.bootstrap_columns(pairs.oe.to_numpy(float), primary)
+    columns, finite = T.bootstrap_columns(primary)
     for name in columns:
         pairs[name] = columns[name].to_numpy()
     other = T.pair_bootstrap(matrix, chrom_of_block, len(scope), pairs.other_expected.iloc[0], draws, int(p['seed']))
-    other_columns, _ = T.bootstrap_columns(pairs.oe_other_expected.to_numpy(float), other)
+    other_columns, _ = T.bootstrap_columns(other)
     pairs['oe_other_expected_low'] = other_columns['oe_low'].to_numpy()
     pairs['oe_other_expected_high'] = other_columns['oe_high'].to_numpy()
     pairs['q_enriched'] = np.asarray(bh(pairs.p_enriched.to_numpy(float))['q'], dtype=float)

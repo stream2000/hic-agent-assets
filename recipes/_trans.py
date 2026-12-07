@@ -143,7 +143,7 @@ def pair_bootstrap(block_matrix, chrom_of_block, n_chroms, model, draws, seed):
     return out
 
 
-def bootstrap_columns(observed_oe, replicates, prefix=''):
+def bootstrap_columns(replicates):
     """Per pair: 95% percentile interval of O/E, bootstrap SE of log2 O/E, and one-sided bootstrap p for O/E > 1 and
     O/E < 1, (1 + replicates on the other side of 1) / (1 + finite replicates) (Efron & Tibshirani 1993 ch. 13, 16)."""
     finite = np.isfinite(replicates) & (replicates > 0)
@@ -152,12 +152,12 @@ def bootstrap_columns(observed_oe, replicates, prefix=''):
     for k in range(replicates.shape[1]):
         values = replicates[finite[:, k], k]
         if not len(values):
-            rows.append({f'{prefix}{c}': np.nan for c in ('oe_low', 'oe_high', 'log2_oe_se', 'p_enriched', 'p_depleted')})
+            rows.append({c: np.nan for c in ('oe_low', 'oe_high', 'log2_oe_se', 'p_enriched', 'p_depleted')})
             continue
-        rows.append({f'{prefix}oe_low': float(np.quantile(values, 0.025)), f'{prefix}oe_high': float(np.quantile(values, 0.975)),
-                     f'{prefix}log2_oe_se': float(np.std(np.log2(values), ddof=1)) if len(values) > 1 else np.nan,
-                     f'{prefix}p_enriched': (1 + int((values <= 1).sum())) / (1 + len(values)),
-                     f'{prefix}p_depleted': (1 + int((values >= 1).sum())) / (1 + len(values))})
+        rows.append({'oe_low': float(np.quantile(values, 0.025)), 'oe_high': float(np.quantile(values, 0.975)),
+                     'log2_oe_se': float(np.std(np.log2(values), ddof=1)) if len(values) > 1 else np.nan,
+                     'p_enriched': (1 + int((values <= 1).sum())) / (1 + len(values)),
+                     'p_depleted': (1 + int((values >= 1).sum())) / (1 + len(values))})
     return pd.DataFrame(rows), n
 
 
