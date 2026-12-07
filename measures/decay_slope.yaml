@@ -12,24 +12,32 @@ read_first:
   - 'hic.compare on this result (not on a table built from values.tsv) sets the change at every range of slope_by_range against the change at range_1.'
   - 'Short chromosomes have few log bins at long range; their own slopes are noisy.'
 per: sample
+balanced_trans: ['weight != NONE']
 recipe: decay_slope.py
 image: custardpy-3.6.1
 inputs: {map: the sample's balanced map}
 outputs:
-  slopes: {file: slopes.tsv, columns: {region: combined or a chromosome, low_bp/high_bp: the range, slope: d log10 P / d log10 s, n_points: log bins in the range}}
-  slope_by_range: {file: slope_by_range.tsv, columns: {fit: 'range_1 (the call''s first range), then each decade and half-decade of 10 kb-100 Mb (10kb-100kb, 100kb-300kb ... 10Mb-30Mb, 30Mb-100Mb) with 3 log bins, ending at or before the tail start (slope_ranges)', low_bp/high_bp: the range, slope: 'as slopes, combined', n_points: as slopes}}
+  slopes: {file: slopes.tsv, columns: {region: combined or a chromosome, low_bp/high_bp: the range, slope: d log10 P / d log10 s, n_points: log bins in the range, cis_far_over_trans: P(s) at the last log bin in the combined fit divided by the pooled trans mean}}
+  slope_by_range: {file: slope_by_range.tsv, columns: {fit: 'range_1 (the call''s first range), then each decade and half-decade of 10 kb-100 Mb (10kb-100kb, 100kb-300kb ... 10Mb-30Mb, 30Mb-100Mb) with 3 log bins, ending at or before the tail start (slope_ranges)', low_bp/high_bp: the range, slope: 'as slopes, combined', n_points: as slopes, cis_far_over_trans: as slopes}}
   local: {file: local.tsv, columns: {low_bp/high_bp: two adjacent log bins of the combined curve, slope: cooltools derivative}}
   ratios: {file: ratios.tsv, columns: {region: combined or a chromosome, near_low_bp/near_high_bp/far_low_bp/far_high_bp: the two bands, p_near/p_far: balanced contacts / valid pixels over the band's diagonals, far_near_ratio: p_far / p_near, n_near_diagonals/n_far_diagonals: diagonals in each band}}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'autosomes, a sex chromosome or other contigs', chroms: its chromosomes, slope_1/slope_2/slope_long: 'the part’s slopes, with each range capped at its tail start', range_1/range_2/range_long: the clipped slope spans, far_near_ratio: 'the part’s contact ratio, with each band capped at its tail start', near_band/far_band: the clipped bands, cis_per_mb_vs_autosomes: 'raw cis contacts per Mb relative to autosomes, under the same weight mask and diagonal exclusion as the slopes'}}
   summary: {file: summary.tsv, columns: {slope_long: 'the combined slope from 10 Mb to the tail start', range_long: 'its span, or none', n_points_long: log bins in it, long_why_empty: 'why slope_long is empty (the tail starts at or before 10 Mb, or fewer than 3 log bins), else empty'}}
-summary: {table: summary, columns: [slope_1, range_1, slope_2, range_2, slope_long, range_long, far_near_ratio, near_band, far_band, long_why_empty]}
+summary: {table: summary, columns: [slope_1, range_1, slope_2, range_2, slope_long, range_long, far_near_ratio, near_band, far_band, long_why_empty, cis_far_over_trans_1, cis_far_over_trans_2, cis_far_over_trans_long]}
 readings:
-  main: {column: slope_1, answers: 'the combined slope over the first range (range_1), by default the loop scale (0.1-1 Mb): how contacts fall within the reach of loops. slope_2 (by default 1-10 Mb) and slope_long (past 10 Mb) read other scales, not other estimates of this one, and one change can flatten one scale and steepen another: a question about how the decay changes reports each scale it reaches and the scale of each claim. Over a range of a decade or more the slope barely moves with depth; closer to 0 means contacts fall off more slowly there'}
+  main: {column: slope_1, basis: [cis_far_over_trans_1], answers: 'the combined slope over the first range (range_1), by default the loop scale (0.1-1 Mb): how contacts fall within the reach of loops. slope_2 (by default 1-10 Mb) and slope_long (past 10 Mb) read other scales, not other estimates of this one, and one change can flatten one scale and steepen another: a question about how the decay changes reports each scale it reaches and the scale of each claim. Over a range of a decade or more the slope barely moves with depth; closer to 0 means contacts fall off more slowly there'}
   also:
-    - {column: slope_2, answers: 'the combined slope over the second range (range_2), by default the compartment scale (1-10 Mb): how contacts fall past the reach of loops, between and across compartments'}
-    - {column: slope_long, why_empty: long_why_empty, answers: 'the combined slope from 10 Mb to the tail start (range_long), whatever slope_ranges is: the longest distances the pooled curve reads, past the library ranges; a change there need not show in slope_1, slope_2 or far_near_ratio'}
+    - {column: slope_2, basis: [cis_far_over_trans_2], answers: 'the combined slope over the second range (range_2), by default the compartment scale (1-10 Mb): how contacts fall past the reach of loops, between and across compartments'}
+    - {column: slope_long, why_empty: long_why_empty, basis: [cis_far_over_trans_long], answers: 'the combined slope from 10 Mb to the tail start (range_long), whatever slope_ranges is: the longest distances the pooled curve reads, past the library ranges; a change there need not show in slope_1, slope_2 or far_near_ratio'}
     - {column: far_near_ratio, answers: 'contacts per valid pixel at far_band over near_band: a rise means more contacts at far_band relative to near_band, as a slope closer to 0 between them does; it does not see past far_band, where slope_long reads'}
+    - {column: slope_1, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [range_1, cis_per_mb_vs_autosomes], answers: 'the first-range slope of X or Z'}
+    - {column: slope_2, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [range_2, cis_per_mb_vs_autosomes], answers: 'the second-range slope of X or Z'}
+    - {column: slope_long, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [range_long, cis_per_mb_vs_autosomes], answers: 'the long-range slope of X or Z'}
+    - {column: far_near_ratio, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [near_band, far_band, cis_per_mb_vs_autosomes], answers: 'the far-to-near contact ratio of X or Z'}
+  beside:
+    - {column: slope_1, table: parts, where: {part: autosomes}, differs_by: 'chromosome part (the autosomes and X apart)', basis: [range_1], answers: 'the first-range slope among autosomes'}
   across:
-    - {table: slope_by_range, column: slope, by: fit, at: range_1, answers: 'each decade and half-decade: a change can sit in part of a range (steeper below 300 kb, flatter above, or the reverse)'}
+    - {table: slope_by_range, column: slope, by: fit, at: range_1, basis: [cis_far_over_trans], answers: 'each decade and half-decade: a change can sit in part of a range (steeper below 300 kb, flatter above, or the reverse)'}
 cost: {cores: 2, minutes_per_sample_100kb: 0.38, minutes_range_100kb: [0.1, 0.76]}
 parameters:
   resolution:
@@ -42,14 +50,21 @@ parameters:
     choices: [all, autosomes, autosomes+X, all_nuclear]
     level: question
     source: 'every nuclear chromosome (no Y, M or contigs)'
-  weight: {default: weight, type: str, level: convention, source: 'stored ICE weights; ignore_diags is the one the balancing recorded. A map without the column (or weight NONE): slopes of the stored pixel values over possible pairs, ignore_diags 2, as decay_curve', alternatives: {NONE: }}
+    decision: 'X is read with the autosomes. Its share of a map varies with sex, cell type and an inactive X, so where the selected chromosomes hold X the pooled readings are also given for the autosomes and for X apart (parts.tsv). The autosome row reads the comparison without X. The X rows show its cis contacts per Mb relative to autosomes under the same mask and diagonal exclusion.'
+  weight:
+    default: weight
+    type: str
+    level: convention
+    source: 'cooltools expected_cis on stored ICE weights, the same balanced contacts per valid pixel used for O/E. Raw counts over possible pairs (Lieberman-Aiden et al. 2009, Gibcus et al. 2018, pairsqc and CustardPy Juicer) gave the same directions of slope change in library checks. The diagonal exclusion follows the recorded balancing setting or defaults to 2.'
+    alternatives: {NONE: 'raw stored counts over possible pairs, omitting the first two diagonals'}
   bins_per_decade: {default: 10, type: int, level: locked, source: 'cooltools 0.7.0 logbin_expected bins_per_order_magnitude default'}
   slope_ranges:
     default: auto
     choices: [auto]
     type: list
     level: question
-    source: 'library: no common default in the field; auto = [[100000, 1000000], [1000000, 10000000]] (100 kb-1 Mb the scale of cohesin-extruded loops in mammalian cells, 1-10 Mb the compartment scale); set them for the question'
+    source: 'library: no common default in the field; auto = [[100000, 1000000], [1000000, 10000000]] (100 kb-1 Mb the scale of cohesin-extruded loops in mammalian cells, 1-10 Mb the compartment scale)'
+    decision: 'Which distances the slope is over. P(s) bends where loops, compartments or mitotic and meiotic layers take over, so one change can flatten one range and steepen another. The library ranges describe mammalian interphase loop and compartment scales, cut at the tail start. slope_by_range.tsv reads each supported decade and half-decade. Set ranges when the question names a regime, such as a paper’s range or a breakpoint.'
     auto: {rule: 'the library ranges cut at the tail start, half the N50 of the chosen chromosomes; a range starting past it is none (no slope)', source: 'the chromosome lengths: a chromosome of length L holds (L - s) / bin pairs at distance s, so past half the N50 the chromosomes carrying half the pooled pairs keep under half their near-diagonal pairs and P(s) turns up to the background; unchanged when the N50 is 20 Mb or more', needs: [map], fallback: [[100000, 1000000], [1000000, 10000000]], scope: 'per sample (the same on one genome)'}
     alternatives: {'[[100000, 1000000], [1000000, 10000000]]': 'the library ranges uncut (read the tail on chromosomes shorter than 20 Mb)', '[[10000, 100000], [100000, 1000000], [1000000, 10000000]]': 'when a change may sit below the loop scale too (deep maps at 5-10 kb): one range per decade'}
   near_band:
@@ -69,9 +84,10 @@ parameters:
     auto: {rule: 'as slope_ranges: [2000000, 10000000] cut at the tail start; none (no ratio) when it starts before 2 Mb', source: as slope_ranges, needs: [map], fallback: [2000000, 10000000], scope: as slope_ranges}
     alternatives: {'[2000000, 10000000]': 'uncut', '[3000000, 1000000000]': 'HOMER DLR distal side (beyond 3 Mb, within the chromosome)'}
 limits:
+  - The tail start comes from chromosome lengths. cis_far_over_trans divides P(s) at the last supported log bin of a range by the mean per trans pixel across the selected chromosomes in the same count space. It shows how close the distal end is to the trans level. It is empty if no positive trans mean is available.
   - far_near_ratio pools the chromosomes by valid pixels, so long chromosomes carry the far band; ratios.tsv has each chromosome's own ratio. It is a ratio of balanced contacts, not a test.
 sources:
   - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (P(s) ~ s^-1 near 1 Mb)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools logbin_expected, combine_binned_expected)
   - Heinz S. et al. 2018, Cell 174:1522-1536 (distal-to-local ratio, HOMER DLR)
-reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (image hicagent-assets)
+reference: 'In custardpy-3.6.1, cooltools 0.7.0 expected_cis and hand computations of log-log slopes, band ratios, chromosome parts and the trans mean.'

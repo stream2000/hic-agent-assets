@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 import _decay as D
-from _hic import Timer, read_job, select_chroms, weight_facts, write_result
+from _hic import Timer, read_job, select_chroms, split_parts, weight_facts, write_result
 
 # the fixed ranges every call fits beside its own first range: decades and the half-decades of the loop and compartment
 # scales, (label, low bp, high bp)
@@ -56,31 +56,74 @@ def span_text(span):
     return 'none' if span is None else f'{span[0]:.0f}-{span[1]:.0f}'
 
 
-def by_range(expected, binsize, first, bins_per_decade, ignore_diags, cap):
+def by_range(expected, binsize, first, bins_per_decade, ignore_diags, cap, trans):
     """The combined slope over the call's first range (fit 'range_1') and each FIT_RANGES range that differs from it,
     ends at or before the tail start `cap` and has at least 3 log bins."""
     fixed = [(lab, lo, hi) for lab, lo, hi in FIT_RANGES
              if (lo, hi) != (float(first[0]), float(first[1])) and hi <= cap]
     fits = [('range_1', float(first[0]), float(first[1]))] + fixed
-    table, _ = D.range_slopes(expected, binsize, [(lo, hi) for _, lo, hi in fits], bins_per_decade, ignore_diags)
+    table, _ = D.range_slopes(expected, binsize, [(lo, hi) for _, lo, hi in fits], bins_per_decade, ignore_diags, trans)
     table = table.loc[table.region.eq('combined')].reset_index(drop=True)
     table.insert(0, 'fit', [lab for lab, _, _ in fits][:len(table)])
     return table.loc[table.n_points.ge(3)].drop(columns='region').reset_index(drop=True)
 
 
-def long_slope(expected, binsize, cap, bins_per_decade, ignore_diags):
+def long_slope(expected, binsize, cap, bins_per_decade, ignore_diags, trans=np.nan):
     """(slope, span, n_points, why empty) of the combined curve from LONG_START to the tail start `cap`: NaN with the
     reason when the tail starts at or before LONG_START or the span holds fewer than 3 log bins."""
     span = cut((LONG_START, np.inf), cap)
     if span is None:
-        return (np.nan, None, 0, f'the tail starts at {cap:.0f} bp (half the N50 of the chosen chromosomes), not past '
+        return (np.nan, None, 0, np.nan, f'the tail starts at {cap:.0f} bp (half the N50 of the chosen chromosomes), not past '
                                  f'{LONG_START:.0f} bp')
-    table, _ = D.range_slopes(expected, binsize, [span], bins_per_decade, ignore_diags)
+    table, _ = D.range_slopes(expected, binsize, [span], bins_per_decade, ignore_diags, trans)
     row = next(iter(table.loc[table.region.eq('combined')].itertuples()), None)
     n = int(row.n_points) if row is not None else 0
+    ratio = row.cis_far_over_trans if row is not None else np.nan
     if row is None or not np.isfinite(row.slope):
-        return np.nan, span, n, f'{n} log bins from {LONG_START:.0f} bp to the tail start {cap:.0f} bp (3 needed)'
-    return float(row.slope), span, n, ''
+        return np.nan, span, n, ratio, f'{n} log bins from {LONG_START:.0f} bp to the tail start {cap:.0f} bp (3 needed)'
+    return float(row.slope), span, n, ratio, ''
+
+
+def slope_summary(expected, binsize, ranges, cap, density, ignore_diags, trans):
+    slopes, local = D.range_slopes(expected, binsize, [r for r in ranges if r is not None], density,
+                                   ignore_diags, trans)
+    combined = slopes.loc[slopes.region.eq('combined')]
+    summary = {}
+    fitted = {(r.low_bp, r.high_bp): r for r in combined.itertuples()}
+    for i, span in enumerate(ranges, start=1):
+        row = fitted.get(span)
+        summary[f'slope_{i}'] = row.slope if row is not None else np.nan
+        summary[f'range_{i}'] = span_text(span)
+        summary[f'n_points_{i}'] = int(row.n_points) if row is not None else 0
+        summary[f'cis_far_over_trans_{i}'] = row.cis_far_over_trans if row is not None else np.nan
+    long, span, n, ratio, why = long_slope(expected, binsize, cap, density, ignore_diags, trans)
+    summary.update(slope_long=long, range_long=span_text(span), n_points_long=n, cis_far_over_trans_long=ratio,
+                   long_why_empty=why)
+    return summary, slopes, local
+
+
+def chromosome_parts(clr, chroms, expected, ranges, near, far, density, ignore_diags):
+    parts = split_parts(chroms, map_names=clr.chromnames)
+    coverage = {}
+    rows = []
+    for name, members in parts.items():
+        sizes = clr.chromsizes[members]
+        part = expected.loc[expected.region1.isin(members)]
+        cap = tail_start(sizes)
+        spans = [cut(r, cap) if r is not None else None for r in ranges]
+        summary, _, _ = slope_summary(part, clr.binsize, spans, cap, density, ignore_diags, np.nan)
+        spans = [cut(b, cap) if b is not None else None for b in (near, far)]
+        a, b = spans
+        ratio = D.band_ratio(part, clr.binsize, a or (cap, cap), b or (cap, cap), ignore_diags).iloc[0]
+        summary = {k: v for k, v in summary.items() if not k.startswith('cis_far_over_trans_')}
+        rows.append(dict(part=name, chroms=','.join(members), **summary, far_near_ratio=ratio.far_near_ratio,
+                         near_band=span_text(a), far_band=span_text(b)))
+        coverage[name] = D.cis_per_mb(part, sizes)
+    reference = coverage.get('autosomes', 0)
+    for row in rows:
+        row['cis_per_mb_vs_autosomes'] = coverage[row['part']] / reference if reference > 0 else np.nan
+    return pd.DataFrame(rows)
+
 
 
 def main():
@@ -90,7 +133,7 @@ def main():
     clr = D.open_map(job['inputs']['map'], p['resolution'], cooler)
     chroms = D.pick_chroms(clr, p['chroms'], select_chroms)
     cap = tail_start(clr.chromsizes[chroms])
-    choices, auto = {}, f'tail start {cap:.0f} bp'
+    choices, past, auto = {}, [], f'tail start {cap:.0f} bp'
     if p['slope_ranges'] == 'auto':
         wanted = [cut(r, cap) for r in LIBRARY_RANGES]
         if wanted[0] is None:
@@ -99,6 +142,12 @@ def main():
         choices['slope_ranges'] = {'chosen': ', '.join(span_text(r) for r in wanted) + f' ({auto})', 'unit': 'samples'}
     else:
         wanted = D.check_ranges(p['slope_ranges'], 'slope_ranges')
+        past = [span_text(r) for r in wanted if r[1] > cap]
+        if past:
+            chosen = ', '.join(span_text(r) for r in wanted)
+            ends = 'ends' if len(past) == 1 else 'end'
+            choices['slope_ranges'] = {'chosen': f'{chosen} (yours; {", ".join(past)} {ends} past the {auto})',
+                                       'unit': 'samples'}
     bands = {}
     for name, library in (('near_band', LIBRARY_NEAR), ('far_band', LIBRARY_FAR)):
         if p[name] == 'auto':
@@ -118,28 +167,27 @@ def main():
                      'over possible pairs (cooltools expected_cis clr_weight_name=None), not of balanced contacts.')
         weight = None
     ig = D.weight_ignore_diags(clr, weight) if weight else 2  # cooltools expected_cis default
-    expected = cooltools.expected_cis(clr, view_df=D.chrom_view(clr, chroms), smooth=False, aggregate_smoothed=False,
-                                      ignore_diags=ig, clr_weight_name=weight, nproc=int(job.get('nproc', 1)))
-    if weight is None:  # the range and band readers take the balanced.* columns: give them the stored-value sums
+    view = D.chrom_view(clr, chroms)
+    nproc = int(job.get('nproc', 1))
+    density = int(p['bins_per_decade'])
+    expected = cooltools.expected_cis(clr, view_df=view, smooth=False, aggregate_smoothed=False,
+                                      ignore_diags=ig, clr_weight_name=weight, nproc=nproc)
+    if weight is None:  # the range and band readers take the balanced.* columns
         expected = expected.assign(**{'balanced.sum': expected['count.sum'], 'balanced.avg': expected['count.avg']})
-    slopes, local = D.range_slopes(expected, clr.binsize, ranges, int(p['bins_per_decade']), ig)
-    combined = slopes.loc[slopes.region.eq('combined')].reset_index(drop=True)
-    fits = by_range(expected, clr.binsize, ranges[0], int(p['bins_per_decade']), ig, cap)
-    # a band that is none (auto past the tail start) is an empty band: no pixels, so the ratio is NaN
+    trans = D.trans_mean(clr, view, weight, nproc)
+    summary, slopes, local = slope_summary(expected, clr.binsize, wanted, cap, density, ig, trans)
+    combined = slopes.loc[slopes.region.eq('combined')]
+    fits = by_range(expected, clr.binsize, ranges[0], density, ig, cap, trans)
     ratios = D.band_ratio(expected, clr.binsize, near or (cap, cap), far or (cap, cap), ig)
-    summary, fitted = {}, {(r.low_bp, r.high_bp): r for r in combined.itertuples()}
-    for i, span in enumerate(wanted):
-        row = fitted.get(span) if span is not None else None
-        summary[f'slope_{i + 1}'] = row.slope if row is not None else np.nan
-        summary[f'range_{i + 1}'] = span_text(span)
-        summary[f'n_points_{i + 1}'] = int(row.n_points) if row is not None else 0
-    long, long_span, long_n, long_why = long_slope(expected, clr.binsize, cap, int(p['bins_per_decade']), ig)
-    summary.update(slope_long=long, range_long=span_text(long_span), n_points_long=long_n, long_why_empty=long_why)
     whole = ratios.iloc[0]
     summary.update(far_near_ratio=whole.far_near_ratio, near_band=span_text(near), far_band=span_text(far))
     tables = {}
-    for name, frame in [('slopes', slopes), ('slope_by_range', fits), ('local', local), ('ratios', ratios),
-                        ('summary', pd.DataFrame([summary]))]:
+    frames = [('slopes', slopes), ('slope_by_range', fits), ('local', local), ('ratios', ratios),
+              ('summary', pd.DataFrame([summary]))]
+    parts = chromosome_parts(clr, chroms, expected, wanted, near, far, density, ig)
+    if not parts.empty:
+        frames.append(('parts', parts))
+    for name, frame in frames:
         path = out / f'{name}.tsv'
         frame.to_csv(path, sep='\t', index=False, float_format='%.17g')
         tables[name] = path
@@ -154,12 +202,14 @@ def main():
     facts = dict(bin_size=int(clr.binsize), chroms=chroms, weight=p['weight'], ignore_diags=ig,
                  bins_per_decade=int(p['bins_per_decade']), slope_ranges=[list(r) for r in ranges],
                  near_band=list(near) if near else None, far_band=list(far) if far else None,
-                 tail_start_bp=cap, choices=choices,
+                 tail_start_bp=cap, trans_mean=trans if np.isfinite(trans) else None, choices=choices,
                  counts='balanced' if weight else 'stored values (no weight column)',
                  seconds=timer.seconds(), weights=weight_facts(clr, weight, chroms) if weight else None,
                  tool=f'cooltools {cooltools.__version__} expected_cis (view chrom, smooth off, ignore_diags {ig}), '
                       f'logbin_expected(balanced.sum, {p["bins_per_decade"]} per decade), combine_binned_expected; '
                       'numpy polyfit of log10 P on log10 s')
+    if past:
+        facts['on_these_data'] = f'Given slope ranges ending past the tail start {cap:.0f} bp: {", ".join(past)}.'
     write_result(job, tables=tables, facts=facts, notes=notes)
 
 

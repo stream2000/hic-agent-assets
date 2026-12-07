@@ -324,7 +324,7 @@ def band_ratio(balanced_expected, binsize, near, far, ignore_diags=0):
     return pd.DataFrame(rows)
 
 
-def range_slopes(balanced_expected, binsize, ranges, bins_per_decade=10, ignore_diags=0):
+def range_slopes(balanced_expected, binsize, ranges, bins_per_decade=10, ignore_diags=0, trans=np.nan):
     """Least-squares slope of log10 P on log10 s over the cooltools log bins whose weighted mean distance lies in
     [lo, hi] (>= 3 bins), for the n_valid-weighted combined curve (region 'combined') and each chromosome's own curve;
     and the local slope (combine_binned_expected derivative) of the combined curve (core set contact_decay.slopes)."""
@@ -335,7 +335,7 @@ def range_slopes(balanced_expected, binsize, ranges, bins_per_decade=10, ignore_
     except ValueError as error:
         if str(error) != 'No objects to concatenate':
             raise
-        return pd.DataFrame(columns=['region', 'low_bp', 'high_bp', 'slope', 'n_points']), pd.DataFrame()
+        return pd.DataFrame(columns=['region', 'low_bp', 'high_bp', 'slope', 'n_points', 'cis_far_over_trans']), pd.DataFrame()
     combined, combined_der = combine_binned_expected(binned)
     curves = [('combined', combined.sort_values('dist_bin_id'))] + [
         (r, f.sort_values('dist_bin_id')) for r, f in binned.groupby('region1', sort=False)]
@@ -344,13 +344,25 @@ def range_slopes(balanced_expected, binsize, ranges, bins_per_decade=10, ignore_
         for region, curve in curves:
             s = curve['dist.avg'].to_numpy() * binsize
             keep = (s >= lo) & (s <= hi)
-            slope = (float(np.polyfit(np.log10(s[keep]), np.log10(curve['balanced.avg'].to_numpy()[keep]), 1)[0])
-                     if keep.sum() >= 3 else np.nan)
-            rows.append(dict(region=region, low_bp=float(lo), high_bp=float(hi), slope=slope, n_points=int(keep.sum())))
+            ps = curve['balanced.avg'].to_numpy()[keep]
+            slope = float(np.polyfit(np.log10(s[keep]), np.log10(ps), 1)[0]) if len(ps) >= 3 else np.nan
+            far_over_trans = ps[-1] / trans if region == 'combined' and len(ps) else np.nan
+            rows.append(dict(region=region, low_bp=float(lo), high_bp=float(hi), slope=slope, n_points=len(ps),
+                             cis_far_over_trans=far_over_trans))
     s = combined.sort_values('dist_bin_id')['dist.avg'].to_numpy() * binsize
     der = combined_der.sort_values('dist_bin_id').slope.to_numpy()
     local = pd.DataFrame({'low_bp': s[:-1], 'high_bp': s[1:], 'slope': der[:len(s) - 1]})
     return pd.DataFrame(rows), local
+
+
+def trans_mean(clr, view, weight, nproc):
+    """Pooled mean over trans pixels in the same count space as the cis curve."""
+    if len(view) < 2:
+        return np.nan
+    trans = cooltools.expected_trans(clr, view_df=view, clr_weight_name=weight, nproc=nproc)
+    contacts = trans['balanced.sum' if weight else 'count.sum'].sum()
+    pixels = trans.n_valid.sum()
+    return float(contacts / pixels) if pixels and contacts > 0 else np.nan
 
 
 def cis_per_mb(expected, sizes):
