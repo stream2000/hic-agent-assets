@@ -901,8 +901,16 @@ def chromosome_ranges(table, primary, blocks, declaration, params, given):
             rows, tests, *_ = calculate(reread, settings)
             return displayed_effects(rows, tests).get(contrast, math.nan)
 
+        reconstructed = chromosome_readings(selected, declaration)
+        if any(not math.isclose(reconstructed.get(r['sample'], math.nan), r['value'],
+                                rel_tol=1e-9, abs_tol=1e-12) for r in valid):
+            continue
         full = effect()
-        if not math.isclose(full, original.get(contrast, math.nan), rel_tol=1e-9, abs_tol=1e-12):
+        # The difference of two serialized sample readings can be small relative to either reading.
+        magnitudes = (abs(math.log2(r['value'])) for r in valid if r['value'] > 0) if params['effect_kind'] == 'log2_ratio' \
+            else (abs(r['value']) for r in valid)
+        scale = max(1.0, *magnitudes)
+        if not math.isclose(full, original.get(contrast, math.nan), rel_tol=1e-9, abs_tol=2e-9 * scale):
             continue
         chromosomes = sorted({c for b in selected for c in b['chromosomes']})
         effects = [effect(c) for c in chromosomes]
