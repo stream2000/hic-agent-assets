@@ -1,0 +1,31 @@
+{
+ "bin_size": 1000,
+ "bins_per_decade": 10,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "cis_contacts_balanced": 48639159.0,
+ "curve_counts": "balanced",
+ "derivative_smoothing_sigma": 1.3,
+ "ignore_diags": 2,
+ "n_chroms": 2,
+ "normalization_bp": null,
+ "normalization_divisor": 1.0,
+ "search_range_bp": [
+  2449.489742783178,
+  310178.7487473584
+ ],
+ "seconds": 0.94,
+ "tail_start_bp": 200000.0,
+ "tool": "cooltools 0.7.0 expected_cis (view chrom, ignore_diags 2), logbin_expected (10 per decade), combine_binned_expected (robust_gauss_filter sigma 1.3 on the derivative)",
+ "weight": "weight",
+ "weights": {
+  "cis_only": null,
+  "converged": null,
+  "finite_fraction_by_chrom": {
+   "chr1": 1.0,
+   "chr2": 1.0
+  }
+ }
+}

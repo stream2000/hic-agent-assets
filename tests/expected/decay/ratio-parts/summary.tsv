@@ -1,0 +1,2 @@
+n_bins	quantiles_from_bp	share_1	balanced_share_1	band_1	share_2	balanced_share_2	band_2	distance_q25	distance_q50	distance_q75
+22	1000	0.2236067463	0.2236067463	20000-80000	0.3105287931	0.3105287931	80000-180000	5031.02541	52804.98554	97711.32713

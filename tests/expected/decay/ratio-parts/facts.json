@@ -1,0 +1,27 @@
+{
+ "bands": [
+  [
+   20000.0,
+   80000.0
+  ],
+  [
+   80000.0,
+   180000.0
+  ]
+ ],
+ "bin_size": 1000,
+ "bins_per_decade": 10,
+ "chroms": [
+  "chr1",
+  "chrX"
+ ],
+ "chroms_without_valid_contacts": [],
+ "cis_contacts_raw": 697716865.0,
+ "ratio_range": [
+  1000.0,
+  300000.0
+ ],
+ "seconds": 0.32,
+ "tool": "cooltools 0.7.0 expected_cis (view chrom, ignore_diags 0, smooth off); pooled raw count.sum / selected cis total / n_valid per log bin",
+ "weight": "weight"
+}

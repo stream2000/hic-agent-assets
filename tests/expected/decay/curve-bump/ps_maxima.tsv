@@ -1,0 +1,3 @@
+peak_bp	observed_bp	prominence	noise	prominence_over_noise	peak_ps	step_share	counts	past_tail_start
+91597.50679	93960.47431	0.4356413065	0.002442389468	178.3668461	8236.332724	0	balanced	False
+91597.51428	93960.9375	0.4356414078	0.002443537027	178.2831211	8236.333898	0	raw	False

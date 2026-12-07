@@ -1,7 +1,12 @@
 {
  "bin_size": 1000,
  "bins_per_decade": 10,
- "choices": {},
+ "choices": {
+  "slope_ranges": {
+   "chosen": "2000-20000 (yours; 2000-20000 ends past the tail start 12000 bp)",
+   "unit": "samples"
+  }
+ },
  "chroms": [
   "chr1",
   "chr2"
@@ -16,7 +21,7 @@
   2000.0,
   6000.0
  ],
- "seconds": 0.19,
+ "seconds": 0.26,
  "slope_ranges": [
   [
    2000.0,
@@ -25,6 +30,7 @@
  ],
  "tail_start_bp": 12000.0,
  "tool": "cooltools 0.7.0 expected_cis (view chrom, smooth off, ignore_diags 2), logbin_expected(balanced.sum, 10 per decade), combine_binned_expected; numpy polyfit of log10 P on log10 s",
+ "trans_mean": null,
  "weight": "weight",
  "weights": {
   "cis_only": null,
