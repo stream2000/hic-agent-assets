@@ -1,0 +1,17 @@
+{
+ "bin_size": 1000,
+ "center": "none",
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chrX"
+ ],
+ "counting": "raw",
+ "dlr_distance": 10000,
+ "near_distance": 3000,
+ "pseudocount": 1.0,
+ "seconds": 0.06,
+ "self_distance": 1000,
+ "tool": "HOMER analyzeHiC -compactionStats definitions (SeqTag.cpp), numpy bincount over cooler pixels",
+ "weight": "NONE"
+}
