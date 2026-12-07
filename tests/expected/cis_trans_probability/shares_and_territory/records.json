@@ -39,22 +39,6 @@
     ""
    ],
    "differs_by": "",
-   "name": "trans_over_long_cis",
-   "other_sign": [],
-   "role": "main",
-   "rows": [
-    [
-     "",
-     9.0
-    ]
-   ]
-  },
-  {
-   "base": "",
-   "basis": [
-    ""
-   ],
-   "differs_by": "",
    "name": "short_cis_share",
    "other_sign": [],
    "role": "main",
@@ -62,6 +46,22 @@
     [
      "",
      0.9120879120879121
+    ]
+   ]
+  },
+  {
+   "base": "trans_fraction",
+   "basis": [
+    ""
+   ],
+   "differs_by": "cis contacts under 20 kb counted or left out",
+   "name": "trans_over_long_cis",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     9.0
     ]
    ]
   }
