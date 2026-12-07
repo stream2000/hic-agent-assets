@@ -102,7 +102,7 @@ def slope_summary(expected, binsize, ranges, cap, density, ignore_diags, trans):
     return summary, slopes, local
 
 
-def chromosome_parts(clr, chroms, expected, ranges, near, far, density, ignore_diags):
+def chromosome_parts(clr, chroms, expected, ranges, near, far, density, ignore_diags, notes):
     parts = split_parts(chroms, map_names=clr.chromnames)
     coverage = {}
     rows = []
@@ -112,6 +112,12 @@ def chromosome_parts(clr, chroms, expected, ranges, near, far, density, ignore_d
         cap = tail_start(sizes)
         spans = [cut(r, cap) if r is not None else None for r in ranges]
         summary, _, _ = slope_summary(part, clr.binsize, spans, cap, density, ignore_diags, np.nan)
+        for i, (wanted, span) in enumerate(zip(ranges, spans), start=1):
+            reason = ''
+            if wanted is not None and span is None:
+                reason = f'{name}: range {span_text(wanted)} bp starts at or beyond the part’s tail start ({cap:.0f} bp)'
+                notes.append(reason)
+            summary[f'slope_{i}_why_empty'] = reason
         spans = [cut(b, cap) if b is not None else None for b in (near, far)]
         a, b = spans
         ratio = D.band_ratio(part, clr.binsize, a or (cap, cap), b or (cap, cap), ignore_diags).iloc[0]
@@ -184,7 +190,7 @@ def main():
     tables = {}
     frames = [('slopes', slopes), ('slope_by_range', fits), ('local', local), ('ratios', ratios),
               ('summary', pd.DataFrame([summary]))]
-    parts = chromosome_parts(clr, chroms, expected, wanted, near, far, density, ig)
+    parts = chromosome_parts(clr, chroms, expected, wanted, near, far, density, ig, notes)
     if not parts.empty:
         frames.append(('parts', parts))
     for name, frame in frames:

@@ -224,6 +224,9 @@ def range_slopes(balanced_expected, binsize, ranges, bins_per_decade=10, ignore_
     """Least-squares slope of log10 P on log10 s over the cooltools log bins whose weighted mean distance lies in
     [lo, hi] (>= 3 bins), for the n_valid-weighted combined curve (region 'combined') and each chromosome's own curve;
     and the local slope (combine_binned_expected derivative) of the combined curve (core set contact_decay.slopes)."""
+    columns = ['region', 'low_bp', 'high_bp', 'slope', 'n_points', 'cis_far_over_trans']
+    if not ranges:
+        return pd.DataFrame(columns=columns), pd.DataFrame()
     table = balanced_expected.loc[balanced_expected.region1.eq(balanced_expected.region2)
                                   & balanced_expected.dist.ge(ignore_diags)]
     try:
@@ -231,7 +234,7 @@ def range_slopes(balanced_expected, binsize, ranges, bins_per_decade=10, ignore_
     except ValueError as error:
         if str(error) != 'No objects to concatenate':
             raise
-        return pd.DataFrame(columns=['region', 'low_bp', 'high_bp', 'slope', 'n_points', 'cis_far_over_trans']), pd.DataFrame()
+        return pd.DataFrame(columns=columns), pd.DataFrame()
     combined, combined_der = combine_binned_expected(binned)
     curves = [('combined', combined.sort_values('dist_bin_id'))] + [
         (r, f.sort_values('dist_bin_id')) for r, f in binned.groupby('region1', sort=False)]

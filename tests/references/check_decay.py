@@ -284,6 +284,19 @@ for measure, opts, columns, ignore in (
     else:
         ratio_result = result
 
+# A short X can lose its entire requested fit while the pooled and autosomal slopes are readable.
+short_x = poisson_map(root / 'short-x.cool', {'chr1': 400 * BIN, 'chrX': 60 * BIN},
+                      lambda i, j, same: 5000 / (1 + j - i), np.random.default_rng(41), weight=1.0)
+opts = parameters('decay_slope', resolution=BIN, chroms='all', slope_ranges=[[40000, 100000]])
+mixed = job(root / 'short-x', 'decay_slope.py', {'map': short_x.uri}, opts)
+autosomal = job(root / 'short-x-autosomes', 'decay_slope.py', {'map': short_x.uri}, dict(opts, chroms=['chr1']))
+parts = result_table(mixed, 'parts').set_index('part')
+assert np.isfinite(result_table(mixed, 'summary').iloc[0].slope_1)
+assert np.isfinite(parts.at['autosomes', 'slope_1'])
+np.testing.assert_allclose(parts.at['autosomes', 'slope_1'], result_table(autosomal, 'summary').iloc[0].slope_1)
+assert pd.isna(parts.at['chrX', 'slope_1']) and parts.at['chrX', 'n_points_1'] == 0
+assert '30000 bp' in parts.at['chrX', 'slope_1_why_empty']
+
 # ---- A2: raw normalized bins equal cooltools' valid-pixel weighted pool and direct masked sums.
 expected = cooltools.expected_cis(bump, clr_weight_name='weight', ignore_diags=0)
 depth = expected['count.sum'].sum()
