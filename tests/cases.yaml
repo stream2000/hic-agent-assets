@@ -976,6 +976,15 @@
   inputs: {map: '@data/region_distance/map.cool::/'}
   reference: references/check_region_distance.py
 
+- id: region_distance/endpoints
+  measure: region_contact_counts
+  params: {resolution: 10000}
+  inputs:
+    map: '@data/region_distance/endpoints.cool'
+    region_set: '@data/region_distance/regions.bed'
+    classes: {Joined: '@data/region_distance/joined.bed'}
+  reference: references/check_region_distance.py
+
 # replicate_reproducibility: references/check_replicate_reproducibility.py
 - id: replicate_reproducibility/rqc
   measure: replicate_reproducibility
