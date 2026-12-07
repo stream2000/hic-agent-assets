@@ -1410,7 +1410,7 @@
 # interval_class_contacts: references/check_interval_class_contacts.py
 - id: interval_class_contacts/beds
   measure: interval_class_contacts
-  params: {resolution: 1000, chroms: all, view: chrom, null_draws: 0, by: chromosome_pair}
+  params: {resolution: 1000, chroms: all, view: chrom, null_draws: 0}
   inputs:
     map: '@data/interval_class_contacts/map.cool'
     classes: {C1: '@data/interval_class_contacts/C1.bed'}
@@ -1424,7 +1424,7 @@
   reference: references/check_interval_class_contacts.py
 - id: interval_class_contacts/fitted
   measure: interval_class_contacts
-  params: {resolution: 1000, chroms: all, view: chrom, null_draws: 0, by: chromosome_pair}
+  params: {resolution: 1000, chroms: all, view: chrom, null_draws: 0}
   inputs:
     map: '@data/interval_class_contacts/map.cool'
     classes: {subcompartments: '@data/interval_class_contacts/bins.tsv'}
@@ -1442,6 +1442,15 @@
   inputs:
     map: '@data/interval_class_contacts/map.v2.cool'
     classes: {X: '@data/interval_class_contacts/x.bed', CEN: '@data/interval_class_contacts/cen.bed'}
+  reference: references/check_interval_class_contacts.py
+- id: interval_class_contacts/matched
+  measure: interval_class_contacts
+  params: {resolution: 1000, chroms: all, ignore_diags: 2, view: chrom, null_draws: 0}
+  inputs:
+    map: '@data/interval_class_contacts/map.v2.cool'
+    classes: {X: '@data/interval_class_contacts/x.bed'}
+    strata: {A: '@data/interval_class_contacts/A.bed', B: '@data/interval_class_contacts/B.bed'}
+  references: {arms: '@data/interval_class_contacts/arms.tsv'}
   reference: references/check_interval_class_contacts.py
 - id: interval_class_contacts/masked
   measure: interval_class_contacts

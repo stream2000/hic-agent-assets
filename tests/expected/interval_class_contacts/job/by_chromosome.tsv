@@ -1,0 +1,6 @@
+contact	chrom1	chrom2	class_name	within_sum_oe	within_n_pixels	outside_sum_oe	outside_n_pixels	enrichment
+cis	chr1	chr1	X	127.7856293	58	268.1293945	249	2.046015606
+cis	chr1	chr1	CEN	1.585742235	2	70.48891449	82	0.9223497356
+cis	chr2	chr2	X	22.54173279	12	168.0625153	173	1.933665263
+trans	chr1	chr2	X	193.5556793	90	470.6236725	455	2.079222842
+trans	chr1	chr2	CEN	0	0	102.2046356	105	

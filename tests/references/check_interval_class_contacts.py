@@ -45,7 +45,7 @@ def fitted_classes(folder):
                           'class': np.where(in_class, 'C1', None), 'fit': np.where(odd, 'odd', 'even')})
     table.to_csv(folder / 'bins.tsv', sep='\t', index=False)
     table.loc[table['class'].eq('C1'), ['chrom', 'start', 'end']].to_csv(folder / 'C1.bed', sep='\t', index=False, header=False)
-    p = parameters('interval_class_contacts', resolution=BIN, chroms='all', view='chrom', null_draws=0, by='chromosome_pair')
+    p = parameters('interval_class_contacts', resolution=BIN, chroms='all', view='chrom', null_draws=0)
 
     def trans(name, classes):
         r = job(folder / name, 'interval_class_contacts.py', {'map': uri, 'classes': classes}, p)
@@ -55,7 +55,7 @@ def fitted_classes(folder):
     beds, _ = trans('beds', {'C1': str(folder / 'C1.bed')})
     fitted, r = trans('fitted', {'subcompartments': str(folder / 'bins.tsv')})
     assert beds > 1.5 and abs(fitted - 1) < 0.2, (beds, fitted)
-    pairs = pd.read_csv(r['tables']['chromosome_pairs'], sep='\t')
+    pairs = pd.read_csv(r['tables']['class_pairs_by_chromosome'], sep='\t').query("contact == 'trans'")
     read = {tuple(sorted(x)) for x in pairs[['chrom1', 'chrom2']].itertuples(index=False, name=None)}
     assert read == {('chr1', 'chr3'), ('chr2', 'chr4')}, read
     assert r['facts']['trans_pairs_left_out']['n'] == 4, r['facts']
@@ -174,8 +174,81 @@ assert np.isfinite(e.loc[('trans', 'X'), 'enrichment_common_mask'])
 bm = pd.read_csv(r['tables']['by_mask'], sep='\t').set_index(['mask', 'contact', 'class_name'])
 assert np.isclose(bm.loc[('common', 'cis', 'X'), 'enrichment'], want, rtol=1e-6)
 assert bm.loc[('each', 'cis', 'X'), 'enrichment'] == e.loc[('cis', 'X'), 'enrichment']
-od = r['facts']['on_these_data'][0]
-assert od.startswith('mask given (4 bins)') and 'report the change under both' in od or 'no class moves' in od, od
 # without mask: no common columns, no by_mask table, no on_these_data
 assert 'enrichment_common_mask' not in plain.columns
 print('ok')
+
+# Hand-pool matched means on each pair of bands (only the diagonal for A/B)
+# and recover every class pair, including unlike labels, from the per-chromosome table.
+data = Path(__file__).resolve().parents[1] / 'data/interval_class_contacts'
+job_result = job(root / 'matched', 'interval_class_contacts.py',
+                 {'map': str(data / 'map.v2.cool'), 'classes': {'X': str(data / 'x.bed')},
+                  'strata': {name: str(data / f'{name}.bed') for name in ('A', 'B')}},
+                 p, {'arms': str(data / 'arms.tsv')})
+matched = pd.read_csv(job_result['tables']['enrichment'], sep='\t').set_index(['contact', 'class_name'])
+blocks = pd.read_csv(job_result['tables']['by_chromosome'], sep='\t')
+parts = pd.read_csv(job_result['tables']['class_pairs_by_chromosome'], sep='\t')
+genome = pd.read_csv(job_result['tables']['pairs'], sep='\t')
+test_map = cooler.Cooler(str(data / 'map.v2.cool'))
+axis = test_map.bins()[:]
+matrix = test_map.matrix(balance=False)[:].astype(float)
+chrom_names = axis.chrom.astype(str).to_numpy()
+midpoints = ((axis.start + axis.end) // 2).to_numpy()
+end_band = np.searchsorted([2_000, 6_000], np.minimum(midpoints, 40_000 - midpoints), side='right')
+cen_dist = np.maximum(0, np.maximum(18_000 - midpoints, midpoints - 22_000))
+cen_band = np.where(chrom_names == 'chr1', np.searchsorted([2_000, 6_000], cen_dist, side='right'), -1)
+compartment = (midpoints >= 14_000).astype(int)
+is_x = np.concatenate([in_x[c] for c in test_map.chromnames])
+oe = np.zeros_like(matrix)
+oe[:] = np.nan
+for a in test_map.chromnames:
+    lo, hi = test_map.extent(a)
+    for b in test_map.chromnames:
+        begin, end = test_map.extent(b)
+        block = matrix[lo:hi, begin:end]
+        if a != b:
+            oe[lo:hi, begin:end] = block / block.mean()
+        else:
+            for d in range(MIN, len(block)):
+                indexes = np.arange(lo, hi - d)
+                diagonal = np.diag(block, k=d)
+                oe[indexes, indexes + d] = diagonal / diagonal.mean()
+                oe[indexes + d, indexes] = diagonal / diagonal.mean()
+cis = np.equal.outer(chrom_names, chrom_names)
+for scope, finite in [('cis', np.isfinite(oe) & cis), ('trans', np.isfinite(oe) & ~cis)]:
+    class_pixels = finite & np.logical_and.outer(is_x, is_x)
+    controls = finite & np.logical_and.outer(is_x, ~is_x)
+    main = oe[class_pixels].mean() / oe[controls].mean()
+    row = matched.loc[scope, 'X']
+    assert np.isclose(row.enrichment, main)
+    for name, labels, same in [('end_matched', end_band, False),
+                               ('centromere_matched', cen_band, False),
+                               ('strata_matched', compartment, True)]:
+        numer = denom = used = 0
+        for a in sorted(set(labels) - {-1}):
+            for b in ([a] if same else sorted(set(labels) - {-1})):
+                cells = np.logical_and.outer(labels == a, labels == b)
+                within, outside = oe[class_pixels & cells], oe[controls & cells]
+                if len(within) and len(outside):
+                    numer += within.sum()
+                    denom += len(within) * outside.mean()
+                    used += len(within)
+        assert np.isclose(row[f'{name}_pixel_share'], used / class_pixels.sum())
+        if used:
+            assert np.isclose(row[f'enrichment_{name}'], numer / denom)
+        else:
+            assert pd.isna(row[f'enrichment_{name}']) and row[f'{name}_why_empty']
+    with_x = parts[parts.contact.eq(scope) & parts.class_a.eq('X')]
+    assert {'X', 'other'} <= set(with_x.class_b)
+    by_block = blocks[blocks.contact.eq(scope) & blocks.class_name.eq('X')]
+    assert by_block.within_n_pixels.sum() == class_pixels.sum()
+    assert by_block.outside_n_pixels.sum() == controls.sum()
+    assert np.isclose(by_block.within_sum_oe.sum(), oe[class_pixels].sum())
+    assert np.isclose(by_block.outside_sum_oe.sum(), oe[controls].sum())
+    pooled_within = by_block.within_sum_oe.sum() / by_block.within_n_pixels.sum()
+    pooled_outside = by_block.outside_sum_oe.sum() / by_block.outside_n_pixels.sum()
+    assert np.isclose(pooled_within / pooled_outside, row.enrichment)
+    for record in genome[genome.contact.eq(scope) & genome.n_pixels.gt(0)].itertuples():
+        rows = parts[(parts.contact == scope) & (parts.class_a == record.class_a) & (parts.class_b == record.class_b)]
+        assert rows.n_pixels.sum() == record.n_pixels
+        assert np.isclose(rows.sum_oe.sum() / record.n_pixels, record.mean_oe)

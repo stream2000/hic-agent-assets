@@ -10,9 +10,12 @@
  "min_diag": 2,
  "null_draws": 0,
  "on_these_data": [
+  "Centromere-distance matching needs centromere positions from the arms reference or away_from classes.",
+  "cis O/E among bins in no class in the nearest end band: 1.06.",
+  "trans O/E among bins in no class in the nearest end band: 1.17.",
   "mask given (4 bins): enrichment under this map's own pixels (the main) and under the pixels every map of the mask's call has (enrichment_common_mask): no class moves by 5% or more, so the two read the same"
  ],
- "seconds": 0.41,
+ "seconds": 0.58,
  "tool": "cooltools 0.7.0 expected_cis / expected_trans, saddle O/E definition (class-pair sum over count of finite pixels), numpy",
  "view": [
   "chr1",

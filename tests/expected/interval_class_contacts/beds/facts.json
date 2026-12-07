@@ -11,7 +11,11 @@
  ],
  "min_diag": 2,
  "null_draws": 0,
- "seconds": 0.96,
+ "on_these_data": [
+  "Centromere-distance matching needs centromere positions from the arms reference or away_from classes.",
+  "trans O/E among bins in no class in the nearest end band: 0.665."
+ ],
+ "seconds": 1.29,
  "tool": "cooltools 0.7.0 expected_cis / expected_trans, saddle O/E definition (class-pair sum over count of finite pixels), numpy",
  "view": [
   "chr1",

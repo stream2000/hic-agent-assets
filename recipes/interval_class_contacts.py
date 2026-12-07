@@ -31,8 +31,8 @@ autosomes for the odd and even fits, every pair with the focal chromosome for a 
 contacts itself by construction (its bins were grouped by those very contacts), so only the pairs the fit never saw
 can find that it does not.
 
-Inputs: map, classes, mask. Params: resolution, chroms, weight, ignore_diags, view, ends_bp, away_from, away_bp, null_draws,
-null_seed, link_threshold_cis, link_threshold_trans, by.
+Inputs: map, classes, strata, mask. Params: resolution, chroms, weight, ignore_diags, view, ends_bp, away_from, away_bp, null_draws,
+null_seed, link_threshold_cis, link_threshold_trans.
 """
 import itertools
 
@@ -43,6 +43,10 @@ import pandas as pd
 from scipy.linalg import toeplitz
 
 from _hic import Timer, _bare, _unphased, arms_view, is_autosome, read_job, select_chroms, weight_ignore_diags, write_result
+
+
+# Relative distance to the nearest end or annotated centromere. Bins in every band are eligible.
+DISTANCE_BANDS = [0.05, 0.15]
 
 
 def read_intervals(path):
@@ -132,6 +136,77 @@ def interior_mask(bins, sizes, classes, away_from, away_bp):
     return keep
 
 
+def distance_strata(clr, bins, chroms, centromeres=None):
+    """Band the distance of each bin midpoint as a fraction of chromosome length."""
+    strata = np.full(len(bins), -1, dtype=int)
+    for chrom in chroms:
+        lo, hi = clr.extent(chrom)
+        midpoint = ((bins.start.iloc[lo:hi] + bins.end.iloc[lo:hi]) // 2).to_numpy()
+        length = int(clr.chromsizes[chrom])
+        if centromeres is None:
+            distance = np.minimum(midpoint, length - midpoint)
+        else:
+            intervals = centromeres.get(_bare(chrom), [])
+            if not intervals:
+                continue
+            distance = np.full(len(midpoint), length)
+            for start, end in intervals:
+                distance = np.minimum(distance, np.maximum(0, np.maximum(start - midpoint, midpoint - end)))
+        strata[lo:hi] = np.digitize(distance / length, DISTANCE_BANDS)
+    return strata
+
+
+def centromere_intervals(clr, chroms, arms_path, classes, away_from):
+    intervals = {}
+    for chrom, arms in arms_view(clr, arms_path, chroms).groupby('chrom', sort=False):
+        short = arms.loc[arms.name.eq(f'{chrom}_p'), 'end']
+        long = arms.loc[arms.name.eq(f'{chrom}_q'), 'start']
+        if len(short) == len(long) == 1 and short.iloc[0] <= long.iloc[0]:
+            intervals[_bare(chrom)] = [(int(short.iloc[0]), int(long.iloc[0]))]
+    explicit = {}
+    for name in away_from:
+        for chrom, part in classes[name].groupby(classes[name].chrom.map(_bare), sort=False):
+            explicit.setdefault(chrom, []).extend(part[['start', 'end']].itertuples(index=False, name=None))
+    return {**intervals, **explicit}
+
+
+def supplied_strata(given, bins, sizes):
+    strata, _ = read_classes(given)
+    if not strata:
+        raise ValueError('strata needs named BED files or a chrom, start, end, class table with labels')
+    labels, names = membership(bins, strata, None, sizes)
+    return np.where(labels < len(names), labels, -1)
+
+
+def matched_sums(blocks, code, strata, groups):
+    n = int(strata.max()) + 1 if len(strata) else 0
+    if not n:
+        return None
+    size = n * groups
+    grouped = np.where((code >= 0) & (strata >= 0), code * n + strata, -1)
+    sc, nc, st, nt = blocks.sums(one_hot(grouped, size))[:4]
+    return n, {'cis': (sc, nc), 'trans': (st, nt)}
+
+
+def matched_reading(matched, scope, k, other, total, same_stratum=False):
+    """Weight both means by the class-pair opportunity count at each supported stratum pair."""
+    if matched is None:
+        return np.nan, np.nan, np.nan
+    n, sums = matched
+    S, N = sums[scope]
+    a, b = slice(k * n, (k + 1) * n), slice(other * n, (other + 1) * n)
+    within, control = N[a, a], N[a, b]
+    supported = (within > 0) & (control > 0)
+    if same_stratum:
+        supported &= np.eye(n, dtype=bool)
+    used = within[supported].sum()
+    if not used:
+        return np.nan, 0 if total else np.nan, 0
+    denominator = (within[supported] * S[a, b][supported] / control[supported]).sum()
+    value = S[a, a][supported].sum() / denominator if denominator else np.nan
+    return value, used / total, int(used)
+
+
 def self_share(blocks, code, k, min_diag):
     """For the cis pixels within class k: the mean, over those pixels, of the share of their diagonal's O/E sum that
     lies within the class (the part of each pixel's expected made of the class's own pixels)."""
@@ -169,6 +244,7 @@ class Blocks:
         exp_cis = cooltools.expected_cis(clr, view_df=view, clr_weight_name=weight, ignore_diags=min_diag,
                                          smooth=False, aggregate_smoothed=False, nproc=nproc)
         self.cis, self.trans = [], []
+        self.chrom_of = clr.bins()['chrom'][:].astype(str).to_numpy()
         for _, reg in view.iterrows():
             region = (reg.chrom, int(reg.start), int(reg.end))
             lo, hi = clr.extent(region)
@@ -198,6 +274,7 @@ class Blocks:
         their O/E zeroed and their pixels out of the finite count, the expected unchanged."""
         keep = (~np.asarray(bad, bool)).astype(np.float32)
         out = Blocks.__new__(Blocks)
+        out.chrom_of = self.chrom_of
         out.cis = [(idx, oe0 * np.outer(keep[idx], keep[idx]), fin * np.outer(keep[idx], keep[idx]),
                     None if link is None else link * np.outer(keep[idx], keep[idx]))
                    for idx, oe0, fin, link in self.cis]
@@ -215,7 +292,7 @@ class Blocks:
                 link = (fin & (np.log2(np.where(fin, oe, 1.0)) >= float(threshold))).astype(np.float32)
         return np.where(fin, oe, 0.0).astype(np.float32), fin.astype(np.float32), link
 
-    def sums(self, H, links=False):
+    def sums(self, H, links=False, collect_pairs=False):
         """(cis S, cis N, trans S, trans N, cis links, trans links, per chromosome pair (S, N)) for one-hot H.
         Cis sums run over the full symmetric matrix of each region; trans sums add each block and its transpose."""
         g = H.shape[1]
@@ -224,8 +301,17 @@ class Blocks:
         pairs = {}
         for idx, oe0, fin, link in self.cis:
             A = H32[idx]
-            Sc += A.T @ oe0 @ A
-            Nc += A.T @ fin @ A
+            s = A.T @ oe0 @ A
+            n = A.T @ fin @ A
+            Sc += s
+            Nc += n
+            if collect_pairs:
+                c = self.chrom_of[idx[0]]
+                if (c, c) not in pairs:
+                    pairs[c, c] = (np.zeros((g, g)), np.zeros((g, g)))
+                cis_s, cis_n = pairs[c, c]
+                cis_s += s
+                cis_n += n
             if links and link is not None:
                 Lc += A.T @ link @ A
         for c1, c2, i, j, oe0, fin, link in self.trans:
@@ -234,11 +320,11 @@ class Blocks:
             n = (A.T @ fin @ B).astype(float)
             St += s + s.T
             Nt += n + n.T
-            if links:
-                pairs[(c1, c2)] = (s + s.T, n + n.T)
-                if link is not None:
-                    hit = (A.T @ link @ B).astype(float)
-                    Lt += hit + hit.T
+            if collect_pairs:
+                pairs[c1, c2] = (s + s.T, n + n.T)
+            if links and link is not None:
+                hit = (A.T @ link @ B).astype(float)
+                Lt += hit + hit.T
         return Sc, Nc, St, Nt, Lc, Lt, pairs
 
 
@@ -303,7 +389,8 @@ def main():
         raise ValueError(f'the map has no weight column {weight!r}; weight=NONE reads the stored values')
     min_diag = (int(p['ignore_diags']) if p['ignore_diags'] is not None
                 else (weight_ignore_diags(clr, weight) if weight else 2))
-    view = arms_view(clr, (job.get('references') or {}).get('arms'), chroms, p['view'], notes=notes)
+    arms_path = (job.get('references') or {}).get('arms')
+    view = arms_view(clr, arms_path, chroms, p['view'], notes=notes)
     classes_in = job['inputs']['classes']
     if not isinstance(classes_in, dict) or not classes_in:
         raise ValueError('classes takes named files {class name: BED}')
@@ -327,7 +414,7 @@ def main():
         notes.append(f'The classes were fitted on trans contacts ({", ".join(sorted(set(fits.values())))} fits): the '
                      f'trans readings use the {len(blocks.trans)} of {n_trans} chromosome pairs the fit did not read; on '
                      'the pairs it read a class contacts itself by construction.')
-    Sc, Nc, St, Nt, Lc, Lt, pairs = blocks.sums(one_hot(code, K + 2), links=True)
+    Sc, Nc, St, Nt, Lc, Lt, pairs = blocks.sums(one_hot(code, K + 2), links=True, collect_pairs=True)
     # the reading away from chromosome ends and the away_from classes (centromeres): both the class and other bins
     # restricted to bins at least away_bp from them
     away_from = list(p.get('away_from') or [])
@@ -345,11 +432,28 @@ def main():
         notes.append(f'enrichment_interior: classes and other restricted to bins at least {int(away_bp or 0)} bp from '
                      'the chromosome ends' + (f' and from {", ".join(away_from)}' if away_from else '')
                      + f' ({int((keep & valid).sum())} of {int(valid.sum())} valid bins); no null is drawn for it.')
-    else:
-        notes.append('No reading away from chromosome ends and centromeres: a class concentrated there inherits their '
-                     'clustering (ends and centromeres contact each other in many genomes). Give away_bp (and '
-                     'away_from=[<the centromere class>], the centromeres given as a class) for enrichment_interior '
-                     'beside each class.')
+    ends = distance_strata(clr, bins, chroms)
+    centromeres = centromere_intervals(clr, chroms, arms_path, classes, away_from)
+    cen = distance_strata(clr, bins, chroms, centromeres)
+    strata = job['inputs'].get('strata')
+    near_ends = matched_sums(blocks, code, ends, K + 2)
+    near_centromeres = matched_sums(blocks, code, cen, K + 2)
+    across_strata = matched_sums(blocks, code, supplied_strata(strata, bins, clr.chromsizes), K + 2) if strata else None
+    matched = [('end_matched', near_ends, False), ('centromere_matched', near_centromeres, False)]
+    if strata:
+        matched.append(('strata_matched', across_strata, True))
+    on_data = []
+    if near_centromeres is None:
+        on_data.append('Centromere-distance matching needs centromere positions from the arms reference or away_from classes.')
+    elif any(_bare(c) not in centromeres for c in chroms):
+        missing = sum(_bare(c) not in centromeres for c in chroms)
+        on_data.append(f'Centromere positions were available for {len(chroms) - missing}/{len(chroms)} chromosomes. '
+                       'The matched reading uses chromosomes with positions.')
+    for scope, (S, N) in near_ends[1].items():
+        end_other = K * near_ends[0]
+        if N[end_other, end_other]:
+            mean = S[end_other, end_other] / N[end_other, end_other]
+            on_data.append(f'{scope} O/E among bins in no class in the nearest end band: {mean:.3g}.')
     rows = []
     for scope, S, N, L, thr in [('cis', Sc, Nc, Lc, links[0]), ('trans', St, Nt, Lt, links[1])]:
         for a in range(K + 2):
@@ -383,6 +487,18 @@ def main():
             row = dict(contact=s, class_name=names[k], n_bins=int(((code == k) & valid).sum()),
                        within_oe=float(S[k, k] / N[k, k]), with_other_oe=float(S[k, K] / N[k, K]),
                        enrichment=float(value), null_draws=draws)
+        row['end_band_bin_share'] = int(((code == k) & valid & (ends == 0)).sum()) / row['n_bins'] if row['n_bins'] else np.nan
+        for label, sums, same in matched:
+            ratio, share, used = matched_reading(sums, s, k, K, N[k, k], same_stratum=same)
+            why = ''
+            if sums is None:
+                why = 'centromere positions were not supplied'
+            elif not used:
+                why = 'no eligible class pixels with class-outside support in the same bands or strata'
+            elif not np.isfinite(ratio):
+                why = 'the matched class-outside mean O/E is zero'
+            row.update({f'enrichment_{label}': ratio, f'{label}_pixel_share': share,
+                        f'{label}_why_empty': why})
         if interior is not None:
             si, ni = interior[s]
             row.update(enrichment_interior=float(enrichment(si, ni, k, K)),
@@ -435,7 +551,7 @@ def main():
                      'read it in trans, or the ends of one chromosome with region_pair_contacts(ends_bp=...) on per_million.')
     # with a mask (common_mask over the maps of a comparison): the class sums again with the mask's bins left out too,
     # against the same expected; both written, this map's own pixels the main (no null drawn for the common reading)
-    by_mask, on_data = [], []
+    by_mask = []
     if job['inputs'].get('mask'):
         bad = read_mask(job['inputs']['mask'], clr)
         mc, nc_, mt, nt_ = blocks.masked(bad).sums(one_hot(code, K + 2))[:4]
@@ -458,17 +574,21 @@ def main():
         frames.append(('by_mask', pd.DataFrame(by_mask)))
     if by_width:
         frames.append(('ends_by_width', pd.DataFrame(by_width)))
-    if p['by'] == 'chromosome_pair' and pairs:
-        per = []
-        for (c1, c2), (S, N) in pairs.items():
-            for a in range(K + 2):
-                for b in range(a, K + 2):
-                    if N[a, b]:
-                        per.append(dict(chrom1=c1, chrom2=c2, class_a=labels[a], class_b=labels[b],
-                                        n_pixels=float(N[a, b]), mean_oe=float(S[a, b] / N[a, b])))
-        frames.append(('chromosome_pairs', pd.DataFrame(per)))
-    elif p['by'] not in (None, 'none', 'chromosome_pair'):
-        raise ValueError(f"by is none or chromosome_pair, got {p['by']!r}")
+    by_chromosome, class_pairs = [], []
+    pair_columns = ['contact', 'chrom1', 'chrom2', 'class_a', 'class_b', 'n_pixels', 'sum_oe', 'mean_oe']
+    block_columns = ['contact', 'chrom1', 'chrom2', 'class_name', 'within_sum_oe', 'within_n_pixels',
+                     'outside_sum_oe', 'outside_n_pixels', 'enrichment']
+    for (c1, c2), (S, N) in pairs.items():
+        contact = 'cis' if c1 == c2 else 'trans'
+        for k, name in enumerate(names):
+            if N[k, k] or N[k, K]:
+                by_chromosome.append((contact, c1, c2, name, S[k, k], N[k, k], S[k, K], N[k, K],
+                                      enrichment(S, N, k, K)))
+        for a, b in itertools.combinations_with_replacement(range(K + 2), 2):
+            if N[a, b]:
+                class_pairs.append((contact, c1, c2, labels[a], labels[b], N[a, b], S[a, b], S[a, b] / N[a, b]))
+    frames.extend([('by_chromosome', pd.DataFrame(by_chromosome, columns=block_columns)),
+                   ('class_pairs_by_chromosome', pd.DataFrame(class_pairs, columns=pair_columns))])
     bins_out = bins.loc[in_scope, ['chrom', 'start', 'end']].assign(
         class_name=[labels[c] for c in code[in_scope]], valid=valid[in_scope])
     frames.append(('bins', bins_out))

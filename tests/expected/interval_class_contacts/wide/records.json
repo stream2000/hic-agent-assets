@@ -33,16 +33,18 @@
    ]
   },
   {
-   "base": "",
+   "base": "enrichment",
    "basis": [
     "",
     "",
     "",
     ""
    ],
-   "differs_by": "",
+   "differs_by": "map-expected background or class-outside background",
    "name": "within_oe",
-   "other_sign": [],
+   "other_sign": [
+    "class_name=chromosome_end,contact=cis"
+   ],
    "role": "beside",
    "rows": [
     [
@@ -93,6 +95,79 @@
      0.9256816722728588
     ]
    ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [
+    "end_matched_pixel_share 1; end_band_bin_share 0",
+    "end_matched_pixel_share 0.439; end_band_bin_share 0.167",
+    "end_matched_pixel_share 1; end_band_bin_share 0",
+    "end_matched_pixel_share 0.45; end_band_bin_share 0.167"
+   ],
+   "differs_by": "all class-outside pixels or the same end-distance bands",
+   "name": "enrichment_end_matched",
+   "other_sign": [
+    "class_name=chromosome_end,contact=cis"
+   ],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     1.985822622134697
+    ],
+    [
+     "class_name=chromosome_end,contact=cis",
+     0.9673922747262028
+    ],
+    [
+     "class_name=X,contact=trans",
+     1.90434779164435
+    ],
+    [
+     "class_name=chromosome_end,contact=trans",
+     1.05398067350584
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "all class-outside pixels or the same centromere-distance bands",
+   "name": "enrichment_centromere_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     ""
+    ],
+    [
+     "class_name=chromosome_end,contact=cis",
+     ""
+    ],
+    [
+     "class_name=X,contact=trans",
+     ""
+    ],
+    [
+     "class_name=chromosome_end,contact=trans",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [],
+   "differs_by": "all class-outside pixels or matched strata",
+   "name": "enrichment_strata_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
   },
   {
    "base": "enrichment",

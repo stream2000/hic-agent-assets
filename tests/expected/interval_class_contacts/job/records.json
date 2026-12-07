@@ -33,14 +33,14 @@
    ]
   },
   {
-   "base": "",
+   "base": "enrichment",
    "basis": [
     "",
     "",
     "",
     ""
    ],
-   "differs_by": "",
+   "differs_by": "map-expected background or class-outside background",
    "name": "within_oe",
    "other_sign": [],
    "role": "beside",
@@ -93,6 +93,77 @@
      0.9733774820963542
     ]
    ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [
+    "end_matched_pixel_share 1; end_band_bin_share 0.143",
+    "end_matched_pixel_share 1; end_band_bin_share 0",
+    "end_matched_pixel_share 1; end_band_bin_share 0.143",
+    "end_band_bin_share 0"
+   ],
+   "differs_by": "all class-outside pixels or the same end-distance bands",
+   "name": "enrichment_end_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     1.9858466897056615
+    ],
+    [
+     "class_name=CEN,contact=cis",
+     0.9419039584434036
+    ],
+    [
+     "class_name=X,contact=trans",
+     2.1094756318283174
+    ],
+    [
+     "class_name=CEN,contact=trans",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [
+    "centromere_matched_pixel_share 0.829",
+    "centromere_matched_pixel_share 1",
+    "centromere_matched_pixel_share 0",
+    ""
+   ],
+   "differs_by": "all class-outside pixels or the same centromere-distance bands",
+   "name": "enrichment_centromere_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     2.01954391928698
+    ],
+    [
+     "class_name=CEN,contact=cis",
+     0.8762265170078781
+    ],
+    [
+     "class_name=X,contact=trans",
+     ""
+    ],
+    [
+     "class_name=CEN,contact=trans",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [],
+   "differs_by": "all class-outside pixels or matched strata",
+   "name": "enrichment_strata_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
   },
   {
    "base": "enrichment",

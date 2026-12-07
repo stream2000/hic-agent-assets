@@ -1,3 +1,3 @@
-contact	class_name	n_bins	within_oe	with_other_oe	enrichment	null_draws	expected_self_share	enrichment_common_mask	within_oe_common_mask	n_bins_common_mask
-cis	X	14	2.147533744	1.035812174	2.073284904	0	0.2532529392	2.103505513	2.236288071	11
-trans	X	14	2.15061849	1.034041677	2.079817998	0		2.164269057	2.325769152	11
+contact	class_name	n_bins	within_oe	with_other_oe	enrichment	null_draws	end_band_bin_share	enrichment_end_matched	end_matched_pixel_share	end_matched_why_empty	enrichment_centromere_matched	centromere_matched_pixel_share	centromere_matched_why_empty	expected_self_share	enrichment_common_mask	within_oe_common_mask	n_bins_common_mask
+cis	X	14	2.147533744	1.035812174	2.073284904	0	0.1428571429	1.990768482	1				centromere positions were not supplied	0.2532529392	2.103505513	2.236288071	11
+trans	X	14	2.15061849	1.034041677	2.079817998	0	0.1428571429	2.099744017	1				centromere positions were not supplied		2.164269057	2.325769152	11

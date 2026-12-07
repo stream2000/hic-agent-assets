@@ -33,14 +33,14 @@
    ]
   },
   {
-   "base": "",
+   "base": "enrichment",
    "basis": [
     "",
     "",
     "",
     ""
    ],
-   "differs_by": "",
+   "differs_by": "map-expected background or class-outside background",
    "name": "within_oe",
    "other_sign": [],
    "role": "beside",
@@ -93,6 +93,79 @@
      0.999434700012207
     ]
    ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [
+    "end_matched_pixel_share 1; end_band_bin_share 0",
+    "end_matched_pixel_share 0.615; end_band_bin_share 0.375",
+    "end_matched_pixel_share 1; end_band_bin_share 0",
+    "end_matched_pixel_share 0.633; end_band_bin_share 0.375"
+   ],
+   "differs_by": "all class-outside pixels or the same end-distance bands",
+   "name": "enrichment_end_matched",
+   "other_sign": [
+    "class_name=chromosome_end,contact=cis"
+   ],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     1.9771326409630594
+    ],
+    [
+     "class_name=chromosome_end,contact=cis",
+     1.028359065003884
+    ],
+    [
+     "class_name=X,contact=trans",
+     1.949492002703932
+    ],
+    [
+     "class_name=chromosome_end,contact=trans",
+     1.0683980110387763
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "all class-outside pixels or the same centromere-distance bands",
+   "name": "enrichment_centromere_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     ""
+    ],
+    [
+     "class_name=chromosome_end,contact=cis",
+     ""
+    ],
+    [
+     "class_name=X,contact=trans",
+     ""
+    ],
+    [
+     "class_name=chromosome_end,contact=trans",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [],
+   "differs_by": "all class-outside pixels or matched strata",
+   "name": "enrichment_strata_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
   },
   {
    "base": "enrichment",
