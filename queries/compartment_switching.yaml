@@ -39,7 +39,7 @@ steps:
   - compartment_split_half of every sample of a condition with one unit (split_half auto)
   - e1_concordance of all samples on E1 against the reference samples and the baseline (with the split halves, regions and min_delta given)
   - compartment_profiles along `profile_chrom` (all samples, baseline on top)
-  - where E1 of every condition sample shares too little with the reference (r gate), compartment_strength on the reference baseline's fixed classes
+  - where E1 of every condition sample shares too little with the reference (r gate), compartment_strength on the reference baseline's fixed classes (with two reference units or more, also on the reference baseline pooled without each unit: that unit's maps and the other conditions')
   - e1_concordance label_exchange for switching proportion and net direction, recomputed at each within-unit exchange on library-weighted condition means
   - compartment_split_half at 250 kb for compared samples with a registered coarse layer and a fine H interval that includes 1 or is unavailable
 parameters:

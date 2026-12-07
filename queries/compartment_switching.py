@@ -30,6 +30,11 @@ def compose(hic, ds, params, folder, query=NAME, s=None):
                 table[r['sample']]['strength_baseline'] = r.get('strength_product', '')
         comparisons['strength_baseline'] = cx.compare_strength(hic, ds, strength_baseline, s, cx.strata_of(params),
                                                                'strength_baseline')
+        results.update(cx.reference_held_out(hic, ds, s, query))
+        cx.put_held_out(s, table, results)
+        held = cx.compare_held_out(hic, ds, list(table.values()), s, cx.strata_of(params))
+        if held is not None:
+            comparisons[cx.FIXED_HELD] = held
     rows = list(table.values())
     results['comparisons'] = comparisons
     return s, results, rows, comparisons
