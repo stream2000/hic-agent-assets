@@ -33,6 +33,7 @@ parameters:
     type: int
     level: question
     source: 'the band width (1 Mb bands): one band per diagonal; a finer layer gives the same bands from more diagonals'
+    says: 'The two shares split at 20 kb need bins of 20 kb or finer. The result gives the actual bin-start cut point when 20 kb falls between represented distances.'
   chroms:
     default: all_nuclear
     choices: [all, autosomes, autosomes+X, all_nuclear]

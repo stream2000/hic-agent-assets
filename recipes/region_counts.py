@@ -273,9 +273,11 @@ def main():
     facts['on_these_data'] = [f'Whole-map mean coverage is {map_coverage:,.4g} contact ends per Mb across all bins. '
                              'trans_by_region.tsv gives each region or class coverage over its selected bin spans. '
                              'For the coverage of a class across the assembly, give its full-assembly BED to classes.']
-    if clr.binsize > LONG_RANGE_BP or LONG_RANGE_BP % clr.binsize:
-        facts['on_these_data'].append(f'The {clr.binsize:,} bp grid does not resolve the 20 kb boundary. '
-                                     'The long cis reading uses distances between bin starts.')
+    bin_bp = int(clr.binsize)
+    if LONG_RANGE_BP % bin_bp:
+        cutoff = ((LONG_RANGE_BP + bin_bp - 1) // bin_bp) * bin_bp
+        facts['on_these_data'].append(f'On the {bin_bp:,} bp grid, the long cis reading starts at {cutoff:,} bp '
+                                     'between bin starts, the first represented distance at or above 20 kb.')
     notes = []
     if len(regions) > 1:
         notes.append(f'{len(regions)} regions are in counts.tsv; the per-sample summary (for compare) is {first}; '

@@ -96,3 +96,23 @@ said = g['facts']['on_these_data']
 assert any('stored signal' in line and 'non-integer' in line for line in said)
 assert any('doubled main diagonal' in line for line in said)
 assert any('chrX:' in line and 'balancing' in line and 'stored values' in line for line in said)
+
+# The same four stored pixels on two grids isolate the effective distance cut from the all-contact share.
+for bin_bp in (8_000, 50_000):
+    grid = cooler.binnify(pd.Series({'chr1': 4 * bin_bp, 'chr2': 4 * bin_bp}), bin_bp)
+    grid_pixels = pd.DataFrame([(0, 0, 20), (0, 2, 6), (0, 3, 4), (0, 4, 5)],
+                               columns=['bin1_id', 'bin2_id', 'count'])
+    grid_uri = str(root / f'grid-{bin_bp}.cool')
+    cooler.create_cooler(grid_uri, grid, grid_pixels)
+    run = job(root / f'grid-{bin_bp}', 'cis_trans.py', {'map': grid_uri},
+              parameters('cis_trans_probability', resolution=bin_bp, cis_distance_bin_width=bin_bp,
+                         cis_chroms=['chr1'], min_band_contacts=1))
+    summary = result_table(run, 'summary').iloc[0]
+    np.testing.assert_allclose(summary.trans_fraction, 5 / 35)
+    facts = ' '.join(run['facts']['on_these_data'])
+    if bin_bp == 50_000:
+        assert pd.isna(summary.trans_over_long_cis) and pd.isna(summary.short_cis_share)
+        assert 'resolution=20000' in facts
+    else:
+        np.testing.assert_allclose([summary.trans_over_long_cis, summary.short_cis_share], [5 / 4, 26 / 30])
+        assert '24,000 bp' in facts

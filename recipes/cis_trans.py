@@ -78,7 +78,9 @@ def main():
     pairs = pd.DataFrame(rows, columns=['chrom1', 'chrom2', 'observed', 'possible_bp2', 'trans_probability'])
     cis_total = T.as_number(sum(totals[index[c], index[c]] for c in scope), floats)
     trans_total = T.as_number(pairs.observed.sum(), floats)
-    short_cis, long_cis = band_counts(clr, scope, [LONG_RANGE_BP])
+    bin_bp = int(clr.binsize)
+    resolved = bin_bp <= LONG_RANGE_BP
+    short_cis, long_cis = band_counts(clr, scope, [LONG_RANGE_BP]) if resolved else (None, None)
     parts = chromosome_parts(scope, map_names=names)
     chrom_rows, baselines = [], {}
     for chrom, part in zip(scope, part_of(scope, parts)):
@@ -106,8 +108,10 @@ def main():
     summary = dict(n_chroms=len(scope), n_focal=len(focal), n_measurable=n_measurable,
                    n_not_measurable=len(focal) - n_measurable, n_cis_reaches_trans=n_at_trans,
                    median_last_cis_over_trans=float(readings.last_cis_over_trans.dropna().median()) if n_measurable else np.nan,
-                   trans_fraction=ratio(trans_total, cis_total + trans_total), trans_over_long_cis=ratio(trans_total, long_cis),
-                   short_cis_share=ratio(short_cis, short_cis + long_cis), length_rho=length_rho, length_rho_n=len(auto))
+                   trans_fraction=ratio(trans_total, cis_total + trans_total),
+                   trans_over_long_cis=ratio(trans_total, long_cis) if resolved else np.nan,
+                   short_cis_share=ratio(short_cis, short_cis + long_cis) if resolved else np.nan,
+                   length_rho=length_rho, length_rho_n=len(auto))
     tables = {}
     for name, frame in [('probabilities', probabilities), ('trans_pairs', pairs), ('chromosomes', chromosomes),
                         ('summary', pd.DataFrame([summary]))]:
@@ -127,9 +131,13 @@ def main():
     said.append(STORED_SCOPE)
     if floats:
         said.append(f'{T.FLOAT_PIXELS}. Shares describe the stored signal.')
-    if LONG_RANGE_BP % clr.binsize:
-        said.append(f'The {clr.binsize:,} bp bin grid cannot resolve the 20 kb boundary. '
-                    'The short- and long-range shares use bin-start distances.')
+    if not resolved:
+        said.append(f'The {bin_bp:,} bp bins are wider than the 20 kb boundary. '
+                    'For trans_over_long_cis and short_cis_share, give resolution=20000 or finer.')
+    elif LONG_RANGE_BP % bin_bp:
+        cutoff = ((LONG_RANGE_BP + bin_bp - 1) // bin_bp) * bin_bp
+        said.append(f'On the {bin_bp:,} bp grid, the short- and long-range shares split at {cutoff:,} bp '
+                    'between bin starts, the first represented distance at or above 20 kb.')
     left_out = [c for c in names if c not in scope]
     notes = []
     if left_out:
