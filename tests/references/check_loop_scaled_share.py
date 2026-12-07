@@ -60,12 +60,15 @@ pd.concat([pairs, extra]).to_csv(root / 'loops.bedpe', sep='\t', index=False)
 
 def by_hand(uri):
     clr = cooler.Cooler(uri)
-    total = 0.0
+    before, after = 0.0, 0.0
+    with clr.open('r') as handle:
+        diag = int(handle['bins/weight'].attrs.get('ignore_diags', 2))
     for c in chroms.index:
         m = clr.matrix(balance=True).fetch(c)
-        up = np.triu(m)
-        total += float(np.nansum(up[np.isfinite(up)]))
-    return clr, total
+        before += float(np.nansum(np.triu(m)))
+        after += float(np.nansum(np.triu(m, k=diag)))
+    print(f'{Path(clr.filename).name}: scaled ratio {before / after:.10g}, total {before:.10g} -> {after:.10g}')
+    return clr, after
 
 
 hand = {}
@@ -260,9 +263,7 @@ def read_by_hand(uris, loops):
     for clr in cl:
         out, tot = [], 0.0
         exp = {c: expected_by_hand(clr, c) for c in chroms.index}
-        for c in chroms.index:
-            up = np.triu(exp[c][1])
-            tot += float(np.nansum(up[np.isfinite(up)]))
+        _, tot = by_hand(clr.uri)
         for r in loops.itertuples(index=False):
             e, m = exp[r.chrom1]
             i, j = r.start1 // BIN, r.start2 // BIN
