@@ -12,10 +12,23 @@ read_first:
 per: group
 recipe: pseudobulk.py
 image: custardpy-3.6.1
-inputs: {counts: '{condition: Matrix Market archive (.tar.gz) or folder with matrix.mtx, genes.tsv/features.tsv, barcodes.tsv}'}
+inputs:
+  counts: '{condition: Matrix Market archive (.tar.gz) or folder with matrix.mtx, genes.tsv/features.tsv, barcodes.tsv}'
+  genes: 'optional: GTF/GFF or gene table (chrom, start, end, strand, gene_id) for counting lost feature rows by chromosome if an archive is truncated'
 outputs:
   logcpm: {file: logcpm.tsv, columns: {gene_id: first column of genes.tsv, reference_log_cpm: log2 CPM, condition_log_cpm: log2 CPM, log2FoldChange: condition - reference}}
-summary: null
+  recovery: {file: recovery.tsv, columns: {n_dropped: feature rows lost from truncated input libraries, dropped_by_chromosome: condition and counts by chromosome with annotation or unknown without a chromosome assignment}}
+  dropped_genes: {file: dropped_genes.tsv, columns: {condition: library with truncated counts, chrom: chromosome from the gene annotation or unknown, n_dropped: feature rows lost, n_recovered: complete feature rows on this chromosome}}
+summary: {table: recovery, columns: [n_dropped, dropped_by_chromosome]}
+problems:
+  - kind: validity
+    when: 'n_dropped > 0'
+    object: feature rows lost from truncated count matrices
+    count: n_dropped
+    facts: [dropped_by_chromosome]
+    table: dropped_genes.tsv
+    means: Both library sizes and CPM use only shared genes with complete feature rows.
+    action: Supply an intact archive for full coverage. Give genes= to assign missing features to chromosomes.
 readings:
   main: {column: log2FoldChange, table: logcpm, answers: 'each gene''s log2 CPM difference between the two pooled libraries: large changes of well-expressed genes; small changes are within the replicate spread this design does not measure'}
 cost: {cores: 1, minutes_per_group: 2}
