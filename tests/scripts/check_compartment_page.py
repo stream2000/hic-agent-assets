@@ -7,7 +7,9 @@ are declared as one fork, open where their two directions differ. A condition wh
 reference, or whose every sample switches at chance on split halves, reads no switches (one validity gate). Other
 conditions stand against the reference one by one. The product strength's two sides moving opposite ways is a fact in
 its basis, no fork; own E1 and held-out corners of opposite sign are a settled fork (held-out on its own evidence, else
-no difference), no gate."""
+no difference), no gate. In batches the strength rows carry each batch's change and the depth ratio each batch's; where
+the registry orders the conditions, one row gives the steps (in each batch), the largest step and the trend; the class
+contacts are each map's mean O/E by class pair, compared over units."""
 import csv
 import importlib.util
 import math
@@ -253,6 +255,63 @@ one.yardstick = {}
 assert '0.491' not in str(next(r for r in cc.segregation_records(s, rows, {'strength_own': one}, {})[0]
                                if r['label'].startswith('saddle strength'))), row
 
+# 9c. Strata (batches): the main and held-out strength rows carry each batch's change and how many share the pooled
+#     sign (compare's stratum rows); the depth ratio is given per batch too, each pair a stratified test reads
+def batched(effect, each, field='batch'):
+    c = Compared(effect, p=1)
+    c.design = {'strata_field': field}
+    c.rows += [{'contrast': f'{COND} vs {REF}', 'scope': f'stratum {k}', 'design': 'stratum', 'effect': v}
+               for k, v in each.items()]
+    return c
+
+
+class B(S):
+    def __init__(self, name, cond, batch):
+        super().__init__(name, cond)
+        self.batch = batch
+
+    def stratum(self, field):
+        return self.batch if field == 'batch' else ''
+
+
+bs = [B('c_RS1', REF, 'RS1'), B('c_RS2', REF, 'RS2'), B('k_RS1', COND, 'RS1'), B('k_RS2', COND, 'RS2')]
+depths = {'c_RS1': {'cis_contacts': 112}, 'c_RS2': {'cis_contacts': 911}, 'k_RS1': {'cis_contacts': 199},
+          'k_RS2': {'cis_contacts': 1013}}
+sb = dict(state(concordance('m12', 60, 20)), ref_s=bs[:2], cond_s=bs[2:], e1=SimpleNamespace(depth=depths))
+own = batched(0.251, {'RS1': -0.233, 'RS2': 0.736})
+R, *_ = cc.segregation_records(sb, rows, {'strength_own': own, 'strength_heldout': batched(0.335, {'RS1': -0.12, 'RS2': 0.79})},
+                               {}, ratio=1.18)
+got = {r['key']: r for r in R}
+for key, each in (('segregation:own', ('-0.233', '+0.736')), ('segregation:heldout', ('-0.12', '+0.79'))):
+    assert all(x in got[key]['value'] for x in (*each, 'RS1', 'RS2', '1 of 2')), got[key]
+depth_read = next(r for r in R if r['value'].startswith('1.18×'))
+assert '1.78×' in depth_read['value'] and '1.11×' in depth_read['value'], depth_read
+# 9d. Conditions the registry orders: the strength every condition is read on (own E1) gives each step on one scale,
+#     inside each batch, the largest step and the trend (compare's order reading), one row
+own.order = {'field': 'stage_order', 'levels': [REF, COND, 'late'], 'strata_field': 'batch',
+             'trend': {'test': 'Jonckheere-Terpstra over units within batch', 'p': 0.278, 'p_floor': 0.0556,
+                       'p_greater': 0.139, 'p_less': 0.972, 'p_floor_one_sided': 0.0278, 'effect': 0.667},
+             'steps': [{'step': f'{REF} to {COND}', 'effect': 0.251, 'by_stratum': {'RS1': -0.233, 'RS2': 0.736}},
+                       {'step': f'{COND} to late', 'effect': 1.83, 'by_stratum': {'RS1': 2.13, 'RS2': 1.54}}],
+             'largest': {'step': f'{COND} to late', 'strata': 2, 'of': 2}}
+own.folder = root
+R, *_ = cc.segregation_records(sb, rows, {'strength_own': own}, {})
+order = next(r for r in R if r['key'] == 'segregation:order')
+assert all(x in order['value'] for x in ('+0.251', '+1.83', '-0.233', '+2.13', '+0.736', '+1.54')), order
+assert f'{COND} to late' in order['basis'] and '2 of 2' in order['basis'] and '0.139' in order['basis'], order
+del own.order
+assert not [r for r in cc.segregation_records(sb, rows, {'strength_own': own}, {})[0] if r['key'] == 'segregation:order']
+# 9e. Class contacts by class pair: each map's mean O/E (values class_<block>_<side>), the two conditions' ranges and the
+#     change compare tested over units, on the reference's classes and the condition's
+oe = {'AA': ((1.284, 1.287), (1.287, 1.285)), 'BB': ((1.610, 1.614), (1.588, 1.586)), 'AB': ((0.527, 0.523), (0.538, 0.541))}
+crow = [{'sample': f'{c}{i}', 'condition': c, **{f'class_{b}_ref': v[k][i] for b, v in oe.items()}}
+        for k, c in enumerate((REF, COND)) for i in range(2)]
+cmp_ = {f'class_{b}_ref': Compared(sum(v[1]) / 2 - sum(v[0]) / 2, p=0.333) for b, v in oe.items()}
+R, *_ = cc.segregation_records(s, crow, {**seg, **cmp_}, {})
+cls = next(r for r in R if r['label'].startswith(f'class contacts on {REF} classes'))
+assert all(x in cls['value'] for x in ('1.284 to 1.287', '1.586 to 1.588', '0.523 to 0.527', '0.538 to 0.541')), cls
+assert cls['basis'] == 'p 0.333 / p 0.333 / p 0.333', cls
+assert not [r for r in R if r['label'].startswith(f'class contacts on {COND} classes')], R
 
 
 # 8b. corners chosen, the two-step rule: own E1 and held-out (H) of opposite sign veto the own direction (a settled

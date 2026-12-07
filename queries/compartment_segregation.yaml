@@ -20,7 +20,7 @@ readings_by_section:             # per section of the decision page (its heading
     main: {step: values, column: strength_own, answers: 'saddle strength with each map''s own E1 classes: how strongly each map segregates on its own layout; where compartments move, a change of the classes is mixed in (class_set=own or both)'}
     also:
       - {step: values, column: strength_pooled, answers: 'saddle strength with every sample on the E1 of one map pooled over both conditions, each drawn to equal cis contacts (the library''s sensitivity reading): whether the same regions segregate more or less. The pooled row is read beside own E1 unless class_set puts it first'}
-      - {step: contact_change, table: blocks, column: mean_log2fc, answers: 'Another question: the contact change by class pair (AA, BB, AB) on the reference''s and the condition''s classes'}
+      - {step: values, column: class_AB_ref, answers: 'Another question: the contact change by class pair: each map''s mean O/E in its A-A, B-B and A-B pixels (class_AA_, class_BB_, class_AB_) on the reference''s classes (_ref) and the condition''s (_cond), compared over units'}
     beside:
       - {step: values, column: strength_own_equal_depth, answers: 'The same own-class strength with every map drawn to the lowest cis contacts and its E1 redone (depth_draws=1)', differs_by: 'depth'}
       - {step: values, column: segregation_pooled, answers: 'A/B contact ratio on the pooled-map classes (Johnstone et al. 2020): the pooled-class row with another statistic', differs_by: 'statistic'}
@@ -40,8 +40,8 @@ steps:
   - e1_concordance of all samples on E1 (the r gate, the fit of the reference classes; the same jobs as compartment_switching's)
   - ab_contact_ratio of every sample on the reference baseline (Johnstone et al. 2020) and on the pooled track
   - compartment_strength of every sample with its own E1 (at equal depth too with depth_draws=1), the pooled track and the reference baseline
-  - class_contact_change on all chosen chromosomes with the reference's and the condition's classes (figure of `contact_chrom`)
-  - compare (condition vs reference; strata and registered pairs from the registry) on the strengths of each class set, both A/B contact ratios, the corners and the class contact ratios; the other conditions are compared with the reference the same way
+  - class_contact_change on all chosen chromosomes with the reference's and the condition's classes: each map's mean O/E by class pair (figure of `contact_chrom`)
+  - compare (condition vs reference; strata and registered pairs from the registry) on the strengths of each class set, both A/B contact ratios, the corners and the class contacts per map; the other conditions are compared with the reference the same way, and where the registry orders the conditions (series time) the strength gets compare's order reading (each step, inside each stratum, the trend)
   - compartment_split_half at 250 kb for compared samples with a registered coarse layer and a fine H interval that includes 1 or is unavailable
 parameters:
   reference: {default: null, level: question, source: the reference condition (for instance normal tissue); its mean E1 is the baseline}

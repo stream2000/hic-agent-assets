@@ -16,7 +16,9 @@
   and the rows in another order (the same table); units with libraries in two shared batches left out of the
   stratified test and named (never a third batch), every unit so the merged test; registered pairs controlling the
   batch only when both libraries lie in one (the pairs within one batch primary, every pair beside); batches registered
-  for some units only (a fact naming them); a query reads p only from a primary row. The page wording is the core's
+  for some units only (a fact naming them); a query reads p only from a primary row;
+- conditions the registry orders (series time), three or more: the Jonckheere-Terpstra trend over units (inside the
+  batches when each unit lies in one: the labels permuted inside each), each step and the largest step. The page wording is the core's
   (tests/test_compare_batches.py); here the rows and the facts."""
 import csv
 import itertools
@@ -316,6 +318,34 @@ with patch.object(api, 'run_job', in_current_image):
     r = api.compare({k: v[k] for k in part}, design('part_one', part), reference='WT')
     assert r.design['batches']['KO vs WT']['unregistered'] == {'reference': ['w3']}, r.design
     assert primary(r)['scope'] == 'stratum B2' and primary(r)['n_reference'] == '2', primary(r)
+
+    # conditions the registry orders (series time): the trend over units, each step and the largest step
+    # three stages of two units, no batch, rising: J at its maximum, the one arrangement of 6! / (2! 2! 2!) = 90
+    stages = registry('stages', {f'{c}{i}': {'condition': c, 'replicate': i, 'stage_order': k}
+                                 for k, c in enumerate(('A', 'B', 'C'), 1) for i in (1, 2)},
+                      series={'by': 'line', 'time': 'stage_order'})
+    r = api.compare({'A1': 1.0, 'A2': 1.2, 'B1': 2.0, 'B2': 2.3, 'C1': 5.0, 'C2': 5.5}, stages, reference='B')
+    o = r.order
+    assert o['levels'] == ['A', 'B', 'C'] and o['strata_field'] is None, o
+    assert close(o['trend']['p_greater'], 1 / 90) and close(o['trend']['p_floor_one_sided'], 1 / 90), o['trend']
+    assert close(o['trend']['p'], 2 / 90) and close(o['trend']['effect'], 1.0), o['trend']
+    assert [x['step'] for x in o['steps']] == ['A to B', 'B to C'] and close(o['steps'][0]['effect'], 1.05), o['steps']
+    assert close(o['steps'][1]['effect'], 3.1) and o['largest'] == {'step': 'B to C'}, o
+    # two batches holding the three stages once each: labels permuted inside each batch (3! x 3! = 36); RS1 holds two
+    # of its three pairs in order, RS2 all three: P(J >= 5) = (1 + 2 + 2) / 36; the later step the larger in both
+    rounds = registry('rounds', {f'{c}_{b}': {'condition': c, 'biological_unit': b, 'batch': b, 'stage_order': k}
+                                 for k, c in enumerate(('ESC', 'DE', 'HB'), 1) for b in ('RS1', 'RS2')},
+                      series={'by': 'batch', 'time': 'stage_order'})
+    vals = {'ESC_RS1': 7.595, 'DE_RS1': 6.462, 'HB_RS1': 28.23, 'ESC_RS2': 5.099, 'DE_RS2': 8.492, 'HB_RS2': 24.63}
+    o = api.compare(vals, rounds, reference='ESC').order
+    assert o['strata_field'] == 'batch' and close(o['trend']['p_greater'], 5 / 36), o
+    assert close(o['trend']['p_floor_one_sided'], 1 / 36), o['trend']
+    first, second = o['steps']
+    assert close(first['by_stratum']['RS1'], 6.462 - 7.595) and close(first['by_stratum']['RS2'], 8.492 - 5.099), first
+    assert close(second['by_stratum']['RS1'], 28.23 - 6.462) and close(second['by_stratum']['RS2'], 24.63 - 8.492), second
+    assert {k: o['largest'][k] for k in ('step', 'strata', 'of')} == {'step': 'DE to HB', 'strata': 2, 'of': 2}, o
+    # two conditions compared: no order
+    assert api.compare({k: vals[k] for k in vals if not k.startswith('HB')}, rounds, reference='ESC').order is None
 
 # from draws: Monte Carlo, the floors those of the draws
 r = st.rank_sum_samples([1, 2, 3, 4], [5, 6, 7, 8], exact_limit=10, B=99)

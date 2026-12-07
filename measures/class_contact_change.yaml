@@ -1,13 +1,13 @@
 name: class_contact_change
 title: Contact change between conditions by A/B class pair
 keywords: [compartments]
-question: 'How contacts within A, within B and between A and B change between two conditions, from the fold change of their observed over expected maps.'
+question: 'How contacts within A, within B and between A and B change between two conditions: each map''s mean observed over expected in A-A, B-B and A-B pixels, and the fold change of the conditions'' mean maps.'
 not_for: 'Segregation within one map (compartment_strength) or contacts between other classes of intervals (interval_class_contacts).'
 says: >-
-  How contacts between and within compartment classes change between two conditions: the per-pixel log2 fold change
-  of the conditions' mean observed/expected cis maps (each map over its own per-diagonal mean, so depth and distance
-  decay do not enter), read by class pair (A-A, B-B, A-B) under one or more fixed class tracks, genome-wide and per
-  chromosome. Per map: mean O/E in A-A, B-B and A-B pixels and (AA + BB) / (2 AB). A figure of one chromosome.
+  How contacts between and within compartment classes change between two conditions, under one or more fixed class
+  tracks: per map, the mean observed/expected (each map over its own per-diagonal mean, so depth and distance decay do
+  not enter) of its A-A, B-B and A-B pixels and (AA + BB) / (2 AB), genome-wide and per chromosome; and the per-pixel
+  log2 fold change of the conditions' mean O/E maps by class pair, with a figure of one chromosome.
 read_first:
   - 'The classes decide which pixels are A-A, B-B or A-B: read the change under the reference''s classes and under the condition''s classes side by side; a change that holds under only one set comes from where the classes differ.'
   - 'Mean O/E over all cis distances is dominated by the many long-distance pixels, and copy-number changes along a chromosome are not removed.'
@@ -24,8 +24,12 @@ outputs:
   parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', segregation_ratio: per-sample segregation, A-A_n/B-B_n/A-B_n: valid corner pixels}}
 summary: {table: per_sample, columns: [classes_from, A-A_OE, B-B_OE, A-B_OE, segregation_ratio]}
 readings:
-  main: {column: mean_log2fc, table: blocks, answers: 'per class track (classes_from) and block, the mean log2 fold change of condition over reference O/E. The classes are a fork the data do not settle: a direction that holds under the reference''s and the condition''s class tracks and on most chromosomes does not rest on the class choice; one that holds under one track only rests on where the two tracks'' classes differ'}
+  main: {column: A-A_OE, table: per_sample, answers: 'per map and class track (classes_from), the mean O/E of the A-A pixels: how much contact the A-A pairs hold in that map over its own per-diagonal mean (a map''s value; the units of a comparison). The classes are a fork the data do not settle: a direction that holds under the reference''s and the condition''s class tracks does not rest on the class choice'}
+  also:
+    - {column: B-B_OE, table: per_sample, answers: 'the same of the B-B pixels'}
+    - {column: A-B_OE, table: per_sample, answers: 'the same of the A-B pixels'}
   beside:
+    - {column: mean_log2fc, table: blocks, answers: 'the mean over a block''s pixels of the log2 fold change of the two conditions'' mean O/E maps (the figure''s values): every pixel weighs alike, so the many sparse long-distance pixels and their noise lead it, and its sign can differ from the per-map means; pooled maps, no unit', differs_by: 'statistic: per-pixel log fold change of pooled maps'}
     - {column: fraction_up, table: blocks, answers: 'the share of the block''s pixels with log2FC > 0: whether the mean follows most pixels or a few'}
 cost: {cores: 8, minutes_per_group: 1}
 parameters:

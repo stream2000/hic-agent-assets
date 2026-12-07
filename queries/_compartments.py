@@ -15,8 +15,9 @@ What the measures settle, the page reads and does not redo:
   - libraries of one unit (e1_concordance pairs.tsv same_unit within one condition) are named as the ruler;
   - regions= and min_delta= go to e1_concordance as given (scoped_switching.tsv);
   - an explicit depth_draws=1 redoes own-E1 strength at equal depth, including its track.
-Other conditions are placed against the reference one by one (E1 r, kappa, switched share): no order is made between
-them and no switch between two of them is read."""
+Other conditions are placed against the reference one by one (E1 r, kappa, switched share); no switch between two of
+them is read. Where the registry orders the conditions (its series time) and three or more are compared, the segregation
+gives compare's order reading of the strength: each step on one scale, inside each stratum, and the trend."""
 import csv
 import importlib.util
 import math
@@ -25,6 +26,7 @@ from pathlib import Path
 
 from hicrun import page as hicpage
 from hicrun.result import compared_row as _prim   # p only from a primary row
+from hicrun.result import order_texts, stratum_effects, stratum_effects_text
 
 _corner_spec = importlib.util.spec_from_file_location(
     'hicrun_asset_corner', Path(__file__).resolve().parents[1] / 'recipes' / '_corner.py')
@@ -260,6 +262,22 @@ def depth_ratio(e1, ref_samples, cond_samples):
     return max(a, b) / min(a, b) if a and b else None
 
 
+def depth_by_stratum(s, field):
+    """{stratum: larger over smaller of the two conditions' median cis depths inside it} for the strata (`field`, the
+    comparison's) holding maps of both conditions; {} with fewer than two: the depth ratio of each pair a stratified
+    comparison reads."""
+    if not field:
+        return {}
+    strata = sorted({x.stratum(field) for x in s['ref_s'] + s['cond_s']} - {''})
+    out = {}
+    for k in strata:
+        r = depth_ratio(s['e1'], [x for x in s['ref_s'] if x.stratum(field) == k],
+                        [x for x in s['cond_s'] if x.stratum(field) == k])
+        if r:
+            out[k] = r
+    return out if len(out) >= 2 else {}
+
+
 def base_rows(ds, ok, main):
     """{sample: row} of the per-sample values table: sample, condition, unit, stratum, pair."""
     field = ds.stratum_field(main)
@@ -279,13 +297,14 @@ def write_values(folder, rows):
 
 def compare_all(hic, ds, rows, metrics, ref, cond, others, ok, strata):
     """{metric: CompareResult or the error text}: each metric over independent units, the condition and the other
-    conditions against the reference (class contact ratios: the condition only)."""
+    conditions against the reference (the class contacts, read on the reference's and the condition's maps only: the
+    condition only)."""
     out = {}
     for metric in metrics:
         vals = {r['sample']: _f(r.get(metric)) for r in rows if _f(r.get(metric)) is not None}
         if metric.startswith('strength_'):
             vals = {sample: math.log2(v) for sample, v in vals.items() if v > 0}
-        conds = [cond] if metric.startswith('chr_seg') else \
+        conds = [cond] if metric.startswith('class_') else \
             [cond] + [c for c in others if any(s.condition == c and s.name in vals for s in ok)]
         try:
             out[metric] = hic.compare(vals, ds, value=metric, reference=ref, conditions=conds, strata=strata,
@@ -328,6 +347,13 @@ def _tested(c, cond):
 def _diff(c, cond):
     e = _f(_prim(c, cond).get('effect'))
     return 'not compared' if e is None else _signed(e)
+
+
+def _strata(c, cond):
+    """'by batch RS1 -0.233, RS2 +0.736; same sign in 1 of 2': the condition's change inside each stratum the test
+    pools (compare's stratum rows), '' with fewer than two."""
+    return stratum_effects_text(stratum_effects(c, cond), _f(_prim(c, cond).get('effect')),
+                                (getattr(c, 'design', None) or {}).get('strata_field'))
 
 
 def _p(c, cond):
@@ -646,14 +672,32 @@ def _others_strength(s, comparisons, c):
     return '; '.join(parts), steps
 
 
+def ordered_strength(s, comparisons):
+    """(label, steps, basis, table) of the strength along the registry's order of the compared conditions (compare's
+    order reading on the strength every condition is read on, as _others_strength: own E1, or the fixed reference
+    classes where every compared map's E1 shares little with the reference): each step's log2 change over all units and
+    inside each stratum, the largest step (in how many strata) and the trend over the order; None without an order
+    (fewer than three conditions with values, or no series time registered)."""
+    key, label = ('strength_baseline', f'fixed {s["ref"]} classes') if all_collapsed(s) else \
+        ('strength_own', 'own E1 classes')
+    c = comparisons.get(key)
+    order = getattr(c, 'order', None) if c is not None and not isinstance(c, str) else None
+    if not order:
+        return None
+    trend, steps, largest = order_texts(order)
+    return (f'saddle strength, {label}, steps along {order["field"]} ({" → ".join(order["levels"])}; log2 change)',
+            steps, '; '.join(x for x in (largest, f'trend {trend}') if x), f'order.tsv in {c.folder}')
+
+
 def others_records(s, comparisons=None):
     """(readings, section) of the other conditions, each against the reference on its own (e1_concordance by_sample):
     E1 r, kappa and switched share, and with a segregation (`comparisons`) the strength change against the reference
     that compare already tested for every condition (_others_strength): a query run over a series prints each
-    condition's strength, not only the compared one's. No order between them and no switch between two of them."""
+    condition's strength, not only the compared one's (their order, where the registry gives one, is the segregation's
+    steps row: ordered_strength). No switch between two of them."""
     if not s['others']:
         return [], ''
-    sec = f'other conditions against {s["ref"]} (each on its own; no order between them)'
+    sec = f'other conditions against {s["ref"]} (each on its own)'
     R = []
     rows = list(s['conc'].values())
     gated = set(_items(s['conc'], COLLAPSED))
@@ -706,11 +750,12 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
             R.append(hicpage.reading(label, value, basis, section=sec, note=note, table=table,
                                      key=f'segregation:{key}' if key else None))
 
-    def row(step, label, note='', key=None, fact=''):
+    def row(step, label, note='', key=None, fact='', strata=False):
         c = comparisons.get(step)
         if c is not None and not isinstance(c, str):
-            add(label, _diff(c, cond), '; '.join(x for x in (_p(c, cond), fact) if x), note=note, key=key,
-                table=SOURCE.get(step, ''))
+            each = _strata(c, cond) if strata else ''
+            add(label, _diff(c, cond) + (f' ({each})' if each and _diff(c, cond) != 'not compared' else ''),
+                '; '.join(x for x in (_p(c, cond), fact) if x), note=note, key=key, table=SOURCE.get(step, ''))
     chosen = str(params.get('class_set') or 'both')
     labels = {'own': 'own E1 classes', 'pooled': 'pooled-map classes', 'reference': f'fixed {ref} classes'}
     keys = {'own': 'strength_own', 'pooled': 'strength_pooled', 'reference': 'strength_baseline'}
@@ -720,7 +765,9 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     c = comparisons.get(main_key)
     if c is not None and not isinstance(c, str):
         ea, eb = side_effects(c, cond)
-        sides = f' (A {_signed(ea)}, B {_signed(eb)})' if ea is not None and eb is not None else ''
+        inner = '; '.join(x for x in (f'A {_signed(ea)}, B {_signed(eb)}' if ea is not None and eb is not None else '',
+                                      _strata(c, cond)) if x)
+        sides = f' ({inner})' if inner else ''
         # D06: the product is the reading; its two sides are printed with it, and where they move opposite ways (one
         # up, one down) the row says so: a fact of this call, not a fork
         apart = ea is not None and eb is not None and ea * eb < 0
@@ -740,11 +787,18 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
         row(keys[other], f'saddle strength, {labels[other]} (log2 change)', key=other,
             fact=f'opposite direction to {labels[primary]}' if _sign(c, cond) and other_sign not in (None, _sign(c, cond))
             else '')
-    row('strength_heldout', 'saddle strength, own E1 held out (log2 change)', key='heldout')
+    row('strength_heldout', 'saddle strength, own E1 held out (log2 change)', key='heldout', strata=True)
+    order = ordered_strength(s, comparisons)
+    if order:
+        add(*order[:3], table=order[3], key='order')
     if ratio and not collapsed:
         depth_note = ('The shallower condition can have inflated in-sample strength on its own E1. '
                       'Compare at equal depth with depth_draws=1, or read fixed classes.' if ratio >= 4 else '')
-        add('ratio of median cis contact depths between conditions', f'{ratio:.3g}×', note=depth_note)
+        field = (getattr(c, 'design', None) or {}).get('strata_field') if c is not None and not isinstance(c, str) else None
+        each = depth_by_stratum(s, field)
+        add('ratio of median cis contact depths between conditions', f'{ratio:.3g}×' + (
+            f' (by {field} ' + ', '.join(f'{k} {v:.3g}×' for k, v in each.items()) + ')' if each else ''),
+            note=depth_note)
     if draws and not collapsed:
         row('strength_own_equal_depth', 'saddle strength, own E1 at equal depth (log2 change)',
             note='Each chromosome is drawn to the lowest cis contacts of the compared maps and E1 is recomputed.')
@@ -756,15 +810,16 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
         add(f'saddle corners on {ref} classes, mean O/E: ' + ' / '.join(got),
             ' / '.join(_diff(corner[b], cond) for b in got), ' / '.join(_p(corner[b], cond) for b in got),
             table=SOURCE['corner'])
-    path = _table(s.get('contact_change'), 'blocks')
-    blocks = {}
-    for r in (_read(path) if path else []):
-        if r.get('scope') == 'genome':
-            blocks.setdefault(r['classes_from'], {})[r['block']] = r.get('mean_log2fc')
-    for src in (ref, cond):
-        if src in blocks:
-            add(f'class contacts on {src} classes, log2 O/E', ', '.join(f'{b} {_signed(v)}' for b, v in blocks[src].items()),
-                'pooled maps, no test', table='blocks.tsv of class_contact_change')
+    for src, side in ((ref, 'ref'), (cond, 'cond')):
+        got = [(b, comparisons.get(f'class_{b}_{side}')) for b in CORNER_BLOCKS]
+        got = [(b, x) for b, x in got if x is not None and not isinstance(x, str) and _f(_prim(x, cond).get('effect'))
+               is not None]
+        if got:
+            spans = lambda b, c: _span([_f(r.get(f'class_{b}_{side}')) for r in rows if r['condition'] == c])
+            add(f'class contacts on {src} classes, mean O/E per map: ' + ' / '.join(f'{b[0]}-{b[1]}' for b, _ in got),
+                '; '.join(f'{b[0]}-{b[1]} {spans(b, ref)} → {spans(b, cond)} ({_diff(x, cond)})' for b, x in got),
+                ' / '.join(_p(x, cond) or 'no test' for _, x in got),
+                table=f'values.tsv class_<block>_{side}: per_sample.tsv of step contact_change')
     fit = {}
     for c in [ref, cond, *s['others']]:
         v = [_f(r.get('r_with_baseline')) for r in rows if r['condition'] == c]
@@ -922,8 +977,9 @@ def segregation_rows(ds, s, results):
             table[r['sample']]['r_with_baseline'] = r.get('r_with_reference', '')
     for r in results['contact_change'].values():
         if r['sample'] in table:
-            table[r['sample']][f'chr_seg_{"ref" if r["classes_from"] == s["ref"] else "cond"}_classes'] = \
-                r.get('segregation_ratio', '')
+            side = 'ref' if r['classes_from'] == s['ref'] else 'cond'
+            for b in CORNER_BLOCKS:
+                table[r['sample']][f'class_{b}_{side}'] = r.get(f'{b[0]}-{b[1]}_OE', '')
     if s['split'] is not None:
         for r in s['split'].values():
             if r['sample'] in table:
@@ -947,8 +1003,10 @@ SOURCE = {
 
 
 SEGREGATION_METRICS = ('strength_own', 'strength_pooled', 'strength_baseline', 'strength_own_equal_depth', 'segregation_pooled', 'segregation',
-                       'strength_heldout', 'strength_insample', 'chr_seg_ref_classes', 'chr_seg_cond_classes',
-                       *[f'corner_{b}' for b in CORNER_BLOCKS])   # STRENGTH_STEPS compared on their results
+                       'strength_heldout', 'strength_insample',
+                       *[f'corner_{b}' for b in CORNER_BLOCKS],
+                       'class_AA_ref', 'class_BB_ref', 'class_AB_ref', 'class_AA_cond', 'class_BB_cond',
+                       'class_AB_cond')   # STRENGTH_STEPS compared on their results
 
 
 # ---------------------------------------------------------------------------------------------------------- parts
