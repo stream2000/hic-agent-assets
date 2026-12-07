@@ -152,15 +152,15 @@
     ],
     [
      "job=job,class=blk:core,contact=cis",
-     6772.105782
+     3386.052891
     ],
     [
      "job=job,class=blk:left_flank,contact=cis",
-     16544.51159
+     8272.255797
     ],
     [
      "job=job,class=blk:right_flank,contact=cis",
-     16973.12588
+     8486.562942
     ],
     [
      "job=job,class=blk:across_flanks,contact=cis",

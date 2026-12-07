@@ -100,15 +100,15 @@
    "rows": [
     [
      "job=job,class=blk:core,contact=cis",
-     6772.105782
+     3386.052891
     ],
     [
      "job=job,class=blk:left_flank,contact=cis",
-     82293.94368
+     41146.97184
     ],
     [
      "job=job,class=blk:right_flank,contact=cis",
-     81608.16082
+     40804.08041
     ],
     [
      "job=job,class=blk:across_flanks,contact=cis",
