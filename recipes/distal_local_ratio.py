@@ -55,7 +55,8 @@ def coverage_terms(clr, keep, chrom_code):
     chrom_n = np.bincount(chrom_code[good], minlength=len(clr.chromnames))
     chrom_sum = np.bincount(chrom_code[good], coverage[good], minlength=len(chrom_n))
     ratios = np.divide(chrom_sum, chrom_n * mean, where=chrom_n > 0, out=np.ones(len(chrom_n)))
-    reads_per_pixel = 1e17 / (clr.binsize * int(keep.sum())) ** 2
+    span = int(clr.binsize) * int(keep.sum())
+    reads_per_pixel = 1e17 / span**2
     return good, keep & (coverage > 0) & ~good, np.maximum(coverage, 0.75 * mean), ratios, reads_per_pixel, coverage.sum()
 
 

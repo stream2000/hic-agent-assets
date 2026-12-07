@@ -61,7 +61,7 @@ def bands(layer, scale, normalized):
         mean = cov.mean()
         good = (cov >= max(.5, .05 * mean)) & (cov <= mean + 8 * cov.std())
         patched = np.maximum(cov, .75 * mean)
-        norm = 1e17 / (len(axis) * layer.binsize) ** 2
+        norm = 1e17 / (len(axis) * int(layer.binsize)) ** 2
         for i, row in enumerate(matrix):
             for j in np.flatnonzero(row):
                 ci, cj = axis.chrom.iloc[i], axis.chrom.iloc[j]
@@ -119,3 +119,19 @@ for scale, mode in ((1, 'raw'), (1, 'normalized'), (350, 'coverage-weighted')):
                              ('dlr_without_near', np.log2((distal + 1) / (local + 1)))):
         np.testing.assert_allclose(track[column], expected, atol=1e-12)
     np.testing.assert_allclose(result_table(result, 'summary').near_share.iloc[0], near.sum() / (near + far).sum())
+
+# A span over 3.04 Gb would overflow a signed 64-bit square even with a small number of bins.
+scale = 35_000
+genome_span = bins.copy()
+genome_span[['start', 'end']] *= scale
+cooler.create_cooler(str(root / 'genome-span.cool'), genome_span, raw_pixels, ordered=True)
+layer = cooler.Cooler(str(root / 'genome-span.cool'))
+assert (len(genome_span) * int(layer.binsize)) ** 2 > np.iinfo(np.int64).max
+result = job(root / 'recipe-genome-span', 'distal_local_ratio.py', {'map': layer.uri},
+             parameters('distal_local_ratio', resolution=layer.binsize, chroms='all',
+                        dlr_distance=distal_distance * scale, near_distance=near_distance * scale))
+track = result_table(result, 'bins')
+near, far, _, _, _ = bands(layer, scale, normalized=True)
+np.testing.assert_allclose(track.coverage, near + far, atol=1e-12)
+assert np.isfinite(track.dlr).all()
+print(f'genome-span coverage: {len(track)} bins checked against the dense tally')
