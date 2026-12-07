@@ -16,6 +16,7 @@ were not selected alike; clean_maps / clean_said: the maps a set was not selecte
 without the selection; said_rows: the gate's text per map (the problem's facts: the selected counts first, a side with
 none left out); attach: a reading's gate columns, facts, Choices line and notes; from_summary: the same from a
 summary that carries the columns (a per-sample table read again on a subset of its maps)."""
+import hashlib
 import re
 
 import numpy as np
@@ -27,6 +28,7 @@ DRAW = '~'
 _HALF = re.compile(r'^(.*)[:_]half([12])(?:@(\w+))?$')
 # per map read: objects selected high, low, either way (each once), objects with an unknown token, and the gate
 COLUMNS = ['n_selected_high', 'n_selected_low', 'n_selected_on_read', 'n_selected_unknown', 'selected_on_read_mixed']
+PATTERN = 'selected_on_pattern'
 
 
 def _tokens(value):
@@ -113,26 +115,27 @@ def selected_on_of(paths, objects, columns, given=None, rename=None):
     return out, 'table'
 
 
-def selection_read(marks, labels):
-    """{map: COLUMNS} of a reading over the objects `marks` ({object: selected_on value}) on the maps `labels`: per map
-    the objects selected on it high, low and either way (an object once), the objects with an unknown token, and mixed
-    (1) on a map selected on when the maps read were not all selected the same way (some selected, others not, or high
-    on one and low on another): the maps whose readings the selection favours or disfavours against the others."""
+def selection_read(marks, labels, *, keep_pattern=False):
+    """Per map, count objects selected high, low or either way and compare each object's selection across maps.
+    Keep the fingerprint when another recipe will need to compare a subset using only the summary."""
     parsed = [parse(v) for v in marks.values()]
     n_unknown = sum(u for _, u in parsed)
-    rows = {}
+    rows, patterns = {}, {}
     for m in labels:
         ways = [{way for label, way in tokens if same_map(label, m)} for tokens, _ in parsed]
+        pattern = bytes(('high' in w) + 2 * ('low' in w) for w in ways)
+        patterns[m] = 'sha256-' + hashlib.sha256(pattern).hexdigest()
         rows[m] = {'n_selected_high': sum('high' in w for w in ways), 'n_selected_low': sum('low' in w for w in ways),
                    'n_selected_on_read': sum(bool(w) for w in ways), 'n_selected_unknown': n_unknown}
-    return _mixed(rows)
+        if keep_pattern:
+            rows[m][PATTERN] = patterns[m]
+    return _mixed(rows, patterns.values())
 
 
-def _mixed(rows):
-    state = {m: (r['n_selected_high'] > 0, r['n_selected_low'] > 0) for m, r in rows.items()}
-    differ = len(set(state.values())) > 1
-    for m, r in rows.items():
-        r['selected_on_read_mixed'] = int(differ and any(state[m]))
+def _mixed(rows, patterns):
+    differ = len(set(patterns)) > 1
+    for r in rows.values():
+        r['selected_on_read_mixed'] = int(differ and r['n_selected_on_read'] > 0)
     return rows
 
 
@@ -181,8 +184,7 @@ def unknown_choice(n_unknown, of, unit='loops'):
 def describe(read, of, facts, notes, unit='loops', not_read=(), draws=None):
     """The facts and notes of a reading's gate: the text per map, the Choices line of the unknown tokens, the labels
     selected on that are no map read (one line: a pooled map counts only through its component maps' labels), and the
-    note when every map read selected the objects the same way (no problem: the selection then moves every map alike
-    as far as each selected as many). `draws` ({label: shares}): a map the objects were selected on after a binomial
+    note when every map read selected the objects the same way. `draws` ({label: shares}): a map the objects were selected on after a binomial
     draw says the share (most of its reads took no part in the selection)."""
     draws = draws or {}
     facts['selected_on_read'] = {
@@ -196,17 +198,16 @@ def describe(read, of, facts, notes, unit='loops', not_read=(), draws=None):
         facts['selected_on_not_read'] = list(not_read)
         notes.append(f'selected on maps not read here: {", ".join(not_read)}; a selection counts against a map read only '
                      'by its label (a pooled map through the labels of its component maps)')
-    state = {(r['n_selected_high'] > 0, r['n_selected_low'] > 0) for r in read.values()}
-    if len(state) == 1 and any(next(iter(state))):
+    if any(r['n_selected_on_read'] for r in read.values()) and not any(r['selected_on_read_mixed'] for r in read.values()):
         notes.append(f'every read map selected these {unit} the same way (' + '; '.join(
             f'{m} {t}' for m, t in facts['selected_on_read'].items()) + '): each map is favoured on its own selection, '
-            'and the maps compare free of that only as far as each selected as many')
+            'and a held-out reading avoids that selection')
 
 
-def attach(rows, marks, labels, facts, notes, unit='loops', how=None):
+def attach(rows, marks, labels, facts, notes, unit='loops', how=None, *, keep_pattern=False):
     """A reading's gate: selection_read's columns on each summary row (dicts with 'sample'), describe's facts and
     notes, and how the values were found. Returns {map: columns}."""
-    read = selection_read(marks, labels)
+    read = selection_read(marks, labels, keep_pattern=keep_pattern)
     texts = said_rows(read, len(marks), unit)
     for r in rows:
         r.update(read[r['sample']], selected_on_said=texts[r['sample']])
@@ -223,7 +224,11 @@ def from_summary(table, labels):
     maps `labels` read now; None when the summary does not carry them."""
     if not set(COLUMNS[:4]) <= set(table.columns):
         return None
-    rows = {m: {c: int(v) for c, v in r.items()}
-            for m, r in table.drop_duplicates('sample').set_index('sample')[COLUMNS[:4]].T.to_dict().items()
-            if m in labels}
-    return _mixed(rows)
+    selected = table.drop_duplicates('sample').set_index('sample').loc[lambda t: t.index.isin(labels)]
+    rows = selected[COLUMNS[:4]].astype(int).to_dict('index')
+    if PATTERN in selected and selected[PATTERN].notna().all():
+        patterns = selected[PATTERN]
+    else:
+        # Earlier summaries keep counts. A difference proves selection differs, while equal counts leave that unresolved.
+        patterns = selected[COLUMNS[:3]].itertuples(index=False, name=None)
+    return _mixed(rows, patterns)

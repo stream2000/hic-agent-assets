@@ -18,7 +18,7 @@ says: >-
   and D after it, back toward B is a loop that lost some of its gain. From a per-loop table with the sums, the fraction of the condition means carries a
   chromosome-block interval.
 read_first:
-  - 'The recovery reads the strength on one loop set: on loops selected on some of the maps read (the reference condition''s calls, a class chosen by a change) it starts high where they were selected; the problem `loops selected on the read maps` names those maps. Give values from loop_strength on a set selected alike on every map (reference_loops, its default union).'
+  - 'The recovery reads the strength on one loop set: on loops selected differently across the maps read (the reference condition''s calls, a union of maps'' own calls, a class chosen by a change) it starts high where they were selected; the problem `loops selected on the read maps` names those maps. Give values from loop_strength on a set chosen independently of the maps read.'
 readings:
   main: {column: recovered_fraction, why_empty: recovered_fraction_why_empty, answers: '(V - D) / (B - D) of the strength value given (value=, default center_oe): 0 = still at the treated level, 1 = back at the reference; it inherits the value''s window, background and loop set. Empty when the loops were selected on some of the maps read (the problem above): the fraction is then beside'}
   beside:
@@ -30,8 +30,8 @@ problems:
     object: loops selected on the read maps
     count: n_selected_on_read
     facts: [selected_on_said]
-    means: 'as loop_strength: the loops were selected on these maps and not on the other maps read, or the other way on them, so the strength the fraction starts from favours these maps: the fraction mixes the selection with the change and is not the main reading (recovered_fraction_on_selecting_maps gives it)'
-    action: 'give values from loop_strength on another set: two routes read a set not selected on some of the read maps only: loops selected outside them (another study''s calls, ChIP-defined anchors, calls on a map not in this comparison; selected_on none), which reads that set instead; or the union of every read map''s calls (`reference_loops`, its default set), which reads every map''s calls, each map having selected its own the same way. Neither reads the loops selected here: their strength on counts that did not select them is a reading still missing'
+    means: 'as loop_strength: the selection of individual loops differs among maps, so the strength the fraction starts from favours these maps: the fraction mixes the selection with the change and is not the main reading (recovered_fraction_on_selecting_maps gives it)'
+    action: 'give values from loop_strength on loops chosen independently (another study''s calls, ChIP-defined anchors, or calls on a map outside the comparison), or measure the same positions on independent reads'
 methods: [selected_on_the_same_data, depth_dependent_readings]
 per: group
 recipe: loop_recovery.py
