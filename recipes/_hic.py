@@ -447,6 +447,30 @@ def balanced_total(clr, chroms, weight, scope):
     return total
 
 
+def raw_cis_trans(clr, chroms):
+    """Stored cis and trans contacts in scope, counting each upper-triangle pixel once, including the diagonal."""
+    if clr.storage_mode != 'symmetric-upper':
+        raise ValueError('raw cis and trans totals need a symmetric-upper contact matrix')
+    bins = clr.bins()['chrom'][:].cat.codes.to_numpy()
+    keep = np.isin(clr.chromnames, chroms)
+    cis = trans = 0
+    with clr.open('r') as handle:
+        pixels = handle['pixels']
+        dtype = pixels['count'].dtype
+        sum_dtype = np.float64 if np.issubdtype(dtype, np.floating) else np.int64
+        for start in range(0, len(pixels['count']), TOTAL_ROWS):
+            rows = slice(start, start + TOTAL_ROWS)
+            left = bins[pixels['bin1_id'][rows]]
+            right = bins[pixels['bin2_id'][rows]]
+            in_scope = keep[left] & keep[right]
+            same = left == right
+            count = pixels['count'][rows]
+            cis += count[in_scope & same].sum(dtype=sum_dtype)
+            trans += count[in_scope & ~same].sum(dtype=sum_dtype)
+    kind = float if sum_dtype is np.float64 else int
+    return kind(cis), kind(trans)
+
+
 def weight_ignore_diags(clr, weight='weight', fallback=2):
     """The ignore_diags the map was balanced with (cooler balance default 2 when it is not recorded)."""
     value = weight_attrs(clr, weight).get('ignore_diags')
