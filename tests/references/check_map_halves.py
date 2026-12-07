@@ -12,6 +12,7 @@ import pandas as pd
 
 from _fixture import gc_table, job, parameters, set_attrs, toy
 from _hic import balance_with, weight_attrs
+from _selection import same_map
 
 
 def pixels(clr, chrom):
@@ -28,10 +29,13 @@ def main():
     res = job(root / 'split', 'map_halves.py', {'map': src.uri}, p)
     table = pd.read_csv(res['tables']['halves'], sep='\t')
     by_chrom = pd.read_csv(res['tables']['by_chrom'], sep='\t').set_index('chrom')
-    # <sample>:half1@<split> (no label in a test job: map); the split is the seed, resolution and chromosomes hashed
+    h1_label, h2_label = table.half
+    assert all(not set(label) & set(':,/') for label in table.half), table
+    assert same_map('map', h1_label) and not same_map(h1_label, h2_label), table
+    # <sample>_half1@<split> (no label in a test job: map); the split is the seed, resolution and chromosomes hashed
     import hashlib, json  # noqa: E401
     split = hashlib.sha256(json.dumps({'seed': 0, 'resolution': 1000, 'chroms': list(chroms)}).encode()).hexdigest()[:8]
-    assert list(table.half) == [f'map:half1@{split}', f'map:half2@{split}'] and res['facts']['split'] == split, table
+    assert list(table.half) == [f'map_half1@{split}', f'map_half2@{split}'] and res['facts']['split'] == split, table
     h1, h2 = (cooler.Cooler(res['files'][f'half{i}']) for i in (1, 2))
     for chrom in chroms:
         s = pixels(src, chrom)

@@ -2,8 +2,8 @@
 
 An object table's selected_on column (reference_loops, loop_calls' sample table and object_change write it) holds per
 object the labels of the maps it was selected on (called, classed or ranked by a change; replicate level), ;-joined:
-a label selected low (the side a class was chosen below) carries :low; a half of a map is <label>:half1 or :half2,
-with the split it is a half of after @ (map_halves: <label>:half1@<split>); a map binomially drawn before the
+a label selected low (the side a class was chosen below) carries :low; a half of a map is <label>_half1 or _half2,
+with the split it is a half of after @ (map_halves: <label>_half1@<split>); a map binomially drawn before the
 selection carries the share drawn after ~ (<label>~0.136897: loop_calls pool equal_depth);
 unknown is a token like the others (a selection not declared upstream), kept beside the known ones
 (unknown;stim;vehicle:low). An empty value: selected on none of these maps (an independent set). An object table with
@@ -24,7 +24,7 @@ import pandas as pd
 UNKNOWN = 'unknown'
 LOW = ':low'
 DRAW = '~'
-_HALF = re.compile(r'^(.*):half([12])(?:@(\w+))?$')
+_HALF = re.compile(r'^(.*)[:_]half([12])(?:@(\w+))?$')
 # per map read: objects selected high, low, either way (each once), objects with an unknown token, and the gate
 COLUMNS = ['n_selected_high', 'n_selected_low', 'n_selected_on_read', 'n_selected_unknown', 'selected_on_read_mixed']
 
@@ -61,8 +61,8 @@ def join(*values):
 
 def same_map(token, label):
     """A token names the map read: the same label; a whole map and one of its halves (the halves' reads are the
-    whole map's); two halves of one map unless they are the two halves of one named split (<label>:half1@<split> and
-    <label>:half2@<split>, disjoint reads): halves of different splits, or of a split not named, share reads."""
+    whole map's); two halves of one map unless they are the two halves of one named split (<label>_half1@<split> and
+    <label>_half2@<split>, disjoint reads): halves of different splits, or of a split not named, share reads."""
     if token == label:
         return True
     t, m = _HALF.match(token), _HALF.match(label)
