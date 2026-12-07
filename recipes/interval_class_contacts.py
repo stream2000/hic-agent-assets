@@ -35,6 +35,7 @@ Inputs: map, classes, strata, mask. Params: resolution, chroms, weight, ignore_d
 null_seed, link_threshold_cis, link_threshold_trans.
 """
 import itertools
+from pathlib import Path
 
 import cooler
 import cooltools
@@ -42,8 +43,9 @@ import numpy as np
 import pandas as pd
 from scipy.linalg import toeplitz
 
-from _hic import (Timer, _bare, _unphased, arms_view, is_autosome, name_map, read_job, read_mask,
+from _hic import (Timer, _bare, _unphased, arms_view, is_autosome, masked_cooler, name_map, read_job, read_mask,
                   select_chroms, weight_ignore_diags, write_result)
+from common_mask import empty_rows
 
 
 # Relative distance to the nearest end or annotated centromere. Bins in every band are eligible.
@@ -399,9 +401,15 @@ def main():
     K = len(names)
     labels = names + ['other', 'overlap']
     in_scope = bins.chrom.astype(str).isin(chroms).to_numpy()
-    valid = in_scope.copy()
+    use, use_weight = clr, weight
     if weight:
-        valid &= np.isfinite(bins[weight].to_numpy(float))
+        valid = in_scope & np.isfinite(bins[weight].to_numpy(float))
+    else:
+        empty = empty_rows(clr) == 0
+        valid = in_scope & ~empty
+        tmp = Path(job.get('tmp') or out)
+        tmp.mkdir(parents=True, exist_ok=True)
+        use, use_weight = masked_cooler(clr, None, empty, tmp / 'readable.cool')
     mask_path = job['inputs'].get('mask')
     own_valid = valid.copy()
     if mask_path:
@@ -409,7 +417,7 @@ def main():
     own_code = np.where(own_valid, labels_by_bin, -1)
     code = np.where(valid, labels_by_bin, -1)
     links = (p['link_threshold_cis'], p['link_threshold_trans'])
-    blocks = Blocks(clr, view, chroms, weight, min_diag, int(job.get('nproc', 1)), links)
+    blocks = Blocks(use, view, chroms, use_weight, min_diag, int(job.get('nproc', 1)), links)
     # classes fitted on trans contacts: every trans reading leaves out the pairs the fit read
     fitted = fitted_pairs(chroms, fits)
     n_trans = len(blocks.trans)

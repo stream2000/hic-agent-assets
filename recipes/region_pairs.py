@@ -10,11 +10,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 import cooler
 import cooltools
-import h5py
 import numpy as np
 import pandas as pd
 
-from _hic import (Timer, _bare, balanced_total, linked_respelled, read_job, read_mask, read_weights, scope_of,
+from _hic import (Timer, _bare, balanced_total, masked_cooler, read_job, read_mask, read_weights, scope_of,
                   select_chroms, weight_attrs, weight_factors, weight_ignore_diags, write_result)
 from common_mask import empty_rows
 from _loops import local_ring, masked_oe_sums
@@ -276,16 +275,6 @@ def corners(r, clr, bal, min_diag, e_of):
     return float(o), float(ex), int((ring & np.isfinite(m) & np.isfinite(e)).sum()), across
 
 
-def masked_cooler(clr, weight, bad, path):
-    """A read-only view of the input pixels with multiplicative weights carrying the desired bin mask."""
-    linked_respelled(clr.uri, {}, path)
-    factors = weight_factors(clr, weight) if weight else np.ones(len(bad))
-    factors[bad | ~np.isfinite(factors)] = np.nan
-    with h5py.File(path, 'r+') as handle:
-        handle['bins'].create_dataset('region_pair_weight', data=factors)
-    return cooler.Cooler(str(path))
-
-
 def expectations(clr, chroms, weight, min_diag, nproc, trans):
     view = pd.DataFrame({'chrom': chroms, 'start': 0, 'end': [int(clr.chromsizes[c]) for c in chroms], 'name': chroms})
     col = 'balanced.sum' if weight else 'count.sum'
@@ -530,7 +519,7 @@ def main():
     def reader(mask, name):
         use, w = clr, weight
         if weight is None or not np.array_equal(mask, own_bad):
-            use, w = masked_cooler(clr, weight, mask, tmp / f'{name}.cool'), 'region_pair_weight'
+            use, w = masked_cooler(clr, weight, mask, tmp / f'{name}.cool')
         expected = expectations(use, chroms, w, min_diag, nproc, trans)
         total = balanced_total(clr, chroms, weight, scope, ignore_diags=min_diag, bad=mask)
         return use.matrix(balance=w), expected, total

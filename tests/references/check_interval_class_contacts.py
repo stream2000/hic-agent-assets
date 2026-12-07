@@ -277,3 +277,34 @@ for scope, finite in [('cis', np.isfinite(oe) & cis & on_common), ('trans', np.i
         rows = parts[(parts.contact == scope) & (parts.class_a == record.class_a) & (parts.class_b == record.class_b)]
         assert rows.n_pixels.sum() == record.n_pixels
         assert np.isclose(rows.sum_oe.sum() / record.n_pixels, record.mean_oe)
+
+# One bin with no contacts falls inside X. Remove it from the dense reference before computing the expectations.
+missing_bin = 1
+sparse_uri = str(root / 'empty_row.cool')
+cooler.create_cooler(sparse_uri, bins.drop(columns='weight'),
+                     px[(px['count'] > 0) & px.bin1_id.ne(missing_bin) & px.bin2_id.ne(missing_bin)])
+raw = job(root / 'empty_row', 'interval_class_contacts.py',
+          {'map': sparse_uri, 'classes': {'X': str(root / 'x.bed')}}, {**p, 'weight': 'NONE', 'away_from': []})
+got = pd.read_csv(raw['tables']['enrichment'], sep='\t').set_index('contact').loc['cis']
+within_sum = within_count = outside_sum = outside_count = 0
+for chrom in ('chr1', 'chr2'):
+    dense = cooler.Cooler(sparse_uri).matrix(balance=False).fetch(chrom).astype(float)
+    valid = np.ones(N, bool)
+    if chrom == 'chr1':
+        valid[missing_bin] = False
+    inside = in_x[chrom]
+    for d in range(MIN, N):
+        support = valid[:-d] & valid[d:]
+        if not support.any():
+            continue
+        diag = np.diagonal(dense, d)
+        oe = diag / diag[support].mean()
+        same = support & inside[:-d] & inside[d:]
+        cross = support & (inside[:-d] != inside[d:])
+        within_sum += oe[same].sum()
+        within_count += same.sum()
+        outside_sum += oe[cross].sum()
+        outside_count += cross.sum()
+np.testing.assert_allclose([got.n_bins, got.within_oe, got.with_other_oe, got.enrichment],
+                           [len(X) - 1, within_sum / within_count, outside_sum / outside_count,
+                            (within_sum / within_count) / (outside_sum / outside_count)])

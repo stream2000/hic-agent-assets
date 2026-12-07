@@ -432,6 +432,19 @@ def weight_factors(clr, weight):
     return 1.0 / w if weight in divisive else w
 
 
+def masked_cooler(clr, weight, bad, path):
+    """A read-only view of the input pixels with multiplicative weights carrying the desired bin mask."""
+    import cooler
+    import h5py
+
+    linked_respelled(clr.uri, {}, path)
+    factors = weight_factors(clr, weight) if weight else np.ones(len(bad))
+    factors[bad | ~np.isfinite(factors)] = np.nan
+    with h5py.File(path, 'r+') as handle:
+        handle['bins'].create_dataset('masked_bin_weight', data=factors)
+    return cooler.Cooler(str(path)), 'masked_bin_weight'
+
+
 def balanced_total(clr, chroms, weight, scope, *, ignore_diags=None, bad=None):
     """Sum finite stored pixels in scope with cooler's weights and without either masked bin.
 

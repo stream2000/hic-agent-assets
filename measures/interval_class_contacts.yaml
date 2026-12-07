@@ -36,7 +36,7 @@ read_first:
   - 'enrichment is a ratio of two means of the same map, so depth cancels; compare samples on the same classes, resolution and weight.'
   - 'The null keeps each class''s length and runs along the chromosome; p is limited by the number of draws (p_floor) and pixels near each other are not independent, so read p as how far outside the shifts the value lies.'
   - 'A bin in two classes is in the overlap class, not in either (n_bins counts each class''s own bins); widen or merge the BEDs if overlap matters.'
-  - 'With weight NONE the stored values are read as they are (a map already normalized, or raw counts); bins without contacts then count as O/E 0, as saddle does on stored values.'
+  - 'With weight NONE the stored values are read as they are (a map already normalized, or raw counts); bins with no stored contacts are read as missing in both observed and expected. Zeros between readable bins are counted.'
 per: sample
 recipe: interval_class_contacts.py
 image: custardpy-3.6.1
