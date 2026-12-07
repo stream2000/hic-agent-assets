@@ -18,7 +18,7 @@
   "At window_bp 2 kb, mask=common: 62 of 176 outside windows have more contact with the anchors in every condition map (mut_r1, mut_r2) than in the reference; a run of such windows scores its summed smallest log2 gain. Neighbouring gains move together over about 1,000 bp (integrated correlation length, read once at 1 kb with each map's own pixels, the top runs left out), so the null shuffles blocks of 1 window: best run by chance 4.20 (single windows shuffled: 4.20); a run passes the ruler when its gain in each condition map alone, summed over the run (single_map_gain), is above what two maps of one condition differ by, |summed log2(map i / map j)|, over the run's own windows (ruler_local) or over 95% of the runs of its length along the genome (ruler_span_95), whichever is larger (ruler); ruler_max, the most they differ by over any run of its length, is the strict line beside it. Above the null and the ruler: chr3:38000-50000 (6 windows, score 9.64, single_map_gain 9.92 against ruler 0.80, ruler_max 1.21; mean O/E 1.02 in the reference, 3.40 in the lower condition map; 2 anchors gaining in every condition map)",
   "masked pixels: median 0% of an outside window's anchor boxes on each map's own pixels, 0% on the pixels every map of the call has (mask=common). The top run with mask=each: chr3:38000-50000 (the same) (stretches_by_mask.tsv). A change between maps read on each map's own pixels also compares pixels one map masks and another reads; where the two masks give other runs, report the run under both"
  ],
- "seconds": 4.81,
+ "seconds": 5.53,
  "tool": "cooltools 0.7.0 expected_trans, cooler matrix fetch",
  "weight": "weight",
  "window_bp": 2000,

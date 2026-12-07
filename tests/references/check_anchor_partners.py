@@ -49,8 +49,12 @@ pd.DataFrame([(c, s * BIN, e * BIN, n) for n, (c, s, e) in ANCHORS.items()]).to_
     root / 'anchors.bed', sep='\t', index=False, header=False)
 inputs = {'maps': maps, 'anchors': str(root / 'anchors.bed')}
 p = parameters('anchor_set_partners', resolution=BIN, chroms='all', window_bp=2 * BIN, reference='wt',
-               condition='mut', mask='common')
+               condition='mut')
 r = job(root / 'common', 'anchor_partners.py', inputs, p)
+explicit = job(root / 'explicit_common', 'anchor_partners.py', inputs, {**p, 'mask': 'common'})
+for table in ('summary', 'stretches', 'stretches_by_mask', 'stretches_by_width'):
+    pd.testing.assert_frame_equal(pd.read_csv(r['tables'][table], sep='\t'),
+                                  pd.read_csv(explicit['tables'][table], sep='\t'))
 win = pd.read_csv(r['tables']['windows'], sep='\t')
 dense = {k: cooler.Cooler(v).matrix(balance=True)[:] for k, v in uris.items()}
 common = np.logical_and.reduce([np.isfinite(m) for m in dense.values()])
