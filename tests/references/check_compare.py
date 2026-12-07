@@ -399,8 +399,7 @@ with patch.object(api, 'run_job', in_current_image):
     assert close(primary(b)['p'], 1.) and close(primary(b)['q_bh'], 1.), b.rows
     assert len(out.forks) == 1 and close(primary(next(iter(a.beside.values())))['effect'], -3), out.forks
     assert not next(iter(b.beside.values())).rows, b.beside
-    assert {r['label']: r['value'] for r in out.readings if r['section'] == 'Depth'} == {
-        'WT0': 'trans share 0.042 (T/(C+T))'}
+    assert out.depth == {'WT0': .042}
     pick = api.compare(result, ds, reference='WT', where={'category': 'A*'})
     assert primary(pick)['effect'] == primary(a)['effect'] and close(primary(pick)['q_bh'], .1), pick.rows
     # A missing condition at one key leaves the other comparisons usable.
