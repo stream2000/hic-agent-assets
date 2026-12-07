@@ -16,7 +16,7 @@
   2449.489742783178,
   310178.7487473584
  ],
- "seconds": 0.94,
+ "seconds": 1.07,
  "tail_start_bp": 200000.0,
  "tool": "cooltools 0.7.0 expected_cis (view chrom, ignore_diags 2), logbin_expected (10 per decade), combine_binned_expected (robust_gauss_filter sigma 1.3 on the derivative)",
  "weight": "weight",

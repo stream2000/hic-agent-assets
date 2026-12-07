@@ -21,7 +21,7 @@
   1000.0,
   300000.0
  ],
- "seconds": 0.32,
+ "seconds": 0.28,
  "tool": "cooltools 0.7.0 expected_cis (view chrom, ignore_diags 0, smooth off); pooled raw count.sum / selected cis total / n_valid per log bin",
  "weight": "weight"
 }

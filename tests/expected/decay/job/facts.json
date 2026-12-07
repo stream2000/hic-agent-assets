@@ -21,7 +21,8 @@
   2000.0,
   6000.0
  ],
- "seconds": 0.26,
+ "on_these_data": "Given slope ranges ending past the tail start 12000 bp: 2000-20000.",
+ "seconds": 0.33,
  "slope_ranges": [
   [
    2000.0,
