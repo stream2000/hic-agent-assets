@@ -1,0 +1,21 @@
+{
+ "bin_size": 1000,
+ "column": "log2_insulation_score",
+ "flank": 5000,
+ "flank_bp": 5000,
+ "grid": "the track bin holding the reference point and whole bins beside it",
+ "missing": "skip",
+ "mode": "reference_point",
+ "seconds": 0.14,
+ "sets": [
+  "A"
+ ],
+ "sites_read": {
+  "A": "every row"
+ },
+ "support": "at each position the sites with a value in every sample",
+ "tool": "deepTools computeMatrix window definition (3.5.5 heatmapper: base-weighted mean of covered bases; profile = nan-mean over sites), numpy",
+ "track_bin_sizes": [
+  1000
+ ]
+}

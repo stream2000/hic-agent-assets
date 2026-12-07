@@ -29,9 +29,9 @@
   {
    "base": "change rows reading=vs_flanks",
    "basis": [
-    "block interval 0.0233 to 0.0354"
+    "block interval 0.0233 to 0.0354; perm_mean 0.0108 (block interval 0.0233 to 0.0354)"
    ],
-   "differs_by": "background (none: the change at the sites themselves, or against the own flanks)",
+   "differs_by": "background (the track as supplied or the sites\u2019 own flanks)",
    "name": "change rows reading=center",
    "other_sign": [],
    "role": "beside",

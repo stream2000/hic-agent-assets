@@ -189,3 +189,30 @@ def pooled(root, BIN):
 (root / 'pool').mkdir()
 pooled(root / 'pool', BIN)
 print('ok')
+
+# The same sites with both chromosome parts and with each part supplied on its own.
+data = Path(__file__).resolve().parents[1] / 'data/site_track_profile'
+part_tracks = [{'label': label, 'group': label, 'path': str(data / f'parts-{label}.tsv'),
+                'pair_with': 'WT' if label == 'KO' else ''} for label in ('WT', 'KO')]
+part_params = parameters('insulation_profile', flank=5000, reference_condition='WT')
+mixed_sites = data / 'parts.bed'
+mixed = job(root / 'parts-mixed', 'site_track_profile.py', {'tracks': part_tracks, 'sites': {'A': str(mixed_sites)}},
+            part_params)
+parts = pd.read_csv(mixed['tables']['parts'], sep='\t')
+bed = pd.read_csv(mixed_sites, sep='\t', header=None)
+for chrom, part, n_effective, change in (('chr1', 'autosomes', 2, -1), ('chrX', 'chrX', 1, 1)):
+    bed_path = root / f'{chrom}.bed'
+    bed[bed[0].eq(chrom)].to_csv(bed_path, sep='\t', index=False, header=False)
+    single = job(root / f'parts-{chrom}', 'site_track_profile.py',
+                 {'tracks': part_tracks, 'sites': {'A': str(bed_path)}}, part_params)
+    assert 'parts' not in single['tables']
+    sample_rows = parts[parts.part.eq(part) & parts.row_type.eq('sample')]
+    change_rows = parts[parts.part.eq(part) & parts.row_type.eq('contrast')]
+    assert sample_rows.n_sites_with_center.eq(n_effective).all()
+    assert change_rows.change.eq(change).all() and change_rows.n_pairs.eq(1).all()
+    for wanted, actual in ((pd.read_csv(single['tables']['summary'], sep='\t'), sample_rows),
+                           (pd.read_csv(single['tables']['contrast'], sep='\t'), change_rows)):
+        columns = wanted.columns.intersection(actual.columns)
+        pd.testing.assert_frame_equal(wanted[columns], actual[columns].reset_index(drop=True), check_dtype=False)
+
+print('site_track_profile parts: autosomes and X reproduce the corresponding single-part calls')

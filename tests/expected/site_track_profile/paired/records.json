@@ -41,10 +41,10 @@
   {
    "base": "change rows reading=vs_flanks",
    "basis": [
-    "",
-    ""
+    "perm_mean 0.586",
+    "perm_mean 0.589"
    ],
-   "differs_by": "background (none: the change at the sites themselves, or against the own flanks)",
+   "differs_by": "background (the track as supplied or the sites\u2019 own flanks)",
    "name": "change rows reading=center",
    "other_sign": [
     "job=job,condition=KO,pairing=registered pairs (pair_with),reference_condition=WT,set=A",

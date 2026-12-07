@@ -41,10 +41,10 @@
   {
    "base": "change rows reading=vs_flanks",
    "basis": [
-    "library pairs -0.2 to 0.5",
-    "library pairs 0.3 to 0.7"
+    "library pairs -0.2 to 0.5; perm_mean 0.586 (library pairs -0.2 to 0.5)",
+    "library pairs 0.3 to 0.7; perm_mean 0.589 (library pairs 0.3 to 0.7)"
    ],
-   "differs_by": "background (none: the change at the sites themselves, or against the own flanks)",
+   "differs_by": "background (the track as supplied or the sites\u2019 own flanks)",
    "name": "change rows reading=center",
    "other_sign": [
     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A",

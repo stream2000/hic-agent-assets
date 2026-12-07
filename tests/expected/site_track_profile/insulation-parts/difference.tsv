@@ -1,0 +1,12 @@
+segment	position	offset_bp	set	condition	reference_condition	mean	n_samples	reference_mean	n_reference_samples	difference
+site	0	-5000	A	KO	WT	0	1	0	1	0
+site	1	-4000	A	KO	WT	0	1	0	1	0
+site	2	-3000	A	KO	WT	0	1	0	1	0
+site	3	-2000	A	KO	WT	0	1	0	1	0
+site	4	-1000	A	KO	WT	0	1	0	1	0
+site	5	0	A	KO	WT	-0.6666666667	1	-0.3333333333	1	-0.3333333333
+site	6	1000	A	KO	WT	0	1	0	1	0
+site	7	2000	A	KO	WT	0	1	0	1	0
+site	8	3000	A	KO	WT	0	1	0	1	0
+site	9	4000	A	KO	WT	0	1	0	1	0
+site	10	5000	A	KO	WT	0	1	0	1	0
