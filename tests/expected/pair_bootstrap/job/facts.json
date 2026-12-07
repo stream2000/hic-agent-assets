@@ -33,9 +33,7 @@
  "chroms_left_out": [],
  "counts": "raw counts summed over every pixel of that layer (no balancing; the sums do not depend on the resolution)",
  "expected": "quasi_independence",
- "on_these_data": [
-  "the product expected T_i T_j / 2N sums to 79.6% of this map's trans contacts (short by the sum of the squared shares of each chromosome's trans contacts, in every genome), so each product O/E sits about 25.6% above the quasi-independence one (median O/E 1.24 against 1); the quasi-independence expected matches every chromosome's trans total, so the main line reads which pairs lie above and below 1; the product line is for comparison with figures made with it"
- ],
+ "on_these_data": [],
  "read": "<root>/data/pair_bootstrap/map.cool (1000000 bp)",
- "seconds": 1.0
+ "seconds": 0.57
 }

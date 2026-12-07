@@ -1862,6 +1862,12 @@
   inputs: {map: '@data/pair_bootstrap/map.cool'}
   reference: references/check_pair_bootstrap.py
 
+- id: pair_bootstrap/scale_sensitive
+  measure: chromosome_pair_enrichment
+  params: {chroms: all, B: 20, bootstrap_block_bp: 4000000, bootstrap_draws: 200}
+  inputs: {map: '@data/pair_bootstrap/sensitive.cool'}
+  reference: references/check_pair_bootstrap.py
+
 # region_pairs: references/check_region_pairs.py
 - id: region_pairs/job
   measure: region_pair_contacts
@@ -2998,3 +3004,9 @@
     peaks: {CTCF: '@data/anchor_motif_orientation/CTCF.bed'}
     genome: '@data/anchor_motif_orientation/genome.fa'
   reference: references/check_anchor_motif_orientation.py
+
+- id: cis_trans_probability/shares_and_territory
+  measure: cis_trans_probability
+  params: {resolution: 10000, cis_distance_bin_width: 10000, cis_chroms: [chr1, chr2, chr3], min_band_contacts: 1}
+  inputs: {map: '@data/cis_trans_probability/map.cool'}
+  reference: references/check_cis_trans_probability.py
