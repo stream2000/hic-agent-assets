@@ -4,6 +4,27 @@
   {
    "base": "",
    "basis": [
+    "library pairs -0.2 to 0.5; perm_mean 0.586 (library pairs -0.2 to 0.5)",
+    "library pairs 0.3 to 0.7; perm_mean 0.589 (library pairs 0.3 to 0.7)"
+   ],
+   "differs_by": "",
+   "name": "change rows reading=center",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition=KO,reference_condition=WT,set=A",
+     0.15000000000000013
+    ],
+    [
+     "job=job,condition=KO,reference_condition=WT,set=B",
+     0.5000000000000001
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
     "library pairs -0.6 to -0.3",
     "library pairs -0.2 to 5.55e-17"
    ],
@@ -13,11 +34,11 @@
    "role": "main",
    "rows": [
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A",
+     "job=job,condition=KO,reference_condition=WT,set=A",
      -0.4500000000000002
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=B",
+     "job=job,condition=KO,reference_condition=WT,set=B",
      -0.10000000000000003
     ]
    ]
@@ -33,32 +54,8 @@
    "role": "main",
    "rows": [
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reading=vs B,reference_condition=WT,set=A",
+     "job=job,condition=KO,reading=vs B,reference_condition=WT,set=A",
      -0.35
-    ]
-   ]
-  },
-  {
-   "base": "change rows reading=vs_flanks",
-   "basis": [
-    "library pairs -0.2 to 0.5; perm_mean 0.586 (library pairs -0.2 to 0.5)",
-    "library pairs 0.3 to 0.7; perm_mean 0.589 (library pairs 0.3 to 0.7)"
-   ],
-   "differs_by": "background (the track as supplied or the sites\u2019 own flanks)",
-   "name": "change rows reading=center",
-   "other_sign": [
-    "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A",
-    "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=B"
-   ],
-   "role": "beside",
-   "rows": [
-    [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A",
-     0.15000000000000013
-    ],
-    [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=B",
-     0.5000000000000001
     ]
    ]
   },
@@ -68,17 +65,17 @@
     "",
     ""
    ],
-   "differs_by": "background (the genome, read on the same sites shifted along each chromosome, or the own flanks)",
+   "differs_by": "background (nearby flanks or positions shifted along each chromosome)",
    "name": "change rows reading=vs_permuted",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A",
+     "job=job,condition=KO,reference_condition=WT,set=A",
      -0.4359999999999996
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=B",
+     "job=job,condition=KO,reference_condition=WT,set=B",
      -0.08924999999999983
     ]
    ]
@@ -131,27 +128,27 @@
    "role": "across",
    "rows": [
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A",
+     "job=job,condition=KO,reference_condition=WT,set=A",
      -0.4500000000000002
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A",
+     "job=job,condition=KO,reference_condition=WT,set=A",
      -0.4500000000000002
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A",
+     "job=job,condition=KO,reference_condition=WT,set=A",
      -0.4500000000000002
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=B",
+     "job=job,condition=KO,reference_condition=WT,set=B",
      -0.10000000000000003
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=B",
+     "job=job,condition=KO,reference_condition=WT,set=B",
      -0.10000000000000003
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=B",
+     "job=job,condition=KO,reference_condition=WT,set=B",
      -0.10000000000000003
     ]
    ]

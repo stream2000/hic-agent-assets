@@ -8,16 +8,37 @@
     "library pairs 0.5 to 0.5"
    ],
    "differs_by": "",
+   "name": "change rows reading=center",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition=KO,reference_condition=WT,set=A_centre",
+     0.0
+    ],
+    [
+     "job=job,condition=KO,reference_condition=WT,set=A_edge",
+     0.5
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "library pairs 0 to 0",
+    "library pairs 0.5 to 0.5"
+   ],
+   "differs_by": "",
    "name": "change rows reading=vs_flanks",
    "other_sign": [],
    "role": "main",
    "rows": [
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_centre",
+     "job=job,condition=KO,reference_condition=WT,set=A_centre",
      0.0
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_edge",
+     "job=job,condition=KO,reference_condition=WT,set=A_edge",
      0.5
     ]
    ]
@@ -33,28 +54,7 @@
    "role": "main",
    "rows": [
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reading=vs A_centre,reference_condition=WT,set=A_edge",
-     0.5
-    ]
-   ]
-  },
-  {
-   "base": "change rows reading=vs_flanks",
-   "basis": [
-    "library pairs 0 to 0",
-    "library pairs 0.5 to 0.5"
-   ],
-   "differs_by": "background (the track as supplied or the sites\u2019 own flanks)",
-   "name": "change rows reading=center",
-   "other_sign": [],
-   "role": "beside",
-   "rows": [
-    [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_centre",
-     0.0
-    ],
-    [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_edge",
+     "job=job,condition=KO,reading=vs A_centre,reference_condition=WT,set=A_edge",
      0.5
     ]
    ]
@@ -62,7 +62,7 @@
   {
    "base": "change rows reading=vs_flanks",
    "basis": [],
-   "differs_by": "background (the genome, read on the same sites shifted along each chromosome, or the own flanks)",
+   "differs_by": "background (nearby flanks or positions shifted along each chromosome)",
    "name": "change rows reading=vs_permuted",
    "other_sign": [],
    "role": "beside",
@@ -80,11 +80,11 @@
    "role": "beside",
    "rows": [
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_centre",
+     "job=job,condition=KO,reference_condition=WT,set=A_centre",
      0.0
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_edge",
+     "job=job,condition=KO,reference_condition=WT,set=A_edge",
      0.5
     ]
    ]
@@ -101,11 +101,11 @@
    "role": "beside",
    "rows": [
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_centre",
+     "job=job,condition=KO,reference_condition=WT,set=A_centre",
      0.0
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_edge",
+     "job=job,condition=KO,reference_condition=WT,set=A_edge",
      0.5
     ]
    ]
@@ -139,19 +139,19 @@
    "role": "across",
    "rows": [
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_centre",
+     "job=job,condition=KO,reference_condition=WT,set=A_centre",
      0.0
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_centre",
+     "job=job,condition=KO,reference_condition=WT,set=A_centre",
      0.0
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_edge",
+     "job=job,condition=KO,reference_condition=WT,set=A_edge",
      0.5
     ],
     [
-     "job=job,condition=KO,pairing=every KO x WT library (2 x 2),reference_condition=WT,set=A_edge",
+     "job=job,condition=KO,reference_condition=WT,set=A_edge",
      0.5
     ]
    ]

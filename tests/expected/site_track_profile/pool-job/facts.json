@@ -12,7 +12,7 @@
  },
  "permutation": "circular shift of every site set along each chromosome (bp, wrapping)",
  "permutations": 200,
- "seconds": 0.61,
+ "seconds": 0.74,
  "seed": 1,
  "sets": [
   "R"
