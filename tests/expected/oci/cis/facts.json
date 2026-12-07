@@ -14,7 +14,7 @@
  "n_kept": 85,
  "n_removed_empty": 0,
  "n_removed_over_cap": 0,
- "seconds": 0.06,
+ "seconds": 0.04,
  "smoothing_bp": 20000,
  "trans_partners": "every other chromosome of the map"
 }
