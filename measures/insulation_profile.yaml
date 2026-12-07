@@ -18,7 +18,7 @@ read_first:
 readings:
   main: {column: center, table: summary, answers: 'mean insulation score at the positions (offset 0), on the positions finite in every sample: lower = deeper dip; compare it over samples, one set at a time; it does not move with flank'}
   beside:
-    - {column: center, table: parts, where: {part: autosomes}, basis: [n_sites_with_center], differs_by: 'chromosome part (all supplied positions or autosomes)', answers: 'mean insulation score at the autosomal positions finite in every sample. The remaining chromosome parts and their site counts are in parts.tsv'}
+    - {column: center, table: parts, where: {part: autosomes, row_type: sample}, basis: [n_sites_with_center], differs_by: 'chromosome part (all supplied positions or autosomes)', answers: 'mean insulation score at the autosomal positions finite in every sample. The remaining chromosome parts and their site counts are in parts.tsv'}
     - {column: center_own, table: summary, answers: 'the same on each sample''s own finite positions (deepTools plotProfile): a sample is not cut to the others'' positions, so samples of different depth can be read on different positions'}
     - {column: center_minus_flank, table: summary, basis: [flank_bp], answers: 'another question: the dip against the two ends of the profile, the mean of the scores at -flank and +flank (it follows flank); a description, not a test'}
     - {column: center_minus_flank, table: homologs, basis: [n_sites_with_center], answers: 'the centre minus flank reading on each homolog, within each sample and set'}
