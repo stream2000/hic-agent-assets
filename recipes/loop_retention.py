@@ -20,8 +20,9 @@ The set read against itself: when the fixed set is one sample's own calls (the s
 empty (it retains every loop by construction), and every row of another condition carries the same shares read on the
 other samples of the set's condition (*_same_condition: their mean, with the lowest and highest as _low/_high): the
 re-call where nothing changed, the floor a share across conditions is read against. Where the set's condition has no
-other sample (calls pooled per condition, or one map), or the calls carry no condition (a {name: path} dict), the
-floor is empty and *_same_condition_why_empty says why."""
+other sample (calls pooled per condition, or one map), or the set's calls carry no condition (a {name: path} entry
+that is no registered sample; a registered sample's name gives its condition, job field input_groups), the floor is
+empty and *_same_condition_why_empty says why."""
 import numpy as np
 import pandas as pd
 
@@ -39,10 +40,11 @@ def classes_of(lengths, edges, k):
 FLOORED = ('frac_retained', 'frac_new')     # the shares read against the set's condition among themselves
 
 
-def same_condition(rows, sets, fixed, named):
+def same_condition(rows, sets, fixed, unnamed):
     """The set read against itself: the sample whose own calls are the fixed set (the same loops), its row emptied, and
     on each row of another condition the floor of FLOORED: the same share on the other samples of the set's condition
-    (mean, lowest, highest), or why there is none. Returns the source sample's label, or None."""
+    (mean, lowest, highest), or why there is none. `unnamed`: the labels whose condition the calls do not give (a
+    {name: path} entry that is no registered sample). Returns the source sample's label, or None."""
     key = lambda f: set(map(tuple, f[BEDPE].astype(str).to_numpy()))
     want = key(fixed)
     source = next(((label, group) for label, group, calls in sets
@@ -50,9 +52,10 @@ def same_condition(rows, sets, fixed, named):
     if source is None:
         return None
     label, group = source
+    named = label in unnamed
     peers = [r for r in rows if r['condition'] == group and r['sample'] != label] if not named else []
-    why = ('{name: path} names no condition; calls= given as the loop_calls result (each sample with its condition) '
-           'gives it' if named else
+    why = (f'{label} names no registered sample, so its condition is not known; calls= keyed by sample names, or the '
+           'loop_calls result, gives it' if named else
            f'{label} is the only {group} call set (calls pooled per condition, or one map: pool= merges the libraries '
            'whose calls set against each other give this floor; loop_calls without pool calls each library)')
     for r in rows:
@@ -82,7 +85,8 @@ def main():
     fixed = fixed.loc[fixed.chrom1.eq(fixed.chrom2), BEDPE].drop_duplicates().reset_index(drop=True)
     if not len(fixed):
         raise ValueError('the fixed loop set has no intrachromosomal loop')
-    sets = [(label, group, read_calls(path)) for label, group, path in loop_inputs(job['inputs']['calls'])]
+    groups = (job.get('input_groups') or {}).get('calls') or {}
+    sets = [(label, group, read_calls(path)) for label, group, path in loop_inputs(job['inputs']['calls'], groups)]
     widths = sorted({int(w) for f in [fixed] + [f for _, _, f in sets]
                      for w in pd.concat([f.end1 - f.start1, f.end2 - f.start2]).unique()})
     tol = match_options(p.get('match_tolerance_bp'))
@@ -112,7 +116,9 @@ def main():
                                   n_new=int(new[in_calls].sum()),
                                   frac_new=float(new[in_calls].mean()) if in_calls.any() else np.nan))
         status.append(fixed.assign(sample=label, condition=group, retained=kept))
-    source = same_condition(rows, sets, fixed, isinstance(job['inputs']['calls'], dict))
+    spec = job['inputs']['calls']
+    unnamed = set(spec) - set(groups) if isinstance(spec, dict) else set()
+    source = same_condition(rows, sets, fixed, unnamed)
     pd.DataFrame(rows).to_csv(out / 'summary.tsv', sep='\t', index=False)
     pd.DataFrame(by_length).to_csv(out / 'by_length.tsv', sep='\t', index=False)
     st = pd.concat(status, ignore_index=True)
