@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from _chroms import (AUTOSOME_LIMIT, COMPACT_PHASE_NAME, PHASE_SUFFIX, ROMAN_NUMERALS, _bare, _roman,  # noqa: F401
+                     homolog_groups, set_contig_base,
                      _unphased, autosome_names, chromosome_parts, is_autosome, part_of, scope_names, split_parts)
 
 HICTK = '/opt/micromamba/envs/hictk/bin/hictk'
@@ -37,6 +38,8 @@ def read_job():
     os.environ.setdefault('MPLCONFIGDIR', str(Path(job.get('tmp', out)) / 'mpl'))
     global _NUCLEAR
     _NUCLEAR = job.get('nuclear_chromosomes')
+    set_contig_base(job.get('contig_base'))
+    _SCOPE_NOTES.clear()
     _RESPELLED.clear()
     respell_maps(job)
     return job, out
@@ -488,11 +491,12 @@ def balanced_total(clr, chroms, weight, scope, *, ignore_diags=None, bad=None):
     return total
 
 
-def raw_cis_trans(clr, chroms, *, by_bin=False):
+def raw_cis_trans(clr, chroms, *, by_bin=False, separate_homologs=False):
     """Stored cis and trans contacts in scope, each upper-triangle pixel counted once.
 
     With by_bin, return cis, trans and long cis endpoint counts per bin instead. Each pixel supplies two
     endpoints, including two on the same bin for the diagonal. Square storage uses the upper triangle.
+    With separate_homologs, append the between-homolog counts and exclude them from trans.
     """
     if clr.storage_mode != 'symmetric-upper' and not by_bin:
         raise ValueError('raw cis and trans totals need a symmetric-upper contact matrix')
@@ -501,36 +505,50 @@ def raw_cis_trans(clr, chroms, *, by_bin=False):
         starts = clr.bins()['start'][:].to_numpy(np.int64)
     bins = clr.bins()['chrom'][:].cat.codes.to_numpy()
     keep = np.isin(clr.chromnames, chroms)
-    cis = trans = 0
+    cis = trans = homolog = 0
+    if separate_homologs:
+        base = np.arange(len(clr.chromnames))
+        index = {name: i for i, name in enumerate(clr.chromnames)}
+        for members in homolog_groups(clr.chromnames).values():
+            base[[index[c] for c in members]] = index[members[0]]
     with clr.open('r') as handle:
         pixels = handle['pixels']
         dtype = pixels['count'].dtype
         sum_dtype = np.float64 if np.issubdtype(dtype, np.floating) else np.int64
         if by_bin:
             cis, trans, long_cis = np.zeros((3, len(bins)), dtype=sum_dtype)
+            if separate_homologs:
+                homolog = np.zeros_like(cis)
         for start in range(0, len(pixels['count']), TOTAL_ROWS):
             rows = slice(start, start + TOTAL_ROWS)
             first, second = pixels['bin1_id'][rows], pixels['bin2_id'][rows]
             left, right = bins[first], bins[second]
             in_scope = keep[left] & keep[right]
             same = left == right
+            between = (~same) & (base[left] == base[right]) if separate_homologs else False
+            other = ~(same | between)
             count = pixels['count'][rows]
             if by_bin:
                 if clr.storage_mode == 'square':
                     in_scope &= first <= second
                 long = same & (starts[second] - starts[first] >= LONG_RANGE_BP)
-                for total, selected in ((cis, same), (trans, ~same), (long_cis, long)):
+                counts = [(cis, same), (trans, other), (long_cis, long)]
+                if separate_homologs:
+                    counts.append((homolog, between))
+                for total, selected in counts:
                     use = in_scope & selected
                     values = count[use]
                     np.add.at(total, first[use], values)
                     np.add.at(total, second[use], values)
             else:
                 cis += count[in_scope & same].sum(dtype=sum_dtype)
-                trans += count[in_scope & ~same].sum(dtype=sum_dtype)
+                trans += count[in_scope & other].sum(dtype=sum_dtype)
+                if separate_homologs:
+                    homolog += count[in_scope & between].sum(dtype=sum_dtype)
     if by_bin:
-        return cis, trans, long_cis
+        return (cis, trans, long_cis, homolog) if separate_homologs else (cis, trans, long_cis)
     kind = float if sum_dtype is np.float64 else int
-    return kind(cis), kind(trans)
+    return (kind(cis), kind(trans), kind(homolog)) if separate_homologs else (kind(cis), kind(trans))
 
 
 def weight_ignore_diags(clr, weight='weight', fallback=2):

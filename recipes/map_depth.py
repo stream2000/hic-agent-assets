@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 from cooltools.api.coverage import coverage
 
-from _hic import Timer, raw_cis_trans, read_job, select_chroms, write_result
+from _hic import Timer, homolog_groups, raw_cis_trans, read_job, select_chroms, write_result
 from _maps import cis_contacts, count_dtype
 
 MITO = {'chrm', 'm', 'mt', 'chrmt'}
@@ -106,7 +106,19 @@ def main():
            'finest_examined_bp': min(examined) if examined else float('nan'), 'map_resolution_note': how}
     row['trans_share_nuclear'] = np.nan
     if clr.storage_mode == 'symmetric-upper':
-        nuclear_cis, nuclear_trans = raw_cis_trans(clr, select_chroms(clr, 'all_nuclear'))
+        nuclear = select_chroms(clr, 'all_nuclear')
+        groups = [members for members in homolog_groups(clr.chromnames).values() if len(members) > 1]
+        if groups:
+            all_cis, all_trans, homolog = raw_cis_trans(clr, clr.chromnames, separate_homologs=True)
+            row['trans_contacts'] -= homolog
+            row['homolog_contacts'] = homolog
+            row['homolog_contigs'] = ' / '.join(' and '.join(members) for members in groups)
+            if nuclear == clr.chromnames:
+                nuclear_cis, nuclear_trans = all_cis, all_trans
+            else:
+                nuclear_cis, nuclear_trans, _ = raw_cis_trans(clr, nuclear, separate_homologs=True)
+        else:
+            nuclear_cis, nuclear_trans = raw_cis_trans(clr, nuclear)
         nuclear_total = nuclear_cis + nuclear_trans
         if nuclear_total > 0:
             row['trans_share_nuclear'] = format(nuclear_trans / nuclear_total, '.17g')
