@@ -347,7 +347,7 @@ for row in raw.itertuples():
 
 # A real candidate inside the range can have no prominence/scatter ratio.
 derivative = pd.DataFrame({'distance_bp': [100000, 200000, 300000], 'slope': [-1.5, -1.0, -1.5]})
-zero_scatter = D.local_maxima(derivative, 100000, 300000)
+zero_scatter = D.local_maxima(derivative, 100000, 300000, D.NOISE_WINDOW)
 assert len(zero_scatter) == 1 and zero_scatter.iloc[0].noise == 0
 below = curve.below_maximum(zero_scatter, derivative)
 assert np.isnan(below['deriv_max_below_1mb_bp'])
