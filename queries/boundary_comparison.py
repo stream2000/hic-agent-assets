@@ -524,6 +524,7 @@ def _cons_line(r, suffix=''):
             out[f'floor{k}_{side}'] = g(f'same_{s}_lost_share{k}')
         out[f'matched_lost_{side}'] = g(f'matched_{s}_lost_in_{t}_share')
         out[f'miss_own_{side}'] = g(f'replicate_miss_{s}_own')
+        out[f'miss_in_{side}'] = g(f'replicate_miss_{s}_in_{t}')
         out[f'held_{side}'] = g(f'only_{s}_lost_in_{t}_held_out')
     for k in ('matched_A_minus_only_A', 'matched_A_minus_only_B', 'only_A_minus_only_B'):
         out[k] = (g(k + '_block_low'), g(k + '_block_high'))
@@ -630,13 +631,19 @@ def _share_basis(r, ref, cond, suffix='', name='only_A_share', what='specific'):
 
 
 def _recall_floor(x, ref, cond):
-    """The shared count read where nothing changed: two maps of one condition, the share of the other replicates'
-    consensus a held-out replicate does not call within the tolerance (the recipe's replicate_miss_*_own, matched by
-    the same rule as shared, a domain caller's gap regions included); '' where neither condition has two maps."""
-    m = [f'{own} {_pct(x.get("miss_own_" + side))}' for side, own in (('ref', ref), ('cond', cond))
-         if x.get('miss_own_' + side) is not None]
-    return ('where nothing changed (two maps of one condition), the share of the other replicates\' consensus '
-            'boundaries a replicate does not call: ' + ', '.join(m)) if m else ''
+    """The specific counts per replicate against the same where nothing changed, one sentence for the value column:
+    the share of one condition's consensus a replicate of the other does not call within the tolerance (the recipe's
+    replicate_miss_*_in_*) vs the share of the other replicates' consensus a replicate of the same condition does not
+    call (replicate_miss_*_own, the same rule; a domain caller's gap regions included); '' where neither condition has
+    two maps."""
+    m = []
+    for side, own, other in (('ref', ref, cond), ('cond', cond, ref)):
+        floor, across = x.get('miss_own_' + side), x.get('miss_in_' + side)
+        if floor is None:
+            continue
+        m.append((f'{other} replicates do not call {_pct(across)} of {own}\'s consensus' if across is not None
+                  else f'{own}\'s consensus') + f' vs {own} among themselves {_pct(floor)}')
+    return 'per replicate: ' + '; '.join(m) if m else ''
 
 
 def _lost_value(x, ref, cond, cuts):
@@ -644,27 +651,30 @@ def _lost_value(x, ref, cond, cuts):
     to it (with the not readable apart)."""
     low, high = cuts
     def side(own, other, k):
+        n = sum(x[f'{c}_{k}'] or 0 for c in ('lost', 'weakened', 'kept'))
+        share = f', {_pct(x["lost_" + k] / n)} of the readable' if n else ''
+        floor = (f' vs {own} among themselves {_pct(x["floor_" + k])}' if share and x.get('floor_' + k) is not None
+                 else '')
         return (f'of {_fmt(x["only_" + k])} {own}-only, {other}\'s dip there under {low} of {own}\'s at '
-                f'{_fmt(x["lost_" + k])}, {low} to {high} at {_fmt(x["weakened_" + k])}, at least {high} at '
-                f'{_fmt(x["kept_" + k])}' + (f' ({_fmt(x["unreadable_" + k])} not readable)'
-                                              if x['unreadable_' + k] else ''))
+                f'{_fmt(x["lost_" + k])}{share}{floor}, {low} to {high} at {_fmt(x["weakened_" + k])}, at least {high} '
+                f'at {_fmt(x["kept_" + k])}' + (f' ({_fmt(x["unreadable_" + k])} not readable)'
+                                                if x['unreadable_' + k] else ''))
     return f'{side(ref, cond, "ref")}; {side(cond, ref, "cond")}'
 
 
 def _lost_floor(x, ref, cond, low):
-    """The floor of the lost counts, then the readings beside it: two maps of one condition (one calls, the other does
-    not), the second's dip under the low cut of the first's, where nothing changed; the matched boundaries' share under
-    the low cut (positions both conditions called); one replicate's one-type calls read on the same condition's other
-    replicates (the cross-type split again, a sensitivity, not a floor)."""
+    """What the lost counts' floor is (its number is in the value, _lost_value), then the readings beside it: the
+    matched boundaries' share under the low cut (positions both conditions called); one replicate's one-type calls read
+    on the same condition's other replicates (the cross-type split again, a sensitivity, not a floor)."""
     floor = []
     for side, own in (('ref', ref), ('cond', cond)):
-        f, lo, hi = x.get('floor_' + side), x.get('floor_low_' + side), x.get('floor_high_' + side)
-        if f is not None:
-            floor.append(f'{own} {_pct(f)}' + (f' ({_pct(lo)} to {_pct(hi)} over its map pairs)'
-                                                if lo is not None and hi is not None and lo != hi else ''))
-    parts = [f'floor where nothing changed (two maps of one condition, one calls and the other does not; the second\'s '
-             f'dip under {low} of the first\'s): ' + '; '.join(floor)] if floor else [
-             'no floor: neither condition has two maps (a floor needs two maps of one condition)']
+        lo, hi = x.get('floor_low_' + side), x.get('floor_high_' + side)
+        if lo is not None and hi is not None and lo != hi:
+            floor.append(f'{own} {_pct(lo)} to {_pct(hi)} over its map pairs')
+    parts = [f'among themselves: two maps of one condition, one calls and the other does not, the second\'s dip under '
+             f'{low} of the first\'s' + (f' ({"; ".join(floor)})' if floor else '')] \
+        if any(x.get('floor_' + side) is not None for side in ('ref', 'cond')) else [
+            'no floor: neither condition has two maps (a floor needs two maps of one condition)']
     m = [f'{own} {_pct(x.get("matched_lost_" + side))}' for side, own in (('ref', ref), ('cond', cond))
          if x.get('matched_lost_' + side) is not None]
     if m:
@@ -950,8 +960,9 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
         ne = ', '.join(f'{c} {_fmt(main[k])}' for c, k in ((ref, 'ne_ref'), (cond, 'ne_cond')) if main.get(k) is not None)
         ne = f'; not evaluable in the other: {ne}' if main.get('ne_ref') or main.get('ne_cond') else ''
         basis, said = _share_basis(ins, ref, cond, suffix)
-        k_main = add(sec, f'shared and specific, insulation{tag}', _counts_value(main, ref, cond),
-                     '; '.join(t for t in (basis + ne, _recall_floor(main, ref, cond)) if t),
+        k_main = add(sec, f'shared and specific, insulation{tag}',
+                     '; '.join(t for t in (_counts_value(main, ref, cond), _recall_floor(main, ref, cond)) if t),
+                     basis + ne,
                      key='sharing:insulation', conclusion=said, table='pairs.tsv of boundary_consensus_retention')
         k_lost = None
         if main.get('lost_ref') is not None:
@@ -968,7 +979,9 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
         if eq_on:
             full = _cons_line(ins)
             basis, said = _share_basis(ins, ref, cond)
-            k_full = add(sec, 'shared and specific, insulation, full depth', _counts_value(full, ref, cond), basis,
+            k_full = add(sec, 'shared and specific, insulation, full depth',
+                         '; '.join(t for t in (_counts_value(full, ref, cond), _recall_floor(full, ref, cond)) if t),
+                         basis,
                          key='sharing:insulation full', conclusion=said)
             F.append(hicpage.fork('which condition has more specific boundaries, by depth', [k_main, k_full],
                                   choose_by='calls grow with depth: the equal-depth counts are the ones free of it'))
@@ -992,8 +1005,9 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
             few = [f'{own} {_pct(x[k] / main[k])}' for own, k in ((ref, 'n_ref'), (cond, 'n_cond'))
                    if x.get(k) is not None and main.get(k)]
             few = f'{name} consensus boundaries over the insulation ones: ' + ', '.join(few) if few else ''
-            by_caller.append(add(sec, f'shared and specific, {name}{tag}', _counts_value(x, ref, cond),
-                                 '; '.join(t for t in (basis, _recall_floor(x, ref, cond), few) if t),
+            by_caller.append(add(sec, f'shared and specific, {name}{tag}',
+                                 '; '.join(t for t in (_counts_value(x, ref, cond), _recall_floor(x, ref, cond)) if t),
+                                 '; '.join(t for t in (basis, few) if t),
                                  key=f'sharing:{caller}', conclusion=said))
             per_part = _sharing_parts(results, ref, cond, eq_on, x, caller)
             if per_part:
@@ -1105,10 +1119,13 @@ def _still_called(ins, ref, cond, suffix):
     g = lambda k: _f(ins.get(k + suffix, ins.get(k)))
     up, low, per = (g(f'share_{x}_lacking_consensus_in_{y}'), g(f'share_{x}_lacking_any_call_in_{y}'),
                     g(f'share_{x}_lacking_in_{y}_per_replicate'))
+    across, own = g(f'replicate_miss_{x}_in_{y}'), g(f'replicate_miss_{x}_own')
     if up is None:
         return ''
     return (f'lacks {_pct(up)} with no {cond} consensus nearby (upper bound), {_pct(low)} with no {cond} call (lower '
-            f'bound)' + (f', {_pct(per)} per replicate beyond calling noise' if per is not None else '')
+            f'bound)' + (f'; per replicate {_pct(across)} vs {ref} among themselves {_pct(own)}, {_pct(per)} beyond '
+                         'that calling noise' if per is not None and across is not None and own is not None else
+                         f', {_pct(per)} per replicate beyond calling noise' if per is not None else '')
             + f' (of {_fmt(g(f"evaluable_{x}_in_{y}"))} {cond} can evaluate)')
 
 
@@ -1354,19 +1371,20 @@ def _recovery_rows(depth, cond, ref, cuts):
             lo, hi = f('share_not_recovered_block_low'), f('share_not_recovered_block_high')
             what = (f'{cond}\'s gain from {r.get("baseline")} as a share of {ref}\'s' if r.get('rule') == 'gain'
                     else f'{cond}\'s dip as a share of {ref}\'s')
+            floor = f('share_not_recovered_reference_replicate') if role == 'main' else None
             value = (f'under {low} {_pct(f("share_not_recovered"))}' + (f' [{_pct(lo)}-{_pct(hi)}]' if lo is not None
                                                                          and hi is not None else '')
+                     + (f' vs {ref} among themselves {_pct(floor)}' if floor is not None else '')
                      + f', {low} to {high} {_pct(f("share_partly_recovered"))}, at least {high} {_pct(f("share_recovered"))}')
             if role == 'main':
-                floor = f('share_not_recovered_reference_replicate')
                 if floor is None:
                     said = f'no floor: {ref} has one sample (the floor reads one {ref} sample against another)'
                 elif r.get('reference_floor_on') == 'selecting':
-                    said = (f'floor: one {ref} sample against the other, at the other\'s calls, under {low}: '
-                            f'{_pct(floor)} ({ref} has two samples, so the calling one is the denominator: its dip at '
-                            'its own calls runs deep by selection, the ratio low, and this floor leans high)')
+                    said = (f'among themselves: one {ref} sample against the other, at the other\'s calls ({ref} has '
+                            'two samples, so the calling one is the denominator: its dip at its own calls runs deep by '
+                            'selection, the ratio low, and this floor leans high)')
                 else:
-                    said = f'floor: one {ref} sample against its others under {low}: {_pct(floor)}'
+                    said = f'among themselves: one {ref} sample against its others'
                 out.append((f'{what}, per held-out boundary, both flanks rise{tail}', value,
                             '; '.join(x for x in (
                                 said, f'of {_fmt(round(f("n_positions")))} positions per calling {ref} sample'

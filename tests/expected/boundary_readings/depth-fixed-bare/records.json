@@ -44,9 +44,12 @@
    ]
   },
   {
+   "against": [
+    "vs A among themselves 0"
+   ],
    "base": "",
    "basis": [
-    "share_partly_recovered 0; share_recovered 1; share_not_recovered_reference_replicate 0; reference_floor_on: selecting"
+    "share_partly_recovered 0; share_recovered 1; reference_floor_on: selecting"
    ],
    "differs_by": "",
    "name": "share_not_recovered rows role=main",
@@ -60,9 +63,12 @@
    ]
   },
   {
+   "against": [
+    "vs A among themselves 0"
+   ],
    "base": "share_not_recovered rows role=main",
    "basis": [
-    "share_partly_recovered 0; share_recovered 1; share_not_recovered_reference_replicate 0; reference_floor_on: selecting"
+    "share_partly_recovered 0; share_recovered 1; reference_floor_on: selecting"
    ],
    "differs_by": "flank rule (both flanks rise, or one is enough)",
    "name": "share_not_recovered rows role=flank",

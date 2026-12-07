@@ -14,7 +14,14 @@ condition's calls is read both ways (a deeper map calls more, which lowers frac_
 frac_retained). By length: the fixed loops cut into length_classes
 equal-count classes by the quantiles of their length; the calls are put in the same
 classes by the same cut points. Outputs: summary.tsv (one row per sample), by_length.tsv, status.tsv (per fixed loop and
-sample: retained)."""
+sample: retained).
+
+The set read against itself: when the fixed set is one sample's own calls (the same loops), that sample's row is left
+empty (it retains every loop by construction), and every row of another condition carries the same shares read on the
+other samples of the set's condition (*_same_condition: their mean, with the lowest and highest as _low/_high): the
+re-call where nothing changed, the floor a share across conditions is read against. Where the set's condition has no
+other sample (calls pooled per condition, or one map), or the calls carry no condition (a {name: path} dict), the
+floor is empty and *_same_condition_why_empty says why."""
 import numpy as np
 import pandas as pd
 
@@ -27,6 +34,44 @@ def classes_of(lengths, edges, k):
     """Class 1..k of each length: equal-count classes at the fixed set's length quantiles, left-closed, the outer
     classes open."""
     return np.clip(np.searchsorted(edges[1:-1], lengths, side='right'), 0, k - 1) + 1
+
+
+FLOORED = ('frac_retained', 'frac_new')     # the shares read against the set's condition among themselves
+
+
+def same_condition(rows, sets, fixed, named):
+    """The set read against itself: the sample whose own calls are the fixed set (the same loops), its row emptied, and
+    on each row of another condition the floor of FLOORED: the same share on the other samples of the set's condition
+    (mean, lowest, highest), or why there is none. Returns the source sample's label, or None."""
+    key = lambda f: set(map(tuple, f[BEDPE].astype(str).to_numpy()))
+    want = key(fixed)
+    source = next(((label, group) for label, group, calls in sets
+                   if key(calls.loc[calls.chrom1.eq(calls.chrom2), BEDPE].drop_duplicates()) == want), None)
+    if source is None:
+        return None
+    label, group = source
+    peers = [r for r in rows if r['condition'] == group and r['sample'] != label] if not named else []
+    why = ('{name: path} names no condition; calls= given as the loop_calls result (each sample with its condition) '
+           'gives it' if named else
+           f'{label} is the only {group} call set (calls pooled per condition, or one map: pool= merges the libraries '
+           'whose calls set against each other give this floor; loop_calls without pool calls each library)')
+    for r in rows:
+        r['set_condition'] = group if not named else 'the set\'s condition'
+        if r['sample'] == label:
+            for c in ('frac_retained', 'frac_calls_in_fixed', 'frac_new'):
+                r[c] = np.nan
+            continue
+        if not named and r['condition'] == group:
+            continue
+        for c in FLOORED:
+            vals = [p[c] for p in peers if np.isfinite(p[c])]
+            if vals:
+                r[f'{c}_same_condition'] = float(np.mean(vals))
+                if len(vals) > 1:
+                    r[f'{c}_same_condition_low'], r[f'{c}_same_condition_high'] = float(min(vals)), float(max(vals))
+            else:
+                r[f'{c}_same_condition_why_empty'] = why
+    return label
 
 
 def main():
@@ -67,6 +112,7 @@ def main():
                                   n_new=int(new[in_calls].sum()),
                                   frac_new=float(new[in_calls].mean()) if in_calls.any() else np.nan))
         status.append(fixed.assign(sample=label, condition=group, retained=kept))
+    source = same_condition(rows, sets, fixed, isinstance(job['inputs']['calls'], dict))
     pd.DataFrame(rows).to_csv(out / 'summary.tsv', sep='\t', index=False)
     pd.DataFrame(by_length).to_csv(out / 'by_length.tsv', sep='\t', index=False)
     st = pd.concat(status, ignore_index=True)
@@ -78,6 +124,10 @@ def main():
     if tol is None:
         facts['choices'] = {'match_tolerance_bp': match_choice(widths, len(sets) + 1)}
     notes = []
+    if source is not None:
+        facts['set_from'] = source
+        notes.append(f'the fixed set is {source}\'s own calls: its row is left empty (it calls every loop of the set '
+                     'by construction)')
     for r in rows:
         if r['n_calls'] == 0:
             notes.append(f'{r["sample"]} has no calls: frac_retained 0, frac_new missing')

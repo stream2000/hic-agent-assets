@@ -12,7 +12,8 @@ References:
 - Juicer Tools 1.22.01 `compare -m 10000 0` (CompareLists, Feature2D.equals: all four ends within 10 kb) on the 5 kb
   against 5 kb cases: the sum rule is Juicer's there; and on every case against match_tolerance_bp=10000;
 - the loop_retention rows (loop_match/sum, loop_match/fixed): which fixed loops are retained and how many calls are in
-  the set."""
+  the set; loop_match/same_condition: the set one sample's own calls, its row empty and the floor of another
+  condition's row the share on the other samples of the set's condition."""
 import subprocess
 import sys
 from pathlib import Path
@@ -143,4 +144,22 @@ for name, over, want in (('sum', {}, want_sum), ('fixed', {'match_tolerance_bp':
         assert res['facts']['match']['tolerance_bp'] is None
     else:
         assert 'choices' not in res['facts'] and res['facts']['match']['tolerance_bp'] == 10_000
-print('loop matching ok:', len(want_sum), 'pairs by the sum of the anchor widths,', len(want_10), 'within 10 kb')
+
+# the set read against itself (loop_match/same_condition): the fixed set is A1's own calls, so A1's row is empty; A2,
+# A1's condition, gives the floor of B's row (its own share), as the mean over the other A samples
+groups = [{'label': 'A1', 'group': 'A', 'path': str(DATA / 'a.bedpe')},
+          {'label': 'A2', 'group': 'A', 'path': str(DATA / 'b.bedpe')},
+          {'label': 'B1', 'group': 'B', 'path': str(DATA / 'b.bedpe')}]
+res = job(root / 'same', 'loop_retention.py', {'calls': groups, 'loops': str(DATA / 'a.bedpe')},
+          parameters('loop_retention'))
+summary = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
+assert summary.frac_retained.isna()['A1'] and summary.frac_retained['A2'] == len(want_sum) / len(A), summary
+assert summary.frac_retained_same_condition['B1'] == summary.frac_retained['A2'], summary
+assert (summary.set_condition == 'A').all() and res['facts']['set_from'] == 'A1', (summary, res['facts'])
+# given as {name: path} the names carry no condition: the floor says how to get it
+res = job(root / 'named', 'loop_retention.py', {'calls': {'A1': str(DATA / 'a.bedpe'), 'B': str(DATA / 'b.bedpe')},
+                                                'loops': str(DATA / 'a.bedpe')}, parameters('loop_retention'))
+named = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
+assert 'names no condition' in named.frac_retained_same_condition_why_empty['B'], named
+print('loop matching ok:', len(want_sum), 'pairs by the sum of the anchor widths,', len(want_10), 'within 10 kb;',
+      'the set read against itself: its own row empty, the floor from its condition\'s other samples')

@@ -34,6 +34,25 @@
    ]
   },
   {
+   "against": [
+    "vs A among themselves 0.1"
+   ],
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "replicate_miss_A_in_B rows caller=insulation",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=B",
+     0.55
+    ]
+   ]
+  },
+  {
    "base": "only_A_minus_only_B rows caller=insulation",
    "basis": [
     "only_A_share 0.5"
