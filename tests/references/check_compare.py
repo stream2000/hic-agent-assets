@@ -331,26 +331,26 @@ with patch.object(api, 'run_job', in_current_image):
     assert close(o['trend']['p'], 2 / 90) and close(o['trend']['effect'], 1.0), o['trend']
     assert [x['step'] for x in o['steps']] == ['A to B', 'B to C'] and close(o['steps'][0]['effect'], 1.05), o['steps']
     assert close(o['steps'][1]['effect'], 3.1) and o['largest'] == {'step': 'B to C'}, o
-    # two batches holding the three stages once each: labels permuted inside each batch (3! x 3! = 36); RS1 holds two
-    # of its three pairs in order, RS2 all three: P(J >= 5) = (1 + 2 + 2) / 36; the later step the larger in both
+    # two batches holding the three stages once each: labels permuted inside each batch (3! x 3! = 36); S1 holds two
+    # of its three pairs in order, S2 all three: P(J >= 5) = (1 + 2 + 2) / 36; the later step the larger in both
     rounds = registry('rounds', {f'{c}_{b}': {'condition': c, 'biological_unit': b, 'batch': b, 'stage_order': k}
-                                 for k, c in enumerate(('ESC', 'DE', 'HB'), 1) for b in ('RS1', 'RS2')},
+                                 for k, c in enumerate(('P', 'Q', 'R'), 1) for b in ('S1', 'S2')},
                       series={'by': 'batch', 'time': 'stage_order'})
-    vals = {'ESC_RS1': 7.595, 'DE_RS1': 6.462, 'HB_RS1': 28.23, 'ESC_RS2': 5.099, 'DE_RS2': 8.492, 'HB_RS2': 24.63}
-    o = api.compare(vals, rounds, reference='ESC').order
+    vals = {'P_S1': 4.0, 'Q_S1': 3.0, 'R_S1': 20.0, 'P_S2': 2.0, 'Q_S2': 6.0, 'R_S2': 15.0}
+    o = api.compare(vals, rounds, reference='P').order
     assert o['strata_field'] == 'batch' and close(o['trend']['p_greater'], 5 / 36), o
     assert close(o['trend']['p_floor_one_sided'], 1 / 36), o['trend']
     first, second = o['steps']
-    assert close(first['by_stratum']['RS1'], 6.462 - 7.595) and close(first['by_stratum']['RS2'], 8.492 - 5.099), first
-    assert close(second['by_stratum']['RS1'], 28.23 - 6.462) and close(second['by_stratum']['RS2'], 24.63 - 8.492), second
+    assert close(first['by_stratum']['S1'], 3.0 - 4.0) and close(first['by_stratum']['S2'], 6.0 - 2.0), first
+    assert close(second['by_stratum']['S1'], 20.0 - 3.0) and close(second['by_stratum']['S2'], 15.0 - 6.0), second
     # the overall step is the mean over batches: the estimate of the contrast of the two stages
-    assert close(second['effect'], ((28.23 - 6.462) + (24.63 - 8.492)) / 2), second
+    assert close(second['effect'], ((20.0 - 3.0) + (15.0 - 6.0)) / 2), second
     # on the log scale too (the mean of the batches' log2 ratios, not the log2 ratio of the pooled means)
-    lg = api.compare(vals, rounds, reference='ESC', effect_kind='log2_ratio').order['steps']
-    assert abs(lg[0]['effect'] - (np.log2(6.462 / 7.595) + np.log2(8.492 / 5.099)) / 2) < 1e-6, lg
-    assert {k: o['largest'][k] for k in ('step', 'strata', 'of')} == {'step': 'DE to HB', 'strata': 2, 'of': 2}, o
+    lg = api.compare(vals, rounds, reference='P', effect_kind='log2_ratio').order['steps']
+    assert abs(lg[0]['effect'] - (np.log2(3.0 / 4.0) + np.log2(6.0 / 2.0)) / 2) < 1e-6, lg
+    assert {k: o['largest'][k] for k in ('step', 'strata', 'of')} == {'step': 'Q to R', 'strata': 2, 'of': 2}, o
     # two conditions compared: no order
-    assert api.compare({k: vals[k] for k in vals if not k.startswith('HB')}, rounds, reference='ESC').order is None
+    assert api.compare({k: vals[k] for k in vals if not k.startswith('R')}, rounds, reference='P').order is None
 
 # from draws: Monte Carlo, the floors those of the draws
 r = st.rank_sum_samples([1, 2, 3, 4], [5, 6, 7, 8], exact_limit=10, B=99)

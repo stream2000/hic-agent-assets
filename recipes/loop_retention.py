@@ -16,13 +16,18 @@ equal-count classes by the quantiles of their length; the calls are put in the s
 classes by the same cut points. Outputs: summary.tsv (one row per sample), by_length.tsv, status.tsv (per fixed loop and
 sample: retained).
 
-The set read against itself: when the fixed set is one sample's own calls (the same loops), that sample's row is left
-empty (it retains every loop by construction), and every row of another condition carries the same shares read on the
-other samples of the set's condition (*_same_condition: their mean, with the lowest and highest as _low/_high): the
-re-call where nothing changed, the floor a share across conditions is read against. Where the set's condition has no
-other sample (calls pooled per condition, or one map), or the set's calls carry no condition (a {name: path} entry
-that is no registered sample; a registered sample's name gives its condition, job field input_groups), the floor is
-empty and *_same_condition_why_empty says why."""
+The set read against itself: when the fixed set is one sample's calls, every row of another condition carries the
+same shares read on the other samples of the set's condition (*_same_condition: their mean, with the lowest and
+highest as _low/_high): the re-call where nothing changed, the floor a share across conditions is read against. The
+set's sample is the one its table came from (job field sources: a table of a loop_calls job names that job's label),
+else the one sample whose calls are the same loops (none when several are). Its own row is left empty where it reads
+that very table (it retains every loop by construction); where its calls were made again (an equal-depth draw of the
+same map) its row stays, the same map drawn and called again. Where the set's condition has no other sample (calls
+pooled per condition, or one map), or the set's calls carry no condition (a {name: path} entry that is no registered
+sample; a registered sample's name gives its condition, job field input_groups), the floor is empty and
+*_same_condition_why_empty says why."""
+import os
+
 import numpy as np
 import pandas as pd
 
@@ -40,18 +45,35 @@ def classes_of(lengths, edges, k):
 FLOORED = ('frac_retained', 'frac_new')     # the shares read against the set's condition among themselves
 
 
-def same_condition(rows, sets, fixed, unnamed):
-    """The set read against itself: the sample whose own calls are the fixed set (the same loops), its row emptied, and
-    on each row of another condition the floor of FLOORED: the same share on the other samples of the set's condition
-    (mean, lowest, highest), or why there is none. `unnamed`: the labels whose condition the calls do not give (a
-    {name: path} entry that is no registered sample). Returns the source sample's label, or None."""
+def same_file(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return a == b
+
+
+def set_source(job, sets, fixed):
+    """(label, its own table) of the sample whose calls the fixed set is: the label its table names (sources), else
+    the one set whose loops are the set's (several alike: none, which one selected them is not known); None."""
+    named = ((job.get('sources') or {}).get('loops') or {}).get('label')
+    paths = {label: str(path) for label, _, path in loop_inputs(job, 'calls')}
+    if named in paths:
+        return named, same_file(paths[named], str(job['inputs']['loops']))
     key = lambda f: set(map(tuple, f[BEDPE].astype(str).to_numpy()))
     want = key(fixed)
-    source = next(((label, group) for label, group, calls in sets
-                   if key(calls.loc[calls.chrom1.eq(calls.chrom2), BEDPE].drop_duplicates()) == want), None)
-    if source is None:
-        return None
-    label, group = source
+    alike = [label for label, _, calls in sets
+             if key(calls.loc[calls.chrom1.eq(calls.chrom2), BEDPE].drop_duplicates()) == want]
+    return (alike[0], True) if len(alike) == 1 else None
+
+
+def same_condition(rows, sets, source, unnamed):
+    """The set read against itself: on each row of another condition than the set's sample's (`source`: its label and
+    whether its row reads the set's own table) the floor of FLOORED, the same share on the other samples of that
+    condition (mean, lowest, highest), or why there is none; the sample's row emptied where it reads the set's own
+    table. `unnamed`: the labels whose condition the calls do not give (a {name: path} entry that is no registered
+    sample)."""
+    label, own = source
+    group = next(g for l, g, _ in sets if l == label)
     named = label in unnamed
     peers = [r for r in rows if r['condition'] == group and r['sample'] != label] if not named else []
     why = (f'{label} names no registered sample, so its condition is not known; calls= keyed by sample names, or the '
@@ -61,8 +83,9 @@ def same_condition(rows, sets, fixed, unnamed):
     for r in rows:
         r['set_condition'] = group if not named else 'the set\'s condition'
         if r['sample'] == label:
-            for c in ('frac_retained', 'frac_calls_in_fixed', 'frac_new'):
-                r[c] = np.nan
+            if own:
+                for c in ('frac_retained', 'frac_calls_in_fixed', 'frac_new'):
+                    r[c] = np.nan
             continue
         if not named and r['condition'] == group:
             continue
@@ -74,7 +97,6 @@ def same_condition(rows, sets, fixed, unnamed):
                     r[f'{c}_same_condition_low'], r[f'{c}_same_condition_high'] = float(min(vals)), float(max(vals))
             else:
                 r[f'{c}_same_condition_why_empty'] = why
-    return label
 
 
 def main():
@@ -85,8 +107,7 @@ def main():
     fixed = fixed.loc[fixed.chrom1.eq(fixed.chrom2), BEDPE].drop_duplicates().reset_index(drop=True)
     if not len(fixed):
         raise ValueError('the fixed loop set has no intrachromosomal loop')
-    groups = (job.get('input_groups') or {}).get('calls') or {}
-    sets = [(label, group, read_calls(path)) for label, group, path in loop_inputs(job['inputs']['calls'], groups)]
+    sets = [(label, group, read_calls(path)) for label, group, path in loop_inputs(job, 'calls')]
     widths = sorted({int(w) for f in [fixed] + [f for _, _, f in sets]
                      for w in pd.concat([f.end1 - f.start1, f.end2 - f.start2]).unique()})
     tol = match_options(p.get('match_tolerance_bp'))
@@ -116,9 +137,10 @@ def main():
                                   n_new=int(new[in_calls].sum()),
                                   frac_new=float(new[in_calls].mean()) if in_calls.any() else np.nan))
         status.append(fixed.assign(sample=label, condition=group, retained=kept))
-    spec = job['inputs']['calls']
-    unnamed = set(spec) - set(groups) if isinstance(spec, dict) else set()
-    source = same_condition(rows, sets, fixed, unnamed)
+    spec, groups = job['inputs']['calls'], (job.get('input_groups') or {}).get('calls') or {}
+    source = set_source(job, sets, fixed)
+    if source is not None:
+        same_condition(rows, sets, source, set(spec) - set(groups) if isinstance(spec, dict) else set())
     pd.DataFrame(rows).to_csv(out / 'summary.tsv', sep='\t', index=False)
     pd.DataFrame(by_length).to_csv(out / 'by_length.tsv', sep='\t', index=False)
     st = pd.concat(status, ignore_index=True)
@@ -131,9 +153,10 @@ def main():
         facts['choices'] = {'match_tolerance_bp': match_choice(widths, len(sets) + 1)}
     notes = []
     if source is not None:
-        facts['set_from'] = source
-        notes.append(f'the fixed set is {source}\'s own calls: its row is left empty (it calls every loop of the set '
-                     'by construction)')
+        facts['set_from'] = source[0]
+        notes.append(f'the fixed set is {source[0]}\'s own calls: its row is left empty (it calls every loop of the '
+                     'set by construction)' if source[1] else
+                     f'the fixed set is {source[0]}\'s calls; its row reads its map drawn again and called again')
     for r in rows:
         if r['n_calls'] == 0:
             notes.append(f'{r["sample"]} has no calls: frac_retained 0, frac_new missing')
