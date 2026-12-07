@@ -18,7 +18,7 @@ readings:
   main: {column: n_domains, answers: 'domains this map calls (on maps drawn to equal depth when the depths differ, full depth beside): a count of DI-HMM calls, which moves with depth and resolution; where boundaries are shared or specific is read with calls= in boundary_consensus_retention'}
   beside:
     - {column: n_gap_boundaries, answers: 'boundaries by the Dixon 2012 gap rule (the midpoints of short gaps between domains), the calls a calls= reading takes'}
-    - {column: n_domains, table: parts, basis: [n_gap_boundaries], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy: the autosome row reads it without them, X apart (X''s share of a map varies with sex, cell type and an inactive X)'}
+    - {column: n_domains, table: parts, where: {part: autosomes}, basis: [n_gap_boundaries], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
 per: sample
 recipe: dihmm_domains.py
 image: hmmlearn-0.2.2

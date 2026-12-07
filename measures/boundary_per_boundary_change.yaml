@@ -33,7 +33,7 @@ readings:
     - {column: n_effect_positive, table: summary, answers: 'boundaries with a positive effect of any size (deeper in the condition), tested or not: no size cut-off, so a boundary moved only by noise counts too; with n_effect_negative it gives the balance of the set, not how many boundaries changed. Counts of changed boundaries need a size cut-off on one score scale (boundary_clustering: the lab pipeline''s Gain, Loss and Robust at its own threshold and scale) or a test with enough units'}
     - {column: n_effect_negative, table: summary, answers: 'boundaries with a negative effect of any size (weaker in the condition), tested or not: no size cut-off, as for n_effect_positive; not a count of boundaries that changed'}
     - {column: bh_needs_at_floor, table: summary, answers: 'how many boundaries must all reach the design''s smallest p before BH passes any (n_at_floor did): above 1, no single boundary passes on its own'}
-    - {column: median_effect, table: parts, basis: [n_boundaries], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy: the autosome row reads it without them, X apart (X''s share of a map varies with sex, cell type and an inactive X)'}
+    - {column: median_effect, table: parts, where: {part: autosomes}, basis: [n_boundaries], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
 problems:
   - kind: design
     when: 'n_with_p == 0'

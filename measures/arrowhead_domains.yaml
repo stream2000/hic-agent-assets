@@ -30,7 +30,7 @@ readings:
   main: {column: n_domains, answers: 'domains Arrowhead calls in the map (on maps drawn to equal depth when the depths differ, full depth beside): a count of calls, which moves with depth, resolution and normalization; domain strength on one fixed set is domain_strength'}
   beside:
     - {column: median_length_bp, answers: 'the median length of the called domains'}
-    - {column: n_domains, table: parts, basis: [median_length_bp], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy: the autosome row reads it without them, X apart (X''s share of a map varies with sex, cell type and an inactive X)'}
+    - {column: n_domains, table: parts, where: {part: autosomes}, basis: [median_length_bp], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
 cost: {cores: 4, minutes_per_sample_100kb: 20}
 parameters:
   resolution:
