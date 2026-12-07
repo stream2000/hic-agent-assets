@@ -109,7 +109,7 @@ recipe: <file>.py
 image: custardpy-3.6.1            # a key of images.yaml
 inputs: {map: ..., <other>: ...}
 references: [gc, arms]            # assembly tables the recipe reads (optional)
-outputs: {<table>: {file: ..., columns: {...}, id_columns: [...], label_column: <col>, united_by: <text>}}   # id_columns optional: the columns that name a row (other text columns are facts of it); label_column, united_by: Recipe protocol
+outputs: {<table>: {file: ..., columns: {...}, id_columns: [...], side_by_side: {key: <id>, sample_labels: <field>}, label_column: <col>, united_by: <text>}}   # id_columns optional: the columns that name a row (other text columns are facts of it); label_column, united_by: Recipe protocol
 input_tables: {<input>: <output table> | {<producing measure>: <output table>}}   # optional: the table of a given result an input reads (default its first)
 summary: {table: <table>, columns: [...]}   # per-sample values merged into values.tsv (or null)
 pools: <summary column>           # optional: the count of windows (loops, sites) each value averages (Readings, below)
@@ -157,6 +157,37 @@ declared value without text.
 A new or changed measure is compared with a reference computed directly by the standard tool on the same inputs.
 The maintainers record where each reference run lives, outside the set; `reference:` names the tool and version it
 was compared with. hicrun does not read `reference:`. Write no path to a reference run in a measure.
+
+### Row identity and comparison
+
+An output table's `id_columns` identify a row within a sample. Give each key a value and keep keys stable across
+samples and depth draws. Compare reads a measure result from the selected reading's declared table and aligns the
+main and beside values on their shared row keys, carrying the caller's filter to columns the reading can use.
+An `also` reading can be selected with `value=` or named by a beside reading's `of:`. Its table and row keys govern
+that comparison just as they do for a main reading.
+
+`outputs.<table>.side_by_side` can pivot a reading on one of that table's `id_columns`. Set `key` to that column.
+Each value of the key becomes a heading and the remaining keys identify rows. The optional `sample_labels` names a
+registered per-sample mapping from key values to labels appended in the cells. For example,
+`{key: homolog, sample_labels: x_haplotype_activity}` uses contig headings and can show each sample's Xi or Xa labels.
+
+A main ratio can declare additive chromosome blocks for delete-one-chromosome sensitivity in compare. Declare
+the block output table, one or two chromosome columns in `keys` and either one additive sum or a pair of columns
+`[sum, count]` for each of `numerator` and `denominator`. For a ratio of means, supply both sums and both counts.
+Include the main table's row key fields in each block and use the same support as the main ratio. With two
+chromosome columns, a cis block can use the same chromosome in both. For example
+
+```yaml
+readings:
+  main:
+    column: enrichment
+    table: enrichment
+    by_chromosome:
+      table: by_chromosome
+      keys: [chrom1, chrom2]
+      numerator: [within_sum_oe, within_n_pixels]
+      denominator: [outside_sum_oe, outside_n_pixels]
+```
 
 Runtime conventions (hicrun, not the recipe):
 - `resolution` may default to `finest` (finest shared layer, `finest.min`), `coarsest`, or `nearest` with
@@ -243,8 +274,9 @@ Runtime conventions (hicrun, not the recipe):
   sides must be signed: `change: true` for the whole block of readings, or a `neutral` on the reading and on its base.
   A `neutral` on one side only gives no fact, so a beside reading and its base whose signs should be set against each
   other declare it on both. A row missing from either reading, with no value or exactly at its neutral value, has no
-  sign. That is the only thing the runtime says between two readings: no direction, no order, no fork (a fork is a
-  query's declaration, Decisions below). The main reading on maps drawn to equal depth (`depth_sensitive`) stands
+  sign. To declare two ways to answer one question, give the beside reading `fork:` with text explaining how to
+  choose between them. Measure and compare pages can open the declared fork when the shared readings differ in
+  direction state. The main reading on maps drawn to equal depth (`depth_sensitive`) stands
   beside the main reading the same way, `differs by depth`; it needs no beside reading of its own. Fields a reading
   may declare:
   - `neutral: <value>`: the value its sign is read against: `1` for an observed/expected ratio, `0.5` for a share of
