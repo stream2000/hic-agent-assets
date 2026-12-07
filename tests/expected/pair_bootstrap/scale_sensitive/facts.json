@@ -44,10 +44,10 @@
  "counts": "raw counts summed over every pixel of that layer (no balancing; the sums do not depend on the resolution)",
  "expected": "quasi_independence",
  "on_these_data": [
-  "the block chr1, chr2, chr3 with chr4 is the group on this map. the largest step down to 1 is 0.02, after chr4 (95% interval 0.02 to 0.02).",
-  "Group boundary by block length \u2014 2 Mb no boundary (95% interval -0.40 to 0.20). 4 Mb boundary after chr4, includes chr4 (95% interval 0.02 to 0.02). 8 Mb boundary after chr4, includes chr4 (95% interval 0.02 to 0.02).",
+  "the block chr1, chr2, chr3. Read the other chromosomes in rank order by mean O/E with the block.",
+  "Group boundary varies with block length. The largest step down to 1 is 0.02, after chr4. 95% intervals for the step are 2 Mb [-0.40, 0.20], 4 Mb [0.02, 0.02], 8 Mb [0.02, 0.02].",
   "Interval above 1 \u2014 chr4 1.02."
  ],
  "read": "<root>/data/pair_bootstrap/sensitive.cool (1000000 bp)",
- "seconds": 2.56
+ "seconds": 1.27
 }

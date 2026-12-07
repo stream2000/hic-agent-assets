@@ -4,5 +4,6 @@
   20000,
   10000
  ],
- "seconds": 0.07
+ "seconds": 0.06,
+ "trans_share_nuclear_definition": "T/(C+T) over stored values of the bound symmetric-upper layer, with both ends in all_nuclear and the main diagonal included in cis"
 }

@@ -35,5 +35,5 @@
  "expected": "quasi_independence",
  "on_these_data": [],
  "read": "<root>/data/pair_bootstrap/map.cool (1000000 bp)",
- "seconds": 0.57
+ "seconds": 0.35
 }

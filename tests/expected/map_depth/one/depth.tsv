@@ -1,2 +1,2 @@
-total_contacts	cis_contacts	trans_contacts	cis_share	layer_bp	map_resolution_bp	fraction_enough_at_finest_examined	finest_examined_bp	map_resolution_note
-328000	328000	0	1	10000	10000	1	10000	10000 bp passes, and it is the only bin size of the file read (a .hic sample is converted at the call's resolution, one bin size per call): no finer size was examined; resolution=<a finer bin size> examines that size
+total_contacts	cis_contacts	trans_contacts	cis_share	layer_bp	map_resolution_bp	fraction_enough_at_finest_examined	finest_examined_bp	map_resolution_note	trans_share_nuclear
+328000	328000	0	1	10000	10000	1	10000	10000 bp passes, and it is the only bin size of the file read (a .hic sample is converted at the call's resolution, one bin size per call): no finer size was examined; resolution=<a finer bin size> examines that size	0

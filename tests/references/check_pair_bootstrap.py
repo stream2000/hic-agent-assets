@@ -74,7 +74,7 @@ for c in ch.index:
 group = [t for t in g['facts']['on_these_data'] if t.startswith('the block ')]
 assert len(group) == 1 and group[0].startswith('the block chr1, chr2, chr3'), g['facts']['on_these_data']
 assert 'with chr4' in group[0] and 'after chr4' in group[0], group[0]
-assert not any('Group boundary by block length' in t for t in g['facts']['on_these_data'])
+assert not any('Group boundary varies with block length' in t for t in g['facts']['on_these_data'])
 # five chromosomes give no block (fewer than twice min_block_size): no group sentence
 assert not any(t.startswith('the block ') for t in result['facts']['on_these_data'])
 
@@ -93,6 +93,7 @@ g = job(root / 'sensitive', 'chromosome_pairs.py', {'map': str(root / 'sensitive
 lines = g['facts']['on_these_data']
 group = next(t for t in lines if t.startswith('the block '))
 scales = lines[lines.index(group) + 1]
-assert 'with chr4' in group and 'after chr4' in group, lines
-assert '2 Mb no boundary' in scales, scales
-assert '4 Mb boundary after chr4' in scales and '8 Mb boundary after chr4' in scales, scales
+assert 'in rank order' in group and 'with chr4' not in group, lines
+assert 'largest step' in scales and 'after chr4' in scales, scales
+assert '95% intervals' in scales and all(f'{size} Mb [' in scales for size in (2, 4, 8)), scales
+assert 'includes chr4' not in scales, scales

@@ -877,6 +877,12 @@
   inputs: {map: '@data/map_depth/zoom.mcool::/resolutions/20000'}
   reference: references/check_map_depth.py
 
+- id: map_depth/trans_share_nuclear
+  measure: map_depth
+  params: {map_resolution: false}
+  inputs: {map: '@data/cis_trans_probability/map.cool'}
+  reference: references/check_map_depth.py
+
 # map_halves: references/check_map_halves.py
 - id: map_halves/split
   measure: map_halves
