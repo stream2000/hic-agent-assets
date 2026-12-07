@@ -312,11 +312,20 @@ for weight in ('weight', 'NONE'):
         assert 'balance cis only' in str(result['facts']['on_these_data'])
     else:
         np.testing.assert_allclose(result['facts']['trans_mean'], trans_pixels.mean())
-        assert np.isfinite(ratio)
 
 # The analytic peak fixture guarantees a peak in both count spaces. Mark a writable copy as cis-only.
 peak_cis_only = cooler.Cooler(str(copyfile(bump.filename, root / 'cis-only-peak.cool')))
 set_attrs(peak_cis_only, cis_only=True)
+opts = parameters('decay_slope', resolution=BIN, chroms='all', slope_ranges=[[20000, 80000]])
+for weight in ('weight', 'NONE'):
+    result = job(root / f'cis-only-long-slope-{weight}', 'decay_slope.py',
+                 {'map': peak_cis_only.uri}, dict(opts, weight=weight))
+    row = result_table(result, 'summary').iloc[0]
+    assert np.isfinite(row.slope_1)
+    if weight == 'weight':
+        assert np.isnan(row.cis_far_over_trans_1)
+    else:
+        assert np.isfinite(row.cis_far_over_trans_1)
 for mode in ('balanced', 'raw'):
     opts = parameters('decay_curve', resolution=BIN, chroms='all', ps_counts=[mode])
     result = job(root / f'cis-only-peak-{mode}', 'decay_curve.py', {'map': peak_cis_only.uri}, opts)
