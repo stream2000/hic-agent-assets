@@ -332,38 +332,60 @@ def compare_strength(hic, ds, step, s, strata, label):
 # The reference baseline is pooled from the reference maps and then read on those maps: each was a member of the
 # classes it is read on, so its own noise chose part of them and it reads high there. With two reference units or more,
 # the classes are also pooled once without each reference unit, as boundaries are called on each reference map in turn
-# and read on the others: that unit's maps and every map of another condition are read on them, and a map of another
-# condition takes the mean over the sets (log scale). Both sides then read on classes pooled from fewer maps (on shallow
-# maps noisier, which lowers a strength alike on both), and no map on classes it chose: the held-out number beside the
-# fixed-classes reading, and its direction where the two disagree.
+# and read on the others: that unit's maps are read on them, and so is every map of another condition paired with it
+# (the same registered unit, or its registered paired control), which is read on that set only; a map of another
+# condition paired with no reference unit is read on every set and takes the mean over them (log scale). Both sides
+# then read on classes pooled from fewer maps (on shallow maps noisier, which lowers a strength alike on both), no map
+# on classes it chose, and a pair's two maps on the same classes: the held-out number beside the fixed-classes reading,
+# and its direction where the two disagree.
 FIXED_HELD = 'strength_baseline_held_out'
 
 
-def reference_held_out(hic, ds, s, query):
-    """{step: result} of the held-out reference classes: per reference unit (two or more units among the maps read),
-    the reference baseline pooled without that unit's maps, and that unit's maps and every map of another condition
-    read on it (compartment_strength, two calls). {} with one reference unit. Sets s['held_out'] = {sample:
-    strength_product}: a reference map's on the classes without its unit, any other map's the geometric mean over the
-    sets."""
+def held_out_folds(s):
+    """({reference unit: its maps}, {map of another condition: the reference unit it is paired with, or None}) of the
+    maps read: a map pairs with a reference unit by the same registered unit, or by a registered paired control (either
+    way round) among that unit's samples."""
     ref = s['ref']
     units = {}
     for x in s['ok']:
         if x.condition == ref:
             units.setdefault(str(x.unit), []).append(x)
-    s['held_out'] = {}
+    unit_of = {x.name: str(x.unit) for x in [*s['ref_s'], *s['ok']] if x.condition == ref}
+    paired_to = {}
+    for x in s['ok']:
+        if x.condition == ref and x.pair_with:
+            paired_to.setdefault(x.pair_with, str(x.unit))
+    fold = {}
+    for x in s['ok']:
+        if x.condition == ref:
+            continue
+        u = str(x.unit) if str(x.unit) in unit_of.values() else unit_of.get(x.pair_with) or paired_to.get(x.name)
+        fold[x.name] = u if u in units else None
+    return units, fold
+
+
+def reference_held_out(hic, ds, s, query):
+    """{step: result} of the held-out reference classes: per reference unit (two or more units among the maps read),
+    the reference baseline pooled without that unit's maps, and read on it (compartment_strength, two calls) that
+    unit's maps and the maps of another condition paired with it or with none. {} with one reference unit. Sets
+    s['held_out'] = {sample: strength_product}: a reference map's and a paired map's on the classes without its
+    (paired) unit, an unpaired map's the geometric mean over the sets; s['held_out_short'] = {sample: (sets read, sets
+    planned)} where a planned set gave no number."""
+    units, fold = held_out_folds(s)
+    s['held_out'], s['held_out_short'] = {}, {}
     if len(units) < 2:
         return {}
-    rest_maps = [x for x in s['ok'] if x.condition != ref]
     out, logs = {}, {}
     for i, (unit, maps) in enumerate(sorted(units.items()), 1):
         base = _check(hic, 'compartment_baseline', hic.measure(
             'compartment_baseline', ds, samples=[x for x in s['ref_s'] if str(x.unit) != unit],
             label=f'reference-without-{i}', **s['common'], **s['orient']), query)
         out[f'baseline_reference_without_{i}'] = base
+        others = [x for x in s['ok'] if x.name in fold and fold[x.name] in (None, unit)]
         # the unit's maps apart from the others': a call of one reference unit beside other conditions would raise the
         # registered design's one-unit gate for a reference that has several
         for key, group, tag in ((f'strength_baseline_without_{i}', maps, ''),
-                                (f'strength_baseline_without_{i}_others', rest_maps, '-others')):
+                                (f'strength_baseline_without_{i}_others', others, '-others')):
             if not group:
                 continue
             read = out[key] = _check(hic, 'compartment_strength', hic.measure(
@@ -374,6 +396,9 @@ def reference_held_out(hic, ds, s, query):
                 if v is not None and v > 0:
                     logs.setdefault(r['sample'], []).append(math.log2(v))
     s['held_out'] = {k: 2 ** (sum(v) / len(v)) for k, v in logs.items()}
+    planned = {x.name: 1 for m in units.values() for x in m}
+    planned.update({k: 1 if u else len(units) for k, u in fold.items()})
+    s['held_out_short'] = {k: (len(logs.get(k, ())), n) for k, n in planned.items() if len(logs.get(k, ())) < n}
     return out
 
 
@@ -405,14 +430,23 @@ def held_out_text(s, comparisons, c):
     h = comparisons.get(FIXED_HELD)
     if h is None or isinstance(h, str) or _f(_prim(h, c).get('effect')) is None:
         return ''
-    return f'held out by {s["ref"]} unit {_diff(h, c)}' + (f', {_p(h, c)}' if _p(h, c) else '')
+    short = held_out_short(s)
+    return (f'held out by {s["ref"]} unit {_diff(h, c)}' + (f', {_p(h, c)}' if _p(h, c) else '')
+            + (f' ({short})' if short else ''))
+
+
+def held_out_short(s):
+    """'D7_dTAG on 0 of 1 held-out sets': the maps a planned held-out set gave no number for (reference_held_out), ''
+    when every set read."""
+    short = s.get('held_out_short') or {}
+    return ', '.join(f'{k} on {got} of {n} held-out sets' for k, (got, n) in sorted(short.items()))
 
 
 def held_out_evidence(hic, ds, s, rows, results, c, folder, strata):
     """(direction, why) of the held-out change of `c` on its own evidence, as for held-out corners: with two units or
     more a side, every unit of `c` beyond every reference unit; else the chromosome-block interval of the change
-    (compare paired by chromosome on each map's strength by chromosome, read as the held-out column is: a reference
-    map's on the classes without its unit, another map's the mean over the sets) without 0. (None, why) when neither
+    (compare paired by chromosome on each map's strength by chromosome, on the sets the held-out column reads: a
+    reference map's and a paired map's the set without that unit, an unpaired map's the mean over the sets) without 0. (None, why) when neither
     sets a direction."""
     ref = s['ref']
     units = {k: {} for k in (ref, c)}
@@ -460,32 +494,58 @@ def held_out_evidence(hic, ds, s, rows, results, c, folder, strata):
     return ('up' if lo > 0 else 'down' if hi < 0 else None), why
 
 
+def held_out_turned(s, comparisons):
+    """The conditions whose change on the fixed reference classes and with every reference unit held out have opposite
+    signs (held_out_gates)."""
+    fixed, held = comparisons.get('strength_baseline'), comparisons.get(FIXED_HELD)
+    if isinstance(fixed, (str, type(None))) or isinstance(held, (str, type(None))):
+        return []
+    return [c for c in [s['cond'], *s['others']]
+            if _sign(fixed, c) and _sign(held, c) and _sign(fixed, c) != _sign(held, c)]
+
+
+def fixed_class_rows(s, comparisons):
+    """The labels of the rows beside the strength read on the same fixed reference classes (the A/B contact ratio, the
+    saddle corners, the class contacts on the reference classes) that the page prints for the condition."""
+    ref, cond = s['ref'], s['cond']
+    has = lambda k: not isinstance(comparisons.get(k), (str, type(None))) and _f(
+        _prim(comparisons[k], cond).get('effect')) is not None
+    return [label for label, keys in (
+        (f'A/B contact ratio, fixed {ref} classes', ['segregation']),
+        (f'saddle corners on {ref} classes', [f'corner_{b}' for b in CORNER_BLOCKS]),
+        (f'class contacts on {ref} classes', [f'class_{b}_ref' for b in CORNER_BLOCKS])) if any(has(k) for k in keys)]
+
+
+def held_out_pointer(s, comparisons):
+    """The basis phrase of a row read on the fixed reference classes when the held-out direction of the condition is
+    the other one (held_out_gates), '' otherwise."""
+    return (f'classes chosen on the {s["ref"]} maps read: see the validity problem'
+            if s['cond'] in held_out_turned(s, comparisons) else '')
+
+
 def held_out_gates(hic, ds, s, rows, results, comparisons, folder, strata):
     """The validity gate of the conditions whose change on the fixed reference classes and with every reference unit
     held out have opposite signs: the fixed-classes direction comes from choosing the classes on the reference maps it
     reads. As for held-out corners, the held-out direction is read only on its own evidence (held_out_evidence), else
     no difference. [] where the signs agree or no held-out reading ran."""
     fixed, held = comparisons.get('strength_baseline'), comparisons.get(FIXED_HELD)
-    if isinstance(fixed, (str, type(None))) or isinstance(held, (str, type(None))):
-        return []
-    ref, turned, which = s['ref'], [], []
-    for c in [s['cond'], *s['others']]:
-        a, b = _sign(fixed, c), _sign(held, c)
-        if a and b and a != b:
-            found, why = held_out_evidence(hic, ds, s, rows, results, c, folder, strata)
-            turned.append(f'{c}: fixed {_diff(fixed, c)}, held out {_diff(held, c)}; '
-                          + (f'held out {found} on its own evidence ({why})' if found == b else
-                             f'no difference: the held-out direction has no evidence of its own ({why})'))
-            which.append(c)
+    ref, turned, which = s['ref'], [], held_out_turned(s, comparisons)
+    for c in which:
+        found, why = held_out_evidence(hic, ds, s, rows, results, c, folder, strata)
+        turned.append(f'{c}: fixed {_diff(fixed, c)}, held out {_diff(held, c)}; '
+                      + (f'held out {found} on its own evidence ({why})' if found == _sign(held, c) else
+                         f'no difference: the held-out direction has no evidence of its own ({why})'))
     if not turned:
         return []
+    beside = fixed_class_rows(s, comparisons) if s['cond'] in which else []
     return [hicpage.gate(
         'validity', f'fixed {ref} classes chosen on the maps read',
         f'the change on the fixed {ref} classes and with each {ref} unit held out of the classes it is read on have '
         f'opposite signs: ' + '; '.join(turned),
         f'the direction of the fixed-classes reading comes from choosing the classes on the {ref} maps it reads, not '
         'from the maps; the held-out direction is read only on its own evidence (replicates, or chromosome blocks), '
-        'else no difference',
+        'else no difference' + (f'. The rows read on the same fixed {ref} classes ({"; ".join(beside)}) carry the '
+                                'same choice: their direction does not count either' if beside else ''),
         f'write the direction given here, not the fixed-classes one; more {ref} units or deeper {ref} maps settle it',
         n=len(which), unit='conditions', items=which, measure='compartment_strength')]
 
@@ -969,12 +1029,15 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
         row('strength_own_equal_depth', 'saddle strength, own E1 at equal depth (log2 change)',
             note='Each chromosome is drawn to the lowest cis contacts of the compared maps and E1 is recomputed.')
     row('segregation_pooled', 'A/B contact ratio, pooled-map classes')
-    row('segregation', f'A/B contact ratio, fixed {ref} classes')
+    # the rows on the same fixed reference classes point to the held-out problem where it turns the strength
+    pointer = held_out_pointer(s, comparisons)
+    row('segregation', f'A/B contact ratio, fixed {ref} classes', fact=pointer)
     corner = {b: comparisons.get(f'corner_{b}') for b in CORNER_BLOCKS}
     got = [b for b in CORNER_BLOCKS if not isinstance(corner[b], (str, type(None)))]
     if got:
         add(f'saddle corners on {ref} classes, mean O/E: ' + ' / '.join(got),
-            ' / '.join(_diff(corner[b], cond) for b in got), ' / '.join(_p(corner[b], cond) for b in got),
+            ' / '.join(_diff(corner[b], cond) for b in got),
+            '; '.join(x for x in (' / '.join(_p(corner[b], cond) for b in got), pointer) if x.strip(' /')),
             table=SOURCE['corner'])
     for src, side in ((ref, 'ref'), (cond, 'cond')):
         got = [(b, comparisons.get(f'class_{b}_{side}')) for b in CORNER_BLOCKS]
@@ -984,7 +1047,8 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
             spans = lambda b, c: _span([_f(r.get(f'class_{b}_{side}')) for r in rows if r['condition'] == c])
             add(f'class contacts on {src} classes, mean O/E per map: ' + ' / '.join(f'{b[0]}-{b[1]}' for b, _ in got),
                 '; '.join(f'{b[0]}-{b[1]} {spans(b, ref)} → {spans(b, cond)} ({_diff(x, cond)})' for b, x in got),
-                ' / '.join(_p(x, cond) or 'no test' for _, x in got),
+                '; '.join(x for x in (' / '.join(_p(x, cond) or 'no test' for _, x in got),
+                                      pointer if side == 'ref' else '') if x),
                 table=f'values.tsv class_<block>_{side}: per_sample.tsv of step contact_change')
     fit = {}
     for c in [ref, cond, *s['others']]:
@@ -1162,7 +1226,7 @@ SOURCE = {
     'strength_own': 'values.tsv strength_own: strength_product of step strength_own (compartment_strength on each map\'s own E1)',
     'strength_pooled': 'values.tsv strength_pooled: strength_product of step strength_pooled (classes of baseline_pooled)',
     'strength_baseline': 'values.tsv strength_baseline: strength_product of step strength_baseline (classes of baseline_reference)',
-    'strength_baseline_held_out': 'values.tsv strength_baseline_held_out: a reference map\'s strength_product of step strength_baseline_without_<n> (classes of baseline_reference_without_<n>, its unit left out), any other map\'s of step strength_baseline',
+    'strength_baseline_held_out': 'values.tsv strength_baseline_held_out: strength_product of steps strength_baseline_without_<n> and strength_baseline_without_<n>_others (classes of baseline_reference_without_<n>, reference unit n left out): a reference map\'s and a map paired with a reference unit on the set without that unit, any other map\'s the geometric mean over the sets',
     'strength_own_equal_depth': 'values.tsv strength_own_equal_depth: step strength_own_equal_depth',
     'strength_heldout': 'values.tsv strength_heldout: heldout_strength of step split (compartment_split_half)',
     'segregation': 'values.tsv segregation: step ab_ratio (classes of baseline_reference)',
