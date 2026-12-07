@@ -1955,6 +1955,15 @@
     flanked: {blk: '@data/region_pairs/blocks.bed'}
   reference: references/check_region_pairs.py
 
+- id: region_pairs/unequal
+  measure: region_pair_contacts
+  params: {resolution: 1000, chroms: all, ends_bp: 1000, weight: NONE}
+  inputs:
+    map: '@data/region_pairs/unequal.cool'
+    flanked: {landmark: '@data/region_pairs/landmarks.bed', dense: '@data/region_pairs/dense.bed'}
+    mask: '@data/region_pairs/extra_mask.tsv'
+  reference: references/check_region_pairs.py
+
 # site_pair_sets: references/check_site_pair_sets.py
 - id: site_pair_sets/alone-half
   measure: site_pair_contacts

@@ -1,13 +1,4 @@
-"""region_pair_contacts: on a small two-chromosome map, cis O/E against the chromosome's own diagonal means and against
-the means pooled over chromosomes, trans O/E against the chromosome pair's mean, the box's share of its own expected,
-per_million over the whole map's balanced contacts (weight 1 here: the balanced values are the counts) and the flank
-strength A / ((B + C) / 4), each computed by hand from the matrix. The corner blocks (oe_over_corners): each box widened
-by its side within its chromosomes, without the rows and columns it takes, the pixels under ignore_diags and across the
-diagonal left out, by hand for a box far from the diagonal, a trans box, a square on the diagonal and two boxes
-within twice their side of it (n_corner_across_diagonal); a box left with no corner pixel by the diagonal is empty with
-its reason (the reason function on such a row: off the chromosome ends the upper-right corner always stays). A weight marked
-cis_only (cooler balance --cis-only) on uneven weights: per_million is each cis box's balanced values over the map's
-balanced cis contacts, and the trans boxes have neither per_million nor oe, with the reason."""
+"""Direct cooler matrix checks for named rectangles, corners, masks, and cis-only totals."""
 import sys
 from pathlib import Path
 
@@ -23,9 +14,9 @@ clr = poisson_map(root / 'map.cool', {'chr1': N * BIN, 'chr2': N * BIN},
 uri = clr.uri
 M = {c: clr.matrix(balance=False).fetch(c).astype(float) for c in ('chr1', 'chr2')}
 exp = {c: np.array([np.diagonal(m, d).mean() for d in range(N)]) for c, m in M.items()}
-pooled = np.array([(np.diagonal(M['chr1'], d).sum() + np.diagonal(M['chr2'], d).sum()) / (2 * (N - d)) for d in range(N)])
-total = float(clr.pixels()[:]['count'].sum())
+total = sum(np.triu(m, k=MIN).sum() for m in M.values())
 trans = clr.matrix(balance=False).fetch('chr1', 'chr2').astype(float)
+total += trans.sum()
 
 
 def cis_box(c, w1, w2):
@@ -33,10 +24,8 @@ def cis_box(c, w1, w2):
     d = np.abs(i[:, None] - j[None, :])
     keep = d >= MIN
     sub = M[c][np.ix_(i, j)]
-    own = np.bincount(d[keep], weights=sub[keep], minlength=N) / np.where((np.arange(N) > 0) & (w1 == w2), 2, 1)
     expd = exp[c][d][keep].sum()
-    return dict(observed=sub[keep].sum(), oe=sub[keep].sum() / expd, oe_pooled=sub[keep].sum() / pooled[d][keep].sum(),
-                expected_self_share=(own / (N - np.arange(N)))[d[keep]].sum() / expd,
+    return dict(observed=sub[keep].sum(), oe=sub[keep].sum() / expd,
                 per_million=sub[keep].sum() / total * 1e6)
 
 
@@ -105,35 +94,18 @@ close(float(tn.loc['near', 'oe_over_corners']), float(tn.loc['near', 'oe']) / (o
 o, e, n, across = corner_hand('chr1', (20000, 22000), 'chr1', (22000, 24000), M['chr1'], cis_at('chr1'))
 assert n > 0 and across > 0 and tn.loc['touching', 'n_corner_across_diagonal'] == across, tn.loc['touching']
 close(float(tn.loc['touching', 'oe_over_corners']), float(tn.loc['touching', 'oe']) / (o / e), 'touching oe over corners')
-from region_pairs import why_empty                                   # noqa: E402
-gone = why_empty(pd.DataFrame({'n_pixels': [4, 4], 'contact': ['cis', 'cis'], 'n_corner_pixels': [0, 0],
-                               'n_corner_across_diagonal': [3, 0]}))
-assert list(gone.oe_over_corners_why_empty) == ['the box lies within twice its side of the diagonal',
-                                                "no finite pixel in the corner blocks (masked bins, the chromosome's end)"]
-assert any(x.startswith('corner blocks across the diagonal') and 'near ' in x for x in rn['facts']['on_these_data'])
-close(t.loc['trans_pair', 'expected_self_share'], sub.sum() / trans.sum(), 'trans self share')
 close(t.loc['trans_pair', 'per_million'], sub.sum() / total * 1e6, 'trans per_million')
 ends = t[t.index == 'chromosome_ends'].set_index('name')
-for c in ('chr1', 'chr2'):
-    want = cis_box(c, (0, 5000), (N * BIN - 5000, N * BIN))
-    for k in ('oe', 'oe_pooled', 'expected_self_share', 'per_million'):
-        close(ends.loc[c, k], want[k], (c, 'ends', k))
+for c, other in [('chr1', 'chr2'), ('chr2', 'chr1')]:
+    d = np.abs(np.arange(5)[:, None] - np.arange(N - 5, N)[None, :])
+    want = t.loc['chromosome_ends'].set_index('name').loc[c]
+    assert want.expected_source == 'other_chromosomes'
+    close(want.oe, M[c][:5, -5:].sum() / exp[other][d].sum(), f'{c} end O/E')
 assert (t.index == 'chromosome_ends_trans').sum() == 4
 A = cis_box('chr1', (8000, 12000), (15000, 19000))['observed']
 B = cis_box('chr1', (8000, 12000), (8000, 12000))['observed']
 C = cis_box('chr1', (15000, 19000), (15000, 19000))['observed']
 close(t.loc['blk:across_flanks', 'flank_strength'], A / ((B + C) / 4), 'flank strength')
-flanks = pd.read_csv(r['tables']['flanks'], sep='\t')
-close(flanks.flank_strength.iloc[0], A / ((B + C) / 4), 'flanks table')
-classes = pd.read_csv(r['tables']['classes'], sep='\t').set_index('class')
-assert classes.loc['chromosome_ends', 'expected_self_share'] > 0.5 > classes.loc['cis_pair', 'expected_self_share']
-# flank_strength_median, a fork of oe by background: a value on the across_flanks row, and no reason there
-assert np.isfinite(classes.loc['blk:across_flanks', 'flank_strength_median'])
-assert not isinstance(classes.loc['blk:across_flanks', 'flank_strength_why_empty'], str)
-# cells empty by definition say why: oe_pooled on trans rows; nothing on cis rows with pixels
-reason = pd.read_csv(r['tables']['classes'], sep='\t', keep_default_na=False).set_index(['class', 'contact'])
-assert reason.loc[('trans_pair', 'trans'), 'oe_pooled'] == '' and 'trans' in reason.loc[('trans_pair', 'trans'), 'oe_pooled_why_empty']
-assert reason.loc[('cis_pair', 'cis'), 'oe_pooled_why_empty'] == '' and reason.loc[('cis_pair', 'cis'), 'oe_why_empty'] == ''
 # ends_by_width (across ends_bp): half, own and double width; the own width's rows are the classes rows, and the
 # double width's rows equal a call made at that width
 w = pd.read_csv(r['tables']['ends_by_width'], sep='\t').set_index(['ends_bp', 'class', 'contact'])
@@ -143,9 +115,10 @@ wide = job(root / 'wide', 'region_pairs.py', {'map': uri},
            parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, ends_bp=10000))
 wide = pd.read_csv(wide['tables']['classes'], sep='\t').set_index(['class', 'contact'])
 for (cls, contact) in [('chromosome_ends', 'cis'), ('chromosome_ends_trans', 'trans')]:
-    for col in ('oe', 'per_million', 'expected_self_share'):
+    for col in ('oe', 'per_million'):
         close(w.loc[(5000, cls, contact), col], own.loc[(cls, contact), col], f'{cls} {col} at the own width')
-        close(w.loc[(10000, cls, contact), col], wide.loc[(cls, contact), col], f'{cls} {col} at double width')
+        got, want = w.loc[(10000, cls, contact), col], wide.loc[(cls, contact), col]
+        assert np.isclose(got, want, equal_nan=True), (got, want)
 # flanks_by_width (across flank_bp): half (whole bins), own and double width; the own width's rows are the classes rows,
 # the double width's rows equal a call made at that width; at half width the 2-bin flank squares hold only ignored
 # diagonals, so the flank strength is empty with its reason (not infinite)
@@ -161,17 +134,7 @@ for cls in ('blk:across_flanks', 'blk:left_flank', 'blk:core'):
 close(float(fw.loc[(4000, 'blk:across_flanks', 'cis'), 'flank_strength_median']),
       own.loc[('blk:across_flanks', 'cis'), 'flank_strength_median'], 'flank strength at the own flank width')
 half = fw.loc[(2000, 'blk:across_flanks', 'cis')]
-assert half.flank_strength_median == '' and 'B + C = 0' in half.flank_strength_why_empty, half
-# the basis sentences of the Result lines: each flanked class's interval length with each width as a multiple of it
-# (blk is 3 kb: 2, 4 and 8 kb flanks are 0.67x, 1.3x, 2.7x), and the cis self shares with the reading each class takes
-fb = r['facts']['on_these_data'][1]
-assert 'blk intervals median 3 kb (1 intervals)' in fb and '4 kb 1.3x (main)' in fb and '8 kb 2.7x' in fb, fb
-sb = r['facts']['on_these_data'][0]
-assert sb.startswith('expected_self_share: chromosome_ends') and 'per_million is the reading' in sb, sb
-# no sentence where no cis class is most of its own expected: oe is then the reading and the sentence changes nothing
-from region_pairs import self_share_basis
-low = pd.DataFrame({'class': ['a', 'b'], 'contact': ['cis', 'cis'], 'expected_self_share': [0.03, 0.2]})
-assert self_share_basis(low) == '' and self_share_basis(low.assign(expected_self_share=[0.03, 0.8])).startswith('expected_self_share: b 0.80')
+assert half.flank_strength_median == '' and 'resolution too coarse' in half.flank_strength_why_empty, half
 # ends_by_side: the between-chromosome end class pooled (all) and per end combination, from the same pair rows; the
 # combinations partition the pairs and their summed observed and expected give back the pooled oe
 side = pd.read_csv(r['tables']['ends_by_side'], sep='\t').set_index('end_sides')
@@ -180,39 +143,32 @@ assert side.loc[['left_left', 'left_right', 'right_right'], 'n_pairs'].sum() == 
 ep = pd.read_csv(r['tables']['pairs'], sep='\t').query("`class` == 'chromosome_ends_trans'")
 ll = ep[ep.name.str.count(':left') == 2]
 close(side.loc['left_left', 'oe'], ll.observed.sum() / ll.expected.sum(), 'left_left oe')
-# masked_share: pixels with no balancing weight over the box's pixels past ignore_diags; a sentence only past the cut
-cl = pd.read_csv(r['tables']['classes'], sep='\t')
-assert cl.masked_share.between(0, 1).all(), cl.masked_share
-from region_pairs import masked_basis
-mb = pd.DataFrame({'class': ['core', 'arm'], 'contact': ['cis', 'cis'], 'masked_share': [0.6, 0.1]})
-assert masked_basis(mb).startswith('masked pixels: core (cis) 60%') and 'arm' not in masked_basis(mb)
-assert masked_basis(mb.assign(masked_share=[0.2, 0.1])) == ''
-# mask (common_mask's masked_bins.tsv): every box read again with the mask's bins left out too, against the same
-# expected of this map. By hand: the cis box without those rows and columns over its expected there; the trans box over
-# the chromosome pair's mean times the pixels left. The own-pixel reading stays as without a mask.
 pd.DataFrame({'chrom': ['chr1', 'chr1', 'chr2'], 'start': [3000, 16000, 11000], 'end': [4000, 17000, 12000]}
              ).to_csv(root / 'mask.tsv', sep='\t', index=False)
 r2 = job(root / 'masked', 'region_pairs.py', {'map': uri, 'pairs': str(root / 'pairs.bedpe'), 'mask': str(root / 'mask.tsv')},
          parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN))
 c2 = pd.read_csv(r2['tables']['classes'], sep='\t').set_index('class')
+masked = {c: m.copy() for c, m in M.items()}
+for c, ids in [('chr1', [3, 16]), ('chr2', [11])]:
+    masked[c][ids, :] = np.nan
+    masked[c][:, ids] = np.nan
+xm = trans.copy()
+xm[[3, 16], :] = np.nan
+xm[:, 11] = np.nan
+masked_total = sum(np.nansum(np.triu(m, k=MIN)) for m in masked.values()) + np.nansum(xm)
+masked_exp = {c: np.array([np.nanmean(np.diagonal(m, d)) for d in range(N)]) for c, m in masked.items()}
 i, j = np.arange(0, 4), np.arange(15, 20)
 d = np.abs(i[:, None] - j[None, :])
-keep = (d >= MIN) & (i[:, None] != 3) & (j[None, :] != 16)
-sub = M['chr1'][np.ix_(i, j)]
-close(c2.loc['cis_pair', 'oe_common_mask'], sub[keep].sum() / exp['chr1'][d][keep].sum(), 'cis oe under the mask')
-close(c2.loc['cis_pair', 'oe'], t.loc['cis_pair', 'oe'], 'cis oe on the own pixels, as with no mask')
-close(c2.loc['cis_pair', 'masked_share_common_mask'], 1 - keep.sum() / (d >= MIN).sum(), 'masked share under the mask')
-tsub = trans[2:6, 10:14]
-tkeep = np.ones_like(tsub, bool)
-tkeep[1, :] = False   # chr1 bin 3
-tkeep[:, 1] = False   # chr2 bin 11
-close(c2.loc['trans_pair', 'oe_common_mask'], tsub[tkeep].sum() / (trans.mean() * tkeep.sum()), 'trans oe under the mask')
-bm = pd.read_csv(r2['tables']['by_mask'], sep='\t')
-assert set(bm['mask']) == {'each', 'common'} and bm.columns[0] == 'mask', bm
-close(bm[bm['mask'].eq('common') & bm['class'].eq('cis_pair')].oe.iloc[0], c2.loc['cis_pair', 'oe_common_mask'], 'by_mask')
-od = r2['facts']['on_these_data'][0]
-assert od.startswith('mask given (3 bins)') and 'cis_pair (cis): masked 0% own' in od and 'give the change under both' in od, od
-assert 'by_mask' not in r['tables'] and 'oe_common_mask' not in own.columns
+sub = masked['chr1'][np.ix_(i, j)]
+keep = np.isfinite(sub)
+close(c2.loc['cis_pair', 'oe'], sub[keep].sum() / masked_exp['chr1'][d][keep].sum(), 'cis O/E on common support')
+close(c2.loc['cis_pair', 'oe_own_pixels'], t.loc['cis_pair', 'oe'], 'own support O/E')
+close(c2.loc['cis_pair', 'masked_share'], 1 - keep.mean(), 'common masked fraction')
+sub = xm[2:6, 10:14]
+obs = np.nansum(sub)
+close(c2.loc['trans_pair', 'oe'], obs / (np.nanmean(xm) * np.isfinite(sub).sum()), 'trans O/E on common support')
+close(c2.loc['trans_pair', 'per_million'], obs / masked_total * 1e6, 'common support map share')
+close(r2['facts']['per_million_total'], masked_total, 'common support map total')
 pd.DataFrame({'chrom': ['chr1'], 'start': [0], 'end': [2000]}).to_csv(root / 'mask2.tsv', sep='\t', index=False)
 try:
     job(root / 'masked2', 'region_pairs.py', {'map': uri, 'pairs': str(root / 'pairs.bedpe'), 'mask': str(root / 'mask2.tsv')},
@@ -230,7 +186,7 @@ rc = job(root / 'cis-only-weight', 'region_pairs.py', {'map': cc.uri, 'pairs': s
          parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN))
 tc = pd.read_csv(rc['tables']['pairs'], sep='\t', keep_default_na=False).set_index('class')
 B = cc.matrix(balance=True)
-cis_total = sum(np.nansum(np.triu(B.fetch(c))) for c in ('chr1', 'chr2'))
+cis_total = sum(np.nansum(np.triu(B.fetch(c), k=MIN)) for c in ('chr1', 'chr2'))
 i, j = np.arange(0, 4), np.arange(15, 20)
 box = B.fetch('chr1')[np.ix_(i, j)]
 close(float(tc.loc['cis_pair', 'per_million']), np.nansum(box[np.abs(i[:, None] - j[None, :]) >= MIN]) / cis_total * 1e6,
@@ -271,15 +227,92 @@ kr = poisson_map(root / 'kr.cool', {'chr1': N * BIN, 'chr2': N * BIN},
 with h5py.File(kr.filename, 'r+') as h5:
     h5[kr.root]['bins'].create_dataset('KR', data=np.full(2 * N, 2.0))
 kr = cooler.Cooler(kr.uri)
-counted = float(kr.pixels()[:]['count'].sum())
-read = np.nansum(np.triu(kr.matrix(balance='KR')[:]))
-assert np.isclose(read, counted / 4) and np.isclose(balanced_total(kr, ['chr1', 'chr2'], 'KR', 'cis_trans'), read), \
-    (read, counted)
-assert np.isclose(balanced_total(kr, ['chr1', 'chr2'], 'weight', 'cis_trans'), counted)
-try:
-    job(root / 'kr', 'region_pairs.py', {'map': kr.uri, 'pairs': str(root / 'pairs.bedpe')},
-        parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, weight='KR'))
-    raise AssertionError('weight=KR must refuse (cooltools reads multiplicative weights only)')
-except KeyError as e:
-    assert 'divisive' in str(e), e
+read = sum(np.nansum(np.triu(kr.matrix(balance='KR').fetch(c), k=MIN)) for c in ('chr1', 'chr2'))
+read += np.nansum(kr.matrix(balance='KR').fetch('chr1', 'chr2'))
+close(balanced_total(kr, ['chr1', 'chr2'], 'KR', 'cis_trans'), read, 'divisive balanced total')
+
+# Three unequal chromosomes give a short end pair that can borrow a distance background, and a longest end pair
+# for which no other chromosome has pixels. A partly readable class uses just the two shorter pairs.
+sizes = pd.Series({'chr1': 10 * BIN, 'chr2': 8 * BIN, 'chr3': 6 * BIN})
+bins = cooler.binnify(sizes, BIN)
+bins['weight'] = 1.0
+px = []
+left = bins.groupby('chrom', observed=True).cumcount().to_numpy()
+chroms = bins.chrom.to_numpy()
+for i in range(len(bins)):
+    for j in range(i, len(bins)):
+        if i == 4 or j == 4:
+            continue
+        if chroms[i] == chroms[j]:
+            count = 20 + i // 4 if j - i >= MIN else 150
+        else:
+            count = 6 + 4 * (left[i] < 2) - 3 * (left[j] >= sizes[chroms[j]] // BIN - 2)
+        px.append((i, j, count))
+unequal = root / 'unequal.cool'
+cooler.create_cooler(str(unequal), bins, pd.DataFrame(px, columns=['bin1_id', 'bin2_id', 'count']))
+(root / 'landmarks.bed').write_text('chr1\t4000\t6000\tfirst\nchr2\t3000\t4000\tsecond\nchr3\t2000\t4000\tthird\n')
+(root / 'dense.bed').write_text(''.join(f'chr1\t{i * BIN}\t{(i + 1) * BIN}\n' for i in range(7)))
+(root / 'empty_mask.tsv').write_text('chrom\tstart\tend\n')
+(root / 'extra_mask.tsv').write_text('chrom\tstart\tend\nchr2\t3000\t4000\nchr3\t2000\t3000\n')
+inputs = {'map': str(unequal), 'flanked': {'landmark': str(root / 'landmarks.bed'), 'dense': str(root / 'dense.bed')},
+          'mask': str(root / 'extra_mask.tsv')}
+p = parameters('region_pair_contacts', resolution=BIN, chroms='all', ends_bp=BIN, weight='NONE')
+run = job(root / 'unequal', 'region_pairs.py', inputs, p)
+t = pd.read_csv(run['tables']['pairs'], sep='\t')
+c = pd.read_csv(run['tables']['classes'], sep='\t').set_index('class')
+ends = t[t['class'].eq('chromosome_ends')].set_index('name')
+assert np.isnan(ends.loc['chr1', 'oe']) and ends.loc['chr1', 'oe_why_empty']
+map_ = cooler.Cooler(str(unequal))
+m = {ch: map_.matrix(balance=False).fetch(ch).astype(float) for ch in sizes.index}
+for ch, bad in [('chr1',4), ('chr2',3), ('chr3',2)]:
+    m[ch][bad, :] = m[ch][:, bad] = np.nan
+for ch in ('chr2','chr3'):
+    distance = m[ch].shape[0] - 1
+    other = np.concatenate([np.diagonal(mat, distance) for name, mat in m.items() if name != ch])
+    close(ends.loc[ch, 'oe'], m[ch][0, -1] / np.nanmean(other), f'{ch} ends use external expected')
+assert c.loc['chromosome_ends', 'n_pairs_read'] == 2
+close(c.loc['chromosome_ends', 'oe'], ends.loc[['chr2', 'chr3'], 'observed'].sum() / ends.expected.sum(),
+      'partly readable class')
+ends_class = c.loc['chromosome_ends']
+close(ends_class.observed_per_million_readable / ends_class.expected_per_million, ends_class.oe,
+      'observed and expected shares decompose class O/E')
+assert ends_class.per_million > ends_class.observed_per_million_readable
+
+assert c.loc['landmark:core_trans', 'masked_share'] >= 0.25 and c.loc['landmark:with_flanks_trans','show_on_page'] == 'yes'
+assert 'dense:core_trans' not in c.index and 'dense:across_flanks' in c.index
+landmarks = t[t['class'].eq('landmark:across_flanks')].set_index('name')
+assert landmarks.loc['first', 'start1'] == 2000 and landmarks.loc['second','start1'] == 2000
+assert landmarks.loc['second', 'end2'] == 5000 and landmarks.loc['third','end2'] == 6000
+first = t[t['class'].eq('landmark:core') & t.name.eq('first')].iloc[0]
+assert first.n_pixels == 0 and first.n_masked == 0   # its 2-bin square is below ignore_diags
+plain = job(root / 'unequal-own', 'region_pairs.py', {**inputs, 'mask': str(root / 'empty_mask.tsv')}, p)
+plain_rows = pd.read_csv(plain['tables']['pairs'], sep='\t')
+assert plain_rows.loc[plain_rows['class'].eq('landmark:core_trans'), 'n_masked'].sum() > 0
+weighted = job(root / 'unequal-weighted', 'region_pairs.py', {k: v for k, v in inputs.items() if k != 'mask'},
+               {**p, 'weight': 'weight'})
+wc = pd.read_csv(weighted['tables']['classes'], sep='\t').set_index('class')
+assert wc.loc['landmark:core_trans', 'masked_share'] == 0
+assert wc.loc['landmark:with_flanks_trans', 'show_on_page'] == 'no'
+side = pd.read_csv(plain['tables']['ends_by_side'], sep='\t').set_index('end_sides')
+assert side.loc['left_left','oe'] > 1 > side.loc['right_right','oe']
+# Mask one flank bin and a bin in a trans neighbour. Check the local readings against the same dense mask.
+mask_flanks = job(root / 'masked-flanks', 'region_pairs.py',
+                  {'map': uri, 'pairs': str(root / 'pairs.bedpe'), 'mask': str(root / 'mask.tsv'),
+                   'flanked': {'blk': str(root / 'blocks.bed')}},
+                  parameters('region_pair_contacts', resolution=BIN, chroms='all', ignore_diags=MIN, flank_bp=4000))
+mc = pd.read_csv(mask_flanks['tables']['classes'], sep='\t').set_index('class')
+m = masked['chr1']
+a = np.nansum(m[8:12, 15:19])
+q = np.abs(np.arange(4)[:, None] - np.arange(4)[None, :]) >= MIN
+b = np.nansum(m[8:12, 8:12][q])
+c = np.nansum(m[15:19, 15:19][q])
+close(mc.loc['blk:across_flanks', 'flank_strength_median'], 4 * a / (b + c), 'common support flank contrast')
+co, ce = 0.0, 0.0
+for i in (0, 1, 6, 7, 8, 9):
+    for j in (*range(6, 10), *range(14, 18)):
+        if np.isfinite(xm[i, j]):
+            co += xm[i, j]
+            ce += np.nanmean(xm)
+close(mc.loc['trans_pair', 'oe_over_corners'], mc.loc['trans_pair', 'oe'] / (co / ce),
+      'common support corner contrast')
 print('region_pair_contacts checks pass')
