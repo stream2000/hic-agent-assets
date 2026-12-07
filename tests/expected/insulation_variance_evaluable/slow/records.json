@@ -53,7 +53,7 @@
    "base": "residual_iqr",
    "basis": [],
    "differs_by": "chromosome part (the autosomes and X apart)",
-   "name": "residual_iqr",
+   "name": "residual_iqr rows part=autosomes",
    "other_sign": [],
    "role": "beside",
    "rows": []

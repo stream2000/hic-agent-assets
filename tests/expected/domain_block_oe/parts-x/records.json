@@ -36,21 +36,16 @@
   {
    "base": "inside_over_between",
    "basis": [
-    "n_domains 4",
-    "n_domains 2"
+    "n_domains 4"
    ],
    "differs_by": "chromosome part (the autosomes and X apart)",
-   "name": "inside_over_between",
+   "name": "inside_over_between rows part=autosomes",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
-     "job=job,part=autosomes",
+     "job=job",
      0.795823745740567
-    ],
-    [
-     "job=job,part=chrX",
-     1.0481536231357675
     ]
    ]
   },

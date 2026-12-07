@@ -179,7 +179,7 @@
    "base": "held_out_median_depth",
    "basis": [],
    "differs_by": "chromosome part (the autosomes and X apart)",
-   "name": "held_out_median_depth",
+   "name": "held_out_median_depth rows part=autosomes",
    "other_sign": [],
    "role": "beside",
    "rows": []

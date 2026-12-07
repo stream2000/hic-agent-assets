@@ -44,7 +44,7 @@
     "library pairs 0 to 0",
     "library pairs 0.5 to 0.5"
    ],
-   "differs_by": "background (none: the change at the sites themselves, or against the own flanks)",
+   "differs_by": "background (the track as supplied or the sites\u2019 own flanks)",
    "name": "change rows reading=center",
    "other_sign": [],
    "role": "beside",

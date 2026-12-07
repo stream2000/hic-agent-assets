@@ -21,7 +21,7 @@
    "base": "n_called",
    "basis": [],
    "differs_by": "chromosome part (the autosomes and X apart)",
-   "name": "n_called",
+   "name": "n_called rows part=autosomes",
    "other_sign": [],
    "role": "beside",
    "rows": []

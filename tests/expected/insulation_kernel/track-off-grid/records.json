@@ -1282,7 +1282,7 @@
    "base": "log2_insulation_score",
    "basis": [],
    "differs_by": "chromosome part (the autosomes and X apart)",
-   "name": "n_called_evaluable",
+   "name": "n_called_evaluable rows part=autosomes",
    "other_sign": [],
    "role": "beside",
    "rows": []

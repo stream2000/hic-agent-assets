@@ -47,7 +47,7 @@
    "base": "inside_over_between",
    "basis": [],
    "differs_by": "chromosome part (the autosomes and X apart)",
-   "name": "inside_over_between",
+   "name": "inside_over_between rows part=autosomes",
    "other_sign": [],
    "role": "beside",
    "rows": []

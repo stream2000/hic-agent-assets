@@ -95,7 +95,7 @@
    "base": "median_effect",
    "basis": [],
    "differs_by": "chromosome part (the autosomes and X apart)",
-   "name": "median_effect",
+   "name": "median_effect rows part=autosomes",
    "other_sign": [],
    "role": "beside",
    "rows": []
