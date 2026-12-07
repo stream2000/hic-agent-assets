@@ -314,6 +314,82 @@ assert cls['basis'] == 'p 0.333 / p 0.333 / p 0.333', cls
 assert not [r for r in R if r['label'].startswith(f'class contacts on {COND} classes')], R
 
 
+# 9f. The fixed reference classes with each reference unit held out of the classes it is read on: the held-out change
+#     is the second number of the fixed-classes reading where the two agree in sign; of opposite signs a validity gate,
+#     the held-out direction on its own evidence (every unit beyond every other; one unit a side: the chromosome-block
+#     interval of the change), else no difference
+fixed = {**seg, 'strength_baseline': Compared(-0.3), cc.FIXED_HELD: Compared(-0.28, p=0.333)}
+R, *_ = cc.segregation_records(s, rows, fixed, {'class_set': 'both'})
+ref_row = next(r for r in R if r['key'] == 'segregation:reference')
+assert '-0.28' in ref_row['value'] and '-0.3' in ref_row['value'], ref_row
+R, *_ = cc.segregation_records(s, rows, fixed, {'class_set': 'reference'})
+assert '-0.28' in next(r for r in R if r['key'] == 'segregation:reference')['value'], R
+assert cc.held_out_gates(None, None, s, rows, {}, fixed, root, None) == []
+turned = {**fixed, cc.FIXED_HELD: Compared(0.25, p=0.333)}
+hs = dict(s, ok=[S('c0', REF), S('c1', REF), S('k0'), S('k1')])
+
+
+def unit_rows(values):
+    return [{'sample': n, 'condition': REF if n.startswith('c') else COND, 'unit': n, cc.FIXED_HELD: v}
+            for n, v in values.items()]
+
+
+G = cc.held_out_gates(None, None, hs, unit_rows({'c0': 4.0, 'c1': 4.2, 'k0': 4.5, 'k1': 4.6}), {}, turned, root, None)
+assert len(G) == 1 and G[0]['kind'] == 'validity' and G[0]['items'] == [COND], G
+assert 'held out up on its own evidence' in G[0]['text'], G
+G = cc.held_out_gates(None, None, hs, unit_rows({'c0': 4.0, 'c1': 4.6, 'k0': 4.5, 'k1': 4.3}), {}, turned, root, None)
+assert len(G) == 1 and 'no difference' in G[0]['text'], G
+hs1 = dict(s, ok=[S('c0', REF), S('c1', REF), S('k0')])
+by_chrom = {n: write(root / f'held_{n}.tsv', [{'chrom': c, 'strength_product': v} for c, v in zip(CHROMS, vals)])
+            for n, vals in (('c0', [4] * 8), ('c1', [4.1] * 8), ('k0', [4.4] * 8))}
+results = {'strength_baseline_without_1': SimpleNamespace(jobs={'c0': Job({'by_chrom': by_chrom['c0']}),
+                                                                 'k0': Job({'by_chrom': by_chrom['k0']})}),
+           'strength_baseline_without_2': SimpleNamespace(jobs={'c1': Job({'by_chrom': by_chrom['c1']}),
+                                                                 'k0': Job({'by_chrom': by_chrom['k0']})})}
+seen = {}
+
+
+def fake_compare(path, ds, **options):
+    seen.update(options, rows=list(csv.DictReader(open(path), delimiter='\t')))
+    return SimpleNamespace(paired={f'{COND} vs {REF}': {'interval': (0.1, 0.2, 8)}})
+
+
+hic1 = SimpleNamespace(compare=fake_compare, MeasureError=RuntimeError)
+G = cc.held_out_gates(hic1, None, hs1, unit_rows({'c0': 4.0, 'c1': 4.1, 'k0': 4.4}), results, turned, root, None)
+assert len(G) == 1 and 'held out up on its own evidence' in G[0]['text'] and 'chromosome-block' in G[0]['text'], G
+assert seen['pair_by'] == 'chrom' and {r['sample'] for r in seen['rows']} == {'c0', 'c1', 'k0'}, seen
+assert sum(r['sample'] == 'k0' for r in seen['rows']) == len(CHROMS), seen   # one value a chromosome: the sets' mean
+page_of(R, [], G)
+#     the held-out sets: one per reference unit, pooled without it; a reference map is read only on its unit's set (never
+#     on classes it chose), a map of another condition on every set (their geometric mean); one reference unit: none
+class U(S):
+    def __init__(self, name, cond, unit):
+        super().__init__(name, cond)
+        self.unit = unit
+
+
+class Read:
+    def __init__(self, rows):
+        self.rows, self.errors = rows, None
+
+    def values(self):
+        return self.rows
+
+
+def held_measure(name, ds, samples, label='', track=None, **options):
+    if name == 'compartment_baseline':
+        return SimpleNamespace(members={x.name for x in samples}, label=label, errors=None)
+    factor = 2.0 if 'without-1' in label else 8.0
+    return Read([{'sample': x.name, 'strength_product': 9.0 if x.name in track.members else
+                  (factor if x.condition == COND else 4.0)} for x in samples])
+
+
+refs = [U('cA1', REF, 'A'), U('cA2', REF, 'A'), U('cB1', REF, 'B')]
+hs2 = dict(s, ok=refs + [U('k0', COND, 'k0')], ref_s=refs, common={}, orient={})
+steps = cc.reference_held_out(SimpleNamespace(measure=held_measure, MeasureError=RuntimeError), None, hs2, 'q')
+assert len(steps) == 6 and hs2['held_out'] == {'cA1': 4.0, 'cA2': 4.0, 'cB1': 4.0, 'k0': 4.0}, hs2['held_out']
+hs2 = dict(hs2, ok=refs[:2] + [U('k0', COND, 'k0')], ref_s=refs[:2])
+assert cc.reference_held_out(SimpleNamespace(measure=held_measure), None, hs2, 'q') == {} and not hs2['held_out']
 # 8b. corners chosen, the two-step rule: own E1 and held-out (H) of opposite sign veto the own direction (a settled
 #     fork, no gate); the H direction is read only on its own evidence. Replicates whose H overlap: no difference. One map a
 #     side: the chromosome-block interval of the H change without 0 (e1_concordance heldout_change.tsv, made here by
