@@ -154,13 +154,14 @@ def masked_basis(classes, common):
     return lines
 
 
-def self_share_basis(classes):
+def self_share_basis(pairs):
     lines = []
-    for r in classes.to_dict('records'):
-        if r['n_pairs_other_expected']:
-            detail = r['oe_why_empty'] or f'{r["n_pairs_read"]} of {r["n_pairs"]} pairs have O/E'
-            lines.append(f'settled: {r["class"]} uses other chromosomes at distances where a box supplies at least '
-                         f'half its own expected by pixel count. {detail}')
+    for (cls, contact), group in pairs.groupby(['class', 'contact'], sort=False):
+        other = group.expected_source.eq('other_chromosomes').sum()
+        if other:
+            missing = group[group.oe.isna()]
+            detail = f'; {len(missing)} have no O/E: {empty_reason(missing, "oe")}' if len(missing) else ''
+            lines.append(f'settled: {cls} ({contact}), {other} of {len(group)} pairs use other chromosomes{detail}')
     return lines
 
 
@@ -555,7 +556,7 @@ def main():
     mark_page(classes)
     by_side = ends_by_side(table)
     outputs = {'classes': classes, 'pairs': table}
-    lines = masked_basis(classes, bool(mask_path)) + self_share_basis(classes)
+    lines = self_share_basis(table) + masked_basis(classes, bool(mask_path))
     lines.extend(line for line in (corner_basis(classes), scope_basis(scope, weight)) if line)
     lines.extend(line for line in notes if line.startswith('landmark pairs:'))
     notes = [line for line in notes if not line.startswith('landmark pairs:')]
