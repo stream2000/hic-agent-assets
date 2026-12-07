@@ -1,0 +1,30 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3"
+ ],
+ "min_diag": 2,
+ "n_pairs": 78,
+ "on_these_data": [
+  "mask given: oe, oe_over_corners, per_million and flank strength read the common pixels. oe_own_pixels gives the O/E using this map\u2019s own pixels",
+  "masked pixels: landmark:core_to_left_flank (cis) has 33% masked pixels",
+  "masked pixels: landmark:core_to_right_flank (cis) has 67% masked pixels",
+  "masked core: landmark:core_trans O/E 1.05, 88% masked. landmark:with_flanks_trans O/E 0.87, 38% masked",
+  "masked pixels: landmark:with_flanks_trans (trans) has 38% masked pixels",
+  "masked pixels: dense:across_flanks (cis) has 33% masked pixels",
+  "settled: landmark:across_flanks uses other chromosomes at distances where a box supplies at least half its own expected by pixel count. 3 of 3 pairs have O/E",
+  "settled: chromosome_ends uses other chromosomes at distances where a box supplies at least half its own expected by pixel count. 2 of 3 pairs have O/E",
+  "corner blocks across the diagonal (mirrors of the box's own side, left out of oe_over_corners): landmark:core 13 pixels left out, 9 read; landmark:left_flank 8 pixels left out, 2 read; landmark:right_flank 8 pixels left out, 2 read; landmark:across_flanks 2 pixels left out, 9 read; landmark:core_to_left_flank 9 pixels left out, 10 read; landmark:core_to_right_flank 9 pixels left out, 12 read; dense:core 6 pixels left out, 4 read; dense:right_flank 7 pixels left out, 5 read; dense:core_to_right_flank 7 pixels left out, 4 read; dense:left_flank 5 pixels left out, 3 read; dense:core_to_left_flank 6 pixels left out, 3 read",
+  "landmark pairs: dense has 7 intervals over 3 chromosomes. For specific trans pairs, give a BEDPE as pairs=",
+  "end sides: end combinations fall on both sides of O/E = 1. See ends_by_side.tsv",
+  "flank width: each interval\u2019s own length, with half and double that length in flanks_by_width.tsv"
+ ],
+ "per_million_scope": "cis_trans",
+ "per_million_scope_why": "weight NONE: stored values and total on the same unmasked cis and trans pixels",
+ "per_million_total": 1958.0,
+ "seconds": 6.1,
+ "tool": "cooltools 0.7.0 expected_cis (whole chromosomes, unsmoothed) and expected_trans",
+ "weight": "NONE"
+}

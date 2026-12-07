@@ -54,7 +54,7 @@
  "removed_not_analysed_chromosome": 0,
  "removed_shorter_than_min": 0,
  "removed_trans": 0,
- "seconds": 0.96,
+ "seconds": 1.36,
  "selected_on_from": "unknown",
  "selected_on_read": {
   "A": "none of 5 loops",

@@ -7,14 +7,15 @@
  "min_diag": 2,
  "n_pairs": 14,
  "on_these_data": [
-  "expected_self_share: chromosome_ends 0.76: the box is most of its own expected, so its oe is held near 1 by construction and per_million is the reading there; the other cis classes 0.20 or less, read on oe",
-  "blk intervals median 3 kb (1 intervals): flank_bp 2 kb 0.67x, 4 kb 1.3x (main), 8 kb 2.7x the interval: a claim about contacts across the interval rests on the width nearest 1x",
-  "corner blocks across the diagonal (mirrors of the box's own side, left out of oe_over_corners): blk:core 15 pixels left out, 11 read; blk:left_flank 28 pixels left out, 22 read; blk:right_flank 28 pixels left out, 22 read; blk:across_flanks 10 pixels left out, 49 read; blk:core_to_left_flank 12 pixels left out, 33 read; blk:core_to_right_flank 12 pixels left out, 33 read"
+  "settled: chromosome_ends uses other chromosomes at distances where a box supplies at least half its own expected by pixel count. 2 of 2 pairs have O/E",
+  "corner blocks across the diagonal (mirrors of the box's own side, left out of oe_over_corners): blk:core 15 pixels left out, 11 read; blk:left_flank 28 pixels left out, 22 read; blk:right_flank 28 pixels left out, 22 read; blk:across_flanks 10 pixels left out, 49 read; blk:core_to_left_flank 12 pixels left out, 33 read; blk:core_to_right_flank 12 pixels left out, 33 read",
+  "end sides: end combinations fall on both sides of O/E = 1. See ends_by_side.tsv",
+  "flank width: 4 kb (blk 1.3x\u20131.3x)"
  ],
  "per_million_scope": "cis_trans",
  "per_million_scope_why": "the weight 'weight' was fitted genome-wide: the balanced total holds cis and trans contacts",
- "per_million_total": 41199.0,
- "seconds": 1.36,
- "tool": "cooltools 0.7.0 expected_cis (view chromosomes, unsmoothed) / expected_trans, cooler matrix fetch",
+ "per_million_total": 23331.0,
+ "seconds": 1.3,
+ "tool": "cooltools 0.7.0 expected_cis (whole chromosomes, unsmoothed) and expected_trans",
  "weight": "weight"
 }

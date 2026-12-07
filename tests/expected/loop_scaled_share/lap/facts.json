@@ -42,7 +42,7 @@
  "pileup_removed_shorter_than_min": 0,
  "pileup_removed_trans": 0,
  "scaled_total": 100000000,
- "seconds": 0.68,
+ "seconds": 0.9,
  "selected_on_from": "table",
  "selected_on_read": {
   "A": "high on 2 of 3 pairs",

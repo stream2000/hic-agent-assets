@@ -7,13 +7,13 @@
  "min_diag": 2,
  "n_pairs": 6,
  "on_these_data": [
-  "blk intervals median 3 kb (1 intervals): flank_bp 4 kb 1.3x, 8 kb 2.7x (main), 16 kb 5.3x the interval: a claim about contacts across the interval rests on the width nearest 1x",
-  "corner blocks across the diagonal (mirrors of the box's own side, left out of oe_over_corners): blk:core 15 pixels left out, 11 read; blk:left_flank 66 pixels left out, 56 read; blk:right_flank 105 pixels left out, 92 read; blk:across_flanks 58 pixels left out, 117 read; blk:core_to_left_flank 33 pixels left out, 33 read; blk:core_to_right_flank 33 pixels left out, 51 read"
+  "corner blocks across the diagonal (mirrors of the box's own side, left out of oe_over_corners): blk:core 15 pixels left out, 11 read; blk:left_flank 66 pixels left out, 56 read; blk:right_flank 105 pixels left out, 92 read; blk:across_flanks 58 pixels left out, 117 read; blk:core_to_left_flank 33 pixels left out, 33 read; blk:core_to_right_flank 33 pixels left out, 51 read",
+  "flank width: 8 kb (blk 2.7x\u20132.7x)"
  ],
  "per_million_scope": "cis_trans",
  "per_million_scope_why": "the weight 'weight' was fitted genome-wide: the balanced total holds cis and trans contacts",
- "per_million_total": 41199.0,
- "seconds": 0.76,
- "tool": "cooltools 0.7.0 expected_cis (view chromosomes, unsmoothed) / expected_trans, cooler matrix fetch",
+ "per_million_total": 23331.0,
+ "seconds": 0.94,
+ "tool": "cooltools 0.7.0 expected_cis (whole chromosomes, unsmoothed) and expected_trans",
  "weight": "weight"
 }

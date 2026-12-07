@@ -4,46 +4,46 @@
   {
    "base": "",
    "basis": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "masked_share 0",
+    "masked_share 0",
+    "masked_share 0",
+    "masked_share 0",
+    "masked_share 0",
+    "masked_share 0"
    ],
    "differs_by": "",
-   "name": "oe",
+   "name": "oe rows show_on_page=yes",
    "other_sign": [],
    "role": "main",
    "rows": [
     [
-     "class=blk:core,contact=cis",
+     "job=job,class=blk:core,contact=cis",
      1.163598106
     ],
     [
-     "class=blk:left_flank,contact=cis",
+     "job=job,class=blk:left_flank,contact=cis",
      0.9653987261
     ],
     [
-     "class=blk:right_flank,contact=cis",
+     "job=job,class=blk:right_flank,contact=cis",
      0.9573537367
     ],
     [
-     "class=blk:across_flanks,contact=cis",
+     "job=job,class=blk:across_flanks,contact=cis",
      0.9992737775
     ],
     [
-     "class=blk:core_to_left_flank,contact=cis",
+     "job=job,class=blk:core_to_left_flank,contact=cis",
      1.042561893
     ],
     [
-     "class=blk:core_to_right_flank,contact=cis",
+     "job=job,class=blk:core_to_right_flank,contact=cis",
      0.9522912898
     ]
    ]
   },
   {
-   "base": "oe",
+   "base": "oe rows show_on_page=yes",
    "basis": [
     "",
     "",
@@ -52,39 +52,39 @@
     "",
     ""
    ],
-   "differs_by": "background (the corner blocks around the box, or the distance expected)",
-   "name": "oe_over_corners",
+   "differs_by": "enrichment over neighbouring boxes of the same size",
+   "name": "oe_over_corners rows show_on_page=yes",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
-     "class=blk:core,contact=cis",
+     "job=job,class=blk:core,contact=cis",
      1.105016892
     ],
     [
-     "class=blk:left_flank,contact=cis",
+     "job=job,class=blk:left_flank,contact=cis",
      1.003220752
     ],
     [
-     "class=blk:right_flank,contact=cis",
+     "job=job,class=blk:right_flank,contact=cis",
      0.9124069911
     ],
     [
-     "class=blk:across_flanks,contact=cis",
+     "job=job,class=blk:across_flanks,contact=cis",
      0.9677924499
     ],
     [
-     "class=blk:core_to_left_flank,contact=cis",
+     "job=job,class=blk:core_to_left_flank,contact=cis",
      1.0953221
     ],
     [
-     "class=blk:core_to_right_flank,contact=cis",
+     "job=job,class=blk:core_to_right_flank,contact=cis",
      0.9083467432
     ]
    ]
   },
   {
-   "base": "oe",
+   "base": "oe rows show_on_page=yes",
    "basis": [
     "",
     "",
@@ -93,44 +93,44 @@
     "",
     ""
    ],
-   "differs_by": "normalization (own distance expected or whole map)",
-   "name": "per_million",
+   "differs_by": "share of all contacts in scope",
+   "name": "per_million rows show_on_page=yes",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
-     "class=blk:core,contact=cis",
-     3835.04454
+     "job=job,class=blk:core,contact=cis",
+     6772.105782
     ],
     [
-     "class=blk:left_flank,contact=cis",
-     46603.07289
+     "job=job,class=blk:left_flank,contact=cis",
+     82293.94368
     ],
     [
-     "class=blk:right_flank,contact=cis",
-     46214.71395
+     "job=job,class=blk:right_flank,contact=cis",
+     81608.16082
     ],
     [
-     "class=blk:across_flanks,contact=cis",
-     28423.01998
+     "job=job,class=blk:across_flanks,contact=cis",
+     50190.73336
     ],
     [
-     "class=blk:core_to_left_flank,contact=cis",
-     19903.39571
+     "job=job,class=blk:core_to_left_flank,contact=cis",
+     35146.37178
     ],
     [
-     "class=blk:core_to_right_flank,contact=cis",
-     18180.05291
+     "job=job,class=blk:core_to_right_flank,contact=cis",
+     32103.21032
     ]
    ]
   },
   {
-   "base": "oe",
+   "base": "oe rows show_on_page=yes",
    "basis": [
     ""
    ],
-   "differs_by": "background of the across-flank contacts (the flanks' own squares, or the distance expected)",
-   "name": "flank_strength_median rows class=blk:across_flanks",
+   "differs_by": "contacts relative to the two flank squares",
+   "name": "flank_strength_median rows class=blk:across_flanks, show_on_page=yes",
    "other_sign": [],
    "role": "beside",
    "rows": [
@@ -141,26 +141,35 @@
    ]
   },
   {
-   "base": "",
+   "base": "oe rows show_on_page=yes",
    "basis": [],
-   "differs_by": "",
-   "name": "oe_common_mask",
+   "differs_by": "each map\u2019s own pixels",
+   "name": "oe_own_pixels rows show_on_page=yes",
    "other_sign": [],
    "role": "beside",
    "rows": []
   },
   {
    "at": "",
-   "base": "per_million",
+   "base": "oe rows show_on_page=yes",
    "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
-   "name": "per_million across ends_bp",
+   "name": "oe across ends_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "end_sides (the values in ends_by_side.tsv, column end_sides)",
+   "name": "oe across end_sides",
    "other_sign": {},
    "role": "across",
    "rows": []
   },
   {
    "at": 8000.0,
-   "base": "oe",
+   "base": "oe rows show_on_page=yes",
    "differs_by": "flank_bp (the values in flanks_by_width.tsv, column flank_bp)",
    "name": "oe across flank_bp",
    "other_sign": {},
@@ -176,7 +185,29 @@
     ],
     [
      "job=job,class=blk:across_flanks,contact=cis",
-     0.9994666018
+     0.9979254941
+    ]
+   ]
+  },
+  {
+   "at": "",
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "flank_multiple (the values in flanks_by_width.tsv, column flank_multiple)",
+   "name": "oe across flank_multiple",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,class=blk:across_flanks,contact=cis",
+     1.066193412
+    ],
+    [
+     "job=job,class=blk:across_flanks,contact=cis",
+     0.9992737775
+    ],
+    [
+     "job=job,class=blk:across_flanks,contact=cis",
+     0.9979254941
     ]
    ]
   }

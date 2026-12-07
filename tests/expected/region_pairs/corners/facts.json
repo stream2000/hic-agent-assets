@@ -11,8 +11,8 @@
  ],
  "per_million_scope": "cis_trans",
  "per_million_scope_why": "the weight 'weight' was fitted genome-wide: the balanced total holds cis and trans contacts",
- "per_million_total": 41199.0,
- "seconds": 0.35,
- "tool": "cooltools 0.7.0 expected_cis (view chromosomes, unsmoothed) / expected_trans, cooler matrix fetch",
+ "per_million_total": 23331.0,
+ "seconds": 0.37,
+ "tool": "cooltools 0.7.0 expected_cis (whole chromosomes, unsmoothed) and expected_trans",
  "weight": "weight"
 }

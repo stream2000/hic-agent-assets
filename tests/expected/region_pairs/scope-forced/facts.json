@@ -11,8 +11,8 @@
  ],
  "per_million_scope": "cis",
  "per_million_scope_why": "balance_scope=cis-only: every map of the call is read with per-chromosome weights (hicrun sets it when one map has only cis-only weights), so every per_million of the call is over cis contacts",
- "per_million_total": 38195.39990920991,
- "seconds": 0.36,
- "tool": "cooltools 0.7.0 expected_cis (view chromosomes, unsmoothed) / expected_trans, cooler matrix fetch",
+ "per_million_total": 19663.945770900493,
+ "seconds": 0.24,
+ "tool": "cooltools 0.7.0 expected_cis (whole chromosomes, unsmoothed) and expected_trans",
  "weight": "weight"
 }

@@ -1,0 +1,516 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "masked_share 0",
+    "masked_share 0.333",
+    "masked_share 0.667",
+    "masked_share 0.875",
+    "masked_share 0.375",
+    "",
+    "",
+    "",
+    "",
+    "masked_share 0.333",
+    "",
+    "masked_share 0",
+    "masked_share 0"
+   ],
+   "differs_by": "",
+   "name": "oe rows show_on_page=yes",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,class=landmark:core,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:across_flanks,contact=cis",
+     1.057466029
+    ],
+    [
+     "job=job,class=landmark:core_to_left_flank,contact=cis",
+     0.9843400447
+    ],
+    [
+     "job=job,class=landmark:core_to_right_flank,contact=cis",
+     1.022222222
+    ],
+    [
+     "job=job,class=landmark:core_trans,contact=trans",
+     1.0546875
+    ],
+    [
+     "job=job,class=landmark:with_flanks_trans,contact=trans",
+     0.8703344644
+    ],
+    [
+     "job=job,class=dense:core,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:core_to_right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:across_flanks,contact=cis",
+     0.987804878
+    ],
+    [
+     "job=job,class=dense:core_to_left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=chromosome_ends,contact=cis",
+     1.12195122
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     1.103971963
+    ]
+   ]
+  },
+  {
+   "base": "oe rows show_on_page=yes",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "enrichment over neighbouring boxes of the same size",
+   "name": "oe_over_corners rows show_on_page=yes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,class=landmark:core,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:across_flanks,contact=cis",
+     0.9895883583
+    ],
+    [
+     "job=job,class=landmark:core_to_left_flank,contact=cis",
+     0.9864569051
+    ],
+    [
+     "job=job,class=landmark:core_to_right_flank,contact=cis",
+     1.021337181
+    ],
+    [
+     "job=job,class=landmark:core_trans,contact=trans",
+     1.333333333
+    ],
+    [
+     "job=job,class=landmark:with_flanks_trans,contact=trans",
+     0.8823529412
+    ],
+    [
+     "job=job,class=dense:core,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:core_to_right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:across_flanks,contact=cis",
+     0.9969512195
+    ],
+    [
+     "job=job,class=dense:core_to_left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=chromosome_ends,contact=cis",
+     1.025609756
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     1.0
+    ]
+   ]
+  },
+  {
+   "base": "oe rows show_on_page=yes",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "share of all contacts in scope",
+   "name": "per_million rows show_on_page=yes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,class=landmark:core,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:across_flanks,contact=cis",
+     101634.3207
+    ],
+    [
+     "job=job,class=landmark:core_to_left_flank,contact=cis",
+     44943.82022
+    ],
+    [
+     "job=job,class=landmark:core_to_right_flank,contact=cis",
+     23493.36057
+    ],
+    [
+     "job=job,class=landmark:core_trans,contact=trans",
+     3064.351379
+    ],
+    [
+     "job=job,class=landmark:with_flanks_trans,contact=trans",
+     116445.3524
+    ],
+    [
+     "job=job,class=dense:core,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:core_to_right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:across_flanks,contact=cis",
+     41368.74362
+    ],
+    [
+     "job=job,class=dense:core_to_left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=chromosome_ends,contact=cis",
+     33707.86517
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     39836.56793
+    ]
+   ]
+  },
+  {
+   "base": "oe rows show_on_page=yes",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "contacts relative to the two flank squares",
+   "name": "flank_strength_median rows class=landmark:across_flanks, dense:across_flanks, show_on_page=yes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,class=landmark:across_flanks,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:across_flanks,contact=cis",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "oe rows show_on_page=yes",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "each map\u2019s own pixels",
+   "name": "oe_own_pixels rows show_on_page=yes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,class=landmark:core,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=landmark:across_flanks,contact=cis",
+     1.053932386
+    ],
+    [
+     "job=job,class=landmark:core_to_left_flank,contact=cis",
+     0.9804493726
+    ],
+    [
+     "job=job,class=landmark:core_to_right_flank,contact=cis",
+     1.023090586
+    ],
+    [
+     "job=job,class=landmark:core_trans,contact=trans",
+     1.002785515
+    ],
+    [
+     "job=job,class=landmark:with_flanks_trans,contact=trans",
+     0.8759124088
+    ],
+    [
+     "job=job,class=dense:core,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:core_to_right_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=dense:across_flanks,contact=cis",
+     0.987804878
+    ],
+    [
+     "job=job,class=dense:core_to_left_flank,contact=cis",
+     ""
+    ],
+    [
+     "job=job,class=chromosome_ends,contact=cis",
+     1.12195122
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     1.081664099
+    ]
+   ]
+  },
+  {
+   "at": 1000.0,
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
+   "name": "oe across ends_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,class=chromosome_ends,contact=cis",
+     1.12195122
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     1.103971963
+    ],
+    [
+     "job=job,class=chromosome_ends,contact=cis",
+     1.112887199
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     1.103971963
+    ]
+   ]
+  },
+  {
+   "at": "all",
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "end_sides (the values in ends_by_side.tsv, column end_sides)",
+   "name": "oe across end_sides",
+   "other_sign": {
+    "left_left": [],
+    "left_right": [],
+    "right_right": [
+     "job=job,class=chromosome_ends_trans,contact=trans,end_sides=right_right"
+    ]
+   },
+   "role": "across",
+   "rows": [
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans,end_sides=all",
+     1.103971963
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans,end_sides=left_left",
+     1.698418404
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans,end_sides=left_right",
+     1.103971963
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans,end_sides=right_right",
+     0.5095255212
+    ]
+   ]
+  },
+  {
+   "at": "",
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "flank_bp (the values in flanks_by_width.tsv, column flank_bp)",
+   "name": "oe across flank_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,class=landmark:across_flanks,contact=cis",
+     0.9977661951
+    ],
+    [
+     "job=job,class=dense:across_flanks,contact=cis",
+     0.987804878
+    ],
+    [
+     "job=job,class=landmark:across_flanks,contact=cis",
+     1.057466029
+    ],
+    [
+     "job=job,class=dense:across_flanks,contact=cis",
+     0.987804878
+    ],
+    [
+     "job=job,class=landmark:across_flanks,contact=cis",
+     1.063146434
+    ],
+    [
+     "job=job,class=dense:across_flanks,contact=cis",
+     0.9875678515
+    ]
+   ]
+  },
+  {
+   "at": 1.0,
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "flank_multiple (the values in flanks_by_width.tsv, column flank_multiple)",
+   "name": "oe across flank_multiple",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,class=landmark:across_flanks,contact=cis",
+     0.9977661951
+    ],
+    [
+     "job=job,class=dense:across_flanks,contact=cis",
+     0.987804878
+    ],
+    [
+     "job=job,class=landmark:across_flanks,contact=cis",
+     1.057466029
+    ],
+    [
+     "job=job,class=dense:across_flanks,contact=cis",
+     0.987804878
+    ],
+    [
+     "job=job,class=landmark:across_flanks,contact=cis",
+     1.063146434
+    ],
+    [
+     "job=job,class=dense:across_flanks,contact=cis",
+     0.9875678515
+    ]
+   ]
+  }
+ ]
+}

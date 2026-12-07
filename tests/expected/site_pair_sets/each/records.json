@@ -139,11 +139,11 @@
    "rows": [
     [
      "condition=a,sample=A,site_set=shared",
-     4144.425295602229
+     7193.964807645189
     ],
     [
      "condition=b,sample=B,site_set=shared",
-     3906.166835701248
+     6451.747040257735
     ]
    ]
   },
