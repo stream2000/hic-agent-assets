@@ -345,6 +345,15 @@ for row in raw.itertuples():
     np.testing.assert_allclose(row.probability, inside['count.sum'].sum() / depth / inside.n_valid.sum(), rtol=1e-9)
     np.testing.assert_allclose(row.probability, pooled.loc[row.logbin, 'count.avg'] / depth, rtol=1e-9)
 
+# A real candidate inside the range can have no prominence/scatter ratio.
+derivative = pd.DataFrame({'distance_bp': [100000, 200000, 300000], 'slope': [-1.5, -1.0, -1.5]})
+zero_scatter = D.local_maxima(derivative, 100000, 300000)
+assert len(zero_scatter) == 1 and zero_scatter.iloc[0].noise == 0
+below = curve.below_maximum(zero_scatter, derivative)
+assert np.isnan(below['deriv_max_below_1mb_bp'])
+assert 'candidate slope maxima' in below['deriv_below_1mb_why_empty']
+assert 'Prominence divided by scatter is undefined' in below['deriv_below_1mb_why_empty']
+
 # ---- C3: a short chromosome leaving the pool creates a spurious maximum before the tail start.
 step_map = poisson_map(root / 'step.cool', {'chr1': 400 * BIN, 'chr2': 120 * BIN},
                        lambda i, j, same: (10000 * (1 + j - i) ** -0.12 * np.where(i < 400, 1, 0.04)),

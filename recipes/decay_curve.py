@@ -114,10 +114,17 @@ def below_maximum(maxima, supported):
     only), and deriv_below_1mb_why_empty, why there is none."""
     below = maxima.loc[pd.to_numeric(maxima.peak_bp, errors='coerce').lt(BELOW_BP)] if len(maxima) else maxima
     out = top_maximum(below, 'deriv_max_below_1mb', 'peak_bp')
-    out['deriv_below_1mb_why_empty'] = '' if np.isfinite(out['deriv_max_below_1mb_bp']) else (
-        f'no local maximum of the slope below {BELOW_BP:.0f} bp: the slope starts at '
-        f'{supported.distance_bp.min():.0f} bp and has {len(maxima)} local maxima in the search range, all past it'
-        if len(supported) else 'no slope in the search range')
+    why = ''
+    if not np.isfinite(out['deriv_max_below_1mb_bp']):
+        if len(below):
+            why = (f'{len(below)} candidate slope maxima below {BELOW_BP:.0f} bp have zero estimated local scatter. '
+                   'Prominence divided by scatter is undefined (see maxima.tsv).')
+        elif len(supported):
+            why = (f'no local maximum of the slope below {BELOW_BP:.0f} bp: the slope starts at '
+                   f'{supported.distance_bp.min():.0f} bp and has {len(maxima)} local maxima in the search range, all past it')
+        else:
+            why = 'no slope in the search range'
+    out['deriv_below_1mb_why_empty'] = why
     return out
 
 
