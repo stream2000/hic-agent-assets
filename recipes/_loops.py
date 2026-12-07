@@ -839,10 +839,11 @@ def same_bins(maps):
 PAIR_BLOCK = 2_000_000    # candidate pairs held at once in loop_pairs
 
 
-def loop_inputs(spec, groups=None):
-    """[(label, group, path)] of a loop-set input: a list [{label, path, group}] (a per-sample result bound to a group
-    measure), a dict {name: path} (a name that is a registered sample takes its condition from `groups`, the job's
-    input_groups of this input; any other name is its own condition), or one path."""
+def loop_inputs(job, key):
+    """[(label, group, path)] of the loop-set input `key` of a job: a list [{label, path, group}] (a per-sample result
+    bound to a group measure), a dict {name: path} (a name that is a registered sample takes its condition from the
+    job's input_groups; any other name is its own condition), or one path."""
+    spec, groups = job['inputs'][key], (job.get('input_groups') or {}).get(key)
     if isinstance(spec, list):
         return [(str(x['label']), x.get('group'), x['path']) for x in spec]
     if isinstance(spec, dict):

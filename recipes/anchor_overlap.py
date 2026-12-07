@@ -154,7 +154,7 @@ def main():
         raise ValueError('sites takes named files {set name: BED}')
     sites = {name: read_bed(path) for name, path in site_sets.items()}
     loops = {}
-    for label, _, path in loop_inputs(job['inputs']['loops']):
+    for label, _, path in loop_inputs(job, 'loops'):
         loops[label] = read_calls(path).reset_index(drop=True)
     # the chromosomes both inputs cover: a site where the loops were not called is not apart from them
     kept, joined = joined_chroms(job, {**{f'sites {k}': v.chrom for k, v in sites.items()},

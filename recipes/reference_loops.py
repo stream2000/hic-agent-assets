@@ -55,11 +55,11 @@ def read_domain_intervals(path):
     return pd.DataFrame(rows, columns=['chrom', 'start', 'end']).drop_duplicates().reset_index(drop=True)
 
 
-def read_lists(spec):
+def read_lists(job):
     """[(caller, group, calls)] of the calls input, each list's calls with selected_on (unknown when it has no column;
     an empty value: selected on none of the maps), chromosomes spelled as in the first list and anchors in order."""
     names, lists = {}, []
-    for label, group, path in loop_inputs(spec):
+    for label, group, path in loop_inputs(job, 'calls'):
         f = read_calls(path)
         f['selected_on'] = f.selected_on.fillna('').astype(str) if 'selected_on' in f else UNKNOWN
         for c in ('chrom1', 'chrom2'):
@@ -79,7 +79,7 @@ def main():
     job, out = read_job()
     p = job['params']
     timer = Timer()
-    lists = read_lists(job['inputs']['calls'])
+    lists = read_lists(job)
     domain_input = job['inputs'].get('domains')
     domains = None
     if domain_input:
