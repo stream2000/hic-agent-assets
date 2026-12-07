@@ -118,7 +118,7 @@ made_by: {<input>: {measure: <measure>, params: [<parameters>] | all, when: {<pa
 inputs_when: {<input>: {<param>: <value>}}   # optional: an input bound only under these parameter values
 equal_depth_branch: as_given      # optional: a result of this measure is read as it is in another measure's equal-depth branch
 joined_inputs: [<input>, <input>]   # optional: inputs whose objects are joined on the chromosomes every one covers
-cost: {cores: N, minutes_per_sample_100kb: M}
+cost: {cores: N, minutes_per_sample_100kb: M, minutes_range_100kb: [P10, P90]}   # M: median minutes of a recorded job at 100 kb (other resolutions scale by sqrt(100 kb / res)); the range: their 10th-90th percentile
 parameters:
   <name>:
     default: <value>
@@ -164,8 +164,10 @@ Runtime conventions (hicrun, not the recipe):
 - Every measure that reads maps gets a `Depth` line on its measure
   card (map_depth: total and cis contacts, map resolution, depth ratio) and `cis_contacts` in values.tsv; do not count contacts in the recipe for that.
 - `depth_sensitive` with `draws: 1` makes hicrun redo the measure on maps drawn to the lowest cis contacts
-  (map_draw) when the compared depths differ, and add `<column>_equal_depth` beside the summary columns. A recipe
-  that wants the same draw inside one job can call `_maps.equal_depth_maps`.
+  (map_draw) when the compared depths differ, and add `<column>_equal_depth` beside the summary columns. A row pairs
+  with its drawn counterpart on its registry fields and settings and on the text columns the drawn rows share: a text
+  summary column that moves with depth (a count in a sentence) does not keep rows apart. A recipe that wants the same
+  draw inside one job can call `_maps.equal_depth_maps`.
 - `inputs_at` makes hicrun redo a given result whose setting differs from the measure's own (for example insulation
   tracks at another window), as the same jobs of the same measure, so they are cached and shared; the call
   result says what was made again and how to compare at the given setting. The recipe still checks tables given as paths.
@@ -334,7 +336,10 @@ on the call's page ([MEASURE-DESIGN.md](MEASURE-DESIGN.md) 3.15 says why):
 - **A query gives records.** A query's run returns `hic.QueryResult(name, folder, results, gates=[...],
   readings=[...], forks=[...], design=, subject=, columns=, more=, detail=)`, and the runtime writes the page
   (RESULT.md), REPORT.md and steps.tsv from them (`docs/interaction-design.md` in the core repository). It writes no
-  text of its own beside them. A query checks its condition names with `ds.check_conditions('<query>',
+  text of its own beside them. A query that runs a step on a part of its design (one map pair) declares the step
+  gates its own design replaces, `replaces=[{'kind', 'object', 'items'}]`: the runtime does not carry those to the
+  query page, and the step's page keeps them. Declare only gates the query's own tests answer (`one unit a condition`
+  where the query tests two units a side or more). A query checks its condition names with `ds.check_conditions('<query>',
   reference=..., condition=...)` (the refusal lists every condition with its samples), reads a comparison's row for a
   condition with `hicrun.result.compared_row(comparison, condition)` (the primary row; with none, the first row's
   effect with its p columns left out, so a p and a direction come from a primary row only), and reads a step's

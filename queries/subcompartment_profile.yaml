@@ -16,7 +16,7 @@ readings_by_section:             # per section of the query's page (the section 
   subclasses:
     main: {step: signals, table: tests, column: estimate, answers: 'how each class differs in a mark, replication or lamina signal from the classified genome (class median over the median of all classified bins): the profile that names a class'}
     beside:
-      - {step: states, table: classes, column: side, answers: 'the A or B side of each class from the sample''s E1 (A = GC-rich): where the E1 step names regions whose axis does not follow genes per bin, a class''s side there depends on the axis'}
+      - {step: states, table: classes, column: side, answers: 'the A or B side of each class from the sample''s E1 (A = GC-rich); the E1 step''s axes.tsv gives each region''s rho of every leading vector with GC and, with genes, with genes per bin: a class''s side in a region whose axis follows them weakly depends on the axis'}
       - {step: annotations, table: overlap, column: fold_null, answers: 'bases of an interval annotation (NADs, LADs) in the class over their mean under rotated classes'}
 answers:
   - what nuclear subcompartments can be distinguished in a Hi-C map
@@ -24,7 +24,7 @@ answers:
   - which subcompartment is lamina- or nucleolus-associated
 code: subcompartment_profile.py
 steps:
-  - compartment_eigenvector of every sample (GC-phased E1; the A/B side of each class; with `genes` the step also names the regions where another leading vector follows genes per bin better, where a class's side can change), read with the same weight as the states (with a carried Juicer vector a .hic map is converted without ICE)
+  - compartment_eigenvector of every sample (GC-phased E1; the A/B side of each class; with `genes` its axes.tsv also gives each leading vector's rho with genes per bin, beside GC), read with the same weight as the states (with a carried Juicer vector a .hic map is converted without ICE)
   - subcompartment_states of every sample (k = n_states, odd/even fits matched, rows above missing_cutoff left unclassified)
   - subcompartment_states with row_scope=single_chromosome for each named local_chromosome (optional)
   - signal_by_class (classes=labels) of every sample's classes on `signals`

@@ -313,10 +313,9 @@ calls read on maps that did not select them), and the stricter counts stand besi
 out, and every run gets the same robustness reading.
 
 **Enforcement and honesty.** Fourteen measures declare `depth_sensitive`, and the runtime does the draws. The
-`robust` lines were written per measure, most of them when the measure cards' opening lines were rewritten; four
-remain (measures that compare nothing: `hic_to_cool`, `contact_map`, `contact_correlation_map`,
-`compartment_profiles`), the others now say it in `readings:`. The evidence behind such claims is uneven, and nothing
-audits them:
+`robust` line is the old form: four measures that compare nothing still carry it (`hic_to_cool`, `contact_map`,
+`contact_correlation_map`, `compartment_profiles`); every other measure says it in `readings:` (3.15), which the
+runtime prints with this call's values. The evidence behind such claims is uneven, and nothing audits them:
 
 - **True by construction.** A held-out reading cannot reuse the noise that selected its positions. This covers
   `boundary_insulation_change` held out and `compartment_split_half`. Selection bias of that kind is a textbook result
@@ -330,9 +329,7 @@ audits them:
 - **Plausible but not measured.** `decay_slope`'s "it barely moves with depth" is reasonable, and the set records no
   measurement of it.
 
-Treat a `robust` line as the author's claim. Add a number to it when you have one. A measure can say the same in a
-structured `readings:` block (3.15), which the runtime prints with this call's values; measures carry `readings:` in
-place of `robust`, and every measure that compares samples has been converted.
+Treat such a line as the author's claim, and add a number to it when you have one.
 
 ### 3.9 Design facts are printed, not assumed
 
@@ -423,8 +420,12 @@ development.
 
 ### 3.12 Cost is stated
 
-**The rule.** A measure states its cost (`cost: {cores, minutes_per_sample_100kb}`). A query with slow branches
-states each branch's measured time on its page and on stderr.
+**The rule.** A measure states its cost (`cost: {cores, minutes_per_sample_100kb, minutes_range_100kb}`). A query
+with slow branches states each branch's measured time on its page and on stderr. The cost is measured, not guessed:
+`minutes_per_sample_100kb` is the median of recorded jobs scaled to 100 kb and `minutes_range_100kb` their 10th to
+90th percentile (declared minutes were off by up to 20x against the jobs of 67 recorded runs). The definition page
+prints it; a call's start line prints it as a range, and an expected end only from jobs timed in the same work
+folder.
 
 **Example and lesson.** The first version of the boundary query called DI-HMM "the slow step" and suggested dropping
 it for many maps. The agent killed the default call after four minutes. It reran with both DI-HMM and TADCompare
@@ -540,13 +541,16 @@ intervals clear of zero; the real forks found by reading recorded runs were a pr
 the other, not a sign. A rule in the runtime that set readings against each other opened mostly false forks; a
 conclusion the asset states from its own columns opens only the real ones.
 
-**Example.** `compartment_eigenvector` `axis`: the default stays E1 (cooltools). With a gene table the call names the
-regions where another leading vector follows genes per bin more closely than E1, with the lead in rho
-(`off_gene_axis_gap_min`/`_max`, the problem's `facts`; per region in axes.tsv): a lead of tenths means E1 there follows something else (the
-centromere, an arm-wide trend, a copy-number change), a few hundredths is a near tie with no accepted way to choose.
+**Example.** `compartment_eigenvector` `axis`: the default stays the leading positive eigenvector by |eigenvalue|
+(cooltools). One shape is settled by the data: on an autosome, an axis that fits two blocks (an arm-wide step, a
+translocation or a copy-number block, as Lieberman-Aiden et al. 2009 describe) is replaced by the first later positive
+vector that does not, where it follows GC more closely (axes.tsv `two_block_action`); where none does, the axis is
+kept and the call raises a problem. The rest is facts, not a choice: axes.tsv gives each vector's signed rho with GC
+and, with a gene table, with genes per bin (`gc_rho_E<k>`, `gene_rho_E<k>`, `best_*_vector`), with no cutoff.
 `axis=genes` takes the vector that follows genes best per region (cooltools `sort_metric=spearmanr` with genes as the
-phasing track). A rule was tried and withdrawn: taking the larger rho moved most arms of one cell line on differences
-of a few hundredths, and a significance test to stop ties had no checked source for this use. `site_track_profile`
+phasing track), a method demonstration rather than a field rule. A rule was tried and withdrawn: taking the larger rho
+moved most arms of one cell line on differences of a few hundredths, and a significance test to stop ties had no
+checked source for this use; the count of regions where another vector follows genes better went with it. `site_track_profile`
 gives a change at a site set against its own flanks (main), the genome, a comparison set and shifted positions (beside
 it), all from one job. `region_contact_counts` gives a region's contacts pooled over distance (main) and, from the same
 pass over the pixels, against the map's own decay at the same separations and per band of separation (beside it): a
