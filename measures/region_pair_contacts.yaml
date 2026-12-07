@@ -122,7 +122,7 @@ parameters:
     decision: 'Narrow end windows read the ends themselves. Wider ones extend into the arms. Give the width with a claim about end contacts.'
 limits:
   - 'Cis expected uses whole chromosomes (cooltools expected_cis), including across arms. A box occupying at least half of its own expected by geometric pixel count uses only other chromosomes at those distances.'
-  - 'Trans expected is the chromosome-pair mean (cooltools expected_trans and Juicer convention). It asks whether the box is enriched within its chromosome pair. chromosome_pair_enrichment asks whether the entire pair is enriched given the trans margins. Converting a pair mean to a pooled mean requires the same weights, pixel support and individual pair.'
+  - 'Trans expected is the chromosome-pair mean (cooltools expected_trans and Juicer convention). It asks whether the box is enriched within its chromosome pair. chromosome_pair_enrichment asks whether the entire pair is enriched given the trans margins. FAN-C and HiCMatrix use a pooled expected. The product of whole-map bin margins and the product of row and column margins within a chromosome pair are two models. Converting a pair mean to a pooled mean requires the same weights, pixel support and individual pair.'
 reference: 'Direct cooler matrix sums and diagonal and chromosome-pair means on synthetic unequal chromosomes, with known masks and flanks.'
 sources:
   - Galazka J.M. et al. 2016, Genome Res 26:1069-1080 (Fig. 4C)
