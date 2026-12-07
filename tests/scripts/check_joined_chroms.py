@@ -176,3 +176,14 @@ assert joined_chroms_of(job_, ['chr1', 'chr2', 'chrX']) == (
                                         "is autosomes)"})
 assert joined_chroms_of({}, ['chr1', 'chrX']) == (['chr1', 'chrX'], {})
 print('ok')
+
+# A per-sample domain result supplies every table. An interval shared by samples still counts once.
+more_domains = root / 'more-domains.bed'
+more_domains.write_text('chr1\t1000\t51000\nchr2\t1000\t51000\n')
+domain_result = [
+    {'label': 'A', 'group': 'A', 'path': str(domains)},
+    {'label': 'B', 'group': 'B', 'path': str(more_domains)},
+]
+res = job(root / 'ref-domain-result', 'reference_loops.py', {'calls': calls, 'domains': domain_result}, p)
+assert result_table(res, 'loops').chrom1.tolist() == ['chr1', 'chr2'], res
+assert len(result_table(res, 'pairs')) == 2, res

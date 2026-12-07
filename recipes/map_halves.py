@@ -8,7 +8,7 @@ the draw, half 2 the rest, so the two add up to the source pixel by pixel; trans
 cis-only into `weight` with the filter and convergence settings recorded on the source's weight column
 (_split.halves, as _maps.balance_like); a map with no weight column is refused. Another seed is another split.
 
-The halves are labelled <sample>:half1@<split> and <sample>:half2@<split>: the split (8 hex of the seed, the
+The halves are labelled <sample>_half1@<split> and <sample>_half2@<split>: the split (8 hex of the seed, the
 resolution and the chromosomes) names which draw a half comes from, so a selection on one half is told apart from a
 reading on the other half of the same split (_selection.same_map) and not from a half of another split.
 
@@ -40,7 +40,7 @@ def main():
     for i, path in enumerate(paths, 1):
         half = cooler.Cooler(path)
         flags = converged.get(i) or []
-        rows.append({'half': f'{label}:half{i}@{split}', 'file': f'half{i}',
+        rows.append({'half': f'{label}_half{i}@{split}', 'file': f'half{i}',
                      'contacts': int(sum(c[f'half{i}'] for c in counts.values())),
                      'not_converged': ', '.join(c for c, ok in zip(half.chromnames, flags) if not ok and c in chroms)})
     pd.DataFrame(rows).to_csv(out / 'halves.tsv', sep='\t', index=False)

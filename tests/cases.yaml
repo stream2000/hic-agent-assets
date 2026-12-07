@@ -990,6 +990,15 @@
     calls: {B: '@data/loop_match/b.bedpe'}
     loops: '@data/loop_match/a.bedpe'
   reference: references/check_loop_match.py
+- id: loop_match/same_condition
+  measure: loop_retention
+  inputs:
+    calls:
+    - {label: A1, path: '@data/loop_match/a.bedpe', group: A}
+    - {label: A2, path: '@data/loop_match/b.bedpe', group: A}
+    - {label: B1, path: '@data/loop_match/b.bedpe', group: B}
+    loops: '@data/loop_match/a.bedpe'
+  reference: references/check_loop_match.py
 
 # region_distance: references/check_region_distance.py
 - id: region_distance/job

@@ -1,0 +1,93 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "against": [
+    "",
+    "",
+    "vs A among themselves 0.611"
+   ],
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "frac_retained",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=A,sample=A1",
+     ""
+    ],
+    [
+     "condition=A,sample=A2",
+     0.6111111111111112
+    ],
+    [
+     "condition=B,sample=B1",
+     0.6111111111111112
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "frac_calls_in_fixed",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=A,sample=A1",
+     ""
+    ],
+    [
+     "condition=A,sample=A2",
+     0.6111111111111112
+    ],
+    [
+     "condition=B,sample=B1",
+     0.6111111111111112
+    ]
+   ]
+  },
+  {
+   "against": [
+    "",
+    "",
+    "vs A among themselves 0.389"
+   ],
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "frac_new",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=A,sample=A1",
+     ""
+    ],
+    [
+     "condition=A,sample=A2",
+     0.3888888888888889
+    ],
+    [
+     "condition=B,sample=B1",
+     0.3888888888888889
+    ]
+   ]
+  }
+ ]
+}

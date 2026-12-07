@@ -11,10 +11,10 @@
   "chr3"
  ],
  "labels": [
-  "map:half1@1ed5482f",
-  "map:half2@1ed5482f"
+  "map_half1@1ed5482f",
+  "map_half2@1ed5482f"
  ],
- "seconds": 1.12,
+ "seconds": 1.01,
  "seed": 0,
  "split": "1ed5482f",
  "tool": "binomial thinning of cis pixels (numpy PCG64); each half cooler balance --cis-only with the source filter settings"

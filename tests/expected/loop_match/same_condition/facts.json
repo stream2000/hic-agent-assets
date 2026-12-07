@@ -1,0 +1,31 @@
+{
+ "anchor_widths_bp": [
+  5000,
+  25000
+ ],
+ "choices": {
+  "match_tolerance_bp": {
+   "chosen": {
+    "sum of anchor widths (anchors 5,000, 25,000 bp; tolerance 10,000-50,000 bp)": 4
+   },
+   "means": "sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: 10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb); give match_tolerance_bp=<bp> for one tolerance at all four ends",
+   "of": 4,
+   "unit": "loop lists",
+   "value": "auto"
+  }
+ },
+ "length_edges_bp": [
+  390000.0,
+  400000.0,
+  400000.0,
+  400000.0,
+  410000.0
+ ],
+ "match": {
+  "rule": "sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: 10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb)",
+  "tolerance_bp": null
+ },
+ "n_fixed": 18,
+ "seconds": 0.07,
+ "set_from": "A1"
+}
