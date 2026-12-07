@@ -316,27 +316,43 @@ def within_strata(contrast, data, ref_name, cond, kind, field, explicit):
 
 def ordered(data, order, kind, field):
     """{field, levels, strata_field, trend, steps, largest} of the conditions in `order` ({field, levels}) that hold
-    values, or None with fewer than three: the Jonckheere-Terpstra trend over units (inside the strata when every unit
-    lies in one stratum and a stratum holds two levels or more), each step's effect (later level minus earlier, the
-    effect_kind of the call) inside each stratum and overall (the mean over strata where there are strata, as the
-    contrast of the two levels estimates it; else over all units), and per stratum the step with the largest absolute
-    effect."""
+    values, or None with fewer than three. The trend is the Jonckheere-Terpstra test over units, its labels permuted as
+    the registered design allows: inside each unit where every unit (or registered pair: a sample's block is its
+    control's unit) is read at two levels or more; inside each stratum where every unit lies in one stratum and a
+    stratum holds two levels or more; else over all units. A design where some units are read at several levels and
+    some at one gets no test. Each step (later level minus earlier, the effect_kind of the call) is given inside each
+    stratum and overall: the mean over the strata holding both levels (as the contrast of the two levels estimates it;
+    the strata missing a level are named, never filled from the other strata), else over all units. Per stratum the
+    step with the largest absolute effect; equal ones are tied, not ordered by name."""
     levels = [c for c in order['levels'] if (data.condition == c).any()]
     if len(levels) < 3:
         return None
-    u = per_unit(data[data.condition.isin(levels)], kind)
+    part = data[data.condition.isin(levels)]
+    u = per_unit(part, kind)
+    unit_of = dict(zip(part['sample'], part['unit'].astype(str)))
+    block = {}
+    for smp, unit, cond, ctl in zip(part['sample'], part['unit'].astype(str), part.condition, part.pair_with):
+        block[(cond, unit)] = unit_of.get(ctl, unit) if ctl else block.get((cond, unit), unit)
+    u['block'] = [block[(c, str(x))] for c, x in zip(u.condition, u.unit)]
+    spans = u.groupby('block')['condition'].nunique()
     strata = sorted(set(u.stratum) - {''})
     stratified = len(strata) >= 2 and u.stratum.ne('').all() and not u.stratum.str.contains('+', regex=False).any()
     vals = lambda frame, c: frame.loc[frame.condition == c, 'value'].to_numpy(float)
     out = {'field': order['field'], 'levels': levels, 'strata_field': field if stratified else None}
-    groups = ({s: [vals(u[u.stratum == s], c) for c in levels] for s in strata} if stratified
-              else [vals(u, c) for c in levels])
     try:
+        if (spans >= 2).any() and not (spans >= 2).all():
+            raise st.TooSmallForTest('some units are read at several levels and some at one: no permutation of this '
+                                     'design is supported, the steps are descriptive')
+        if (spans >= 2).all():
+            groups, how = {b: [vals(u[u.block == b], c) for c in levels] for b in spans.index}, ' within each unit'
+        elif stratified:
+            groups, how = {s: [vals(u[u.stratum == s], c) for c in levels] for s in strata}, f' within {field}'
+        else:
+            groups, how = [vals(u, c) for c in levels], ''
         res = st.jonckheere_terpstra(groups)
         out['trend'] = {k: res[k] for k in ('p', 'p_less', 'p_greater', 'p_floor', 'p_floor_one_sided', 'exact',
                                             'effect', 'statistic', 'n_assignments')}
-        out['trend']['test'] = ('Jonckheere-Terpstra over units' + (f' within {field} (labels permuted inside each)'
-                                                                    if stratified else ''))
+        out['trend']['test'] = 'Jonckheere-Terpstra over units' + (f'{how} (labels permuted inside each)' if how else '')
     except st.TooSmallForTest as exc:
         out['trend'] = {'test': 'no test', 'note': str(exc)}
 
@@ -347,24 +363,40 @@ def ordered(data, order, kind, field):
     for a, b in zip(levels, levels[1:]):
         by = {s: step(u[u.stratum == s], a, b) for s in strata} if stratified else {}
         by = {s: e for s, e in by.items() if e is not None}
-        # inside strata the step is the mean of its stratum effects, the estimate the contrast of the two levels gives
-        effect = float(np.mean(list(by.values()))) if stratified and len(by) == len(strata) else step(u, a, b)
-        steps.append({'step': f'{a} to {b}', 'effect': effect, 'by_stratum': by})
+        x = {'step': f'{a} to {b}', 'by_stratum': by}
+        if stratified:
+            # inside strata the step is the mean of its stratum effects over the strata holding both levels
+            x['effect'] = float(np.mean(list(by.values()))) if by else None
+            x['strata_missing'] = [s for s in strata if s not in by]
+        else:
+            x['effect'] = step(u, a, b)
+        steps.append(x)
     out['steps'] = steps
+
+    def tops(effects):
+        known = {k: abs(v) for k, v in effects.items() if v is not None}
+        if not known:
+            return []
+        m = max(known.values())
+        return [k for k, v in known.items() if math.isclose(v, m, rel_tol=1e-9, abs_tol=1e-12)]
     if stratified:
         top = {}
         for s in strata:
-            each = [(abs(x['by_stratum'][s]), x['step']) for x in steps if s in x['by_stratum']]
-            if len(each) == len(steps):
-                top[s] = max(each)[1]
+            each = {x['step']: x['by_stratum'].get(s) for x in steps}
+            if None not in each.values():
+                top[s] = tops(each)
         if top:
-            counts = {x['step']: sum(1 for v in top.values() if v == x['step']) for x in steps}
-            best = max(steps, key=lambda x: (counts[x['step']], abs(x['effect'] or 0)))['step']
-            out['largest'] = {'step': best, 'strata': counts[best], 'of': len(top), 'by_stratum': top}
+            counts = {x['step']: sum(1 for v in top.values() if v == [x['step']]) for x in steps}
+            best = max(counts.values())
+            lead = [x['step'] for x in steps if counts[x['step']] == best]
+            keep = tops({x['step']: x['effect'] for x in steps if x['step'] in lead})
+            lead = [x for x in lead if x in keep] or lead
+            out['largest'] = {'step': ' and '.join(lead), 'steps': lead, 'tied': len(lead) > 1, 'strata': best,
+                              'of': len(top), 'by_stratum': {s: ' and '.join(v) for s, v in top.items()}}
     else:
-        known = [x for x in steps if x['effect'] is not None]
-        if known:
-            out['largest'] = {'step': max(known, key=lambda x: abs(x['effect']))['step']}
+        lead = tops({x['step']: x['effect'] for x in steps})
+        if lead:
+            out['largest'] = {'step': ' and '.join(lead), 'steps': lead, 'tied': len(lead) > 1}
     return out
 
 
@@ -379,7 +411,9 @@ def write_order(path, o):
                      'stratum_effects': json.dumps({s: round(float(v), 6) for s, v in x['by_stratum'].items()})
                      if x['by_stratum'] else '',
                      'largest_in': (f'{o["largest"]["strata"]} of {o["largest"]["of"]}' if o.get('largest', {}).get('of')
-                                    and o['largest']['step'] == x['step'] else '')})
+                                    and x['step'] in o['largest'].get('steps', ()) else ''),
+                     'note': (f'no {o["strata_field"]} {", ".join(x["strata_missing"])} with both levels'
+                              if x.get('strata_missing') else '')})
     pd.DataFrame(rows).to_csv(path, sep='\t', index=False, float_format='%.6g')
 
 
