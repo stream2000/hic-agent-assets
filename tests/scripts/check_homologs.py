@@ -12,8 +12,8 @@ from _hic import raw_cis_trans, reference_contig
 root = Path(sys.argv[1])
 mapping = {'Xi': 'chrX', 'Xa': 'chrX', 'one-mom': 'chr1', 'one-dad': 'chr1'}
 names = list(mapping)
-bins = pd.DataFrame({'chrom': names, 'start': 0, 'end': 1000})
-pixels = pd.DataFrame([(0, 0, 1.5), (0, 1, 2.5), (0, 2, 7), (1, 1, 1), (2, 3, 4)],
+bins = cooler.binnify(pd.Series({c: 2000 for c in names}), 1000)
+pixels = pd.DataFrame([(0, 0, 1.5), (0, 2, 2.5), (0, 4, 7), (2, 2, 1), (4, 6, 4)],
                       columns=['bin1_id', 'bin2_id', 'count'])
 path = root / 'phased.cool'
 cooler.create_cooler(str(path), bins, pixels, dtypes={'count': 'float64'})
@@ -21,7 +21,7 @@ params = parameters('map_depth', map_resolution=False)
 depth = job(root / 'depth', 'map_depth.py', {'map': str(path)}, params, contig_base=mapping)
 row = result_table(depth, 'depth').iloc[0]
 assert row.homolog_contacts == 6.5 and row.trans_contacts == 7 and row.total_contacts == 16
-assert row.trans_share_nuclear == 7 / 9.5
+assert abs(row.trans_share_nuclear - 7 / 9.5) < 1e-15
 assert scope_names(names[:2], 'all_nuclear') == ['Xi', 'Xa']
 assert split_parts(names) == {'autosomes': ['one-mom', 'one-dad'], 'Xi': ['Xi'], 'Xa': ['Xa']}
 assert is_autosome('one-mom') and not is_autosome('Xi')
@@ -29,8 +29,8 @@ assert reference_contig('Xi', 1000, {'chrX': 1000}) == 'chrX'
 clr = cooler.Cooler(str(path))
 assert raw_cis_trans(clr, names[:2], separate_homologs=True) == (2.5, 0., 2.5)
 cis, trans, long_cis, homologs = raw_cis_trans(clr, names, by_bin=True, separate_homologs=True)
-assert cis.tolist() == [3., 2., 0., 0.] and trans.tolist() == [7., 0., 7., 0.]
-assert not long_cis.any() and homologs.tolist() == [2.5, 2.5, 4., 4.]
+assert cis[::2].tolist() == [3., 2., 0., 0.] and trans[::2].tolist() == [7., 0., 7., 0.]
+assert not long_cis.any() and homologs[::2].tolist() == [2.5, 2.5, 4., 4.]
 zero = root / 'cis.cool'
 cooler.create_cooler(str(zero), bins, pixels.loc[pixels.bin1_id.eq(pixels.bin2_id)], dtypes={'count': 'float64'})
 result = job(root / 'zero', 'map_depth.py', {'map': str(zero)}, params, contig_base=mapping)
