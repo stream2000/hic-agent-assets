@@ -19,7 +19,7 @@ resolution:
 chroms:
   says: 'a list of names selects exactly those ([chr19]; [chrXmat, chrXpat] for phased X)'
   alternatives:
-    autosomes: 'numbered chromosomes only (arms such as 2L, and roman numerals on a map named I, II ..., count as numbered; X there only when IX or XI is a name too): X and Y copy number differs between the sexes, so samples of either sex stay comparable'
+    autosomes: 'numbered chromosomes only (arms such as 2L, and roman numerals on a map named I, II ..., count as numbered; X there only when IX or XI is a name too): X is left out of totals and means over the selected chromosomes. Choose it where the samples'' X copy number or inactivation differs (sex, X loss) and the measure gives no autosome row of its own'
     autosomes+X: 'when X is part of the question (X inactivation, dosage compensation) or all samples share one sex'
     all_nuclear: 'autosomes and X (Z in birds): no Y, W, chrM or unplaced contigs'
     all: 'every sequence of the map: chrY, chrM and contigs then enter genome-wide totals, trans baselines and means over chromosomes'
