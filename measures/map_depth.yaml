@@ -9,13 +9,14 @@ says: >-
   bin of each of its two ends, cis and trans, as Juicer's calculate_map_resolution.sh counts read ends), searched over
   the bin sizes the file stores, coarse to fine. hicrun runs it by itself for every measure that reads maps and puts
   the depth ratio in its run log entry, the Depth line on its measure card and cis_contacts into values.tsv; call it directly for the full
-  search and the per-size table.
+  search and the per-size table. The depth table also gives the trans share of stored contacts in all_nuclear. It reports contacts between
+  registered homologs separately when both copies are present.
 per: sample
 recipe: map_depth.py
 image: custardpy-3.6.1
 inputs: {map: the sample's map (an mcool's other stored resolutions are searched too)}
 outputs:
-  depth: {file: depth.tsv, columns: {total_contacts: raw contacts (cooler info sum), cis_contacts: raw contacts within chromosomes, trans_contacts: total - cis, cis_share: cis / total, layer_bp: the layer read, map_resolution_bp: smallest examined stored bin size that passes (NaN when none), finest_examined_bp: where the search stopped, fraction_enough_at_finest_examined: share of bins with >= min_contacts there, map_resolution_note: how the search ended}}
+  depth: {file: depth.tsv, columns: {total_contacts: raw contacts (cooler info sum), cis_contacts: raw contacts within chromosomes, trans_contacts: raw contacts between different chromosomes, homolog_contacts: raw contacts between two registered copies of the same chromosome, homolog_contigs: copies counted in homolog_contacts, cis_share: cis / total, layer_bp: the layer read, map_resolution_bp: smallest examined stored bin size that passes (NaN when none), finest_examined_bp: where the search stopped, fraction_enough_at_finest_examined: share of bins with >= min_contacts there, map_resolution_note: how the search ended, trans_share_nuclear: 'T/(C+T) of stored values with both ends in all_nuclear; cis includes the main diagonal and between-homolog contacts are excluded from C and T'}}
   resolutions: {file: resolutions.tsv, columns: {bin_size: stored bin size, n_bins: bins counted (mitochondria left out), n_bins_enough: bins with >= min_contacts read ends, fraction_enough: their share, passes: share >= min_fraction, median_contacts: median read ends per bin}}
   chroms: {file: chroms.tsv, columns: {cis_contacts: raw cis contacts of the chromosome}}
 summary: {table: depth, columns: [total_contacts, cis_contacts, cis_share, map_resolution_bp, finest_examined_bp]}

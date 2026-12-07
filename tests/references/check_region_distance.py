@@ -5,6 +5,7 @@ dense raw matrix: the expected of a pixel at separation d is the chromosome's ra
 import sys
 from pathlib import Path
 
+import cooler
 import numpy as np
 import pandas as pd
 from _fixture import job, parameters, poisson_map
@@ -51,3 +52,35 @@ for kind, mask, col in (('internal_off_diagonal', inside, 'internal_off_diagonal
         close(row['oe'], M[I, J][sel].sum() / E[D[sel]].sum(), (kind, lo, 'oe'))
         close(row['per_million_cis'], M[I, J][sel].sum() * 1e6 / cis_total, (kind, lo, 'per_million_cis'))
 print('region_contact_counts distance readings match the hand computation')
+
+# Each stored contact supplies one end at each bin, including two at a diagonal.
+# 10 kb bins separate short (0 and 10 kb) from long (20 kb and above).
+data = Path(__file__).resolve().parents[1] / 'data/region_distance'
+endpoint_map = cooler.Cooler(str(data / 'endpoints.cool'))
+inputs = {'map': endpoint_map.uri, 'region_set': str(data / 'regions.bed'),
+          'classes': {'Joined': str(data / 'joined.bed')}}
+p = parameters('region_contact_counts', resolution=10_000)
+result = job(root / 'endpoints', 'region_counts.py', inputs, p)
+table = pd.read_csv(result['tables']['trans_by_region'], sep='\t').set_index('region')
+legacy = pd.read_csv(result['tables']['counts'], sep='\t')
+assert set(legacy.region) == {'chr1:0-10000', 'chr1:20000-30000'}
+assert legacy.region.is_unique
+assert table.index.is_unique
+# Both overlaps and the 20 kb boundary are exercised by the named class.
+# Total map: 62 contact ends over 0.055 Mb. Class: 0, 2 and 3 with 49 ends.
+whole_coverage = 62 / .055
+for name, expected in {'chr1:0-10000': (19, 3, 7, 10_000),
+                       'chr1:20000-30000': (18, 9, 7, 10_000),
+                       'Joined': (49, 19, 15, 30_000)}.items():
+    row = table.loc[name]
+    all_ends, trans_ends, long_ends, width = expected
+    for col, want in {'contact_ends': all_ends, 'trans_ends': trans_ends, 'long_cis_ends': long_ends,
+                      'trans_fraction': trans_ends / all_ends, 'trans_over_long_cis': trans_ends / long_ends,
+                      'trans_per_mb': trans_ends * 1e6 / width, 'coverage_per_mb': all_ends * 1e6 / width,
+                      'map_coverage_per_mb': whole_coverage}.items():
+        close(row[col], want, (name, col))
+
+without_intervals = job(root / 'classes_only', 'region_counts.py',
+                        {'map': endpoint_map.uri, 'classes': inputs['classes']}, p)
+only = pd.read_csv(without_intervals['tables']['trans_by_region'], sep='\t').set_index('region')
+pd.testing.assert_series_equal(only.loc['Joined'], table.loc['Joined'])

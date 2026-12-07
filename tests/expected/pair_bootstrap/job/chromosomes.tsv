@@ -1,6 +1,6 @@
-chrom	cis	trans	total	trans_fraction	top_partner_oe	top_partner_probability	oe_with_block	oe_with_block_low	oe_with_block_high
-chr1	60176	16377	76553	0.2139302183	chr4	chr4			
-chr2	80668	18665	99333	0.1879033151	chr5	chr5			
-chr3	103953	20618	124571	0.1655120373	chr5	chr5			
-chr4	136143	22475	158618	0.14169262	chr1	chr1			
-chr5	164785	24201	188986	0.1280571048	chr3	chr2			
+chrom	trans	top_partner_oe	oe_with_block	oe_with_block_low	oe_with_block_high
+chr1	16377	chr4			
+chr2	18665	chr5			
+chr3	20618	chr5			
+chr4	22475	chr1			
+chr5	24201	chr3			

@@ -1,3 +1,3 @@
-class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	oe_over_corners	n_corner_pixels	n_corner_across_diagonal	per_million	flank_strength_median	oe_why_empty	per_million_why_empty	oe_over_corners_why_empty	oe_pooled_why_empty	flank_strength_why_empty
-near	cis	1	9	0	0.8792972571	0.8792972571	0.8791037075	0.07053602387	0.8570820543	27	8	8179.81019						
-touching	cis	1	3	0	0.9545591506	0.9545591506	0.9461558153	0.05829686491	0.9239671164	10	4	4271.948348						
+class	contact	n_pairs	n_pairs_read	n_pairs_other_expected	n_pixels	masked_share	oe	oe_median	expected_source	expected_self_share	oe_over_corners	n_corner_pixels	n_corner_across_diagonal	per_million	observed_per_million_readable	expected_per_million	flank_strength_median	n_flank_strength	oe_why_empty	oe_over_corners_why_empty	per_million_why_empty	flank_strength_why_empty	show_on_page
+near	cis	1	1	0	9	0	0.8792972571	0.8792972571	own	0.08129810519	0.8570820543	27	8	14444.30157	14444.30157	16427.09727		0					yes
+touching	cis	1	1	0	3	0	0.9545591506	0.9545591506	own	0.05996472663	0.9239671164	10	4	7543.611504	7543.611504	7902.717709		0					yes

@@ -25,7 +25,7 @@ Steps:
    the facts' on_these_data says, per map, where each class sits against every loop (below or above by the block
    interval of center_oe_over_all), then the classes' order.
 6. the share of the whole map (scaled_total, as loop_anchor_pair_contacts): the balanced observed at the same centre
-   pixels of the same loops, per pixel, times scaled_total over the map's balanced cis total on the analysed
+   pixels of the same loops, per pixel, times scaled_total over the map's balanced cis total beyond the diagonal mask on the analysed
    chromosomes (scaled_contacts); unlike center_oe it keeps a change of the contact decay.
 7. selected_on (_selection): which maps each loop was selected on (selected_on=, else the loops table's selected_on
    column, unknown without one; a loop only in classes takes its classes'), set against the maps read: per map the

@@ -1,6 +1,6 @@
-class	contact	n_pairs	n_pixels	masked_share	oe	oe_median	oe_pooled	expected_self_share	oe_over_corners	n_corner_pixels	n_corner_across_diagonal	per_million	flank_strength_median	ends_bp	oe_why_empty	per_million_why_empty	oe_over_corners_why_empty	oe_pooled_why_empty	flank_strength_why_empty
-chromosome_ends	cis	2	50	0	1.018082299	1.018076745	1.018082299	0.7594239729	0.9699861123	50	0	9029.345372		5000					
-chromosome_ends_trans	trans	4	100	0	1.043187517	1.123432711		0.02897743104	1.072164948	100	0	10097.33246		5000				trans: the pooled expected is a cis distance expected	
-chromosome_ends	cis	2	200	0	1.010586841	1.010479426	1.010586841	0.7096107328	0.9962831071	72	90	47015.70426		10000					
-chromosome_ends_trans	trans	4	400	0	0.9974226804	0.9880189468		0.1108247423	1.004419192	400	0	38617.44217		10000				trans: the pooled expected is a cis distance expected	
-chromosome_ends_trans	trans	4	1600	0	0.9997736138	0.9983630538		0.4443438284	1.002357008	400	0	154833.8552		20000				trans: the pooled expected is a cis distance expected	
+class	contact	n_pairs	n_pairs_read	n_pairs_other_expected	n_pixels	masked_share	oe	oe_median	expected_source	expected_self_share	oe_over_corners	n_corner_pixels	n_corner_across_diagonal	per_million	observed_per_million_readable	expected_per_million	flank_strength_median	n_flank_strength	oe_why_empty	oe_over_corners_why_empty	per_million_why_empty	flank_strength_why_empty	ends_bp
+chromosome_ends	cis	2	2	2	50	0	1.018082299	1.018091606	other_chromosomes	0.7825396825	0.9699861123	50	0	15944.45159	15944.45159	15661.26		0					5000
+chromosome_ends_trans	trans	4	4	0	100	0	1.043187517	1.123432711	own	0.02897743104	1.072164948	100	0	17830.35446	17830.35446	17092.18541		0					5000
+chromosome_ends	cis	2	2	2	200	0	1.010586841	1.01073018	other_chromosomes	0.7750856127	0.9962831071	72	90	83022.58797	83022.58797	82152.84882		0					10000
+chromosome_ends_trans	trans	4	4	0	400	0	0.9974226804	0.9880189468	own	0.1108247423	1.004419192	400	0	68192.53354	68192.53354	68368.74164		0					10000
+chromosome_ends_trans	trans	4	4	0	1600	0	0.9997736138	0.9983630538	own	0.4443438284	1.002357008	400	0	273413.0556	273413.0556	273474.9665		0					20000

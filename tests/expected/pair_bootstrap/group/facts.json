@@ -44,9 +44,9 @@
  "counts": "raw counts summed over every pixel of that layer (no balancing; the sums do not depend on the resolution)",
  "expected": "quasi_independence",
  "on_these_data": [
-  "the product expected T_i T_j / 2N sums to 89.2% of this map's trans contacts (short by the sum of the squared shares of each chromosome's trans contacts, in every genome), so each product O/E sits about 12.1% above the quasi-independence one (median O/E 1.03 against 0.952); the quasi-independence expected matches every chromosome's trans total, so the main line reads which pairs lie above and below 1; the product line is for comparison with figures made with it",
-  "the block chr1, chr2, chr3 with chr4 is the group read off this map: chr4 lies above the largest step down to 1 in the other chromosomes' mean O/E with the block (the step 0.06, interval 0.05 to 0.08 in the same draws), and the others are outside it (above 1: chr4 1.06; the oe_with_block line)"
+  "the block chr1, chr2, chr3 with chr4 is the group on this map. the largest step down to 1 is 0.06, after chr4 (95% interval 0.05 to 0.08).",
+  "Interval above 1 \u2014 chr4 1.06."
  ],
  "read": "<root>/data/pair_bootstrap/group.cool (1000000 bp)",
- "seconds": 2.46
+ "seconds": 1.3
 }

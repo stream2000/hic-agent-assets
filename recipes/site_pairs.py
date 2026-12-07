@@ -38,8 +38,8 @@ Steps (the pileup primitives are the loop family's, _loops.py):
 6. the aggregate window per map: the mean O/E over the pairs of step 3, each pixel over the pairs where it is finite in
    this map;
 7. scaled_contacts: the balanced observed at the eligible pairs' centre pixels, per pixel, with every map scaled to
-   100 million balanced cis contacts on the analysed chromosomes (summed from each map's cis expected over them, every
-   diagonal: the cis pixels _hic.balanced_total sums; loop_anchor_pair_contacts,
+   100 million balanced cis contacts on the analysed chromosomes (summed from each map's cis expected excluding
+   the ignored diagonals, as in _hic.balanced_total; loop_anchor_pair_contacts,
    van Ruiten et al. 2022);
 8. distance classes: center_oe, center_oe_over_shifted_control (copies by their pair's class), center_over_donut and
    scaled_contacts over
@@ -187,8 +187,8 @@ def _setup(uri, chrom, p, expected=None):
 
 def _map_expected(task):
     """One map's cis expected over the analysed chromosomes (one pass over its pixels) and its balanced cis total there
-    (the scaled reading's denominator): the expected's balanced sums of every diagonal, the main one included, before
-    the near-diagonal mask (the upper-triangle cis pixels with both weights finite, as _hic.balanced_total sums them)."""
+    (the scaled reading's denominator): the expected's balanced diagonal sums after
+    applying the near-diagonal mask (the finite upper-triangle cis pixels, as _hic.balanced_total sums them)."""
     uri, chroms, weight = task
     clr = cooler.Cooler(uri)
     return cis_expected(clr, view_of(clr, chroms), weight, total=True)

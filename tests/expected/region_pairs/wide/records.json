@@ -4,119 +4,160 @@
   {
    "base": "",
    "basis": [
-    "",
-    ""
+    "masked_share 0",
+    "masked_share 0"
    ],
    "differs_by": "",
-   "name": "oe",
+   "name": "oe rows show_on_page=yes",
    "other_sign": [],
    "role": "main",
    "rows": [
     [
-     "class=chromosome_ends,contact=cis",
+     "job=job,class=chromosome_ends,contact=cis",
      1.010586841
     ],
     [
-     "class=chromosome_ends_trans,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     "job=job,class=chromosome_ends_trans,contact=trans",
      0.9974226804
     ]
    ]
   },
   {
-   "base": "oe",
+   "base": "oe rows show_on_page=yes",
    "basis": [
     "",
     ""
    ],
-   "differs_by": "background (the corner blocks around the box, or the distance expected)",
-   "name": "oe_over_corners",
+   "differs_by": "enrichment over neighbouring boxes of the same size",
+   "name": "oe_over_corners rows show_on_page=yes",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
-     "class=chromosome_ends,contact=cis",
+     "job=job,class=chromosome_ends,contact=cis",
      0.9962831071
     ],
     [
-     "class=chromosome_ends_trans,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
+     "job=job,class=chromosome_ends_trans,contact=trans",
      1.004419192
     ]
    ]
   },
   {
-   "base": "oe",
+   "base": "oe rows show_on_page=yes",
    "basis": [
     "",
     ""
    ],
-   "differs_by": "normalization (own distance expected or whole map)",
-   "name": "per_million",
+   "differs_by": "share of all contacts in scope",
+   "name": "per_million rows show_on_page=yes",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
-     "class=chromosome_ends,contact=cis",
-     47015.70426
+     "job=job,class=chromosome_ends,contact=cis",
+     83022.58797
     ],
     [
-     "class=chromosome_ends_trans,contact=trans,oe_pooled_why_empty=trans: the pooled expected is a cis distance expected",
-     38617.44217
+     "job=job,class=chromosome_ends_trans,contact=trans",
+     68192.53354
     ]
    ]
   },
   {
-   "base": "oe",
+   "base": "oe rows show_on_page=yes",
    "basis": [],
-   "differs_by": "background of the across-flank contacts (the flanks' own squares, or the distance expected)",
-   "name": "flank_strength_median rows class=*:across_flanks",
+   "differs_by": "contacts relative to the two flank squares",
+   "name": "flank_strength_median rows class=*:across_flanks, show_on_page=yes",
    "other_sign": [],
    "role": "beside",
    "rows": []
   },
   {
-   "base": "",
+   "base": "oe rows show_on_page=yes",
    "basis": [],
-   "differs_by": "",
-   "name": "oe_common_mask",
+   "differs_by": "each map\u2019s own pixels",
+   "name": "oe_own_pixels rows show_on_page=yes",
    "other_sign": [],
    "role": "beside",
    "rows": []
   },
   {
    "at": 10000.0,
-   "base": "per_million",
+   "base": "oe rows show_on_page=yes",
    "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
-   "name": "per_million across ends_bp",
+   "name": "oe across ends_bp",
    "other_sign": {},
    "role": "across",
    "rows": [
     [
      "job=job,class=chromosome_ends,contact=cis",
-     9029.345372
+     1.018082299
     ],
     [
      "job=job,class=chromosome_ends_trans,contact=trans",
-     10097.33246
+     1.043187517
     ],
     [
      "job=job,class=chromosome_ends,contact=cis",
-     47015.70426
+     1.010586841
     ],
     [
      "job=job,class=chromosome_ends_trans,contact=trans",
-     38617.44217
+     0.9974226804
     ],
     [
      "job=job,class=chromosome_ends_trans,contact=trans",
-     154833.8552
+     0.9997736138
+    ]
+   ]
+  },
+  {
+   "at": "all",
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "end_sides (the values in ends_by_side.tsv, column end_sides)",
+   "name": "oe across end_sides",
+   "other_sign": {
+    "left_left": [],
+    "left_right": [
+     "job=job,class=chromosome_ends_trans,contact=trans,end_sides=left_right"
+    ],
+    "right_right": []
+   },
+   "role": "across",
+   "rows": [
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans,end_sides=all",
+     0.9974226804
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans,end_sides=left_left",
+     0.9804959599
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans,end_sides=left_right",
+     1.006826414
+    ],
+    [
+     "job=job,class=chromosome_ends_trans,contact=trans,end_sides=right_right",
+     0.9955419337
     ]
    ]
   },
   {
    "at": "",
-   "base": "oe",
+   "base": "oe rows show_on_page=yes",
    "differs_by": "flank_bp (the values in flanks_by_width.tsv, column flank_bp)",
    "name": "oe across flank_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "flank_multiple (the values in flanks_by_width.tsv, column flank_multiple)",
+   "name": "oe across flank_multiple",
    "other_sign": {},
    "role": "across",
    "rows": []

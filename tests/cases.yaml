@@ -919,6 +919,12 @@
   inputs: {map: '@data/map_depth/zoom.mcool::/resolutions/20000'}
   reference: references/check_map_depth.py
 
+- id: map_depth/trans_share_nuclear
+  measure: map_depth
+  params: {map_resolution: false}
+  inputs: {map: '@data/cis_trans_probability/map.cool'}
+  reference: references/check_map_depth.py
+
 # map_halves: references/check_map_halves.py
 - id: map_halves/split
   measure: map_halves
@@ -1010,6 +1016,15 @@
     - [0, 5000]
     - [5000, -1]
   inputs: {map: '@data/region_distance/map.cool::/'}
+  reference: references/check_region_distance.py
+
+- id: region_distance/endpoints
+  measure: region_contact_counts
+  params: {resolution: 10000}
+  inputs:
+    map: '@data/region_distance/endpoints.cool'
+    region_set: '@data/region_distance/regions.bed'
+    classes: {Joined: '@data/region_distance/joined.bed'}
   reference: references/check_region_distance.py
 
 # replicate_reproducibility: references/check_replicate_reproducibility.py
@@ -1455,7 +1470,7 @@
 # interval_class_contacts: references/check_interval_class_contacts.py
 - id: interval_class_contacts/beds
   measure: interval_class_contacts
-  params: {resolution: 1000, chroms: all, view: chrom, null_draws: 0, by: chromosome_pair}
+  params: {resolution: 1000, chroms: all, view: chrom, null_draws: 0}
   inputs:
     map: '@data/interval_class_contacts/map.cool'
     classes: {C1: '@data/interval_class_contacts/C1.bed'}
@@ -1469,7 +1484,7 @@
   reference: references/check_interval_class_contacts.py
 - id: interval_class_contacts/fitted
   measure: interval_class_contacts
-  params: {resolution: 1000, chroms: all, view: chrom, null_draws: 0, by: chromosome_pair}
+  params: {resolution: 1000, chroms: all, view: chrom, null_draws: 0}
   inputs:
     map: '@data/interval_class_contacts/map.cool'
     classes: {subcompartments: '@data/interval_class_contacts/bins.tsv'}
@@ -1487,6 +1502,15 @@
   inputs:
     map: '@data/interval_class_contacts/map.v2.cool'
     classes: {X: '@data/interval_class_contacts/x.bed', CEN: '@data/interval_class_contacts/cen.bed'}
+  reference: references/check_interval_class_contacts.py
+- id: interval_class_contacts/matched
+  measure: interval_class_contacts
+  params: {resolution: 1000, chroms: all, ignore_diags: 2, view: chrom, null_draws: 0}
+  inputs:
+    map: '@data/interval_class_contacts/map.v2.cool'
+    classes: {X: '@data/interval_class_contacts/x.bed'}
+    strata: {A: '@data/interval_class_contacts/A.bed', B: '@data/interval_class_contacts/B.bed'}
+  references: {arms: '@data/interval_class_contacts/arms.tsv'}
   reference: references/check_interval_class_contacts.py
 - id: interval_class_contacts/masked
   measure: interval_class_contacts
@@ -1944,6 +1968,12 @@
   inputs: {map: '@data/pair_bootstrap/map.cool'}
   reference: references/check_pair_bootstrap.py
 
+- id: pair_bootstrap/scale_sensitive
+  measure: chromosome_pair_enrichment
+  params: {chroms: all, B: 20, bootstrap_block_bp: 4000000, bootstrap_draws: 200}
+  inputs: {map: '@data/pair_bootstrap/sensitive.cool'}
+  reference: references/check_pair_bootstrap.py
+
 # region_pairs: references/check_region_pairs.py
 - id: region_pairs/job
   measure: region_pair_contacts
@@ -1996,6 +2026,15 @@
   inputs:
     map: '@data/region_pairs/map.cool::/'
     flanked: {blk: '@data/region_pairs/blocks.bed'}
+  reference: references/check_region_pairs.py
+
+- id: region_pairs/unequal
+  measure: region_pair_contacts
+  params: {resolution: 1000, chroms: all, ends_bp: 1000, weight: NONE}
+  inputs:
+    map: '@data/region_pairs/unequal.cool'
+    flanked: {landmark: '@data/region_pairs/landmarks.bed', dense: '@data/region_pairs/dense.bed'}
+    mask: '@data/region_pairs/extra_mask.tsv'
   reference: references/check_region_pairs.py
 
 # site_pair_sets: references/check_site_pair_sets.py
@@ -3080,3 +3119,9 @@
     peaks: {CTCF: '@data/anchor_motif_orientation/CTCF.bed'}
     genome: '@data/anchor_motif_orientation/genome.fa'
   reference: references/check_anchor_motif_orientation.py
+
+- id: cis_trans_probability/shares_and_territory
+  measure: cis_trans_probability
+  params: {resolution: 10000, cis_distance_bin_width: 10000, cis_chroms: [chr1, chr2, chr3], min_band_contacts: 1}
+  inputs: {map: '@data/cis_trans_probability/map.cool'}
+  reference: references/check_cis_trans_probability.py

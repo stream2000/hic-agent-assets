@@ -651,17 +651,14 @@ def jackknife_interval(full, left):
     return full - half, full + half, n
 
 
-def main():
-    job, out = read_job()
-    p = job['params']
-    timer = Timer()
-    given = job['inputs']['rows']
+def calculate(given, p, pairs_input=()):
+    """Run the existing contrast design for one reading at one row key."""
     cols = p.get('pair_by') or []
     keyed = weighed = None
     if cols:
         # a table read with pair_by: each sample's value is the mean of its rows, weighted by the weight column
         keyed, weighed = {}, {}
-        for r in job['inputs']['pairs']:
+        for r in pairs_input:
             key = r['key'][0] if len(cols) == 1 else tuple(r['key'])
             keyed.setdefault(r['sample'], {})[key] = r['value']
             weighed.setdefault(r['sample'], {})[key] = r['weight']
@@ -845,6 +842,31 @@ def main():
                                  'tested': (f'{tested.get("n_reference")} vs {tested.get("n_condition")} '
                                             f'({tested["scope"]})' if tested else 'no primary test')}
     table = pd.DataFrame(rows)
+    field_name = p.get('strata_field')
+    yardstick = yardsticks(given, ref_name, p['conditions'], kind, field_name)
+    paired = {}
+    if cols:
+        paired = (paired_keys(given, keyed, ref_name, p['conditions'], kind, field_name, cols[0]) if len(cols) == 1 else
+                  paired_pairs(given, keyed, weighed, ref_name, p['conditions'], kind, field_name, cols))
+    order = ordered(data, p['order'], kind, field) if p.get('order') else None
+    facts = {'reference': ref_name, 'conditions': p['conditions'], 'effect_kind': kind,
+             'within': p.get('strata_field') if p.get('within') else None,
+             **({'batches': batches} if batches else {}),
+             'units': {c: int((units.condition == c).sum()) for c in units.condition.unique()},
+             **({'units_across': sorted(set(units.loc[units.stratum.str.contains('+', regex=False), 'unit'].astype(str)))}
+                if units.stratum.str.contains('+', regex=False).any() else {}),
+             'family': 'the primary tests of this call (BH)',
+             # the summaries the runtime prints (the per-key changes are in the paired table)
+             **({'yardstick': yardstick} if yardstick else {}),
+             **({'order': order} if order else {}),
+             **({'paired': {c: {**{k: v for k, v in x.items() if k not in ('keys', 'left')},
+                                'strata': {s: {k: v for k, v in d.items() if k != 'keys'} for s, d in x['strata'].items()}}
+                            for c, x in paired.items()}} if paired else {})}
+    return table, primary, units, facts, yardstick, paired, order
+
+
+def adjust(table, primary):
+    """Mark the primary tests and apply BH with the attainable floors across the supplied family."""
     if primary:
         ps = [table.loc[i, 'p'] for i in primary]
         floors = [table.loc[i, 'p_floor'] for i in primary]
@@ -855,38 +877,146 @@ def main():
             table.loc[i, 'q_bh'] = value
         table['primary'] = False
         table.loc[primary, 'primary'] = True
+
+
+def chromosome_readings(blocks, declaration, leave=None):
+    """Recalculate every sample reading from additive totals after removing blocks touching leave."""
+    def reading(group):
+        def total(columns):
+            sums = [math.fsum(b['totals'][c] for b in group) for c in columns]
+            if len(sums) == 1:
+                return sums[0]
+            return sums[0] / sums[1] if sums[1] > 0 else math.nan
+
+        numerator = total(declaration['numerator'])
+        denominator = total(declaration['denominator'])
+        return numerator / denominator if denominator > 0 else math.nan
+
+    groups = defaultdict(list)
+    for block in blocks:
+        if leave is None or leave not in block['chromosomes']:
+            groups[block['sample']].append(block)
+    return {sample: reading(group) for sample, group in groups.items()}
+
+
+def displayed_effects(table, primary):
+    """The effects of the main rows the runtime displays."""
+    by_contrast = {}
+    for i, row in enumerate(table.to_dict('records')):
+        contrast = row['contrast']
+        previous = by_contrast.setdefault(contrast, row)
+        effect = previous.get('effect', math.nan)
+        if i in primary or (not math.isfinite(effect) and row.get('design') == 'within_stratum'):
+            by_contrast[contrast] = row
+    return {contrast: row.get('effect', math.nan) for contrast, row in by_contrast.items()}
+
+
+def chromosome_ranges(table, primary, blocks, declaration, params, given):
+    """Give the delete-one range when the declared blocks reproduce the main effect on the same design."""
+    if not blocks:
+        return {}
+    original = displayed_effects(table, primary)
+    ref = params['reference']
+    out = {}
+    for cond in params['conditions']:
+        contrast = f'{cond} vs {ref}'
+        valid = [r for r in given if r['condition'] in (cond, ref) and math.isfinite(r['value'])]
+        if any(len({r['unit'] for r in valid if r['condition'] == c}) != 1 for c in (cond, ref)):
+            continue
+        samples = {r['sample'] for r in valid}
+        selected = [b for b in blocks if b['sample'] in samples]
+        settings = {**params, 'conditions': [cond], 'order': None}
+
+        def effect(leave=None):
+            values = chromosome_readings(selected, declaration, leave)
+            if any(not math.isfinite(values.get(r['sample'], math.nan)) for r in valid):
+                return math.nan
+            reread = [{**r, 'value': values[r['sample']]} for r in valid]
+            rows, tests, *_ = calculate(reread, settings)
+            return displayed_effects(rows, tests).get(contrast, math.nan)
+
+        reconstructed = chromosome_readings(selected, declaration)
+        if any(not math.isclose(reconstructed.get(r['sample'], math.nan), r['value'],
+                                rel_tol=1e-9, abs_tol=1e-12) for r in valid):
+            continue
+        full = effect()
+        # The difference of two serialized sample readings can be small relative to either reading.
+        magnitudes = (abs(math.log2(r['value'])) for r in valid if r['value'] > 0) if params['effect_kind'] == 'log2_ratio' \
+            else (abs(r['value']) for r in valid)
+        scale = max(1.0, *magnitudes)
+        if not math.isclose(full, original.get(contrast, math.nan), rel_tol=1e-9, abs_tol=2e-9 * scale):
+            continue
+        chromosomes = sorted({c for b in selected for c in b['chromosomes']})
+        effects = [effect(c) for c in chromosomes]
+        if effects and all(map(math.isfinite, effects)):
+            out[contrast] = {'full': full, 'low': min(effects), 'high': max(effects), 'n': len(chromosomes)}
+    return out
+
+
+def keyed(job, out, timer):
+    """Apply BH once to the main reading's primary tests across all row keys."""
+    comparisons, unit_tables, sections, family = [], [], {}, []
+    offset = 0
+    for part in job['inputs']['comparisons']:
+        group, p, given = part['group'], part['params'], part['rows']
+        table, primary, units, facts, yardstick, _, _ = calculate(given, p)
+        facts.pop('family')
+        if part['main']:
+            family.extend(offset + i for i in primary if np.isfinite(table.loc[i, 'p']))
+            ranges = chromosome_ranges(table, primary, part.get('chromosomes'), part.get('by_chromosome'), p, given)
+            if ranges:
+                facts['chromosome_ranges'] = ranges
+        table['primary'] = table.index.isin(primary)
+        table = pd.DataFrame(with_columns(table.to_dict('records'), yardstick, {}))
+        for frame in (table, units):
+            frame.insert(0, 'group', group)
+            frame.insert(1, 'row_key', part['key'])
+            frame.insert(2, 'reading', part['reading'])
+        comparisons.append(table)
+        unit_tables.append(units)
+        sections[group] = facts
+        offset += len(table)
+    table = pd.concat(comparisons, ignore_index=True)
+    # Beside rows keep the primary designation for their own design, and supply raw p-values.
+    primary = table['primary'].copy()
+    adjust(table, family)
+    table['primary'] = primary
+    table.to_csv(out / 'comparison.tsv', sep='\t', index=False, float_format='%.6g')
+    pd.concat(unit_tables, ignore_index=True).to_csv(out / 'units.tsv', sep='\t', index=False, float_format='%.6g')
+    write_result(job, tables={'comparison': out / 'comparison.tsv', 'units': out / 'units.tsv'},
+                 facts={'sections': sections, 'family_size': len(family), 'seconds': timer.seconds()})
+
+
+def main():
+    job, out = read_job()
+    p = job['params']
+    timer = Timer()
+    if 'comparisons' in job['inputs']:
+        keyed(job, out, timer)
+        return
+    given = job['inputs']['rows']
+    table, primary, units, facts, yardstick, paired, order = calculate(given, p, job['inputs'].get('pairs', ()))
+    adjust(table, primary)
     table.insert(0, 'value', p.get('value_name', 'value'))
     table.to_csv(out / 'comparison.tsv', sep='\t', index=False, float_format='%.6g')
     units.to_csv(out / 'units.tsv', sep='\t', index=False, float_format='%.6g')
     tables = {'comparison': out / 'comparison.tsv', 'units': out / 'units.tsv'}
-    field_name = p.get('strata_field')
-    yardstick = yardsticks(given, ref_name, p['conditions'], kind, field_name)
-    paired = {}
-    if cols:
-        paired = (paired_keys(given, keyed, ref_name, p['conditions'], kind, field_name, cols[0]) if len(cols) == 1 else
-                  paired_pairs(given, keyed, weighed, ref_name, p['conditions'], kind, field_name, cols))
+    if p.get('pair_by'):
+        cols = p['pair_by']
         tables['paired'] = out / f'paired_{"_".join(cols)}.tsv'
         write_paired(tables['paired'], paired, cols)
-    order = ordered(data, p['order'], kind, field) if p.get('order') else None
     if order:
         tables['order'] = out / 'order.tsv'
         write_order(tables['order'], order)
     if yardstick or paired:
         with open(out / 'comparison.tsv') as handle:
             _write_rows(out / 'comparison.tsv', with_columns(list(csv.DictReader(handle, delimiter='\t')), yardstick, paired))
-    facts = {'reference': ref_name, 'conditions': p['conditions'], 'effect_kind': kind,
-             'within': p.get('strata_field') if p.get('within') else None,
-             **({'batches': batches} if batches else {}),
-             'units': {c: int((units.condition == c).sum()) for c in units.condition.unique()},
-             **({'units_across': sorted(set(units.loc[units.stratum.str.contains('+', regex=False), 'unit'].astype(str)))}
-                if units.stratum.str.contains('+', regex=False).any() else {}),
-             'family': 'the primary tests of this call (BH)', 'seconds': timer.seconds(),
-             # the summaries the runtime prints (the per-key changes are in the paired table)
-             **({'yardstick': yardstick} if yardstick else {}),
-             **({'order': order} if order else {}),
-             **({'paired': {c: {**{k: v for k, v in x.items() if k not in ('keys', 'left')},
-                                'strata': {s: {k: v for k, v in d.items() if k != 'keys'} for s, d in x['strata'].items()}}
-                            for c, x in paired.items()}} if paired else {})}
+    blocks = job['inputs'].get('chromosomes')
+    if blocks:
+        ranges = chromosome_ranges(table, primary, blocks, p['by_chromosome'], p, given)
+        if ranges:
+            facts['chromosome_ranges'] = ranges
+    facts['seconds'] = timer.seconds()
     write_result(job, tables=tables, facts=facts)
 
 

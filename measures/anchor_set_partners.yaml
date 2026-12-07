@@ -77,14 +77,18 @@ parameters:
     decision: 'The window sets the scale of a partner: one bin finds single loci, wide windows find stretches and smooth single loci away. Give the size of the regions the question asks about; the job also reads half and double the width (stretches_by_width.tsv) and On these data says at how many widths x masks each region passes. A run that holds at half and double the width does not rest on it.'
   background_bp: {default: 1000000, type: int, level: convention, source: 'local_ratio only: the neighbours on either side, a convention of this set; it does not enter changes or stretches'}
   mask:
-    default: each
+    default: common
     choices: [each, common]
     level: question
-    source: 'each: every map read on its own pixels, as every other measure of the set reads one map; the other set is computed in the same job (stretches_by_mask.tsv, On these data)'
-    alternatives: {common: 'only the pixels with a weight in every map of the call: the maps compared on the same pixels'}
-    decision: 'Which pixels a change between maps is read on: each map''s own, or those every map has. A pixel masked in one map and read in another enters one side only, so the two can give other runs (different masks move a change between maps). Both are printed; On these data gives the masked shares and the top run under the other set.'
+    source: 'The maps in a comparison use the same readable pixels so differences in coverage do not drive the gains. A recheck on a multi-library plant scan recovered the leading runs under both masks. The same job computes each map’s own reading in stretches_by_mask.tsv.'
+    alternatives: {each: 'use each map’s readable pixels to reproduce a scan based on individual map coverage'}
+    decision: 'Common pixels give every map the same set of bins for the comparison. Each-map pixels use each library’s own coverage and can change which stretches are found. On these data gives the masked shares and the top run under the other set.'
   reference: {default: null, type: str, level: question, source: the caller's reference condition}
-  condition: {default: null, type: str, level: question, source: the caller's compared condition}
+  condition:
+    default: null
+    type: str
+    level: question
+    source: 'The caller''s compared condition. min_log2fc uses the smallest gain against the reference-map mean, so a stretch gains in every condition map. Arnould et al. (2023) required the same sign across three Hi-C replicates for compartment assignment, an example of requiring replicate agreement.'
   n_stretches: {default: 5, type: int, level: convention, source: 'a display choice: the top runs by score kept in stretches.tsv; changes.tsv holds every window'}
 limits:
   - 'Cis contacts with the anchors are not read: a partner on an anchor''s own chromosome is seen only through the anchors on other chromosomes.'

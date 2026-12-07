@@ -62,7 +62,7 @@ import numpy as np
 import pandas as pd
 
 from _boundary_calls import window_on_grid
-from _chroms import part_of, split_parts
+from _chroms import homolog_groups, part_of, split_parts
 from _hic import Timer, _bare, read_job, write_result
 from _spatial import arm_blocks, bp_offsets, interval, shift_floor
 
@@ -131,6 +131,19 @@ def read_sites(path):
     out['strand'] = frame[5].astype(str) if frame.shape[1] > 5 else '.'
     out['summit'] = frame[9].astype(int) if frame.shape[1] > 9 else -1  # narrowPeak column 10, -1 = none
     return out, how
+
+
+def expand_homolog_sites(sites, track_names):
+    """Copy assembly-coordinate sites onto registered homologs when the track lacks the base contig."""
+    groups = homolog_groups(track_names)
+    if not groups:
+        return sites
+    tracks = {_bare(c) for c in track_names}
+    targets = {base: contigs for base, contigs in groups.items() if base not in tracks}
+    base = sites.chrom.map(_bare)
+    copies = [sites.loc[base.eq(chrom)].assign(chrom=contig)
+              for chrom, contigs in targets.items() for contig in contigs]
+    return pd.concat([sites.loc[~base.isin(targets)], *copies], ignore_index=True) if copies else sites
 
 
 class Track:
@@ -842,6 +855,8 @@ def main():
     if missing not in ('skip', 'zero'):
         raise ValueError(f"missing is 'skip' or 'zero', got {missing!r}")
     built = [(label, cond, Track(frame, column, missing)) for label, cond, frame in tracks]
+    track_names = list(dict.fromkeys(tracks[0][2].chrom.astype(str)))
+    copies = [c for members in homolog_groups(track_names).values() if len(members) > 1 for c in members]
     pool = p.get('pool')
     pooled = {}
     if pool is not None:
@@ -876,13 +891,15 @@ def main():
         notes.append(f'tracks have different bin sizes {sorted(sizes)}; every window is {step} bp')
     labels = None
     part_rows = []
+    homolog_rows = []
     rows_read = {}
     kept = {}
     pool_parts = {}             # {set: (bodies, flanks) and per sample the sums of each piece}
     for set_name, path in sets.items():
         sites, rows_read[set_name] = read_sites(path)
-        n_all = len(sites)
         first = built[0][2]
+        sites = expand_homolog_sites(sites, track_names)
+        n_all = len(sites)
         known = sites.chrom.map(first.has)
         sites = sites.loc[known].reset_index(drop=True)
         if n_all - len(sites):
@@ -913,6 +930,7 @@ def main():
             pool_parts[set_name] = [tuple(pool_sums(x, *pooled[label]) for x in pieces) for label, _, _ in built]
         chrom_parts = split_parts(sites.chrom.unique(), map_names=[*first.chroms, *sites.chrom.unique()])
         site_parts = np.asarray(part_of(sites.chrom, chrom_parts))
+        by_chrom = sites.chrom.map(_bare).to_numpy() if copies else None
         for (label, cond, track), m, own in zip(built, mats, own_mats):
             mean, n_finite, centre, prof_centre, flank_mean = site_means(m, centre_cols, k)
             profiles.append(labels.assign(set=set_name, sample=label, condition=cond, mean=mean, n_sites=n_finite))
@@ -944,6 +962,14 @@ def main():
                 fin = np.isfinite(centre)
                 row['share_above'] = float((centre[fin] > float(p['share_threshold'])).mean()) if fin.any() else np.nan
             summary.append(row)
+            for contig in copies:
+                on_copy = by_chrom == _bare(contig)
+                if not on_copy.any():
+                    continue
+                _, _, centres, center, flank = site_means(m[on_copy], centre_cols, k)
+                homolog_rows.append(dict(set=set_name, sample=label, condition=cond, homolog=contig,
+                                         n_sites=int(on_copy.sum()), n_sites_with_center=int(np.isfinite(centres).sum()),
+                                         center=center, flank_mean=flank, center_minus_flank=center - flank, flank_bp=k * step))
             for part in chrom_parts:
                 on_part = site_parts == part
                 _, _, centres, centre_mean, flank_mean = site_means(m[on_part], centre_cols, k)
@@ -1027,8 +1053,12 @@ def main():
         path = out / 'parts.tsv'
         pd.concat(part_tables, ignore_index=True).to_csv(path, sep='\t', index=False, float_format='%.17g')
         tables['parts'] = path
-    tables = {k: tables[k] for k in ['summary', 'contrast', 'contrast_by_flank', 'parts', 'profile', 'per_site', 'difference']
-              if k in tables}
+    if homolog_rows:
+        path = out / 'homologs.tsv'
+        pd.DataFrame(homolog_rows).to_csv(path, sep='\t', index=False, float_format='%.17g')
+        tables['homologs'] = path
+    tables = {k: tables[k] for k in ['summary', 'contrast', 'contrast_by_flank', 'parts', 'profile', 'per_site',
+                                   'difference', 'homologs'] if k in tables}
     for r in summ.itertuples():
         notes.append(f'{r.sample} / {r.set}: {r.n_sites} sites, center {r.center:.4g}, flank {r.flank_mean:.4g}')
     flank_bp = flank_bins(p['flank'], step) * step

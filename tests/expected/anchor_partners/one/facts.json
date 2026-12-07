@@ -12,7 +12,7 @@
   "chr3"
  ],
  "mask": "common",
- "seconds": 2.54,
+ "seconds": 2.78,
  "tool": "cooltools 0.7.0 expected_trans, cooler matrix fetch",
  "weight": "weight",
  "window_bp": 2000

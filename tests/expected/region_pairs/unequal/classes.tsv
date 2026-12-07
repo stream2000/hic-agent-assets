@@ -1,0 +1,17 @@
+class	contact	n_pairs	n_pairs_read	n_pairs_other_expected	n_pixels	masked_share	oe	oe_median	expected_source	expected_self_share	oe_over_corners	n_corner_pixels	n_corner_across_diagonal	per_million	observed_per_million_readable	expected_per_million	flank_strength_median	n_flank_strength	oe_why_empty	oe_over_corners_why_empty	per_million_why_empty	flank_strength_why_empty	oe_own_pixels	masked_share_own_pixels	show_on_page
+landmark:core	cis	3	0	0	0				own			9	13					0	no finite pixel in the box	no finite pixel in the box	no finite pixel in the box				yes
+landmark:left_flank	cis	3	0	0	0				own			2	8					0	no finite pixel in the box	no finite pixel in the box	no finite pixel in the box				yes
+landmark:right_flank	cis	3	0	0	0				own			2	8					0	no finite pixel in the box	no finite pixel in the box	no finite pixel in the box				yes
+landmark:across_flanks	cis	3	3	1	9	0	1.057466029	1.010989011	mixed	0.5010582011	0.9895883583	9	2	101634.3207	101634.3207	96111.19218		0				resolution too coarse for the flank squares (left 2 bins, right 2 bins): need at least 3 bins at ignore_diags=2; resolution too coarse for the flank squares (left 1 bins, right 1 bins): need at least 3 bins at ignore_diags=2	1.053932386	0	yes
+landmark:core_to_left_flank	cis	3	2	0	4	0.3333333333	0.9843400447	0.9838429158	own	0.3293650794	0.9864569051	10	9	44943.82022	44943.82022	45658.83555		0					0.9804493726	0.1666666667	yes
+landmark:core_to_right_flank	cis	3	2	0	2	0.6666666667	1.022222222	1.022399204	own	0.3293650794	1.021337181	12	9	23493.36057	23493.36057	22982.63534		0					1.023090586	0.3333333333	yes
+landmark:core_trans	trans	3	1	0	1	0.875	1.0546875	1.0546875	own	0.0234375	1.333333333	32	0	3064.351379	3064.351379	2905.459085		0					1.002785515	0.375	yes
+landmark:with_flanks_trans	trans	3	3	0	45	0.375	0.8703344644	0.84375	own	0.3315409919	0.8823529412	20	0	116445.3524	116445.3524	133793.7967		0					0.8759124088	0.125	yes
+dense:core	cis	7	0	0	0				own			4	6					0	no finite pixel in the box	no finite pixel in the box	no finite pixel in the box				yes
+dense:right_flank	cis	7	0	0	0				own			5	7					0	no finite pixel in the box	no finite pixel in the box	no finite pixel in the box				yes
+dense:core_to_right_flank	cis	7	0	0	0				own			4	7					0	no finite pixel in the box	no finite pixel in the box	no finite pixel in the box				yes
+dense:left_flank	cis	6	0	0	0				own			3	5					0	no finite pixel in the box	no finite pixel in the box	no finite pixel in the box				yes
+dense:across_flanks	cis	6	4	0	4	0.3333333333	0.987804878	0.9756097561	own	0.125	0.9969512195	10	0	41368.74362	41368.74362	41879.46885		0				resolution too coarse for the flank squares (left 1 bins, right 1 bins): need at least 3 bins at ignore_diags=2	0.987804878	0.3333333333	yes
+dense:core_to_left_flank	cis	6	0	0	0				own			3	6					0	no finite pixel in the box	no finite pixel in the box	no finite pixel in the box				yes
+chromosome_ends	cis	3	2	3	3	0	1.12195122	1.121428571	other_chromosomes	1	1.025609756	3	0	33707.86517	23493.36057	20939.73442		0					1.12195122	0	yes
+chromosome_ends_trans	trans	12	12	0	12	0	1.103971963	1.107606908	own	0.02458196272	1	12	0	39836.56793	39836.56793	36084.76417		0					1.081664099	0	yes

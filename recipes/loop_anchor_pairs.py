@@ -11,7 +11,7 @@ Steps:
 2. each distinct coordinate pair is piled up once on every map (O/E against the map's own unsmoothed per-chromosome
    cis expected, +-flank), with the same distance filter;
 3. a pair counts where its centre is finite in every map (equal weight per pair); scaled contacts: the balanced
-   observed at the same centre pixels times scaled_total over the map's balanced cis total (GENOVA's equal-total
+   observed at the same centre pixels times scaled_total over the map's balanced cis total beyond the diagonal mask (GENOVA's equal-total
    scaling, as the paper's maps scaled to 100 million contacts);
 4. the same two readings within distance classes: the eligible pairs cut into distance_classes equal-count classes at
    the quantiles of their midpoint separation (as loop_retention's length classes), each class summed the same way;

@@ -11,8 +11,8 @@
  ],
  "per_million_scope": "cis",
  "per_million_scope_why": "the weight 'weight' was fitted per chromosome (cooler balance --cis-only): it balances cis only",
- "per_million_total": 38195.39990920991,
- "seconds": 0.35,
- "tool": "cooltools 0.7.0 expected_cis (view chromosomes, unsmoothed) / expected_trans, cooler matrix fetch",
+ "per_million_total": 19663.945770900493,
+ "seconds": 0.24,
+ "tool": "cooltools 0.7.0 expected_cis (whole chromosomes, unsmoothed) and expected_trans",
  "weight": "weight"
 }

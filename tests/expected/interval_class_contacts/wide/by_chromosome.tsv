@@ -1,0 +1,7 @@
+contact	chrom1	chrom2	class_name	within_sum_oe	within_n_pixels	outside_sum_oe	outside_n_pixels	enrichment
+cis	chr1	chr1	X	21.17401695	12	67.93726349	73	1.895993399
+cis	chr1	chr1	chromosome_end	179.0616455	212	206.9507446	238	0.9713520788
+cis	chr2	chr2	X	22.54173279	12	66.89804077	74	2.077898704
+cis	chr2	chr2	chromosome_end	350.2594299	344	303.8755188	299	1.001859611
+trans	chr1	chr2	X	88.03466797	50	138.684761	150	1.904347687
+trans	chr1	chr2	chromosome_end	647.5975342	640	499.868103	540	1.093109195

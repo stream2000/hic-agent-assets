@@ -23,12 +23,12 @@
    ]
   },
   {
-   "base": "",
+   "base": "enrichment",
    "basis": [
     "",
     ""
    ],
-   "differs_by": "",
+   "differs_by": "map-expected background or class-outside background",
    "name": "within_oe",
    "other_sign": [],
    "role": "beside",
@@ -66,6 +66,57 @@
   },
   {
    "base": "enrichment",
+   "basis": [
+    "end_matched_pixel_share 1; end_band_bin_share 0.0667",
+    "end_matched_pixel_share 1; end_band_bin_share 0.0667"
+   ],
+   "differs_by": "all class-outside pixels or the same end-distance bands",
+   "name": "enrichment_end_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=C1,contact=cis",
+     0.9783783730467269
+    ],
+    [
+     "class_name=C1,contact=trans",
+     0.9867264261673305
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "all class-outside pixels or the same centromere-distance bands",
+   "name": "enrichment_centromere_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=C1,contact=cis",
+     ""
+    ],
+    [
+     "class_name=C1,contact=trans",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [],
+   "differs_by": "all class-outside pixels or matched strata",
+   "name": "enrichment_strata_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "enrichment",
    "basis": [],
    "differs_by": "class bins near chromosome ends and centromeres kept or left out",
    "name": "enrichment_interior",
@@ -95,10 +146,19 @@
    ]
   },
   {
-   "base": "",
+   "base": "enrichment",
    "basis": [],
-   "differs_by": "",
-   "name": "enrichment_common_mask",
+   "differs_by": "pixels read (common or this map\u2019s own)",
+   "name": "enrichment_own_pixels",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "within_oe",
+   "basis": [],
+   "differs_by": "pixels read (common or this map\u2019s own)",
+   "name": "within_oe_own_pixels",
    "other_sign": [],
    "role": "beside",
    "rows": []

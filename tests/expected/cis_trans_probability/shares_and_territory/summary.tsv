@@ -1,0 +1,2 @@
+n_chroms	n_focal	n_measurable	n_not_measurable	n_cis_reaches_trans	median_last_cis_over_trans	trans_fraction	trans_over_long_cis	short_cis_share	length_rho	length_rho_n
+4	3	2	1	1	3.500961538	0.4417177914	9	0.9120879121	-0.5	3

@@ -18,9 +18,12 @@ read_first:
 readings:
   main: {column: internal_off_diagonal_per_million_cis, table: summary, answers: 'contacts between different positions of the region, per million cis contacts of the map'}
   also:
+    - {column: trans_fraction, table: trans_by_region, answers: 'Share of this region or class’s contact ends in trans. The denominator includes all cis and trans ends, including the stored main diagonal.', basis: [coverage_per_mb, map_coverage_per_mb]}
+    - {column: trans_per_mb, table: trans_by_region, answers: 'Trans contact ends per Mb of selected bin spans.', basis: [coverage_per_mb, map_coverage_per_mb]}
     - {column: per_million_cis, table: by_distance, where: {kind: external_cis, region_window: midpoint, low_bp: 0}, answers: 'external cis contacts at the shortest separations (the first band of distance_bands), per million cis contacts: contacts across the region''s edges; can move the other way from the pooled external count'}
     - {column: per_million_cis, table: by_distance, where: {kind: external_cis, region_window: midpoint, high_bp: -1}, answers: 'external cis contacts at the longest separations (the last, open band), per million cis contacts; by_distance.tsv has every band, inside contacts too, with their O/E'}
   beside:
+    - {column: trans_over_long_cis, table: trans_by_region, of: trans_fraction, differs_by: 'cis contacts under 20 kb counted or left out', answers: 'Trans ends relative to long-range cis ends. The Juicer and 4DN boundary is 20 kb inclusive, measured between bin starts.', basis: [coverage_per_mb, map_coverage_per_mb]}
     - {column: internal_per_million_cis, table: summary, answers: 'the same with contacts inside one bin (the diagonal) counted', differs_by: 'diagonal counted (off_diagonal_from)'}
     - {column: internal_off_diagonal_per_million, table: summary, answers: 'Inside contacts per million of all contacts; contacts between positions of the region, so it moves with the map''s trans share', differs_by: denominator}
     - {column: external_cis_per_million_cis, table: summary, answers: 'contacts from the region to the rest of its chromosome, per million cis contacts'}
@@ -32,10 +35,14 @@ readings:
 per: sample
 recipe: region_counts.py
 image: custardpy-3.6.1
-inputs: {map: 'the sample''s map (raw counts are read)', region_set: 'optional: a BED file of regions counted beside the regions parameter'}
+inputs: {map: 'the sample''s map (raw counts are read)', region_set: 'optional: a BED file whose intervals are counted individually beside the regions parameter', classes: 'named files (optional) {class name: BED}; the union of the BED bins across chromosomes gives one row per class and window in trans_by_region.tsv'}
 outputs:
   counts: {file: counts.tsv, columns: {region: chrom:start-end as given, region_window: midpoint (as given) / plus1 / minus1 (edges one bin out / in), internal: raw contacts with both ends in the region (diagonal included), internal_diagonal: both ends fewer than off_diagonal_from bins apart, internal_off_diagonal: the rest of internal, external_cis: one end in it and one elsewhere on its chromosome, external_trans: one end on another chromosome, total / total_cis / total_trans: the map's contacts, cis_share: total_cis / total, '*_per_million': per million of total, '*_per_million_cis': per million of total_cis, external_trans_per_million_trans: per million of total_trans, internal_over_external: internal / (external cis + external trans), internal_off_diagonal_over_external: the same without the diagonal, internal_off_diagonal_oe: 'internal_off_diagonal over its expected: the sum, over the region''s pixels at separations of at least off_diagonal_from bins, of the chromosome''s raw contacts at that separation over its pixels at it (cooltools expected_cis, clr_weight_name None, ignore_diags 0, unsmoothed)', external_cis_oe: external_cis over its expected (the same per-separation expected over the pixels with one end in the region and one elsewhere on its chromosome), n_bins: bins in the region}}
   by_distance: {file: by_distance.tsv, columns: {region: as in counts, region_window: as in counts, kind: 'internal_off_diagonal or external_cis', band: 'the band of separation (lo-hi, >=lo)', low_bp/high_bp: 'the band in bp of separation between the two bins (-1 = no limit)', contacts: raw contacts of that kind in the band, expected: their expected from the map's own decay, oe: contacts / expected, per_million_cis: contacts per million cis contacts of the map}}
+  trans_by_region:
+    file: trans_by_region.tsv
+    id_columns: [region_kind, region, region_window]
+    columns: {region_kind: interval or class, region: interval coordinates or class name, region_window: as in counts, n_bins: unique selected bins, bin_bp: total width of selected bins, contact_ends: all stored contact ends in the selection, trans_ends: stored trans ends in the selection, long_cis_ends: stored cis ends at bin-start separations of 20 kb or more, trans_fraction: trans_ends / contact_ends, trans_over_long_cis: trans_ends / long_cis_ends, trans_per_mb: trans_ends per Mb of selected bin spans, coverage_per_mb: all contact ends per Mb of selected bin spans, map_coverage_per_mb: mean contact ends per Mb across all map bins}
   summary: {file: summary.tsv, columns: {region: the summary region}}
 summary: {table: summary, columns: [internal_off_diagonal_per_million_cis, internal_per_million_cis, internal_off_diagonal_per_million, internal_per_million, external_cis_per_million_cis, external_cis_per_million, external_trans_per_million_trans, external_trans_per_million, cis_share, internal_off_diagonal_over_external, internal_over_external, internal_off_diagonal_oe, external_cis_oe]}
 cost: {cores: 1, minutes_per_sample_100kb: 3}
@@ -69,6 +76,8 @@ parameters:
     alternatives: {'[[0, 2000000], [2000000, 20000000], [20000000, -1]]': 'when the question names contacts beyond 20 Mb as remote (a long-range cis reading)'}
   summary_region: {default: null, type: str_or_null, level: question, source: 'null = the first region; the region whose per-sample values go to compare'}
 limits:
+  - 'Trans shares and coverage count both endpoints of a stored contact when both bins belong to the selection, including two ends on the main diagonal. An overlapping BED class counts each selected bin once.'
+  - 'Coverage per Mb uses the actual spans of the selected bins. For the coverage of a class across the whole assembly, call the measure again with its full-assembly BED under classes.'
   - Raw counts at bins approximate counting read ends; the edge bins decide part of the internal and external counts (read region_windows plus1 / minus1 when a change is small).
   - The rates depend on which contacts the map kept (filters, duplicates); compare maps made the same way.
   - Counts are raw, so a region's coverage (mappability, copy number) moves them; nothing is balanced. The O/E columns divide by the raw expected of the whole chromosome at each separation, so a region's coverage moves them too.

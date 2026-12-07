@@ -119,11 +119,11 @@
    "rows": [
     [
      "condition=a,sample=A,site_set=one",
-     5442.9446357063725
+     9447.957042628506
     ],
     [
      "condition=b,sample=B,site_set=one",
-     5078.50598854796
+     8388.078993728735
     ]
    ]
   },

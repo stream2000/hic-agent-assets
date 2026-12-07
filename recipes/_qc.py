@@ -13,6 +13,9 @@ import pandas as pd
 from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.spatial.distance import squareform
 
+# The Juicer/4DN long-range edge used by library_batches (the lower limit is inclusive).
+LONG_RANGE_BP = 20_000
+
 FLOAT_PIXELS = ('the count column holds non-integer values (author-corrected or normalised signal, not ligation counts): '
                 'the contacts are float sums of the stored values')
 

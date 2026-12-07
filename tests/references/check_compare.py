@@ -34,6 +34,7 @@ import yaml
 from _fixture import SET, job
 from hicrun import api
 from hicrun.data import Dataset
+from hicrun.result import MeasureError
 from hicrun.result import P_COLUMNS, compared_row
 from hicrun.run import JobResult
 
@@ -380,6 +381,94 @@ with patch.object(api, 'run_job', in_current_image):
     assert [close(x['effect'], 1.0) for x in o['steps']] == [True, True], o['steps']
     assert [x['strata_missing'] for x in o['steps']] == [['S2'], ['S2']], o['steps']
     assert o['largest']['tied'] and o['largest']['steps'] == ['A to B', 'B to C'], o['largest']
+
+def measured(ds, name, records, *, blocks=None, depths=None):
+    folder = root / name
+    folder.mkdir()
+    def write(path, rows):
+        with path.open('w') as handle:
+            writer = csv.DictWriter(handle, list(rows[0]), delimiter='\t')
+            writer.writeheader()
+            writer.writerows(rows)
+
+    names = list(records[0])
+    write(folder / 'values.tsv', records)
+    spec = {'summary': {'table': 'summary', 'columns': names},
+            'outputs': {'summary': {'id_columns': ['category']}},
+            'readings': {'main': {'column': 'score'}}}
+    jobs = {}
+    if 'other' in names:
+        spec['readings']['beside'] = [{'column': 'other', 'differs_by': 'its background',
+                                        'where': {'category': 'A*'}, 'fork': 'which background is needed'}]
+    if blocks:
+        spec['readings']['main']['by_chromosome'] = {
+            'table': 'blocks', 'keys': ['chrom1', 'chrom2'], 'numerator': ['within', 'n_within'],
+            'denominator': ['outside', 'n_outside']}
+        for sample, rows in blocks.items():
+            path = folder / f'{sample}.tsv'
+            write(path, rows)
+            jobs[sample] = JobResult(sample, folder, {'blocks': str(path)}, {}, {}, [], 0, False)
+    return api.MeasureResult(name, spec, {}, {}, jobs, folder, ds, depth=depths or {})
+
+
+with patch.object(api, 'run_job', in_current_image):
+    ds = registry('row_keys', {f'{c}{i}': {'condition': c, 'biological_unit': f'{c}{i}'}
+                               for c in ('WT', 'KO') for i in range(3)})
+    records = [{'sample': f'{c}{i}', 'category': key,
+                'score': i + (3 if key == 'A1' and c == 'KO' else 0),
+                'other': i + (3 if c == 'WT' else 0)}
+               for key in ('A1', 'B2') for c in ('WT', 'KO') for i in range(3)]
+    result = measured(ds, 'keyed', records, depths={'WT0': {'trans_share_nuclear': '0.042'}})
+    before = len(calls)
+    out = api.compare(result, ds, reference='WT')
+    assert len(calls) == before + 1, calls[before:]
+    a, b = (out.by_key[(('category', key),)] for key in ('A1', 'B2'))
+    assert a.rows[0]['row_key'] and b.rows[0]['row_key'], out.rows
+    assert close(primary(a)['p'], .1) and close(primary(a)['q_bh'], .2), a.rows
+    assert close(primary(b)['p'], 1.) and close(primary(b)['q_bh'], 1.), b.rows
+    assert len(out.forks) == 1 and close(primary(next(iter(a.beside.values())))['effect'], -3), out.forks
+    assert not next(iter(b.beside.values())).rows, b.beside
+    assert out.depth == {'WT0': .042}
+    pick = api.compare(result, ds, reference='WT', where={'category': 'A*'})
+    assert primary(pick)['effect'] == primary(a)['effect'] and close(primary(pick)['q_bh'], .1), pick.rows
+    # A missing condition at one key leaves the other comparisons usable.
+    sparse = [r for r in records if r['category'] != 'B2' or r['sample'].startswith('WT')]
+    out = api.compare(measured(ds, 'missing_key', sparse), ds, reference='WT')
+    assert out.by_key[(('category', 'A1'),)].rows and not out.by_key[(('category', 'B2'),)].rows
+
+    # Seven keys fit, but their two contrasts would take fourteen page rows.
+    many_ds = registry('many_keys', {c: {'condition': c} for c in ('WT', 'KO', 'B')})
+    many = measured(many_ds, 'page_keys', [{'sample': c, 'category': str(key), 'score': key + 1.0}
+                                           for key in range(7) for c in ('WT', 'KO', 'B')])
+    before = len(calls)
+    try:
+        api.compare(many, many_ds, reference='WT')
+    except MeasureError as exc:
+        message = str(exc)
+        call = message.split('`')[1]
+        assert 'where=' in call and 'category' in message
+    else:
+        raise AssertionError('excess comparison rows started a job')
+    assert len(calls) == before
+    import hicrun as hic
+    recovered = eval(call, {'hic': hic, 'result': many, 'ds': many_ds})
+    assert {r['contrast'] for r in recovered.rows} == {'KO vs WT', 'B vs WT'}
+
+    # Different block sizes make the mean of per-chromosome ratios a different quantity.
+    ds = registry('chromosome_blocks', {c: {'condition': c} for c in ('WT', 'KO')})
+    blocks = {
+        c: [{'category': 'cis', 'chrom1': f'chr{i}', 'chrom2': f'chr{i}', 'within': x, 'n_within': n,
+             'outside': d, 'n_outside': d}
+            for i, (x, n, d) in enumerate(zip(sums, [1, 3, 1], [3, 2, 2]), 1)]
+        for c, sums in {'WT': [2, 8, 0], 'KO': [4, 18, 3]}.items()}
+    result = measured(ds, 'chromosome_reading', [{'sample': 'WT', 'category': 'cis', 'score': 2.},
+                                                {'sample': 'KO', 'category': 'cis', 'score': 5.}], blocks=blocks)
+    out = api.compare(result, ds, reference='WT')
+    (summary,) = out.chromosome_ranges.values()
+    assert close(summary['full'], float(compared_row(out, 'KO')['effect'])), (summary, out.rows)
+    assert close(summary['low'], 2.5) and close(summary['high'], 3.25), summary
+    result.values_path.write_text(result.values_path.read_text().replace('KO\tcis\t5.0', 'KO\tcis\t6.0'))
+    assert not api.compare(result, ds, reference='WT').chromosome_ranges
 
 # from draws: Monte Carlo, the floors those of the draws
 r = st.rank_sum_samples([1, 2, 3, 4], [5, 6, 7, 8], exact_limit=10, B=99)

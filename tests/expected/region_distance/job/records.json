@@ -20,6 +20,38 @@
   {
    "base": "",
    "basis": [
+    "coverage_per_mb 2.28e+06; map_coverage_per_mb 2.15e+06"
+   ],
+   "differs_by": "",
+   "name": "trans_fraction",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,region=chr1:10000-22000,region_kind=interval,region_window=midpoint",
+     0.050738952297336846
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "coverage_per_mb 2.28e+06; map_coverage_per_mb 2.15e+06"
+   ],
+   "differs_by": "",
+   "name": "trans_per_mb",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,region=chr1:10000-22000,region_kind=interval,region_window=midpoint",
+     115583.33333333333
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
     ""
    ],
    "differs_by": "",
@@ -46,6 +78,22 @@
     [
      "job=job,band=>=5kb,region=chr1:10000-22000",
      87145.56696967458
+    ]
+   ]
+  },
+  {
+   "base": "trans_fraction",
+   "basis": [
+    "coverage_per_mb 2.28e+06; map_coverage_per_mb 2.15e+06"
+   ],
+   "differs_by": "cis contacts under 20 kb counted or left out",
+   "name": "trans_over_long_cis",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,region=chr1:10000-22000,region_kind=interval,region_window=midpoint",
+     2.039705882352941
     ]
    ]
   },

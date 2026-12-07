@@ -10,7 +10,13 @@
  ],
  "min_diag": 2,
  "null_draws": 0,
- "seconds": 0.37,
+ "on_these_data": [
+  "X core intervals in trans have 0% masked pixels on the read bin set.",
+  "Centromere positions were available for 1/2 chromosomes. The matched reading uses chromosomes with positions.",
+  "cis O/E among bins in no class in the nearest end band: 1.06.",
+  "trans O/E among bins in no class in the nearest end band: 1.17."
+ ],
+ "seconds": 0.42,
  "tool": "cooltools 0.7.0 expected_cis / expected_trans, saddle O/E definition (class-pair sum over count of finite pixels), numpy",
  "view": [
   "chr1",

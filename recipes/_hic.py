@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from _chroms import (AUTOSOME_LIMIT, COMPACT_PHASE_NAME, PHASE_SUFFIX, ROMAN_NUMERALS, _bare, _roman,  # noqa: F401
+                     homolog_groups, set_contig_base,
                      _unphased, autosome_names, chromosome_parts, is_autosome, part_of, scope_names, split_parts)
 
 HICTK = '/opt/micromamba/envs/hictk/bin/hictk'
@@ -37,6 +38,8 @@ def read_job():
     os.environ.setdefault('MPLCONFIGDIR', str(Path(job.get('tmp', out)) / 'mpl'))
     global _NUCLEAR
     _NUCLEAR = job.get('nuclear_chromosomes')
+    set_contig_base(job.get('contig_base'))
+    _SCOPE_NOTES.clear()
     _RESPELLED.clear()
     respell_maps(job)
     return job, out
@@ -389,6 +392,26 @@ def weight_scope(clr, weight):
 TOTAL_ROWS = 20_000_000     # pixels read per step for a map total (memory only)
 
 
+def read_mask(path, clr):
+    """Read common_mask's masked_bins.tsv as a boolean array on this map's bin grid."""
+    table = pd.read_csv(path, sep='\t', dtype={'chrom': str})
+    bad = np.zeros(int(clr.info['nbins']), bool)
+    res = int(clr.binsize)
+    if ((table.start < 0) | (table.start % res != 0) | (table.end <= table.start) |
+            (table.end - table.start > res)).any():
+        raise ValueError(f'mask: its bins are not this map\'s {res} bp bins; call common_mask at resolution={res}')
+    aliases = name_map(table.chrom.unique(), clr.chromnames)
+    for chrom, rows in table.groupby('chrom', sort=False):
+        name = chrom if chrom in clr.chromnames else aliases.get(chrom)
+        if name is not None:
+            lo, hi = clr.extent(name)
+            ids = lo + rows.start.to_numpy(dtype=np.int64) // res
+            if (ids >= hi).any() or (rows.end > clr.chromsizes[name]).any():
+                raise ValueError(f'mask: bins lie outside {name} in this map')
+            bad[ids] = True
+    return bad
+
+
 def scope_of(clr, weight):
     """The contacts a balanced total of this map can hold: 'cis' when the weight balances cis only (cooler balance
     --cis-only: the cis_only attribute; a Juicer per-chromosome vector carried from a .hic: KR, VC, SCALE), else
@@ -412,19 +435,35 @@ def weight_factors(clr, weight):
     return 1.0 / w if weight in divisive else w
 
 
-def balanced_total(clr, chroms, weight, scope):
-    """The map's balanced contacts over the chosen chromosomes (count x weight1 x weight2 as cooler balances them, the
-    finite pixels; the stored values with no weight): scope 'cis' the cis block of each chromosome (upper triangle with
-    the diagonal), its pixel rows read in steps; 'cis_trans' every pixel with both bins on the chosen chromosomes, read
-    in steps of the stored order. The denominator of per-million and equal-total readings (scope_of says which a weight
-    can give). The weights are applied as the pixel readers apply them (weight_factors: cooler's matrix(balance=))."""
+def masked_cooler(clr, weight, bad, path):
+    """A read-only view of the input pixels with multiplicative weights carrying the desired bin mask."""
+    import cooler
+    import h5py
+
+    linked_respelled(clr.uri, {}, path)
+    factors = weight_factors(clr, weight) if weight else np.ones(len(bad))
+    factors[bad | ~np.isfinite(factors)] = np.nan
+    with h5py.File(path, 'r+') as handle:
+        handle['bins'].create_dataset('masked_bin_weight', data=factors)
+    return cooler.Cooler(str(path)), 'masked_bin_weight'
+
+
+def balanced_total(clr, chroms, weight, scope, *, ignore_diags=None, bad=None):
+    """Sum finite stored pixels in scope with cooler's weights and without either masked bin.
+
+    Cis pixels below ignore_diags are excluded. The default is the weight's balance setting, or no diagonal
+    exclusion for a raw total. A raw reading that excludes diagonals supplies its cutoff explicitly.
+    """
+    if ignore_diags is None:
+        ignore_diags = weight_ignore_diags(clr, weight) if weight else 0
     w = weight_factors(clr, weight) if weight else None
 
-    def summed(px, on):
-        b1, b2 = px['bin1_id'].to_numpy()[on], px['bin2_id'].to_numpy()[on]
+    def summed(px, b1, b2, on):
+        if bad is not None:
+            on &= ~bad[b1] & ~bad[b2]
         if w is None:
-            return float(px['count'][on].sum())
-        value = px['count'].to_numpy(dtype=float)[on] * w[b1] * w[b2]
+            return float(px['count'].to_numpy()[on].sum())
+        value = px['count'].to_numpy(dtype=float)[on] * w[b1[on]] * w[b2[on]]
         return float(value[np.isfinite(value)].sum())
     total = 0.0
     if scope == 'cis':
@@ -435,16 +474,81 @@ def balanced_total(clr, chroms, weight, scope):
             start, stop = int(offsets[lo]), int(offsets[hi])
             for a in range(start, stop, TOTAL_ROWS):
                 px = clr.pixels()[a:min(stop, a + TOTAL_ROWS)]
-                total += summed(px, px['bin2_id'].to_numpy() < hi)
+                b1, b2 = px.bin1_id.to_numpy(), px.bin2_id.to_numpy()
+                total += summed(px, b1, b2, (b2 < hi) & (np.abs(b2 - b1) >= ignore_diags))
         return total
     if scope != 'cis_trans':
         raise ValueError(f"scope is 'cis' or 'cis_trans', got {scope!r}")
-    ok = clr.bins()[['chrom']][:].chrom.astype(str).isin(chroms).to_numpy()
+    bins = clr.bins()['chrom'][:]
+    ok = bins.isin(chroms).to_numpy()
+    chrom_id = bins.cat.codes.to_numpy()
     n = int(clr.info['nnz'])
     for lo in range(0, n, TOTAL_ROWS):
         px = clr.pixels()[lo:min(n, lo + TOTAL_ROWS)]
-        total += summed(px, ok[px.bin1_id.to_numpy()] & ok[px.bin2_id.to_numpy()])
+        b1, b2 = px.bin1_id.to_numpy(), px.bin2_id.to_numpy()
+        on = ok[b1] & ok[b2] & ((chrom_id[b1] != chrom_id[b2]) | (np.abs(b2 - b1) >= ignore_diags))
+        total += summed(px, b1, b2, on)
     return total
+
+
+def raw_cis_trans(clr, chroms, *, by_bin=False, separate_homologs=False):
+    """Stored cis and trans contacts in scope, each upper-triangle pixel counted once.
+
+    With by_bin, return cis, trans and long cis endpoint counts per bin instead. Each pixel supplies two
+    endpoints, including two on the same bin for the diagonal. Square storage uses the upper triangle.
+    With separate_homologs, append the between-homolog counts and exclude them from trans.
+    """
+    if clr.storage_mode != 'symmetric-upper' and not by_bin:
+        raise ValueError('raw cis and trans totals need a symmetric-upper contact matrix')
+    if by_bin:
+        from _qc import LONG_RANGE_BP
+        starts = clr.bins()['start'][:].to_numpy(np.int64)
+    bins = clr.bins()['chrom'][:].cat.codes.to_numpy()
+    keep = np.isin(clr.chromnames, chroms)
+    cis = trans = homolog = 0
+    if separate_homologs:
+        base = np.arange(len(clr.chromnames))
+        index = {name: i for i, name in enumerate(clr.chromnames)}
+        for members in homolog_groups(clr.chromnames).values():
+            base[[index[c] for c in members]] = index[members[0]]
+    with clr.open('r') as handle:
+        pixels = handle['pixels']
+        dtype = pixels['count'].dtype
+        sum_dtype = np.float64 if np.issubdtype(dtype, np.floating) else np.int64
+        if by_bin:
+            cis, trans, long_cis = np.zeros((3, len(bins)), dtype=sum_dtype)
+            if separate_homologs:
+                homolog = np.zeros_like(cis)
+        for start in range(0, len(pixels['count']), TOTAL_ROWS):
+            rows = slice(start, start + TOTAL_ROWS)
+            first, second = pixels['bin1_id'][rows], pixels['bin2_id'][rows]
+            left, right = bins[first], bins[second]
+            in_scope = keep[left] & keep[right]
+            same = left == right
+            between = (~same) & (base[left] == base[right]) if separate_homologs else False
+            other = ~(same | between)
+            count = pixels['count'][rows]
+            if by_bin:
+                if clr.storage_mode == 'square':
+                    in_scope &= first <= second
+                long = same & (starts[second] - starts[first] >= LONG_RANGE_BP)
+                counts = [(cis, same), (trans, other), (long_cis, long)]
+                if separate_homologs:
+                    counts.append((homolog, between))
+                for total, selected in counts:
+                    use = in_scope & selected
+                    values = count[use]
+                    np.add.at(total, first[use], values)
+                    np.add.at(total, second[use], values)
+            else:
+                cis += count[in_scope & same].sum(dtype=sum_dtype)
+                trans += count[in_scope & other].sum(dtype=sum_dtype)
+                if separate_homologs:
+                    homolog += count[in_scope & between].sum(dtype=sum_dtype)
+    if by_bin:
+        return (cis, trans, long_cis, homolog) if separate_homologs else (cis, trans, long_cis)
+    kind = float if sum_dtype is np.float64 else int
+    return (kind(cis), kind(trans), kind(homolog)) if separate_homologs else (kind(cis), kind(trans))
 
 
 def weight_ignore_diags(clr, weight='weight', fallback=2):

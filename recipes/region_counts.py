@@ -2,6 +2,7 @@
 chromosomes (Chandra et al. 2015, a TAD as a probe).
 
 Inputs: map (cooler URI; raw counts); region_set (optional): a BED file whose intervals are counted beside `regions`.
+Optional classes: named BEDs whose union of covered bins is read as one region per name.
 Params: regions (list of 'chrom:start-end' or [chrom, start, end]), membership, region_windows (midpoint = as given;
 plus1 / minus1 = edges moved one bin out / in), summary_region.
 
@@ -21,14 +22,16 @@ Beside them, from the same pass:
   count.sum / n_valid), summed over the region's off-diagonal pixels (internal_off_diagonal_oe) and over its pixels to
   the rest of the chromosome (external_cis_oe); and both counts per distance band of separation (by_distance.tsv: raw
   contacts, expected, O/E, per million cis contacts).
+trans_by_region.tsv reads trans endpoint shares and coverage of each region or class.
 Outputs: counts.tsv (every region and window), by_distance.tsv (every region, window, kind and band) and summary.tsv
 (one row: summary_region at the regions as given)."""
 import cooler
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, raw_cis_trans, read_job, write_result
 from _oci import PIXEL_CHUNK, SHIFTS, VALUES, parse_region, region_bins
+from _qc import LONG_RANGE_BP
 
 SPLIT = ['internal_diagonal', 'internal_off_diagonal']
 KIND = ['internal_off_diagonal_per_million_cis', 'internal_per_million_cis', 'external_cis_per_million_cis',
@@ -173,6 +176,42 @@ def bed_regions(path):
     return out
 
 
+def parsed_regions(given, clr):
+    regions = {}
+    for text in given:
+        name, chrom, start, end = parse_region(text, clr)
+        regions.setdefault(f'{name}:{start}-{end}', (name, chrom, start, end))
+    return regions
+
+
+def endpoint_readings(clr, regions, classes, membership, windows):
+    bins = clr.bins()[['start', 'end']][:]
+    lengths = (bins.end - bins.start).to_numpy()
+    cis, trans, long_cis = raw_cis_trans(clr, clr.chromnames, by_bin=True)
+    ends = cis + trans
+    map_coverage = ends.sum() * 1_000_000 / lengths.sum()
+    readings = []
+    for window in windows:
+        shift = SHIFTS[window]
+        selected = region_bins(clr, bins, regions, membership, shift)
+        groups = [(name, 'interval', row[5]) for name, row in selected.items()]
+        for name, intervals in classes.items():
+            parts = region_bins(clr, bins, intervals, membership, shift)
+            indexes = np.unique(np.concatenate([row[5] for row in parts.values()])) if parts else np.array([], dtype=int)
+            groups.append((name, 'class', indexes))
+        for name, kind, indexes in groups:
+            width = lengths[indexes].sum()
+            all_ends, trans_ends, long_ends = ends[indexes].sum(), trans[indexes].sum(), long_cis[indexes].sum()
+            readings.append(dict(region=name, region_kind=kind, region_window=window, n_bins=len(indexes), bin_bp=width,
+                                 contact_ends=all_ends, trans_ends=trans_ends, long_cis_ends=long_ends,
+                                 trans_fraction=trans_ends / all_ends if all_ends else np.nan,
+                                 trans_over_long_cis=trans_ends / long_ends if long_ends else np.nan,
+                                 trans_per_mb=trans_ends * 1_000_000 / width if width else np.nan,
+                                 coverage_per_mb=all_ends * 1_000_000 / width if width else np.nan,
+                                 map_coverage_per_mb=map_coverage))
+    return pd.DataFrame(readings), map_coverage
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -181,12 +220,13 @@ def main():
     given = list(p.get('regions') or [])
     if job['inputs'].get('region_set'):
         given += bed_regions(job['inputs']['region_set'])
-    if not given:
-        raise ValueError('give at least one region: regions=["chr18:58700000-67700000"] or a region_set BED file')
-    regions = {}
-    for text in given:
-        name, chrom, start, end = parse_region(text, clr)
-        regions.setdefault(f'{name}:{start}-{end}', (name, chrom, start, end))
+    named = job['inputs'].get('classes') or {}
+    if not isinstance(named, dict):
+        raise ValueError('classes takes named files {class name: BED}')
+    if not given and not named:
+        raise ValueError('give regions=["chr18:58700000-67700000"], region_set or classes={class name: BED}')
+    regions = parsed_regions(given, clr)
+    classes = {name: parsed_regions(bed_regions(path), clr) for name, path in named.items()}
     windows = list(dict.fromkeys(p.get('region_windows') or ['midpoint']))
     unknown = [w for w in windows if w not in SHIFTS]
     if unknown:
@@ -199,19 +239,20 @@ def main():
         if lo < 0 or (hi != -1 and hi <= lo):
             raise ValueError(f'distance_bands has [{lo}, {hi}]: each band is [lo, hi] in bp with hi > lo (hi -1 = no limit)')
     rows, band_rows = [], []
-    for window in windows:
+    for window in windows if regions else []:
         counted, banded = split_counts(clr, regions, p['membership'], SHIFTS[window], off_from, bands)
         for key, row in counted:
             rows.append(dict(region=key, region_window=window, edge_shift_bins=SHIFTS[window], bin_size=int(clr.binsize),
                              membership=p['membership'], **row))
         for key, row in banded:
             band_rows.append(dict(region=key, region_window=window, **row))
-    counts = pd.DataFrame(rows)
+    summary_columns = ['region', 'region_window', *VALUES, *EXTRA, 'n_bins']
+    counts = pd.DataFrame(rows) if rows else pd.DataFrame(columns=summary_columns)
     counts.to_csv(out / 'counts.tsv', sep='\t', index=False)
     by_distance = pd.DataFrame(band_rows, columns=['region', 'region_window', 'kind', 'band', 'low_bp', 'high_bp',
                                                    'contacts', 'expected', 'oe', 'per_million_cis'])
     by_distance.to_csv(out / 'by_distance.tsv', sep='\t', index=False)
-    first = next(iter(regions))
+    first = next(iter(regions), None)
     wanted = p.get('summary_region')
     if wanted is not None:
         name, _, start, end = parse_region(wanted, clr)
@@ -220,11 +261,23 @@ def main():
             raise ValueError(f'summary_region {wanted!r} is not one of the regions counted ({list(regions)})')
     head = counts.loc[(counts.region == first) & (counts.region_window == 'midpoint')] if 'midpoint' in windows else \
         counts.loc[counts.region == first].head(1)
-    head[['region', 'region_window', *VALUES, *EXTRA, 'n_bins']].to_csv(out / 'summary.tsv', sep='\t', index=False)
+    head[summary_columns].to_csv(out / 'summary.tsv', sep='\t', index=False)
+    endpoint, map_coverage = endpoint_readings(clr, regions, classes, p['membership'], windows)
+    endpoint.to_csv(out / 'trans_by_region.tsv', sep='\t', index=False)
     facts = {'n_regions': len(regions), 'region_windows': windows, 'membership': p['membership'],
              'off_diagonal_from_bins': off_from, 'cis_share_of_map': float(head['cis_share'].iloc[0]) if len(head) else None,
              'bin_size': int(clr.binsize), 'summary_region': first, 'distance_bands': [list(b) for b in bands],
              'regions_without_bins': sorted(set(counts.loc[counts.n_bins == 0, 'region'])), 'seconds': timer.seconds()}
+    facts['n_classes'] = len(classes)
+    facts['map_coverage_per_mb'] = map_coverage
+    facts['on_these_data'] = [f'Whole-map mean coverage is {map_coverage:,.4g} contact ends per Mb across all bins. '
+                             'trans_by_region.tsv gives each region or class coverage over its selected bin spans. '
+                             'For the coverage of a class across the assembly, give its full-assembly BED to classes.']
+    bin_bp = int(clr.binsize)
+    if LONG_RANGE_BP % bin_bp:
+        cutoff = ((LONG_RANGE_BP + bin_bp - 1) // bin_bp) * bin_bp
+        facts['on_these_data'].append(f'On the {bin_bp:,} bp grid, the long cis reading starts at {cutoff:,} bp '
+                                     'between bin starts, the first represented distance at or above 20 kb.')
     notes = []
     if len(regions) > 1:
         notes.append(f'{len(regions)} regions are in counts.tsv; the per-sample summary (for compare) is {first}; '
@@ -232,7 +285,8 @@ def main():
     if facts['regions_without_bins']:
         notes.append(f'regions with no bin under the membership rule (missing counts): {facts["regions_without_bins"]}')
     write_result(job, tables={'counts': out / 'counts.tsv', 'by_distance': out / 'by_distance.tsv',
-                              'summary': out / 'summary.tsv'}, facts=facts, notes=notes)
+                              'summary': out / 'summary.tsv', 'trans_by_region': out / 'trans_by_region.tsv'},
+                 facts=facts, notes=notes)
 
 
 if __name__ == '__main__':

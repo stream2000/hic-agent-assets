@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from _chroms import _bare, part_of, scope_names, split_parts
+from _chroms import _bare, part_of, scope_names, set_contig_base, split_parts
 
 
 # Inline the R program so its source is included in the Python recipe's job key.
@@ -256,6 +256,7 @@ def finish(job, notes):
 
 if __name__ == '__main__':
     job = json.loads(Path(sys.argv[1]).read_text())
+    set_contig_base(job.get('contig_base'))
     spec = job['params'].get('chroms', 'all_nuclear')
     names = json.loads(subprocess.run(['Rscript', '--vanilla', '-', sys.argv[1]], input=_NAMES, text=True, check=True,
                                       capture_output=True).stdout)

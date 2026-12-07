@@ -760,11 +760,32 @@ the measure's own definition, with its source; this section says why the set rea
 
 **Nuclear organization.**
 
-- The expected contact between two chromosomes is quasi-independence on the trans margins (the table has no
-  diagonal); the plain product of the totals is printed beside it. Which chromosomes prefer each other is read as a
-  group first (each chromosome's mean O/E with the tightest block), then pair by pair, each with its in-map interval.
-- A box whose pixels are largely masked (a quarter or more, a library cut) is read beside its share of all contacts,
-  which keeps every stored pixel.
+- Quasi-independence sets the diagonal of the chromosome trans table to zero and fits the trans margins.
+  If `N` is the trans total and `s_i = T_i/(2N)`, the unordered off-diagonal product expectations sum to
+  `N × (1 − Σ s_i²)`. The reciprocal of the parenthesis converts the product total to `N`. Pairwise O/E
+  differences depend on the fitted margins. The group comes before the individual pair intervals. The largest step
+  marks a boundary when its interval stays above zero across half, main and double block lengths. When the
+  support state differs by length, the page prints the three readings beside the ranking.
+- Interval-class matching weights the class-internal and class-outside means by the same class-internal
+  opportunity counts. A stratum with no class-outside support loses both sides, and the supported fraction
+  describes what remains. Common masking changes pixels used by the readings while both pixel sets use the same map's
+  own expectation. With `weight=NONE`, bins whose rows lack finite nonzero stored signal count as missing.
+- A named-region endpoint count per Mb controls for the selected bin span. Dividing trans ends by all ends asks
+  what share goes trans after accounting for local endpoint coverage. The same measure reports the region's coverage
+  beside that of all bins in the map. The whole-map trans-over-long-cis and short-cis readings require bins of
+  20 kb or finer. The regional endpoint readings report the realised bin-start cutoff.
+- Region-pair readings share eligible pixels and a common mask when supplied. A sparse landmark class gets core and
+  expanded trans rows on the page when at least a quarter of the core pixels are masked. The expanded rows are
+  always available in the class table when generated. Automatic trans landmark pairing is per class, up to twice
+  the number of chromosomes in scope in input intervals. Above that limit the class retains its cis boxes and
+  specific trans pairs can be supplied as BEDPE.
+- The region-pair share counts each unordered stored bin pair once per box and adds those totals by window pair.
+  Its denominator applies the same scope, mask and diagonal cutoff. Both readable-share columns use the O/E-readable
+  pairs. The O/E itself uses full rectangles, so these distinct-pixel shares and full-rectangle O/E can weight
+  overlapping windows differently.
+- For phased maps, compare a given registered copy across samples and read both copies at the same reference sites
+  within each sample. Keep the contig identity visible alongside any activity label. Consult the map construction
+  notes when it records zero stored contacts between registered copies.
 - A scan for regions that join a set of anchors (`anchor_set_partners`) sets each run of gaining windows against two
   references: the best run that windows shuffled in blocks give (the block length the integrated correlation length
   of the gain along the chromosomes, the top runs left out), and the ruler of what two maps of one condition differ

@@ -6,6 +6,7 @@ every stored size).
 
 Depth: total raw contacts (cooler info sum), cis raw contacts (upper-triangle pixels of each chromosome block, the main
 diagonal included), trans = total - cis, all from the bound layer (the zoom layers of one mcool hold the same contacts).
+The nuclear trans share counts stored pixels with both ends in all_nuclear; cis includes the main diagonal.
 
 Map resolution (Rao et al. 2014, Cell 159:1665, Results "In situ Hi-C methodology and maps": "the smallest locus size
 such that 80% of loci have at least 1,000 contacts"; Juicer misc/calculate_map_resolution.sh counts each read end in
@@ -22,7 +23,7 @@ import numpy as np
 import pandas as pd
 from cooltools.api.coverage import coverage
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, homolog_groups, raw_cis_trans, read_job, select_chroms, write_result
 from _maps import cis_contacts, count_dtype
 
 MITO = {'chrm', 'm', 'mt', 'chrmt'}
@@ -103,10 +104,30 @@ def main():
            'map_resolution_bp': best if best is not None else float('nan'),
            'fraction_enough_at_finest_examined': rows[-1]['fraction_enough'] if rows else float('nan'),
            'finest_examined_bp': min(examined) if examined else float('nan'), 'map_resolution_note': how}
+    row['trans_share_nuclear'] = np.nan
+    if clr.storage_mode == 'symmetric-upper':
+        nuclear = select_chroms(clr, 'all_nuclear')
+        groups = [members for members in homolog_groups(clr.chromnames).values() if len(members) > 1]
+        if groups:
+            all_cis, all_trans, homolog = raw_cis_trans(clr, clr.chromnames, separate_homologs=True)
+            row['trans_contacts'] -= homolog
+            row['homolog_contacts'] = homolog
+            row['homolog_contigs'] = ' / '.join(' and '.join(members) for members in groups)
+            if nuclear == clr.chromnames:
+                nuclear_cis, nuclear_trans = all_cis, all_trans
+            else:
+                nuclear_cis, nuclear_trans, _ = raw_cis_trans(clr, nuclear, separate_homologs=True)
+        else:
+            nuclear_cis, nuclear_trans = raw_cis_trans(clr, nuclear)
+        nuclear_total = nuclear_cis + nuclear_trans
+        if nuclear_total > 0:
+            row['trans_share_nuclear'] = format(nuclear_trans / nuclear_total, '.17g')
     pd.DataFrame([row]).to_csv(out / 'depth.tsv', sep='\t', index=False, float_format='%.6g')
     facts = {'definition': 'raw contacts of the bound layer (total = cooler info sum; cis = pixels of the chromosome '
                            'blocks); map resolution: Rao et al. 2014, >= min_contacts read ends in >= min_fraction of the '
                            'bins (mitochondria left out), searched over the stored bin sizes coarse to fine',
+             'trans_share_nuclear_definition': 'T/(C+T) over stored values of the bound symmetric-upper layer, with '
+                                               'both ends in all_nuclear and the main diagonal included in cis',
              'layers_stored': [s for s, _ in levels], 'seconds': timer.seconds()}
     notes = [f'map resolution: {how}'] if rows and len(levels) == 1 and best is not None else []
     write_result(job, tables={'depth': out / 'depth.tsv', 'resolutions': out / 'resolutions.tsv',

@@ -143,7 +143,7 @@ def pair_bootstrap(block_matrix, chrom_of_block, n_chroms, model, draws, seed):
     return out
 
 
-def bootstrap_columns(observed_oe, replicates, prefix=''):
+def bootstrap_columns(replicates):
     """Per pair: 95% percentile interval of O/E, bootstrap SE of log2 O/E, and one-sided bootstrap p for O/E > 1 and
     O/E < 1, (1 + replicates on the other side of 1) / (1 + finite replicates) (Efron & Tibshirani 1993 ch. 13, 16)."""
     finite = np.isfinite(replicates) & (replicates > 0)
@@ -152,12 +152,12 @@ def bootstrap_columns(observed_oe, replicates, prefix=''):
     for k in range(replicates.shape[1]):
         values = replicates[finite[:, k], k]
         if not len(values):
-            rows.append({f'{prefix}{c}': np.nan for c in ('oe_low', 'oe_high', 'log2_oe_se', 'p_enriched', 'p_depleted')})
+            rows.append({c: np.nan for c in ('oe_low', 'oe_high', 'log2_oe_se', 'p_enriched', 'p_depleted')})
             continue
-        rows.append({f'{prefix}oe_low': float(np.quantile(values, 0.025)), f'{prefix}oe_high': float(np.quantile(values, 0.975)),
-                     f'{prefix}log2_oe_se': float(np.std(np.log2(values), ddof=1)) if len(values) > 1 else np.nan,
-                     f'{prefix}p_enriched': (1 + int((values <= 1).sum())) / (1 + len(values)),
-                     f'{prefix}p_depleted': (1 + int((values >= 1).sum())) / (1 + len(values))})
+        rows.append({'oe_low': float(np.quantile(values, 0.025)), 'oe_high': float(np.quantile(values, 0.975)),
+                     'log2_oe_se': float(np.std(np.log2(values), ddof=1)) if len(values) > 1 else np.nan,
+                     'p_enriched': (1 + int((values <= 1).sum())) / (1 + len(values)),
+                     'p_depleted': (1 + int((values >= 1).sum())) / (1 + len(values))})
     return pd.DataFrame(rows), n
 
 
@@ -325,6 +325,15 @@ def cis_counts(clr, chrom, n_bins, width):
     return counts
 
 
+def cis_grid_area(n_bins, bin_bp, chrom_bp, width):
+    """Area of all off-diagonal bin pairs in each distance band, including the shorter terminal bin."""
+    offset = np.arange(1, n_bins, dtype=np.int64)
+    last_bp = chrom_bp - (n_bins - 1) * bin_bp
+    area = np.zeros(1 + (n_bins - 1) * bin_bp // width, dtype=np.int64)
+    np.add.at(area, offset * bin_bp // width, ((n_bins - offset - 1) * bin_bp + last_bp) * bin_bp)
+    return area
+
+
 def local_slopes(mid, prob, factor):
     """Slope of log10 probability on log10 distance at every band: least squares over the bands whose distance is within `factor`
     of its own and whose probability is above 0 (a zero has no logarithm). NaN where the window holds too few bands."""
@@ -377,15 +386,14 @@ def plateau(part, factor, decay, span, minimum):
                                 f"band ({mid[-1] / 1e6:g} Mb), a span of {achieved:.2f}x, less than the {span:g}x a plateau needs")
         return row
     row.update(plateau_reached=True, plateau_distance_bp=float(mid[first]), plateau_slope=float(np.median(slopes[first:])),
-               max_slope_after=float(np.max(slopes[first:])), cis_contacts_at_plateau=int(part['cis_contacts'].iloc[first]))
+               max_slope_after=float(np.max(slopes[first:])), cis_contacts_at_plateau=part['cis_contacts'].iloc[first])
     return row
 
 
-def crossing(part, minimum):
+def crossing(part, minimum, aggregate):
     """Read the crossing and the longest-distance ratio from bands with at least `minimum` contacts."""
     part = part.sort_values('distance_mid_bp').reset_index(drop=True)
-    aggregate = float(part['trans_aggregate'].iloc[0])
-    row = dict(trans_aggregate=aggregate, cis_reaches_trans=False, cis_reaches_trans_distance_bp=np.nan,
+    row = dict(trans_aggregate=aggregate, cis_reaches_trans=False, last_cis_at_or_below_trans=None, cis_reaches_trans_distance_bp=np.nan,
                cis_contacts_at_crossing=np.nan, last_distance_bp=np.nan, last_cis_contacts=np.nan, last_cis_over_trans=np.nan,
                bands_at_or_below_trans=0, n_bands=len(part), min_band_contacts=minimum, n=len(part), reason='', ratio_reason='')
     measurable = part.loc[part['cis_contacts'] >= minimum]
@@ -396,12 +404,13 @@ def crossing(part, minimum):
         return row
     last = measurable.iloc[-1]
     below = measurable.loc[measurable['cis_probability'] <= aggregate]
-    row.update(last_distance_bp=float(last['distance_mid_bp']), last_cis_contacts=int(last['cis_contacts']),
+    row.update(last_distance_bp=float(last['distance_mid_bp']), last_cis_contacts=last['cis_contacts'],
+               last_cis_at_or_below_trans=bool(last['cis_probability'] <= aggregate),
                last_cis_over_trans=float(last['cis_probability']) / aggregate, bands_at_or_below_trans=len(below))
     if len(below):
         first = below.iloc[0]
         row.update(cis_reaches_trans=True, cis_reaches_trans_distance_bp=float(first['distance_mid_bp']),
-                   cis_contacts_at_crossing=int(first['cis_contacts']))
+                   cis_contacts_at_crossing=first['cis_contacts'])
     else:
         row['reason'] = (f"the cis probability stays above the trans probability over all {len(measurable)} measurable "
                          f"distance bands (up to {last['distance_mid_bp'] / 1e6:g} Mb) and never reaches the trans level")

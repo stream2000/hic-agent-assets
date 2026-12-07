@@ -6,6 +6,7 @@ import re
 PHASE_SUFFIX = re.compile(r'[_\-.](?:maternal|paternal|mat|pat|hap(?:lotype)?[_\-.]?[12])$', re.IGNORECASE)
 COMPACT_PHASE_NAME = re.compile(r'(\d+|[XYZW])(?:mat|pat)$', re.IGNORECASE)
 AUTOSOME_LIMIT = 200   # chromosome numbers above this are not treated as autosomes (contigs)
+_CONTIG_BASE = {}
 
 
 def _bare(name):
@@ -16,10 +17,29 @@ def _bare(name):
     return {'m': 'MT', 'mt': 'MT'}.get(name.lower(), name)
 
 
+def set_contig_base(mapping):
+    """Set the registration's contig mapping for the recipe's job."""
+    _CONTIG_BASE.clear()
+    _CONTIG_BASE.update({_bare(c): _bare(b) for c, b in (mapping or {}).items()})
+
+
 def _unphased(name):
     bare = _bare(name)
+    if bare in _CONTIG_BASE:
+        return _CONTIG_BASE[bare]
     compact = COMPACT_PHASE_NAME.fullmatch(bare)
     return compact[1] if compact else PHASE_SUFFIX.sub('', bare)
+
+
+def homolog_groups(names):
+    """Registered phased contigs present in names, grouped by their assembly chromosome."""
+    groups = {}
+    for name in names:
+        bare = _bare(name)
+        base = _CONTIG_BASE.get(bare)
+        if base is not None and base != bare:
+            groups.setdefault(base, []).append(name)
+    return groups
 
 
 def is_autosome(name):
@@ -106,7 +126,7 @@ def scope_names(names, spec, nuclear=None, notes=None):
         raise ValueError(f"chroms is 'all', 'autosomes', 'autosomes+X', 'all_nuclear' or a list, got {spec!r}")
     if not chosen and nuclear:
         wanted = {_bare(x) for x in nuclear}
-        chosen = [n for n in names if _bare(n) in wanted]
+        chosen = [n for n in names if _bare(n) in wanted or _CONTIG_BASE.get(_bare(n)) in wanted]
         note = (f"chroms {spec!r} selects no chromosome of this map (its chromosomes are not numbered); the "
                 f"registration's nuclear chromosomes are used: {', '.join(chosen)}")
         if chosen and notes is not None and note not in notes:

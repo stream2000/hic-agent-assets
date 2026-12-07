@@ -16,23 +16,23 @@
    "role": "main",
    "rows": [
     [
-     "job=job,chrom=chr3,end=52000,mask=each,start=40000,stretch=chr3:40000-52000",
+     "job=job,chrom=chr3,end=52000,mask=common,start=40000,stretch=chr3:40000-52000",
      10.49330849
     ],
     [
-     "job=job,chrom=chr3,end=94000,mask=each,start=86000,stretch=chr3:86000-94000",
+     "job=job,chrom=chr3,end=94000,mask=common,start=86000,stretch=chr3:86000-94000",
      0.394106635
     ],
     [
-     "job=job,chrom=chr2,end=110000,mask=each,start=104000,stretch=chr2:104000-110000",
+     "job=job,chrom=chr2,end=110000,mask=common,start=104000,stretch=chr2:104000-110000",
      0.3549470243
     ],
     [
-     "job=job,chrom=chr1,end=84000,mask=each,start=80000,stretch=chr1:80000-84000",
+     "job=job,chrom=chr1,end=84000,mask=common,start=80000,stretch=chr1:80000-84000",
      0.3164279133
     ],
     [
-     "job=job,chrom=chr3,end=20000,mask=each,start=18000,stretch=chr3:18000-20000",
+     "job=job,chrom=chr3,end=20000,mask=common,start=18000,stretch=chr3:18000-20000",
      0.2153592257
     ]
    ]

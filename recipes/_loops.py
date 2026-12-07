@@ -303,14 +303,13 @@ def _on_arrays(which):
 def cis_expected(clr, view, weight, nproc=1, total=False):
     """cooltools expected_cis (unsmoothed balanced.avg), the values below the weight's ignore_diags set missing; the
     chunk sums by _diagsum_symm above (cooltools 0.7.0 only; another version runs its own). total=True: (table, the
-    balanced cis contacts of the view's regions: every diagonal's balanced sum before the mask)."""
+    balanced cis contacts of the view's regions after excluding the ignored diagonals)."""
     with _on_arrays('expected'):
         table = cooltools.expected_cis(clr, view_df=view, clr_weight_name=weight, ignore_diags=0, smooth=False,
                                        aggregate_smoothed=False, intra_only=True, chunksize=10_000_000, nproc=nproc)
-    summed = float(np.nansum(table['balanced.sum'].to_numpy(float)))
     mask = weight_mask(clr, weight)[0]
     table.loc[table.dist < mask, ['balanced.sum', 'balanced.avg']] = np.nan
-    return (table, summed) if total else table
+    return (table, float(table['balanced.sum'].sum())) if total else table
 
 
 def aliased(view, expected=None):
@@ -497,7 +496,7 @@ def _map_worker(task):
             apa += np.nan_to_num(observed_stack(clr, chosen.iloc[idx], view_a, APA_WINDOW * size, mask, weight),
                                  nan=0.0).sum(axis=0)
         apa = (apa, int(len(chosen)))
-    total = balanced_total(clr, p['chroms'], weight, 'cis') if p.get('scaled_total') else None
+    total = balanced_total(clr, p['chroms'], weight, 'cis', ignore_diags=mask) if p.get('scaled_total') else None
     return dict(stacks=stacks, expected=expected, view=view, apa=apa, cis_total=total, mask=mask,
                 mask_source=mask_source, anchor_weight=anchor_weights(clr, anchors, weight))
 
