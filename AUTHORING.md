@@ -59,7 +59,7 @@ write_result(job, tables={'<output name>': out / 'x.tsv'}, files={'plot': out / 
   results written before; no check enforces either.)
 - An object table that later readings may read on the maps that chose it writes a `selected_on` column: per object the
   labels of the maps it was selected on (called, classed, ranked by a change), `;`-joined; `<label>:low` where it was
-  chosen on the low side, `<label>:half1` / `:half2` for a half of a map (`map_halves`), `<label>~<share>` for a map
+  chosen on the low side, `<label>_half1@<split>` / `_half2@<split>` for a half of a map (`map_halves`; the split names the draw), `<label>~<share>` for a map
   drawn before the selection; empty for an independent source; `unknown` where the source does not say (a table
   with no such column is unknown). `recipes/_selection.py` parses, joins and reads it against the maps a reading
   reads, and writes the reading's gate (`attach`).
@@ -240,6 +240,11 @@ Runtime conventions (hicrun, not the recipe):
   genome-wide ICE did not converge, such a call gets the balance gate; any other call gets a Choices line (cis-only
   weights; cis readings unaffected). hicrun does not guess it from the definition's words: a measure that reads
   balanced trans contacts declares it, one that reads raw trans counts or a table does not.
+- `registered_inputs: {<input>: {type, role, missing}}`: an input that takes a set the dataset registers for its
+  assembly (a gene annotation: `type: gene_set`, `role: gene_annotation`). Left out, the input is bound to the sole
+  registered match; given a registered name, that set. A problem that this input explains names it
+  (`registered_input: <input>`): its `means` then says which set was used, and with several registered sets its
+  action lists them with a call for one; `missing` is the action where none is registered.
 - `refuse: [{when, say}]` refuses a combination of parameter values at the call, before any map is converted or any
   job runs: `when` compares parameters only (as a problem's `when`), `say` gives why and what to pass. Use it where
   every job would fail on that combination; the recipe keeps its own refusal for direct runs.
@@ -283,6 +288,13 @@ Runtime conventions (hicrun, not the recipe):
     two. With `change: true` every reading is read against 0 unless it declares its own. A reading with neither has
     a level on its own scale and no sign fact.
   - `basis: [<columns>]`: the columns of the reading's row printed beside its value (above).
+  - `against: {column, label}`: the number the value is read against, printed in the value's own sentence (`0.52 vs
+    WT among themselves 0.47`): the same reading among the maps of one condition, or a floor where nothing changed. It
+    is the same rule computed where nothing changed, a column of the reading's row; `{column}` in the label takes the
+    row's value (`'{set_condition} among themselves'`), and an empty cell prints `<column>_why_empty`.
+  - `fork: <text>`: on a beside reading with `differs_by` only, when the two are established readings of one thing
+    that can disagree (two denominators of one strength, two backgrounds of one change); the text says what choosing
+    between them turns on. Not for a reading that answers another question.
   - `absent: <text>`: a reading made only under some calls (a parameter given, two samples of a condition) says when
     it is made and what to give. With no value, the Result prints this text instead.
   - `why_empty: <column>`: the recipe's reason, in words, for a cell left empty (empty where the cell has a value).
@@ -309,6 +321,8 @@ Runtime conventions (hicrun, not the recipe):
   section of its own, one row per value; compare runs its design once per value, and skips an across reading with
   more than twelve values (saying so). Two methods (a statistic, a background, a weighting) stay `beside`; a different
   question is `also`.
+  `direction: true` on a signed across reading (`change: true`, or its own `neutral`): the row of the reading it reads
+  along says whether each row's direction holds at every value of the choice (a flank comparison at several widths).
 
   The rows at two values pair on every text column except `by` and the reading's `where` columns: write a flag that
   differs between values (True/False, a per-value label) as a number (0/1), or the rows of one sample at two values
@@ -411,8 +425,11 @@ base, `basis` and the sign fact). To add or change a measure:
 1. add its small input under `tests/data/<group>/` and a row (`measure`, the parameters that differ from the
    defaults, the inputs; `raises: <Exception>` for a refusal);
 2. compare the recipe's outputs with the standard tool (or a hand computation), keeping the script under
-   `tests/references/` and a line in `tests/references/RECORD.tsv`;
-3. write the outputs with `scripts/test/integration.sh <images> <core> --record --row '<id>'`.
+   `tests/references/`;
+3. once the reference passes, write the outputs with `scripts/test/integration.sh <images> <core> --record --row
+   '<id>'`;
+4. last, write the group's line in `tests/references/RECORD.tsv`: it holds the hash of the archived outputs, so
+   outputs recorded again without the reference run again turn `test_expected_as_referenced` red.
 
 A change to a definition that moves a gate or a reading changes `records.json`: write the row again with `--record
 --row <id>` and say why in the commit message. Run what a change touched by name: `-k '<group or script>'` selects

@@ -309,6 +309,12 @@ calls read on maps that did not select them), and the stricter counts stand besi
 - {column: only_lost_A_minus_only_lost_B, table: pairs, where: {caller: insulation}, answers: 'the same difference counting as specific only the boundaries where the other condition''s dip is under the low cut of split_at (1/3) of the own (lost there, not only uncalled)'}
 ```
 
+The compartment queries hold out the same way. The fixed reference classes are pooled from the reference maps and then
+read on them, so each reference map chose part of the classes it is read on. With two reference units or more, the
+classes are pooled once more without each reference unit in turn; that unit's maps, and every map of another condition
+paired with it, are read on that set, so a pair's two maps share their classes. The held-out change stands beside the
+fixed-classes reading, and where the two have opposite signs a validity problem says so.
+
 **Goal served.** Correctness and reproducibility. The agent does not have to remember to match depth or to hold data
 out, and every run gets the same robustness reading.
 
@@ -551,8 +557,11 @@ and, with a gene table, with genes per bin (`gc_rho_E<k>`, `gene_rho_E<k>`, `bes
 phasing track), a method demonstration rather than a field rule. A rule was tried and withdrawn: taking the larger rho
 moved most arms of one cell line on differences of a few hundredths, and a significance test to stop ties had no
 checked source for this use; the count of regions where another vector follows genes better went with it. `site_track_profile`
-gives a change at a site set against its own flanks (main), the genome, a comparison set and shifted positions (beside
-it), all from one job. `region_contact_counts` gives a region's contacts pooled over distance (main) and, from the same
+gives a change at a site set against its own flanks (main) and against the same sites shifted along each chromosome
+(beside it): the two backgrounds answer different questions (the sites against their surroundings, the sites against
+similarly arranged positions across the genome), so a fork opens where their directions differ and they are one
+sentence where they agree; the change on the track as supplied and against a named comparison set stand beside, all
+from one job. `region_contact_counts` gives a region's contacts pooled over distance (main) and, from the same
 pass over the pixels, against the map's own decay at the same separations and per band of separation (beside it): a
 pooled count follows a change of P(s), and contacts next to a region and far from it can move in opposite directions.
 
@@ -644,6 +653,12 @@ the measure's own definition, with its source; this section says why the set rea
   where every sample agrees passes few bins with many samples, so a small share there is no absence of change. Such a
   reading is an `also` reading of its own question, and the main reading is one that does not shrink with the number
   of samples (the sign of each condition's mean), with a criterion beside it set against the samples' own variation.
+- A value with a background of its own (the same reading among the maps of one condition, what two replicates miss
+  of each other) declares it as the number the value is read against (`against`), and the page prints it in the
+  value's sentence: agents left a background out of their answers when it stood at the end of the third column.
+- An ordered series (stages, time points: the registry's `series: {time: <field>}`) is read by compare's `order`
+  reading, the trend and the steps on one scale and by stratum, rather than by a query of its own; a query that
+  compares the reference with the other conditions gets it for its main reading.
 - A reference line built from what two maps of one condition differ by (a ruler) is taken on the same footing as the
   change it judges: one map against one map, over runs or windows of the same length, not the largest value one
   pass over the genome gives.
@@ -651,6 +666,19 @@ the measure's own definition, with its source; this section says why the set rea
   reading is given under each map's own pixels and under the pixels every map has (`common_mask`, given as `mask=`),
   side by side: which set a change should be read on is not settled by the data. `common_mask` takes `weight=NONE`
   for maps stored already normalized, where a bin is masked where its row holds no contact.
+
+**Contact decay and genome-wide ratios.**
+
+- Three count spaces, each for its question. The curve and the slopes read balanced contacts per valid pixel. The
+  curve's later maximum (a mitotic second diagonal) reads raw counts per possible pair, with its prominence over the
+  local scatter; where that scatter is zero, the page says the ratio cannot be computed. Shares and quantiles read
+  raw counts under the same weight mask. A balanced cis-to-trans ratio needs genome-wide weights: on cis-only weights
+  it is left empty with the reason.
+- The slope ranges are scales, not estimates of one slope (0.1-1 Mb within loops, 1-10 Mb between compartments,
+  past 10 Mb); a change can flatten one and steepen another, so each scale a question reaches is read.
+- DLR and ICF follow HOMER with fixed bins and coverage-normalized counts on the selected scope (`counting=raw` for
+  HOMER `-raw`); both were matched to HOMER bin by bin. OCI counts both ends of each read pair, and its smoothing
+  window extends to both ends inclusively, as SeqMonk's probe smoothing does.
 
 **Boundaries and domains.**
 
@@ -675,7 +703,10 @@ the measure's own definition, with its source; this section says why the set rea
   step and the loop measures read them. X's share of a map moves with sex, cell type and an inactive X, so a reading
   that sums several chromosomes into one number gives the autosomes and X a row each (`parts.tsv`,
   `chromosome_parts`) with each map's X dosage (X over autosome cis contacts) as a fact; no threshold on the dosage
-  makes a verdict, and the autosome row is the reading without X. A measure that joins objects of two calls reads the
+  makes a verdict, and the autosome row is the reading without X. The form is the same in every measure that has
+  it: one autosome reading beside the main one (`where: {part: autosomes}`), X (or Z) as a reading of its own, and
+  the other parts only in `parts.tsv`. A part too short for a fitting range keeps its row with the cell empty and the
+  reason beside it. A measure that joins objects of two calls reads the
   chromosomes both read (`joined_inputs`) and names those left out.
 
 **Compartments.**
