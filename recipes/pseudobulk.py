@@ -79,7 +79,7 @@ def totals(path, tmp):
     genes = pd.read_csv(find(root, ['genes.tsv', 'features.tsv']), sep='\t', header=None, dtype=str)[0]
     try:
         m = scipy.io.mmread(str(matrix))
-    except (ValueError, EOFError) as error:
+    except (ValueError, EOFError, IndexError) as error:
         try:
             sums, n_cells, n_entries = recover_prefix(matrix, len(genes))
         except (ValueError, EOFError) as reason:

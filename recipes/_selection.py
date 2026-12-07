@@ -16,7 +16,6 @@ were not selected alike; clean_maps / clean_said: the maps a set was not selecte
 without the selection; said_rows: the gate's text per map (the problem's facts: the selected counts first, a side with
 none left out); attach: a reading's gate columns, facts, Choices line and notes; from_summary: the same from a
 summary that carries the columns (a per-sample table read again on a subset of its maps)."""
-import hashlib
 import re
 
 import numpy as np
@@ -117,19 +116,19 @@ def selected_on_of(paths, objects, columns, given=None, rename=None):
 
 def selection_read(marks, labels, *, keep_pattern=False):
     """Per map, count objects selected high, low or either way and compare each object's selection across maps.
-    Keep the fingerprint when another recipe will need to compare a subset using only the summary."""
+    Keep the pattern number when another recipe will need to compare a subset using only the summary."""
     parsed = [parse(v) for v in marks.values()]
     n_unknown = sum(u for _, u in parsed)
     rows, patterns = {}, {}
     for m in labels:
         ways = [{way for label, way in tokens if same_map(label, m)} for tokens, _ in parsed]
         pattern = bytes(('high' in w) + 2 * ('low' in w) for w in ways)
-        patterns[m] = 'sha256-' + hashlib.sha256(pattern).hexdigest()
+        group = patterns.setdefault(pattern, len(patterns) + 1)
         rows[m] = {'n_selected_high': sum('high' in w for w in ways), 'n_selected_low': sum('low' in w for w in ways),
                    'n_selected_on_read': sum(bool(w) for w in ways), 'n_selected_unknown': n_unknown}
         if keep_pattern:
-            rows[m][PATTERN] = patterns[m]
-    return _mixed(rows, patterns.values())
+            rows[m][PATTERN] = group
+    return _mixed(rows, patterns)
 
 
 def _mixed(rows, patterns):
