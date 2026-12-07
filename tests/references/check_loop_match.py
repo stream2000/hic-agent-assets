@@ -156,10 +156,16 @@ summary = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
 assert summary.frac_retained.isna()['A1'] and summary.frac_retained['A2'] == len(want_sum) / len(A), summary
 assert summary.frac_retained_same_condition['B1'] == summary.frac_retained['A2'], summary
 assert (summary.set_condition == 'A').all() and res['facts']['set_from'] == 'A1', (summary, res['facts'])
-# given as {name: path} the names carry no condition: the floor says how to get it
-res = job(root / 'named', 'loop_retention.py', {'calls': {'A1': str(DATA / 'a.bedpe'), 'B': str(DATA / 'b.bedpe')},
-                                                'loops': str(DATA / 'a.bedpe')}, parameters('loop_retention'))
+# given as {name: path}: a name that is a registered sample takes its condition (the job's input_groups), so the
+# same floor; a name that is none carries no condition, and the floor says how to get it
+named_calls = {'A1': str(DATA / 'a.bedpe'), 'A2': str(DATA / 'b.bedpe'), 'B1': str(DATA / 'b.bedpe')}
+res = job(root / 'named-groups', 'loop_retention.py', {'calls': named_calls, 'loops': str(DATA / 'a.bedpe')},
+          parameters('loop_retention'), input_groups={'calls': {'A1': 'A', 'A2': 'A', 'B1': 'B'}})
 named = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
-assert 'names no condition' in named.frac_retained_same_condition_why_empty['B'], named
+assert named.frac_retained_same_condition['B1'] == summary.frac_retained_same_condition['B1'], named
+res = job(root / 'named', 'loop_retention.py', {'calls': named_calls, 'loops': str(DATA / 'a.bedpe')},
+          parameters('loop_retention'))
+named = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
+assert 'names no registered sample' in named.frac_retained_same_condition_why_empty['B1'], named
 print('loop matching ok:', len(want_sum), 'pairs by the sum of the anchor widths,', len(want_10), 'within 10 kb;',
       'the set read against itself: its own row empty, the floor from its condition\'s other samples')
