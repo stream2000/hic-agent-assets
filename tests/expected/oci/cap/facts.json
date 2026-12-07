@@ -1,0 +1,20 @@
+{
+ "bin_size": 1000,
+ "center_chrom": true,
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chrX"
+ ],
+ "counting": "contact ends for OCI; raw ditags touching the bin for the cap",
+ "distal_scope": "genome",
+ "local_distance_bp": null,
+ "max_count": 65,
+ "n_bins": 85,
+ "n_kept": 43,
+ "n_removed_empty": 0,
+ "n_removed_over_cap": 42,
+ "seconds": 0.05,
+ "smoothing_bp": 20000,
+ "trans_partners": "every other chromosome of the map"
+}

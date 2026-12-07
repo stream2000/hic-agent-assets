@@ -57,7 +57,7 @@
    "base": "r rows same_condition=False",
    "basis": [],
    "differs_by": "chromosome part (the autosomes and X apart)",
-   "name": "r rows same_condition=False",
+   "name": "r rows part=autosomes, same_condition=False",
    "other_sign": [],
    "role": "beside",
    "rows": []

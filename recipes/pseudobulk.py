@@ -23,6 +23,9 @@ from _genes import read_genes
 from _hic import Timer, read_job, write_result
 
 
+MATRIX_HEADER = b'%%MatrixMarket matrix coordinate integer general'
+
+
 def find(root, names):
     for name in names:
         hits = sorted(Path(root).rglob(name)) + sorted(Path(root).rglob(name + '.gz'))
@@ -31,40 +34,72 @@ def find(root, names):
     raise ValueError(f'none of {names} under {root}')
 
 
+def discarded_tail(source, first_line, line_number, shape, seen):
+    """Read to EOF and reject any parseable record absent from the valid prefix."""
+    size = len(first_line)
+    repeated, after_header = False, False
+    for suffix_line, line in enumerate(source, line_number + 1):
+        size += len(line)
+        line = line.strip()
+        # A duplicate Matrix Market banner can follow binary garbage on the same line.
+        if line.endswith(MATRIX_HEADER):
+            after_header = True
+            continue
+        if not line or line.startswith(b'%'):
+            continue
+        size_line, after_header = after_header, False
+        try:
+            row, column, count = map(int, line.split())
+        except ValueError:
+            continue
+        entry = (row, column, count)
+        if size_line and entry == shape:
+            continue
+        if entry not in seen:
+            raise ValueError(f'matrix damage starts at line {line_number}, with a new record at line {suffix_line}')
+        repeated = True
+    return {'first_bad_line': line_number, 'discarded_bytes': size, 'repeated_tail': repeated}
+
+
 def recover_prefix(path, n_genes):
-    """Sum the complete feature rows of a truncated, row-ordered integer coordinate matrix."""
+    """Sum the complete feature rows before EOF or before a suffix with no new count records."""
     opener = gzip.open if path.suffix == '.gz' else open
     with opener(path, 'rb') as source:
-        if source.readline().split() != [b'%%MatrixMarket', b'matrix', b'coordinate', b'integer', b'general']:
+        if source.readline().split() != MATRIX_HEADER.split():
             raise ValueError('only row-ordered integer count matrices can be recovered')
+        line_number = 2
         line = source.readline()
         while line.startswith(b'%'):
             line = source.readline()
+            line_number += 1
         rows, cells, declared = map(int, line.split())
         if rows != n_genes:
             raise ValueError(f'{rows} declared matrix rows but {n_genes} genes')
         sums, entries = np.zeros(rows, dtype=np.int64), np.zeros(rows, dtype=np.int64)
-        last = 0
-        for line in source:
+        last, seen, tail = 0, set(), {}
+        for line_number, line in enumerate(source, line_number + 1):
             if not line.strip() or line.startswith(b'%'):
                 continue
-            fields = line.split()
             try:
-                row, column, count = map(int, fields)
+                row, column, count = map(int, line.split())
             except ValueError:
-                # A torn record can still say which row it interrupted.
-                match = re.match(rb'\s*(\d+)\s', line)
-                row = int(match[1]) if match else last
-                last = row if last <= row <= rows else last
+                tail = discarded_tail(source, line, line_number, (rows, cells, declared), seen)
+                # A complete row number on the bad line identifies the interrupted feature.
+                match = re.match(rb'[ \t]*([0-9]+)[ \t]+', line)
+                if match and last <= int(match[1]) <= rows:
+                    last = int(match[1])
                 break
             if row < max(1, last) or row > rows or not 1 <= column <= cells or count < 0:
-                raise ValueError('coordinates must be ordered by feature row with nonnegative counts')
+                raise ValueError(f'invalid coordinate or row order at matrix line {line_number}')
             last = row
             sums[row - 1] += count
             entries[row - 1] += 1
+            seen.add((row, column, count))
         if not last or not entries[:last - 1].any() or entries.sum() >= declared:
             raise ValueError('no complete feature prefix of a truncated matrix')
-    return sums[:last - 1], cells, int(entries[:last - 1].sum())
+        audit = {'n_features': n_genes, 'n_recovered': last - 1,
+                 'n_entries_recovered': int(entries[:last - 1].sum()), **tail}
+    return sums[:last - 1], cells, audit
 
 
 def totals(path, tmp):
@@ -81,10 +116,9 @@ def totals(path, tmp):
         m = scipy.io.mmread(str(matrix))
     except (ValueError, EOFError, IndexError) as error:
         try:
-            sums, n_cells, n_entries = recover_prefix(matrix, len(genes))
+            sums, n_cells, audit = recover_prefix(matrix, len(genes))
         except (ValueError, EOFError) as reason:
             raise ValueError(f'{path}: {error}; feature rows cannot be recovered: {reason}') from error
-        audit = {'n_features': len(genes), 'n_recovered': len(sums), 'n_entries_recovered': n_entries}
     else:
         sums = np.asarray(m.tocsr().sum(axis=1)).ravel()
         if len(sums) != len(genes):
@@ -144,8 +178,16 @@ def main():
         by_chrom.to_csv(out / 'dropped_genes.tsv', sep='\t', index=False)
         detail = ', '.join(f"{r['condition']} {r['chrom']}: {r['n_dropped']:,}"
                            + (' (all)' if r['n_recovered'] == 0 and r['chrom'] != 'unknown' else '') for r in dropped)
-        pd.DataFrame([{'n_dropped': by_chrom.n_dropped.sum(), 'dropped_by_chromosome': detail}]).to_csv(
-            out / 'recovery.tsv', sep='\t', index=False)
+        damage = []
+        for condition, entry in audit.items():
+            if 'first_bad_line' not in entry:
+                damage.append(f'{condition} ended before all declared count records were read')
+                continue
+            contents = 'only repeated prefix records or unreadable data' if entry['repeated_tail'] else 'only unreadable data'
+            damage.append(f"{condition} matrix damage starts at line {entry['first_bad_line']:,}. "
+                          f"Discarded {entry['discarded_bytes']:,} bytes containing {contents}")
+        pd.DataFrame([{'n_dropped': by_chrom.n_dropped.sum(), 'dropped_by_chromosome': detail,
+                       'matrix_damage': '. '.join(damage)}]).to_csv(out / 'recovery.tsv', sep='\t', index=False)
         tables.update(recovery=out / 'recovery.tsv', dropped_genes=out / 'dropped_genes.tsv')
         facts['matrix_recovery'] = audit
     write_result(job, tables=tables, facts=facts, notes=notes)

@@ -97,7 +97,7 @@
    "base": "only_A_minus_only_B rows caller=insulation",
    "basis": [],
    "differs_by": "chromosome part (the autosomes and X apart)",
-   "name": "only_A_minus_only_B rows caller=insulation",
+   "name": "only_A_minus_only_B rows part=autosomes, caller=insulation",
    "other_sign": [],
    "role": "beside",
    "rows": []

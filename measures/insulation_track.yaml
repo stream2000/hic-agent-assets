@@ -13,7 +13,7 @@ readings:
   main: {column: log2_insulation_score, table: track, answers: 'the insulation score per bin (lower = more insulating); a change at fixed positions is boundary_insulation_change (held out)'}
   beside:
     - {column: n_called_evaluable, table: summary, basis: [window_bp], answers: 'boundaries called and evaluable under the cutoff set on this track: how many a map calls under its own cutoff moves with its depth and noise and with the window; numbers between maps are read at one cutoff (boundary_count_change, shared_cutoff)'}
-    - {column: n_called_evaluable, table: parts, differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy: the autosome row reads it without them, X apart (X''s share of a map varies with sex, cell type and an inactive X)'}
+    - {column: n_called_evaluable, table: parts, where: {part: autosomes}, differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
 per: sample
 recipe: insulation.py
 image: custardpy-3.6.1

@@ -22,15 +22,15 @@ registered_inputs:
     missing: Give genes= to assign missing features to chromosomes.
 outputs:
   logcpm: {file: logcpm.tsv, columns: {gene_id: first column of genes.tsv, reference_log_cpm: log2 CPM, condition_log_cpm: log2 CPM, log2FoldChange: condition - reference}}
-  recovery: {file: recovery.tsv, columns: {n_dropped: feature rows lost from truncated input libraries, dropped_by_chromosome: condition and counts by chromosome with annotation or unknown without a chromosome assignment}}
+  recovery: {file: recovery.tsv, columns: {n_dropped: feature rows lost from truncated input libraries, dropped_by_chromosome: condition and counts by chromosome with annotation or unknown without a chromosome assignment, matrix_damage: where the matrix ended or where damage starts and how many bytes were discarded}}
   dropped_genes: {file: dropped_genes.tsv, columns: {condition: library with truncated counts, chrom: chromosome from the gene annotation or unknown, n_dropped: feature rows lost, n_recovered: complete feature rows on this chromosome}}
-summary: {table: recovery, columns: [n_dropped, dropped_by_chromosome]}
+summary: {table: recovery, columns: [n_dropped, dropped_by_chromosome, matrix_damage]}
 problems:
   - kind: validity
     when: 'n_dropped > 0'
     object: feature rows lost from truncated count matrices
     count: n_dropped
-    facts: [dropped_by_chromosome]
+    facts: [dropped_by_chromosome, matrix_damage]
     table: dropped_genes.tsv
     means: Both library sizes and CPM use only shared genes with complete feature rows.
     action: Supply an intact archive for full coverage.

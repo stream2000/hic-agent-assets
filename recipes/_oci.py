@@ -26,22 +26,23 @@ BOOT_CELLS = 2_000_000
 
 # ---------------------------------------------------------------------------------------------- open chromatin index
 
-def subtract_smooth(values, starts, width):
-    """In place: each finite value minus the mean of the finite values whose start lies within +-width // 2 (inclusive)."""
+def subtract_smooth(values, starts, ends, width):
+    """Subtract the mean over finite bins meeting each bin's ends expanded by width // 2 (SeqMonk)."""
     finite = np.isfinite(values)
-    positions = starts[finite]
+    starts, ends = starts[finite], ends[finite]
     values_finite = values[finite]
-    left = np.searchsorted(positions, positions - width // 2, side='left')
-    right = np.searchsorted(positions, positions + width // 2, side='right')
+    left = np.searchsorted(ends, starts - width // 2, side='left')
+    right = np.searchsorted(starts, ends + width // 2, side='right')
     prefix_sum = np.r_[0.0, np.cumsum(values_finite)]
     values[finite] -= (prefix_sum[right] - prefix_sum[left]) / (right - left)
 
 
 def oci_track(clr, chrom, scope, local_distance_bp, max_count, center_chrom, smoothing_bp):
     """One chromosome's OCI: raw counts of each focal bin against the whole genome (rows of the upper-triangle store read
-    against every column; a diagonal contact once), local = cis and distal = trans (scope genome) or local = cis closer than
-    local_distance_bp and distal = cis at least that far (scope cis); raw = 100 x distal / (local + distal) on bins with
-    a count (and total <= max_count); minus the chromosome median of the kept bins; minus the smoothing mean."""
+    against every column; a diagonal contact contributes two local ends). Local = cis and distal = trans (scope genome),
+    or local = cis closer than local_distance_bp and distal = cis at least that far (scope cis). The cap uses raw ditags
+    touching the bin, including trans in both scopes and counting a diagonal ditag once. Kept bins have at least one
+    local or distal end. Raw = 100 x distal / (local + distal), then subtract the chromosome median and smoothing mean."""
     bins = clr.bins().fetch(chrom)
     begin, end = clr.extent(chrom)
     genome = scope == 'genome'
@@ -69,6 +70,8 @@ def oci_track(clr, chrom, scope, local_distance_bp, max_count, center_chrom, smo
         np.add.at(total, rows, block.data)
         np.add.at(local, rows[local_pixels], block.data[local_pixels])
         np.add.at(distal, rows[distal_pixels], block.data[distal_pixels])
+        diagonal = block.row + lo == block.col
+        np.add.at(local, rows[diagonal], block.data[diagonal])
     keep = (local + distal) > 0
     if max_count is not None:
         keep &= total <= max_count
@@ -77,7 +80,7 @@ def oci_track(clr, chrom, scope, local_distance_bp, max_count, center_chrom, smo
     if center_chrom and keep.any():
         ratio -= np.median(ratio[keep])
     if smoothing_bp:
-        subtract_smooth(ratio, bins.start.to_numpy(), smoothing_bp)
+        subtract_smooth(ratio, bins.start.to_numpy(), bins.end.to_numpy(), smoothing_bp)
     with clr.open('r') as h5:
         integer_counts = np.dtype(h5['pixels/count'].dtype).kind in 'iu'
     if integer_counts:   # read counts stay integers in the table

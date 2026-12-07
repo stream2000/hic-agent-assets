@@ -1,0 +1,37 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "distal_percent",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "",
+     22.43161094224924
+    ]
+   ]
+  },
+  {
+   "base": "distal_percent",
+   "basis": [
+    ""
+   ],
+   "differs_by": "pooled over contact ends or the median over bins",
+   "name": "median_raw_ratio",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     22.82608695652174
+    ]
+   ]
+  }
+ ]
+}

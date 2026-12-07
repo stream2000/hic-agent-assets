@@ -53,7 +53,7 @@
    "base": "n_boundaries_shared_cutoff",
    "basis": [],
    "differs_by": "chromosome part (the autosomes and X apart)",
-   "name": "n_boundaries_shared_cutoff",
+   "name": "n_boundaries_shared_cutoff rows part=autosomes",
    "other_sign": [],
    "role": "beside",
    "rows": []

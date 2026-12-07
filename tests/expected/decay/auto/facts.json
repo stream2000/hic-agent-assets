@@ -23,7 +23,7 @@
  "far_band": null,
  "ignore_diags": 2,
  "near_band": null,
- "seconds": 0.62,
+ "seconds": 0.75,
  "slope_ranges": [
   [
    100000.0,
@@ -32,6 +32,7 @@
  ],
  "tail_start_bp": 200000.0,
  "tool": "cooltools 0.7.0 expected_cis (view chrom, smooth off, ignore_diags 2), logbin_expected(balanced.sum, 10 per decade), combine_binned_expected; numpy polyfit of log10 P on log10 s",
+ "trans_mean": null,
  "weight": "weight",
  "weights": {
   "cis_only": null,

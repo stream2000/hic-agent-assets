@@ -1,10 +1,4 @@
-"""Decay family helpers (decay_curve, decay_slope, decay_ratio). Runs inside the registered compute image (cooltools 0.7.0).
-
-Functions:
-- slopes over ranges, log-binned P(s) and band fractions: range_slopes, logbin_probability, band_fractions
-- the balanced curve, its derivative and its peaks: balanced_curve, derivative_peak
-- derivative maxima (maxima_table and the reliability rule), the vertex, and a local maximum of P(s) itself (binned_ps,
-  local_noise, ps_maxima, ps_peak)."""
+"""Contact-decay curves, range slopes, band fractions and local maxima."""
 import numpy as np
 import pandas as pd
 import cooltools
@@ -14,20 +8,14 @@ from scipy.signal import peak_prominences
 
 from _hic import weight_ignore_diags  # noqa: F401  (re-exported for the decay recipes)
 
-RELIABILITY_FACTOR = 3.0
 MIN_POINTS = 3                      # a strict interior maximum needs a point on each side
 RATIO = 1.12                        # P(s)-peak bin ratio (Gibcus et al. 2018, as registered in the core set)
 MIN_NVALID = 200                    # cooltools 0.7.0 logbin_expected min_nvalid default
 NOISE_WINDOW = 15
 CORE = 5
 FLANK_MIN = 4
-STEP_SHARE = 0.01
-NO_PEAK = 'no reliable P(s) peak at this depth'
-MAXIMA_COLUMNS = ['peak_bp', 'peak_slope', 'observed_bp', 'prominence', 'noise', 'prominence_over_noise', 'reliable',
-                  'reliable_rank', 'selected']
-RELIABILITY_COLUMNS = ['prominence', 'noise', 'prominence_over_noise', 'reliable']
+MAXIMA_COLUMNS = ['peak_bp', 'peak_slope', 'observed_bp', 'prominence', 'noise', 'prominence_over_noise']
 PS_COLUMNS = ['dist_bin_id', 'distance_bp', 'low_bp', 'high_bp', 'n_valid', 'ps', 'step_share']
-PEAK_COLUMNS = ['peak_bp', 'peak_ps', 'search_low_bp', 'search_high_bp', 'n_points', 'not_evaluable', 'n', 'min_n']
 
 
 # ----------------------------------------------------------------------------------------------------------- views
@@ -45,66 +33,23 @@ def chrom_view(clr, chroms):
     return pd.DataFrame({'chrom': list(chroms), 'start': 0, 'end': [int(sizes[c]) for c in chroms], 'name': list(chroms)})
 
 
-def short_of(n, minimum, unit, needed_for):
-    n = int(n)
-    if n >= minimum:
-        return None
-    given = f'{n} given' if n else 'none given'
-    return dict(n=n, min_n=int(minimum), not_evaluable=f'{minimum} {unit} needed for {needed_for}, {given}')
-
-
-# ------------------------------------------------------------------------------------------- reliability of maxima
-def empty_maxima():
-    return pd.DataFrame({'peak_bp': pd.Series(dtype=float), 'peak_slope': pd.Series(dtype=float),
-                         'observed_bp': pd.Series(dtype=float), 'prominence': pd.Series(dtype=float),
-                         'noise': pd.Series(dtype=float), 'prominence_over_noise': pd.Series(dtype=float),
-                         'reliable': pd.Series(dtype=bool), 'reliable_rank': pd.Series(dtype='Int64'),
-                         'selected': pd.Series(dtype=bool)})[MAXIMA_COLUMNS]
-
-
 def interior_maxima(y):
     return np.flatnonzero((y[1:-1] > y[:-2]) & (y[1:-1] > y[2:])) + 1 if len(y) > 2 else np.array([], dtype=int)
 
 
-def noise_of(y, order=1):
-    steps = np.diff(np.asarray(y, dtype=float), n=order)
-    return float(np.median(np.abs(steps - np.median(steps)))) if len(steps) else 0.0
-
-
-def maxima_table(distance_bp, slope, place, factor=RELIABILITY_FACTOR, select='highest', noise_at=None,
-                 rank_by='height', veto=None):
-    """Every strict interior local maximum of `slope` with its prominence (scipy.signal.peak_prominences), the noise and
-    `reliable` (prominence >= factor x noise and not vetoed). select: 'highest', 'reliable', 'reliable_only' or 'none'
-    (core set derivative_maxima.maxima_table, unchanged)."""
-    y = np.asarray(slope, dtype=float)
+def maxima_table(distance_bp, values, place, noise_at):
+    """Strict interior local maxima with their interpolated positions, prominence and scatter."""
+    y = np.asarray(values, dtype=float)
     x = np.asarray(distance_bp, dtype=float)
     maxima = interior_maxima(y)
-    if not len(maxima):
-        return empty_maxima()
-    whole = noise_of(y)
     prominence = peak_prominences(y, maxima)[0]
     rows = []
     for k, height in zip(maxima, prominence):
-        noise = noise_at(y, int(k)) if noise_at else whole
+        noise = noise_at(int(k))
         bp, top = place(int(k))
         rows.append(dict(peak_bp=bp, peak_slope=top, observed_bp=float(x[k]), prominence=float(height), noise=noise,
-                         prominence_over_noise=float(height / noise) if noise > 0 else np.nan,
-                         reliable=bool(height >= factor * noise) and not (veto is not None and veto[k]),
-                         selected=False, height=float(y[k])))
-    frame = pd.DataFrame(rows).sort_values('observed_bp', kind='stable').reset_index(drop=True)
-    frame['reliable_rank'] = pd.array(frame.reliable.cumsum().where(frame.reliable), dtype='Int64')
-    pool = frame.loc[frame.reliable] if select in ('reliable', 'reliable_only') and frame.reliable.any() else frame
-    if select != 'none' and (select != 'reliable_only' or frame.reliable.any()):
-        frame.loc[pool['prominence' if rank_by == 'prominence' else 'height'].idxmax(), 'selected'] = True
-    return frame[MAXIMA_COLUMNS]
-
-
-def reliability_of_selected(maxima):
-    chosen = maxima.loc[maxima.selected]
-    if chosen.empty:
-        return dict(prominence=np.nan, noise=np.nan, prominence_over_noise=np.nan, reliable=False)
-    row = chosen.iloc[0]
-    return {name: row[name] for name in RELIABILITY_COLUMNS}
+                         prominence_over_noise=float(height / noise) if noise > 0 else np.nan))
+    return pd.DataFrame(rows, columns=MAXIMA_COLUMNS, dtype=float)
 
 
 def vertex(inside, top):
@@ -134,7 +79,7 @@ def balanced_curve(clr, view, weight, ignore_diags, bins_per_decade, sigma, npro
             raise
         binned = pd.DataFrame()
     curve = pd.DataFrame(columns=['dist_bin_id', 'distance_bp', 'low_bp', 'high_bp', 'n_valid', 'balanced_ps'], dtype=float)
-    derivative = pd.DataFrame(columns=['dist_bin_id', 'distance_bp', 'n_valid', 'slope'], dtype=float)
+    derivative = pd.DataFrame(columns=['dist_bin_id', 'distance_bp', 'n_valid', 'slope', 'slope_unsmoothed'], dtype=float)
     if not binned.empty:
         smoother = (lambda values: robust_gauss_filter(values, sigma)) if sigma else np.copy
         combined, slope = combine_binned_expected(binned, Pc_name=average, der_smooth_function_combined=smoother)
@@ -145,57 +90,20 @@ def balanced_curve(clr, view, weight, ignore_diags, bins_per_decade, sigma, npro
         curve['low_bp'] = curve.pop('dist_bin_start') * clr.binsize
         curve['high_bp'] = curve.pop('dist_bin_end') * clr.binsize
         curve = curve[['dist_bin_id', 'distance_bp', 'low_bp', 'high_bp', 'n_valid', 'balanced_ps']]
-        derivative = derivative[['dist_bin_id', 'distance_bp', 'slope', 'n_valid']]
+        with np.errstate(divide='ignore', invalid='ignore'):
+            derivative['slope_unsmoothed'] = (np.diff(np.log(combined[average])) /
+                                              np.diff(np.log(combined['dist.avg'])))
+        derivative = derivative[['dist_bin_id', 'distance_bp', 'slope', 'n_valid', 'slope_unsmoothed']]
     return expected, curve, derivative
 
 
-def local_maxima(derivative, lo, hi, factor=RELIABILITY_FACTOR, select='reliable'):
-    inside = derivative.loc[derivative.distance_bp.between(lo, hi)].reset_index(drop=True)
-
-    def place(k):
-        top = inside.iloc[k - 1:k + 2].assign(mid=lambda f: f.distance_bp)
-        return vertex(top.reset_index(drop=True), 1)
-    return maxima_table(inside.distance_bp.to_numpy(), inside.slope.to_numpy(), place, factor, select=select)
-
-
-def derivative_peak(derivative, lo, hi, factor, selection, mode):
-    """(peak row, maxima) of the derivative reading: the selected local maximum (peak_selection reliable or highest) or,
-    with peak_mode global, the highest finite bin (endpoints and ties included)."""
-    inside = derivative.loc[derivative.distance_bp.between(lo, hi)]
-    y = inside.slope.to_numpy()
-    is_global = mode == 'global'
-    maxima = local_maxima(derivative, lo, hi, factor, 'highest' if is_global else selection)
-    bp = height = np.nan
-    reason = ''
-    if is_global:
-        if inside.empty:
-            reason = short_of(0, MIN_POINTS, 'log bins', 'a peak of the P(s) derivative')['not_evaluable']
-        else:
-            top = int(y.argmax())
-            if 0 < top < len(y) - 1 and y[top - 1] < y[top] > y[top + 1] and maxima.selected.any():
-                chosen = maxima.loc[maxima.selected].iloc[0]
-                bp, height = chosen.peak_bp, chosen.peak_slope
-            else:
-                bp, height = float(inside.distance_bp.iloc[top]), float(y[top])
-                maxima['selected'] = False
-    else:
-        short = short_of(len(y), MIN_POINTS, 'log bins', 'a peak of the P(s) derivative')
-        if short:
-            reason = short['not_evaluable']
-        elif maxima.empty:
-            reason = 'no interior local maximum with two neighbours in the search range'
-        else:
-            chosen = maxima.loc[maxima.selected].iloc[0]
-            bp, height = chosen.peak_bp, chosen.peak_slope
-    beside = reliability_of_selected(maxima)
-    status = 'no_peak' if not np.isfinite(bp) else ('reliable' if beside['reliable'] else 'not_reliable')
-    selected_by = ('the highest finite bin (peak_mode global)' if is_global else
-                   'the highest local maximum (peak_selection highest)' if selection == 'highest' else
-                   'the highest reliable local maximum' if beside['reliable'] else
-                   'the highest local maximum: none is reliable' if len(maxima) else '')
-    row = dict(peak_bp=bp, peak_slope=height, search_low_bp=lo, search_high_bp=hi, n_points=len(y), not_evaluable=reason,
-               n=len(y), min_n=1 if is_global else MIN_POINTS, **beside, selected_reliability=status, selected_by=selected_by)
-    return row, maxima
+def local_maxima(derivative, lo, hi, window):
+    mask = derivative.distance_bp.between(lo, hi)
+    shape = derivative.loc[mask].rename(columns={'distance_bp': 'mid'})
+    raw = derivative.slope_unsmoothed.to_numpy()
+    locations = np.flatnonzero(mask)
+    return maxima_table(shape.mid, shape.slope, lambda k: vertex(shape, k),
+                        lambda k: local_noise(raw, locations[k], window))
 
 
 # ------------------------------------------------------------------------------------ P(s) itself (second diagonal)
@@ -251,51 +159,39 @@ def local_noise(y, k, window=NOISE_WINDOW):
     steps = [np.diff(part, n=3) for part in (y[max(0, k - window):max(0, k - CORE + 1)], y[k + CORE:k + window + 1])
              if len(part) > 3]
     steps = np.concatenate(steps) if steps else np.array([])
+    steps = steps[np.isfinite(steps)]
     if len(steps) < FLANK_MIN:
         steps = np.diff(y, n=3)
+        steps = steps[np.isfinite(steps)]
     return float(np.median(np.abs(steps - np.median(steps))) / (0.6745 * np.sqrt(20))) if len(steps) else 0.0
 
 
-def ps_maxima(curve, lo, hi, factor=RELIABILITY_FACTOR, window=NOISE_WINDOW, step=STEP_SHARE, select_peak=True):
-    """(maxima in [lo, hi], number of curve points in [lo, hi]). Each maximum is found, and its prominence and local
-    noise are measured, on the whole curve given (the distance_range), so they are properties of the maximum, not of the
-    search range: [lo, hi] only chooses which maxima are listed and selected. (The curve is not cut to [lo, hi]
-    first: then the noise flanks, the prominence bases and the strict-interior test would stop at the range ends and
-    the same maximum could pass or fail with the range.)"""
+def ps_maxima(curve, lo, hi, window=NOISE_WINDOW):
+    """Maxima and support in [lo, hi], with prominence and noise measured on the whole curve given."""
     full = curve.loc[curve.ps.gt(0) & np.isfinite(curve.ps)].sort_values('distance_bp').reset_index(drop=True)
-    n = int(full.distance_bp.between(lo, hi).sum()) if len(full) else 0
+    n = int(full.distance_bp.between(lo, hi).sum())
     shape = pd.DataFrame({'mid': full.distance_bp, 'slope': np.log10(full.ps)})
-    share = full.step_share.fillna(0).to_numpy() if 'step_share' in full else np.zeros(len(full))
-    table = maxima_table(full.distance_bp.to_numpy(), shape.slope.to_numpy(), lambda k: vertex(shape, k), factor,
-                         select='none', noise_at=lambda y, k: local_noise(y, k, window), rank_by='prominence',
-                         veto=share >= step)
+    table = maxima_table(shape.mid, shape.slope, lambda k: vertex(shape, k),
+                         lambda k: local_noise(shape.slope, k, window))
     table = table.loc[table.observed_bp.between(lo, hi)].reset_index(drop=True)
-    table['reliable_rank'] = pd.array(table.reliable.cumsum().where(table.reliable), dtype='Int64')
-    if select_peak and table.reliable.any():
-        table.loc[table.loc[table.reliable, 'prominence'].idxmax(), 'selected'] = True
-    table['peak_slope'] = 10 ** table.peak_slope
-    table = table.rename(columns={'peak_slope': 'peak_ps'})
-    table['step_share'] = [float(share[int(np.flatnonzero(full.distance_bp.to_numpy() == d)[0])]) for d in table.observed_bp]
+    table['peak_ps'] = 10 ** table.pop('peak_slope')
+    table['step_share'] = table.observed_bp.map(full.set_index('distance_bp').step_share)
     return table, n
 
 
-def ps_peak(curve, lo, hi, factor=RELIABILITY_FACTOR, window=NOISE_WINDOW, step=STEP_SHARE):
-    maxima, n = ps_maxima(curve, lo, hi, factor, window, step)
-    row = dict(peak_bp=np.nan, peak_ps=np.nan, search_low_bp=lo, search_high_bp=hi, n_points=n, not_evaluable='', n=n,
-               min_n=MIN_POINTS)
-    short = short_of(n, MIN_POINTS, 'log bins', 'a local peak of P(s)')
-    if short:
-        return {**row, **short}, maxima
-    chosen = maxima.loc[maxima.selected]
-    if chosen.empty:
-        why = (f'{NO_PEAK} (no interior local maximum of P(s) in the search range)' if maxima.empty else
-               f'{NO_PEAK} ({len(maxima)} local maxim' + ('um' if len(maxima) == 1 else 'a')
-               + f' of P(s) found, none with prominence at least {factor:g} times its local noise'
-               + (f', {int(maxima.step_share.ge(step).sum())} of them on a chromosome step of the pool'
-                  if maxima.step_share.ge(step).any() else '') + ')')
-        return {**row, 'not_evaluable': why}, maxima
-    row.update(peak_bp=float(chosen.peak_bp.iloc[0]), peak_ps=float(chosen.peak_ps.iloc[0]))
-    return row, maxima
+def trans_mean(clr, view, weight, nproc):
+    """Pooled mean over trans pixels in the same count space as the cis curve."""
+    if len(view) < 2:
+        return np.nan
+    trans = cooltools.expected_trans(clr, view_df=view, clr_weight_name=weight, nproc=nproc)
+    contacts = trans['balanced.sum' if weight else 'count.sum'].sum()
+    pixels = trans.n_valid.sum()
+    return float(contacts / pixels) if pixels and contacts > 0 else np.nan
+
+
+def cis_per_mb(expected, sizes):
+    """Raw cis coverage per Mb using the expected table's diagonal and weight mask."""
+    return expected['count.sum'].sum() / (sizes.sum() / 1e6)
 
 
 # ------------------------------------------------------------------------------- slopes, log-bin P(s), band shares
@@ -324,7 +220,7 @@ def band_ratio(balanced_expected, binsize, near, far, ignore_diags=0):
     return pd.DataFrame(rows)
 
 
-def range_slopes(balanced_expected, binsize, ranges, bins_per_decade=10, ignore_diags=0):
+def range_slopes(balanced_expected, binsize, ranges, bins_per_decade=10, ignore_diags=0, trans=np.nan):
     """Least-squares slope of log10 P on log10 s over the cooltools log bins whose weighted mean distance lies in
     [lo, hi] (>= 3 bins), for the n_valid-weighted combined curve (region 'combined') and each chromosome's own curve;
     and the local slope (combine_binned_expected derivative) of the combined curve (core set contact_decay.slopes)."""
@@ -335,7 +231,7 @@ def range_slopes(balanced_expected, binsize, ranges, bins_per_decade=10, ignore_
     except ValueError as error:
         if str(error) != 'No objects to concatenate':
             raise
-        return pd.DataFrame(columns=['region', 'low_bp', 'high_bp', 'slope', 'n_points']), pd.DataFrame()
+        return pd.DataFrame(columns=['region', 'low_bp', 'high_bp', 'slope', 'n_points', 'cis_far_over_trans']), pd.DataFrame()
     combined, combined_der = combine_binned_expected(binned)
     curves = [('combined', combined.sort_values('dist_bin_id'))] + [
         (r, f.sort_values('dist_bin_id')) for r, f in binned.groupby('region1', sort=False)]
@@ -344,9 +240,11 @@ def range_slopes(balanced_expected, binsize, ranges, bins_per_decade=10, ignore_
         for region, curve in curves:
             s = curve['dist.avg'].to_numpy() * binsize
             keep = (s >= lo) & (s <= hi)
-            slope = (float(np.polyfit(np.log10(s[keep]), np.log10(curve['balanced.avg'].to_numpy()[keep]), 1)[0])
-                     if keep.sum() >= 3 else np.nan)
-            rows.append(dict(region=region, low_bp=float(lo), high_bp=float(hi), slope=slope, n_points=int(keep.sum())))
+            ps = curve['balanced.avg'].to_numpy()[keep]
+            slope = float(np.polyfit(np.log10(s[keep]), np.log10(ps), 1)[0]) if len(ps) >= 3 else np.nan
+            far_over_trans = ps[-1] / trans if region == 'combined' and len(ps) else np.nan
+            rows.append(dict(region=region, low_bp=float(lo), high_bp=float(hi), slope=slope, n_points=len(ps),
+                             cis_far_over_trans=far_over_trans))
     s = combined.sort_values('dist_bin_id')['dist.avg'].to_numpy() * binsize
     der = combined_der.sort_values('dist_bin_id').slope.to_numpy()
     local = pd.DataFrame({'low_bp': s[:-1], 'high_bp': s[1:], 'slope': der[:len(s) - 1]})
@@ -362,26 +260,32 @@ def raw_expected(clr, view, weight, nproc=1):
 
 
 def logbin_probability(raw, density, lo, hi):
-    """(mean over chromosomes, per chromosome, chromosomes without contacts): per chromosome the raw contacts at the
-    diagonals of a log bin (floor(density log10 distance_bp)) / the chromosome's raw cis total / the bin's pixels; the
-    equal-weight mean over chromosomes; bins whose geometric mid-distance lies in [lo, hi] (core set decay_logbins and
-    decay_bin_values)."""
+    """Pooled and per-chromosome depth-normalized raw P(s), and chromosomes without cis contacts.
+
+    The pool divides its contact fraction by valid pixels (possible pixels when no weights are used).
+    The per-chromosome table retains its possible-pixel denominator.
+    """
+    keys = ['logbin', 'low_bp', 'high_bp']
     per, without = [], []
+    depth = float(raw['count.sum'].sum())
     for chrom, part in raw.groupby('region1', sort=False):
         total = float(part['count.sum'].sum())
         if total == 0:
             without.append(chrom)
-            continue
         part = part.loc[part.dist.gt(0)].copy()
         part['logbin'] = np.floor(density * np.log10(part.distance_bp.to_numpy())).astype(int)
         for k, b in part.groupby('logbin'):
+            contacts = float(b['count.sum'].sum())
             per.append(dict(chrom=chrom, logbin=int(k), low_bp=10 ** (k / density), high_bp=10 ** ((k + 1) / density),
-                            probability=float(b['count.sum'].sum()) / total / float(b['n_total'].sum())))
-    per = pd.DataFrame(per, columns=['chrom', 'logbin', 'low_bp', 'high_bp', 'probability'])
-    mid = np.sqrt(per.low_bp * per.high_bp)
-    per = per.loc[mid.ge(lo) & mid.le(hi)].reset_index(drop=True)
-    mean = per.groupby(['logbin', 'low_bp', 'high_bp'], as_index=False).probability.mean()
-    return mean, per, without
+                            probability=contacts / total / float(b.n_total.sum()) if total else np.nan,
+                            contacts=contacts, n_valid=b.n_valid.sum()))
+    per = pd.DataFrame(per, columns=['chrom', *keys, 'probability', 'contacts', 'n_valid'])
+    mid = np.sqrt(per.low_bp.astype(float) * per.high_bp.astype(float))
+    per = per.loc[mid.ge(lo) & mid.le(hi)]
+    pooled = per.groupby(keys, as_index=False)[['contacts', 'n_valid']].sum()
+    pooled = pooled.loc[pooled.n_valid.gt(0) & (depth > 0)].copy()
+    pooled['probability'] = pooled.contacts / depth / pooled.n_valid
+    return pooled[keys + ['probability']], per.loc[per.probability.notna(), ['chrom', *keys, 'probability']], without
 
 
 def band_fractions(raw, ranges):
@@ -403,11 +307,9 @@ def band_fractions(raw, ranges):
 
 
 def balanced_band_fractions(raw, ranges):
-    """band_fractions on balanced contacts (balanced.sum of the same expected_cis): the balanced contacts at distances in
-    [lo, hi] over the balanced cis total, chromosomes summed. The beside reading of the raw share: raw counts keep each
-    map's coverage biases, balanced ones divide them out."""
-    bal = raw.assign(**{'count.sum': raw['balanced.sum'].fillna(0.0)})
-    return band_fractions(bal, ranges)
+    """The same band fractions on balanced contact values."""
+    balanced = raw.assign(**{'count.sum': raw['balanced.sum'].fillna(0.0)})
+    return band_fractions(balanced, ranges)
 
 
 def distance_quantiles(raw, qs):

@@ -1,0 +1,69 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "median_dlr",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "center=none",
+     -1.530022462729932
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "pooled_icf",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "center=none",
+     0.10262596269833905
+    ]
+   ]
+  },
+  {
+   "base": "median_dlr",
+   "basis": [
+    ""
+   ],
+   "differs_by": "whether contacts under near_distance count as local (self_distance against near_distance)",
+   "name": "median_dlr_without_near",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "center=none",
+     -0.7174825449020461
+    ]
+   ]
+  },
+  {
+   "base": "pooled_icf",
+   "basis": [
+    ""
+   ],
+   "differs_by": "whether contacts under near_distance count as local (self_distance against near_distance)",
+   "name": "pooled_icf_without_near",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "center=none",
+     0.19423955040393395
+    ]
+   ]
+  }
+ ]
+}

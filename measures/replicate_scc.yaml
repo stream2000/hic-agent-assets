@@ -27,7 +27,13 @@ summary: null
 cost: {cores: 2, minutes_per_sample_100kb: 2}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'Yang et al. 2017 (SCC at 10 kb to 1 Mb with a trained h each; 100 kb with h = 3 is the common replicate check, 4DN and ENCODE Hi-C QC)'}
-  chroms: {default: autosomes, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'autosomes (sex chromosomes differ by karyotype between samples)'}
+  chroms:
+    default: autosomes
+    choices: [all, autosomes, autosomes+X, all_nuclear]
+    level: question
+    source: 'hicreppy 0.1.0 hicrep.py:278-298 reads all map chromosomes by default. CustardPy 3.6.1 skips Y and the mitochondrion in its per-chromosome steps.'
+    decision: 'ALL is the length-weighted mean over the selected chromosomes. X is left out by default because its copy number and inactivation can differ between maps and enter ALL. Between maps that share one X state, leaving X out removes only X''s length share. Choose all for hicreppy''s full map scope or all_nuclear for the scope of the CustardPy steps.'
+    alternatives: {autosomes+X: 'include X when it belongs to the comparison and read its per-chromosome score alongside the combined score'}
   weight: {default: weight, type: str, level: convention, source: 'stored ICE weights (balanced HiCRep); non-finite pixels set to 0 before smoothing'}
   max_dist: {default: 5000000, type: int, level: convention, source: 'Yang et al. 2017 and hicreppy default (5 Mb)'}
   h: {default: null, type: int, level: convention, source: 'null = the HiCRep trained radius of the resolution (Yang et al. 2017 Methods: 20, 11, 5, 3, 1, 0 at 10, 25, 40, 100, 500 kb, 1 Mb; nearest on a log scale); hicreppy''s command-line default 10 is a placeholder'}

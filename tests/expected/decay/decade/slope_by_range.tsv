@@ -1,2 +1,2 @@
-fit	low_bp	high_bp	slope	n_points
-range_1	10000	100000	-1.059059115	10
+fit	low_bp	high_bp	slope	n_points	cis_far_over_trans
+range_1	10000	100000	-1.059059115	10	

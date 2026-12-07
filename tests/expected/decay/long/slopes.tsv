@@ -1,4 +1,4 @@
-region	low_bp	high_bp	slope	n_points
-combined	20000	200000	-1.074343717	10
-chr1	20000	200000	-1.074398726	10
-chr2	20000	200000	-1.074288704	10
+region	low_bp	high_bp	slope	n_points	cis_far_over_trans
+combined	20000	200000	-1.074343717	10	
+chr1	20000	200000	-1.074398726	10	
+chr2	20000	200000	-1.074288704	10	

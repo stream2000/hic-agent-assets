@@ -1,2 +1,2 @@
-slope_1	range_1	n_points_1	slope_long	range_long	n_points_long	long_why_empty	far_near_ratio	near_band	far_band
--1.080684892	100000-200000	3		none	0	the tail starts at 200000 bp (half the N50 of the chosen chromosomes), not past 10000000 bp	0.2272024332	20000-60000	100000-200000
+slope_1	range_1	n_points_1	cis_far_over_trans_1	slope_long	range_long	n_points_long	cis_far_over_trans_long	long_why_empty	far_near_ratio	near_band	far_band
+-1.080684892	100000-200001	3			none	0		the tail starts at 200000 bp (half the N50 of the chosen chromosomes), not past 10000000 bp	0.2272024332	20000-60000	100000-200000

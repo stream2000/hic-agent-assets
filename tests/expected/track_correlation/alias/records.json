@@ -57,50 +57,30 @@
    "base": "r rows same_condition=False",
    "basis": [
     "n_bins 66",
-    "n_bins 34",
     "n_bins 61",
-    "n_bins 29",
     "n_bins 61",
-    "n_bins 29",
-    "n_bins 72",
-    "n_bins 35"
+    "n_bins 72"
    ],
    "differs_by": "chromosome part (the autosomes and X apart)",
-   "name": "r rows same_condition=False",
+   "name": "r rows part=autosomes, same_condition=False",
    "other_sign": [],
    "role": "beside",
    "rows": [
     [
-     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,part=autosomes,sample_a=A1,sample_b=A1b",
+     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,sample_a=A1,sample_b=A1b",
      0.9999999999999999
     ],
     [
-     "job=job,chroms=chrX,condition_a=A,condition_b=B,part=chrX,sample_a=A1,sample_b=A1b",
-     1.0
-    ],
-    [
-     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,part=autosomes,sample_a=A1,sample_b=A2b",
+     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,sample_a=A1,sample_b=A2b",
      0.7197494139133145
     ],
     [
-     "job=job,chroms=chrX,condition_a=A,condition_b=B,part=chrX,sample_a=A1,sample_b=A2b",
-     0.9259896866327271
-    ],
-    [
-     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,part=autosomes,sample_a=A2,sample_b=A1b",
+     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,sample_a=A2,sample_b=A1b",
      0.7197494139133145
     ],
     [
-     "job=job,chroms=chrX,condition_a=A,condition_b=B,part=chrX,sample_a=A2,sample_b=A1b",
-     0.9259896866327271
-    ],
-    [
-     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,part=autosomes,sample_a=A2,sample_b=A2b",
+     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,sample_a=A2,sample_b=A2b",
      0.9999999999999998
-    ],
-    [
-     "job=job,chroms=chrX,condition_a=A,condition_b=B,part=chrX,sample_a=A2,sample_b=A2b",
-     1.0
     ]
    ]
   }

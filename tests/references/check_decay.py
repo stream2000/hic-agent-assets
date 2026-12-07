@@ -1,23 +1,18 @@
-"""The contact-decay measures, each value computed directly:
-- decay_slope: the far/near ratio is balanced contacts per pixel over the two bands' diagonals (overlapping bands
-  refused); slope_by_range holds the call's first range (the main reading) and the fixed decades with 3 log bins or
-  more, a fixed row being the slope of a call with that range first; auto ranges and bands are the library's, cut at
-  the tail start (half the N50 of the chosen chromosomes; unchanged on mammalian lengths); slope_long, from 10 Mb to the
-  tail start, is the range_slopes line there and empty with a reason when the tail starts before 10 Mb;
-- decay_ratio: the distance quantiles are the cumulative contact-distance curve of the raw cis contacts between
-  different bins, the balanced share the balanced contacts in the band over the balanced cis total, per chromosome too;
-- decay_curve: the slope maximum below 1 Mb that stands highest above the noise, whatever a more prominent maximum past
-  1 Mb, with a reason when there is none; P(s) maxima stop at the tail start (only maxima past it: empty with a reason;
-  no maximum: a value not found, no reason; peak_range set: nothing cut); a maximum's prominence and noise do not
-  depend on the search range around it."""
+"""Contact decay against direct cooltools, pixel sums, and curves with known shapes."""
 import importlib
 import sys
 from pathlib import Path
 
+import cooler
+import cooltools
 import numpy as np
 import pandas as pd
 
-from _fixture import BIN, N, job, parameters, poisson_map, toy
+from cooltools.api.expected import combine_binned_expected, logbin_expected
+from cooltools.lib.numutils import robust_gauss_filter, weighted_groupby_mean
+from scipy.optimize import brentq
+
+from _fixture import BIN, N, SET, job, parameters, poisson_map, result_table, toy
 import _decay as D
 
 root = Path(sys.argv[1])
@@ -58,9 +53,7 @@ else:
     raise AssertionError('overlapping bands must stop the job')
 
 # ---- decay_slope: slope by range, on a 400 kb map with a power-law decay (the toy map is too short for log bins)
-n = 400
-long_uri = poisson_map(root / 'long.cool', {'chr1': n * BIN, 'chr2': n * BIN}, lambda i, j, same: 2e4 * (1.0 + j - i) ** -1.1,
-                       np.random.default_rng(3), weight=1.0, cis_only=True, add=1).uri
+long_uri = str(SET / 'tests/data/decay/long.cool')
 p = dict(p, slope_ranges=[[20000, 200000]], near_band=[20000, 60000], far_band=[100000, 200000])
 result = job(root / 'long', 'decay_slope.py', {'map': long_uri}, p)
 summary = pd.read_csv(result['tables']['summary'], sep='\t').iloc[0]
@@ -86,8 +79,9 @@ assert summary.range_1 == '100000-200000' and np.isfinite(summary.slope_1), summ
 assert summary.range_2 == 'none' and np.isnan(summary.slope_2) and summary.n_points_2 == 0, summary
 assert summary.near_band == 'none' and summary.far_band == 'none' and np.isnan(summary.far_near_ratio), summary
 assert auto['facts']['tail_start_bp'] == 200e3
-given = job(root / 'given', 'decay_slope.py', {'map': long_uri}, dict(p, slope_ranges=[[100000, 200000]]))
-assert pd.read_csv(given['tables']['summary'], sep='\t').iloc[0].slope_1 == summary.slope_1
+given = job(root / 'given', 'decay_slope.py', {'map': long_uri}, dict(p, slope_ranges=[[100000, 200001]]))
+assert result_table(given, 'summary').iloc[0].slope_1 == summary.slope_1
+assert '100000-200001 ends past the tail start 200000 bp' in given['facts']['choices']['slope_ranges']['chosen']
 
 # ---- decay_slope: slope_long
 assert np.isnan(summary.slope_long) and summary.range_long == 'none' and summary.long_why_empty, summary
@@ -95,12 +89,12 @@ n_mb = 120
 dist = np.arange(n_mb)
 power = pd.DataFrame({'region1': 'chr1', 'region2': 'chr1', 'dist': dist, 'n_valid': (n_mb - dist).astype(float),
                       'balanced.sum': (n_mb - dist) * np.maximum(dist, 1.0) ** -1.5})
-value, span, n_long, why = slope.long_slope(power, 1_000_000, 60e6, 10, 2)
+value, span, n_long, _, why = slope.long_slope(power, 1_000_000, 60e6, 10, 2)
 want = D.range_slopes(power, 1_000_000, [(1e7, 60e6)], 10, 2)[0].set_index('region').loc['combined']
 assert span == (1e7, 60e6) and why == '' and n_long == want.n_points >= 3, (span, why, n_long, want)
 assert value == want.slope and abs(value + 1.5) < 0.05, (value, want)
 short = slope.long_slope(power, 1_000_000, 9e6, 10, 2)
-assert np.isnan(short[0]) and short[1] is None and short[3], short
+assert np.isnan(short[0]) and short[1] is None and short[4], short
 
 # ---- decay_ratio: distance quantiles and balanced share
 band_q = [2 * BIN, 6 * BIN]
@@ -134,6 +128,7 @@ bal = by_distance(['chr1', 'chr2'], True)
 inside = [d for d in range(N) if band_q[0] <= d * BIN <= band_q[1]]
 assert np.isclose(summary.balanced_share_1, bal[inside].sum() / bal.sum(), rtol=1e-12), (summary, bal)
 assert np.isclose(summary.share_1, raw[inside].sum() / raw.sum(), rtol=1e-12)
+assert summary.quantiles_from_bp == BIN
 
 # ---- decay_curve: the slope maximum below 1 Mb
 maxima = pd.DataFrame({'peak_bp': [1.2e5, 1.7e5, 1.2e7], 'prominence_over_noise': [2.2, 3.4, 8.6]})
@@ -152,13 +147,13 @@ ps_max = pd.DataFrame({'counts': ['balanced', 'raw', 'raw', 'balanced'],
                        'peak_bp': [1.32e8, 1.42e8, 5.8e6, 6.0e6], 'prominence_over_noise': [1.7, 5.4, 3.2, 2.1],
                        'step_share': [0.0, 0.0, 0.0, 0.0]})
 ps_max['past_tail_start'] = ps_max.peak_bp.gt(cap)
-end = curve.ps_max_summary(ps_max.iloc[:2], 'raw', 0.01, cap)          # only maxima past the tail start
+end = curve.ps_max_summary(ps_max.iloc[:2], 'raw', 0.01, cap, 20)          # only maxima past the tail start
 assert np.isnan(end['ps_max_raw_bp']) and end['ps_max_raw_why_empty'], end
-both = curve.ps_max_summary(ps_max, 'raw', 0.01, cap)                   # the one before it is read
+both = curve.ps_max_summary(ps_max, 'raw', 0.01, cap, 20)                   # the one before it is read
 assert both['ps_max_raw_bp'] == 5.8e6 and both['ps_max_raw_why_empty'] == '', both
-none = curve.ps_max_summary(ps_max.iloc[:0].assign(past_tail_start=pd.Series(dtype=bool)), 'raw', 0.01, cap)
-assert np.isnan(none['ps_max_raw_bp']) and none['ps_max_raw_why_empty'] == '', none
-free = curve.ps_max_summary(ps_max.iloc[:2], 'raw', 0.01, cap, capped=False)   # peak_range set by the caller
+none = curve.ps_max_summary(ps_max.iloc[:0].assign(past_tail_start=pd.Series(dtype=bool)), 'raw', 0.01, cap, 20)
+assert np.isnan(none['ps_max_raw_bp']) and 'no strict interior local maximum' in none['ps_max_raw_why_empty'], none
+free = curve.ps_max_summary(ps_max.iloc[:2], 'raw', 0.01, cap, 20, capped=False)   # peak_range set by the caller
 assert free['ps_max_raw_bp'] == 1.42e8 and free['ps_max_raw_why_empty'] == '', free
 
 # ---- decay_curve: a maximum's prominence and noise whatever the search range
@@ -173,4 +168,146 @@ for lo, hi in ((1e6, 4e7), (2e6, 2.5e7), (4e6, 1.3e7), (x[0], x[-1])):
     rows.append((near_peak.prominence, near_peak.noise))
     assert n_read == int(ps.distance_bp.between(lo, hi).sum())
 assert all(np.isclose(r, rows[0]).all() for r in rows), rows
-print('ok')
+# ---- E4 and A4: compare the actual recipe outputs with direct cooltools and direct pixel sums.
+data = SET / 'tests/data/decay'
+bump = cooler.Cooler(str(data / 'bump.cool'))
+long_map = cooler.Cooler(long_uri)
+
+
+def check_curve(clr, ignore=None, **options):
+    p = parameters('decay_curve', resolution=BIN, chroms='all', cumulative=True, **options)
+    result = job(root / f'curve-{clr.filename.split("/")[-1]}-{options}', 'decay_curve.py', {'map': clr.uri}, p)
+    if ignore is None:
+        ignore = 2
+    assert result['facts']['ignore_diags'] == ignore
+    sizes = clr.chromsizes
+    view = pd.DataFrame({'chrom': sizes.index, 'start': 0, 'end': sizes.values, 'name': sizes.index})
+    expected = cooltools.expected_cis(clr, view_df=view, clr_weight_name='weight', ignore_diags=ignore)
+    binned, _, _ = logbin_expected(expected, bins_per_order_magnitude=10)
+    pooled, derivative = combine_binned_expected(
+        binned, der_smooth_function_combined=lambda x: robust_gauss_filter(x, 1.3))
+    _, unsmoothed = combine_binned_expected(binned, der_smooth_function_combined=np.copy)
+    want_curve = (pooled.dist_bin_id, BIN * pooled['dist.avg'], BIN * pooled.dist_bin_start,
+                  BIN * pooled.dist_bin_end, pooled.n_valid, pooled['balanced.avg'], pooled['balanced.avg'])
+    np.testing.assert_allclose(result_table(result, 'curve'), np.column_stack(want_curve), rtol=1e-9)
+    want_slope = (derivative.dist_bin_id, BIN * derivative['dist.avg'], derivative.slope,
+                  derivative.n_valid, unsmoothed.slope)
+    np.testing.assert_allclose(result_table(result, 'derivative'), np.column_stack(want_slope), rtol=1e-9)
+
+    n = int((sizes.max() + BIN - 1) // BIN)
+    totals = {mode: np.zeros(n) for mode in ('raw', 'balanced')}
+    pixels = {mode: np.zeros(n) for mode in totals}
+    for chrom in sizes.index:
+        for mode in totals:
+            dense = clr.matrix(balance=mode == 'balanced').fetch(chrom)
+            for d in range(len(dense)):
+                diag = np.diagonal(dense, d)
+                totals[mode][d] += np.nansum(diag)
+                pixels[mode][d] += np.isfinite(diag).sum()
+    for row in result_table(result, 'ps_curve').itertuples():
+        low, high = int(row.low_bp) // BIN, int(row.high_bp) // BIN
+        valid = pixels[row.counts][low:high]
+        assert low >= max(1, ignore) and row.n_valid == valid.sum()
+        np.testing.assert_allclose(row.distance_bp, np.average(np.arange(low, high) * BIN, weights=valid), rtol=1e-9)
+        np.testing.assert_allclose(row.ps, totals[row.counts][low:high].sum() / valid.sum(), rtol=1e-9)
+    cumulative = result_table(result, 'cumulative')
+    counts = totals['raw']
+    np.testing.assert_array_equal(cumulative.separation_bins, np.arange(n))
+    np.testing.assert_allclose(cumulative.contacts, counts)
+    np.testing.assert_allclose(cumulative.cumulative_share, np.cumsum(counts) / counts.sum())
+    return result
+
+
+monotonic = check_curve(long_map)
+row = result_table(monotonic, 'summary').iloc[0]
+assert np.isnan(row.ps_max_bp) and 'no strict interior' in row.ps_max_why_empty, row
+peaked = check_curve(bump, ignore=3)
+row = result_table(peaked, 'summary').iloc[0]
+# The stored fixture samples log10 P = 5 - x + 0.9 exp(-0.5 ((x - 2) / 0.18)^2).
+# Its P(s) maximum solves d log10 P / dx = 0 on the rising flank. Its derivative maximum is one width before x=2.
+def slope_at(x):
+    return -1 - 0.9 * (x - 2) / 0.18 ** 2 * np.exp(-0.5 * ((x - 2) / 0.18) ** 2)
+
+
+peak_bp = 10 ** brentq(slope_at, 2 - 0.18, 2) * BIN
+peak_bins = result_table(peaked, 'ps_curve').query("counts == 'raw'")
+peak_bin = peak_bins.loc[(peak_bins.low_bp <= peak_bp) & (peak_bins.high_bp > peak_bp)].iloc[0]
+raw_maxima = result_table(peaked, 'ps_maxima').query("counts == 'raw'")
+maximum = raw_maxima.loc[np.isclose(raw_maxima.peak_bp, row.ps_max_bp)].iloc[0]
+assert row.ps_max_counts == 'raw' and maximum.observed_bp == peak_bin.distance_bp, (row, maximum, peak_bin)
+assert abs(np.log10(row.deriv_max_bp / (10 ** (2 - 0.18) * BIN))) < 0.10, row
+np.testing.assert_allclose(row.ps_max_cis_over_trans, maximum.peak_ps /
+                           bump.matrix(balance=False).fetch('chr1', 'chrX').mean(), rtol=1e-9)
+balanced = check_curve(bump, ignore=0, ignore_diags=0, ps_counts=['balanced'])
+row = result_table(balanced, 'summary').iloc[0]
+assert row.ps_max_counts == 'balanced' and row.ps_max_bp == row.ps_max_balanced_bp, row
+assert np.isnan(row.ps_max_raw_bp) and 'was not computed' in row.ps_max_raw_why_empty, row
+short = job(root / 'short-curve', 'decay_curve.py', {'map': bump.uri},
+            parameters('decay_curve', resolution=BIN, chroms='all', peak_range=[3000, 4100]))
+assert 'insufficient support' in result_table(short, 'summary').iloc[0].ps_max_why_empty
+
+# ---- A3 and B1: split rows agree with standalone scopes, using the same counts and masks.
+def raw_cis_per_mb(chrom, ignore):
+    dense = bump.matrix(balance=False).fetch(chrom)
+    valid = bump.bins().fetch(chrom).weight.notna().to_numpy()
+    keep = np.triu(valid[:, None] & valid[None, :], k=ignore)
+    return dense[keep].sum() / (bump.chromsizes[chrom] / 1e6)
+
+
+for measure, opts, columns, ignore in (
+    ('decay_slope', dict(near_band=[20000, 60000], far_band=[100000, 180000]),
+     ['slope_1', 'slope_2', 'slope_long', 'far_near_ratio'], 3),
+    ('decay_ratio', dict(ratio_range=[1000, 300000]), ['share_1', 'share_2', 'distance_q50'], 0),
+):
+    p = parameters(measure, resolution=BIN, chroms='all', slope_ranges=[[20000, 80000], [80000, 180000]], **opts)
+    result = job(root / f'{measure}-parts', f'{measure}.py', {'map': bump.uri}, p)
+    parts = result_table(result, 'parts').set_index('part')
+    for name, chrom in (('autosomes', 'chr1'), ('chrX', 'chrX')):
+        kwargs = dict(p, chroms=[chrom])
+        if measure == 'decay_slope' and chrom == 'chrX':
+            kwargs.update(slope_ranges=[[20000, 80000], [80000, 150000]], far_band=[100000, 150000])
+        just = job(root / f'{measure}-{chrom}', f'{measure}.py', {'map': bump.uri}, kwargs)
+        assert 'parts' not in just['tables']
+        np.testing.assert_allclose(parts.loc[name, columns].to_numpy(float),
+                                   result_table(just, 'summary').iloc[0][columns].to_numpy(float), rtol=1e-9)
+        np.testing.assert_allclose(parts.loc[name, 'cis_per_mb_vs_autosomes'],
+                                   raw_cis_per_mb(chrom, ignore) / raw_cis_per_mb('chr1', ignore), rtol=1e-9)
+    if measure == 'decay_slope':
+        trans = bump.matrix(balance=True).fetch('chr1', 'chrX')
+        np.testing.assert_allclose(result['facts']['trans_mean'], np.nanmean(trans), rtol=1e-9)
+        expected = cooltools.expected_cis(bump, clr_weight_name='weight', ignore_diags=ignore)
+        binned, _, _ = logbin_expected(expected, bins_per_order_magnitude=10)
+        pooled, _ = combine_binned_expected(binned)
+        far = pooled.loc[(pooled['dist.avg'] * BIN).between(20000, 80000), 'balanced.avg'].iloc[-1]
+        np.testing.assert_allclose(result_table(result, 'summary').iloc[0].cis_far_over_trans_1,
+                                   far / np.nanmean(trans), rtol=1e-9)
+    else:
+        ratio_result = result
+
+# ---- A2: raw normalized bins equal cooltools' valid-pixel weighted pool and direct masked sums.
+expected = cooltools.expected_cis(bump, clr_weight_name='weight', ignore_diags=0)
+depth = expected['count.sum'].sum()
+raw = result_table(ratio_result, 'bins')
+per_diag = expected.loc[expected.dist.gt(0) & expected.n_valid.gt(0)].copy()
+per_diag['logbin'] = np.floor(10 * np.log10(per_diag.dist * BIN)).astype(int)
+per_diag['count.avg'] = per_diag['count.sum'] / per_diag.n_valid
+pooled = weighted_groupby_mean(per_diag[['logbin', 'count.avg', 'n_valid']], group_by='logbin',
+                               weigh_by='n_valid', mode='mean')
+for row in raw.itertuples():
+    low = int(np.ceil(row.low_bp / BIN - 1e-9))
+    high = int(np.ceil(row.high_bp / BIN - 1e-9))
+    inside = expected.loc[expected.dist.ge(low) & expected.dist.lt(high)]
+    np.testing.assert_allclose(row.probability, inside['count.sum'].sum() / depth / inside.n_valid.sum(), rtol=1e-9)
+    np.testing.assert_allclose(row.probability, pooled.loc[row.logbin, 'count.avg'] / depth, rtol=1e-9)
+
+# ---- C3: a short chromosome leaving the pool creates a spurious maximum before the tail start.
+step_map = poisson_map(root / 'step.cool', {'chr1': 400 * BIN, 'chr2': 120 * BIN},
+                       lambda i, j, same: (10000 * (1 + j - i) ** -0.12 * np.where(i < 400, 1, 0.04)),
+                       np.random.default_rng(11), weight=1.0, cis_only=True)
+step_result = job(root / 'curve-step', 'decay_curve.py', {'map': step_map.uri},
+                  parameters('decay_curve', resolution=BIN, chroms='all', peak_range=[80 * BIN, 150 * BIN]))
+steps = result_table(step_result, 'ps_maxima').query("counts == 'raw' and not past_tail_start")
+assert len(steps) and steps.step_share.ge(0.01).all(), steps
+row = result_table(step_result, 'summary').iloc[0]
+assert np.isnan(row.ps_max_bp) and 'pooling steps' in row.ps_max_why_empty, row
+print('ok: decay slopes, parts, raw pooling, curve, cumulative, peak, and in-tail step')

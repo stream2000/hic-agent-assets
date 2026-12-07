@@ -17,7 +17,7 @@
   1000.0,
   20000.0
  ],
- "seconds": 0.19,
- "tool": "cooltools 0.7.0 expected_cis (view chrom, ignore_diags 0, smooth off); raw count.sum / raw cis total / n_total per log bin, chromosomes averaged with equal weight",
+ "seconds": 0.13,
+ "tool": "cooltools 0.7.0 expected_cis (view chrom, ignore_diags 0, smooth off); pooled raw count.sum / selected cis total / n_valid per log bin",
  "weight": "weight"
 }

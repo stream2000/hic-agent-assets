@@ -27,7 +27,7 @@ readings:
     - {column: background_median_local_depth, table: summary, answers: 'the local dip at every evaluable bin: its floor where no boundary was selected (set by the track''s noise; higher on a shallower map)'}
     - {column: median_depth, table: summary, answers: 'depth at the given set; the maps it was selected on (n_selected_high) read high there, as it was selected on their own dips', differs_by: 'held-out or selected set'}
     - {column: median_local_depth, table: summary, of: median_depth, answers: 'the local dip at the given set (as held_out_median_local_depth; the set''s own members read high)', differs_by: 'the background of the dip (the chromosome mean of the score, or the flanks within one window)'}
-    - {column: held_out_median_depth, table: parts, differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same per chromosome part where the chromosomes read hold X (Z in birds) or a phased copy: the autosome row reads it without them, X apart (X''s share of a map varies with sex, cell type and an inactive X)'}
+    - {column: held_out_median_depth, table: parts, where: {part: autosomes}, differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
   across:
     - {table: by_window, column: held_out_median_depth, by: window, param: window, answers: 'the held-out depth at the second window (window_beside): a smaller square reads sub-domain insulation, so the values differ; read whether the order of conditions holds'}
 problems:

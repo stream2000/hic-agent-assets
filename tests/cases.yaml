@@ -610,7 +610,7 @@
     resolution: 1000
     chroms: all
     slope_ranges:
-    - [100000, 200000]
+    - [100000, 200001]
     near_band: [20000, 60000]
     far_band: [100000, 200000]
   inputs: {map: '@data/decay/long.cool::/'}
@@ -647,6 +647,48 @@
     - [2000, 6000]
   inputs: {map: '@data/decay/map.cool::/'}
   reference: references/check_decay.py
+
+- id: decay/curve
+  measure: decay_curve
+  params: {resolution: 1000, chroms: all, cumulative: true}
+  inputs: {map: '@data/decay/long.cool::/'}
+  reference: references/check_decay.py
+- id: decay/curve-bump
+  measure: decay_curve
+  params: {resolution: 1000, chroms: all, cumulative: true}
+  inputs: {map: '@data/decay/bump.cool::/'}
+  reference: references/check_decay.py
+- id: decay/slope-parts
+  measure: decay_slope
+  params:
+    resolution: 1000
+    chroms: all
+    slope_ranges: [[20000, 80000], [80000, 180000]]
+    near_band: [20000, 60000]
+    far_band: [100000, 180000]
+  inputs: {map: '@data/decay/bump.cool::/'}
+  reference: references/check_decay.py
+- id: decay/ratio-parts
+  measure: decay_ratio
+  params:
+    resolution: 1000
+    chroms: all
+    ratio_range: [1000, 300000]
+    slope_ranges: [[20000, 80000], [80000, 180000]]
+  inputs: {map: '@data/decay/bump.cool::/'}
+  reference: references/check_decay.py
+
+# dlr: references/check_dlr.py
+- id: dlr/homer
+  measure: distal_local_ratio
+  params: {resolution: 1000, chroms: all, dlr_distance: 10000, near_distance: 3000, weight: NONE}
+  inputs: {map: '@data/dlr/map.cool'}
+  reference: references/check_dlr.py
+- id: dlr/homer-normalized
+  measure: distal_local_ratio
+  params: {resolution: 1000, chroms: all, dlr_distance: 10000, near_distance: 3000}
+  inputs: {map: '@data/dlr/map.cool'}
+  reference: references/check_dlr.py
 
 # domain_block_oe: references/check_domain_block_oe.py
 - id: domain_block_oe/beside-strength
@@ -1043,6 +1085,15 @@
   reference: references/check_saddle.py
 
 # site_track_profile: references/check_site_track_profile.py
+- id: site_track_profile/insulation-parts
+  measure: insulation_profile
+  params: {flank: 5000, reference_condition: WT}
+  inputs:
+    tracks:
+    - {label: WT, group: WT, path: '@data/site_track_profile/parts-WT.tsv'}
+    - {label: KO, group: KO, path: '@data/site_track_profile/parts-KO.tsv', pair_with: WT}
+    sites: {A: '@data/site_track_profile/parts.bed'}
+  reference: references/check_site_track_profile.py
 - id: site_track_profile/bad
   recipe: site_track_profile.py
   image: custardpy-3.6.1
@@ -1866,6 +1917,28 @@
     - {label: KO_u1, path: '@data/object_change/ko1.cool', group: KO, unit: KO_u1, pair_with: ''}
     - {label: KO_u2, path: '@data/object_change/ko2.cool', group: KO, unit: KO_u2, pair_with: ''}
   reference: references/check_object_change.py
+
+# oci: references/check_oci.py
+- id: oci/genome
+  measure: open_chromatin_index
+  params: {resolution: 1000, smoothing_bp: 20000}
+  inputs: {map: '@data/oci/map.cool'}
+  reference: references/check_oci.py
+- id: oci/cis
+  measure: open_chromatin_index
+  params: {resolution: 1000, smoothing_bp: 20000, distal_scope: cis, local_distance_bp: 20000}
+  inputs: {map: '@data/oci/map.cool'}
+  reference: references/check_oci.py
+- id: oci/plain
+  measure: open_chromatin_index
+  params: {resolution: 1000, center_chrom: false, smoothing_bp: 0}
+  inputs: {map: '@data/oci/map.cool'}
+  reference: references/check_oci.py
+- id: oci/cap
+  measure: open_chromatin_index
+  params: {resolution: 1000, smoothing_bp: 20000, max_count: 65}
+  inputs: {map: '@data/oci/map.cool'}
+  reference: references/check_oci.py
 
 # object_change_counting: references/check_object_change_counting.py
 - id: object_change_counting/unequal_libraries
