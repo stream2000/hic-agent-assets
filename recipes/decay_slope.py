@@ -180,7 +180,7 @@ def main():
                                       ignore_diags=ig, clr_weight_name=weight, nproc=nproc)
     if weight is None:  # the range and band readers take the balanced.* columns
         expected = expected.assign(**{'balanced.sum': expected['count.sum'], 'balanced.avg': expected['count.avg']})
-    trans = D.trans_mean(clr, view, weight, nproc)
+    trans, trans_reason = D.trans_mean(clr, view, weight, nproc)
     summary, slopes, local = slope_summary(expected, clr.binsize, wanted, cap, density, ig, trans)
     combined = slopes.loc[slopes.region.eq('combined')]
     fits = by_range(expected, clr.binsize, ranges[0], density, ig, cap, trans)
@@ -216,6 +216,9 @@ def main():
                       'numpy polyfit of log10 P on log10 s')
     if past:
         facts['on_these_data'] = f'Given slope ranges ending past the tail start {cap:.0f} bp: {", ".join(past)}.'
+    if trans_reason:
+        note = f'{trans_reason} The balanced trans mean and cis/trans ratios are empty.'
+        facts['on_these_data'] = [facts['on_these_data'], note] if past else note
     write_result(job, tables=tables, facts=facts, notes=notes)
 
 

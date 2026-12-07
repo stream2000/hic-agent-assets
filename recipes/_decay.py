@@ -6,7 +6,7 @@ from cooltools.api.expected import combine_binned_expected, logbin_expected
 from cooltools.lib.numutils import robust_gauss_filter
 from scipy.signal import peak_prominences
 
-from _hic import weight_ignore_diags  # noqa: F401  (re-exported for the decay recipes)
+from _hic import scope_of, weight_ignore_diags  # noqa: F401  (weight_ignore_diags is re-exported)
 
 MIN_POINTS = 3                      # a strict interior maximum needs a point on each side
 RATIO = 1.12                        # P(s)-peak bin ratio (Gibcus et al. 2018, as registered in the core set)
@@ -180,13 +180,15 @@ def ps_maxima(curve, lo, hi, window=NOISE_WINDOW):
 
 
 def trans_mean(clr, view, weight, nproc):
-    """Pooled mean over trans pixels in the same count space as the cis curve."""
+    """Pooled trans mean in the cis curve's count space, with a reason when cis-only weights preclude it."""
+    if scope_of(clr, weight) == 'cis':
+        return np.nan, f'The {weight!r} weights balance cis only, so chromosomes have no shared balanced trans scale.'
     if len(view) < 2:
-        return np.nan
+        return np.nan, ''
     trans = cooltools.expected_trans(clr, view_df=view, clr_weight_name=weight, nproc=nproc)
     contacts = trans['balanced.sum' if weight else 'count.sum'].sum()
     pixels = trans.n_valid.sum()
-    return float(contacts / pixels) if pixels and contacts > 0 else np.nan
+    return (float(contacts / pixels) if pixels and contacts > 0 else np.nan), ''
 
 
 def cis_per_mb(expected, sizes):

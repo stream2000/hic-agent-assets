@@ -178,10 +178,11 @@ def main():
     bp = summary[f'{prefix}_bp']
     at_maximum = ps_max.loc[ps_max.counts.eq(counts) & ps_max.peak_bp.eq(bp)]
     cis_over_trans = np.nan
+    trans_reason = ''
     noise = np.nan
     if not at_maximum.empty:
         row = at_maximum.loc[at_maximum.prominence_over_noise.idxmax()]
-        trans = D.trans_mean(clr, view, weight if counts == 'balanced' else None, nproc)
+        trans, trans_reason = D.trans_mean(clr, view, weight if counts == 'balanced' else None, nproc)
         cis_over_trans = row.peak_ps / trans
         noise = row.noise
     summary.update(ps_max_bp=bp, ps_max_counts=counts, ps_max_cis_over_trans=cis_over_trans, ps_max_noise=noise,
@@ -205,6 +206,8 @@ def main():
                  tool=f'cooltools {cooltools.__version__} expected_cis (view chrom, ignore_diags {ignore}), '
                       f'logbin_expected ({density} per decade), combine_binned_expected '
                       f'(robust_gauss_filter sigma {sigma:g} on the derivative)')
+    if trans_reason:
+        facts['on_these_data'] = f'{trans_reason} The balanced peak cis/trans ratio is empty.'
     write_result(job, tables=tables, facts=facts, notes=notes)
 
 

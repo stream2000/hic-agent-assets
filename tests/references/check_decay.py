@@ -2,6 +2,7 @@
 import importlib
 import sys
 from pathlib import Path
+from shutil import copyfile
 
 import cooler
 import cooltools
@@ -12,7 +13,7 @@ from cooltools.api.expected import combine_binned_expected, logbin_expected
 from cooltools.lib.numutils import robust_gauss_filter, weighted_groupby_mean
 from scipy.optimize import brentq
 
-from _fixture import BIN, N, SET, job, parameters, poisson_map, result_table, toy
+from _fixture import BIN, N, SET, job, parameters, poisson_map, result_table, set_attrs, toy
 import _decay as D
 
 root = Path(sys.argv[1])
@@ -296,6 +297,37 @@ assert np.isfinite(parts.at['autosomes', 'slope_1'])
 np.testing.assert_allclose(parts.at['autosomes', 'slope_1'], result_table(autosomal, 'summary').iloc[0].slope_1)
 assert pd.isna(parts.at['chrX', 'slope_1']) and parts.at['chrX', 'n_points_1'] == 0
 assert '30000 bp' in parts.at['chrX', 'slope_1_why_empty']
+
+# A cis-only weight has no common trans scale, even with positive stored trans counts.
+cis_only = cooler.Cooler(str(SET / 'tests/data/region_pairs/cisonly.cool'))
+trans_pixels = cis_only.matrix(balance=False).fetch(*cis_only.chromnames[:2])
+assert trans_pixels.mean() > 0
+for weight in ('weight', 'NONE'):
+    opts = parameters('decay_slope', resolution=cis_only.binsize, chroms='all',
+                      slope_ranges=[[2000, 40000]], weight=weight)
+    result = job(root / f'cis-only-slope-{weight}', 'decay_slope.py', {'map': cis_only.uri}, opts)
+    ratio = result_table(result, 'summary').iloc[0].cis_far_over_trans_1
+    if weight == 'weight':
+        assert result['facts']['trans_mean'] is None and np.isnan(ratio)
+        assert 'balance cis only' in str(result['facts']['on_these_data'])
+    else:
+        np.testing.assert_allclose(result['facts']['trans_mean'], trans_pixels.mean())
+        assert np.isfinite(ratio)
+
+# The analytic peak fixture guarantees a peak in both count spaces. Mark a writable copy as cis-only.
+peak_cis_only = cooler.Cooler(str(copyfile(bump.filename, root / 'cis-only-peak.cool')))
+set_attrs(peak_cis_only, cis_only=True)
+for mode in ('balanced', 'raw'):
+    opts = parameters('decay_curve', resolution=BIN, chroms='all', ps_counts=[mode])
+    result = job(root / f'cis-only-peak-{mode}', 'decay_curve.py', {'map': peak_cis_only.uri}, opts)
+    row = result_table(result, 'summary').iloc[0]
+    assert np.isfinite(row.ps_max_bp) and row.ps_max_counts == mode
+    if mode == 'balanced':
+        assert np.isnan(row.ps_max_cis_over_trans) and 'balance cis only' in result['facts']['on_these_data']
+    else:
+        want = result_table(result, 'ps_maxima').set_index('peak_bp').at[row.ps_max_bp, 'peak_ps']
+        np.testing.assert_allclose(row.ps_max_cis_over_trans,
+                                   want / bump.matrix(balance=False).fetch('chr1', 'chrX').mean())
 
 # ---- A2: raw normalized bins equal cooltools' valid-pixel weighted pool and direct masked sums.
 expected = cooltools.expected_cis(bump, clr_weight_name='weight', ignore_diags=0)
