@@ -168,7 +168,7 @@ def main():
     if peak_rule not in ('auto', 'any', 'all'):
         raise ValueError(f'peak_rule is auto, any or all, got {peak_rule!r}')
     peak_rule, peak_rule_why = resolve_peak_rule(peak_rule, job['inputs']['peaks'])
-    sets = [(label, group, read_calls(path)) for label, group, path in loop_inputs(job['inputs']['loops'])]
+    sets = [(label, group, read_calls(path)) for label, group, path in loop_inputs(job, 'loops')]
     loop_names = sorted({str(c) for _, _, f in sets for c in f.chrom1.unique()})
     peaks, made = peak_definitions(job['inputs']['peaks'], p['combine'], float(p['min_peak_overlap_fraction']))
     peaks = pd.concat([respell(f, loop_names).assign(definition=d) for d, f in peaks.items()], ignore_index=True)

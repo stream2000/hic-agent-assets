@@ -156,6 +156,21 @@ summary = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
 assert summary.frac_retained.isna()['A1'] and summary.frac_retained['A2'] == len(want_sum) / len(A), summary
 assert summary.frac_retained_same_condition['B1'] == summary.frac_retained['A2'], summary
 assert (summary.set_condition == 'A').all() and res['facts']['set_from'] == 'A1', (summary, res['facts'])
+# the set's sample named by where its table came from (sources), its calls made again (another table): its row stays,
+# the floor is still the other samples of its condition
+redrawn = [{'label': 'A1', 'group': 'A', 'path': str(DATA / 'b.bedpe')}, *groups[1:]]
+res = job(root / 'redrawn', 'loop_retention.py', {'calls': redrawn, 'loops': str(DATA / 'a.bedpe')},
+          parameters('loop_retention'), sources={'loops': {'measure': 'loop_calls', 'label': 'A1'}})
+again = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
+assert again.frac_retained.notna()['A1'] and res['facts']['set_from'] == 'A1', (again, res['facts'])
+assert again.frac_retained_same_condition['B1'] == again.frac_retained['A2'], again
+# two samples' calls alike and no source: which one selected the set is not known, no floor is made up
+alike = [{'label': 'A1', 'group': 'A', 'path': str(DATA / 'a.bedpe')},
+         {'label': 'A2', 'group': 'A', 'path': str(DATA / 'a.bedpe')}, groups[2]]
+res = job(root / 'alike', 'loop_retention.py', {'calls': alike, 'loops': str(DATA / 'a.bedpe')},
+          parameters('loop_retention'))
+assert 'set_from' not in res['facts'] and 'frac_retained_same_condition' not in pd.read_csv(
+    res['tables']['summary'], sep='\t'), res['facts']
 # given as {name: path}: a name that is a registered sample takes its condition (the job's input_groups), so the
 # same floor; a name that is none carries no condition, and the floor says how to get it
 named_calls = {'A1': str(DATA / 'a.bedpe'), 'A2': str(DATA / 'b.bedpe'), 'B1': str(DATA / 'b.bedpe')}
