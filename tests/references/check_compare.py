@@ -330,7 +330,7 @@ with patch.object(api, 'run_job', in_current_image):
     assert close(o['trend']['p_greater'], 1 / 90) and close(o['trend']['p_floor_one_sided'], 1 / 90), o['trend']
     assert close(o['trend']['p'], 2 / 90) and close(o['trend']['effect'], 1.0), o['trend']
     assert [x['step'] for x in o['steps']] == ['A to B', 'B to C'] and close(o['steps'][0]['effect'], 1.05), o['steps']
-    assert close(o['steps'][1]['effect'], 3.1) and o['largest'] == {'step': 'B to C'}, o
+    assert close(o['steps'][1]['effect'], 3.1) and o['largest']['step'] == 'B to C' and not o['largest']['tied'], o
     # two batches holding the three stages once each: labels permuted inside each batch (3! x 3! = 36); S1 holds two
     # of its three pairs in order, S2 all three: P(J >= 5) = (1 + 2 + 2) / 36; the later step the larger in both
     rounds = registry('rounds', {f'{c}_{b}': {'condition': c, 'biological_unit': b, 'batch': b, 'stage_order': k}
@@ -351,6 +351,35 @@ with patch.object(api, 'run_job', in_current_image):
     assert {k: o['largest'][k] for k in ('step', 'strata', 'of')} == {'step': 'Q to R', 'strata': 2, 'of': 2}, o
     # two conditions compared: no order
     assert api.compare({k: vals[k] for k in vals if not k.startswith('R')}, rounds, reference='P').order is None
+    # one unit read at every stage (the same line at three time points), no batch: the labels are permuted inside each
+    # unit only, 3! x 3! = 36 arrangements (not the 90 of six independent units): two-sided floor 2/36
+    lines = registry('lines', {f'{c}_{u}': {'condition': c, 'biological_unit': u, 'stage_order': k}
+                               for k, c in enumerate(('A', 'B', 'C'), 1) for u in ('u1', 'u2')},
+                     series={'by': 'biological_unit', 'time': 'stage_order'})
+    o = api.compare({'A_u1': 1.0, 'B_u1': 2.0, 'C_u1': 4.0, 'A_u2': 3.0, 'B_u2': 5.0, 'C_u2': 6.0}, lines,
+                    reference='A').order
+    assert 'within each unit' in o['trend']['test'] and close(o['trend']['p_floor_one_sided'], 1 / 36), o['trend']
+    assert close(o['trend']['p'], 2 / 36), o['trend']
+    # some units read at several stages and some at one: no permutation of that design, the steps descriptive
+    mixed = registry('mixed', {**{f'{c}_u1': {'condition': c, 'biological_unit': 'u1', 'stage_order': k}
+                                  for k, c in enumerate(('A', 'B', 'C'), 1)},
+                               'A_v': {'condition': 'A', 'biological_unit': 'v', 'stage_order': 1}},
+                     series={'by': 'biological_unit', 'time': 'stage_order'})
+    o = api.compare({'A_u1': 1.0, 'B_u1': 2.0, 'C_u1': 4.0, 'A_v': 1.5}, mixed, reference='A').order
+    assert o['trend']['test'] == 'no test' and 'several levels' in o['trend']['note'], o['trend']
+    assert [x['effect'] is not None for x in o['steps']] == [True, True], o['steps']
+    # a batch missing a stage: each step over the batches holding both of its stages, the missing batch named, never
+    # the difference of all units (S2 holds A only at 100: A to B is +1 inside S1, not 2 - (1 + 100) / 2); two equal
+    # steps are tied, not ordered by their names
+    gap = registry('gap', {'A_1': {'condition': 'A', 'biological_unit': 'a1', 'batch': 'S1', 'stage_order': 1},
+                           'B_1': {'condition': 'B', 'biological_unit': 'b1', 'batch': 'S1', 'stage_order': 2},
+                           'C_1': {'condition': 'C', 'biological_unit': 'c1', 'batch': 'S1', 'stage_order': 3},
+                           'A_2': {'condition': 'A', 'biological_unit': 'a2', 'batch': 'S2', 'stage_order': 1}},
+                   series={'by': 'batch', 'time': 'stage_order'})
+    o = api.compare({'A_1': 1.0, 'B_1': 2.0, 'C_1': 3.0, 'A_2': 100.0}, gap, reference='A').order
+    assert [close(x['effect'], 1.0) for x in o['steps']] == [True, True], o['steps']
+    assert [x['strata_missing'] for x in o['steps']] == [['S2'], ['S2']], o['steps']
+    assert o['largest']['tied'] and o['largest']['steps'] == ['A to B', 'B to C'], o['largest']
 
 # from draws: Monte Carlo, the floors those of the draws
 r = st.rank_sum_samples([1, 2, 3, 4], [5, 6, 7, 8], exact_limit=10, B=99)

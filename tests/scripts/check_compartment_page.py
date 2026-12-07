@@ -274,43 +274,43 @@ class B(S):
         return self.batch if field == 'batch' else ''
 
 
-bs = [B('c_RS1', REF, 'RS1'), B('c_RS2', REF, 'RS2'), B('k_RS1', COND, 'RS1'), B('k_RS2', COND, 'RS2')]
-depths = {'c_RS1': {'cis_contacts': 112}, 'c_RS2': {'cis_contacts': 911}, 'k_RS1': {'cis_contacts': 199},
-          'k_RS2': {'cis_contacts': 1013}}
+bs = [B('c_b1', REF, 'b1'), B('c_b2', REF, 'b2'), B('k_b1', COND, 'b1'), B('k_b2', COND, 'b2')]
+depths = {'c_b1': {'cis_contacts': 100}, 'c_b2': {'cis_contacts': 800}, 'k_b1': {'cis_contacts': 150},
+          'k_b2': {'cis_contacts': 1000}}
 sb = dict(state(concordance('m12', 60, 20)), ref_s=bs[:2], cond_s=bs[2:], e1=SimpleNamespace(depth=depths))
-own = batched(0.251, {'RS1': -0.233, 'RS2': 0.736})
-R, *_ = cc.segregation_records(sb, rows, {'strength_own': own, 'strength_heldout': batched(0.335, {'RS1': -0.12, 'RS2': 0.79})},
-                               {}, ratio=1.18)
+own = batched(0.4, {'b1': -0.2, 'b2': 0.9})
+R, *_ = cc.segregation_records(sb, rows, {'strength_own': own, 'strength_heldout': batched(0.5, {'b1': -0.1, 'b2': 0.8})},
+                               {}, ratio=1.3)
 got = {r['key']: r for r in R}
-for key, each in (('segregation:own', ('-0.233', '+0.736')), ('segregation:heldout', ('-0.12', '+0.79'))):
-    assert all(x in got[key]['value'] for x in (*each, 'RS1', 'RS2', '1 of 2')), got[key]
-depth_read = next(r for r in R if r['value'].startswith('1.18×'))
-assert '1.78×' in depth_read['value'] and '1.11×' in depth_read['value'], depth_read
+for key, each in (('segregation:own', ('-0.2', '+0.9')), ('segregation:heldout', ('-0.1', '+0.8'))):
+    assert all(x in got[key]['value'] for x in (*each, 'b1', 'b2', '1 of 2')), got[key]
+depth_read = next(r for r in R if r['value'].startswith('1.3×'))
+assert '1.5×' in depth_read['value'] and '1.25×' in depth_read['value'], depth_read
 # 9d. Conditions the registry orders: the strength every condition is read on (own E1) gives each step on one scale,
 #     inside each batch, the largest step and the trend (compare's order reading), one row
 own.order = {'field': 'stage_order', 'levels': [REF, COND, 'late'], 'strata_field': 'batch',
-             'trend': {'test': 'Jonckheere-Terpstra over units within batch', 'p': 0.278, 'p_floor': 0.0556,
-                       'p_greater': 0.139, 'p_less': 0.972, 'p_floor_one_sided': 0.0278, 'effect': 0.667},
-             'steps': [{'step': f'{REF} to {COND}', 'effect': 0.251, 'by_stratum': {'RS1': -0.233, 'RS2': 0.736}},
-                       {'step': f'{COND} to late', 'effect': 1.83, 'by_stratum': {'RS1': 2.13, 'RS2': 1.54}}],
+             'trend': {'test': 'Jonckheere-Terpstra over units within batch', 'p': 0.3, 'p_floor': 0.06,
+                       'p_greater': 0.15, 'p_less': 0.95, 'p_floor_one_sided': 0.03, 'effect': 0.7},
+             'steps': [{'step': f'{REF} to {COND}', 'effect': 0.4, 'by_stratum': {'b1': -0.2, 'b2': 0.9}},
+                       {'step': f'{COND} to late', 'effect': 1.5, 'by_stratum': {'b1': 1.7, 'b2': 1.3}}],
              'largest': {'step': f'{COND} to late', 'strata': 2, 'of': 2}}
 own.folder = root
 R, *_ = cc.segregation_records(sb, rows, {'strength_own': own}, {})
 order = next(r for r in R if r['key'] == 'segregation:order')
-assert all(x in order['value'] for x in ('+0.251', '+1.83', '-0.233', '+2.13', '+0.736', '+1.54')), order
-assert f'{COND} to late' in order['basis'] and '2 of 2' in order['basis'] and '0.139' in order['basis'], order
+assert all(x in order['value'] for x in ('+0.4', '+1.5', '-0.2', '+1.7', '+0.9', '+1.3')), order
+assert f'{COND} to late' in order['basis'] and '2 of 2' in order['basis'] and '0.15' in order['basis'], order
 del own.order
 assert not [r for r in cc.segregation_records(sb, rows, {'strength_own': own}, {})[0] if r['key'] == 'segregation:order']
 # 9e. Class contacts by class pair: each map's mean O/E (values class_<block>_<side>), the two conditions' ranges and the
 #     change compare tested over units, on the reference's classes and the condition's
-oe = {'AA': ((1.284, 1.287), (1.287, 1.285)), 'BB': ((1.610, 1.614), (1.588, 1.586)), 'AB': ((0.527, 0.523), (0.538, 0.541))}
+oe = {'AA': ((1.112, 1.118), (1.131, 1.135)), 'BB': ((1.402, 1.406), (1.391, 1.395)), 'AB': ((0.712, 0.716), (0.722, 0.726))}
 crow = [{'sample': f'{c}{i}', 'condition': c, **{f'class_{b}_ref': v[k][i] for b, v in oe.items()}}
         for k, c in enumerate((REF, COND)) for i in range(2)]
 cmp_ = {f'class_{b}_ref': Compared(sum(v[1]) / 2 - sum(v[0]) / 2, p=0.333) for b, v in oe.items()}
 R, *_ = cc.segregation_records(s, crow, {**seg, **cmp_}, {})
 cls = next(r for r in R if r['label'].startswith(f'class contacts on {REF} classes'))
-assert all(x in cls['value'] for x in ('1.284 to 1.287', '1.586 to 1.588', '0.523 to 0.527', '0.538 to 0.541')), cls
-assert cls['basis'] == 'p 0.333 / p 0.333 / p 0.333', cls
+assert all(x in cls['value'] for x in ('1.112 to 1.118', '1.391 to 1.395', '0.712 to 0.716', '0.722 to 0.726')), cls
+assert cls['basis'].count('p 0.333') == 3 and 'validity' not in cls['basis'], cls
 assert not [r for r in R if r['label'].startswith(f'class contacts on {COND} classes')], R
 
 
@@ -360,12 +360,27 @@ assert len(G) == 1 and 'held out up on its own evidence' in G[0]['text'] and 'ch
 assert seen['pair_by'] == 'chrom' and {r['sample'] for r in seen['rows']} == {'c0', 'c1', 'k0'}, seen
 assert sum(r['sample'] == 'k0' for r in seen['rows']) == len(CHROMS), seen   # one value a chromosome: the sets' mean
 page_of(R, [], G)
+#     of opposite signs, the rows on the same fixed classes (A/B contact ratio, corners, class contacts on the reference
+#     classes) are named in the problem and point to it in their basis; of the same sign, neither
+beside = {'segregation': Compared(-0.5), **{f'corner_{b}': Compared(-0.4) for b in cc.CORNER_BLOCKS},
+          **{f'class_{b}_ref': Compared(-0.1, p=0.333) for b in cc.CORNER_BLOCKS}}
+fixed_rows = (f'A/B contact ratio, fixed {REF} classes', f'saddle corners on {REF} classes', f'class contacts on {REF} classes')
+for comps, pointed in (({**turned, **beside}, True), ({**fixed, **beside}, False)):
+    R, *_ = cc.segregation_records(s, crow, comps, {'class_set': 'both'})
+    for label in fixed_rows:
+        r = next(x for x in R if x['label'].startswith(label))
+        assert ('validity problem' in r['basis']) == pointed, (label, r)
+G = cc.held_out_gates(None, None, hs, unit_rows({'c0': 4.0, 'c1': 4.2, 'k0': 4.5, 'k1': 4.6}), {}, {**turned, **beside},
+                      root, None)
+assert all(label in G[0]['means'] for label in fixed_rows), G
 #     the held-out sets: one per reference unit, pooled without it; a reference map is read only on its unit's set (never
-#     on classes it chose), a map of another condition on every set (their geometric mean); one reference unit: none
+#     on classes it chose), so is a map of another condition paired with that unit (the same unit, or its registered
+#     paired control); an unpaired map on every set (their geometric mean); a set that gives a map no number is named;
+#     one reference unit: none
 class U(S):
-    def __init__(self, name, cond, unit):
+    def __init__(self, name, cond, unit, pair_with=None):
         super().__init__(name, cond)
-        self.unit = unit
+        self.unit, self.pair_with = unit, pair_with
 
 
 class Read:
@@ -376,18 +391,30 @@ class Read:
         return self.rows
 
 
+reads, blank = {}, set()
+
+
 def held_measure(name, ds, samples, label='', track=None, **options):
     if name == 'compartment_baseline':
         return SimpleNamespace(members={x.name for x in samples}, label=label, errors=None)
+    reads[label] = {x.name for x in samples}
     factor = 2.0 if 'without-1' in label else 8.0
-    return Read([{'sample': x.name, 'strength_product': 9.0 if x.name in track.members else
-                  (factor if x.condition == COND else 4.0)} for x in samples])
+    return Read([{'sample': x.name, 'strength_product': None if (x.name, label) in blank else 9.0 if x.name in
+                  track.members else (factor if x.condition == COND else 4.0)} for x in samples])
 
 
 refs = [U('cA1', REF, 'A'), U('cA2', REF, 'A'), U('cB1', REF, 'B')]
-hs2 = dict(s, ok=refs + [U('k0', COND, 'k0')], ref_s=refs, common={}, orient={})
-steps = cc.reference_held_out(SimpleNamespace(measure=held_measure, MeasureError=RuntimeError), None, hs2, 'q')
-assert len(steps) == 6 and hs2['held_out'] == {'cA1': 4.0, 'cA2': 4.0, 'cB1': 4.0, 'k0': 4.0}, hs2['held_out']
+conds = [U('kA', COND, 'A'), U('kB', COND, 'kB', pair_with='cB1'), U('k0', COND, 'k0')]
+hs2 = dict(s, ok=refs + conds, ref_s=refs, common={}, orient={})
+hic2 = SimpleNamespace(measure=held_measure, MeasureError=RuntimeError)
+cc.reference_held_out(hic2, None, hs2, 'q')
+assert reads['baseline-without-1-others'] == {'kA', 'k0'} and reads['baseline-without-2-others'] == {'kB', 'k0'}, reads
+assert hs2['held_out'] == {'cA1': 4.0, 'cA2': 4.0, 'cB1': 4.0, 'kA': 2.0, 'kB': 8.0, 'k0': 4.0}, hs2['held_out']
+assert not hs2['held_out_short'] and '(' not in cc.held_out_text(hs2, {cc.FIXED_HELD: Compared(0.2)}, COND)
+blank.add(('k0', 'baseline-without-2-others'))
+cc.reference_held_out(hic2, None, hs2, 'q')
+assert hs2['held_out']['k0'] == 2.0 and hs2['held_out_short'] == {'k0': (1, 2)}, hs2
+assert 'k0 on 1 of 2 held-out sets' in cc.held_out_text(hs2, {cc.FIXED_HELD: Compared(0.2)}, COND)
 hs2 = dict(hs2, ok=refs[:2] + [U('k0', COND, 'k0')], ref_s=refs[:2])
 assert cc.reference_held_out(SimpleNamespace(measure=held_measure), None, hs2, 'q') == {} and not hs2['held_out']
 # 8b. corners chosen, the two-step rule: own E1 and held-out (H) of opposite sign veto the own direction (a settled
