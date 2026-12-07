@@ -84,7 +84,11 @@ parameters:
     alternatives: {common: 'only the pixels with a weight in every map of the call: the maps compared on the same pixels'}
     decision: 'Which pixels a change between maps is read on: each map''s own, or those every map has. A pixel masked in one map and read in another enters one side only, so the two can give other runs (different masks move a change between maps). Both are printed; On these data gives the masked shares and the top run under the other set.'
   reference: {default: null, type: str, level: question, source: the caller's reference condition}
-  condition: {default: null, type: str, level: question, source: the caller's compared condition}
+  condition:
+    default: null
+    type: str
+    level: question
+    source: 'The caller''s compared condition. min_log2fc uses the smallest gain against the reference-map mean, so a stretch gains in every condition map. Arnould et al. (2023) required the same sign across three Hi-C replicates for compartment assignment, an example of requiring replicate agreement.'
   n_stretches: {default: 5, type: int, level: convention, source: 'a display choice: the top runs by score kept in stretches.tsv; changes.tsv holds every window'}
 limits:
   - 'Cis contacts with the anchors are not read: a partner on an anchor''s own chromosome is seen only through the anchors on other chromosomes.'
